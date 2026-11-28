@@ -500,7 +500,10 @@
     // An announcement's name defaults to the start of its words, so it can be saved straight away.
     private void NameFromWords()
     {
-        if (string.IsNullOrWhiteSpace(name) && speechText?.Replace("{", string.Empty).Replace("}", string.Empty).Trim() is { Length: > 0 } words)
+        // With live parts, the fallback reads better as a name than the words with their braces.
+        string? source = SpeechTemplate.HasParts(speechText) ? fallbackText : speechText;
+
+        if (string.IsNullOrWhiteSpace(name) && source?.Trim() is { Length: > 0 } words)
         {
             name = words.Length <= 40 ? words : words[..40].Trim() + "…";
         }
