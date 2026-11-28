@@ -67,8 +67,10 @@
     // Nobody is at a kiosk screen to press Try again, so it keeps trying, just less often.
     private static readonly TimeSpan UnattendedRetryDelay = TimeSpan.FromSeconds(15);
     // A kiosk that lost power or network can stay registered as a video source until its page's
-    // circuit times out, and starting a session on it then hangs for a minute. Give up sooner.
-    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(20);
+    // circuit times out, and starting a session on it then hangs for a minute. Give up sooner, but
+    // not before the server's 15s wait for a cold publisher plus a few seconds of camera retries,
+    // or a camera that won't start shows this generic timeout instead of its real error.
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
 
     // VideoStreamSignalingService's refusal of a kiosk viewer token.
     private const string NotAuthorisedError = "This kiosk is not authorised to open a video stream.";
@@ -447,9 +449,6 @@
         {
             "Video publisher did not start on the source client." =>
                 "The kiosk didn't start its camera in time. Check it's online, then try again.",
-            // The browser's own words for a camera that won't open (a page still on the old script).
-            "Could not start video source" =>
-                "The kiosk couldn't start the camera. If it's a capture card, check the device plugged into it is switched on.",
             "The video publisher is no longer reachable." =>
                 "Lost touch with the kiosk's camera. Try again.",
             NotAuthorisedError =>

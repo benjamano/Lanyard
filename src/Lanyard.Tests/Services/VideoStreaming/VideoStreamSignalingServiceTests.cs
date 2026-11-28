@@ -323,8 +323,32 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Result<Guid> result = await CreateSessionAsync(clientId, viewingClientId, new Mock<IVideoViewerHandle>().Object);
 
             Assert.IsFalse(result.Success);
-            Assert.AreEqual("Could not start video source", result.Error);
+            // The browser's raw wording is swapped for one that says what to check.
+            StringAssert.Contains(result.Error, "capture card");
             Assert.AreEqual(0, _service.GetActiveSessionCount(clientId));
+        }
+
+        [TestMethod]
+        public async Task CreateSessionAsync_PublisherDisconnectsDuringStart_Fails()
+        {
+            Guid clientId = Guid.NewGuid();
+            Guid viewingClientId = Guid.NewGuid();
+
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+            publisherMock
+                .Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns(() =>
+                {
+                    _service.UnregisterPublisher(publisherMock.Object);
+                    return Task.CompletedTask;
+                });
+
+            RegisterPublisherWithToken(publisherMock.Object);
+
+            Result<Guid> result = await CreateSessionAsync(clientId, viewingClientId, new Mock<IVideoViewerHandle>().Object);
+
+            Assert.IsFalse(result.Success);
+            Assert.AreEqual("Video source disconnected.", result.Error);
         }
 
         [TestMethod]

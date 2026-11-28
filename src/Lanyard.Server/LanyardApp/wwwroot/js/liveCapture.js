@@ -87,14 +87,17 @@ async function openWithRetry(constraints) {
         try {
             return await navigator.mediaDevices.getUserMedia(constraints);
         } catch (e) {
-            const busy = e && (e.name === "NotReadableError" || e.name === "TrackStartError" || e.name === "AbortError");
+            const busy = e && (e.name === "NotReadableError" || e.name === "TrackStartError");
+            // AbortError is the browser giving up after its own start timeout, so retrying it
+            // would stack several of those and outlast the viewer's wait. Report it at once.
+            const timedOut = e && e.name === "AbortError";
 
             if (busy && attempt < delaysMs.length) {
                 await new Promise(resolve => setTimeout(resolve, delaysMs[attempt]));
                 continue;
             }
 
-            if (busy) {
+            if (busy || timedOut) {
                 throw new Error("The kiosk couldn't start the camera. If it's a capture card, check the device plugged into it is switched on and sending a picture. Otherwise it may be in use by something else on the kiosk (another app, or a Live Capture screen on the same kiosk).");
             }
 
