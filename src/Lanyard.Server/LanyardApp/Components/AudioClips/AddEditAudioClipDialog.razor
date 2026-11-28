@@ -341,6 +341,11 @@
     {
         errorMessage = null;
 
+        if (IsSpeech)
+        {
+            NameFromWords();
+        }
+
         AudioClipDetails details = new(
             name,
             int.TryParse(locationValue, out int locationId) ? locationId : null,
@@ -432,9 +437,15 @@
 
         previewUrl = $"/api/speech/preview/{preview.Data:N}";
 
-        if (string.IsNullOrWhiteSpace(name) && speechText is { Length: > 0 } words)
+        NameFromWords();
+    }
+
+    // An announcement's name defaults to the start of its words, so it can be saved straight away.
+    private void NameFromWords()
+    {
+        if (string.IsNullOrWhiteSpace(name) && speechText?.Trim() is { Length: > 0 } words)
         {
-            name = words.Length <= 40 ? words.Trim() : words[..40].Trim() + "…";
+            name = words.Length <= 40 ? words : words[..40].Trim() + "…";
         }
     }
 
