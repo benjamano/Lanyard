@@ -25,13 +25,13 @@
                 </FluentText>
             }
         </div>
-        <FluentStack HorizontalGap="8" VerticalAlignment="VerticalAlignment.Center" Class="readings-actions">
+        <div class="readings-actions">
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
                           Disabled="@(history is null || history.Points.Count == 0 || isExporting)" OnClick="@ExportAsync">
                 Export CSV
             </FluentButton>
             <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="readings" />
-        </FluentStack>
+        </div>
     </div>
 
     <div class="readings-toolbar">

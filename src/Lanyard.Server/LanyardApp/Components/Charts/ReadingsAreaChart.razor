@@ -7,7 +7,8 @@
 
 <div class="readings-area-chart" aria-hidden="true">
     <FluentAreaChart Style="width:100%;height:100%;" ChartData="@SeriesData" Mode="AreaChartMode.Tozeroy"
-                     SupportNegativeData="@HasNegative" YAxisTitle="@YAxisTitle" />
+                     SupportNegativeData="@HasNegative" YAxisTitle="@YAxisTitle" HideLegends="true"
+                     HideTickOverlap="true" RotateXAxisLabels="true" DateLocalizeOptions="@DateLabels" />
 </div>
 
 @code {
@@ -19,6 +20,9 @@
 
     [Parameter]
     public string Legend { get; set; } = "Reading";
+
+    // "17 Nov": short enough for a phone's axis.
+    private static readonly Dictionary<string, string> DateLabels = new() { ["day"] = "numeric", ["month"] = "short" };
 
     private bool HasNegative => Points.Any(x => x.Reading < 0);
 
