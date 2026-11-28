@@ -27,6 +27,9 @@ public class ChecklistRunService(
 {
     public const int MaxHistoryDays = 62;
 
+    // A quarter: what an environmental health inspection usually asks to see.
+    public const int MaxReadingHistoryDays = 92;
+
     // One out-of-range alert per task per day: the run item's id follows the prefix.
     public const string ReadingKeyPrefix = "checklist-reading:";
 
@@ -515,6 +518,119 @@ public class ChecklistRunService(
         {
             _logger.LogError(ex, "Failed to load checklist history for {LocationId}", locationId);
             return Result<List<ChecklistHistoryRow>>.Fail($"Failed to load the checklist history: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<ChecklistReadingHistory>> GetReadingHistoryAsync(LocationScope scope, Guid taskId, DateOnly from, DateOnly to)
+    {
+        try
+        {
+            DateOnly today = RotaTime.Today(Now);
+
+            if (to > today)
+            {
+                to = today;
+            }
+
+            if (from > to)
+            {
+                return Result<ChecklistReadingHistory>.Fail("Choose a start date on or before the end date.");
+            }
+
+            if (to.DayNumber - from.DayNumber + 1 > MaxReadingHistoryDays)
+            {
+                return Result<ChecklistReadingHistory>.Fail($"Choose at most {MaxReadingHistoryDays} days.");
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            ChecklistTask? task = await ctx.ChecklistTasks
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Include(x => x.Checklist)
+                .ThenInclude(x => x!.Location)
+                .ThenInclude(x => x!.Company)
+                .FirstOrDefaultAsync(x => x.Id == taskId);
+
+            Checklist? checklist = task?.Checklist;
+
+            if (task is null || checklist?.Location is null || !SchedulingAccess.CanManageLocation(scope, checklist.LocationId))
+            {
+                return Result<ChecklistReadingHistory>.Fail("That task wasn't found.");
+            }
+
+            // A task changed to a plain tick keeps the readings it took before.
+            if (task.Response != ChecklistResponse.Number && !await ctx.ChecklistCompletions
+                    .AsNoTracking()
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Reading != null && x.RunItem!.TaskId == taskId))
+            {
+                return Result<ChecklistReadingHistory>.Fail("Only tasks that ask for a number reading have a readings history.");
+            }
+
+            if (!await ChecklistRunStore.FeaturesOnAsync(ctx, checklist.LocationId))
+            {
+                return Result<ChecklistReadingHistory>.Fail(FeatureOff);
+            }
+
+            // At most one live tick per task per day, so this is at most MaxReadingHistoryDays rows.
+            List<ChecklistCompletion> ticks = await ctx.ChecklistCompletions
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Include(x => x.RunItem)
+                .ThenInclude(x => x!.Run)
+                .Include(x => x.User)
+                .Include(x => x.Client)
+                .Where(x => x.IsActive && x.Reading != null
+                    && x.RunItem!.TaskId == taskId
+                    && x.RunItem.Run!.LocationId == checklist.LocationId
+                    && x.RunItem.Run.VenueDate >= from && x.RunItem.Run.VenueDate <= to)
+                .ToListAsync();
+
+            List<ChecklistReadingPoint> points = [.. ticks
+                .Select(x => new ChecklistReadingPoint(
+                    x.RunItem!.Run!.VenueDate,
+                    x.CompletedUtc,
+                    x.RunItem.Run.Name,
+                    x.RunItem.Title,
+                    x.RunItem.Unit,
+                    x.Reading!.Value,
+                    x.RunItem.MinReading,
+                    x.RunItem.MaxReading,
+                    ChecklistRules.Check(x.Reading.Value, x.RunItem.MinReading, x.RunItem.MaxReading),
+                    ChecklistRunStore.WhoTicked(x),
+                    x.Method,
+                    x.Note))
+                .OrderBy(x => x.VenueDate)
+                .ThenBy(x => x.CompletedUtc)];
+
+            return Result<ChecklistReadingHistory>.Ok(new ChecklistReadingHistory(task.Id, checklist.Id, task.Title, checklist.Name,
+                checklist.LocationId, checklist.Location.GetDisplayName(), task.Unit, task.MinReading, task.MaxReading, from, to, points));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the readings for checklist task {TaskId}", taskId);
+            return Result<ChecklistReadingHistory>.Fail($"Failed to load the readings: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<ChecklistExportFile>> ExportReadingsCsvAsync(LocationScope scope, Guid taskId, DateOnly from, DateOnly to)
+    {
+        Result<ChecklistReadingHistory> history = await GetReadingHistoryAsync(scope, taskId, from, to);
+
+        if (!history.IsSuccess || history.Data is null)
+        {
+            return Result<ChecklistExportFile>.Fail(history.Error ?? "Couldn't load the readings.");
+        }
+
+        try
+        {
+            return Result<ChecklistExportFile>.Ok(ChecklistReadingsExportBuilder.Build(history.Data));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to export the readings for checklist task {TaskId}", taskId);
+            return Result<ChecklistExportFile>.Fail($"Failed to export the readings: {ex.Message}");
         }
     }
 

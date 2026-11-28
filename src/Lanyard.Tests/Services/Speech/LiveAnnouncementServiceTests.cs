@@ -27,10 +27,9 @@ public class LiveAnnouncementServiceTests
         public required LocationScope Manager { get; init; }
         public required LocationScope Staff { get; init; }
         public required LocationScope Admin { get; init; }
+        public required string UserId { get; init; }
+        public required string OtherUserId { get; init; }
     }
-
-    [TestInitialize]
-    public void Reset() => LiveAnnouncementService.ResetRateLimitForTests();
 
     private static async Task<Setup> SeedAsync()
     {
@@ -70,7 +69,9 @@ public class LiveAnnouncementServiceTests
             NorwichKiosk = norwichKiosk,
             Manager = new LocationScope(false, ipswich.Id, company.Id, ipswich.Name, IsManager: true),
             Staff = new LocationScope(false, ipswich.Id, company.Id, ipswich.Name, IsManager: false),
-            Admin = new LocationScope(true, ipswich.Id, company.Id, ipswich.Name)
+            Admin = new LocationScope(true, ipswich.Id, company.Id, ipswich.Name),
+            UserId = Guid.NewGuid().ToString("N"),
+            OtherUserId = Guid.NewGuid().ToString("N")
         };
     }
 
@@ -81,7 +82,7 @@ public class LiveAnnouncementServiceTests
     {
         Setup s = await SeedAsync();
 
-        Result<List<AudioClipKioskOutcome>> result = await s.Service.SpeakNowAsync(s.Manager, Say("  The blue car\nhas its lights on. ", s.IpswichKiosk), "user-1");
+        Result<List<AudioClipKioskOutcome>> result = await s.Service.SpeakNowAsync(s.Manager, Say("  The blue car\nhas its lights on. ", s.IpswichKiosk), s.UserId);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         s.Playback.Verify(p => p.PlayLiveAsync(
@@ -94,8 +95,8 @@ public class LiveAnnouncementServiceTests
     {
         Setup s = await SeedAsync();
 
-        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Hello", s.NorwichKiosk), "user-1")).IsSuccess);
-        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Admin, Say("Hello", s.NorwichKiosk), "user-2")).IsSuccess);
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Hello", s.NorwichKiosk), s.UserId)).IsSuccess);
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Admin, Say("Hello", s.NorwichKiosk), s.OtherUserId)).IsSuccess);
     }
 
     [TestMethod]
@@ -103,10 +104,10 @@ public class LiveAnnouncementServiceTests
     {
         Setup s = await SeedAsync();
 
-        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Staff, Say("Hello", s.IpswichKiosk), "user-1")).IsSuccess);
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Staff, Say("Hello", s.IpswichKiosk), s.UserId)).IsSuccess);
 
         s.Security.Setup(x => x.IsCurrentUserInRoleAsync(AudioClipRoles.CanPlayAudioClips)).ReturnsAsync(true);
-        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Staff, Say("Hello", s.IpswichKiosk), "user-1")).IsSuccess);
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Staff, Say("Hello", s.IpswichKiosk), s.UserId)).IsSuccess);
     }
 
     [TestMethod]
@@ -114,9 +115,9 @@ public class LiveAnnouncementServiceTests
     {
         Setup s = await SeedAsync();
 
-        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("First", s.IpswichKiosk), "user-1")).IsSuccess);
-        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Second", s.IpswichKiosk), "user-1")).IsSuccess);
-        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("Someone else", s.IpswichKiosk), "user-2")).IsSuccess);
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("First", s.IpswichKiosk), s.UserId)).IsSuccess);
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Second", s.IpswichKiosk), s.UserId)).IsSuccess);
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("Someone else", s.IpswichKiosk), s.OtherUserId)).IsSuccess);
     }
 
     [TestMethod]
@@ -124,9 +125,9 @@ public class LiveAnnouncementServiceTests
     {
         Setup s = await SeedAsync();
 
-        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("{party.child-name}'s party", s.IpswichKiosk), "user-1")).IsSuccess);
-        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say(new string('a', LiveAnnouncementService.MaxLength + 1), s.IpswichKiosk), "user-2")).IsSuccess);
-        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Hello"), "user-3")).IsSuccess);
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("{party.child-name}'s party", s.IpswichKiosk), s.UserId)).IsSuccess);
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say(new string('a', LiveAnnouncementService.MaxLength + 1), s.IpswichKiosk), s.OtherUserId)).IsSuccess);
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Hello"), Guid.NewGuid().ToString("N"))).IsSuccess);
         s.Playback.Verify(p => p.PlayLiveAsync(It.IsAny<LiveAnnouncementRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -137,9 +138,8 @@ public class LiveAnnouncementServiceTests
         s.Playback.Setup(p => p.PlayLiveAsync(It.IsAny<LiveAnnouncementRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<List<AudioClipKioskOutcome>>.Ok([new AudioClipKioskOutcome(s.IpswichKiosk, "Arena", Lanyard.Infrastructure.Enum.AudioClipPlayStatus.Offline, "Kiosk isn't connected.", Guid.NewGuid())]));
 
-        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("First", s.IpswichKiosk), "user-1")).IsSuccess);
-        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("Again, to a kiosk that's back", s.IpswichKiosk), "user-1")).IsSuccess,
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("First", s.IpswichKiosk), s.UserId)).IsSuccess);
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("Again, to a kiosk that's back", s.IpswichKiosk), s.UserId)).IsSuccess,
             "The first reached nobody, so the second isn't held up.");
     }
 }
-

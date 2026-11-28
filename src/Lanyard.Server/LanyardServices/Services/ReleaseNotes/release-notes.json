@@ -1196,6 +1196,7 @@
   {
     "version": "1.4.45",
     "releaseDate": "2026-11-28",
+    "version": "1.4.45",
     "summary": "Record a real laser game on a kiosk and replay it later, to test scoreboards, screens and lights without anyone playing.",
     "details": [
       "New Record / replay games button on the Clients page (Admins). Record a real laser game as it happens, stopping after the next game ends or when you press Stop recording, with an optional note. The recording uploads to a Packet captures folder in File Manager.",
@@ -1260,16 +1261,16 @@
     ]
   },
   {
-    "version": "1.4.45",
-    "releaseDate": "2026-11-28",
     "version": "1.4.50",
-    "summary": "Checklist readings can have an acceptable range, and a reading outside it alerts a manager.",
+    "releaseDate": "2026-11-28",
+    "summary": "Checklist readings can have an acceptable range, a reading outside it alerts a manager, and each task has a readings history.",
     "details": [
       "A number task on a checklist, such as a fridge temperature, can have a lowest and highest acceptable reading",
       "A reading outside the range shows a warning before and after it's ticked, on a phone, the clock-in terminal and kiosk checklist cards, with an optional note to say what was done",
       "Each task chooses whether a reading outside its range raises an Operations Alert and notifies the location's Managers, raises an alert only, or is just flagged on the task",
       "The alert clears itself when a reading inside the range is recorded for that task the same day",
-      "Fixed kiosk checklist cards checking the wrong location's Checklists switch"
+      "Fixed kiosk checklist cards checking the wrong location's Checklists switch",
+      "Each number task has a readings history for Managers and Admins: a chart and a list of every reading for up to 3 months, each marked in range, too high or too low, with a CSV export"
     ]
   }
 ]

@@ -84,6 +84,12 @@
                     }
                 </div>
 
+                @* Outside the status block, so screen readers don't read the link as part of the checkbox's description. *@
+                @if (current.Tick?.Reading is not null && ReadingsHref?.Invoke(current) is string readingsLink)
+                {
+                    <a class="run-item-readings" href="@readingsLink">Readings history</a>
+                }
+
                 @if (canTick && current.Response == ChecklistResponse.Number)
                 {
                     string readingId = $"reading-{current.ItemId:N}";
@@ -157,6 +163,11 @@
 
     [Parameter]
     public EventCallback<ChecklistTickView> OnUndo { get; set; }
+
+    // Where a ticked reading links to its task's readings history; null hides the link (staff,
+    // terminal and kiosk screens).
+    [Parameter]
+    public Func<ChecklistItemView, string?>? ReadingsHref { get; set; }
 
     private readonly Dictionary<Guid, string> Notes = [];
     private readonly Dictionary<Guid, string> Readings = [];
