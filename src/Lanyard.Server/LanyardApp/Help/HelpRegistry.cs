@@ -243,9 +243,10 @@ public static class HelpRegistry
             [
                 new("player", "Music"),
                 new("schedule", "Music Schedule"),
-                new("clips", "Audio Clips")
+                new("clips", "Audio Clips"),
+                new("announce", "Announce")
             ],
-            ["/music", "/manage/music-schedule", "/manage/audio-clips"],
+            ["/music", "/manage/music-schedule", "/manage/audio-clips", "/announce"],
             Roles: "Admin,Manager,CanControlMusic,CanManagePlaylists,CanPlayAudioClips"),
 
         new(Projection,
@@ -289,12 +290,13 @@ public static class HelpRegistry
 
         new(Kiosks,
             "Kiosks",
-            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, and software updates.",
+            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, recording and replaying laser games, and software updates.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Laptop(),
             [
                 new("overview", "Kiosks & Health"),
                 new("settings", "Kiosk Settings"),
+                new("recording", "Recording & Replay"),
                 new("updates", "Updates & Releases")
             ],
             ["/manage/clients", "/manage/client-releases"],

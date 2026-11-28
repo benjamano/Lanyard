@@ -1,4 +1,6 @@
 @using Lanyard.Application.Services.AudioClips
+@using Lanyard.Application.Services.Speech
+@using Lanyard.Application.Services.Projection.Bindings
 @using Microsoft.AspNetCore.Http
 
 @inject IAudioClipService _audioClipService
@@ -16,6 +18,7 @@
             {
                 <FluentSelect TOption="string" TValue="string" @bind-Value="source" Label="Audio" Width="100%">
                     <FluentOption Value="@UploadSource">Upload a new file</FluentOption>
+                    <FluentOption Value="@SpeechSource">Type an announcement</FluentOption>
                     @foreach (AudioClipFileOption file in Files)
                     {
                         <FluentOption Value="@file.Id.ToString()">@file.FileName</FluentOption>
@@ -45,16 +48,110 @@
                         </FluentInputFile>
                     </div>
                 }
-                else
+                else if (source != SpeechSource)
                 {
                     <FluentText Class="clip-hint">Already in the file manager. It isn't copied; the clip plays this file.</FluentText>
                 }
             }
-            else
+            else if (Clip.Kind != AudioClipKind.Speech)
             {
                 <FluentText Class="clip-hint">
                     @FormatDuration(Clip.DurationSeconds) long. To use different audio, add a new clip.
                 </FluentText>
+            }
+
+            @if (IsSpeech)
+            {
+                <div class="clip-field">
+                    <FluentTextArea @bind-Value="speechText" Immediate="true" Label="What to say" Rows="3" Width="100%" Required="true"
+                                    Maxlength="@SpeechRules.MaxTextLength"
+                                    Placeholder="e.g. Red team, this is your two minute warning." />
+                    <FluentText Class="clip-hint">
+                        @(speechText?.Length ?? 0) of @SpeechRules.MaxTextLength characters. Don't type a child's name: the words are kept with
+                        the clip. Use Insert instead, and the name is only filled in at the moment it plays.
+                    </FluentText>
+                    <FluentSelect @key="@($"insert-{insertVersion}")" TOption="string" TValue="string" Value="@NoInsert" ValueChanged="@InsertPart"
+                                  Label="Insert a live part" Width="100%">
+                        <FluentOption Value="@NoInsert">Choose one to add it to the words…</FluentOption>
+                        @foreach (ProjectionBindingDescriptor part in SpeechTemplate.Parts)
+                        {
+                            <FluentOption Value="@part.Key">@part.DisplayName</FluentOption>
+                        }
+                    </FluentSelect>
+                </div>
+
+                @if (SpeechTemplate.HasParts(speechText))
+                {
+                    <div class="clip-field">
+                        <FluentTextArea @bind-Value="fallbackText" Label="Say this instead when a live part has nothing to say" Rows="2" Width="100%"
+                                        Required="true" Maxlength="@SpeechRules.MaxTextLength"
+                                        Placeholder="e.g. Can the birthday party please come to the arena." />
+                        <FluentText Class="clip-hint">
+                            Live parts are filled in for each kiosk as it plays: the party in its room, the game on its laser system.
+                            When there's no party on, the child's name isn't allowed (Party settings), or the kiosk is too old, this is said instead.
+                        </FluentText>
+                    </div>
+                }
+
+                @if (!voices.Any(v => v.IsInstalled))
+                {
+                    <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                        No voices are installed on this server yet, so announcements can't be made. Ask your Lanyard administrator.
+                    </FluentMessageBar>
+                }
+
+                <FluentSelect TOption="string" TValue="string" @bind-Value="voiceId" Label="Voice" Width="100%">
+                    @foreach (VoicePreset preset in UsablePresets)
+                    {
+                        <FluentOption Value="@(PresetPrefix + preset.Id.ToString("N"))">Preset: @preset.Name</FluentOption>
+                    }
+                    @foreach (SpeechVoiceOption voice in voices)
+                    {
+                        <FluentOption Value="@voice.Id" Disabled="@(!voice.IsInstalled)">
+                            @voice.Name: @voice.Description@(voice.IsInstalled ? "" : " (not installed)")
+                        </FluentOption>
+                    }
+                </FluentSelect>
+
+                @if (SelectedPreset is VoicePreset chosen)
+                {
+                    <FluentText Class="clip-hint">
+                        Speaks as @(SpeechVoiceCatalogue.Find(chosen.VoiceId)?.Name ?? chosen.VoiceId), speed @SpeechLabels.Rate((int)Math.Round(chosen.Rate * 100)),
+                        pitch @SpeechLabels.Pitch(chosen.Pitch)@(SpeechEffectCatalogue.Parse(chosen.EffectsJson) is { Count: > 0 } fx ? ", with " + string.Join(", ", fx.Select(SpeechEffectCatalogue.NameOf)).ToLowerInvariant() : "").
+                        Change the preset under Voice presets and every announcement using it changes too.
+                    </FluentText>
+                }
+                else
+                {
+                    <div class="clip-field">
+                        <FluentText Weight="TextWeight.Semibold">Speed</FluentText>
+                        <div class="clip-slider">
+                            <FluentSlider TValue="int" Min="@((int)(SpeechRules.MinRate * 100))" Max="@((int)(SpeechRules.MaxRate * 100))" Step="5"
+                                          @bind-Value="ratePercent" Class="clip-slider-input" />
+                            <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@SpeechLabels.Rate(ratePercent)</FluentText>
+                        </div>
+                    </div>
+
+                    <div class="clip-field">
+                        <FluentText Weight="TextWeight.Semibold">Pitch</FluentText>
+                        <div class="clip-slider">
+                            <FluentSlider TValue="int" Min="@SpeechRules.MinPitch" Max="@SpeechRules.MaxPitch" Step="1"
+                                          @bind-Value="pitch" Class="clip-slider-input" />
+                            <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@SpeechLabels.Pitch(pitch)</FluentText>
+                        </div>
+                    </div>
+                }
+
+                <div class="clip-preview">
+                    <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Speaker2())"
+                                  OnClick="@PreviewAsync" Disabled="@(isPreviewing || isSaving)">
+                        @(isPreviewing ? "Speaking..." : "Preview")
+                    </FluentButton>
+                    @if (previewUrl is not null)
+                    {
+                        <audio @key="previewUrl" class="clip-preview-audio" controls autoplay src="@previewUrl"></audio>
+                    }
+                </div>
             }
 
             <FluentTextInput @bind-Value="name" Label="Name" Required="true" Width="100%" Maxlength="@AudioClip.NameMaxLength"
@@ -135,6 +232,7 @@
 
 @code {
     private const string UploadSource = "upload";
+    private const string SpeechSource = "speech";
     private const string EveryLocation = "all";
 
     // What the dialog closes with when Delete is pressed; the page asks to confirm and deletes.
@@ -160,6 +258,54 @@
     [Parameter]
     public IReadOnlyList<AudioClipFileOption> Files { get; set; } = [];
 
+    // Opens on "Type an announcement" (the automation dialog's New announcement button).
+    [Parameter]
+    public bool StartWithSpeech { get; set; }
+
+    // The presets the caller can see; only those usable at the clip's location are offered.
+    [Parameter]
+    public IReadOnlyList<VoicePreset> Presets { get; set; } = [];
+
+    private const string PresetPrefix = "preset:";
+    private const string NoInsert = "none";
+
+    private string? fallbackText;
+    private int insertVersion;
+
+    // Adds the part where the words end, then puts the dropdown back to its prompt.
+    private void InsertPart(string? key)
+    {
+        if (string.IsNullOrEmpty(key) || key == NoInsert)
+        {
+            return;
+        }
+
+        string words = (speechText ?? string.Empty).TrimEnd();
+        speechText = (words.Length == 0 ? string.Empty : words + " ") + SpeechTemplate.Token(key);
+        insertVersion++;
+    }
+
+    private IReadOnlyList<SpeechVoiceOption> voices = [];
+    private string? speechText;
+    private string voiceId = SpeechVoiceCatalogue.DefaultVoiceId;
+    private int ratePercent = 100;
+    private int pitch;
+    private string? previewUrl;
+    private bool isPreviewing;
+
+    private int? ChosenLocationId => int.TryParse(locationValue, out int id) ? id : null;
+
+    // A preset for one location can only be used by clips at that location.
+    private IEnumerable<VoicePreset> UsablePresets =>
+        Presets.Where(p => p.LocationId is null || p.LocationId == ChosenLocationId);
+
+    private VoicePreset? SelectedPreset =>
+        voiceId.StartsWith(PresetPrefix, StringComparison.Ordinal) && Guid.TryParse(voiceId[PresetPrefix.Length..], out Guid id)
+            ? UsablePresets.FirstOrDefault(p => p.Id == id)
+            : null;
+
+    private bool IsSpeech => Clip is null ? source == SpeechSource : Clip.Kind == AudioClipKind.Speech;
+
     private string source = UploadSource;
     private FluentInputFileEventArgs? uploaded;
     private int uploadProgressPercent;
@@ -175,10 +321,27 @@
 
     protected override void OnInitialized()
     {
+        voices = _audioClipService.ListVoices();
+
+        if (voices.FirstOrDefault(v => v.IsInstalled) is { } firstInstalled && !voices.Any(v => v.Id == voiceId && v.IsInstalled))
+        {
+            voiceId = firstInstalled.Id;
+        }
+
         if (Clip is null)
         {
+            source = StartWithSpeech ? SpeechSource : UploadSource;
             locationValue = CanChooseEveryLocation ? EveryLocation : Locations.FirstOrDefault()?.Id.ToString() ?? EveryLocation;
             return;
+        }
+
+        if (Clip.Kind == AudioClipKind.Speech)
+        {
+            speechText = Clip.SpeechText;
+            fallbackText = Clip.SpeechFallbackText;
+            voiceId = Clip.VoicePresetId is Guid presetId ? PresetPrefix + presetId.ToString("N") : Clip.SpeechVoiceId ?? voiceId;
+            ratePercent = (int)Math.Round((Clip.SpeechRate ?? 1.0) * 100);
+            pitch = Clip.SpeechPitch ?? 0;
         }
 
         name = Clip.Name;
@@ -224,6 +387,17 @@
     {
         errorMessage = null;
 
+        if (IsSpeech)
+        {
+            NameFromWords();
+
+            if (VoiceProblem is string problem)
+            {
+                errorMessage = problem;
+                return;
+            }
+        }
+
         AudioClipDetails details = new(
             name,
             int.TryParse(locationValue, out int locationId) ? locationId : null,
@@ -243,9 +417,17 @@
         isSaving = true;
         Result<AudioClip> result;
 
-        if (Clip is not null)
+        if (Clip is not null && IsSpeech)
+        {
+            result = await _audioClipService.UpdateSpeechAsync(Scope, Clip.Id, CurrentSpeech(), details, userResult.Data);
+        }
+        else if (Clip is not null)
         {
             result = await _audioClipService.UpdateAsync(Scope, Clip.Id, details);
+        }
+        else if (IsSpeech)
+        {
+            result = await _audioClipService.CreateSpeechAsync(Scope, CurrentSpeech(), details, userResult.Data);
         }
         else if (source != UploadSource && Guid.TryParse(source, out Guid fileId))
         {
@@ -278,6 +460,58 @@
 
         _toastService.ShowSuccess(Clip is null ? $"Added \"{result.Data!.Name}\"." : "Clip saved.");
         await Dialog.CloseAsync(true);
+    }
+
+    // A preset chosen for one location stops being offered when "Plays at" moves elsewhere.
+    private string? VoiceProblem => voiceId.StartsWith(PresetPrefix, StringComparison.Ordinal) && SelectedPreset is null
+        ? "The preset you chose can't be used where this announcement plays. Choose another voice."
+        : null;
+
+    private AudioClipSpeech CurrentSpeech() => SelectedPreset is VoicePreset preset
+        ? new(speechText ?? string.Empty, new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson)), preset.Id, fallbackText)
+        : new(speechText ?? string.Empty, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch), FallbackText: fallbackText);
+
+    private async Task PreviewAsync()
+    {
+        errorMessage = VoiceProblem;
+
+        if (errorMessage is not null)
+        {
+            return;
+        }
+
+        Result<string> userResult = await _securityService.GetCurrentUserIdAsync();
+        if (!userResult.IsSuccess || userResult.Data is null)
+        {
+            errorMessage = "Couldn't work out who you are. Refresh the page and sign in again.";
+            return;
+        }
+
+        isPreviewing = true;
+        Result<Guid> preview = await _audioClipService.PreviewSpeechAsync(Scope, CurrentSpeech(), userResult.Data);
+        isPreviewing = false;
+
+        if (!preview.IsSuccess)
+        {
+            errorMessage = preview.Error;
+            return;
+        }
+
+        previewUrl = $"/api/speech/preview/{preview.Data:N}";
+
+        NameFromWords();
+    }
+
+    // An announcement's name defaults to the start of its words, so it can be saved straight away.
+    private void NameFromWords()
+    {
+        // With live parts, the fallback reads better as a name than the words with their braces.
+        string? source = SpeechTemplate.HasParts(speechText) ? fallbackText : speechText;
+
+        if (string.IsNullOrWhiteSpace(name) && source?.Trim() is { Length: > 0 } words)
+        {
+            name = words.Length <= 40 ? words : words[..40].Trim() + "…";
+        }
     }
 
     private async Task RequestDeleteAsync()

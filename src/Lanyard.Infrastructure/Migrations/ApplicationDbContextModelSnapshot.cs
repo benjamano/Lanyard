@@ -281,6 +281,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<Guid?>("FileMetadataId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("LocationId")
                         .HasColumnType("integer");
 
@@ -289,8 +292,33 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("SpeechFallbackText")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("SpeechPitch")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("SpeechRate")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("SpeechRenderKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SpeechText")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("SpeechVoiceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTime?>("UpdateDate")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("VoicePresetId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Volume")
                         .HasColumnType("integer");
@@ -305,6 +333,8 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.HasIndex("LocationId");
 
+                    b.HasIndex("VoicePresetId");
+
                     b.ToTable("AudioClips");
                 });
 
@@ -314,7 +344,11 @@ namespace Lanyard.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AudioClipId")
+                    b.Property<string>("AnnouncementText")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid?>("AudioClipId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("AudioClipScheduleId")
@@ -2019,6 +2053,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<bool>("ShowPartyNamesOnScreens")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("SpeakPartyNamesAloud")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("ThemeColorHex")
                         .HasColumnType("text");
 
@@ -3256,6 +3293,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<DateTime>("PlayedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId");
@@ -3623,6 +3663,68 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasIndex("CompanyId", "Status", "LocationId");
 
                     b.ToTable("OperationsAlerts");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PacketRecording", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClientVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("DeleteDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("DroppedCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("GameCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsComplete")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("PacketCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RecordedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId");
+
+                    b.HasIndex("FileId");
+
+                    b.HasIndex("CompanyId", "RecordedAtUtc");
+
+                    b.ToTable("PacketRecordings");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyBooking", b =>
@@ -5314,6 +5416,66 @@ namespace Lanyard.Infrastructure.Migrations
                     b.ToTable("PushSubscriptions");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.VoicePreset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("DeleteDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EffectsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]");
+
+                    b.Property<int>("Engine")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Pitch")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("Rate")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VoiceId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("LocationId");
+
+                    b.ToTable("VoicePresets");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.YoungWorkerStatus", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5572,7 +5734,13 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("ClientZoneLaserGameStatusWidget_ClientId");
 
+                    b.Property<int>("GameHistoryCount")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("ShowCurrentGameStatus")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("ShowGameHistory")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("ShowTimeLeft")
@@ -5953,11 +6121,18 @@ namespace Lanyard.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("LocationId");
 
+                    b.HasOne("Lanyard.Infrastructure.Models.VoicePreset", "VoicePreset")
+                        .WithMany()
+                        .HasForeignKey("VoicePresetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("CreatedByUser");
 
                     b.Navigation("FileMetadata");
 
                     b.Navigation("Location");
+
+                    b.Navigation("VoicePreset");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.AudioClipPlay", b =>
@@ -5965,8 +6140,7 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasOne("Lanyard.Infrastructure.Models.AudioClip", "AudioClip")
                         .WithMany()
                         .HasForeignKey("AudioClipId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Lanyard.Infrastructure.Models.AudioClipSchedule", "AudioClipSchedule")
                         .WithMany()
@@ -7129,6 +7303,31 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Navigation("SubjectUser");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PacketRecording", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.FileMetadata", "File")
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Client");
+
+                    b.Navigation("File");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyBooking", b =>
                 {
                     b.HasOne("Lanyard.Infrastructure.Models.Company", "Company")
@@ -7786,6 +7985,29 @@ namespace Lanyard.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.VoicePreset", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.UserProfile", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Lanyard.Infrastructure.Models.Location", "Location")
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Location");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.YoungWorkerStatus", b =>

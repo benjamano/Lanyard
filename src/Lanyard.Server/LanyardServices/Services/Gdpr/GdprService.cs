@@ -337,6 +337,15 @@ public class GdprService : IGdprService
                 audioClip.CreatedByUserId = null;
             }
 
+            List<VoicePreset> voicePresets = await ctx.VoicePresets
+                .Where(x => x.CreatedByUserId == userId)
+                .ToListAsync();
+
+            foreach (VoicePreset voicePreset in voicePresets)
+            {
+                voicePreset.CreatedByUserId = null;
+            }
+
             List<AudioClipPlay> audioClipPlays = await ctx.AudioClipPlays
                 .Where(x => x.TriggeredByUserId == userId)
                 .ToListAsync();

@@ -140,7 +140,19 @@ public class ClientZoneLaserGameStatusWidget : DashboardWidget
     public bool ShowTimeLeft { get; set; } = false;
     public bool ShowCurrentGameStatus { get; set; } = false;
 
+    // Off by default, so status widgets that existed before game history keep looking the same.
+    public bool ShowGameHistory { get; set; } = false;
+
+    // How many finished games the history list shows, newest first.
+    public int GameHistoryCount { get; set; } = DefaultGameHistoryCount;
+
     public Guid? ClientId { get; set; }
+
+    public const int DefaultGameHistoryCount = 5;
+    public const int MinGameHistoryCount = 1;
+    public const int MaxGameHistoryCount = 20;
+
+    public static int ClampGameHistoryCount(int count) => Math.Clamp(count, MinGameHistoryCount, MaxGameHistoryCount);
 }
 
 public class ClientZoneLaserScoreboardWidget : DashboardWidget
@@ -560,7 +572,8 @@ public class WhatsOnTodayWidget : DashboardWidget
 
 // A kiosk's camera or capture card, live, streamed over the same WebRTC path as the projection
 // Live Capture step. On a kiosk it plays as that kiosk (its viewer token); on a signed-in
-// dashboard only Admins and Managers see it. The designer never opens a stream.
+// dashboard only Admins and Managers see it. The designer canvas shows a stand-in; Preview
+// and viewing the dashboard open the stream.
 public class LiveCaptureWidget : DashboardWidget
 {
     [SetsRequiredMembers]
