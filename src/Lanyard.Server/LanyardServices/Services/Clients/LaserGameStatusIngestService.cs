@@ -39,7 +39,10 @@ public sealed class LaserGameStatusIngestService(
         statusStore.TryGetStatus(clientId, out LaserGameStatusDTO? previous);
 
         bool gameJustEnded = previous?.Status == GameStatus.InGame && status.Status == GameStatus.NotStarted;
-        bool previousWasReplay = previous?.IsReplay == true;
+
+        // Also asked of the capture store: the live store forgets a kiosk when it disconnects, and
+        // a kiosk that drops mid-replay must still come back through the handover.
+        bool previousWasReplay = captureStore.SwapLastPublishWasReplay(clientId, status.IsReplay) || previous?.IsReplay == true;
 
         statusStore.UpdateStatus(clientId, status);
 
@@ -76,14 +79,30 @@ public sealed class LaserGameStatusIngestService(
         }
         else if (previousWasReplay)
         {
-            // Back to live. If the engine followed the replay, this publish must reach it too
-            // (still as the replay) so its edges match the kiosk again; if it never saw the
-            // replay, it is already in step and this edge isn't a real one.
-            tag = captureStore.TakeEngineReplayTag(clientId);
+            // Back to live. If the engine followed the replay, it must be brought back in step
+            // (still as the replay) before this real publish; if it never saw the replay, it
+            // already is.
+            AutomationRunTag? followed = captureStore.TakeEngineReplayTag(clientId);
 
-            if (tag == null)
+            if (followed != null)
             {
-                return;
+                if (status.Status == GameStatus.NotStarted)
+                {
+                    // The kiosk dropped the replayed game: a handover, part of the replay.
+                    tag = followed;
+                }
+                else
+                {
+                    // A real game started over the replay (the kiosk only leaves a replay mid-game
+                    // when one does). Close the replayed game as the test it was, then let the
+                    // real start through as itself.
+                    automationEngine.EnqueueTransition(clientId, GameStatus.NotStarted, null, followed);
+                    tag = null;
+                }
+            }
+            else
+            {
+                tag = null;
             }
         }
         else

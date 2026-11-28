@@ -27,6 +27,12 @@ public interface IPacketCaptureStore
     void StartReplaySession(Guid clientId, AutomationRunTag? automation);
     void EndReplaySession(Guid clientId);
 
+    /// <summary>
+    /// Follows the kiosk's reports: the session ends when the kiosk comes back to idle after
+    /// reporting a replay under it. An idle report from before the replay began is ignored.
+    /// </summary>
+    void OnKioskReported(Guid clientId, PacketCaptureMode mode);
+
     /// <summary>The tag a replay's automation runs under, or null when it mustn't fire automation.</summary>
     AutomationRunTag? GetReplayAutomation(Guid clientId);
 
@@ -39,10 +45,23 @@ public interface IPacketCaptureStore
     /// </summary>
     AutomationRunTag? TakeEngineReplayTag(Guid clientId);
 
-    void RememberRecordingRequester(Guid clientId, string userId);
+    /// <summary>
+    /// Whether the kiosk's last laser game publish was a replay. Kept here as well as in the live
+    /// status store, which is cleared when a kiosk disconnects, so a kiosk that drops mid-replay
+    /// still comes back through the handover.
+    /// </summary>
+    bool SwapLastPublishWasReplay(Guid clientId, bool isReplay);
 
-    /// <summary>Who pressed Record on this kiosk, once; null when the server doesn't know.</summary>
-    string? TakeRecordingRequester(Guid clientId);
+    void RememberRecordingRequester(Guid clientId, string userId, DateTime requestedUtc);
+
+    /// <summary>
+    /// Who pressed Record for a recording that started at this time, or null when the server
+    /// doesn't know (it restarted, or the recording is older than the last Record pressed).
+    /// </summary>
+    string? FindRecordingRequester(Guid clientId, DateTime recordedAtUtc);
+
+    /// <summary>Once that recording is safely stored, so a later one isn't credited to them too.</summary>
+    void ForgetRecordingRequester(Guid clientId, string userId);
 }
 
 public sealed class PacketCaptureStore(TimeProvider timeProvider) : IPacketCaptureStore
@@ -50,11 +69,15 @@ public sealed class PacketCaptureStore(TimeProvider timeProvider) : IPacketCaptu
     // A replay is minutes long; anything older was abandoned (the kiosk went away mid-replay).
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(6);
 
+    // The kiosk stamps its recording a moment after the server sent Record; allow for clock drift.
+    private static readonly TimeSpan RequesterClockSlack = TimeSpan.FromMinutes(2);
+
     private readonly ConcurrentDictionary<Guid, byte> _busy = new();
     private readonly ConcurrentDictionary<Guid, PacketCaptureStateDTO> _states = new();
-    private readonly ConcurrentDictionary<Guid, (AutomationRunTag? Tag, DateTime StartedUtc)> _sessions = new();
+    private readonly ConcurrentDictionary<Guid, Session> _sessions = new();
     private readonly ConcurrentDictionary<Guid, AutomationRunTag> _engineFollowed = new();
-    private readonly ConcurrentDictionary<Guid, string> _requesters = new();
+    private readonly ConcurrentDictionary<Guid, bool> _lastPublishWasReplay = new();
+    private readonly ConcurrentDictionary<Guid, (string UserId, DateTime RequestedUtc)> _requesters = new();
 
     public event Action<Guid>? StateChanged;
 
@@ -81,20 +104,37 @@ public sealed class PacketCaptureStore(TimeProvider timeProvider) : IPacketCaptu
     public PacketCaptureStateDTO? GetState(Guid clientId) => _states.TryGetValue(clientId, out PacketCaptureStateDTO? state) ? state : null;
 
     public void StartReplaySession(Guid clientId, AutomationRunTag? automation)
-        => _sessions[clientId] = (automation, timeProvider.GetUtcNow().UtcDateTime);
+        => _sessions[clientId] = new Session(automation, timeProvider.GetUtcNow().UtcDateTime);
 
     public void EndReplaySession(Guid clientId) => _sessions.TryRemove(clientId, out _);
 
+    public void OnKioskReported(Guid clientId, PacketCaptureMode mode)
+    {
+        if (!_sessions.TryGetValue(clientId, out Session? session))
+        {
+            return;
+        }
+
+        if (mode is PacketCaptureMode.Downloading or PacketCaptureMode.Replaying or PacketCaptureMode.ReplayFinished)
+        {
+            session.KioskReportedReplay = true;
+        }
+        else if (session.KioskReportedReplay)
+        {
+            _sessions.TryRemove(new KeyValuePair<Guid, Session>(clientId, session));
+        }
+    }
+
     public AutomationRunTag? GetReplayAutomation(Guid clientId)
     {
-        if (!_sessions.TryGetValue(clientId, out (AutomationRunTag? Tag, DateTime StartedUtc) session))
+        if (!_sessions.TryGetValue(clientId, out Session? session))
         {
             return null;
         }
 
         if (timeProvider.GetUtcNow().UtcDateTime - session.StartedUtc > SessionLifetime)
         {
-            _sessions.TryRemove(clientId, out _);
+            _sessions.TryRemove(new KeyValuePair<Guid, Session>(clientId, session));
             return null;
         }
 
@@ -105,7 +145,40 @@ public sealed class PacketCaptureStore(TimeProvider timeProvider) : IPacketCaptu
 
     public AutomationRunTag? TakeEngineReplayTag(Guid clientId) => _engineFollowed.TryRemove(clientId, out AutomationRunTag? tag) ? tag : null;
 
-    public void RememberRecordingRequester(Guid clientId, string userId) => _requesters[clientId] = userId;
+    public bool SwapLastPublishWasReplay(Guid clientId, bool isReplay)
+    {
+        bool previous = false;
 
-    public string? TakeRecordingRequester(Guid clientId) => _requesters.TryRemove(clientId, out string? userId) ? userId : null;
+        _lastPublishWasReplay.AddOrUpdate(clientId, isReplay, (_, old) =>
+        {
+            previous = old;
+            return isReplay;
+        });
+
+        return previous;
+    }
+
+    public void RememberRecordingRequester(Guid clientId, string userId, DateTime requestedUtc)
+        => _requesters[clientId] = (userId, requestedUtc);
+
+    public string? FindRecordingRequester(Guid clientId, DateTime recordedAtUtc)
+        => _requesters.TryGetValue(clientId, out (string UserId, DateTime RequestedUtc) requester)
+            && recordedAtUtc >= requester.RequestedUtc - RequesterClockSlack
+                ? requester.UserId
+                : null;
+
+    public void ForgetRecordingRequester(Guid clientId, string userId)
+    {
+        if (_requesters.TryGetValue(clientId, out (string UserId, DateTime RequestedUtc) requester) && requester.UserId == userId)
+        {
+            _requesters.TryRemove(new KeyValuePair<Guid, (string, DateTime)>(clientId, requester));
+        }
+    }
+
+    private sealed class Session(AutomationRunTag? tag, DateTime startedUtc)
+    {
+        public AutomationRunTag? Tag { get; } = tag;
+        public DateTime StartedUtc { get; } = startedUtc;
+        public volatile bool KioskReportedReplay;
+    }
 }

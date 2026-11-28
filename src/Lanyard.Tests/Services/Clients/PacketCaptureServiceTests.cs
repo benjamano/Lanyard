@@ -233,7 +233,7 @@ public class PacketCaptureServiceTests
         Assert.AreEqual(LaserCaptureStopMode.UntilStopped, sent.Mode);
         Assert.AreEqual(120, sent.MaxMinutes);
         Assert.AreEqual(StartPacketRecordingRequestDTO.MaxNoteLength, sent.Note!.Length);
-        Assert.AreEqual(AdminId, h.Store.TakeRecordingRequester(h.ClientId));
+        Assert.AreEqual(AdminId, h.Store.FindRecordingRequester(h.ClientId, DateTime.UtcNow));
     }
 
     [TestMethod]
@@ -244,7 +244,30 @@ public class PacketCaptureServiceTests
         Result<PacketCaptureStateDTO> result = await h.Service.StartRecordingAsync(h.ClientId, new StartPacketRecordingRequestDTO());
 
         Assert.AreEqual("This kiosk isn't capturing game packets.", result.Error);
-        Assert.IsNull(h.Store.TakeRecordingRequester(h.ClientId));
+        Assert.IsNull(h.Store.FindRecordingRequester(h.ClientId, DateTime.UtcNow));
+    }
+
+    [TestMethod]
+    public async Task ASendThatFailsUnexpectedly_EndsTheReplaySession()
+    {
+        Harness h = Build(kioskThrows: new InvalidOperationException("The connection closed."));
+        Guid recordingId = await SeedRecordingAsync(h);
+
+        Result<PacketCaptureStateDTO> result = await h.Service.StartReplayAsync(h.ClientId, recordingId, 1, runAutomation: true);
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.IsNull(h.Store.GetReplayAutomation(h.ClientId));
+    }
+
+    [TestMethod]
+    public async Task ANullRecordingRequest_IsTreatedAsTheDefaults()
+    {
+        Harness h = Build();
+
+        Result<PacketCaptureStateDTO> result = await h.Service.StartRecordingAsync(h.ClientId, null!);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual(LaserCaptureStopMode.NextGame, ((StartPacketRecordingRequestDTO)h.Sent.Single().Args[0]!).Mode);
     }
 
     [TestMethod]

@@ -84,6 +84,8 @@ public class PacketCaptureService(
 
     public Task<Result<PacketCaptureStateDTO>> StartRecordingAsync(Guid clientId, StartPacketRecordingRequestDTO request)
     {
+        request ??= new StartPacketRecordingRequestDTO();
+
         StartPacketRecordingRequestDTO sanitised = new()
         {
             Mode = Enum.IsDefined(request.Mode) ? request.Mode : LaserCaptureStopMode.NextGame,
@@ -91,9 +93,11 @@ public class PacketCaptureService(
             Note = Truncate(request.Note?.Trim(), StartPacketRecordingRequestDTO.MaxNoteLength),
         };
 
+        DateTime requestedUtc = DateTime.UtcNow;
+
         return SendAsync(clientId, ClientHubMethods.StartPacketRecording, sanitised, "start recording", onAccepted: (client, userId) =>
         {
-            store.RememberRecordingRequester(client.Id, userId);
+            store.RememberRecordingRequester(client.Id, userId, requestedUtc);
             return Task.CompletedTask;
         });
     }
@@ -103,51 +107,60 @@ public class PacketCaptureService(
 
     public async Task<Result<PacketCaptureStateDTO>> StartReplayAsync(Guid clientId, Guid recordingId, double speed, bool runAutomation)
     {
-        if (!PacketCaptureRules.IsAllowedSpeed(speed))
+        try
         {
-            return Result<PacketCaptureStateDTO>.Fail("Pick a replay speed of 1x, 2x, 5x or 10x.");
+            if (!PacketCaptureRules.IsAllowedSpeed(speed))
+            {
+                return Result<PacketCaptureStateDTO>.Fail("Pick a replay speed of 1x, 2x, 5x or 10x.");
+            }
+
+            if (!await IsAdminAsync())
+            {
+                return Result<PacketCaptureStateDTO>.Fail(NotAllowed);
+            }
+
+            await using ApplicationDbContext ctx = await contextFactory.CreateDbContextAsync();
+
+            PacketRecording? recording = await ctx.PacketRecordings
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Include(x => x.File)
+                .FirstOrDefaultAsync(x => x.Id == recordingId && x.DeleteDate == null);
+
+            if (recording?.File is not { IsActive: true })
+            {
+                return Result<PacketCaptureStateDTO>.Fail("That recording isn't available any more. Its file may have been deleted from File Manager.");
+            }
+
+            StartPacketReplayRequestDTO request = new()
+            {
+                RecordingId = recording.Id,
+                FileId = recording.FileId,
+                Speed = speed,
+                Name = recording.Note ?? PacketRecordingUploadService.ToVenueTime(recording.RecordedAtUtc).ToString("d MMM yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("en-GB")),
+            };
+
+            return await SendAsync(clientId, ClientHubMethods.StartPacketReplay, request, "start a replay", onAccepted: (client, userId) =>
+            {
+                logger.LogInformation("User {UserId} started replaying recording {RecordingId} on client {ClientId} at {Speed}x (automation {Automation})",
+                    userId, recording.Id, client.Id, speed, runAutomation ? "on" : "off");
+
+                return Task.CompletedTask;
+            },
+            // Set before sending: the kiosk's first replayed status can arrive before its reply does.
+            beforeSend: async (client, userId) =>
+            {
+                AutomationRunTag? automation = runAutomation ? new AutomationRunTag(userId, await GetDisplayNameAsync(ctx, userId)) : null;
+                store.StartReplaySession(client.Id, automation);
+            },
+            onRefused: client => store.EndReplaySession(client.Id));
         }
-
-        if (!await IsAdminAsync())
+        catch (Exception ex)
         {
-            return Result<PacketCaptureStateDTO>.Fail(NotAllowed);
+            // Only reached before anything was sent; SendAsync undoes its own session on failure.
+            logger.LogError(ex, "Error starting a replay of recording {RecordingId} on client {ClientId}", recordingId, clientId);
+            return Result<PacketCaptureStateDTO>.Fail($"Couldn't start the replay: {ex.Message}");
         }
-
-        await using ApplicationDbContext ctx = await contextFactory.CreateDbContextAsync();
-
-        PacketRecording? recording = await ctx.PacketRecordings
-            .AsNoTracking()
-            .TagWithCallSite()
-            .Include(x => x.File)
-            .FirstOrDefaultAsync(x => x.Id == recordingId && x.DeleteDate == null);
-
-        if (recording?.File is not { IsActive: true })
-        {
-            return Result<PacketCaptureStateDTO>.Fail("That recording isn't available any more. Its file may have been deleted from File Manager.");
-        }
-
-        StartPacketReplayRequestDTO request = new()
-        {
-            RecordingId = recording.Id,
-            FileId = recording.FileId,
-            Speed = speed,
-            Name = recording.Note ?? recording.RecordedAtUtc.ToString("d MMM yyyy HH:mm"),
-        };
-
-        return await SendAsync(clientId, ClientHubMethods.StartPacketReplay, request, "start a replay", onAccepted: (client, userId) =>
-        {
-            logger.LogInformation("User {UserId} started replaying recording {RecordingId} on client {ClientId} at {Speed}x (automation {Automation})",
-                userId, recording.Id, client.Id, speed, runAutomation ? "on" : "off");
-
-            return Task.CompletedTask;
-        },
-        // Set before sending: the kiosk's first replayed status can arrive before its reply does.
-        beforeSend: async (client, userId) =>
-        {
-            AutomationRunTag? automation = runAutomation ? new AutomationRunTag(userId, await GetDisplayNameAsync(ctx, userId)) : null;
-            store.StartReplaySession(client.Id, automation);
-        },
-        onRefused: client => store.EndReplaySession(client.Id));
     }
 
     public Task<Result<PacketCaptureStateDTO>> StopReplayAsync(Guid clientId)
@@ -280,6 +293,8 @@ public class PacketCaptureService(
         Func<Client, string, Task>? beforeSend = null,
         Action<Client>? onRefused = null)
     {
+        Client? sentTo = null;
+
         try
         {
             if (!await IsAdminAsync())
@@ -323,6 +338,8 @@ public class PacketCaptureService(
             {
                 Result<string> userIdResult = await securityService.GetCurrentUserIdAsync();
                 string userId = userIdResult.Data ?? string.Empty;
+
+                sentTo = client;
 
                 if (beforeSend != null)
                 {
@@ -391,6 +408,12 @@ public class PacketCaptureService(
         }
         catch (Exception ex)
         {
+            // Undo whatever beforeSend set up (a replay session), so nothing lingers.
+            if (sentTo != null)
+            {
+                onRefused?.Invoke(sentTo);
+            }
+
             logger.LogError(ex, "Error asking client {ClientId} to {Action}", clientId, action);
             return Result<PacketCaptureStateDTO>.Fail($"Couldn't {action}: {ex.Message}");
         }

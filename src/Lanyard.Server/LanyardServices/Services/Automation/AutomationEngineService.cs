@@ -178,8 +178,12 @@ public class AutomationEngineService(
         _lastKnownStatus[clientId] = newStatus;
 
         // Starts a fresh idle stretch. Idle rules key off this instant, so moving it is what
-        // makes an already-fired rule eligible again.
-        _lastTransitionUtc[clientId] = DateTime.UtcNow;
+        // makes an already-fired rule eligible again. A replayed game leaves it alone: the arena
+        // stayed idle, and an idle rule mustn't fire again for real because of a test.
+        if (tag == null)
+        {
+            _lastTransitionUtc[clientId] = DateTime.UtcNow;
+        }
 
         if (newStatus == GameStatus.InGame)
         {
@@ -1018,11 +1022,13 @@ public class AutomationEngineService(
         .Distinct();
 
     // The status store, not _lastKnownStatus: the hub clears the store when a kiosk disconnects,
-    // so a kiosk that drops mid-game doesn't stay "in game" forever.
+    // so a kiosk that drops mid-game doesn't stay "in game" forever. A replayed game isn't a real
+    // one: the arena is empty, so conditions see the kiosk as not in a game.
     private bool IsClientInGame(Guid clientId)
     {
         return _laserGameStatusStore.TryGetStatus(clientId, out LaserGameStatusDTO? status)
-            && status?.Status == GameStatus.InGame;
+            && status?.Status == GameStatus.InGame
+            && !status.IsReplay;
     }
 
     /// <summary>

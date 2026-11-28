@@ -97,7 +97,7 @@ public class PacketRecordingUploadServiceTests
     public async Task Save_StoresTheFileInThePacketCapturesFolder_AndListsTheRecording()
     {
         Harness h = await BuildAsync();
-        h.Store.RememberRecordingRequester(h.ClientId, "admin-1");
+        h.Store.RememberRecordingRequester(h.ClientId, "admin-1", new DateTime(2026, 11, 28, 15, 3, 0, DateTimeKind.Utc));
 
         FormFile file = File(GoodRecording);
         LaserCapture capture = (await h.Service.ValidateAsync(file, CancellationToken.None)).Data!;
@@ -122,6 +122,34 @@ public class PacketRecordingUploadServiceTests
         Assert.AreEqual("1.0.50", saved.ClientVersion);
         Assert.AreEqual("admin-1", saved.RecordedByUserId);
         Assert.AreEqual(new DateTime(2026, 11, 28, 15, 4, 0, DateTimeKind.Utc), DateTime.SpecifyKind(saved.RecordedAtUtc, DateTimeKind.Utc));
+    }
+
+    [TestMethod]
+    public async Task Save_TheSameRecordingTwice_KeepsOneCopy()
+    {
+        Harness h = await BuildAsync();
+        FormFile first = File(GoodRecording);
+        FormFile again = File(GoodRecording);
+
+        Result<PacketRecording> one = await h.Service.SaveAsync(h.ClientId, first, (await h.Service.ValidateAsync(first, CancellationToken.None)).Data!, CancellationToken.None);
+        Result<PacketRecording> two = await h.Service.SaveAsync(h.ClientId, again, (await h.Service.ValidateAsync(again, CancellationToken.None)).Data!, CancellationToken.None);
+
+        Assert.AreEqual(one.Data!.Id, two.Data!.Id);
+        h.Files.Verify(f => f.UploadFileAsync(It.IsAny<IFormFile>(), It.IsAny<Guid?>(), It.IsAny<string>(), It.IsAny<FileUploadOptions>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task Save_AnOlderRecording_IsntCreditedToWhoeverPressedRecordSince()
+    {
+        Harness h = await BuildAsync();
+        h.Store.RememberRecordingRequester(h.ClientId, "admin-2", new DateTime(2026, 11, 28, 18, 0, 0, DateTimeKind.Utc));
+        FormFile file = File(GoodRecording);
+
+        await h.Service.SaveAsync(h.ClientId, file, (await h.Service.ValidateAsync(file, CancellationToken.None)).Data!, CancellationToken.None);
+
+        await using ApplicationDbContext ctx = new(h.Options);
+        Assert.IsNull((await ctx.PacketRecordings.SingleAsync()).RecordedByUserId);
+        Assert.AreEqual("admin-2", h.Store.FindRecordingRequester(h.ClientId, new DateTime(2026, 11, 28, 18, 0, 5, DateTimeKind.Utc)), "Still waiting for its own recording.");
     }
 
     [TestMethod]

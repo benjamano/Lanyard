@@ -204,6 +204,9 @@ public class SignalRControlHub(
             if (await IsCurrentConnectionForClientAsync(getClientResult.Data))
             {
                 _laserGameStatusStore.RemoveStatus(getClientResult.Data);
+
+                // A replay doesn't survive the kiosk going away; nothing later may fire under it.
+                _packetCaptureStore.EndReplaySession(getClientResult.Data);
                 _playerService.MarkClientDisconnected(getClientResult.Data);
             }
 
@@ -363,11 +366,9 @@ public class SignalRControlHub(
 
         _packetCaptureStore.SaveState(clientId, sanitised);
 
-        // Back to live: no later replayed status may fire automation under the old session.
-        if (sanitised.Mode == PacketCaptureMode.Idle)
-        {
-            _packetCaptureStore.EndReplaySession(clientId);
-        }
+        // Ends the replay session once the kiosk, having replayed under it, is back to idle; an
+        // idle report sent before the replay began doesn't count.
+        _packetCaptureStore.OnKioskReported(clientId, sanitised.Mode);
     }
 
     // Called by the kiosk's KioskHealthReporter every heartbeat; the name must match its

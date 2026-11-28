@@ -124,13 +124,60 @@ public class LaserGameStatusIngestServiceTests
     }
 
     [TestMethod]
-    public async Task AfterAReplayTheEngineNeverSaw_TheHandoverIsKeptFromIt_AndTheNextRealGameFiresNormally()
+    public async Task AfterAReplayTheEngineNeverSaw_ItCarriesOnFromTheRealArena()
     {
         await Publish(GameStatus.InGame, replay: true);
-        await Publish(GameStatus.NotStarted);   // back to live
+        await Publish(GameStatus.NotStarted);   // back to live: no edge for an engine still at NotStarted
         await Publish(GameStatus.InGame);       // a real game
 
-        CollectionAssert.AreEqual(new (GameStatus, AutomationRunTag?)[] { (GameStatus.InGame, null) }, _transitions);
+        CollectionAssert.AreEqual(new (GameStatus, AutomationRunTag?)[] { (GameStatus.NotStarted, null), (GameStatus.InGame, null) }, _transitions);
+    }
+
+    [TestMethod]
+    public async Task ARealGameStartingStraightOverAFollowedReplay_ClosesTheReplayAsATest_ThenStartsForReal()
+    {
+        _captureStore.StartReplaySession(_clientId, Tag);
+
+        await Publish(GameStatus.InGame, replay: true);
+        await Publish(GameStatus.InGame);   // the kiosk's first live publish is the real game starting
+
+        CollectionAssert.AreEqual(new (GameStatus, AutomationRunTag?)[]
+        {
+            (GameStatus.InGame, Tag),
+            (GameStatus.NotStarted, Tag),
+            (GameStatus.InGame, null),
+        }, _transitions);
+        AssertNoGameRecorded();
+    }
+
+    [TestMethod]
+    public async Task AKioskThatDropsMidReplay_StillComesBackThroughTheHandover()
+    {
+        _captureStore.StartReplaySession(_clientId, Tag);
+
+        await Publish(GameStatus.InGame, replay: true);
+
+        // The hub clears the live store when the kiosk disconnects.
+        _statusStore.RemoveStatus(_clientId);
+        _captureStore.EndReplaySession(_clientId);
+
+        await Publish(GameStatus.NotStarted);
+
+        CollectionAssert.AreEqual(new (GameStatus, AutomationRunTag?)[] { (GameStatus.InGame, Tag), (GameStatus.NotStarted, Tag) }, _transitions);
+        AssertNoGameRecorded();
+    }
+
+    [TestMethod]
+    public void AnIdleReportFromBeforeTheReplay_DoesntEndItsSession()
+    {
+        _captureStore.StartReplaySession(_clientId, Tag);
+
+        _captureStore.OnKioskReported(_clientId, PacketCaptureMode.Idle);
+        Assert.AreEqual(Tag, _captureStore.GetReplayAutomation(_clientId));
+
+        _captureStore.OnKioskReported(_clientId, PacketCaptureMode.Replaying);
+        _captureStore.OnKioskReported(_clientId, PacketCaptureMode.Idle);
+        Assert.IsNull(_captureStore.GetReplayAutomation(_clientId));
     }
 
     [TestMethod]

@@ -93,8 +93,21 @@ public sealed class PacketRecordingUploadService(
                 return Result<PacketRecording>.Fail(folder.Error!);
             }
 
-            string? requestedBy = captureStore.TakeRecordingRequester(clientId);
             DateTime recordedAtUtc = capture.Header.RecordedAtUtc == default ? DateTime.UtcNow : capture.Header.RecordedAtUtc.ToUniversalTime();
+
+            // A kiosk that didn't hear the 200 sends the same file again: keep the first copy.
+            PacketRecording? already = await ctx.PacketRecordings
+                .AsNoTracking()
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.ClientId == clientId && x.RecordedAtUtc == recordedAtUtc && x.PacketCount == capture.Packets.Count && x.DeleteDate == null, cancellationToken);
+
+            if (already != null)
+            {
+                logger.LogInformation("Client {ClientId} sent recording {RecordingId} again; keeping the copy already stored", clientId, already.Id);
+                return Result<PacketRecording>.Ok(already);
+            }
+
+            string? requestedBy = captureStore.FindRecordingRequester(clientId, recordedAtUtc);
 
             FormFile renamed = new(file.OpenReadStream(), 0, file.Length, file.Name, BuildFileName(client.Name, recordedAtUtc))
             {
@@ -128,6 +141,11 @@ public sealed class PacketRecordingUploadService(
 
             ctx.PacketRecordings.Add(recording);
             await ctx.SaveChangesAsync(cancellationToken);
+
+            if (requestedBy != null)
+            {
+                captureStore.ForgetRecordingRequester(clientId, requestedBy);
+            }
 
             logger.LogInformation("Client {ClientId} uploaded recording {RecordingId}: {Packets} packets, {Games} games, file {FileId}",
                 clientId, recording.Id, recording.PacketCount, recording.GameCount, recording.FileId);
@@ -175,10 +193,13 @@ public sealed class PacketRecordingUploadService(
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    /// <summary>A UTC time as the venue's clock showed it.</summary>
+    public static DateTime ToVenueTime(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Venue);
+
     /// <summary>e.g. "Laser game 2026-11-28 15-04 Arena kiosk.lanyardcap", in venue time.</summary>
     public static string BuildFileName(string? kioskName, DateTime recordedAtUtc)
     {
-        DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(recordedAtUtc, DateTimeKind.Utc), Venue);
+        DateTime local = ToVenueTime(recordedAtUtc);
 
         StringBuilder safe = new();
 
