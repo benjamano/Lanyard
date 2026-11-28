@@ -159,6 +159,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<AudioClip> AudioClips { get; set; }
         public DbSet<AudioClipPlay> AudioClipPlays { get; set; }
         public DbSet<AudioClipSchedule> AudioClipSchedules { get; set; }
+        public DbSet<VoicePreset> VoicePresets { get; set; }
         public DbSet<PartyBooking> PartyBookings { get; set; }
         public DbSet<PartyLocationSettings> PartyLocationSettings { get; set; }
         public DbSet<PartyMenuItem> PartyMenuItems { get; set; }
@@ -529,6 +530,21 @@ namespace Lanyard.Infrastructure.DataAccess
                 .WithMany()
                 .HasForeignKey(x => x.FileMetadataId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // A preset in use can't be deleted (VoicePresetService checks first), and presets are
+            // only ever soft-deleted, so this never cascades.
+            modelBuilder.Entity<AudioClip>()
+                .HasOne(x => x.VoicePreset)
+                .WithMany()
+                .HasForeignKey(x => x.VoicePresetId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<VoicePreset>(entity =>
+            {
+                entity.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.CreatedByUser).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+                entity.Property(x => x.EffectsJson).HasDefaultValue("[]");
+            });
 
             modelBuilder.Entity<AudioClipPlay>(entity =>
             {

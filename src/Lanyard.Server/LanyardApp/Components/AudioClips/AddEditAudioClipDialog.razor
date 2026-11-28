@@ -79,6 +79,10 @@
                 }
 
                 <FluentSelect TOption="string" TValue="string" @bind-Value="voiceId" Label="Voice" Width="100%">
+                    @foreach (VoicePreset preset in UsablePresets)
+                    {
+                        <FluentOption Value="@(PresetPrefix + preset.Id.ToString("N"))">Preset: @preset.Name</FluentOption>
+                    }
                     @foreach (SpeechVoiceOption voice in voices)
                     {
                         <FluentOption Value="@voice.Id" Disabled="@(!voice.IsInstalled)">
@@ -87,23 +91,33 @@
                     }
                 </FluentSelect>
 
-                <div class="clip-field">
-                    <FluentText Weight="TextWeight.Semibold">Speed</FluentText>
-                    <div class="clip-slider">
-                        <FluentSlider TValue="int" Min="@((int)(SpeechRules.MinRate * 100))" Max="@((int)(SpeechRules.MaxRate * 100))" Step="5"
-                                      @bind-Value="ratePercent" Class="clip-slider-input" />
-                        <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@FormatRate(ratePercent)</FluentText>
+                @if (SelectedPreset is VoicePreset chosen)
+                {
+                    <FluentText Class="clip-hint">
+                        Speaks as @(SpeechVoiceCatalogue.Find(chosen.VoiceId)?.Name ?? chosen.VoiceId), speed @SpeechLabels.Rate((int)Math.Round(chosen.Rate * 100)),
+                        pitch @SpeechLabels.Pitch(chosen.Pitch). Change the preset under Voice presets and every announcement using it changes too.
+                    </FluentText>
+                }
+                else
+                {
+                    <div class="clip-field">
+                        <FluentText Weight="TextWeight.Semibold">Speed</FluentText>
+                        <div class="clip-slider">
+                            <FluentSlider TValue="int" Min="@((int)(SpeechRules.MinRate * 100))" Max="@((int)(SpeechRules.MaxRate * 100))" Step="5"
+                                          @bind-Value="ratePercent" Class="clip-slider-input" />
+                            <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@SpeechLabels.Rate(ratePercent)</FluentText>
+                        </div>
                     </div>
-                </div>
 
-                <div class="clip-field">
-                    <FluentText Weight="TextWeight.Semibold">Pitch</FluentText>
-                    <div class="clip-slider">
-                        <FluentSlider TValue="int" Min="@SpeechRules.MinPitch" Max="@SpeechRules.MaxPitch" Step="1"
-                                      @bind-Value="pitch" Class="clip-slider-input" />
-                        <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@FormatPitch(pitch)</FluentText>
+                    <div class="clip-field">
+                        <FluentText Weight="TextWeight.Semibold">Pitch</FluentText>
+                        <div class="clip-slider">
+                            <FluentSlider TValue="int" Min="@SpeechRules.MinPitch" Max="@SpeechRules.MaxPitch" Step="1"
+                                          @bind-Value="pitch" Class="clip-slider-input" />
+                            <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@SpeechLabels.Pitch(pitch)</FluentText>
+                        </div>
                     </div>
-                </div>
+                }
 
                 <div class="clip-preview">
                     <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Speaker2())"
@@ -221,6 +235,12 @@
     [Parameter]
     public IReadOnlyList<AudioClipFileOption> Files { get; set; } = [];
 
+    // The presets the caller can see; only those usable at the clip's location are offered.
+    [Parameter]
+    public IReadOnlyList<VoicePreset> Presets { get; set; } = [];
+
+    private const string PresetPrefix = "preset:";
+
     private IReadOnlyList<SpeechVoiceOption> voices = [];
     private string? speechText;
     private string voiceId = SpeechVoiceCatalogue.DefaultVoiceId;
@@ -228,6 +248,17 @@
     private int pitch;
     private string? previewUrl;
     private bool isPreviewing;
+
+    private int? ChosenLocationId => int.TryParse(locationValue, out int id) ? id : null;
+
+    // A preset for one location can only be used by clips at that location.
+    private IEnumerable<VoicePreset> UsablePresets =>
+        Presets.Where(p => p.LocationId is null || p.LocationId == ChosenLocationId);
+
+    private VoicePreset? SelectedPreset =>
+        voiceId.StartsWith(PresetPrefix, StringComparison.Ordinal) && Guid.TryParse(voiceId[PresetPrefix.Length..], out Guid id)
+            ? UsablePresets.FirstOrDefault(p => p.Id == id)
+            : null;
 
     private bool IsSpeech => Clip is null ? source == SpeechSource : Clip.Kind == AudioClipKind.Speech;
 
@@ -262,7 +293,7 @@
         if (Clip.Kind == AudioClipKind.Speech)
         {
             speechText = Clip.SpeechText;
-            voiceId = Clip.SpeechVoiceId ?? voiceId;
+            voiceId = Clip.VoicePresetId is Guid presetId ? PresetPrefix + presetId.ToString("N") : Clip.SpeechVoiceId ?? voiceId;
             ratePercent = (int)Math.Round((Clip.SpeechRate ?? 1.0) * 100);
             pitch = Clip.SpeechPitch ?? 0;
         }
@@ -309,6 +340,17 @@
     private async Task SaveAsync()
     {
         errorMessage = null;
+
+        if (IsSpeech)
+        {
+            NameFromWords();
+
+            if (VoiceProblem is string problem)
+            {
+                errorMessage = problem;
+                return;
+            }
+        }
 
         AudioClipDetails details = new(
             name,
@@ -374,12 +416,23 @@
         await Dialog.CloseAsync(true);
     }
 
-    private AudioClipSpeech CurrentSpeech() =>
-        new(speechText ?? string.Empty, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch));
+    // A preset chosen for one location stops being offered when "Plays at" moves elsewhere.
+    private string? VoiceProblem => voiceId.StartsWith(PresetPrefix, StringComparison.Ordinal) && SelectedPreset is null
+        ? "The preset you chose can't be used where this announcement plays. Choose another voice."
+        : null;
+
+    private AudioClipSpeech CurrentSpeech() => SelectedPreset is VoicePreset preset
+        ? new(speechText ?? string.Empty, new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch), preset.Id)
+        : new(speechText ?? string.Empty, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch));
 
     private async Task PreviewAsync()
     {
-        errorMessage = null;
+        errorMessage = VoiceProblem;
+
+        if (errorMessage is not null)
+        {
+            return;
+        }
 
         Result<string> userResult = await _securityService.GetCurrentUserIdAsync();
         if (!userResult.IsSuccess || userResult.Data is null)
@@ -400,20 +453,17 @@
 
         previewUrl = $"/api/speech/preview/{preview.Data:N}";
 
-        if (string.IsNullOrWhiteSpace(name) && speechText is { Length: > 0 } words)
-        {
-            name = words.Length <= 40 ? words.Trim() : words[..40].Trim() + "…";
-        }
+        NameFromWords();
     }
 
-    private static string FormatRate(int percent) => percent == 100 ? "Normal" : $"{percent / 100.0:0.##}×";
-
-    private static string FormatPitch(int semitones) => semitones switch
+    // An announcement's name defaults to the start of its words, so it can be saved straight away.
+    private void NameFromWords()
     {
-        0 => "Normal",
-        > 0 => $"+{semitones} higher",
-        _ => $"{semitones} lower"
-    };
+        if (string.IsNullOrWhiteSpace(name) && speechText?.Trim() is { Length: > 0 } words)
+        {
+            name = words.Length <= 40 ? words : words[..40].Trim() + "…";
+        }
+    }
 
     private async Task RequestDeleteAsync()
     {

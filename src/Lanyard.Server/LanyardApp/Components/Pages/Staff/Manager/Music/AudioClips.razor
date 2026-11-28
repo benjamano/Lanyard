@@ -11,6 +11,7 @@
 @inject IAudioClipService _audioClipService
 @inject IAudioClipPlaybackService _audioClipPlayback
 @inject IAudioClipScheduleService _audioClipScheduleService
+@inject IVoicePresetService _voicePresetService
 @inject ICompanyFeatureService _companyFeatures
 
 <PageTitle>Audio Clips</PageTitle>
@@ -108,6 +109,54 @@
             }
         </div>
     </FluentCard>
+
+    @if (canAdd && clips is not null)
+    {
+        <FluentCard Height="auto" Class="mt-3">
+            <div class="audio-clips-body">
+                <div class="audio-clips-heading">
+                    <div>
+                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Voice presets</FluentText>
+                        <FluentText Class="audio-clips-muted">
+                            Saved voices for typed announcements, such as a deep, slow voice for the arena and a bright one for parties.
+                            Change a preset and every announcement using it is spoken again.
+                        </FluentText>
+                    </div>
+                    <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.PersonVoice())"
+                                  OnClick="@AddPresetAsync">
+                        Add preset
+                    </FluentButton>
+                </div>
+
+                @if (presets.Count == 0)
+                {
+                    <FluentText Class="audio-clips-muted">No presets yet. Add one to give your announcements a consistent voice.</FluentText>
+                }
+                else
+                {
+                    <div class="audio-clips-list">
+                        @foreach (VoicePresetSummary summary in presets)
+                        {
+                            VoicePresetSummary captured = summary;
+                            <div class="audio-clip">
+                                <div class="audio-clip-main">
+                                    <FluentText Weight="TextWeight.Semibold" Class="audio-clip-name">@summary.Preset.Name</FluentText>
+                                    <FluentText Class="audio-clips-muted">@PresetSummary(summary)</FluentText>
+                                </div>
+                                @if (scope is not null && _voicePresetService.CanManage(scope, summary.Preset.LocationId))
+                                {
+                                    <div class="audio-clip-actions">
+                                        <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Edit())"
+                                                      Title="@($"Edit {summary.Preset.Name}")" OnClick="@(() => EditPresetAsync(captured))" />
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </FluentCard>
+    }
 
     @if (canAdd && clips is { Count: > 0 })
     {
@@ -209,6 +258,7 @@
     private List<Location> manageableLocations = [];
     private List<AudioClipPlaySummary> recentPlays = [];
     private List<AudioClipScheduleSummary> schedules = [];
+    private List<VoicePresetSummary> presets = [];
     private string? loadError;
 
     protected override async Task OnInitializedAsync()
@@ -267,6 +317,9 @@
         {
             Result<List<AudioClipScheduleSummary>> scheduleResult = await _audioClipScheduleService.ListAsync(scope);
             schedules = scheduleResult.IsSuccess ? scheduleResult.Data ?? [] : [];
+
+            Result<List<VoicePresetSummary>> presetResult = await _voicePresetService.ListAsync(scope);
+            presets = presetResult.IsSuccess ? presetResult.Data ?? [] : [];
         }
 
         await LoadRecentPlaysAsync();
@@ -320,6 +373,7 @@
             options.Parameters.Add(nameof(AddEditAudioClipDialog.Locations), manageableLocations);
             options.Parameters.Add(nameof(AddEditAudioClipDialog.CanChooseEveryLocation), scope.IsAdmin);
             options.Parameters.Add(nameof(AddEditAudioClipDialog.Files), files);
+            options.Parameters.Add(nameof(AddEditAudioClipDialog.Presets), presets.Select(x => x.Preset).ToList());
         });
 
         if (result.Value is true)
@@ -344,7 +398,9 @@
             options.Header.Title = "Delete audio clip";
             options.Width = "450px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete \"{clip.Name}\"? Its audio file stays in the file manager.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), clip.Kind == AudioClipKind.Speech
+                ? $"Delete \"{clip.Name}\"? Its spoken audio is deleted too."
+                : $"Delete \"{clip.Name}\"? Its audio file stays in the file manager.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
         });
 
@@ -363,6 +419,81 @@
 
         _toastService.ShowSuccess($"Deleted \"{clip.Name}\".");
         await LoadAsync();
+    }
+
+    private Task AddPresetAsync() => OpenPresetDialogAsync(null);
+
+    private Task EditPresetAsync(VoicePresetSummary summary) => OpenPresetDialogAsync(summary);
+
+    private async Task OpenPresetDialogAsync(VoicePresetSummary? summary)
+    {
+        if (scope is null)
+        {
+            return;
+        }
+
+        DialogResult result = await _dialogService.ShowDialogAsync<AddEditVoicePresetDialog>(options =>
+        {
+            options.Width = "520px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(AddEditVoicePresetDialog.Scope), scope);
+            options.Parameters.Add(nameof(AddEditVoicePresetDialog.Preset), summary?.Preset);
+            options.Parameters.Add(nameof(AddEditVoicePresetDialog.UsedBy), summary?.UsedBy ?? 0);
+            options.Parameters.Add(nameof(AddEditVoicePresetDialog.Locations), manageableLocations);
+            options.Parameters.Add(nameof(AddEditVoicePresetDialog.CanChooseEveryLocation), scope.IsAdmin);
+        });
+
+        if (result.Value is true)
+        {
+            await LoadAsync();
+        }
+        else if (summary is not null && result.Value as string == AddEditVoicePresetDialog.DeleteRequested)
+        {
+            await DeletePresetAsync(summary.Preset);
+        }
+    }
+
+    private async Task DeletePresetAsync(VoicePreset preset)
+    {
+        if (scope is null)
+        {
+            return;
+        }
+
+        DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = "Delete voice preset";
+            options.Width = "450px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete \"{preset.Name}\"?");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+        });
+
+        if (confirm.Value is not true)
+        {
+            return;
+        }
+
+        Result<bool> result = await _voicePresetService.DeleteAsync(scope, preset.Id);
+
+        if (!result.IsSuccess)
+        {
+            _toastService.ShowError($"Couldn't delete: {result.Error}");
+            return;
+        }
+
+        _toastService.ShowSuccess($"Deleted \"{preset.Name}\".");
+        await LoadAsync();
+    }
+
+    private static string PresetSummary(VoicePresetSummary summary)
+    {
+        VoicePreset preset = summary.Preset;
+        string voice = SpeechVoiceCatalogue.Find(preset.VoiceId)?.Name ?? preset.VoiceId;
+        string where = preset.Location is null ? "Every location" : $"{preset.Location.Name} only";
+        string used = summary.UsedBy == 0 ? "not used yet" : $"used by {summary.UsedBy} announcement{(summary.UsedBy == 1 ? "" : "s")}";
+
+        return $"{voice} · speed {SpeechLabels.Rate((int)Math.Round(preset.Rate * 100))} · pitch {SpeechLabels.Pitch(preset.Pitch)} · {where} · {used}";
     }
 
     private async Task PlayClipAsync(AudioClip clip)
@@ -491,9 +622,11 @@
         string where = clip.Location is null ? "Every location" : $"{clip.Location.Name} only";
         string dip = clip.EffectiveDuckToPercent == 0 ? "music goes silent" : $"music dips to {clip.EffectiveDuckToPercent}%";
 
-        string voice = clip.Kind == AudioClipKind.Speech && SpeechVoiceCatalogue.Find(clip.SpeechVoiceId) is { } spokenBy
-            ? $" · spoken by {spokenBy.Name}"
-            : string.Empty;
+        string voice = clip.Kind != AudioClipKind.Speech
+            ? string.Empty
+            : clip.VoicePreset is { } preset
+                ? $" · {preset.Name} voice"
+                : SpeechVoiceCatalogue.Find(clip.SpeechVoiceId) is { } spokenBy ? $" · spoken by {spokenBy.Name}" : string.Empty;
 
         return $"{AddEditAudioClipDialog.FormatDuration(clip.DurationSeconds)}{voice} · {where} · {dip}";
     }
