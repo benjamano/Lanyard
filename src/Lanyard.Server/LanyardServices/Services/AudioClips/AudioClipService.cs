@@ -690,7 +690,8 @@ public class AudioClipService(
                 .Select(x => new
                 {
                     x.Id,
-                    ClipName = x.AudioClip!.Name,
+                    ClipName = x.AudioClip == null ? "Live announcement" : x.AudioClip.Name,
+                    x.AnnouncementText,
                     KioskName = x.Client!.Name,
                     x.Source,
                     x.Status,
@@ -710,7 +711,8 @@ public class AudioClipService(
                     x.Status,
                     x.Error,
                     string.Join(' ', new[] { x.FirstName, x.LastName }.Where(n => !string.IsNullOrWhiteSpace(n))) is { Length: > 0 } name ? name : null,
-                    x.RequestedAtUtc))
+                    x.RequestedAtUtc,
+                    x.AnnouncementText))
                 .ToList());
         }
         catch (Exception ex)

@@ -96,7 +96,8 @@
     gap: 8px;
 }
 
-.audio-clip-main ::deep .audio-clip-words {
+.audio-clip-main ::deep .audio-clip-words,
+.audio-clip-play-main ::deep .audio-clip-words {
     font-style: italic;
     overflow-wrap: anywhere;
 }

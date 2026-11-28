@@ -1,0 +1,131 @@
+using Lanyard.Application.Services.AudioClips;
+using Lanyard.Application.Services.Authentication;
+using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.Speech;
+using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Services.Scheduling;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
+
+namespace Lanyard.Tests.Services.Speech;
+
+[TestClass]
+public class LiveAnnouncementServiceTests
+{
+    private sealed class Setup
+    {
+        public required LiveAnnouncementService Service { get; init; }
+        public required Mock<IAudioClipPlaybackService> Playback { get; init; }
+        public required Mock<ISecurityService> Security { get; init; }
+        public required Location Ipswich { get; init; }
+        public required Guid IpswichKiosk { get; init; }
+        public required Guid NorwichKiosk { get; init; }
+        public required LocationScope Manager { get; init; }
+        public required LocationScope Staff { get; init; }
+        public required LocationScope Admin { get; init; }
+    }
+
+    [TestInitialize]
+    public void Reset() => LiveAnnouncementService.ResetRateLimitForTests();
+
+    private static async Task<Setup> SeedAsync()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location ipswich) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        Location norwich = new() { CompanyId = company.Id, Name = "Norwich", IsActive = true };
+        Guid ipswichKiosk = Guid.NewGuid(), norwichKiosk = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Locations.Add(norwich);
+            await ctx.SaveChangesAsync();
+            ctx.Clients.AddRange(
+                new Client { Id = ipswichKiosk, CompanyId = company.Id, Name = "Arena", LocationId = ipswich.Id },
+                new Client { Id = norwichKiosk, CompanyId = company.Id, Name = "Bar", LocationId = norwich.Id });
+            await ctx.SaveChangesAsync();
+        }
+
+        Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
+        factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(options));
+
+        Mock<IAudioClipPlaybackService> playback = new();
+        playback.Setup(p => p.PlayLiveAsync(It.IsAny<LiveAnnouncementRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<List<AudioClipKioskOutcome>>.Ok([]));
+
+        Mock<ISecurityService> security = new();
+        SpeechRenderService speech = new([new FakeSpeechEngine()], NullLogger<SpeechRenderService>.Instance);
+
+        return new Setup
+        {
+            Service = new LiveAnnouncementService(factory.Object, playback.Object, speech, security.Object, TimeProvider.System, NullLogger<LiveAnnouncementService>.Instance),
+            Playback = playback,
+            Security = security,
+            Ipswich = ipswich,
+            IpswichKiosk = ipswichKiosk,
+            NorwichKiosk = norwichKiosk,
+            Manager = new LocationScope(false, ipswich.Id, company.Id, ipswich.Name, IsManager: true),
+            Staff = new LocationScope(false, ipswich.Id, company.Id, ipswich.Name, IsManager: false),
+            Admin = new LocationScope(true, ipswich.Id, company.Id, ipswich.Name)
+        };
+    }
+
+    private static LiveAnnouncement Say(string text, params Guid[] kiosks) => new(text, new SpeechVoiceSettings("piper-cori"), null, kiosks);
+
+    [TestMethod]
+    public async Task AManager_SpeaksAtTheirOwnLocation_AndTheWordsGoWithThePlay()
+    {
+        Setup s = await SeedAsync();
+
+        Result<List<AudioClipKioskOutcome>> result = await s.Service.SpeakNowAsync(s.Manager, Say("  The blue car\\nhas its lights on. ", s.IpswichKiosk), "user-1");
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        s.Playback.Verify(p => p.PlayLiveAsync(
+            It.Is<LiveAnnouncementRequest>(r => r.Text == "The blue car\\nhas its lights on." || r.Text.StartsWith("The blue car")),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task OnlyKiosksAtYourLocation_UnlessYouAreAnAdmin()
+    {
+        Setup s = await SeedAsync();
+
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Hello", s.NorwichKiosk), "user-1")).IsSuccess);
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Admin, Say("Hello", s.NorwichKiosk), "user-2")).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task StaffNeedTheCanPlayAudioClipsRole()
+    {
+        Setup s = await SeedAsync();
+
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Staff, Say("Hello", s.IpswichKiosk), "user-1")).IsSuccess);
+
+        s.Security.Setup(x => x.IsCurrentUserInRoleAsync(AudioClipRoles.CanPlayAudioClips)).ReturnsAsync(true);
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Staff, Say("Hello", s.IpswichKiosk), "user-1")).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task OneAnnouncementEveryFewSeconds_PerPerson()
+    {
+        Setup s = await SeedAsync();
+
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("First", s.IpswichKiosk), "user-1")).IsSuccess);
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Second", s.IpswichKiosk), "user-1")).IsSuccess);
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("Someone else", s.IpswichKiosk), "user-2")).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task RefusesLiveParts_TooManyWords_AndNoKiosks()
+    {
+        Setup s = await SeedAsync();
+
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("{party.child-name}'s party", s.IpswichKiosk), "user-1")).IsSuccess);
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say(new string('a', LiveAnnouncementService.MaxLength + 1), s.IpswichKiosk), "user-2")).IsSuccess);
+        Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Hello"), "user-3")).IsSuccess);
+        s.Playback.Verify(p => p.PlayLiveAsync(It.IsAny<LiveAnnouncementRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+}

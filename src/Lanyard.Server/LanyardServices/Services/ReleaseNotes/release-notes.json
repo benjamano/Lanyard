@@ -1233,5 +1233,16 @@
       "In an automation rule, game parts describe the trigger kiosk's game, so \"{game.live-leading-team} are winning with {game.live-time-left} to go!\" works on the arena speakers.",
       "Live announcements need kiosk version 1.0.51; older kiosks say the other sentence."
     ]
+  },
+  {
+    "version": "1.4.49",
+    "releaseDate": "2026-11-28",
+    "summary": "Announce: type something and have it spoken now, from your phone.",
+    "details": [
+      "New Announce page under Music: type what to say, choose a voice or preset, tick the kiosks and select Speak now. It works well on a phone.",
+      "For Admins, Managers and anyone with the CanPlayAudioClips role, at their own location. What was said shows in Recently played on Audio Clips for 30 days, with who said it.",
+      "Automation rules: New announcement… under Play Audio Clip types an announcement without leaving the rule.",
+      "Typed announcements need kiosk version 1.0.51."
+    ]
   }
 ]

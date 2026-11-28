@@ -102,7 +102,8 @@ public class AudioClipPlay : ICompanyOwned
     public Guid Id { get; set; }
     public int CompanyId { get; set; }
 
-    public Guid AudioClipId { get; set; }
+    // Null for a live announcement typed on the Announce page, which has no clip.
+    public Guid? AudioClipId { get; set; }
     public AudioClip? AudioClip { get; set; }
 
     public Guid ClientId { get; set; }
@@ -122,6 +123,13 @@ public class AudioClipPlay : ICompanyOwned
 
     [StringLength(500)]
     public string? Error { get; set; }
+
+    public const int AnnouncementTextMaxLength = 300;
+
+    // A live announcement's words, so a manager can see who said what over the speakers. Blanked
+    // after 30 days by LiveAnnouncementRetentionHostedService.
+    [StringLength(AnnouncementTextMaxLength)]
+    public string? AnnouncementText { get; set; }
 
     public DateTime RequestedAtUtc { get; set; }
     public DateTime? FinishedAtUtc { get; set; }

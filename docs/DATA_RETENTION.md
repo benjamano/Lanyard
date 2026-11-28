@@ -237,6 +237,12 @@ them from a temporary file it deletes when the play ends (and empties at start-u
 cache. Play logs store only the clip id. A child's name is only spoken when an Admin has turned on
 `Company.SpeakPartyNamesAloud`, a separate switch from screens.
 
+Announcements typed on the Announce page (`/announce`) aren't saved as clips. Their words are kept
+on the play (`AudioClipPlay.AnnouncementText`, with `TriggeredByUserId`) for **30 days**, so
+managers can see who announced what, then blanked by `LiveAnnouncementRetentionHostedService`
+(every 12 hours). The audio is held only in server memory until the kiosk fetches it and is
+deleted by the kiosk after playing. A GDPR erasure clears `TriggeredByUserId` on plays, as before.
+
 ## Required follow-up work (tracked separately)
 
 1. **Retention sweeper** — a scheduled job that hard-deletes or anonymises records past their

@@ -243,9 +243,10 @@ public static class HelpRegistry
             [
                 new("player", "Music"),
                 new("schedule", "Music Schedule"),
-                new("clips", "Audio Clips")
+                new("clips", "Audio Clips"),
+                new("announce", "Announce")
             ],
-            ["/music", "/manage/music-schedule", "/manage/audio-clips"],
+            ["/music", "/manage/music-schedule", "/manage/audio-clips", "/announce"],
             Roles: "Admin,Manager,CanControlMusic,CanManagePlaylists,CanPlayAudioClips"),
 
         new(Projection,

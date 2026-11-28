@@ -56,7 +56,8 @@ public sealed record AudioClipPlaySummary(
     Infrastructure.Enum.AudioClipPlayStatus Status,
     string? Error,
     string? TriggeredBy,
-    DateTime RequestedAtUtc);
+    DateTime RequestedAtUtc,
+    string? AnnouncementText = null);
 
 /// <summary>
 /// The audio clip library: upload, pick, edit and delete clips, and play or stop them on kiosks.

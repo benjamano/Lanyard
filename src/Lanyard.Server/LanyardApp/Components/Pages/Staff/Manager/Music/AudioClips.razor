@@ -230,6 +230,10 @@
                         <div class="audio-clip-play">
                             <div class="audio-clip-play-main">
                                 <FluentText Weight="TextWeight.Semibold">@play.ClipName</FluentText>
+                                @if (play.AnnouncementText is not null)
+                                {
+                                    <FluentText Class="audio-clip-words">"@play.AnnouncementText"</FluentText>
+                                }
                                 <FluentText Class="audio-clips-muted">
                                     @play.KioskName · @PlayedBy(play) · @RotaTime.ToVenueLocal(play.RequestedAtUtc).ToString("ddd d MMM, HH:mm")
                                 </FluentText>
@@ -638,6 +642,7 @@
     {
         AudioClipPlaySource.Schedule => "on a schedule",
         AudioClipPlaySource.Automation => "by an automation rule",
+        AudioClipPlaySource.Live => play.TriggeredBy is null ? "typed live" : $"typed live by {play.TriggeredBy}",
         _ => play.TriggeredBy is null ? "by hand" : $"by {play.TriggeredBy}"
     };
 

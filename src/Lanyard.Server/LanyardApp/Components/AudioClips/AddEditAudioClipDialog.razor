@@ -258,6 +258,10 @@
     [Parameter]
     public IReadOnlyList<AudioClipFileOption> Files { get; set; } = [];
 
+    // Opens on "Type an announcement" (the automation dialog's New announcement button).
+    [Parameter]
+    public bool StartWithSpeech { get; set; }
+
     // The presets the caller can see; only those usable at the clip's location are offered.
     [Parameter]
     public IReadOnlyList<VoicePreset> Presets { get; set; } = [];
@@ -326,6 +330,7 @@
 
         if (Clip is null)
         {
+            source = StartWithSpeech ? SpeechSource : UploadSource;
             locationValue = CanChooseEveryLocation ? EveryLocation : Locations.FirstOrDefault()?.Id.ToString() ?? EveryLocation;
             return;
         }
