@@ -153,6 +153,34 @@ public class PacketRecordingUploadServiceTests
     }
 
     [TestMethod]
+    public async Task Save_TellsOpenListsARecordingArrived()
+    {
+        Harness h = await BuildAsync();
+        List<Guid> saved = [];
+        h.Store.RecordingSaved += saved.Add;
+        FormFile file = File(GoodRecording);
+
+        await h.Service.SaveAsync(h.ClientId, file, (await h.Service.ValidateAsync(file, CancellationToken.None)).Data!, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { h.ClientId }, saved);
+    }
+
+    [TestMethod]
+    public void ClearState_ForgetsAKioskThatWentAway()
+    {
+        PacketCaptureStore store = new(TimeProvider.System);
+        Guid kiosk = Guid.NewGuid();
+        int changes = 0;
+        store.StateChanged += _ => changes++;
+
+        store.SaveState(kiosk, new Lanyard.Shared.DTO.PacketCaptureStateDTO { Mode = Lanyard.Shared.DTO.PacketCaptureMode.Recording });
+        store.ClearState(kiosk);
+
+        Assert.IsNull(store.GetState(kiosk));
+        Assert.AreEqual(2, changes);
+    }
+
+    [TestMethod]
     public async Task Save_UsesTheExistingFolder()
     {
         Harness h = await BuildAsync(folderExists: true);

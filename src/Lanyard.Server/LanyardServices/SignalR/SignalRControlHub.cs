@@ -205,8 +205,10 @@ public class SignalRControlHub(
             {
                 _laserGameStatusStore.RemoveStatus(getClientResult.Data);
 
-                // A replay doesn't survive the kiosk going away; nothing later may fire under it.
+                // A replay doesn't survive the kiosk going away; nothing later may fire under it,
+                // and the Clients page mustn't keep showing it as recording or replaying.
                 _packetCaptureStore.EndReplaySession(getClientResult.Data);
+                _packetCaptureStore.ClearState(getClientResult.Data);
                 _playerService.MarkClientDisconnected(getClientResult.Data);
             }
 

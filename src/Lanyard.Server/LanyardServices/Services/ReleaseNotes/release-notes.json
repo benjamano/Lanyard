@@ -1192,5 +1192,17 @@
       "The Laser Scoreboard dashboard widget now follows the game mode: solo games show one blue Solo list ranked by score instead of putting everyone under Red Team. Team games still show Red Team and Green Team. Kiosks need client 1.0.50 or later to report the mode.",
       "The Laser game status dashboard card can now list the kiosk's past games: turn on Show past games in its settings and choose How many games. Each game shows when it started, which team won, both teams' scores and how many players there were, and a new game appears as soon as it finishes. Equal team totals show as a Draw, and when nobody was on a team the gun with the top score wins."
     ]
+  },
+  {
+    "version": "1.4.45",
+    "releaseDate": "2026-11-28",
+    "summary": "Record a real laser game on a kiosk and replay it later, to test scoreboards, screens and lights without anyone playing.",
+    "details": [
+      "New Record / replay games button on the Clients page (Admins). Record a real laser game as it happens, stopping after the next game ends or when you press Stop recording, with an optional note. The recording uploads to a Packet captures folder in File Manager.",
+      "Replay any recording on a kiosk at real speed or 2, 5 or 10 times faster. The kiosk's scoreboards, dashboards and screens follow it exactly as they did the real game, and the laser game status and scoreboard widgets show a Replay badge.",
+      "A replay never counts as a real game: nothing is added to the Hall of Fame, game history, top scores or insights. A replay can't start during a real game, and a real game starting on the arena stops a replay straight away.",
+      "Turn on Run automation rules to test lights, sound and screens with a replay. Those runs are logged in each rule's history as test runs, labelled packet replay by you, and don't raise Operations alerts.",
+      "A kiosk's row on the Clients page shows Recording or Replaying while it's doing either. Kiosks need client 1.0.51 or later."
+    ]
   }
 ]

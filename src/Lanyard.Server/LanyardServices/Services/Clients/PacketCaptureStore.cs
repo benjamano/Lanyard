@@ -17,8 +17,16 @@ public interface IPacketCaptureStore
     void SaveState(Guid clientId, PacketCaptureStateDTO state);
     PacketCaptureStateDTO? GetState(Guid clientId);
 
-    /// <summary>Raised with the kiosk's id whenever its state is saved, for live pages.</summary>
+    /// <summary>Raised with the kiosk's id whenever its state is saved or cleared, for live pages.</summary>
     event Action<Guid>? StateChanged;
+
+    /// <summary>Forgets a kiosk's state when it disconnects, so it doesn't look busy while it's gone.</summary>
+    void ClearState(Guid clientId);
+
+    /// <summary>Raised with the kiosk's id when one of its recordings has been stored, so open lists refresh.</summary>
+    event Action<Guid>? RecordingSaved;
+
+    void NotifyRecordingSaved(Guid clientId);
 
     /// <summary>
     /// Starts (or replaces) a replay session. With a tag, the replay's statuses reach the
@@ -80,6 +88,17 @@ public sealed class PacketCaptureStore(TimeProvider timeProvider) : IPacketCaptu
     private readonly ConcurrentDictionary<Guid, (string UserId, DateTime RequestedUtc)> _requesters = new();
 
     public event Action<Guid>? StateChanged;
+    public event Action<Guid>? RecordingSaved;
+
+    public void ClearState(Guid clientId)
+    {
+        if (_states.TryRemove(clientId, out _))
+        {
+            StateChanged?.Invoke(clientId);
+        }
+    }
+
+    public void NotifyRecordingSaved(Guid clientId) => RecordingSaved?.Invoke(clientId);
 
     public bool TryBegin(Guid clientId, out string? reason)
     {
