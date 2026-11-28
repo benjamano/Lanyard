@@ -7,15 +7,8 @@
 
 @inject ILaserGameStatusStore LaserGameStatusStore
 
+<div class="laser-scoreboard-wrap">
 <FluentCard Appearance="@CardAppearance.Subtle" Padding="@Padding.All0" Height="100%">
-    @if (_gameStatus?.IsReplay == true)
-    {
-        @* A recording played back from Manage > Clients: say so, so nobody takes these for real scores. *@
-        <div class="laser-replay-banner" role="status">
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Brand" Shape="@BadgeShape.Rounded">Replay</FluentBadge>
-            <span>A recorded game being played back, not a real one.</span>
-        </div>
-    }
     @if (_isSolo)
     {
         @* Solo modes: everyone plays for themselves, so one list ranked by score, in blue. *@
@@ -48,6 +41,16 @@
         </FluentGrid>
     }
 </FluentCard>
+    @if (_gameStatus?.IsReplay == true)
+    {
+        @* A recording played back from Manage > Clients: say so, so nobody takes these for real scores.
+           Laid over the corner rather than above, so the tile's rows keep their room. *@
+        <div class="laser-replay-banner" role="status" title="A recorded game being played back, not a real one">
+            <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Brand" Shape="@BadgeShape.Rounded">Replay</FluentBadge>
+            <span>Not a real game</span>
+        </div>
+    }
+</div>
 
 @code {
     [Parameter]

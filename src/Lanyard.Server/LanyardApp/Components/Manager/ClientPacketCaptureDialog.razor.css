@@ -133,3 +133,12 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+.capture-recording-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 6px 8px;
+}

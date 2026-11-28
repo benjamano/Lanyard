@@ -147,6 +147,8 @@ public sealed class PacketRecordingUploadService(
                 captureStore.ForgetRecordingRequester(clientId, requestedBy);
             }
 
+            captureStore.NotifyRecordingSaved(clientId);
+
             logger.LogInformation("Client {ClientId} uploaded recording {RecordingId}: {Packets} packets, {Games} games, file {FileId}",
                 clientId, recording.Id, recording.PacketCount, recording.GameCount, recording.FileId);
 
