@@ -42,7 +42,8 @@ public sealed record AudioClipSpeech(string Text, SpeechVoiceSettings Voice, Gui
 }
 
 /// <summary>A kiosk a clip could be played on, for the Play dialog.</summary>
-public sealed record AudioClipKiosk(Guid Id, string Name, int? LocationId, string? LocationName, bool IsOnline, bool CanPlayClips, string? Version);
+/// <param name="AudioClipsOn">Whether audio clips are switched on at the kiosk's location.</param>
+public sealed record AudioClipKiosk(Guid Id, string Name, int? LocationId, string? LocationName, bool IsOnline, bool CanPlayClips, string? Version, bool AudioClipsOn = true);
 
 /// <summary>An audio file already in the file manager that could become a clip.</summary>
 public sealed record AudioClipFileOption(Guid Id, string FileName);
@@ -56,7 +57,8 @@ public sealed record AudioClipPlaySummary(
     Infrastructure.Enum.AudioClipPlayStatus Status,
     string? Error,
     string? TriggeredBy,
-    DateTime RequestedAtUtc);
+    DateTime RequestedAtUtc,
+    string? AnnouncementText = null);
 
 /// <summary>
 /// The audio clip library: upload, pick, edit and delete clips, and play or stop them on kiosks.

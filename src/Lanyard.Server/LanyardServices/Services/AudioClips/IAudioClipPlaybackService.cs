@@ -20,6 +20,15 @@ public sealed record AudioClipPlayRequest(
     Guid? ScheduleId = null,
     Guid? GameClientId = null);
 
+/// <summary>A live announcement, already spoken, to play straight away on kiosks.</summary>
+/// <param name="Text">The words, kept on the play for 30 days so managers can see who said what.</param>
+public sealed record LiveAnnouncementRequest(
+    IReadOnlyCollection<Guid> ClientIds,
+    int CompanyId,
+    string TriggeredByUserId,
+    string Text,
+    Lanyard.Application.Services.Speech.RenderedSpeech Speech);
+
 /// <summary>What happened on one kiosk when a clip was played. PlayId is null if nothing was recorded.</summary>
 public sealed record AudioClipKioskOutcome(Guid ClientId, string ClientName, AudioClipPlayStatus Status, string? Error, Guid? PlayId);
 
@@ -37,6 +46,13 @@ public interface IAudioClipPlaybackService
     event Action<Guid>? OnClipPlaybackChanged;
 
     Task<Result<List<AudioClipKioskOutcome>>> PlayAsync(AudioClipPlayRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Plays a live (typed) announcement through the same gates as a clip: the feature, the
+    /// company, each kiosk's location, its version (live needs SpeechAnnouncementRules) and
+    /// whether it's connected. The audio stays in memory; the kiosk fetches it once and deletes it.
+    /// </summary>
+    Task<Result<List<AudioClipKioskOutcome>>> PlayLiveAsync(LiveAnnouncementRequest request, CancellationToken ct = default);
 
     /// <summary>Stops whatever clip is playing on the kiosk.</summary>
     Task<Result<bool>> StopAsync(Guid clientId, int companyId);

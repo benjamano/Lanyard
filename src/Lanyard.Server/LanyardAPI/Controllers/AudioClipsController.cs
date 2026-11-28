@@ -15,7 +15,7 @@ namespace Lanyard.API.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
-public class AudioClipsController(IDbContextFactory<ApplicationDbContext> factory, IFileService fileService, Lanyard.Application.Services.Speech.ILiveSpeechStore liveSpeech) : ControllerBase
+public class AudioClipsController(IDbContextFactory<ApplicationDbContext> factory, IFileService fileService, Lanyard.Application.Services.Speech.ILiveSpeechStore liveSpeech, Lanyard.Application.Services.Tenancy.ITenantContext tenant) : ControllerBase
 {
     // A kiosk (its credential, or the media token in the URL it streams from) or a signed-in user,
     // as for songs (MusicController.GetAudioFile). Either way the tenant filter keeps it to their company.
@@ -85,6 +85,26 @@ public class AudioClipsController(IDbContextFactory<ApplicationDbContext> factor
             .FirstOrDefaultAsync(cancellationToken);
 
         if (companyId is not int company || liveSpeech.Get(id, company, liveId) is not byte[] wav)
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return File(wav, "audio/wav", enableRangeProcessing: true);
+    }
+
+    // A live (typed) announcement from the Announce page: no clip behind it, so it's checked
+    // against the caller's own company (the kiosk's, from its credential). In memory only and
+    // never cached, like the filled-in kind above.
+    [HttpGet("live/{liveId:regex(^[[0-9a-f]]{{32}}$)}")]
+    public async Task<IActionResult> GetLiveAnnouncement(string liveId)
+    {
+        if (await KioskRequestAuthorization.AuthorizeAsync(HttpContext) == KioskRequestAccess.Denied)
+        {
+            return Challenge(KioskAuthenticationDefaults.Scheme);
+        }
+
+        if (tenant.CompanyId is not int companyId || liveSpeech.Get(Guid.Empty, companyId, liveId) is not byte[] wav)
         {
             return NotFound();
         }
