@@ -1,0 +1,41 @@
+@using Lanyard.Infrastructure.DTO.Checklists
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Microsoft.FluentUI.AspNetCore.Components.Charts
+
+@* A task's readings over time. The chart is a picture only: the readings list next to it on the
+   page carries the same values, with each verdict, for screen readers and exact figures. *@
+
+<div class="readings-area-chart" aria-hidden="true">
+    <FluentAreaChart Style="width:100%;height:100%;" ChartData="@SeriesData" Mode="AreaChartMode.Tozeroy"
+                     SupportNegativeData="@HasNegative" YAxisTitle="@YAxisTitle" />
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ChecklistReadingPoint> Points { get; set; } = [];
+
+    [Parameter]
+    public string? Unit { get; set; }
+
+    [Parameter]
+    public string Legend { get; set; } = "Reading";
+
+    private bool HasNegative => Points.Any(x => x.Reading < 0);
+
+    private string YAxisTitle => string.IsNullOrEmpty(Unit) ? "Reading" : $"Reading ({Unit})";
+
+    private IReadOnlyList<AreaChartSeries> SeriesData =>
+    [
+        new AreaChartSeries
+        {
+            Legend = Legend,
+            Color = DataVizPalette.Custom,
+            CustomColor = ChartPalette.Accent,
+            ChartData = [.. Points.Select(x => new AreaChartDataPoint
+            {
+                X = RotaTime.ToVenueLocal(x.CompletedUtc),
+                Y = (double)x.Reading
+            })]
+        }
+    ];
+}
