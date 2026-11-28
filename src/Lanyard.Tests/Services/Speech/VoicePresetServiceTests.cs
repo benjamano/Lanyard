@@ -283,5 +283,23 @@ public class VoicePresetServiceTests
 
         Assert.IsFalse(result.IsSuccess);
     }
+
+    [TestMethod]
+    public async Task ChangingAPresetsEffect_SpeaksItsAnnouncementsAgain()
+    {
+        Setup s = await SeedAsync();
+        VoicePreset preset = (await s.Presets.CreateAsync(s.Admin, Arena(), UserId)).Data!;
+        AudioClip clip = (await AddAnnouncementAsync(s, preset.Id)).Data!;
+
+        Result<VoicePreset> echoed = await s.Presets.UpdateAsync(s.Admin, preset.Id, Arena() with { Effects = [Lanyard.Shared.Audio.SpeechEffect.ArenaEcho] }, UserId);
+
+        Assert.IsTrue(echoed.IsSuccess, echoed.Error);
+        Assert.AreEqual("[\"ArenaEcho\"]", echoed.Data!.EffectsJson);
+
+        await using ApplicationDbContext ctx = new(s.Options);
+        AudioClip now = await ctx.AudioClips.SingleAsync(x => x.Id == clip.Id);
+        Assert.AreNotEqual(clip.FileMetadataId, now.FileMetadataId);
+        Assert.IsTrue(now.DurationSeconds > clip.DurationSeconds);
+    }
 }
 

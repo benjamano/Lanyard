@@ -1,5 +1,6 @@
 @using Lanyard.Application.Services.AudioClips
 @using Lanyard.Application.Services.Speech
+@using Lanyard.Shared.Audio
 
 @inject IVoicePresetService _voicePresetService
 @inject IAudioClipService _audioClipService
@@ -20,6 +21,17 @@
                     <span> Saving a change speaks the @UsedBy announcement@(UsedBy == 1 ? "" : "s") that use it again.</span>
                 }
             </FluentText>
+
+            @if (Preset is null)
+            {
+                <FluentSelect TOption="string" TValue="string" Value="@templateValue" ValueChanged="@ApplyTemplate" Label="Start from" Width="100%">
+                    <FluentOption Value="@NoTemplate">Nothing: set it up yourself</FluentOption>
+                    @foreach (VoicePresetTemplate template in VoicePresetTemplates.All)
+                    {
+                        <FluentOption Value="@template.Name">@template.Name</FluentOption>
+                    }
+                </FluentSelect>
+            }
 
             <FluentTextInput @bind-Value="name" Label="Name" Required="true" Width="100%" Maxlength="@VoicePreset.NameMaxLength"
                              Placeholder="e.g. Arena announcer" />
@@ -62,6 +74,14 @@
                 </div>
             </div>
 
+            <FluentSelect TOption="string" TValue="string" @bind-Value="effectValue" Label="Effect" Width="100%">
+                <FluentOption Value="@NoEffect">None</FluentOption>
+                @foreach ((SpeechEffect effect, string effectName, string description) in SpeechEffectCatalogue.Effects)
+                {
+                    <FluentOption Value="@effect.ToString()">@effectName: @description</FluentOption>
+                }
+            </FluentSelect>
+
             <div class="preset-field">
                 <FluentTextInput @bind-Value="sampleText" Label="Try it with" Width="100%" Maxlength="@SpeechRules.MaxTextLength" />
                 <div class="preset-preview">
@@ -103,6 +123,11 @@
 
 @code {
     private const string EveryLocation = "all";
+    private const string NoTemplate = "none";
+    private const string NoEffect = "none";
+
+    private string templateValue = NoTemplate;
+    private string effectValue = NoEffect;
 
     // What the dialog closes with when Delete is pressed; the page asks to confirm and deletes.
     public const string DeleteRequested = "delete";
@@ -158,14 +183,38 @@
         voiceId = Preset.VoiceId;
         ratePercent = (int)Math.Round(Preset.Rate * 100);
         pitch = Preset.Pitch;
+        IReadOnlyList<SpeechEffect> effects = SpeechEffectCatalogue.Parse(Preset.EffectsJson);
+        effectValue = effects.Count > 0 ? effects[0].ToString() : NoEffect;
     }
+
+    // Fills the fields from a ready-made preset; everything can still be changed afterwards.
+    private void ApplyTemplate(string? value)
+    {
+        templateValue = value ?? NoTemplate;
+
+        if (VoicePresetTemplates.All.FirstOrDefault(t => t.Name == templateValue) is not VoicePresetTemplate template)
+        {
+            return;
+        }
+
+        name = template.Name;
+        voiceId = template.VoiceId;
+        ratePercent = (int)Math.Round(template.Rate * 100);
+        pitch = template.Pitch;
+        effectValue = template.Effect?.ToString() ?? NoEffect;
+        previewUrl = null;
+    }
+
+    private IReadOnlyList<SpeechEffect> CurrentEffects() =>
+        Enum.TryParse(effectValue, out SpeechEffect effect) ? [effect] : [];
 
     private VoicePresetDetails CurrentDetails() => new(
         name,
         int.TryParse(locationValue, out int locationId) ? locationId : null,
         voiceId,
         ratePercent / 100.0,
-        pitch);
+        pitch,
+        CurrentEffects());
 
     private async Task PreviewAsync()
     {
@@ -181,7 +230,7 @@
         isPreviewing = true;
         Result<Guid> preview = await _audioClipService.PreviewSpeechAsync(
             Scope,
-            new AudioClipSpeech(sampleText, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch)),
+            new AudioClipSpeech(sampleText, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch, CurrentEffects())),
             userResult.Data);
         isPreviewing = false;
 

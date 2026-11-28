@@ -493,7 +493,10 @@
         string where = preset.Location is null ? "Every location" : $"{preset.Location.Name} only";
         string used = summary.UsedBy == 0 ? "not used yet" : $"used by {summary.UsedBy} announcement{(summary.UsedBy == 1 ? "" : "s")}";
 
-        return $"{voice} · speed {SpeechLabels.Rate((int)Math.Round(preset.Rate * 100))} · pitch {SpeechLabels.Pitch(preset.Pitch)} · {where} · {used}";
+        IReadOnlyList<Lanyard.Shared.Audio.SpeechEffect> effects = SpeechEffectCatalogue.Parse(preset.EffectsJson);
+        string effect = effects.Count == 0 ? string.Empty : $" · {string.Join(", ", effects.Select(SpeechEffectCatalogue.NameOf))}";
+
+        return $"{voice} · speed {SpeechLabels.Rate((int)Math.Round(preset.Rate * 100))} · pitch {SpeechLabels.Pitch(preset.Pitch)}{effect} · {where} · {used}";
     }
 
     private async Task PlayClipAsync(AudioClip clip)

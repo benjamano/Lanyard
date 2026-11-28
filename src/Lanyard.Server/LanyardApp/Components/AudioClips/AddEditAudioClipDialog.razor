@@ -95,7 +95,8 @@
                 {
                     <FluentText Class="clip-hint">
                         Speaks as @(SpeechVoiceCatalogue.Find(chosen.VoiceId)?.Name ?? chosen.VoiceId), speed @SpeechLabels.Rate((int)Math.Round(chosen.Rate * 100)),
-                        pitch @SpeechLabels.Pitch(chosen.Pitch). Change the preset under Voice presets and every announcement using it changes too.
+                        pitch @SpeechLabels.Pitch(chosen.Pitch)@(SpeechEffectCatalogue.Parse(chosen.EffectsJson) is { Count: > 0 } fx ? ", with " + string.Join(", ", fx.Select(SpeechEffectCatalogue.NameOf)).ToLowerInvariant() : "").
+                        Change the preset under Voice presets and every announcement using it changes too.
                     </FluentText>
                 }
                 else
@@ -422,7 +423,7 @@
         : null;
 
     private AudioClipSpeech CurrentSpeech() => SelectedPreset is VoicePreset preset
-        ? new(speechText ?? string.Empty, new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch), preset.Id)
+        ? new(speechText ?? string.Empty, new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson)), preset.Id)
         : new(speechText ?? string.Empty, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch));
 
     private async Task PreviewAsync()

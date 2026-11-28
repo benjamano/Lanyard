@@ -11,7 +11,7 @@ namespace Lanyard.Application.Services.Speech;
 
 /// <summary>What a person can set on a voice preset.</summary>
 /// <param name="LocationId">Null for every location (Admin only); otherwise only there.</param>
-public sealed record VoicePresetDetails(string Name, int? LocationId, string VoiceId, double Rate = 1.0, int Pitch = 0);
+public sealed record VoicePresetDetails(string Name, int? LocationId, string VoiceId, double Rate = 1.0, int Pitch = 0, IReadOnlyList<Lanyard.Shared.Audio.SpeechEffect>? Effects = null);
 
 /// <summary>A preset as the presets list shows it, with how many announcements use it.</summary>
 public sealed record VoicePresetSummary(VoicePreset Preset, int UsedBy);
@@ -148,7 +148,8 @@ public sealed class VoicePresetService(
 
             bool soundChanged = preset.VoiceId != details.VoiceId
                 || Math.Abs(preset.Rate - details.Rate) > 0.001
-                || preset.Pitch != details.Pitch;
+                || preset.Pitch != details.Pitch
+                || preset.EffectsJson != SpeechEffectCatalogue.Serialize(details.Effects ?? []);
 
             Apply(preset, details);
             preset.UpdateDate = DateTime.UtcNow;
@@ -261,6 +262,7 @@ public sealed class VoicePresetService(
         preset.VoiceId = details.VoiceId;
         preset.Rate = Math.Round(details.Rate, 2);
         preset.Pitch = details.Pitch;
+        preset.EffectsJson = SpeechEffectCatalogue.Serialize(details.Effects ?? []);
     }
 
     private static string NotYoursError(int? locationId) => locationId is null

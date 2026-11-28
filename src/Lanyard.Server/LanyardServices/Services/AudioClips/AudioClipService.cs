@@ -824,7 +824,10 @@ public class AudioClipService(
             return Result<AudioClipSpeech>.Fail($"The preset \"{preset.Name}\" is only for one location, so this announcement has to play only there too.");
         }
 
-        return Result<AudioClipSpeech>.Ok(request with { Voice = new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch) });
+        return Result<AudioClipSpeech>.Ok(request with
+        {
+            Voice = new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson))
+        });
     }
 
     // After a clip's audio was replaced: the old file goes, and the kiosks that play the clip on a

@@ -16,8 +16,11 @@ public static class SpeechRules
     public const double TailSeconds = 0.35;
 }
 
-/// <summary>How a voice should speak: which voice, how fast, and how high.</summary>
-public sealed record SpeechVoiceSettings(string VoiceId, double Rate = 1.0, int Pitch = 0);
+/// <summary>How a voice should speak: which voice, how fast, how high, and any effects after.</summary>
+public sealed record SpeechVoiceSettings(string VoiceId, double Rate = 1.0, int Pitch = 0, IReadOnlyList<Lanyard.Shared.Audio.SpeechEffect>? Effects = null)
+{
+    public IReadOnlyList<Lanyard.Shared.Audio.SpeechEffect> EffectList => Effects ?? [];
+}
 
 /// <summary>A rendered announcement: a mono 16-bit WAV file.</summary>
 public sealed record RenderedSpeech(byte[] Wav, double DurationSeconds, string RenderKey);
