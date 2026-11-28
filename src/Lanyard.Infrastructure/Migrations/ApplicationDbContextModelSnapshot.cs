@@ -2527,11 +2527,11 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("ShowConditionsJson")
-                        .HasColumnType("text");
-
                     b.Property<int?>("PhoneOrder")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ShowConditionsJson")
+                        .HasColumnType("text");
 
                     b.Property<bool>("ShowTitle")
                         .HasColumnType("boolean");
@@ -3598,6 +3598,68 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasIndex("CompanyId", "Status", "LocationId");
 
                     b.ToTable("OperationsAlerts");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PacketRecording", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClientVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("DeleteDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("DroppedCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("GameCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsComplete")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("PacketCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RecordedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId");
+
+                    b.HasIndex("FileId");
+
+                    b.HasIndex("CompanyId", "RecordedAtUtc");
+
+                    b.ToTable("PacketRecordings");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyBooking", b =>
@@ -7044,6 +7106,31 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Navigation("ResolvedByUser");
 
                     b.Navigation("SubjectUser");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PacketRecording", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.FileMetadata", "File")
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Client");
+
+                    b.Navigation("File");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyBooking", b =>

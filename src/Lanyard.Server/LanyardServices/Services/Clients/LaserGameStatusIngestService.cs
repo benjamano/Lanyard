@@ -1,0 +1,99 @@
+using Lanyard.Infrastructure.DTO;
+using Lanyard.Shared.DTO;
+using Lanyard.Shared.Enum;
+using Microsoft.Extensions.Logging;
+
+namespace Lanyard.Application.Services;
+
+public interface ILaserGameStatusIngestService
+{
+    /// <summary>Takes one laser game status publish from a kiosk the caller has already identified.</summary>
+    Task IngestAsync(Guid clientId, LaserGameStatusDTO status);
+}
+
+/// <summary>
+/// What happens when a kiosk publishes its laser game status: the live store (scoreboards and
+/// widgets) always takes it, the automation engine takes it unless it is a replay nobody asked to
+/// run automation for, and a finished real game is recorded. A replayed game is never recorded:
+/// that would put made-up games in the Hall of Fame, the projection bindings and the insights.
+/// </summary>
+/// <remarks>
+/// <see cref="LaserGameStatusDTO.IsReplay"/> comes from the kiosk, so it may only ever make the
+/// server do less. Whether a replay fires automation is decided here, from the replay session an
+/// Admin started (<see cref="IPacketCaptureStore"/>), never from anything the kiosk sends.
+/// </remarks>
+public sealed class LaserGameStatusIngestService(
+    ILaserGameStatusStore statusStore,
+    IAutomationEngineService automationEngine,
+    IGameResultService gameResultService,
+    IPacketCaptureStore captureStore,
+    ILogger<LaserGameStatusIngestService> logger) : ILaserGameStatusIngestService
+{
+    public async Task IngestAsync(Guid clientId, LaserGameStatusDTO status)
+    {
+        // Read the previous status before overwriting it, so the InGame -> NotStarted edge can be
+        // detected here. This has to be strictly edge-triggered: the kiosk goes on republishing
+        // the finished game's scores for the whole idle period (GameStateService only clears them
+        // on the next game start), so recording on any NotStarted heartbeat would write the same
+        // game over and over.
+        statusStore.TryGetStatus(clientId, out LaserGameStatusDTO? previous);
+
+        bool gameJustEnded = previous?.Status == GameStatus.InGame && status.Status == GameStatus.NotStarted;
+        bool previousWasReplay = previous?.IsReplay == true;
+
+        statusStore.UpdateStatus(clientId, status);
+
+        FeedAutomation(clientId, status, previousWasReplay);
+
+        // A replay ending, or a kiosk leaving a replay mid-game, is not a real game finishing.
+        if (gameJustEnded && !status.IsReplay && !previousWasReplay)
+        {
+            Result<bool> recordResult = await gameResultService.RecordCompletedGameAsync(clientId, status);
+
+            if (!recordResult.IsSuccess)
+            {
+                logger.LogWarning("Failed to record completed game for client {ClientId}: {Error}", clientId, recordResult.Error);
+            }
+        }
+    }
+
+    private void FeedAutomation(Guid clientId, LaserGameStatusDTO status, bool previousWasReplay)
+    {
+        AutomationRunTag? tag;
+
+        if (status.IsReplay)
+        {
+            tag = captureStore.GetReplayAutomation(clientId);
+
+            if (tag == null)
+            {
+                // No Admin asked for automation, so the engine never hears of the replay and its
+                // idea of this kiosk stays where the real arena left it.
+                return;
+            }
+
+            captureStore.NoteEngineFollowedReplay(clientId, tag);
+        }
+        else if (previousWasReplay)
+        {
+            // Back to live. If the engine followed the replay, this publish must reach it too
+            // (still as the replay) so its edges match the kiosk again; if it never saw the
+            // replay, it is already in step and this edge isn't a real one.
+            tag = captureStore.TakeEngineReplayTag(clientId);
+
+            if (tag == null)
+            {
+                return;
+            }
+        }
+        else
+        {
+            tag = null;
+        }
+
+        automationEngine.EnqueueTransition(clientId, status.Status, status, tag);
+
+        // After EnqueueTransition, so a publish that starts a game is counted as that new game.
+        automationEngine.EnqueueGameData(clientId, status, tag);
+    }
+}
