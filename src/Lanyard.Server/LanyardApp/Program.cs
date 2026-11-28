@@ -145,6 +145,9 @@ builder.Services.AddScoped<IClientReleaseAdminService, ClientReleaseAdminService
 builder.Services.AddScoped<IClientDiagnosticsService, ClientDiagnosticsService>();
 builder.Services.AddScoped<IKioskSelfTestService, KioskSelfTestService>();
 builder.Services.AddScoped<IDisplayIdentifyService, DisplayIdentifyService>();
+builder.Services.AddScoped<IPacketCaptureService, PacketCaptureService>();
+builder.Services.AddScoped<IPacketRecordingUploadService, PacketRecordingUploadService>();
+builder.Services.AddScoped<ILaserGameStatusIngestService, LaserGameStatusIngestService>();
 builder.Services.AddScoped<IKioskHealthService, KioskHealthService>();
 builder.Services.AddScoped<IKioskClientListService, KioskClientListService>();
 builder.Services.AddScoped<IKioskOfflineManifestService, KioskOfflineManifestService>();
@@ -279,6 +282,7 @@ builder.Services.AddSingleton<IOflCatalogueService, OflCatalogueService>();
 
 builder.Services.AddSingleton<ILaserGameStatusStore, LaserGameStatusStore>();
 builder.Services.AddSingleton<IClientDiagnosticsStore, ClientDiagnosticsStore>();
+builder.Services.AddSingleton<IPacketCaptureStore, PacketCaptureStore>();
 builder.Services.AddScoped<IGameResultService, GameResultService>();
 builder.Services.AddSingleton<SignalRProjectionControlHubEvents>();
 builder.Services.AddSingleton<IVideoStreamTokenService, VideoStreamTokenService>();

@@ -162,7 +162,7 @@ public class AutomationEngineService(
     /// The full publish, when the caller has it (the hub does). Only used on the edge that ends a
     /// game, to give GameEnded rules the final scores from that same publish.
     /// </param>
-    public void EnqueueTransition(Guid clientId, GameStatus newStatus, LaserGameStatusDTO? status = null)
+    public void EnqueueTransition(Guid clientId, GameStatus newStatus, LaserGameStatusDTO? status = null, AutomationRunTag? tag = null)
     {
         // Start the idle clock the first time a client is ever seen, before the edge check below.
         // A kiosk that comes up idle and stays idle never produces a transition, so without this
@@ -178,8 +178,12 @@ public class AutomationEngineService(
         _lastKnownStatus[clientId] = newStatus;
 
         // Starts a fresh idle stretch. Idle rules key off this instant, so moving it is what
-        // makes an already-fired rule eligible again.
-        _lastTransitionUtc[clientId] = DateTime.UtcNow;
+        // makes an already-fired rule eligible again. A replayed game leaves it alone: the arena
+        // stayed idle, and an idle rule mustn't fire again for real because of a test.
+        if (tag == null)
+        {
+            _lastTransitionUtc[clientId] = DateTime.UtcNow;
+        }
 
         if (newStatus == GameStatus.InGame)
         {
@@ -189,10 +193,10 @@ public class AutomationEngineService(
         // The kiosk publishes the ended status before clearing anything, and keeps its scores until
         // the next game starts, so this publish carries the finished game's final scores.
         GameSnapshot? finalSnapshot = previousStatus == GameStatus.InGame && newStatus == GameStatus.NotStarted && status != null
-            ? GameSnapshot.From(clientId, _gameNumber.GetValueOrDefault(clientId), status)
+            ? GameSnapshot.From(clientId, _gameNumber.GetValueOrDefault(clientId), status, tag)
             : null;
 
-        GameStatusTransitionEvent ev = new(clientId, previousStatus, newStatus, finalSnapshot);
+        GameStatusTransitionEvent ev = new(clientId, previousStatus, newStatus, finalSnapshot, tag);
         _transitionChannel.Writer.TryWrite(ev);
     }
 
@@ -204,7 +208,7 @@ public class AutomationEngineService(
     /// Security Issue 9.1: any kiosk can claim any client ID, so these triggers can be spoofed by a
     /// rogue kiosk publishing made-up scores. Not addressed here.
     /// </remarks>
-    public void EnqueueGameData(Guid clientId, LaserGameStatusDTO status)
+    public void EnqueueGameData(Guid clientId, LaserGameStatusDTO status, AutomationRunTag? tag = null)
     {
         // A dirty cache hasn't been read yet (or just changed), so it can't say there are no
         // game-data rules; let the consumer reload it and decide.
@@ -213,7 +217,7 @@ public class AutomationEngineService(
             return;
         }
 
-        _latestGameData[clientId] = GameSnapshot.From(clientId, _gameNumber.GetValueOrDefault(clientId), status);
+        _latestGameData[clientId] = GameSnapshot.From(clientId, _gameNumber.GetValueOrDefault(clientId), status, tag);
 
         if (_gameDataPending.TryAdd(clientId, 0))
         {
@@ -393,11 +397,11 @@ public class AutomationEngineService(
 
             if (!check.Passed)
             {
-                await WriteSkippedExecutionAsync(rule, ev.ClientId, label, check, ct);
+                await WriteSkippedExecutionAsync(rule, ev.ClientId, ev.Tag?.Describe(label) ?? label, check, ct, testRunByUserId: ev.Tag?.UserId);
                 continue;
             }
 
-            await ExecuteRuleAsync(rule, ev.ClientId, label, ct);
+            await ExecuteRuleAsync(rule, ev.ClientId, label, ct, tag: ev.Tag);
         }
     }
 
@@ -472,13 +476,13 @@ public class AutomationEngineService(
 
             if (!check.Passed)
             {
-                await WriteSkippedExecutionAsync(rule, snapshot.ClientId, label, check, ct);
+                await WriteSkippedExecutionAsync(rule, snapshot.ClientId, snapshot.Tag?.Describe(label) ?? label, check, ct, testRunByUserId: snapshot.Tag?.UserId);
                 continue;
             }
 
             _logger.LogInformation("Rule {RuleId} {TriggerType} reached on client {ClientId} in game {GameNumber} - firing", rule.Id, rule.TriggerType, snapshot.ClientId, snapshot.GameNumber);
 
-            await ExecuteRuleAsync(rule, snapshot.ClientId, label, ct);
+            await ExecuteRuleAsync(rule, snapshot.ClientId, label, ct, tag: snapshot.Tag);
         }
     }
 
@@ -1018,11 +1022,13 @@ public class AutomationEngineService(
         .Distinct();
 
     // The status store, not _lastKnownStatus: the hub clears the store when a kiosk disconnects,
-    // so a kiosk that drops mid-game doesn't stay "in game" forever.
+    // so a kiosk that drops mid-game doesn't stay "in game" forever. A replayed game isn't a real
+    // one: the arena is empty, so conditions see the kiosk as not in a game.
     private bool IsClientInGame(Guid clientId)
     {
         return _laserGameStatusStore.TryGetStatus(clientId, out LaserGameStatusDTO? status)
-            && status?.Status == GameStatus.InGame;
+            && status?.Status == GameStatus.InGame
+            && !status.IsReplay;
     }
 
     /// <summary>
@@ -1080,7 +1086,11 @@ public class AutomationEngineService(
     }
 
     /// <summary>Returns whether every action in the rule succeeded.</summary>
-    private async Task<bool> ExecuteRuleAsync(AutomationRule rule, Guid clientId, string triggerEventLabel, CancellationToken ct, Guid? partyBookingId = null)
+    /// <param name="tag">
+    /// Set when a packet replay fired the rule: the run is logged as a test, and like a rule's
+    /// Test button it raises no OnRuleExecuted and leaves Operations alerts alone.
+    /// </param>
+    private async Task<bool> ExecuteRuleAsync(AutomationRule rule, Guid clientId, string triggerEventLabel, CancellationToken ct, Guid? partyBookingId = null, AutomationRunTag? tag = null)
     {
         List<AutomationRuleActionExecution> actionExecutions = await RunActionsAsync(rule, clientId, ct);
 
@@ -1091,14 +1101,23 @@ public class AutomationEngineService(
             AutomationRuleId = rule.Id,
             RuleName = rule.Name,
             ExecutedAt = DateTime.UtcNow,
-            TriggerEvent = triggerEventLabel, // string snapshot per STATE.md decision
+            TriggerEvent = tag?.Describe(triggerEventLabel) ?? triggerEventLabel, // string snapshot per STATE.md decision
             TriggerClientId = clientId,
             OverallSuccess = actionExecutions.All(a => a.Success),
             ActionExecutions = actionExecutions,
-            PartyBookingId = partyBookingId
+            PartyBookingId = partyBookingId,
+            IsTestRun = tag != null,
+            TestRunByUserId = tag?.UserId
         };
 
-        if (await WriteExecutionAsync(execution, ct))
+        bool written = await WriteExecutionAsync(execution, ct);
+
+        if (tag != null)
+        {
+            return execution.OverallSuccess;
+        }
+
+        if (written)
         {
             OnRuleExecuted?.Invoke(rule.Id, execution.ExecutedAt, execution.OverallSuccess);
         }
