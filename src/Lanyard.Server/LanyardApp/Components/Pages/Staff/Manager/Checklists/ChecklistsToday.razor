@@ -68,7 +68,8 @@
                 @foreach (ChecklistRunView run in board.Runs)
                 {
                     <ChecklistRunCard @key="run.RunId" Run="@run" CurrentUserId="@userId" Interactive="@(day == today)" CanUndoAnyone="true"
-                                      IsToday="@(day == today)" OnTick="@TickAsync" OnUndo="@UndoAsync" />
+                                      IsToday="@(day == today)" OnTick="@TickAsync" OnUndo="@UndoAsync"
+                                      ReadingsHref="@(item => item.TaskId is Guid taskId ? $"/manage/checklists/tasks/{taskId}/readings" : null)" />
                 }
             </div>
         }

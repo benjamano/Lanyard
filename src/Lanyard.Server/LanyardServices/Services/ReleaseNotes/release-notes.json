@@ -1192,5 +1192,94 @@
       "The Laser Scoreboard dashboard widget now follows the game mode: solo games show one blue Solo list ranked by score instead of putting everyone under Red Team. Team games still show Red Team and Green Team. Kiosks need client 1.0.50 or later to report the mode.",
       "The Laser game status dashboard card can now list the kiosk's past games: turn on Show past games in its settings and choose How many games. Each game shows when it started, which team won, both teams' scores and how many players there were, and a new game appears as soon as it finishes. Equal team totals show as a Draw, and when nobody was on a team the gun with the top score wins."
     ]
+  },
+  {
+    "version": "1.4.45",
+    "releaseDate": "2026-11-28",
+    "version": "1.4.45",
+    "summary": "Record a real laser game on a kiosk and replay it later, to test scoreboards, screens and lights without anyone playing.",
+    "details": [
+      "New Record / replay games button on the Clients page (Admins). Record a real laser game as it happens, stopping after the next game ends or when you press Stop recording, with an optional note. The recording uploads to a Packet captures folder in File Manager.",
+      "Replay any recording on a kiosk at real speed or 2, 5 or 10 times faster. The kiosk's scoreboards, dashboards and screens follow it exactly as they did the real game, and the laser game status and scoreboard widgets show a Replay badge.",
+      "A replay never counts as a real game: nothing is added to the Hall of Fame, game history, top scores or insights. A replay can't start during a real game, and a real game starting on the arena stops a replay straight away.",
+      "Turn on Run automation rules to test lights, sound and screens with a replay. Those runs are logged in each rule's history as test runs, labelled packet replay by you, and don't raise Operations alerts.",
+      "A kiosk's row on the Clients page shows Recording or Replaying while it's doing either. Kiosks need client 1.0.51 or later."
+    ]
+  },
+  {
+    "version": "1.4.45",
+    "releaseDate": "2026-11-28",
+    "summary": "Type an announcement and have a voice say it over the music.",
+    "details": [
+      "Add clip on Audio Clips now has Type an announcement: type what to say, choose one of nine British voices, set the speed and pitch, and press Preview to hear it.",
+      "Announcements play, schedule and work in automation rules just like uploaded clips. Pair one with Time remaining drops below to call a two minute warning in a laser tag game.",
+      "Kiosks now download the clips their automation rules play ahead of time, so they start right on the moment.",
+      "The voices run on the Lanyard server itself, so the words aren't sent to anyone else."
+    ]
+  },
+  {
+    "version": "1.4.46",
+    "releaseDate": "2026-11-28",
+    "summary": "Save voice presets for typed announcements.",
+    "details": [
+      "Audio Clips has a new Voice presets section: save a voice with its speed and pitch, such as an Arena announcer or a Party host, and preview it.",
+      "When typing an announcement, choose a preset as its voice. Change the preset later and every announcement using it is spoken again, and kiosks fetch the new version.",
+      "Presets can be for every location (Admins) or one location (that location's Managers), like clips."
+    ]
+  },
+  {
+    "version": "1.4.47",
+    "releaseDate": "2026-11-28",
+    "summary": "Effects and ready-made voice presets for announcements.",
+    "details": [
+      "Voice presets now have an Effect: Arena echo for a big sports-hall sound, Hall reverb, Radio for a walkie-talkie crackle, or Robot.",
+      "Start a new preset from Arena announcer, Party host, Radio or Robot, then change anything you like.",
+      "Changing a preset's effect speaks every announcement using it again."
+    ]
+  },
+  {
+    "version": "1.4.48",
+    "releaseDate": "2026-11-28",
+    "summary": "Announcements with live party and game details.",
+    "details": [
+      "Insert a live part into a typed announcement: the birthday child's first name, the party welcome or what's next, the game's time left or the team in the lead, and more. They're filled in at the moment it plays, for the party in that kiosk's room.",
+      "Add a sentence to say instead for when there's nothing to fill in, such as when no party is on.",
+      "Party settings has a new Announcements switch, Speak the birthday child's first name in announcements. It's off to start with and separate from screens.",
+      "In an automation rule, game parts describe the trigger kiosk's game, so \"{game.live-leading-team} are winning with {game.live-time-left} to go!\" works on the arena speakers.",
+      "Live announcements need kiosk version 1.0.51; older kiosks say the other sentence."
+    ]
+  },
+  {
+    "version": "1.4.49",
+    "releaseDate": "2026-11-28",
+    "summary": "Announce: type something and have it spoken now, from your phone.",
+    "details": [
+      "New Announce page under Music: type what to say, choose a voice or preset, tick the kiosks and select Speak now. It works well on a phone.",
+      "For Admins, Managers and anyone with the CanPlayAudioClips role, at their own location. What was said shows in Recently played on Audio Clips for 30 days, with who said it.",
+      "Automation rules: New announcement… under Play Audio Clip types an announcement without leaving the rule.",
+      "Typed announcements need kiosk version 1.0.51."
+    ]
+  },
+  {
+    "version": "1.4.50",
+    "releaseDate": "2026-11-28",
+    "summary": "Checklist readings can have an acceptable range, a reading outside it alerts a manager, and each task has a readings history.",
+    "details": [
+      "A number task on a checklist, such as a fridge temperature, can have a lowest and highest acceptable reading",
+      "A reading outside the range shows a warning before and after it's ticked, on a phone, the clock-in terminal and kiosk checklist cards, with an optional note to say what was done",
+      "Each task chooses whether a reading outside its range raises an Operations Alert and notifies the location's Managers, raises an alert only, or is just flagged on the task",
+      "The alert clears itself when a reading inside the range is recorded for that task the same day",
+      "Fixed kiosk checklist cards checking the wrong location's Checklists switch",
+      "Each number task has a readings history for Managers and Admins: a chart and a list of every reading for up to 3 months, each marked in range, too high or too low, with a CSV export"
+    ]
+  },
+  {
+    "version": "1.4.40",
+    "releaseDate": "2026-11-26",
+    "summary": "Booking import only runs where Parties is switched on.",
+    "details": [
+      "The Just Step Online booking import now only brings bookings in at locations that have Parties switched on, and the Booking Import page is hidden while Parties is off.",
+      "A failed booking import now shows as Booking import failed on the Alerts page, with an Open Booking Import link."
+    ]
   }
 ]

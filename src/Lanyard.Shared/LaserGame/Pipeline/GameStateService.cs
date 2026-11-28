@@ -1,7 +1,7 @@
 ﻿using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
 
-namespace Lanyard.Client.PacketSniffing;
+namespace Lanyard.Shared.LaserGame.Pipeline;
 
 // Packets change this state on the capture thread while the status publisher snapshots it from its
 // own loop, so every read and write takes _lock. Events are raised after the lock is released:
@@ -28,6 +28,39 @@ public class GameStateService : IGameStateService
     private TimeSpan _timeRemaining = TimeSpan.Zero;
 
     private List<PlayerScoreDTO> _currentPlayerScores = [];
+
+    private LaserPacketSource _source = LaserPacketSource.Live;
+
+    public LaserPacketSource Source
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _source;
+            }
+        }
+    }
+
+    public void Reset(LaserPacketSource source)
+    {
+        lock (_lock)
+        {
+            _source = source;
+            _gameStatus = GameStatus.NotStarted;
+            _timeRemaining = TimeSpan.Zero;
+            _gameLength = TimeSpan.Zero;
+            _currentPlayerScores = [];
+
+            // The other source's mode would put its layout on this one's scoreboard.
+            _gameMode = null;
+        }
+
+        // Deliberately no GameEnded: nothing finished, the game was abandoned. The publish this
+        // raises carries IsReplay for the new source, and LaserPacketPipeline.SwitchSource never
+        // resets a live game in progress, so the server can't read a reset as a game ending.
+        GameStateChanged?.Invoke();
+    }
 
     public void HandleGameStarted()
     {
@@ -134,7 +167,8 @@ public class GameStateService : IGameStateService
                 PlayerCount = playerScores.Count,
                 GameMode = _gameMode,
                 PlayerScores = playerScores,
-                LastUpdateUtc = DateTime.UtcNow
+                LastUpdateUtc = DateTime.UtcNow,
+                IsReplay = _source == LaserPacketSource.Replay
             };
         }
     }
