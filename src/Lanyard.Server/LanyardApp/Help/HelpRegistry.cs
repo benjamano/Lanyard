@@ -390,7 +390,8 @@ public static class HelpRegistry
             [
                 new("overview", "Overview"),
                 new("setup", "Setting Up"),
-                new("today", "Today & History")
+                new("today", "Today & History"),
+                new("readings", "Readings History")
             ],
             ["/manage/checklists"],
             Roles: "Admin,Manager",

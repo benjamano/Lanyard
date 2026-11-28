@@ -549,6 +549,7 @@ public class ChecklistRunService(
                 .TagWithCallSite()
                 .Include(x => x.Checklist)
                 .ThenInclude(x => x!.Location)
+                .ThenInclude(x => x!.Company)
                 .FirstOrDefaultAsync(x => x.Id == taskId);
 
             Checklist? checklist = task?.Checklist;

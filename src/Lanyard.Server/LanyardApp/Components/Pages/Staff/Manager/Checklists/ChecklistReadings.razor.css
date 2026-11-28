@@ -1,0 +1,124 @@
+.checklist-readings {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 8px;
+    max-width: 960px;
+}
+
+.readings-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.readings-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.checklist-readings ::deep .readings-intro {
+    color: var(--colorNeutralForeground3);
+}
+
+.readings-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.readings-toolbar ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.readings-summary {
+    margin: 0;
+    color: var(--colorNeutralForeground2);
+}
+
+.readings-chart {
+    padding: 12px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 8px;
+    background: var(--colorNeutralBackground1);
+}
+
+.readings-list-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.readings-list-title {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.readings-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 8px;
+    background: var(--colorNeutralBackground1);
+}
+
+.reading {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+
+.reading:last-child {
+    border-bottom: none;
+}
+
+.reading-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.reading-value {
+    font-weight: 600;
+    font-size: 1.05rem;
+}
+
+/* The verdict: icon and words together, never colour alone. */
+.reading-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.875rem;
+    color: var(--colorNeutralForeground2);
+}
+
+.is-out .reading-status {
+    font-weight: 600;
+    color: var(--colorPaletteDarkOrangeForeground1, var(--colorNeutralForeground1));
+}
+
+.reading-meta {
+    font-size: 0.875rem;
+    color: var(--colorNeutralForeground3);
+    overflow-wrap: anywhere;
+}
+
+.reading-note {
+    font-size: 0.875rem;
+    font-style: italic;
+    color: var(--colorNeutralForeground2);
+    overflow-wrap: anywhere;
+}

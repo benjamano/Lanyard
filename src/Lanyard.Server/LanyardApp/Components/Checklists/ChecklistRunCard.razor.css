@@ -194,3 +194,8 @@
 .run-reading-in {
     color: var(--colorNeutralForeground2);
 }
+
+.run-item-readings {
+    font-size: 0.875rem;
+    color: var(--colorBrandForegroundLink, var(--colorBrandForeground1));
+}
