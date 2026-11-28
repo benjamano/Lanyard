@@ -16,6 +16,7 @@
 @inject IProjectionProgramService _projectionProgramService
 @inject IDmxSceneService _dmxSceneService
 @inject Lanyard.Application.Services.AudioClips.IAudioClipService _audioClipService
+@inject Lanyard.Application.Services.Speech.IVoicePresetService _voicePresetService
 @inject ILogger<AddEditAutomationRuleDialog> _logger
 @inject Lanyard.Application.Services.Tenancy.ITenantContext _tenant
 @inject ICompanyFeatureService _companyFeatures
@@ -432,6 +433,14 @@
                                     OptionValue="@(c => c?.Id.ToString())"
                                     Value="@_actionRows[index].AudioClipIdString"
                                     ValueChanged="@((string? id) => _actionRows[index].AudioClipIdString = id ?? string.Empty)" />
+                                @if (_canAddClips)
+                                {
+                                    int rowIndex = index;
+                                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Megaphone())"
+                                                  OnClick="@(() => NewAnnouncementAsync(rowIndex))">
+                                        New announcement…
+                                    </FluentButton>
+                                }
                             </div>
                         }
                         else
@@ -704,6 +713,58 @@
     private IEnumerable<Playlist> _playlists { get; set; } = [];
     private IEnumerable<ProjectionProgram> _programs { get; set; } = [];
     private List<AudioClip> _audioClips = [];
+    private LocationScope? _clipScope;
+    private bool _canAddClips;
+
+    // Types an announcement without leaving the rule, then picks it for this action. Uses the
+    // Audio Clips dialog, so it has the same voices, presets, live parts and checks.
+    private async Task NewAnnouncementAsync(int rowIndex)
+    {
+        if (_clipScope is null)
+        {
+            return;
+        }
+
+        List<Location> locations = [];
+        if (_clipScope.IsAdmin && _clipScope.CompanyId is int companyId)
+        {
+            Result<List<Location>> all = await _companyLocationService.GetLocationsAsync(companyId);
+            locations = all.IsSuccess ? (all.Data ?? []).Where(x => x.IsActive).OrderBy(x => x.Name).ToList() : [];
+        }
+        else if (_clipScope.LocationId is int own)
+        {
+            locations = [new Location { Id = own, CompanyId = _clipScope.CompanyId ?? 0, Name = _clipScope.LocationDisplayName ?? "Your location" }];
+        }
+
+        Result<List<Lanyard.Application.Services.Speech.VoicePresetSummary>> presetResult = await _voicePresetService.ListAsync(_clipScope);
+        HashSet<Guid> before = _audioClips.Select(c => c.Id).ToHashSet();
+
+        DialogResult result = await _dialogService.ShowDialogAsync<Lanyard.App.Components.AudioClips.AddEditAudioClipDialog>(options =>
+        {
+            options.Width = "520px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Scope), _clipScope);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Locations), locations);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.CanChooseEveryLocation), _clipScope.IsAdmin);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.StartWithSpeech), true);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Presets),
+                (presetResult.Data ?? []).Select(x => x.Preset).ToList());
+        });
+
+        if (result.Value is not true)
+        {
+            return;
+        }
+
+        Result<List<AudioClip>> clipResult = await _audioClipService.ListAsync(_clipScope);
+        _audioClips = clipResult.Data ?? [];
+
+        if (_audioClips.Where(c => !before.Contains(c.Id)).OrderByDescending(c => c.CreateDate).FirstOrDefault() is AudioClip added
+            && rowIndex < _actionRows.Count)
+        {
+            _actionRows[rowIndex].AudioClipIdString = added.Id.ToString();
+        }
+    }
 
     // Off when the company doesn't have audio clips. A rule that already plays one keeps the
     // option so it still shows what it does (the play is refused when the rule runs).
@@ -773,8 +834,11 @@
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
         if (_audioClipsEnabled && scopeResult.IsSuccess && scopeResult.Data is not null)
         {
+            _clipScope = scopeResult.Data;
             Result<List<AudioClip>> clipResult = await _audioClipService.ListAsync(scopeResult.Data);
             _audioClips = clipResult.Data ?? [];
+            // A Manager adds clips at their own location, so they need one.
+            _canAddClips = _clipScope.IsAdmin || (_clipScope.IsManager && _clipScope.LocationId is not null);
         }
 
         if (Content != null)

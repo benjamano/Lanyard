@@ -1,0 +1,73 @@
+<HelpTab>
+    <HelpSection Title="What it's for">
+        <FluentText>
+            A kiosk can record a real laser game as it happens, and play the recording back later. The replay drives that
+            kiosk's scoreboards, dashboards and screens exactly as the real game did, so you can check a scoreboard, a
+            projection program or a lighting rule without anyone playing. Select <strong>Record / replay games</strong>
+            (the record button) on a kiosk on the <a href="/manage/clients">Clients</a> page to open it. Only Admins can.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Recording a game">
+        <ol>
+            <li>Under <strong>Record a game</strong>, pick when to <strong>Stop</strong>: <strong>After the next game ends</strong>
+                (the usual choice: start it any time before the game, and it stops a few seconds after the game finishes),
+                or <strong>When I press Stop recording</strong>, for several games in a row.</li>
+            <li>Add a <strong>Note</strong> if you like, such as "Saturday 3pm, 14 players". It becomes the recording's name.</li>
+            <li>Select <strong>Start recording</strong>. The box at the top shows <strong>Recording</strong>, how long it has run and how many
+                packets it has kept. On the Clients page the kiosk's record button turns into a red stop button while it
+                records (and a play button while it replays); on a phone the kiosk shows a <strong>Recording</strong> badge.</li>
+        </ol>
+        <FluentText>
+            Recording also stops by itself after 30 minutes. Only the laser game's own messages from the control box are kept,
+            never anything else on the network. When it stops, the kiosk uploads the recording to File Manager, into a
+            <strong>Packet captures</strong> folder, and it appears in the list. If the kiosk can't reach the server, it keeps
+            the recording and sends it when it can, for up to a week.
+        </FluentText>
+        <HelpNote>
+            The kiosk has to be capturing the game already: if the scoreboard shows nothing during a real game, check the
+            <strong>Zone Scoreboard</strong> settings first. A kiosk needs Lanyard Client 1.0.51 or later to record.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Replaying a recording">
+        <ol>
+            <li>Under <strong>Replay a recording</strong>, select a recording in the list. Any of your kiosks' recordings can be
+                replayed on this kiosk.</li>
+            <li>Pick a <strong>Speed</strong>: real speed, or 2, 5 or 10 times faster. The game clock runs faster too.</li>
+            <li>Choose whether to <strong>Run automation rules</strong> (see below).</li>
+            <li>Select <strong>Start replay</strong>. The box at the top shows how far through it is.</li>
+        </ol>
+        <FluentText>
+            While it plays, the kiosk's laser game status and scoreboard widgets show a <strong>Replay</strong> badge. When it
+            finishes, its final scores stay up until the next real game starts or you select <strong>Stop replay</strong>.
+        </FluentText>
+        <HelpNote>
+            A replay is never a real game. It isn't added to the Hall of Fame, the game history, top scores, last winner or
+            insights. A replay can't start while a real game is being played, and if a real game starts on the arena during a
+            replay, the replay stops straight away and the real game shows instead.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Run automation rules">
+        <FluentText>
+            Leave it off to only see the replay on the scoreboards and screens. Turn it on to test automation: this kiosk's
+            rules for game starts, game ends, time remaining and scores really run, so lights, sound and screens change
+            just as in a real game.
+        </FluentText>
+        <ul>
+            <li>Every run is logged as a test run, labelled "packet replay by" your name, in the rule's history. It doesn't
+                count as the rule's last run, doesn't raise Operations alerts and doesn't restart idle timers.</li>
+            <li>Conditions such as "kiosk is in a game" look at the real arena, so they see a replay as no game.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="Managing recordings">
+        <FluentText>
+            Each recording in the list shows when and where it was made, how long it is, how many whole games it holds and
+            who recorded it. A warning shows if the kiosk stopped before the end or missed packets. The delete button, then
+            <strong>Remove</strong>, takes a recording off the list; its file stays in File Manager's <strong>Packet captures</strong> folder until you delete
+            it there. Deleting the file for good removes the recording too.
+        </FluentText>
+    </HelpSection>
+</HelpTab>

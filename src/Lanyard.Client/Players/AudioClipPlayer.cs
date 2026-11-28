@@ -1,3 +1,4 @@
+using System.IO;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
 using Microsoft.Extensions.Logging;
@@ -58,6 +59,9 @@ public sealed class AudioClipPlayer(ILogger<AudioClipPlayer> logger, IAudioClipC
         public CancellationTokenSource Cancellation { get; } = new();
         public WaveOutEvent? Output { get; set; }
         public MediaFoundationReader? Reader { get; set; }
+
+        // A live announcement's temporary file, deleted once the play is over.
+        public string? LiveFile { get; set; }
         public Timer? Watchdog { get; set; }
         public bool Done { get; set; }
     }
@@ -86,9 +90,16 @@ public sealed class AudioClipPlayer(ILogger<AudioClipPlayer> logger, IAudioClipC
         {
             string? source = await cache.GetAudioSourceAsync(command, play.Cancellation.Token);
 
+            if (AudioClipCacheService.IsLiveFile(source))
+            {
+                play.LiveFile = source;
+            }
+
             if (source is null)
             {
-                Finish(play, AudioClipPlaybackStatus.Failed, $"The kiosk can't play {command.FileExtension} files");
+                Finish(play, AudioClipPlaybackStatus.Failed, command.DoNotCache
+                    ? "Couldn't fetch the announcement from the server"
+                    : $"The kiosk can't play {command.FileExtension} files");
                 return;
             }
 
@@ -238,6 +249,19 @@ public sealed class AudioClipPlayer(ILogger<AudioClipPlayer> logger, IAudioClipC
         catch (Exception ex)
         {
             logger.LogWarning(ex, "AudioClipPlayer: Failed to release play {PlayId}", play.PlayId);
+        }
+
+        // After the reader has let go of it.
+        if (play.LiveFile is string liveFile)
+        {
+            try
+            {
+                File.Delete(liveFile);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "AudioClipPlayer: Couldn't delete the live announcement for play {PlayId}", play.PlayId);
+            }
         }
     }
 

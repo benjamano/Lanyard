@@ -211,9 +211,19 @@ public class GdprServiceTests
         Guid courseId = Guid.NewGuid();
         Guid assignmentId = Guid.NewGuid();
         Guid announcementId = Guid.NewGuid();
+        Guid voicePresetId = Guid.NewGuid();
 
         await using (ApplicationDbContext ctx = new(options))
         {
+            ctx.VoicePresets.Add(new VoicePreset
+            {
+                Id = voicePresetId,
+                Name = "Arena announcer",
+                VoiceId = "piper-vctk-p254",
+                CreatedByUserId = target.Id,
+                CreateDate = DateTime.UtcNow
+            });
+
             ctx.Playlists.Add(new Playlist
             {
                 Id = playlistId,
@@ -274,6 +284,10 @@ public class GdprServiceTests
         Assert.IsNotNull(announcement);
         Assert.IsNull(announcement.CreatedByUserId);
         Assert.AreEqual("Fire drill", announcement.Title);
+
+        VoicePreset? voicePreset = await verifyCtx.VoicePresets.FindAsync(voicePresetId);
+        Assert.IsNotNull(voicePreset);
+        Assert.IsNull(voicePreset.CreatedByUserId);
     }
 
     [TestMethod]

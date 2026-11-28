@@ -1,0 +1,54 @@
+.preset-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+}
+
+.preset-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.preset-slider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.preset-slider ::deep .preset-slider-input {
+    flex: 1;
+}
+
+.preset-slider ::deep .preset-slider-value {
+    min-width: 6.5em;
+    text-align: right;
+}
+
+.preset-dialog ::deep .preset-hint {
+    color: var(--colorNeutralForeground3);
+}
+
+.preset-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.preset-preview-audio {
+    flex: 1;
+    min-width: 200px;
+    max-width: 100%;
+}
+
+.preset-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.preset-actions-spacer {
+    flex: 1;
+}

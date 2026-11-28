@@ -25,8 +25,11 @@ public interface IAutomationEngineService
     void SetEnabled(bool enabled);
     void InvalidateRuleCache();
     void NotifyRuleEnabledChanged(Guid ruleId, bool isEnabled);
-    void EnqueueTransition(Guid clientId, GameStatus newStatus, LaserGameStatusDTO? status = null);
-    void EnqueueGameData(Guid clientId, LaserGameStatusDTO status);
+    /// <param name="tag">Set for a packet replay with automation on: what fires is logged as a test run.</param>
+    void EnqueueTransition(Guid clientId, GameStatus newStatus, LaserGameStatusDTO? status = null, AutomationRunTag? tag = null);
+
+    /// <param name="tag">Set for a packet replay with automation on: what fires is logged as a test run.</param>
+    void EnqueueGameData(Guid clientId, LaserGameStatusDTO status, AutomationRunTag? tag = null);
 
     /// <summary>
     /// Runs an enabled rule's actions once, now, against its trigger kiosk, and logs the run as a
