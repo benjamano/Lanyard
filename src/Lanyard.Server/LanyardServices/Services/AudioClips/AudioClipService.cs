@@ -804,9 +804,11 @@ public class AudioClipService(
     // limited to one location can only be used by clips at that location.
     private static async Task<Result<AudioClipSpeech>> ResolveVoiceAsync(ApplicationDbContext ctx, AudioClipSpeech request, int? clipLocationId, CancellationToken ct, bool checkLocation = true)
     {
+        // Effects only come from presets: a clip's own voice settings don't store any, so they'd
+        // be lost the next time it was saved.
         if (request.VoicePresetId is not Guid presetId)
         {
-            return Result<AudioClipSpeech>.Ok(request);
+            return Result<AudioClipSpeech>.Ok(request with { Voice = request.Voice with { Effects = null } });
         }
 
         VoicePreset? preset = await ctx.VoicePresets
@@ -824,7 +826,10 @@ public class AudioClipService(
             return Result<AudioClipSpeech>.Fail($"The preset \"{preset.Name}\" is only for one location, so this announcement has to play only there too.");
         }
 
-        return Result<AudioClipSpeech>.Ok(request with { Voice = new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch) });
+        return Result<AudioClipSpeech>.Ok(request with
+        {
+            Voice = new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson))
+        });
     }
 
     // After a clip's audio was replaced: the old file goes, and the kiosks that play the clip on a

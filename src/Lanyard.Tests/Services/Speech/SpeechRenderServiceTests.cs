@@ -101,4 +101,26 @@ public class SpeechRenderServiceTests
         Assert.AreEqual(SpeechVoiceCatalogue.Voices.Count, SpeechVoiceCatalogue.Voices.Select(v => v.Id).Distinct().Count());
         Assert.IsNotNull(SpeechVoiceCatalogue.Find(SpeechVoiceCatalogue.DefaultVoiceId));
     }
+
+    [TestMethod]
+    public void RenderKey_ChangesWithEffects_ButNotForNoEffects()
+    {
+        (SpeechRenderService service, _) = Create();
+        string plain = service.RenderKeyFor("Hello", new SpeechVoiceSettings("piper-cori"));
+
+        Assert.AreEqual(plain, service.RenderKeyFor("Hello", new SpeechVoiceSettings("piper-cori", Effects: [])));
+        Assert.AreNotEqual(plain, service.RenderKeyFor("Hello", new SpeechVoiceSettings("piper-cori", Effects: [Lanyard.Shared.Audio.SpeechEffect.Radio])));
+    }
+
+    [TestMethod]
+    public async Task Render_WithAnEcho_IsLongerThanWithout()
+    {
+        (SpeechRenderService service, _) = Create();
+
+        RenderedSpeech dry = (await service.RenderAsync("Hello there", new SpeechVoiceSettings("piper-cori"))).Data!;
+        RenderedSpeech echo = (await service.RenderAsync("Hello there", new SpeechVoiceSettings("piper-cori", Effects: [Lanyard.Shared.Audio.SpeechEffect.ArenaEcho]))).Data!;
+
+        Assert.IsTrue(echo.DurationSeconds > dry.DurationSeconds + 1);
+    }
 }
+

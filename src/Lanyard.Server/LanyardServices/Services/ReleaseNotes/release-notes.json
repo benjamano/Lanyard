@@ -1225,5 +1225,15 @@
       "When typing an announcement, choose a preset as its voice. Change the preset later and every announcement using it is spoken again, and kiosks fetch the new version.",
       "Presets can be for every location (Admins) or one location (that location's Managers), like clips."
     ]
+  },
+  {
+    "version": "1.4.47",
+    "releaseDate": "2026-11-28",
+    "summary": "Effects and ready-made voice presets for announcements.",
+    "details": [
+      "Voice presets now have an Effect: Arena echo for a big sports-hall sound, Hall reverb, Radio for a walkie-talkie crackle, or Robot.",
+      "Start a new preset from Arena announcer, Party host, Radio or Robot, then change anything you like.",
+      "Changing a preset's effect speaks every announcement using it again."
+    ]
   }
 ]

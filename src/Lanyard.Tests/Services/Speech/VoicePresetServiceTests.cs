@@ -283,5 +283,50 @@ public class VoicePresetServiceTests
 
         Assert.IsFalse(result.IsSuccess);
     }
+
+    [TestMethod]
+    public async Task ChangingAPresetsEffect_SpeaksItsAnnouncementsAgain()
+    {
+        Setup s = await SeedAsync();
+        VoicePreset preset = (await s.Presets.CreateAsync(s.Admin, Arena(), UserId)).Data!;
+        AudioClip clip = (await AddAnnouncementAsync(s, preset.Id)).Data!;
+
+        Result<VoicePreset> echoed = await s.Presets.UpdateAsync(s.Admin, preset.Id, Arena() with { Effects = [Lanyard.Shared.Audio.SpeechEffect.ArenaEcho] }, UserId);
+
+        Assert.IsTrue(echoed.IsSuccess, echoed.Error);
+        Assert.AreEqual("[\"ArenaEcho\"]", echoed.Data!.EffectsJson);
+
+        await using ApplicationDbContext ctx = new(s.Options);
+        AudioClip now = await ctx.AudioClips.SingleAsync(x => x.Id == clip.Id);
+        Assert.AreNotEqual(clip.FileMetadataId, now.FileMetadataId);
+        Assert.IsTrue(now.DurationSeconds > clip.DurationSeconds);
+    }
+
+    [TestMethod]
+    public async Task Create_RefusesMoreThanOneEffect_AnUnknownEffect_OrAVoiceThatIsNotInstalled()
+    {
+        Setup s = await SeedAsync();
+
+        Assert.IsFalse((await s.Presets.CreateAsync(s.Admin, Arena() with { Effects = [Lanyard.Shared.Audio.SpeechEffect.Radio, Lanyard.Shared.Audio.SpeechEffect.Robot] }, UserId)).IsSuccess);
+        Assert.IsFalse((await s.Presets.CreateAsync(s.Admin, Arena() with { Effects = [(Lanyard.Shared.Audio.SpeechEffect)42] }, UserId)).IsSuccess);
+
+        s.Engine.Installed = false;
+        Assert.IsFalse((await s.Presets.CreateAsync(s.Admin, Arena(), UserId)).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task AnAnnouncementWithItsOwnVoice_IsNeverGivenEffects()
+    {
+        Setup s = await SeedAsync();
+
+        Result<AudioClip> clip = await s.Clips.CreateSpeechAsync(s.Admin,
+            new AudioClipSpeech("Hello there.", new SpeechVoiceSettings("piper-cori", Effects: [Lanyard.Shared.Audio.SpeechEffect.ArenaEcho])),
+            new AudioClipDetails("Hello", null), UserId);
+        Result<AudioClip> plain = await s.Clips.CreateSpeechAsync(s.Admin,
+            new AudioClipSpeech("Hello there.", new SpeechVoiceSettings("piper-cori")),
+            new AudioClipDetails("Hello again", null), UserId);
+
+        Assert.AreEqual(plain.Data!.SpeechRenderKey, clip.Data!.SpeechRenderKey);
+    }
 }
 

@@ -92,13 +92,23 @@ public sealed class SpeechRenderService(
 
     public string RenderKeyFor(string text, SpeechVoiceSettings voice)
     {
-        // "v1": bump it when the processing changes, so every clip is rendered again.
-        string identity = string.Join('|',
+        // "v1": bump it when the processing changes, so every clip is rendered again. Effects are
+        // only added when there are some, so announcements without any keep their key.
+        List<string> parts =
+        [
             "v1",
             voice.VoiceId,
             Math.Round(voice.Rate, 2).ToString("0.00", CultureInfo.InvariantCulture),
-            voice.Pitch.ToString(CultureInfo.InvariantCulture),
-            Clean(text));
+            voice.Pitch.ToString(CultureInfo.InvariantCulture)
+        ];
+
+        if (voice.EffectList.Count > 0)
+        {
+            parts.Add("fx:" + string.Join(',', voice.EffectList));
+        }
+
+        parts.Add(Clean(text));
+        string identity = string.Join('|', parts);
 
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
     }
@@ -146,6 +156,7 @@ public sealed class SpeechRenderService(
             }
 
             float[] samples = SpeechAudio.Stretch(spoken.Data.Samples, stretch);
+            samples = SpeechEffects.Apply(samples, spoken.Data.SampleRate, voice.EffectList);
             SpeechAudio.Normalise(samples);
             samples = SpeechAudio.Pad(samples, spoken.Data.SampleRate, SpeechRules.LeadSeconds, SpeechRules.TailSeconds);
 
