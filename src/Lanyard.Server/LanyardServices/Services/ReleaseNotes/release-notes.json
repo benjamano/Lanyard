@@ -1262,6 +1262,7 @@
   },
   {
     "version": "1.4.50",
+    "releaseDate": "2026-11-28",
     "summary": "Checklist readings can have an acceptable range, a reading outside it alerts a manager, and each task has a readings history.",
     "details": [
       "A number task on a checklist, such as a fridge temperature, can have a lowest and highest acceptable reading",
