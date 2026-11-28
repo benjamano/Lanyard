@@ -289,6 +289,20 @@ public class LaserPacketPipelineTests
     }
 
     [TestMethod]
+    public void SwitchSource_ToLive_WhenAlreadyLive_LeavesARealGameAlone()
+    {
+        _pipeline.Process(LaserPacketSource.Live, GameStart);
+        _pipeline.Process(LaserPacketSource.Live, PlayerScore);
+        int changed = _changed;
+
+        Assert.IsTrue(_pipeline.SwitchSource(LaserPacketSource.Live));
+
+        Assert.AreEqual(GameStatus.InGame, _state.GetGameStatus());
+        Assert.HasCount(1, _state.GetAllPlayerScores());
+        Assert.AreEqual(changed, _changed, "Nothing was reset.");
+    }
+
+    [TestMethod]
     public void StartsAGame_MatchesWhatTheActionsTreatAsAStart()
     {
         Assert.IsTrue(LaserPacketPipeline.StartsAGame(["4", "@015", "0"]));     // InGame

@@ -18,7 +18,8 @@ public interface ILaserPacketPipeline
     /// <summary>
     /// Makes the game state follow a different source, dropping whatever game it had. Refused
     /// (returns false) when switching away from a live game in progress: a replay must never
-    /// interrupt a real game. Switching back to live is always allowed.
+    /// interrupt a real game. Switching back to live is always allowed, and does nothing when
+    /// already following live.
     /// </summary>
     bool SwitchSource(LaserPacketSource source);
 
@@ -103,7 +104,14 @@ public sealed class LaserPacketPipeline(ILaserGameActions actions, IGameStateSer
         {
             LaserPacketSource following = gameState.Source;
 
-            if (following == LaserPacketSource.Live && source != LaserPacketSource.Live && gameState.GetGameStatus() != GameStatus.NotStarted)
+            if (following == LaserPacketSource.Live && source == LaserPacketSource.Live)
+            {
+                // Already following the arena, e.g. a live game took over just before Stop was
+                // pressed. Resetting now would wipe that real game mid-play.
+                return true;
+            }
+
+            if (following == LaserPacketSource.Live && gameState.GetGameStatus() != GameStatus.NotStarted)
             {
                 return false;
             }
