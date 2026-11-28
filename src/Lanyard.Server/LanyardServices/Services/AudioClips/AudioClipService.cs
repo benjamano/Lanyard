@@ -1,4 +1,5 @@
 using Lanyard.Application.Services.Authentication;
+using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
 using Lanyard.Application.Services.Speech;
@@ -591,6 +592,8 @@ public class AudioClipService(
                 .Select(x => new { x.Id, x.Name, x.LocationId, LocationName = x.Location!.Name, x.MostRecentConnectionId, x.ReportedClientVersion })
                 .ToListAsync();
 
+            HashSet<int> clipsOn = await CompanyFeatureQueries.GetEnabledLocationIdsAsync(ctx, CompanyFeature.AudioClips);
+
             return Result<List<AudioClipKiosk>>.Ok(kiosks
                 .Select(x => new AudioClipKiosk(
                     x.Id,
@@ -599,7 +602,8 @@ public class AudioClipService(
                     x.LocationName,
                     IsOnline(x.MostRecentConnectionId),
                     IsRecentEnough(x.ReportedClientVersion),
-                    x.ReportedClientVersion))
+                    x.ReportedClientVersion,
+                    x.LocationId is not int locationId || clipsOn.Contains(locationId)))
                 .ToList());
         }
         catch (Exception ex)

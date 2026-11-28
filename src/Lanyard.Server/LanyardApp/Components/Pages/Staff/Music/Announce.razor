@@ -37,7 +37,7 @@
     {
         <FluentCard Height="auto">
             <div class="announce-form">
-                <FluentTextArea @bind-Value="words" Label="What to say" Rows="4" Width="100%" Required="true"
+                <FluentTextArea @bind-Value="words" Immediate="true" Label="What to say" Rows="4" Width="100%" Required="true"
                                 Maxlength="@LiveAnnouncementService.MaxLength"
                                 Placeholder="e.g. The blue car in the car park has its lights on." />
                 <FluentText Class="announce-muted">
@@ -175,6 +175,11 @@
 
     private static string? KioskProblem(AudioClipKiosk kiosk)
     {
+        if (!kiosk.AudioClipsOn)
+        {
+            return "Audio clips are off at its location";
+        }
+
         if (!kiosk.IsOnline)
         {
             return "Offline";
@@ -216,19 +221,26 @@
             return;
         }
 
+        if (isSpeaking)
+        {
+            return;
+        }
+
+        // Before anything is awaited, so a double tap is ignored.
+        isSpeaking = true;
         errorMessage = null;
         outcomes = null;
 
         Result<string> user = await _securityService.GetCurrentUserIdAsync();
         if (!user.IsSuccess || user.Data is null)
         {
+            isSpeaking = false;
             errorMessage = "Couldn't work out who you are. Refresh the page and sign in again.";
             return;
         }
 
         (SpeechVoiceSettings voice, Guid? presetId) = CurrentVoice();
 
-        isSpeaking = true;
         Result<List<AudioClipKioskOutcome>> result = await _announcementService.SpeakNowAsync(scope, new LiveAnnouncement(words ?? string.Empty, voice, presetId, chosen.ToList()), user.Data);
         isSpeaking = false;
 
@@ -255,6 +267,12 @@
         }
 
         errorMessage = null;
+
+        if (SpeechTemplate.HasParts(words))
+        {
+            errorMessage = "Live parts like {party.child-name} only work in saved announcements on Audio Clips.";
+            return;
+        }
 
         Result<string> user = await _securityService.GetCurrentUserIdAsync();
         if (!user.IsSuccess || user.Data is null)

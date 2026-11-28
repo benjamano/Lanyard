@@ -4,6 +4,7 @@ using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -65,12 +66,34 @@ public sealed class LiveAnnouncementService(
                 return Result<List<AudioClipKioskOutcome>>.Fail("Live parts like {party.child-name} only work in saved announcements on Audio Clips.");
             }
 
+            // Claimed here, before anything is awaited, so two taps at once can't both get through.
             DateTime now = timeProvider.GetUtcNow().UtcDateTime;
-            if (LastSpokenUtc.TryGetValue(userId, out DateTime last) && now - last < MinimumGap)
+            if (!TryClaim(userId, now))
             {
                 return Result<List<AudioClipKioskOutcome>>.Fail("Give the last announcement a moment to finish first.");
             }
 
+            Result<List<AudioClipKioskOutcome>> result = await SpeakAsync(scope, announcement, text, companyId, userId, ct);
+
+            // Nothing was spoken, so there's nothing to wait for.
+            if (!result.IsSuccess || result.Data?.Any(o => o.Status == AudioClipPlayStatus.Sent) != true)
+            {
+                Release(userId, now);
+            }
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to make a live announcement");
+            return Result<List<AudioClipKioskOutcome>>.Fail($"Failed to make the announcement: {ex.Message}");
+        }
+    }
+
+    private async Task<Result<List<AudioClipKioskOutcome>>> SpeakAsync(LocationScope scope, LiveAnnouncement announcement, string text, int companyId, string userId, CancellationToken ct)
+    {
+        try
+        {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(ct);
 
             // An Admin can speak on any kiosk in the company; anyone else only at their location.
@@ -108,13 +131,9 @@ public sealed class LiveAnnouncementService(
                 voice = new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson));
             }
 
-            // Claimed before rendering, so a second tap while this one speaks is refused too.
-            LastSpokenUtc[userId] = now;
-
             Result<RenderedSpeech> rendered = await speech.RenderAsync(text, voice, ct);
             if (!rendered.IsSuccess || rendered.Data is null)
             {
-                LastSpokenUtc.TryRemove(userId, out _);
                 return Result<List<AudioClipKioskOutcome>>.Fail(rendered.Error ?? "Couldn't speak that.");
             }
 
@@ -128,6 +147,36 @@ public sealed class LiveAnnouncementService(
             return Result<List<AudioClipKioskOutcome>>.Fail($"Failed to make the announcement: {ex.Message}");
         }
     }
+
+    // Atomic: a claim only succeeds if nobody claimed within the gap, even with two at once.
+    private static bool TryClaim(string userId, DateTime now)
+    {
+        while (true)
+        {
+            if (!LastSpokenUtc.TryGetValue(userId, out DateTime last))
+            {
+                if (LastSpokenUtc.TryAdd(userId, now))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (now - last < MinimumGap)
+            {
+                return false;
+            }
+
+            if (LastSpokenUtc.TryUpdate(userId, now, last))
+            {
+                return true;
+            }
+        }
+    }
+
+    private static void Release(string userId, DateTime claimedAt) =>
+        LastSpokenUtc.TryRemove(new KeyValuePair<string, DateTime>(userId, claimedAt));
 
     // Tests run in one process; this lets each start without another's limit.
     public static void ResetRateLimitForTests() => LastSpokenUtc.Clear();

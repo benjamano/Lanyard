@@ -54,7 +54,8 @@ public class LiveAnnouncementServiceTests
 
         Mock<IAudioClipPlaybackService> playback = new();
         playback.Setup(p => p.PlayLiveAsync(It.IsAny<LiveAnnouncementRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<List<AudioClipKioskOutcome>>.Ok([]));
+            .ReturnsAsync((LiveAnnouncementRequest r, CancellationToken _) => Result<List<AudioClipKioskOutcome>>.Ok(
+                r.ClientIds.Select(id => new AudioClipKioskOutcome(id, "Kiosk", Lanyard.Infrastructure.Enum.AudioClipPlayStatus.Sent, null, Guid.NewGuid())).ToList()));
 
         Mock<ISecurityService> security = new();
         SpeechRenderService speech = new([new FakeSpeechEngine()], NullLogger<SpeechRenderService>.Instance);
@@ -80,11 +81,11 @@ public class LiveAnnouncementServiceTests
     {
         Setup s = await SeedAsync();
 
-        Result<List<AudioClipKioskOutcome>> result = await s.Service.SpeakNowAsync(s.Manager, Say("  The blue car\\nhas its lights on. ", s.IpswichKiosk), "user-1");
+        Result<List<AudioClipKioskOutcome>> result = await s.Service.SpeakNowAsync(s.Manager, Say("  The blue car\nhas its lights on. ", s.IpswichKiosk), "user-1");
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         s.Playback.Verify(p => p.PlayLiveAsync(
-            It.Is<LiveAnnouncementRequest>(r => r.Text == "The blue car\\nhas its lights on." || r.Text.StartsWith("The blue car")),
+            It.Is<LiveAnnouncementRequest>(r => r.Text == "The blue car has its lights on."),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -128,4 +129,17 @@ public class LiveAnnouncementServiceTests
         Assert.IsFalse((await s.Service.SpeakNowAsync(s.Manager, Say("Hello"), "user-3")).IsSuccess);
         s.Playback.Verify(p => p.PlayLiveAsync(It.IsAny<LiveAnnouncementRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [TestMethod]
+    public async Task NothingSpoken_DoesNotUseUpTheWait()
+    {
+        Setup s = await SeedAsync();
+        s.Playback.Setup(p => p.PlayLiveAsync(It.IsAny<LiveAnnouncementRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<List<AudioClipKioskOutcome>>.Ok([new AudioClipKioskOutcome(s.IpswichKiosk, "Arena", Lanyard.Infrastructure.Enum.AudioClipPlayStatus.Offline, "Kiosk isn't connected.", Guid.NewGuid())]));
+
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("First", s.IpswichKiosk), "user-1")).IsSuccess);
+        Assert.IsTrue((await s.Service.SpeakNowAsync(s.Manager, Say("Again, to a kiosk that's back", s.IpswichKiosk), "user-1")).IsSuccess,
+            "The first reached nobody, so the second isn't held up.");
+    }
 }
+

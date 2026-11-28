@@ -63,7 +63,7 @@
             @if (IsSpeech)
             {
                 <div class="clip-field">
-                    <FluentTextArea @bind-Value="speechText" Label="What to say" Rows="3" Width="100%" Required="true"
+                    <FluentTextArea @bind-Value="speechText" Immediate="true" Label="What to say" Rows="3" Width="100%" Required="true"
                                     Maxlength="@SpeechRules.MaxTextLength"
                                     Placeholder="e.g. Red team, this is your two minute warning." />
                     <FluentText Class="clip-hint">

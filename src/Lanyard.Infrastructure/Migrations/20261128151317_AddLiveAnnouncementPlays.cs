@@ -30,6 +30,9 @@ namespace Lanyard.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Live announcements have no clip, so they can't survive AudioClipId becoming required.
+            migrationBuilder.Sql("DELETE FROM \"AudioClipPlays\" WHERE \"AudioClipId\" IS NULL;");
+
             migrationBuilder.DropColumn(
                 name: "AnnouncementText",
                 table: "AudioClipPlays");

@@ -837,7 +837,8 @@
             _clipScope = scopeResult.Data;
             Result<List<AudioClip>> clipResult = await _audioClipService.ListAsync(scopeResult.Data);
             _audioClips = clipResult.Data ?? [];
-            _canAddClips = _clipScope.IsAdmin || _clipScope.IsManager;
+            // A Manager adds clips at their own location, so they need one.
+            _canAddClips = _clipScope.IsAdmin || (_clipScope.IsManager && _clipScope.LocationId is not null);
         }
 
         if (Content != null)
