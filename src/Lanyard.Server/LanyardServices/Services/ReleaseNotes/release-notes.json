@@ -1272,5 +1272,14 @@
       "Fixed kiosk checklist cards checking the wrong location's Checklists switch",
       "Each number task has a readings history for Managers and Admins: a chart and a list of every reading for up to 3 months, each marked in range, too high or too low, with a CSV export"
     ]
+  },
+  {
+    "version": "1.4.40",
+    "releaseDate": "2026-11-26",
+    "summary": "Booking import only runs where Parties is switched on.",
+    "details": [
+      "The Just Step Online booking import now only brings bookings in at locations that have Parties switched on, and the Booking Import page is hidden while Parties is off.",
+      "A failed booking import now shows as Booking import failed on the Alerts page, with an Open Booking Import link."
+    ]
   }
 ]
