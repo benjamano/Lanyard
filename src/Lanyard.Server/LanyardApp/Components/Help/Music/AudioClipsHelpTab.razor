@@ -1,7 +1,8 @@
 <HelpTab>
     <FluentText>
         <a href="/manage/audio-clips">Audio Clips</a> are short recordings played over the kiosk music, such as
-        a closing-time call, a birthday jingle or a safety message. The music dips while a clip plays and comes
+        a closing-time call, a birthday jingle or a safety message. A clip can be an uploaded recording, or an
+        announcement you type for a voice to say. The music dips while a clip plays and comes
         back afterwards. Admins, Managers and people with the CanPlayAudioClips role can play them.
     </FluentText>
 
@@ -14,6 +15,68 @@
             <li>Set the clip volume. Turn on <strong>Change how the music dips</strong> to set the music level
                 while it plays and how quickly it fades down and back up.</li>
         </ol>
+    </HelpSection>
+
+    <HelpSection Title="Typing an announcement (managers)">
+        <ol>
+            <li>Select <strong>Add clip</strong>, and under <strong>Audio</strong> choose <strong>Type an announcement</strong>.</li>
+            <li>Type <strong>What to say</strong>, up to 500 characters, for example "Red team, this is your two minute warning."</li>
+            <li>Choose a <strong>Voice</strong>. All of them are British: English, Scottish and Northern, men and women.</li>
+            <li>Move <strong>Speed</strong> and <strong>Pitch</strong> if you like. A deep, slightly slow voice works well for
+                laser tag; a brighter, quicker one for parties.</li>
+            <li>Select <strong>Preview</strong> to hear it, then <strong>Add</strong>.</li>
+        </ol>
+        <FluentText>
+            Announcements show an <strong>Announcement</strong> tag in the list, with their words underneath. They play,
+            schedule and work in automation rules exactly like an uploaded clip. To change the words or the voice, select
+            the clip's edit button; it's spoken again when you save, and the kiosks fetch the new version.
+        </FluentText>
+        <HelpNote>
+            The words are spoken on the Lanyard server (nothing is sent to another company) and kept as the clip's audio,
+            so don't type a child's name into an announcement. Deleting an announcement deletes its audio too.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Live parts: names, games and times">
+        <FluentText>
+            Under the words, <strong>Insert a live part</strong> adds something that's filled in at the moment the announcement plays:
+            the birthday child's first name or the party welcome (for the party in that kiosk's room), what the party does next,
+            the game's <strong>time left</strong> or the <strong>team in the lead</strong>, the last winner, today's top score or
+            today's opening hours. For example: "{party.child-name}'s party, please come to the arena."
+        </FluentText>
+        <FluentText>
+            An announcement with live parts also needs <strong>Say this instead when a live part has nothing to say</strong>, which is
+            spoken when there's no party on, the game has ended, names aren't allowed, or the kiosk needs updating. A name is only
+            spoken when an Admin has turned on <strong>Speak the birthday child's first name in announcements</strong> in Party settings.
+            <strong>Preview</strong> fills live parts with examples, such as "Ava" and "2 minutes".
+        </FluentText>
+        <HelpNote>
+            A filled-in announcement is made fresh each time it plays and kept only in memory for a few minutes; the kiosk deletes
+            it as soon as it has played. In an automation rule, game parts describe the rule's trigger kiosk's game, so
+            "{game.live-leading-team} are winning with {game.live-time-left} to go!" works on the arena speakers.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Voice presets (managers)">
+        <FluentText>
+            A voice preset saves a way of speaking so every announcement of one kind sounds the same, such as a deep, slow
+            "Arena announcer" or a bright "Party host". Under <strong>Voice presets</strong>, select <strong>Add preset</strong>,
+            give it a <strong>Name</strong>, choose where it's <strong>Used at</strong>, pick a <strong>Voice</strong> and set
+            <strong>Speed</strong> and <strong>Pitch</strong>. Type something under <strong>Try it with</strong> and select
+            <strong>Preview</strong> to hear it.
+        </FluentText>
+        <FluentText>
+            When typing an announcement, choose <strong>Preset: …</strong> under <strong>Voice</strong> to use it. A preset for one
+            location only shows for announcements that play at that location. Change a preset and every announcement using it is
+            spoken again straight away, and the kiosks fetch the new version. A preset can't be deleted while an announcement
+            uses it; choose another voice for those first.
+        </FluentText>
+        <FluentText>
+            <strong>Start from</strong> fills a new preset from a ready-made one (Arena announcer, Party host, Radio or Robot), and
+            <strong>Effect</strong> changes how the voice sounds through the speakers: <strong>Arena echo</strong> (big repeats, like a
+            sports hall PA), <strong>Hall reverb</strong>, <strong>Radio</strong> (thin and crackly, like a walkie-talkie) or
+            <strong>Robot</strong>. Echo and reverb make an announcement a second or two longer.
+        </FluentText>
     </HelpSection>
 
     <HelpSection Title="Playing a clip now">
@@ -31,6 +94,15 @@
             <strong>Before closing</strong>, <strong>After opening</strong> or <strong>At a set time</strong> (UK time).
             Before closing and after opening use the location's opening hours, so set those on Companies &amp;
             Locations first. A late close after midnight counts as the day before.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Announcements in a game">
+        <FluentText>
+            To announce a moment in a laser tag game, such as a two minute warning, add an automation rule on
+            <a href="/automation">Automation</a>: choose the trigger <strong>Time remaining drops below</strong> with
+            <strong>Seconds remaining</strong> set to 120, and the action <strong>Play Audio Clip</strong> with your announcement.
+            Kiosks download the clips their rules play ahead of time, so the announcement starts right on the moment.
         </FluentText>
     </HelpSection>
 </HelpTab>

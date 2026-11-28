@@ -79,6 +79,65 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
         }
     }
 
+    public async Task<Result<bool>> GetSpeakNamesAloudAsync(LocationScope scope, int companyId)
+    {
+        try
+        {
+            if (!IsInCompany(scope, companyId))
+            {
+                return Result<bool>.Fail("You can only see your own company's settings.");
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            bool? speak = await ctx.Companies
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(c => c.Id == companyId)
+                .Select(c => (bool?)c.SpeakPartyNamesAloud)
+                .FirstOrDefaultAsync();
+
+            return speak is bool value ? Result<bool>.Ok(value) : Result<bool>.Fail("Company not found.");
+        }
+        catch (Exception ex)
+        {
+            return Result<bool>.Fail($"Failed to load the announcement setting: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<bool>> SetSpeakNamesAloudAsync(LocationScope scope, int companyId, bool speak, string actingUserId)
+    {
+        try
+        {
+            // Saying a child's name over every speaker in the building is a company decision.
+            if (!scope.IsAdmin || !IsInCompany(scope, companyId))
+            {
+                return Result<bool>.Fail("Only an Admin can change what announcements say.");
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            Company? company = await ctx.Companies.FirstOrDefaultAsync(c => c.Id == companyId);
+
+            if (company is null)
+            {
+                return Result<bool>.Fail("Company not found.");
+            }
+
+            company.SpeakPartyNamesAloud = speak;
+            company.UpdateDate = DateTime.UtcNow;
+            await ctx.SaveChangesAsync();
+
+            _logger.LogInformation("User {UserId} set SpeakPartyNamesAloud to {Speak} for company {CompanyId}", actingUserId, speak, companyId);
+
+            return Result<bool>.Ok(speak);
+        }
+        catch (Exception ex)
+        {
+            return Result<bool>.Fail($"Failed to save the announcement setting: {ex.Message}");
+        }
+    }
+
     // A platform admin has no company of their own and may manage any.
     private static bool IsInCompany(LocationScope scope, int companyId) =>
         scope.CompanyId == companyId || (scope.IsAdmin && scope.CompanyId is null);

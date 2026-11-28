@@ -8,6 +8,7 @@ using Lanyard.Application.Services.Feedback;
 using Lanyard.Application.Services.Themes;
 using Lanyard.Application.Services.Announcements;
 using Lanyard.Application.Services.AudioClips;
+using Lanyard.Application.Services.Speech;
 using Lanyard.Application.Services.MusicScheduling;
 using Lanyard.Application.Services.Chat;
 using Lanyard.Application.Services.ApplicationRoles;
@@ -131,6 +132,15 @@ builder.Services.AddScoped<IMusicScheduleService, MusicScheduleService>();
 // Singleton: it remembers what it last applied to each kiosk between ticks.
 builder.Services.AddSingleton<IMusicScheduleEngine, MusicScheduleEngine>();
 builder.Services.AddSingleton<IAudioClipPlaybackService, AudioClipPlaybackService>();
+builder.Services.Configure<SpeechOptions>(builder.Configuration.GetSection(SpeechOptions.Section));
+builder.Services.AddSingleton<PiperSpeechEngine>();
+builder.Services.AddSingleton<ISpeechEngine>(sp => sp.GetRequiredService<PiperSpeechEngine>());
+builder.Services.AddSingleton<ISpeechRenderService, SpeechRenderService>();
+builder.Services.AddSingleton<ISpeechPreviewStore, SpeechPreviewStore>();
+builder.Services.AddSingleton<ILiveSpeechStore, LiveSpeechStore>();
+builder.Services.AddScoped<IVoicePresetService, VoicePresetService>();
+builder.Services.AddScoped<ILiveAnnouncementService, LiveAnnouncementService>();
+builder.Services.AddHostedService<LiveAnnouncementRetentionHostedService>();
 builder.Services.AddScoped<IAudioClipService, AudioClipService>();
 builder.Services.AddScoped<IAudioClipScheduleService, AudioClipScheduleService>();
 builder.Services.AddSingleton<IAudioClipScheduleEngine, AudioClipScheduleEngine>();
@@ -145,6 +155,9 @@ builder.Services.AddScoped<IClientReleaseAdminService, ClientReleaseAdminService
 builder.Services.AddScoped<IClientDiagnosticsService, ClientDiagnosticsService>();
 builder.Services.AddScoped<IKioskSelfTestService, KioskSelfTestService>();
 builder.Services.AddScoped<IDisplayIdentifyService, DisplayIdentifyService>();
+builder.Services.AddScoped<IPacketCaptureService, PacketCaptureService>();
+builder.Services.AddScoped<IPacketRecordingUploadService, PacketRecordingUploadService>();
+builder.Services.AddScoped<ILaserGameStatusIngestService, LaserGameStatusIngestService>();
 builder.Services.AddScoped<IKioskHealthService, KioskHealthService>();
 builder.Services.AddScoped<IKioskClientListService, KioskClientListService>();
 builder.Services.AddScoped<IKioskOfflineManifestService, KioskOfflineManifestService>();
@@ -211,6 +224,7 @@ builder.Services.AddSingleton<ITerminalEventBus, TerminalEventBus>();
 builder.Services.AddSingleton<ITimeOffEventBus, TimeOffEventBus>();
 builder.Services.AddSingleton<IShiftClaimEventBus, ShiftClaimEventBus>();
 builder.Services.AddSingleton<IKioskFleetEventBus, KioskFleetEventBus>();
+builder.Services.AddSingleton<IClientEqualiserEventBus, ClientEqualiserEventBus>();
 builder.Services.AddSingleton<IOperationsAlertEventBus, OperationsAlertEventBus>();
 builder.Services.AddSingleton<IOperationsAlertWriter, OperationsAlertWriter>();
 builder.Services.AddScoped<IOperationsAlertService, OperationsAlertService>();
@@ -259,6 +273,7 @@ builder.Services.AddScoped<INotificationPreferenceService, NotificationPreferenc
 builder.Services.AddScoped<ISeasonalThemeService, SeasonalThemeService>();
 builder.Services.AddScoped<SeasonalThemeState>();
 builder.Services.AddScoped<IAppInstallationService, AppInstallationService>();
+builder.Services.AddScoped<IStaffReadinessService, StaffReadinessService>();
 builder.Services.AddHostedService<PushDeviceCleanupHostedService>();
 builder.Services.AddHostedService<NotificationDeliveryHostedService>();
 builder.Services.AddHostedService<ShiftReminderHostedService>();
@@ -277,6 +292,7 @@ builder.Services.AddSingleton<IOflCatalogueService, OflCatalogueService>();
 
 builder.Services.AddSingleton<ILaserGameStatusStore, LaserGameStatusStore>();
 builder.Services.AddSingleton<IClientDiagnosticsStore, ClientDiagnosticsStore>();
+builder.Services.AddSingleton<IPacketCaptureStore, PacketCaptureStore>();
 builder.Services.AddScoped<IGameResultService, GameResultService>();
 builder.Services.AddSingleton<SignalRProjectionControlHubEvents>();
 builder.Services.AddSingleton<IVideoStreamTokenService, VideoStreamTokenService>();
@@ -302,6 +318,8 @@ builder.Services.AddSingleton<IProjectionBindingSource, OpeningHoursTodayBinding
 builder.Services.AddSingleton<IProjectionBindingSource, PartyWelcomeBindingSource>();
 builder.Services.AddSingleton<IProjectionBindingSource, PartyChildNameBindingSource>();
 builder.Services.AddSingleton<IProjectionBindingSource, PartyNextUpBindingSource>();
+builder.Services.AddSingleton<IProjectionBindingSource, GameTimeLeftBindingSource>();
+builder.Services.AddSingleton<IProjectionBindingSource, GameLeadingTeamBindingSource>();
 builder.Services.AddSingleton<IProjectionBindingResolver, ProjectionBindingResolver>();
 
 builder.Services.AddSingleton<IProjectionProgramRunnerService, ProjectionProgramRunnerService>();

@@ -185,10 +185,15 @@
     flex-shrink: 0;
 }
 
-/* On a phone the four buttons go under the task, not squeezed beside it. */
+/* On a phone the buttons go under the task, not squeezed beside it. The text keeps its place beside
+   the number however long its lines are (a range makes the response line long). */
 @media (max-width: 520px) {
     .task-item {
         flex-wrap: wrap;
+    }
+
+    .task-info {
+        flex: 1 1 calc(100% - 38px);
     }
 
     .task-actions {

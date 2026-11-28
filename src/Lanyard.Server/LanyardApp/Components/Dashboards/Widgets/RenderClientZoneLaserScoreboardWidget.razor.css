@@ -1,0 +1,22 @@
+.laser-scoreboard-wrap {
+    position: relative;
+    height: 100%;
+}
+
+/* Over the bottom-right corner, so the team grids keep their full height. */
+.laser-replay-banner {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px 4px 4px;
+    font-size: var(--fontSizeBase200);
+    color: var(--colorNeutralForeground2);
+    background: var(--colorNeutralBackground1);
+    border: 1px solid var(--colorBrandStroke1);
+    border-radius: var(--borderRadiusCircular);
+    box-shadow: var(--shadow4);
+}

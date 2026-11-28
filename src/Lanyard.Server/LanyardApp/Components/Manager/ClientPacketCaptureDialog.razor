@@ -1,0 +1,508 @@
+@using System.Globalization
+@using Lanyard.Application.Services
+@using Lanyard.Shared.DTO
+@using Lanyard.Shared.LaserGame.Capture
+
+@implements IDisposable
+
+@inject IPacketCaptureService _packetCapture
+@inject IPacketCaptureStore _packetCaptureStore
+@inject IClientService _clientService
+
+<FluentDialogBody>
+    <ChildContent>
+        <div class="capture-dialog">
+            <div class="capture-intro">
+                <FluentText>
+                    Record a real laser game on <strong>@ClientName</strong>, then play it back here later, so the scoreboards,
+                    screens and automation can be tested without guns on the arena floor.
+                </FluentText>
+                <HelpButton AreaKey="@HelpRegistry.Kiosks" Topic="recording" Compact="true" />
+            </div>
+
+            <section class="capture-status" aria-live="polite" aria-label="What this kiosk is doing">
+                <div class="capture-status-line">
+                    <FluentBadge Appearance="BadgeAppearance.Filled" Color="@ModeColour" Shape="BadgeShape.Rounded">@ModeLabel</FluentBadge>
+                    <span class="capture-status-text">@StatusText</span>
+                </div>
+
+                @if (_state?.Mode == PacketCaptureMode.Replaying)
+                {
+                    <FluentProgressBar Min="0" Max="100" Value="@_state.ProgressPercent" />
+                }
+
+                @if (_state is { PendingUploads: > 0 })
+                {
+                    <p class="capture-muted capture-small">
+                        @(_state.PendingUploads == 1 ? "1 recording is" : $"{_state.PendingUploads} recordings are") waiting to upload. The kiosk sends them when it can reach the server.
+                    </p>
+                }
+
+                @if (!string.IsNullOrEmpty(_state?.LastMessage))
+                {
+                    <FluentMessageBar Intent="@(_state.LastMessageIsError ? MessageBarIntent.Warning : MessageBarIntent.Info)" AllowDismiss="false">
+                        @_state.LastMessage
+                    </FluentMessageBar>
+                }
+            </section>
+
+            @if (_error != null)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
+            }
+
+            @if (!_connected)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                    @ClientName isn't connected, so it can't record or replay right now. Recordings already made are listed below.
+                </FluentMessageBar>
+            }
+
+            <section class="capture-section" aria-labelledby="capture-record-title">
+                <h3 id="capture-record-title" class="capture-section-title">Record a game</h3>
+
+                <div class="capture-fields">
+                    <FluentSelect TOption="LaserCaptureStopMode" TValue="LaserCaptureStopMode" Items="@StopModes"
+                                  OptionText="@StopModeLabel" OptionValue="@(x => x)"
+                                  @bind-Value="_stopMode" Label="Stop" Width="100%" Disabled="@(!CanStartRecording)" />
+                    <FluentTextInput @bind-Value="_note" Label="Note (optional)" Placeholder="e.g. Saturday 3pm, 14 players"
+                                     Maxlength="@StartPacketRecordingRequestDTO.MaxNoteLength" Width="100%" Disabled="@(!CanStartRecording)" />
+                </div>
+
+                <p class="capture-muted capture-small">
+                    Only the laser game's own messages are kept, never anything else on the network. Recording stops after
+                    @PacketCaptureRules.DefaultMaxMinutes minutes whatever happens. When it stops, the kiosk uploads the recording to
+                    File Manager, in the <strong>Packet captures</strong> folder.
+                </p>
+
+                <div class="capture-actions">
+                    @if (_state?.Mode == PacketCaptureMode.Recording)
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Primary" Loading="@_busy" Disabled="@(_busy || !_connected)"
+                                      IconStart="@(new Icons.Regular.Size20.RecordStop())" OnClick="StopRecordingAsync">
+                            Stop recording
+                        </FluentButton>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Primary" Loading="@_busy" Disabled="@(!CanStartRecording)"
+                                      IconStart="@(new Icons.Regular.Size20.Record())" OnClick="StartRecordingAsync">
+                            Start recording
+                        </FluentButton>
+                    }
+                </div>
+            </section>
+
+            <section class="capture-section" aria-labelledby="capture-replay-title">
+                <h3 id="capture-replay-title" class="capture-section-title">Replay a recording</h3>
+
+                <p class="capture-muted capture-small">
+                    A replay drives this kiosk's scoreboards and screens just like a real game, marked <strong>Replay</strong>.
+                    It never counts as a real game: nothing reaches the Hall of Fame or game history. A real game starting
+                    on the arena always stops it.
+                </p>
+
+                @if (_loadingRecordings)
+                {
+                    <FluentProgressBar />
+                }
+                else if (_recordings.Count == 0)
+                {
+                    <p class="capture-muted">No recordings yet. Record a game first.</p>
+                }
+                else
+                {
+                    <ul class="capture-recordings" aria-label="Recordings">
+                        @foreach (PacketRecordingView recording in _recordings)
+                        {
+                            bool chosen = recording.Id == _selectedRecordingId;
+
+                            <li class="capture-recording @(chosen ? "capture-recording-chosen" : null)">
+                                <button type="button" class="capture-recording-pick" aria-pressed="@(chosen ? "true" : "false")"
+                                        @onclick="() => _selectedRecordingId = recording.Id">
+                                    <span class="capture-recording-title">@(recording.Note ?? FormatVenueTime(recording.RecordedAtUtc, "d MMM yyyy HH:mm"))</span>
+                                    <span class="capture-muted capture-small">
+                                        @FormatVenueTime(recording.RecordedAtUtc, "ddd d MMM, HH:mm") on @recording.ClientName
+                                        · @FormatDuration(recording.Duration)
+                                        · @GamesLabel(recording.GameCount)
+                                        · @recording.PacketCount.ToString("N0", UkCulture) packets
+                                        @if (!string.IsNullOrEmpty(recording.RecordedByName))
+                                        {
+                                            <span> · by @recording.RecordedByName</span>
+                                        }
+                                    </span>
+                                    @if (!recording.IsComplete)
+                                    {
+                                        <span class="capture-recording-warning capture-small">The kiosk stopped before the end, so the last moments may be missing.</span>
+                                    }
+                                    @if (recording.DroppedCount > 0)
+                                    {
+                                        <span class="capture-recording-warning capture-small">@recording.DroppedCount.ToString("N0", UkCulture) packets were missed while recording.</span>
+                                    }
+                                </button>
+                                @if (_confirmDeleteId == recording.Id)
+                                {
+                                    <div class="capture-recording-confirm" role="group" aria-label="Remove this recording?">
+                                        <span class="capture-small">Remove from the list?</span>
+                                        <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@_busy"
+                                                      OnClick="() => DeleteAsync(recording)">Remove</FluentButton>
+                                        <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@_busy"
+                                                      OnClick="() => _confirmDeleteId = null">Keep</FluentButton>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Transparent" Title="@($"Remove {recording.FileName} from this list")"
+                                                  IconStart="@(new Icons.Regular.Size20.Delete())" Disabled="@_busy"
+                                                  OnClick="() => _confirmDeleteId = recording.Id" />
+                                }
+                            </li>
+                        }
+                    </ul>
+
+                    <div class="capture-fields">
+                        <FluentSelect TOption="double" TValue="double" Items="@PacketCaptureRules.ReplaySpeeds"
+                                      OptionText="@SpeedLabel" OptionValue="@(x => x)"
+                                      @bind-Value="_speed" Label="Speed" Width="100%" Disabled="@(!CanStartReplay)" />
+                        <div class="capture-switch">
+                            <FluentSwitch @bind-Value="_runAutomation" Label="Run automation rules" Disabled="@(!CanStartReplay)" />
+                            <p class="capture-muted capture-small">
+                                Off: the replay only shows on the scoreboards and screens. On: this kiosk's automation rules
+                                (lights, sound, screens) really run, logged as test runs.
+                            </p>
+                        </div>
+                    </div>
+                }
+
+                <div class="capture-actions">
+                    @if (_state?.Mode is PacketCaptureMode.Replaying or PacketCaptureMode.Downloading or PacketCaptureMode.ReplayFinished)
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Primary" Loading="@_busy" Disabled="@(_busy || !_connected)"
+                                      IconStart="@(new Icons.Regular.Size20.Stop())" OnClick="StopReplayAsync">
+                            Stop replay
+                        </FluentButton>
+                    }
+
+                    @if (_recordings.Count > 0 && _state?.Mode is not (PacketCaptureMode.Replaying or PacketCaptureMode.Downloading))
+                    {
+                        <FluentButton Appearance="@(_state?.Mode == PacketCaptureMode.ReplayFinished ? ButtonAppearance.Outline : ButtonAppearance.Primary)"
+                                      Loading="@_busy" Disabled="@(!CanStartReplay)"
+                                      IconStart="@(new Icons.Regular.Size20.Play())" OnClick="StartReplayAsync">
+                            Start replay
+                        </FluentButton>
+                    }
+                </div>
+            </section>
+        </div>
+    </ChildContent>
+    <ActionTemplate>
+        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End">
+            <FluentButton OnClick="@CloseAsync">Close</FluentButton>
+        </FluentStack>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [Parameter]
+    public Guid ClientId { get; set; }
+
+    [Parameter]
+    public string ClientName { get; set; } = "this kiosk";
+
+    /// <summary>Whether the kiosk was connected when the dialog opened; re-checked every few seconds after.</summary>
+    [Parameter]
+    public bool IsConnected { get; set; } = true;
+
+    [CascadingParameter]
+    public required IDialogInstance Dialog { get; set; }
+
+    private static readonly CultureInfo UkCulture = CultureInfo.GetCultureInfo("en-GB");
+    private static readonly LaserCaptureStopMode[] StopModes = [LaserCaptureStopMode.NextGame, LaserCaptureStopMode.UntilStopped];
+
+    private PacketCaptureStateDTO? _state;
+    private List<PacketRecordingView> _recordings = [];
+    private Guid? _selectedRecordingId;
+    private LaserCaptureStopMode _stopMode = LaserCaptureStopMode.NextGame;
+    private string? _note;
+    private double _speed = 1;
+    private bool _runAutomation;
+    private bool _busy;
+    private bool _loadingRecordings = true;
+    private string? _error;
+    private PacketCaptureMode? _lastMode;
+    private int _lastPending;
+    private Guid? _confirmDeleteId;
+    private bool _connected;
+    private bool _disposed;
+    private int _ticks;
+
+    // Ticks the recording clock between the kiosk's reports.
+    private Timer? _clock;
+
+    private bool Active => _state?.Mode is PacketCaptureMode.Recording or PacketCaptureMode.Downloading or PacketCaptureMode.Replaying;
+    private bool CanStartRecording => _connected && !_busy && !Active;
+    private bool CanStartReplay => _connected && !_busy && !Active && _selectedRecordingId != null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _connected = IsConnected;
+
+        _packetCaptureStore.StateChanged += OnStateChanged;
+        _packetCaptureStore.RecordingSaved += OnRecordingSaved;
+
+        // Before any await, so a dialog closed while it loads still has its timer disposed.
+        _clock = new Timer(_ => _ = InvokeAsync(OnTickAsync), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+        Result<PacketCaptureStateDTO?> state = await _packetCapture.GetStateAsync(ClientId);
+
+        if (state.IsSuccess)
+        {
+            _state = state.Data;
+        }
+        else
+        {
+            _error = state.Error;
+        }
+
+        _lastMode = _state?.Mode;
+        _lastPending = _state?.PendingUploads ?? 0;
+
+        await LoadRecordingsAsync();
+    }
+
+    private async Task OnTickAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        bool changed = Active;
+
+        // The kiosk may connect or drop while the dialog is open.
+        if (++_ticks % 5 == 0)
+        {
+            Result<bool> connected = await _clientService.IsClientConnectedAsync(ClientId);
+
+            if (connected.IsSuccess && connected.Data != _connected)
+            {
+                _connected = connected.Data;
+                changed = true;
+            }
+        }
+
+        if (changed && !_disposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private void OnRecordingSaved(Guid clientId)
+    {
+        // Any kiosk's: every company recording is listed here.
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            await LoadRecordingsAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadRecordingsAsync()
+    {
+        Result<List<PacketRecordingView>> recordings = await _packetCapture.GetRecordingsAsync();
+
+        if (recordings.IsSuccess)
+        {
+            _recordings = recordings.Data!;
+
+            if (_selectedRecordingId == null || _recordings.All(x => x.Id != _selectedRecordingId))
+            {
+                _selectedRecordingId = _recordings.FirstOrDefault()?.Id;
+            }
+        }
+        else
+        {
+            _error = recordings.Error;
+        }
+
+        _loadingRecordings = false;
+    }
+
+    private void OnStateChanged(Guid clientId)
+    {
+        if (clientId != ClientId)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _state = _packetCaptureStore.GetState(ClientId);
+
+            // A recording finished, or one finished uploading: show it in the list.
+            bool recordingEnded = _lastMode == PacketCaptureMode.Recording && _state?.Mode != PacketCaptureMode.Recording;
+            bool uploaded = _state != null && _state.PendingUploads < _lastPending;
+
+            _lastMode = _state?.Mode;
+            _lastPending = _state?.PendingUploads ?? 0;
+
+            if (recordingEnded || uploaded)
+            {
+                await LoadRecordingsAsync();
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private Task StartRecordingAsync() => RunAsync(() => _packetCapture.StartRecordingAsync(ClientId, new StartPacketRecordingRequestDTO
+    {
+        Mode = _stopMode,
+        MaxMinutes = PacketCaptureRules.DefaultMaxMinutes,
+        Note = _note,
+    }));
+
+    private Task StopRecordingAsync() => RunAsync(() => _packetCapture.StopRecordingAsync(ClientId));
+
+    private Task StartReplayAsync()
+        => _selectedRecordingId is Guid recordingId
+            ? RunAsync(() => _packetCapture.StartReplayAsync(ClientId, recordingId, _speed, _runAutomation))
+            : Task.CompletedTask;
+
+    private Task StopReplayAsync() => RunAsync(() => _packetCapture.StopReplayAsync(ClientId));
+
+    private async Task RunAsync(Func<Task<Result<PacketCaptureStateDTO>>> action)
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            Result<PacketCaptureStateDTO> result = await action();
+
+            if (result.IsSuccess)
+            {
+                _state = result.Data;
+                _lastMode = _state?.Mode;
+            }
+            else
+            {
+                _error = result.Error;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(PacketRecordingView recording)
+    {
+        _busy = true;
+        _error = null;
+        _confirmDeleteId = null;
+
+        try
+        {
+            Result<bool> result = await _packetCapture.DeleteRecordingAsync(recording.Id);
+
+            if (!result.IsSuccess)
+            {
+                _error = result.Error;
+                return;
+            }
+
+            await LoadRecordingsAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string ModeLabel => _state?.Mode switch
+    {
+        PacketCaptureMode.Recording => "Recording",
+        PacketCaptureMode.Downloading => "Fetching",
+        PacketCaptureMode.Replaying => "Replaying",
+        PacketCaptureMode.ReplayFinished => "Replay finished",
+        _ => "Idle",
+    };
+
+    private BadgeColor ModeColour => _state?.Mode switch
+    {
+        PacketCaptureMode.Recording => BadgeColor.Danger,
+        PacketCaptureMode.Downloading or PacketCaptureMode.Replaying => BadgeColor.Brand,
+        PacketCaptureMode.ReplayFinished => BadgeColor.Informative,
+        _ => BadgeColor.Subtle,
+    };
+
+    private string StatusText
+    {
+        get
+        {
+            if (_state == null)
+            {
+                return _connected ? "Not recording or replaying." : "Not connected.";
+            }
+
+            string elapsed = _state.StartedUtc is DateTime started ? FormatDuration(DateTime.UtcNow - started) : string.Empty;
+
+            return _state.Mode switch
+            {
+                PacketCaptureMode.Recording => $"{elapsed} · {_state.Packets.ToString("N0", UkCulture)} packets recorded"
+                    + (_state.Dropped > 0 ? $" · {_state.Dropped.ToString("N0", UkCulture)} missed" : string.Empty),
+                PacketCaptureMode.Downloading => $"Fetching {Quoted(_state.Name)} from File Manager…",
+                PacketCaptureMode.Replaying => $"{Quoted(_state.Name)} at {SpeedLabel(_state.Speed)} · {_state.ProgressPercent}%",
+                PacketCaptureMode.ReplayFinished => $"{Quoted(_state.Name)} has finished. Its final scores stay up until the next game starts or you stop the replay.",
+                _ => "Not recording or replaying.",
+            };
+        }
+    }
+
+    private static string Quoted(string? name) => string.IsNullOrEmpty(name) ? "the recording" : $"“{name}”";
+
+    private static string StopModeLabel(LaserCaptureStopMode mode) => mode switch
+    {
+        LaserCaptureStopMode.NextGame => "After the next game ends",
+        _ => "When I press Stop recording",
+    };
+
+    private static string SpeedLabel(double speed) => speed == 1 ? "Real speed (1×)"
+        : PacketCaptureRules.IsAllowedSpeed(speed) ? $"{speed:0}× faster"
+        : "an unknown speed";
+
+    private static string GamesLabel(int games) => games switch
+    {
+        0 => "no whole games",
+        1 => "1 game",
+        _ => $"{games} games",
+    };
+
+    private static string FormatDuration(TimeSpan duration)
+        => duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss", UkCulture) : duration.ToString(@"m\:ss", UkCulture);
+
+    // Kiosks and the venue are in the UK, but the server runs in UTC, so ToLocalTime() is wrong.
+    private static string FormatVenueTime(DateTime utc, string format)
+        => PacketRecordingUploadService.ToVenueTime(utc).ToString(format, UkCulture);
+
+    private async Task CloseAsync() => await Dialog.CloseAsync();
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _packetCaptureStore.StateChanged -= OnStateChanged;
+        _packetCaptureStore.RecordingSaved -= OnRecordingSaved;
+        _clock?.Dispose();
+    }
+}

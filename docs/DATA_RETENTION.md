@@ -217,6 +217,32 @@ GDPR erasure doesn't touch them. Cancelling a party keeps the row (it can be rei
 deciding, and a customer erasure request currently means deleting or blanking their bookings by
 hand. If a party's host leaves and their account is deleted, the party just loses its host.
 
+### Typed announcements (audio clips)
+
+A typed announcement (`AudioClip` with `Kind = Speech`) keeps its words (`SpeechText`) and the
+spoken audio rendered from them, stored as a hidden file. The speech is made on the Lanyard server
+by Piper voices (`Services/Speech`); the text is never sent to another company. The words and
+audio last as long as the clip: changing the words deletes the old audio file straight away, and
+deleting the clip deletes its audio file and blanks its words (the soft-deleted row keeps only
+its name, for the play history). Previews are held in server memory for 10 minutes, only for the person who asked, and
+sent with `Cache-Control: no-store`. The editor asks people not to type a child's name; a name
+typed anyway is personal data in the clip until it's edited or deleted. A GDPR erasure clears
+`CreatedByUserId` on clips, as for uploaded ones. Voice presets hold only a name and voice
+settings; erasure clears their `CreatedByUserId` too.
+
+Live announcements (words with parts such as `{party.child-name}`) are filled in each time they
+play. The filled-in words and audio exist only in server memory (`LiveSpeechStore`, at most 10
+minutes, size-capped) until the kiosk fetches them with `Cache-Control: no-store`; the kiosk plays
+them from a temporary file it deletes when the play ends (and empties at start-up), never its clip
+cache. Play logs store only the clip id. A child's name is only spoken when an Admin has turned on
+`Company.SpeakPartyNamesAloud`, a separate switch from screens.
+
+Announcements typed on the Announce page (`/announce`) aren't saved as clips. Their words are kept
+on the play (`AudioClipPlay.AnnouncementText`, with `TriggeredByUserId`) for **30 days**, so
+managers can see who announced what, then blanked by `LiveAnnouncementRetentionHostedService`
+(every 12 hours). The audio is held only in server memory until the kiosk fetches it and is
+deleted by the kiosk after playing. A GDPR erasure clears `TriggeredByUserId` on plays, as before.
+
 ## Required follow-up work (tracked separately)
 
 1. **Retention sweeper** — a scheduled job that hard-deletes or anonymises records past their

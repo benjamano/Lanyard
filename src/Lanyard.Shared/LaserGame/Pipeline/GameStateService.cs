@@ -1,7 +1,7 @@
 ﻿using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
 
-namespace Lanyard.Client.PacketSniffing;
+namespace Lanyard.Shared.LaserGame.Pipeline;
 
 // Packets change this state on the capture thread while the status publisher snapshots it from its
 // own loop, so every read and write takes _lock. Events are raised after the lock is released:
@@ -21,9 +21,46 @@ public class GameStateService : IGameStateService
     private GameStatus _gameStatus = GameStatus.NotStarted;
 
     private TimeSpan _gameLength = TimeSpan.Zero;
+
+    // Not cleared between games: the box only reports the mode while a game runs or its settings
+    // change, and the scoreboard should keep showing the last game in its own layout.
+    private GameMode? _gameMode;
     private TimeSpan _timeRemaining = TimeSpan.Zero;
 
     private List<PlayerScoreDTO> _currentPlayerScores = [];
+
+    private LaserPacketSource _source = LaserPacketSource.Live;
+
+    public LaserPacketSource Source
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _source;
+            }
+        }
+    }
+
+    public void Reset(LaserPacketSource source)
+    {
+        lock (_lock)
+        {
+            _source = source;
+            _gameStatus = GameStatus.NotStarted;
+            _timeRemaining = TimeSpan.Zero;
+            _gameLength = TimeSpan.Zero;
+            _currentPlayerScores = [];
+
+            // The other source's mode would put its layout on this one's scoreboard.
+            _gameMode = null;
+        }
+
+        // Deliberately no GameEnded: nothing finished, the game was abandoned. The publish this
+        // raises carries IsReplay for the new source, and LaserPacketPipeline.SwitchSource never
+        // resets a live game in progress, so the server can't read a reset as a game ending.
+        GameStateChanged?.Invoke();
+    }
 
     public void HandleGameStarted()
     {
@@ -128,8 +165,10 @@ public class GameStateService : IGameStateService
                 TimeRemainingSeconds = (int)Math.Max(0, _timeRemaining.TotalSeconds),
                 TotalTimeSeconds = (int)Math.Max(0, _gameLength.TotalSeconds),
                 PlayerCount = playerScores.Count,
+                GameMode = _gameMode,
                 PlayerScores = playerScores,
-                LastUpdateUtc = DateTime.UtcNow
+                LastUpdateUtc = DateTime.UtcNow,
+                IsReplay = _source == LaserPacketSource.Replay
             };
         }
     }
@@ -173,6 +212,30 @@ public class GameStateService : IGameStateService
         }
 
         GameStateChanged?.Invoke();
+    }
+
+    public void UpdateGameMode(GameMode gameMode)
+    {
+        lock (_lock)
+        {
+            // Every timing packet repeats the mode, so only publish when it actually changes.
+            if (_gameMode == gameMode)
+            {
+                return;
+            }
+
+            _gameMode = gameMode;
+        }
+
+        GameStateChanged?.Invoke();
+    }
+
+    public GameMode? GetGameMode()
+    {
+        lock (_lock)
+        {
+            return _gameMode;
+        }
     }
 
     public void UpdateGameLength(TimeSpan gameLength)
