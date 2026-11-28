@@ -103,4 +103,14 @@ public class SpeechEffectsTests
             Assert.IsTrue(template.Pitch is >= SpeechRules.MinPitch and <= SpeechRules.MaxPitch, template.Name);
         }
     }
+
+    [TestMethod]
+    public void Radio_CrackleIsTheSame_HoweverLoudTheVoiceWas()
+    {
+        float[] quiet = SpeechEffects.Apply(Tone(1000, 0.5, amplitude: 0.1f), Rate, [SpeechEffect.Radio]);
+        float[] loud = SpeechEffects.Apply(Tone(1000, 0.5, amplitude: 0.9f), Rate, [SpeechEffect.Radio]);
+
+        Assert.AreEqual(Rms(loud, Rate / 4), Rms(quiet, Rate / 4), 0.02);
+    }
 }
+

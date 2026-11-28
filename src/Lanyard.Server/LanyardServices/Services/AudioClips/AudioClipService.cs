@@ -804,9 +804,11 @@ public class AudioClipService(
     // limited to one location can only be used by clips at that location.
     private static async Task<Result<AudioClipSpeech>> ResolveVoiceAsync(ApplicationDbContext ctx, AudioClipSpeech request, int? clipLocationId, CancellationToken ct, bool checkLocation = true)
     {
+        // Effects only come from presets: a clip's own voice settings don't store any, so they'd
+        // be lost the next time it was saved.
         if (request.VoicePresetId is not Guid presetId)
         {
-            return Result<AudioClipSpeech>.Ok(request);
+            return Result<AudioClipSpeech>.Ok(request with { Voice = request.Voice with { Effects = null } });
         }
 
         VoicePreset? preset = await ctx.VoicePresets

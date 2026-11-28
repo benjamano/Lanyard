@@ -53,17 +53,27 @@ public static class SpeechEffects
         BiQuadFilter lowPass = BiQuadFilter.LowPass(sampleRate, 3400);
         BiQuadFilter lowPass2 = BiQuadFilter.LowPass(sampleRate, 3400);
 
-        const double drive = 3.0;
-        double norm = Math.Tanh(drive);
-        float[] output = new float[input.Length];
+        float[] band = new float[input.Length];
+        float peak = 0;
 
         for (int i = 0; i < input.Length; i++)
         {
-            float band = lowPass2.Process(lowPass.Process(highPass2.Process(highPass.Process(input[i]))));
-            output[i] = (float)(Math.Tanh(band * drive) / norm);
+            band[i] = lowPass2.Process(lowPass.Process(highPass2.Process(highPass.Process(input[i]))));
+            peak = Math.Max(peak, Math.Abs(band[i]));
         }
 
-        return output;
+        // Scaled to full level first, so every voice gets the same amount of crackle however loud
+        // the engine spoke it.
+        const double drive = 3.0;
+        double norm = Math.Tanh(drive);
+        double level = peak > 1e-4f ? 1.0 / peak : 1.0;
+
+        for (int i = 0; i < band.Length; i++)
+        {
+            band[i] = (float)(Math.Tanh(band[i] * level * drive) / norm);
+        }
+
+        return band;
     }
 
     // Ring modulation at a low frequency gives the classic buzzing robot; a short comb on top adds

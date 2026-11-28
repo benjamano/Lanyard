@@ -239,6 +239,23 @@ public sealed class VoicePresetService(
             return $"The name can be at most {VoicePreset.NameMaxLength} characters.";
         }
 
+        IReadOnlyList<Lanyard.Shared.Audio.SpeechEffect> effects = details.Effects ?? [];
+
+        if (effects.Count > 1)
+        {
+            return "A preset can have one effect.";
+        }
+
+        if (effects.Any(e => !Enum.IsDefined(e)))
+        {
+            return "Choose an effect from the list.";
+        }
+
+        if (!speech.ListVoices().Any(v => v.Id == details.VoiceId && v.IsInstalled))
+        {
+            return "That voice isn't installed on this server. Choose another.";
+        }
+
         // The voice and its limits are checked the same way an announcement's are.
         string? voiceError = speech.Validate("a", new SpeechVoiceSettings(details.VoiceId, details.Rate, details.Pitch));
         if (voiceError is not null)
