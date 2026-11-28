@@ -21,11 +21,17 @@ export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth
         throw new Error("Camera API unavailable. The page must be served from a secure origin (https or localhost).");
     }
 
-    // Acquire a default stream first so enumerateDevices() returns labels (labels are
-    // hidden until the page has an active camera permission).
-    const primingStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    // Labels are hidden until the page has camera permission. Only open a default stream to
+    // reveal them when they're missing: every extra open is another chance for a camera that's
+    // slow to let go (or held elsewhere) to refuse.
+    let devices = await navigator.mediaDevices.enumerateDevices();
+    let primingStream = null;
 
-    const devices = await navigator.mediaDevices.enumerateDevices();
+    if (!devices.some(d => d.kind === "videoinput" && d.label)) {
+        primingStream = await openWithRetry({ video: true, audio: false });
+        devices = await navigator.mediaDevices.enumerateDevices();
+    }
+
     const label = (deviceLabel || "").trim().toLowerCase();
 
     let videoDeviceId = null;
@@ -59,12 +65,50 @@ export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth
     }
 
     // Always re-acquire: the priming stream used default constraints (typically 640x480).
-    primingStream.getTracks().forEach(t => t.stop());
+    if (primingStream) {
+        primingStream.getTracks().forEach(t => t.stop());
+    }
 
-    return await navigator.mediaDevices.getUserMedia({
+    return await openWithRetry({
         video: videoConstraints,
         audio: audioConstraint
     });
+}
+
+// getUserMedia, retried a few times when the camera won't start: Windows can take a moment to
+// release a camera that was just closed. Still failing after that usually means a capture card
+// with no picture coming in (its source is switched off), or another program (or another
+// Lanyard screen on the same kiosk) holding it, so say that rather than the browser's
+// "Could not start video source".
+async function openWithRetry(constraints) {
+    const delaysMs = [500, 1000, 2000];
+
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (e) {
+            const busy = e && (e.name === "NotReadableError" || e.name === "TrackStartError" || e.name === "AbortError");
+
+            if (busy && attempt < delaysMs.length) {
+                await new Promise(resolve => setTimeout(resolve, delaysMs[attempt]));
+                continue;
+            }
+
+            if (busy) {
+                throw new Error("The kiosk couldn't start the camera. If it's a capture card, check the device plugged into it is switched on and sending a picture. Otherwise it may be in use by something else on the kiosk (another app, or a Live Capture screen on the same kiosk).");
+            }
+
+            if (e && (e.name === "NotFoundError" || e.name === "OverconstrainedError")) {
+                throw new Error("The kiosk couldn't find the camera. Check it's plugged in.");
+            }
+
+            if (e && e.name === "NotAllowedError") {
+                throw new Error("The kiosk's browser wasn't allowed to use the camera. Check the camera privacy settings in Windows.");
+            }
+
+            throw e;
+        }
+    }
 }
 
 export async function startLiveCapture(videoElementId, deviceLabel, enableAudio) {

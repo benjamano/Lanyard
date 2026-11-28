@@ -23,6 +23,11 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         public required Guid SourceClientId { get; init; }
         public required IVideoViewerHandle Viewer { get; init; }
         public required IVideoPublisherHandle Publisher { get; init; }
+
+        // Set when the publisher reports the session failed. It can report that before
+        // StartSessionAsync returns (e.g. the camera won't open), when the viewer doesn't know
+        // the session id yet and would drop the news, so CreateSession returns it as the error.
+        public string? FailedWith { get; set; }
     }
 
     public bool RegisterPublisher(IVideoPublisherHandle publisher, string? publisherToken)
@@ -137,6 +142,11 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
                 return Result<Guid>.Fail("The video publisher is no longer reachable.");
             }
 
+            if (session.FailedWith is string failure)
+            {
+                return Result<Guid>.Fail(failure);
+            }
+
             _logger.LogInformation("Video session {SessionId} created ({ViewerKind}): client {ClientId} device '{DeviceName}'", sessionId, viewerKind, sourceClientId, deviceName);
 
             return Result<Guid>.Ok(sessionId);
@@ -235,6 +245,8 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         {
             return;
         }
+
+        session.FailedWith = string.IsNullOrWhiteSpace(error) ? "The video source could not be started." : error;
 
         _logger.LogWarning("Video session {SessionId} failed on the publisher: {Error}", sessionId, error);
 

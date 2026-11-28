@@ -1281,5 +1281,15 @@
       "The Just Step Online booking import now only brings bookings in at locations that have Parties switched on, and the Booking Import page is hidden while Parties is off.",
       "A failed booking import now shows as Booking import failed on the Alerts page, with an Open Booking Import link."
     ]
+  },
+  {
+    "version": "1.4.51",
+    "releaseDate": "2026-11-28",
+    "summary": "Live camera views now say why a kiosk's camera won't start.",
+    "details": [
+      "When a kiosk can't start its camera or capture card, the Live capture widget, the Clients page Live camera and the Live Capture step now say so straight away, instead of waiting 20 seconds and saying the camera didn't respond.",
+      "The message suggests the likely cause: a capture card whose source device is switched off, or a camera another app is using.",
+      "Kiosks now try a busy camera again for a few seconds before giving up, and open it once instead of twice."
+    ]
   }
 ]
