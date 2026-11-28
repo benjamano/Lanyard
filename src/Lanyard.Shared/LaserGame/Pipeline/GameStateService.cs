@@ -51,6 +51,9 @@ public class GameStateService : IGameStateService
             _timeRemaining = TimeSpan.Zero;
             _gameLength = TimeSpan.Zero;
             _currentPlayerScores = [];
+
+            // The other source's mode would put its layout on this one's scoreboard.
+            _gameMode = null;
         }
 
         // Deliberately no GameEnded: nothing finished, the game was abandoned. The publish this
