@@ -607,5 +607,21 @@ public class AudioClipServiceTests
 
         Assert.IsTrue(preview.IsSuccess, preview.Error);
     }
+
+    [TestMethod]
+    public async Task Delete_OfALiveAnnouncement_BlanksItsFallbackToo()
+    {
+        Setup s = await SeedAsync();
+        AudioClip clip = (await s.Service.CreateSpeechAsync(s.Admin,
+            new AudioClipSpeech("{party.child-name}'s party, please come to the arena.", new SpeechVoiceSettings("piper-cori"), FallbackText: "Can Ava's party please come to the arena."),
+            new AudioClipDetails("Party call", null), UserId)).Data!;
+
+        await s.Service.DeleteAsync(s.Admin, clip.Id);
+
+        await using ApplicationDbContext ctx = new(s.Options);
+        AudioClip deleted = await ctx.AudioClips.SingleAsync(x => x.Id == clip.Id);
+        Assert.IsNull(deleted.SpeechText);
+        Assert.IsNull(deleted.SpeechFallbackText);
+    }
 }
 

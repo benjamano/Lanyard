@@ -648,6 +648,8 @@ public class AudioClipPlaybackServiceTests
         Assert.IsTrue(command.DoNotCache);
         Assert.AreEqual($"audioclips/{s.ClipId}/live/{command.ContentVersion}", command.StreamPath);
         Assert.AreEqual(".wav", command.FileExtension);
+        Assert.AreEqual(".mp3", command.FallbackFileExtension, "The stored audio, in case the live one can't be fetched.");
+        Assert.IsFalse(string.IsNullOrEmpty(command.FallbackContentVersion));
 
         Lanyard.Application.Services.Projection.Bindings.ProjectionBindingContext context = seen.Single();
         Assert.AreEqual(Lanyard.Application.Services.Projection.Bindings.BindingPurpose.Speech, context.Purpose);

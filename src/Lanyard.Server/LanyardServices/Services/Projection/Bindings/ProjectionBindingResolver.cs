@@ -96,7 +96,11 @@ public class ProjectionBindingResolver(
         (string, int, int?, string?, BindingPurpose, Guid?) cacheKey = (key, context.CompanyId, context.LocationId, PartyRooms.Normalise(context.PartyRoom)?.ToUpperInvariant(), context.Purpose, gameClient);
         DateTimeOffset now = _time.GetUtcNow();
 
-        if (_cache.TryGetValue(cacheKey, out (DateTimeOffset ExpiresAt, string? Value) cached) && cached.ExpiresAt > now)
+        // A live game part changes every second ("2 minutes" becomes "1 minute 59 seconds"), so
+        // it's always read fresh; it comes from memory, so that costs nothing.
+        bool cacheable = gameClient is null;
+
+        if (cacheable && _cache.TryGetValue(cacheKey, out (DateTimeOffset ExpiresAt, string? Value) cached) && cached.ExpiresAt > now)
         {
             return cached.Value;
         }
@@ -116,7 +120,10 @@ public class ProjectionBindingResolver(
                 return null;
             }
 
-            _cache[cacheKey] = (now + CacheDuration, result.Data);
+            if (cacheable)
+            {
+                _cache[cacheKey] = (now + CacheDuration, result.Data);
+            }
 
             return result.Data;
         }

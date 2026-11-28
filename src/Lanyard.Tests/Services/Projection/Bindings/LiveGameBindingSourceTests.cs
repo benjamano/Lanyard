@@ -61,4 +61,30 @@ public class LiveGameBindingSourceTests
         store.UpdateStatus(arena, new LaserGameStatusDTO { ClientId = arena, Status = GameStatus.NotStarted, TimeRemainingSeconds = 120 });
         Assert.IsNull((await source.ResolveAsync(speakers, CancellationToken.None)).Data);
     }
+
+    [TestMethod]
+    public async Task Resolver_ReadsLiveGamePartsFreshEveryTime()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        Guid arena = Guid.NewGuid();
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Clients.Add(new Client { Id = arena, CompanyId = company.Id, Name = "Arena", LocationId = location.Id });
+            await ctx.SaveChangesAsync();
+        }
+
+        LaserGameStatusStore store = new();
+        store.UpdateStatus(arena, new LaserGameStatusDTO { ClientId = arena, Status = GameStatus.InGame, TimeRemainingSeconds = 129 });
+
+        ProjectionBindingResolver resolver = new([new GameTimeLeftBindingSource(store, SchedulingTestHelpers.GetFactory(options))],
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ProjectionBindingResolver>.Instance) { CacheDuration = TimeSpan.FromMinutes(10) };
+        ProjectionBindingContext context = new(company.Id, location.Id, Guid.NewGuid(), DateTime.UtcNow, Purpose: BindingPurpose.Speech, GameClientId: arena);
+
+        Assert.AreEqual("2 minutes 9 seconds", await resolver.ResolveTextAsync(ProjectionBindingKeys.GameTimeLeft, context));
+
+        store.UpdateStatus(arena, new LaserGameStatusDTO { ClientId = arena, Status = GameStatus.InGame, TimeRemainingSeconds = 120 });
+        Assert.AreEqual("2 minutes", await resolver.ResolveTextAsync(ProjectionBindingKeys.GameTimeLeft, context));
+    }
 }
+

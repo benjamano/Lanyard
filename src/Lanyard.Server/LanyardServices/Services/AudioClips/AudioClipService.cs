@@ -529,6 +529,7 @@ public class AudioClipService(
             if (clip.Kind == AudioClipKind.Speech)
             {
                 clip.SpeechText = null;
+                clip.SpeechFallbackText = null;
             }
 
             await ctx.SaveChangesAsync();

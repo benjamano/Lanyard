@@ -36,6 +36,11 @@ public class AudioClipPlayCommand
     // them one.
     public bool DoNotCache { get; set; }
     public string? StreamPath { get; set; }
+
+    // The clip's stored audio (its fallback sentence), played instead if the live one can't be
+    // fetched: a server restart or a dropped connection shouldn't leave the venue in silence.
+    public string? FallbackContentVersion { get; set; }
+    public string? FallbackFileExtension { get; set; }
 }
 
 public class AudioClipPlaybackReport

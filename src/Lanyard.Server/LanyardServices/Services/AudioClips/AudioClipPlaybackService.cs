@@ -154,20 +154,39 @@ public class AudioClipPlaybackService(
 
             bool isLive = clip.Kind == AudioClipKind.Speech && SpeechTemplate.HasParts(clip.SpeechText);
 
+            // Filled in for each kiosk's room and game, all at once before anything is sent, so the
+            // kiosks speak together rather than one render after another. A kiosk without one (too
+            // old, a part with nothing to say, a slow render) plays the stored fallback.
+            Dictionary<Guid, (string Id, double Seconds)> liveRenders = [];
+
+            if (isLive)
+            {
+                var renders = await Task.WhenAll(toSend
+                    .Where(x => SupportsLive(x.Version))
+                    .Select(async x => (x.Play.ClientId, Render: await RenderLiveAsync(clip, x.Play.ClientId, x.LocationId, x.PartyRoom, request.GameClientId, ct))));
+
+                foreach ((Guid clientId, (string Id, double Seconds)? render) in renders)
+                {
+                    if (render is (string id, double seconds))
+                    {
+                        liveRenders[clientId] = (id, seconds);
+                    }
+                }
+            }
+
             foreach ((AudioClipPlay play, string connectionId, string clientName, string? version, int? locationId, string? partyRoom) in toSend)
             {
                 AudioClipPlayCommand command = ToCommand(clip, play.Id, extension);
 
-                // Filled in for this kiosk's room and game. Otherwise (an old kiosk, a part with
-                // nothing to say, a slow render) the stored audio, which is the fallback sentence.
-                if (isLive && SupportsLive(version)
-                    && await RenderLiveAsync(clip, play.ClientId, locationId, partyRoom, request.GameClientId, ct) is (string liveId, double seconds))
+                if (liveRenders.TryGetValue(play.ClientId, out (string Id, double Seconds) live))
                 {
-                    command.ContentVersion = liveId;
+                    command.FallbackContentVersion = command.ContentVersion;
+                    command.FallbackFileExtension = command.FileExtension;
+                    command.ContentVersion = live.Id;
                     command.FileExtension = ".wav";
-                    command.DurationSeconds = seconds;
+                    command.DurationSeconds = live.Seconds;
                     command.DoNotCache = true;
-                    command.StreamPath = $"audioclips/{clip.Id}/live/{liveId}";
+                    command.StreamPath = $"audioclips/{clip.Id}/live/{live.Id}";
                 }
 
                 // Replaces whatever the kiosk was playing: a new clip cuts the old one off, and the
@@ -465,9 +484,13 @@ public class AudioClipPlaybackService(
                 return null;
             }
 
-            // The preset's settings, as for the stored audio; checked to be the clip's company,
-            // since this context sees every company.
-            SpeechVoiceSettings voice = clip.VoicePreset is { DeleteDate: null } preset && preset.CompanyId == clip.CompanyId
+            // A long part ("Happy 7th birthday, Ava!") can push the words past the limit; cut at a
+            // word rather than refuse and always say the fallback.
+            text = TrimToLimit(text);
+
+            // The preset's settings, as for the stored audio, so live and fallback sound the same;
+            // checked to be the clip's company, since this context sees every company.
+            SpeechVoiceSettings voice = clip.VoicePreset is { } preset && preset.CompanyId == clip.CompanyId
                 ? new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson))
                 : new SpeechVoiceSettings(clip.SpeechVoiceId ?? SpeechVoiceCatalogue.DefaultVoiceId, clip.SpeechRate ?? 1.0, clip.SpeechPitch ?? 0);
 
@@ -491,6 +514,17 @@ public class AudioClipPlaybackService(
             logger.LogWarning(ex, "Live announcement {ClipId} failed for client {ClientId}; playing its fallback", clip.Id, clientId);
             return null;
         }
+    }
+
+    private static string TrimToLimit(string text)
+    {
+        if (text.Length <= SpeechRules.MaxTextLength)
+        {
+            return text;
+        }
+
+        int cut = text.LastIndexOf(' ', SpeechRules.MaxTextLength - 1);
+        return text[..(cut > 0 ? cut : SpeechRules.MaxTextLength)];
     }
 
     private static bool SupportsLive(string? reportedVersion) =>

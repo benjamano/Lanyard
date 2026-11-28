@@ -61,7 +61,26 @@ public sealed class AudioClipCacheService : IAudioClipCacheService, IDisposable
     {
         if (command.DoNotCache)
         {
-            return await DownloadLiveAsync(command, ct);
+            if (await DownloadLiveAsync(command, ct) is string live)
+            {
+                return live;
+            }
+
+            if (string.IsNullOrEmpty(command.FallbackContentVersion) || string.IsNullOrEmpty(command.FallbackFileExtension))
+            {
+                return null;
+            }
+
+            _logger.LogInformation("ClipCache: Playing the stored fallback for live play {PlayId}", command.PlayId);
+
+            command = new AudioClipPlayCommand
+            {
+                PlayId = command.PlayId,
+                ClipId = command.ClipId,
+                ContentVersion = command.FallbackContentVersion,
+                FileExtension = command.FallbackFileExtension,
+                Name = command.Name
+            };
         }
 
         string? fileName = AudioClipFormats.CacheFileName(command.ClipId, command.ContentVersion, command.FileExtension);

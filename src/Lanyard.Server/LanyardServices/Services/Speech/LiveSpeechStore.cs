@@ -9,7 +9,11 @@ namespace Lanyard.Application.Services.Speech;
 /// </summary>
 public interface ILiveSpeechStore
 {
-    /// <returns>The id the kiosk fetches it by (the first 32 hex characters of the render key).</returns>
+    /// <returns>
+    /// A new random id (32 hex characters) the kiosk fetches it by. Random rather than the render
+    /// key: two clips or companies saying the same words mustn't share, or overwrite, an entry, and
+    /// the id shouldn't be a hash of what was said.
+    /// </returns>
     string Add(Guid clipId, int companyId, RenderedSpeech speech);
 
     /// <summary>Null unless the render belongs to that clip and company.</summary>
@@ -27,7 +31,7 @@ public sealed class LiveSpeechStore : ILiveSpeechStore, IDisposable
 
     public string Add(Guid clipId, int companyId, RenderedSpeech speech)
     {
-        string id = speech.RenderKey[..32];
+        string id = Guid.NewGuid().ToString("N");
         MemoryCacheEntryOptions options = new() { AbsoluteExpirationRelativeToNow = KeepFor, Size = speech.Wav.Length };
 
         _cache.Set(id, new Entry(speech.Wav, clipId, companyId), options);

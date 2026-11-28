@@ -54,4 +54,21 @@ public class SpeechTemplateTests
             Assert.IsFalse(string.IsNullOrWhiteSpace(SpeechTemplate.ExampleFor(part.Key)), part.Key);
         }
     }
+
+    [TestMethod]
+    public void LiveStore_GivesEachPlayItsOwnId_AndOnlyServesItToItsClipAndCompany()
+    {
+        LiveSpeechStore store = new();
+        RenderedSpeech words = new([1, 2, 3], 1, new string('a', 64));
+        Guid clip = Guid.NewGuid();
+
+        string first = store.Add(clip, 1, words);
+        string second = store.Add(Guid.NewGuid(), 2, words);
+
+        Assert.AreNotEqual(first, second, "Same words for another clip mustn't replace this one.");
+        Assert.IsNotNull(store.Get(clip, 1, first));
+        Assert.IsNull(store.Get(clip, 2, first));
+        Assert.IsNull(store.Get(Guid.NewGuid(), 1, first));
+    }
 }
+
