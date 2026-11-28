@@ -292,6 +292,10 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("SpeechFallbackText")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<int?>("SpeechPitch")
                         .HasColumnType("integer");
 
@@ -2021,6 +2025,9 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<bool>("ShowPartyNamesOnScreens")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SpeakPartyNamesAloud")
                         .HasColumnType("boolean");
 
                     b.Property<string>("ThemeColorHex")

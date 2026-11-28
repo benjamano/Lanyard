@@ -33,6 +33,11 @@ namespace Lanyard.Infrastructure.Models
         // its venues. Party times with no name show either way.
         public bool ShowPartyNamesOnScreens { get; set; }
 
+        // Whether typed announcements may say the birthday child's first name out loud
+        // ({party.child-name}, {party.welcome}). Separate from screens and off until an Admin turns
+        // it on: speakers reach the whole venue, not just the party room.
+        public bool SpeakPartyNamesAloud { get; set; }
+
         public virtual List<Location> Locations { get; set; } = [];
     }
 

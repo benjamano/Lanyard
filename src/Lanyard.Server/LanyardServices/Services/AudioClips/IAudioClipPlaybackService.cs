@@ -7,13 +7,18 @@ namespace Lanyard.Application.Services.AudioClips;
 /// <param name="CompanyId">The caller's company: the clip and every kiosk must belong to it.</param>
 /// <param name="TriggeredByUserId">The person who pressed Play, or null for a schedule or rule.</param>
 /// <param name="ScheduleId">The schedule that played it, if one did.</param>
+/// <param name="GameClientId">
+/// Whose laser game an announcement's live game parts describe, when that's not the kiosk playing
+/// it: an automation rule's trigger kiosk.
+/// </param>
 public sealed record AudioClipPlayRequest(
     Guid ClipId,
     IReadOnlyCollection<Guid> ClientIds,
     int CompanyId,
     AudioClipPlaySource Source,
     string? TriggeredByUserId,
-    Guid? ScheduleId = null);
+    Guid? ScheduleId = null,
+    Guid? GameClientId = null);
 
 /// <summary>What happened on one kiosk when a clip was played. PlayId is null if nothing was recorded.</summary>
 public sealed record AudioClipKioskOutcome(Guid ClientId, string ClientName, AudioClipPlayStatus Status, string? Error, Guid? PlayId);

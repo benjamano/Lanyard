@@ -31,7 +31,15 @@ public sealed record AudioClipDetails(
 /// A voice preset to speak with. When set, the preset's voice, speed and pitch are used and
 /// <paramref name="Voice"/> is ignored.
 /// </param>
-public sealed record AudioClipSpeech(string Text, SpeechVoiceSettings Voice, Guid? VoicePresetId = null);
+/// <param name="FallbackText">
+/// Required when <paramref name="Text"/> has live parts ({party.child-name}): what's said instead
+/// when a part has nothing to say. It's what the stored audio says.
+/// </param>
+public sealed record AudioClipSpeech(string Text, SpeechVoiceSettings Voice, Guid? VoicePresetId = null, string? FallbackText = null)
+{
+    /// <summary>The words the stored audio says: the fallback when there are live parts.</summary>
+    public string StoredText => SpeechTemplate.HasParts(Text) ? FallbackText ?? string.Empty : Text;
+}
 
 /// <summary>A kiosk a clip could be played on, for the Play dialog.</summary>
 public sealed record AudioClipKiosk(Guid Id, string Name, int? LocationId, string? LocationName, bool IsOnline, bool CanPlayClips, string? Version);

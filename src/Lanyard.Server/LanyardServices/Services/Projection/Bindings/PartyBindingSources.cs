@@ -32,7 +32,7 @@ public abstract class PartyBindingSource(IPartyScheduleProvider schedule, ISyste
 
         try
         {
-            if (ShowsName && !await NamesAllowedAsync(context.CompanyId, cancellationToken))
+            if (ShowsName && !await NamesAllowedAsync(context.CompanyId, context.Purpose, cancellationToken))
             {
                 return Result<string?>.Ok(null);
             }
@@ -56,16 +56,20 @@ public abstract class PartyBindingSource(IPartyScheduleProvider schedule, ISyste
 
     // Read every time rather than cached: switching it off has to take a name off the screens on
     // the next refresh. The resolver's 10-second cache already keeps this to a trickle.
-    private async Task<bool> NamesAllowedAsync(int companyId, CancellationToken cancellationToken)
+    // Screens and speech each have their own switch: a name on a party-room screen is a different
+    // thing from a name read out over every speaker in the building.
+    private async Task<bool> NamesAllowedAsync(int companyId, BindingPurpose purpose, CancellationToken cancellationToken)
     {
         await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
-        return await ctx.Companies
+        IQueryable<Infrastructure.Models.Company> company = ctx.Companies
             .AsNoTracking()
             .TagWithCallSite()
-            .Where(c => c.Id == companyId && c.IsActive)
-            .Select(c => c.ShowPartyNamesOnScreens)
-            .FirstOrDefaultAsync(cancellationToken);
+            .Where(c => c.Id == companyId && c.IsActive);
+
+        return purpose == BindingPurpose.Speech
+            ? await company.Select(c => c.SpeakPartyNamesAloud).FirstOrDefaultAsync(cancellationToken)
+            : await company.Select(c => c.ShowPartyNamesOnScreens).FirstOrDefaultAsync(cancellationToken);
     }
 }
 

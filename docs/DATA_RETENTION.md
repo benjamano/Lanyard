@@ -230,6 +230,13 @@ typed anyway is personal data in the clip until it's edited or deleted. A GDPR e
 `CreatedByUserId` on clips, as for uploaded ones. Voice presets hold only a name and voice
 settings; erasure clears their `CreatedByUserId` too.
 
+Live announcements (words with parts such as `{party.child-name}`) are filled in each time they
+play. The filled-in words and audio exist only in server memory (`LiveSpeechStore`, at most 10
+minutes, size-capped) until the kiosk fetches them with `Cache-Control: no-store`; the kiosk plays
+them from a temporary file it deletes when the play ends (and empties at start-up), never its clip
+cache. Play logs store only the clip id. A child's name is only spoken when an Admin has turned on
+`Company.SpeakPartyNamesAloud`, a separate switch from screens.
+
 ## Required follow-up work (tracked separately)
 
 1. **Retention sweeper** — a scheduled job that hard-deletes or anonymises records past their

@@ -137,6 +137,7 @@ builder.Services.AddSingleton<PiperSpeechEngine>();
 builder.Services.AddSingleton<ISpeechEngine>(sp => sp.GetRequiredService<PiperSpeechEngine>());
 builder.Services.AddSingleton<ISpeechRenderService, SpeechRenderService>();
 builder.Services.AddSingleton<ISpeechPreviewStore, SpeechPreviewStore>();
+builder.Services.AddSingleton<ILiveSpeechStore, LiveSpeechStore>();
 builder.Services.AddScoped<IVoicePresetService, VoicePresetService>();
 builder.Services.AddScoped<IAudioClipService, AudioClipService>();
 builder.Services.AddScoped<IAudioClipScheduleService, AudioClipScheduleService>();
@@ -315,6 +316,8 @@ builder.Services.AddSingleton<IProjectionBindingSource, OpeningHoursTodayBinding
 builder.Services.AddSingleton<IProjectionBindingSource, PartyWelcomeBindingSource>();
 builder.Services.AddSingleton<IProjectionBindingSource, PartyChildNameBindingSource>();
 builder.Services.AddSingleton<IProjectionBindingSource, PartyNextUpBindingSource>();
+builder.Services.AddSingleton<IProjectionBindingSource, GameTimeLeftBindingSource>();
+builder.Services.AddSingleton<IProjectionBindingSource, GameLeadingTeamBindingSource>();
 builder.Services.AddSingleton<IProjectionBindingResolver, ProjectionBindingResolver>();
 
 builder.Services.AddSingleton<IProjectionProgramRunnerService, ProjectionProgramRunnerService>();
