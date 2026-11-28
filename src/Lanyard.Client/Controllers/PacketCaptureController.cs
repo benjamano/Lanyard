@@ -8,7 +8,7 @@ namespace Lanyard.Client.Controllers;
 
 /// <summary>
 /// The server's recording and replay commands. Each is a client result: the server waits for the
-/// kiosk to say whether it started, and a kiosk older than 1.0.50 has no handler, which the
+/// kiosk to say whether it started, and a kiosk older than 1.0.51 has no handler, which the
 /// server sees as a HubException. Only the server can call these: they arrive on the kiosk's own
 /// authenticated hub connection.
 /// </summary>

@@ -39,7 +39,7 @@ public class LaserGameStatusIngestServiceTests
         _engine.Setup(e => e.EnqueueTransition(_clientId, It.IsAny<GameStatus>(), It.IsAny<LaserGameStatusDTO?>(), It.IsAny<AutomationRunTag?>()))
             .Callback((Guid _, GameStatus status, LaserGameStatusDTO? _, AutomationRunTag? tag) => _transitions.Add((status, tag)));
 
-        _results.Setup(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>()))
+        _results.Setup(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
             .ReturnsAsync(Result<bool>.Ok(true));
 
         _ingest = new LaserGameStatusIngestService(_statusStore, _engine.Object, _results.Object, _captureStore, NullLogger<LaserGameStatusIngestService>.Instance);
@@ -56,7 +56,7 @@ public class LaserGameStatusIngestServiceTests
 
     private Task Publish(GameStatus status, bool replay = false) => _ingest.IngestAsync(_clientId, Status(status, replay));
 
-    private void AssertNoGameRecorded() => _results.Verify(r => r.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()), Times.Never);
+    private void AssertNoGameRecorded() => _results.Verify(r => r.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()), Times.Never);
 
     [TestMethod]
     public async Task ARealGame_IsRecorded_AndDrivesAutomation()
@@ -64,7 +64,7 @@ public class LaserGameStatusIngestServiceTests
         await Publish(GameStatus.InGame);
         await Publish(GameStatus.NotStarted);
 
-        _results.Verify(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>()), Times.Once);
+        _results.Verify(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()), Times.Once);
         CollectionAssert.AreEqual(new (GameStatus, AutomationRunTag?)[] { (GameStatus.InGame, null), (GameStatus.NotStarted, null) }, _transitions);
         _engine.Verify(e => e.EnqueueGameData(_clientId, It.IsAny<LaserGameStatusDTO>(), null), Times.Exactly(2));
     }
@@ -209,7 +209,7 @@ public class LaserGameStatusIngestServiceTests
         await Publish(GameStatus.InGame);
         await Publish(GameStatus.NotStarted);
 
-        _results.Verify(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>()), Times.Once);
+        _results.Verify(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()), Times.Once);
     }
 
     [TestMethod]

@@ -44,19 +44,45 @@ public sealed class LaserGameStatusIngestService(
         // a kiosk that drops mid-replay must still come back through the handover.
         bool previousWasReplay = captureStore.SwapLastPublishWasReplay(clientId, status.IsReplay) || previous?.IsReplay == true;
 
+        bool isRealGame = !status.IsReplay && !previousWasReplay;
+
+        // Only a start the server actually saw is marked. With no previous status the server has
+        // only just heard from this kiosk (a restart or reconnect) and the game may have been
+        // running for a while; leaving it unmarked saves no start, and the history shows the
+        // estimate (with its ≈) rather than a guess presented as exact. A replayed start is never
+        // marked: it isn't a game anyone played.
+        if (isRealGame && status.Status == GameStatus.InGame && previous is not null && previous.Status != GameStatus.InGame)
+        {
+            statusStore.MarkGameStarted(clientId, DateTime.UtcNow);
+        }
+
         statusStore.UpdateStatus(clientId, status);
 
         FeedAutomation(clientId, status, previousWasReplay);
 
-        // A replay ending, or a kiosk leaving a replay mid-game, is not a real game finishing.
-        if (gameJustEnded && !status.IsReplay && !previousWasReplay)
+        if (!gameJustEnded)
         {
-            Result<bool> recordResult = await gameResultService.RecordCompletedGameAsync(clientId, status);
+            return;
+        }
 
-            if (!recordResult.IsSuccess)
-            {
-                logger.LogWarning("Failed to record completed game for client {ClientId}: {Error}", clientId, recordResult.Error);
-            }
+        DateTime? startedAtUtc = statusStore.TryGetGameStart(clientId, out DateTime markedStartUtc) ? markedStartUtc : null;
+        statusStore.ClearGameStart(clientId);
+
+        // A replay ending, or a kiosk leaving a replay mid-game, is not a real game finishing.
+        if (!isRealGame)
+        {
+            return;
+        }
+
+        Result<bool> recordResult = await gameResultService.RecordCompletedGameAsync(clientId, status, startedAtUtc);
+
+        if (!recordResult.IsSuccess)
+        {
+            logger.LogWarning("Failed to record completed game for client {ClientId}: {Error}", clientId, recordResult.Error);
+        }
+        else if (recordResult.Data)
+        {
+            statusStore.NotifyGameRecorded(clientId);
         }
     }
 
