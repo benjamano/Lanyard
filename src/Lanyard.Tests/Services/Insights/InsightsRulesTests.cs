@@ -261,6 +261,18 @@ public class InsightsRulesTests
     }
 
     [TestMethod]
+    public void Calculate_ClosedDay_WithNoOpeningHours_KeepsLastNightsLateTrade()
+    {
+        // Busy Sunday 23:00 through 01:00 Monday, then a game at 14:00 on the Closed Monday.
+        DateOnly sunday = Monday.AddDays(-1);
+        InsightsFigures figures = Calculate(sunday, Monday,
+            games: [GameStarting(Local(sunday, 23)), GameStarting(Local(Monday, 0)), GameStarting(Local(Monday, 1)), GameStarting(Local(Monday, 14))],
+            holidays: [Holiday(RotaHolidayKind.Closed, Monday)]);
+
+        CollectionAssert.AreEqual(new[] { 0, 1 }, figures.Slots.Where(x => x.Date == Monday && x.IsOpen).Select(x => x.Hour).ToArray());
+    }
+
+    [TestMethod]
     public void Calculate_BankHoliday_IsOpenAtTheStaffedLikeDaysHours()
     {
         InsightsFigures figures = Calculate(Monday, Monday,

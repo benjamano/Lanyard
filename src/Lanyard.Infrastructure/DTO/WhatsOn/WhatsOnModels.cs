@@ -90,7 +90,7 @@ public record WhatsOnTotals(int Items, int Children, int Adults, int HotFood, in
 }
 
 // Holiday is the day's Rota > Holidays label ("Closed – Christmas Day", "Bank holiday – Boxing Day"),
-// or null on an ordinary day or where Staff Scheduling is off.
+// or null on an ordinary day, a school holiday, or where Staff Scheduling is off.
 public record WhatsOnDay(DateOnly Date, List<WhatsOnItem> Items, List<WhatsOnStaff> Staff, WhatsOnTotals Totals, string? Holiday = null, bool IsClosed = false);
 
 // Every venue-local day from From to To inclusive, empty days included. Warnings carry a source

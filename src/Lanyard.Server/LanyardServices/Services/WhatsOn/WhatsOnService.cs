@@ -85,6 +85,7 @@ public class WhatsOnService(
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Failed to load what's on for {LocationId}", locationId);
             return Result<WhatsOnRange>.Fail($"Failed to load what's on: {ex.Message}");
         }
     }
