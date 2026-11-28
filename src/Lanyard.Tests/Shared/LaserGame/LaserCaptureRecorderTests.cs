@@ -230,6 +230,53 @@ public class LaserCaptureRecorderTests
     }
 
     [TestMethod]
+    public async Task TheFileIsClosed_BeforeCompletionSaysTheRecordingIsDone()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"lanyard-recorder-{Guid.NewGuid():N}.lanyardcap");
+
+        try
+        {
+            FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 4096, useAsync: true);
+            LaserCaptureRecorder recorder = NewRecorder(file);
+            recorder.Start();
+            recorder.TryRecord(T0, null, null, PlayerScore);
+
+            await recorder.StopAsync();
+
+            // Opening for writing again fails while the recorder's handle is still open.
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+            }
+
+            File.Delete(path);
+            Assert.IsFalse(File.Exists(path));
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task AGameEndingAfterTheRecordingStopped_IsIgnored()
+    {
+        LaserCaptureRecorder recorder = NewRecorder(new MemoryStream(), LaserCaptureStopMode.NextGame);
+        recorder.Start();
+        recorder.OnGameStarted();
+
+        await recorder.StopAsync();
+        await recorder.DisposeAsync();
+
+        recorder.OnGameEnded();
+
+        Assert.IsFalse(_delays.Requested(PacketCaptureRules.NextGameGracePeriod));
+        Assert.AreEqual(0, recorder.Games);
+    }
+
+    [TestMethod]
     public void TryRecord_AllocatesLittleOnTheCaptureThread()
     {
         GatedStream output = new();

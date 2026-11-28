@@ -7,6 +7,7 @@ using Lanyard.Client.PacketSniffing;
 using Lanyard.Client.Security;
 using Lanyard.Client.SignalR;
 using Lanyard.Shared.DTO;
+using Lanyard.Shared.Enum;
 using Lanyard.Shared.LaserGame.Capture;
 using Lanyard.Shared.LaserGame.Pipeline;
 using Microsoft.Extensions.Logging;
@@ -20,8 +21,11 @@ public interface IPacketCaptureCoordinator
     Task<PacketCaptureCommandResultDTO> StartRecordingAsync(StartPacketRecordingRequestDTO request);
     Task<PacketCaptureCommandResultDTO> StopRecordingAsync();
 
-    /// <summary>Downloads the recording from File Manager with the kiosk's credential, then replays it.</summary>
-    Task<PacketCaptureCommandResultDTO> StartReplayAsync(StartPacketReplayRequestDTO request, CancellationToken cancellationToken);
+    /// <summary>
+    /// Accepts straight away (or refuses), then downloads the recording from File Manager with the
+    /// kiosk's credential and replays it in the background, reporting progress as state.
+    /// </summary>
+    Task<PacketCaptureCommandResultDTO> StartReplayAsync(StartPacketReplayRequestDTO request);
 
     /// <summary>Replays a file on this machine, for the LANYARD_CLIENT_REPLAY_FILE developer flag.</summary>
     Task<PacketCaptureCommandResultDTO> StartReplayFromFileAsync(string path, double speed, CancellationToken cancellationToken);
@@ -38,6 +42,11 @@ public interface IPacketCaptureCoordinator
 /// Finished recordings wait in <see cref="CaptureDirectory"/> until the server takes them, and
 /// are retried on every reconnect for up to <see cref="KeepUnsentFor"/>.
 /// </summary>
+/// <remarks>
+/// Hub handlers here must return quickly: the SignalR client handles the server's messages one at
+/// a time, so a handler that waits on a download holds up DMX, music and everything else. Slow
+/// work (downloading, playing) runs in the background and is reported through state.
+/// </remarks>
 public sealed class PacketCaptureCoordinator(
     IPacketSniffer sniffer,
     ILaserPacketPipeline pipeline,
@@ -53,7 +62,8 @@ public sealed class PacketCaptureCoordinator(
     public static string CaptureDirectory { get; } = Path.Combine(ClientIdentity.DataDirectory, "packet-captures");
     private static string ReplayCacheDirectory { get; } = Path.Combine(CaptureDirectory, "replay-cache");
 
-    // Commands arrive from the hub and the startup flag; one at a time keeps the mode honest.
+    // Commands arrive from the hub and the startup flag; one at a time keeps the mode honest. Held
+    // only while deciding and switching, never across a download or a whole replay.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _uploadGate = new(1, 1);
     private readonly object _stateLock = new();
@@ -72,6 +82,8 @@ public sealed class PacketCaptureCoordinator(
     private LaserCaptureRecorder? _recorder;
     private string? _recordingPath;
 
+    // Cancels a download or a replay. Never disposed: Stop may still hold it after the replay
+    // ends by itself, and a token source with no timer has nothing worth freeing.
     private CancellationTokenSource? _replayCancel;
     private Task? _replayTask;
 
@@ -115,11 +127,7 @@ public sealed class PacketCaptureCoordinator(
             }
         };
 
-        _ = Task.Run(async () =>
-        {
-            DeleteExpiredFiles();
-            await UploadPendingAsync();
-        });
+        _ = Task.Run(UploadPendingAsync);
     }
 
     public PacketCaptureStateDTO GetState()
@@ -127,14 +135,16 @@ public sealed class PacketCaptureCoordinator(
         lock (_stateLock)
         {
             LaserCaptureRecorder? recorder = _recorder;
+            long played = Interlocked.Read(ref _replayPlayed);
+            bool recording = _mode == PacketCaptureMode.Recording;
 
             return new PacketCaptureStateDTO
             {
                 Mode = _mode,
                 StartedUtc = _startedUtc,
-                Packets = _mode == PacketCaptureMode.Recording ? recorder?.Recorded ?? 0 : Interlocked.Read(ref _replayPlayed),
-                Dropped = _mode == PacketCaptureMode.Recording ? recorder?.Dropped ?? 0 : 0,
-                ProgressPercent = _replayTotal == 0 ? 0 : (int)(Interlocked.Read(ref _replayPlayed) * 100 / _replayTotal),
+                Packets = recording ? recorder?.Recorded ?? 0 : played,
+                Dropped = recording ? recorder?.Dropped ?? 0 : 0,
+                ProgressPercent = recording || _replayTotal == 0 ? 0 : (int)(played * 100 / _replayTotal),
                 Speed = _speed,
                 Name = _name,
                 PendingUploads = _pendingUploads,
@@ -158,15 +168,18 @@ public sealed class PacketCaptureCoordinator(
                 case PacketCaptureMode.Downloading:
                 case PacketCaptureMode.Replaying:
                     return Refuse("A replay is running on this kiosk. Stop it before recording.");
-                case PacketCaptureMode.ReplayFinished:
-                    // The replay's final scores are still up; recording follows the arena again.
-                    pipeline.SwitchSource(LaserPacketSource.Live);
-                    break;
             }
 
             if (!sniffer.IsCapturing)
             {
                 return Refuse("This kiosk isn't capturing game packets, so there's nothing to record. Check its zone scoreboard settings and that Npcap is installed.");
+            }
+
+            if (CurrentMode() == PacketCaptureMode.ReplayFinished)
+            {
+                // The replay's final scores are still up; recording follows the arena again.
+                pipeline.SwitchSource(LaserPacketSource.Live);
+                ClearReplay(message: null, isError: false);
             }
 
             Directory.CreateDirectory(CaptureDirectory);
@@ -179,21 +192,49 @@ public sealed class PacketCaptureCoordinator(
                 note = note[..StartPacketRecordingRequestDTO.MaxNoteLength];
             }
 
-            FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, bufferSize: 4096, useAsync: true);
-
-            LaserCaptureRecorder recorder = new(file, BuildHeader(note, request.Mode), new LaserCaptureRecordingOptions
+            // Claimed before the file exists, so an upload pass running now never picks it up.
+            lock (_stateLock)
             {
-                Mode = request.Mode,
-                MaxDuration = TimeSpan.FromMinutes(PacketCaptureRules.ClampMaxMinutes(request.MaxMinutes)),
-            });
+                _recordingPath = path;
+            }
 
-            recorder.Start();
+            LaserCaptureRecorder recorder;
+            FileStream? file = null;
+
+            try
+            {
+                file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, bufferSize: 4096, useAsync: true);
+
+                recorder = new LaserCaptureRecorder(file, BuildHeader(note, request.Mode), new LaserCaptureRecordingOptions
+                {
+                    Mode = request.Mode,
+                    MaxDuration = TimeSpan.FromMinutes(PacketCaptureRules.ClampMaxMinutes(request.MaxMinutes)),
+                });
+
+                recorder.Start();
+            }
+            catch
+            {
+                if (file != null)
+                {
+                    await file.DisposeAsync();
+                }
+
+                TryDelete(path);
+
+                lock (_stateLock)
+                {
+                    _recordingPath = null;
+                }
+
+                throw;
+            }
+
             sniffer.AttachRecorder(recorder);
 
             lock (_stateLock)
             {
                 _recorder = recorder;
-                _recordingPath = path;
                 _mode = PacketCaptureMode.Recording;
                 _startedUtc = recorder.StartedUtc;
                 _name = note;
@@ -235,9 +276,9 @@ public sealed class PacketCaptureCoordinator(
             return Refuse("This kiosk isn't recording.");
         }
 
+        // Writing the footer takes milliseconds; the state settles in OnRecordingFinishedAsync.
         await recorder.StopAsync();
 
-        // OnRecordingFinishedAsync runs as a continuation; give it the chance to settle the state.
         for (int i = 0; i < 50 && CurrentMode() == PacketCaptureMode.Recording; i++)
         {
             await Task.Delay(20);
@@ -248,7 +289,17 @@ public sealed class PacketCaptureCoordinator(
 
     private async Task OnRecordingFinishedAsync(LaserCaptureRecorder recorder, string path, LaserCaptureRecordingResult result)
     {
+        // Detach first, so no packet reaches a recorder that has finished.
         sniffer.AttachRecorder(null);
+
+        lock (_stateLock)
+        {
+            if (ReferenceEquals(_recorder, recorder))
+            {
+                _recorder = null;
+            }
+        }
+
         await recorder.DisposeAsync();
 
         string message;
@@ -286,13 +337,16 @@ public sealed class PacketCaptureCoordinator(
 
         lock (_stateLock)
         {
-            if (ReferenceEquals(_recorder, recorder))
+            if (_mode == PacketCaptureMode.Recording && _recorder == null)
             {
-                _recorder = null;
-                _recordingPath = null;
                 _mode = PacketCaptureMode.Idle;
                 _startedUtc = null;
                 _name = null;
+            }
+
+            if (string.Equals(_recordingPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                _recordingPath = null;
             }
 
             SetMessage(message, isError);
@@ -302,7 +356,7 @@ public sealed class PacketCaptureCoordinator(
         await UploadPendingAsync();
     }
 
-    public async Task<PacketCaptureCommandResultDTO> StartReplayAsync(StartPacketReplayRequestDTO request, CancellationToken cancellationToken)
+    public async Task<PacketCaptureCommandResultDTO> StartReplayAsync(StartPacketReplayRequestDTO request)
     {
         if (!PacketCaptureRules.IsAllowedSpeed(request.Speed))
         {
@@ -314,7 +368,9 @@ public sealed class PacketCaptureCoordinator(
             return Refuse("No recording was chosen.");
         }
 
-        await _gate.WaitAsync(cancellationToken);
+        CancellationTokenSource cancel;
+
+        await _gate.WaitAsync();
 
         try
         {
@@ -323,36 +379,115 @@ public sealed class PacketCaptureCoordinator(
                 return busy;
             }
 
-            SetMode(PacketCaptureMode.Downloading, request.Name, request.Speed);
-            await ReportStateAsync(force: true);
-
-            LaserCapture capture;
-
-            try
+            // Checked now so staff hear at once; checked again under the pipeline's lock when the
+            // replay actually starts, in case a game begins during the download.
+            if (gameState.Source == LaserPacketSource.Live && gameState.GetGameStatus() != GameStatus.NotStarted)
             {
-                string path = await DownloadAsync(request.RecordingId, request.FileId, cancellationToken);
-
-                await using FileStream file = File.OpenRead(path);
-                capture = await LaserCaptureReader.ReadAsync(file, cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                logger.LogWarning(ex, "Couldn't fetch recording {RecordingId} (file {FileId}) to replay.", request.RecordingId, request.FileId);
-
-                SetMode(PacketCaptureMode.Idle, null, 0);
-                return Refuse(ex is LaserCaptureFormatException ? $"That recording can't be read: {ex.Message}" : $"Couldn't download the recording: {ex.Message}");
+                return Refuse(GameInProgress);
             }
 
-            return await BeginReplayAsync(capture, request.Speed, request.Name);
+            cancel = new CancellationTokenSource();
+
+            lock (_stateLock)
+            {
+                _mode = PacketCaptureMode.Downloading;
+                _startedUtc = DateTime.UtcNow;
+                _name = request.Name;
+                _speed = request.Speed;
+                _replayCancel = cancel;
+                SetMessage(null, false);
+            }
         }
         finally
         {
             _gate.Release();
         }
+
+        _ = Task.Run(() => DownloadAndReplayAsync(request, cancel));
+
+        await ReportStateAsync(force: true);
+
+        return PacketCaptureCommandResultDTO.Ok(GetState());
+    }
+
+    private async Task DownloadAndReplayAsync(StartPacketReplayRequestDTO request, CancellationTokenSource cancel)
+    {
+        LaserCapture capture;
+
+        try
+        {
+            DeleteExpiredFiles();
+
+            string path = await DownloadAsync(request.RecordingId, request.FileId, cancel.Token);
+
+            try
+            {
+                await using FileStream file = File.OpenRead(path);
+                capture = await LaserCaptureReader.ReadAsync(file, cancel.Token);
+            }
+            catch (LaserCaptureFormatException)
+            {
+                // Don't keep a bad copy: the next try downloads it again.
+                TryDelete(path);
+                throw;
+            }
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            // Stop pressed during the download; StopReplayAsync has already settled the state.
+            return;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Couldn't fetch recording {RecordingId} (file {FileId}) to replay.", request.RecordingId, request.FileId);
+
+            if (ReplayStillWanted(cancel))
+            {
+                ClearReplay(ex is LaserCaptureFormatException ? $"That recording can't be read: {ex.Message}" : $"Couldn't download the recording: {ex.Message}", isError: true);
+                await ReportStateAsync(force: true);
+            }
+
+            return;
+        }
+
+        await _gate.WaitAsync();
+
+        try
+        {
+            if (!ReplayStillWanted(cancel))
+            {
+                return;
+            }
+
+            string? refusal = BeginReplay(capture, request.Speed, request.Name, cancel);
+
+            if (refusal != null)
+            {
+                ClearReplay(refusal, isError: true);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await ReportStateAsync(force: true);
     }
 
     public async Task<PacketCaptureCommandResultDTO> StartReplayFromFileAsync(string path, double speed, CancellationToken cancellationToken)
     {
+        LaserCapture capture;
+
+        try
+        {
+            await using FileStream file = File.OpenRead(path);
+            capture = await LaserCaptureReader.ReadAsync(file, cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LaserCaptureFormatException)
+        {
+            return Refuse($"Couldn't read {path}: {ex.Message}");
+        }
+
         await _gate.WaitAsync(cancellationToken);
 
         try
@@ -362,37 +497,34 @@ public sealed class PacketCaptureCoordinator(
                 return busy;
             }
 
-            LaserCapture capture;
+            string? refusal = BeginReplay(capture, speed, capture.Header.Note ?? Path.GetFileName(path), new CancellationTokenSource());
 
-            try
+            if (refusal != null)
             {
-                await using FileStream file = File.OpenRead(path);
-                capture = await LaserCaptureReader.ReadAsync(file, cancellationToken);
+                return Refuse(refusal);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LaserCaptureFormatException)
-            {
-                return Refuse($"Couldn't read {path}: {ex.Message}");
-            }
-
-            return await BeginReplayAsync(capture, speed, capture.Header.Note ?? Path.GetFileName(path));
         }
         finally
         {
             _gate.Release();
         }
+
+        await ReportStateAsync(force: true);
+
+        return PacketCaptureCommandResultDTO.Ok(GetState());
     }
 
-    private async Task<PacketCaptureCommandResultDTO> BeginReplayAsync(LaserCapture capture, double speed, string? name)
+    private const string GameInProgress = "A real game is in progress on this arena. Try again once it has ended.";
+
+    /// <summary>Starts playing in the background. Caller holds <see cref="_gate"/>. Returns why it couldn't, or null.</summary>
+    private string? BeginReplay(LaserCapture capture, double speed, string? name, CancellationTokenSource cancel)
     {
         LaserReplayRunner runner = new(pipeline);
 
         if (!runner.TryBegin())
         {
-            SetMode(PacketCaptureMode.Idle, null, 0);
-            return Refuse("A real game is in progress on this arena. Try again once it has ended.");
+            return GameInProgress;
         }
-
-        CancellationTokenSource cancel = new();
 
         lock (_stateLock)
         {
@@ -408,7 +540,9 @@ public sealed class PacketCaptureCoordinator(
 
         logger.LogInformation("Replaying {Name}: {Packets} packets at {Speed}x.", name, capture.Packets.Count, speed);
 
-        Progress<LaserReplayProgress> progress = new(p =>
+        // Reported on the replay's own thread, in order: a Progress<T> would post each one to the
+        // thread pool, where they can land out of order or after the replay has been cleared.
+        InlineProgress progress = new(p =>
         {
             Interlocked.Exchange(ref _replayPlayed, p.PacketsPlayed);
             _ = ReportStateAsync(force: false);
@@ -425,9 +559,14 @@ public sealed class PacketCaptureCoordinator(
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "The replay of {Name} failed.", name);
-                pipeline.SwitchSource(LaserPacketSource.Live);
-                FinishReplay(PacketCaptureMode.Idle, $"The replay failed: {ex.Message}", true);
-                await ReportStateAsync(force: true);
+
+                if (ReplayStillWanted(cancel))
+                {
+                    pipeline.SwitchSource(LaserPacketSource.Live);
+                    ClearReplay($"The replay failed: {ex.Message}", isError: true);
+                    await ReportStateAsync(force: true);
+                }
+
                 return;
             }
 
@@ -436,22 +575,33 @@ public sealed class PacketCaptureCoordinator(
             switch (outcome.End)
             {
                 case LaserReplayEnd.Completed:
-                    FinishReplay(PacketCaptureMode.ReplayFinished, "Replay finished. Its final scores stay up until the next game starts or you stop the replay.", false);
+                    lock (_stateLock)
+                    {
+                        if (ReferenceEquals(_replayCancel, cancel))
+                        {
+                            _mode = PacketCaptureMode.ReplayFinished;
+                            Interlocked.Exchange(ref _replayPlayed, outcome.PacketsPlayed);
+                            SetMessage("Replay finished. Its final scores stay up until the next game starts or you stop the replay.", false);
+                        }
+                    }
+
                     break;
                 case LaserReplayEnd.TakenOver:
-                    FinishReplay(PacketCaptureMode.Idle, "A real game started on the arena, so the replay stopped.", false);
+                    if (ReplayStillWanted(cancel))
+                    {
+                        ClearReplay("A real game started on the arena, so the replay stopped.", isError: false);
+                    }
+
                     break;
                 default:
-                    FinishReplay(PacketCaptureMode.Idle, "Replay stopped.", false);
+                    // Stopped: StopReplayAsync settles the state itself.
                     break;
             }
 
             await ReportStateAsync(force: true);
         });
 
-        await ReportStateAsync(force: true);
-
-        return PacketCaptureCommandResultDTO.Ok(GetState());
+        return null;
     }
 
     public async Task<PacketCaptureCommandResultDTO> StopReplayAsync()
@@ -468,27 +618,25 @@ public sealed class PacketCaptureCoordinator(
             {
                 mode = _mode;
                 cancel = _replayCancel;
-                running = _replayTask;
+                running = mode == PacketCaptureMode.Replaying ? _replayTask : null;
             }
 
-            if (mode is not (PacketCaptureMode.Replaying or PacketCaptureMode.ReplayFinished))
+            if (mode is not (PacketCaptureMode.Downloading or PacketCaptureMode.Replaying or PacketCaptureMode.ReplayFinished))
             {
                 return Refuse("No replay is running on this kiosk.");
             }
 
-            if (mode == PacketCaptureMode.Replaying && cancel != null)
-            {
-                cancel.Cancel();
+            cancel?.Cancel();
 
-                if (running != null)
-                {
-                    await running;
-                }
+            if (running != null)
+            {
+                await running;
             }
 
-            // Back to the arena: the replay's game and scores leave the screen.
+            // Back to the arena: the replay's game and scores leave the screen. A no-op if a live
+            // game has already taken over.
             pipeline.SwitchSource(LaserPacketSource.Live);
-            FinishReplay(PacketCaptureMode.Idle, "Replay stopped.", false);
+            ClearReplay("Replay stopped.", isError: false);
 
             await ReportStateAsync(force: true);
 
@@ -506,30 +654,37 @@ public sealed class PacketCaptureCoordinator(
         // scores were on screen, and the live game has just replaced them.
         if (CurrentMode() == PacketCaptureMode.ReplayFinished)
         {
-            FinishReplay(PacketCaptureMode.Idle, "A real game started, so the replay's scores were cleared.", false);
+            ClearReplay("A real game started, so the replay's scores were cleared.", isError: false);
             _ = ReportStateAsync(force: true);
         }
     }
 
-    private void FinishReplay(PacketCaptureMode mode, string message, bool isError)
+    /// <summary>True while this replay is still the current one, i.e. nobody stopped or replaced it.</summary>
+    private bool ReplayStillWanted(CancellationTokenSource cancel)
     {
         lock (_stateLock)
         {
-            _mode = mode;
+            return ReferenceEquals(_replayCancel, cancel) && !cancel.IsCancellationRequested;
+        }
+    }
 
-            if (mode == PacketCaptureMode.Idle)
-            {
-                _startedUtc = null;
-                _name = null;
-                _speed = 0;
-                _replayTotal = 0;
-                Interlocked.Exchange(ref _replayPlayed, 0);
-            }
-
-            _replayCancel?.Dispose();
+    private void ClearReplay(string? message, bool isError)
+    {
+        lock (_stateLock)
+        {
+            _mode = PacketCaptureMode.Idle;
+            _startedUtc = null;
+            _name = null;
+            _speed = 0;
+            _replayTotal = 0;
+            Interlocked.Exchange(ref _replayPlayed, 0);
             _replayCancel = null;
+            _replayTask = null;
 
-            SetMessage(message, isError);
+            if (message != null)
+            {
+                SetMessage(message, isError);
+            }
         }
     }
 
@@ -547,17 +702,6 @@ public sealed class PacketCaptureCoordinator(
         lock (_stateLock)
         {
             return _mode;
-        }
-    }
-
-    private void SetMode(PacketCaptureMode mode, string? name, double speed)
-    {
-        lock (_stateLock)
-        {
-            _mode = mode;
-            _name = name;
-            _speed = speed;
-            _startedUtc = mode == PacketCaptureMode.Idle ? null : DateTime.UtcNow;
         }
     }
 
@@ -658,6 +802,18 @@ public sealed class PacketCaptureCoordinator(
         return path;
     }
 
+    private enum UploadOutcome
+    {
+        /// <summary>Uploaded, or rejected for good; either way it's gone.</summary>
+        Done,
+
+        /// <summary>This file can't be opened right now; try the others.</summary>
+        Skipped,
+
+        /// <summary>The server didn't take it; stop until the next reconnect.</summary>
+        TryLater,
+    }
+
     private async Task UploadPendingAsync()
     {
         if (!await _uploadGate.WaitAsync(0))
@@ -667,6 +823,8 @@ public sealed class PacketCaptureCoordinator(
 
         try
         {
+            DeleteExpiredFiles();
+
             if (!Directory.Exists(CaptureDirectory) || !Guid.TryParse(Environment.GetEnvironmentVariable("LANYARD_CLIENT_ID"), out Guid clientId))
             {
                 return;
@@ -692,18 +850,21 @@ public sealed class PacketCaptureCoordinator(
             }
 
             using HttpClient http = CreateHttpClient();
+            int left = pending.Count;
 
             foreach (string path in pending)
             {
-                bool done = await TryUploadAsync(http, clientId, path);
+                UploadOutcome outcome = await TryUploadAsync(http, clientId, path);
 
-                if (!done)
+                if (outcome == UploadOutcome.TryLater)
                 {
-                    // Try again on the next reconnect; the server is likely unreachable right now.
                     break;
                 }
 
-                SetPending(Math.Max(0, CurrentPending() - 1));
+                if (outcome == UploadOutcome.Done)
+                {
+                    SetPending(--left);
+                }
             }
 
             await ReportStateAsync(force: true);
@@ -718,60 +879,77 @@ public sealed class PacketCaptureCoordinator(
         }
     }
 
-    /// <returns>True when the file is dealt with (uploaded, or rejected for good) and the next can go.</returns>
-    private async Task<bool> TryUploadAsync(HttpClient http, Guid clientId, string path)
+    private async Task<UploadOutcome> TryUploadAsync(HttpClient http, Guid clientId, string path)
     {
-        using CancellationTokenSource timeout = new(HttpTimeout);
-
-        await using FileStream file = File.OpenRead(path);
-
-        using MultipartFormDataContent form = new();
-        using StreamContent content = new(file);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/x-ndjson");
-        form.Add(content, PacketCaptureRoutes.FileField, Path.GetFileName(path));
-
-        using HttpRequestMessage request = new(HttpMethod.Post, PacketCaptureRoutes.Upload(clientId)) { Content = form };
-        KioskCredentials.ApplyTo(request);
-
-        HttpResponseMessage response;
+        FileStream file;
 
         try
         {
-            response = await http.SendAsync(request, timeout.Token);
+            file = File.OpenRead(path);
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogInformation("Couldn't upload recording {Path} yet: {Error}", path, ex.Message);
-            return false;
+            logger.LogInformation("Couldn't open recording {Path} to upload yet: {Error}", path, ex.Message);
+            return UploadOutcome.Skipped;
         }
 
-        using (response)
+        bool delete = false;
+
+        try
         {
-            if (response.IsSuccessStatusCode)
+            using CancellationTokenSource timeout = new(HttpTimeout);
+            using MultipartFormDataContent form = new();
+            using StreamContent content = new(file);
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/x-ndjson");
+            form.Add(content, PacketCaptureRoutes.FileField, Path.GetFileName(path));
+
+            using HttpRequestMessage request = new(HttpMethod.Post, PacketCaptureRoutes.Upload(clientId)) { Content = form };
+            KioskCredentials.ApplyTo(request);
+
+            HttpResponseMessage response;
+
+            try
             {
-                file.Close();
-                TryDelete(path);
-
-                logger.LogInformation("Uploaded laser game recording {Path} to the server.", path);
-                SetMessageAndKeepMode("Recording uploaded to File Manager.", false);
-                return true;
+                response = await http.SendAsync(request, timeout.Token);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+            {
+                logger.LogInformation("Couldn't upload recording {Path} yet: {Error}", path, ex.Message);
+                return UploadOutcome.TryLater;
             }
 
-            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity)
+            using (response)
             {
-                // The server will never take this file; keeping it would block every later one.
-                string reason = await response.Content.ReadAsStringAsync();
-                file.Close();
-                TryDelete(path);
+                if (response.IsSuccessStatusCode)
+                {
+                    delete = true;
+                    logger.LogInformation("Uploaded laser game recording {Path} to the server.", path);
+                    SetMessageAndKeepMode("Recording uploaded to File Manager.", false);
+                    return UploadOutcome.Done;
+                }
 
-                logger.LogWarning("The server rejected recording {Path} ({Status}): {Reason}", path, (int)response.StatusCode, reason);
-                SetMessageAndKeepMode($"The server couldn't take a recording ({(int)response.StatusCode}), so it was discarded.", true);
-                return true;
+                if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity)
+                {
+                    // The server will never take this file; keeping it would block every later one.
+                    delete = true;
+                    logger.LogWarning("The server rejected recording {Path} ({Status}): {Reason}", path, (int)response.StatusCode, await response.Content.ReadAsStringAsync());
+                    SetMessageAndKeepMode($"The server couldn't take a recording ({(int)response.StatusCode}), so it was discarded.", true);
+                    return UploadOutcome.Done;
+                }
+
+                // 401/403/404/5xx: a server without the endpoint yet, or one that's struggling. Keep it.
+                logger.LogInformation("The server didn't take recording {Path} yet ({Status}); keeping it for later.", path, (int)response.StatusCode);
+                return UploadOutcome.TryLater;
             }
+        }
+        finally
+        {
+            await file.DisposeAsync();
 
-            // 401/403/404/5xx: a server without the endpoint yet, or one that's struggling. Keep it.
-            logger.LogInformation("The server didn't take recording {Path} yet ({Status}); keeping it for later.", path, (int)response.StatusCode);
-            return false;
+            if (delete)
+            {
+                TryDelete(path);
+            }
         }
     }
 
@@ -786,9 +964,16 @@ public sealed class PacketCaptureCoordinator(
 
             DateTime cutoff = DateTime.UtcNow - KeepUnsentFor;
 
+            string? recording;
+
+            lock (_stateLock)
+            {
+                recording = _recordingPath;
+            }
+
             foreach (string path in Directory.EnumerateFiles(CaptureDirectory, "*", SearchOption.AllDirectories))
             {
-                if (File.GetLastWriteTimeUtc(path) < cutoff)
+                if (!string.Equals(path, recording, StringComparison.OrdinalIgnoreCase) && File.GetLastWriteTimeUtc(path) < cutoff)
                 {
                     logger.LogInformation("Deleting old laser game recording {Path}.", path);
                     TryDelete(path);
@@ -805,15 +990,7 @@ public sealed class PacketCaptureCoordinator(
     {
         lock (_stateLock)
         {
-            _pendingUploads = count;
-        }
-    }
-
-    private int CurrentPending()
-    {
-        lock (_stateLock)
-        {
-            return _pendingUploads;
+            _pendingUploads = Math.Max(0, count);
         }
     }
 
@@ -851,5 +1028,10 @@ public sealed class PacketCaptureCoordinator(
             BaseAddress = new Uri(Environment.GetEnvironmentVariable("LANYARD_SERVER_URL")!.TrimEnd('/') + "/"),
             Timeout = Timeout.InfiniteTimeSpan,
         };
+    }
+
+    private sealed class InlineProgress(Action<LaserReplayProgress> report) : IProgress<LaserReplayProgress>
+    {
+        public void Report(LaserReplayProgress value) => report(value);
     }
 }

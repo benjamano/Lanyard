@@ -127,6 +127,11 @@ public sealed class LaserCaptureRecorder : IAsyncDisposable
     /// <summary>Tell the recorder a live game ended. "Record next game" stops shortly after.</summary>
     public void OnGameEnded()
     {
+        if (IsStopping)
+        {
+            return;
+        }
+
         // A game already running when recording started isn't a whole game, so it doesn't count.
         if (Interlocked.Exchange(ref _gameInProgress, 0) != 1)
         {
@@ -186,7 +191,7 @@ public sealed class LaserCaptureRecorder : IAsyncDisposable
         long lastOffsetMs = 0;
         string? error = null;
 
-        await using LaserCaptureWriter writer = new(_output);
+        LaserCaptureWriter writer = new(_output);
 
         try
         {
@@ -253,7 +258,19 @@ public sealed class LaserCaptureRecorder : IAsyncDisposable
             }
         }
 
-        // Stops the max-duration and grace-period waits.
+        // Closes the file before anyone hears the recording is done, so they can move or delete it.
+        try
+        {
+            await writer.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            error ??= ex.Message;
+            reason = LaserCaptureStopReason.Failed;
+        }
+
+        // Stops the max-duration and grace-period waits. Never disposed: a late game event may
+        // still read its token, and a token source with no timer holds nothing worth freeing.
         _abort.Cancel();
 
         _completion.TrySetResult(new LaserCaptureRecordingResult(reason, Recorded, Dropped, lastOffsetMs, Games, error));
@@ -264,13 +281,11 @@ public sealed class LaserCaptureRecorder : IAsyncDisposable
         if (Volatile.Read(ref _started) == 0)
         {
             await _output.DisposeAsync();
-            _abort.Dispose();
             return;
         }
 
         RequestStop(LaserCaptureStopReason.Stopped);
         await Completion;
-        _abort.Dispose();
     }
 
     private readonly record struct Entry(long CapturedTicks, IPAddress? Source, IPAddress? Destination, byte[] Payload);

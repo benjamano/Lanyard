@@ -41,7 +41,7 @@ public class PacketCaptureController(IPacketCaptureCoordinator coordinator, ILog
 
             logger.LogInformation("The server asked to replay recording {RecordingId} at {Speed}x.", request.RecordingId, request.Speed);
 
-            return await coordinator.StartReplayAsync(request, CancellationToken.None);
+            return await coordinator.StartReplayAsync(request);
         });
 
         connection.On<PacketCaptureCommandResultDTO>(ClientHubMethods.StopPacketReplay, async () =>
