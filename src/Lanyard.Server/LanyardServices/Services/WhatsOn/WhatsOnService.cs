@@ -41,6 +41,7 @@ public class WhatsOnService(
 
             int? companyId;
             List<WhatsOnStaff> staff;
+            IReadOnlyList<RotaHoliday> holidays;
 
             await using (ApplicationDbContext ctx = await _factory.CreateDbContextAsync())
             {
@@ -57,6 +58,7 @@ public class WhatsOnService(
                 }
 
                 staff = await GetStaffAsync(ctx, locationId, from, to);
+                holidays = (await RotaHolidayQueries.ForLocationAsync(ctx, locationId, from, to)).For(locationId);
             }
 
             List<WhatsOnItem> items = [];
@@ -79,17 +81,20 @@ public class WhatsOnService(
                 }
             }
 
-            return Result<WhatsOnRange>.Ok(Build(locationId, from, to, items, staff, warnings));
+            return Result<WhatsOnRange>.Ok(Build(locationId, from, to, items, staff, warnings, holidays));
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Failed to load what's on for {LocationId}", locationId);
             return Result<WhatsOnRange>.Fail($"Failed to load what's on: {ex.Message}");
         }
     }
 
     // Buckets entries and shifts into every venue-local day of the range, earliest first.
-    public static WhatsOnRange Build(int locationId, DateOnly from, DateOnly to, IEnumerable<WhatsOnItem> items, IEnumerable<WhatsOnStaff> staff, List<string> warnings)
+    public static WhatsOnRange Build(int locationId, DateOnly from, DateOnly to, IEnumerable<WhatsOnItem> items, IEnumerable<WhatsOnStaff> staff, List<string> warnings,
+        IReadOnlyCollection<RotaHoliday>? holidays = null)
     {
+        holidays ??= [];
         ILookup<DateOnly, WhatsOnItem> itemsByDay = items.ToLookup(x => x.LocalDate);
         ILookup<DateOnly, WhatsOnStaff> staffByDay = staff.ToLookup(x => RotaTime.LocalDate(x.StartUtc));
 
@@ -100,7 +105,15 @@ public class WhatsOnService(
             List<WhatsOnItem> dayItems = itemsByDay[day].OrderBy(x => x.StartUtc).ThenBy(x => x.Title).ToList();
             List<WhatsOnStaff> dayStaff = staffByDay[day].OrderBy(x => x.StartUtc).ThenBy(x => x.Name).ToList();
 
-            days.Add(new WhatsOnDay(day, dayItems, dayStaff, WhatsOnTotals.For(dayItems)));
+            RotaHolidayDay holiday = RotaHolidayRules.For(holidays, day);
+            string? label = holiday switch
+            {
+                { Closed: RotaHoliday closed } => $"Closed – {closed.Name}",
+                { BankHoliday: RotaHoliday bank } => $"Bank holiday – {bank.Name}",
+                _ => null
+            };
+
+            days.Add(new WhatsOnDay(day, dayItems, dayStaff, WhatsOnTotals.For(dayItems), label, holiday.IsClosed));
         }
 
         return new WhatsOnRange(locationId, from, to, days, warnings);

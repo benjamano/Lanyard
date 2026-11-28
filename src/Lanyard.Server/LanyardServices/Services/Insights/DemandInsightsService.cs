@@ -227,8 +227,12 @@ public class DemandInsightsService(
                 }
             }
 
+            // Closed days drop out of the averages; a day before the range is needed for late hours.
+            Dictionary<int, List<RotaHoliday>> holidays = await RotaHolidayQueries.ForLocationAsync(
+                ctx, location.Id, query.From.AddDays(-1), query.To, cancellationToken);
+
             InsightsFigures figures = InsightsRules.Calculate(query.From, query.To, games, clocked, rota, openingHours, dayparts,
-                parties, laserTagOffsetMinutes);
+                parties, laserTagOffsetMinutes, holidays.For(location.Id).ToList());
 
             return Result<InsightsSummary>.Ok(new InsightsSummary(
                 location.Id,

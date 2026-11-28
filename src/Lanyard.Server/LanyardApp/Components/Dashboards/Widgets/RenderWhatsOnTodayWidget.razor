@@ -43,6 +43,13 @@
             default:
                 WhatsOnDay day = _day!;
 
+                @if (day.Holiday is not null)
+                {
+                    <div class="wot-holiday">
+                        <FluentBadge Appearance="@BadgeAppearance.Tint" Color="@(day.IsClosed ? BadgeColor.Danger : BadgeColor.Informative)">@day.Holiday</FluentBadge>
+                    </div>
+                }
+
                 <div class="wot-kpis">
                     <div class="wot-kpi">
                         <span class="wot-kpi-value">@day.Totals.Items</span>

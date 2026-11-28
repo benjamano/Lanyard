@@ -321,9 +321,11 @@ public static class InsightsRules
         IReadOnlyCollection<LocationOpeningHours> openingHours,
         IReadOnlyCollection<MusicDaypart> dayparts,
         IReadOnlyCollection<PartyFact>? parties = null,
-        int? laserTagOffsetMinutes = null)
+        int? laserTagOffsetMinutes = null,
+        IReadOnlyCollection<RotaHoliday>? holidays = null)
     {
         parties ??= [];
+        List<RotaHoliday> holidayList = [.. holidays ?? []];
 
         DateTime rangeStartUtc = RotaTime.StartOfDayUtc(from);
         DateTime rangeEndUtc = RotaTime.StartOfDayUtc(to.AddDays(1));
@@ -425,6 +427,10 @@ public static class InsightsRules
 
         List<InsightsSlot> slots = [];
 
+        // With no hours set: busy hours running on unbroken from an open evening into a Closed
+        // day still belong to that evening, as a late window would.
+        bool runningOn = false;
+
         // Kept unrounded so the totals add up exactly; the page and the export round for display.
         foreach (SlotKey key in order)
         {
@@ -432,8 +438,14 @@ public static class InsightsRules
             DateTime local = key.Date.ToDateTime(new TimeOnly(key.Hour, 0));
             bool hasActivity = t.Games > 0 || t.Clocked > 0 || t.Rota > 0;
 
-            // With no opening hours set, any hour something happened in is taken as open.
-            bool isOpen = hasOpeningHours ? OpeningHoursRules.IsOpen(activeHours, [], local) /* holidays wired in PR 4/4 */ : hasActivity;
+            // With no opening hours set, any hour something happened in is taken as open - except on
+            // a day marked Closed under Rota > Holidays, so a closure never counts towards the
+            // averages. A bank holiday is open at the hours of the day it's staffed like.
+            bool closedDay = !hasOpeningHours && RotaHolidayRules.For(holidayList, key.Date).IsClosed;
+            bool isOpen = hasOpeningHours
+                ? OpeningHoursRules.IsOpen(activeHours, holidayList, local)
+                : hasActivity && (!closedDay || runningOn);
+            runningOn = isOpen;
             string? daypart = activeDayparts.Count > 0 ? MusicDaypartRules.Resolve(activeDayparts, local)?.Daypart.Name : null;
 
             slots.Add(new InsightsSlot(key.Date, key.Hour, isOpen, daypart, t.Games, t.Players, t.Clocked, t.Rota,

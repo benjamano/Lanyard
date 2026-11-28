@@ -82,7 +82,7 @@ namespace Lanyard.Infrastructure.Models
         // "Staffed like a Sunday", "No shifts", "Holiday templates run".
         public static string Effect(RotaHoliday holiday) => holiday.Kind switch
         {
-            RotaHolidayKind.Closed => "Closed: no shifts",
+            RotaHolidayKind.Closed => "Closed: no shifts, rules, clips or alerts",
             RotaHolidayKind.BankHoliday => $"Staffed like a {DayName(holiday.StaffedLike)}",
             _ => "School holiday templates run"
         };

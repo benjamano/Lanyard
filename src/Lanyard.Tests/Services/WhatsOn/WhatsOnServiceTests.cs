@@ -94,6 +94,30 @@ public class WhatsOnServiceTests
     }
 
     [TestMethod]
+    public async Task GetRangeAsync_LabelsClosedDaysAndBankHolidays()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.RotaHolidays.AddRange(
+                new RotaHoliday { Id = Guid.NewGuid(), CompanyId = company.Id, LocationId = location.Id, Name = "Refit", Kind = RotaHolidayKind.Closed, StartDate = Day, EndDate = Day },
+                new RotaHoliday { Id = Guid.NewGuid(), CompanyId = company.Id, LocationId = location.Id, Name = "Mothering Sunday", Kind = RotaHolidayKind.BankHoliday, StartDate = Day.AddDays(1), EndDate = Day.AddDays(1) });
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<WhatsOnRange> result = await GetService(options).GetRangeAsync(SchedulingTestHelpers.AdminScope, location.Id, Day, Day.AddDays(2));
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual("Closed – Refit", result.Data!.Days[0].Holiday);
+        Assert.IsTrue(result.Data.Days[0].IsClosed);
+        Assert.AreEqual("Bank holiday – Mothering Sunday", result.Data.Days[1].Holiday);
+        Assert.IsFalse(result.Data.Days[1].IsClosed);
+        Assert.IsNull(result.Data.Days[2].Holiday);
+    }
+
+    [TestMethod]
     public async Task GetRangeAsync_AFailingSourceBecomesAWarning_AndTheRestStillShows()
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();

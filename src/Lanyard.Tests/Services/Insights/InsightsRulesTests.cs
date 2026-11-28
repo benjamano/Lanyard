@@ -25,8 +25,14 @@ public class InsightsRulesTests
         IReadOnlyCollection<LocationOpeningHours>? hours = null,
         IReadOnlyCollection<MusicDaypart>? dayparts = null,
         IReadOnlyCollection<PartyFact>? parties = null,
-        int? laserTagOffsetMinutes = null) =>
-        InsightsRules.Calculate(from, to, games ?? [], clocked ?? [], rota ?? [], hours ?? [], dayparts ?? [], parties, laserTagOffsetMinutes);
+        int? laserTagOffsetMinutes = null,
+        IReadOnlyCollection<RotaHoliday>? holidays = null) =>
+        InsightsRules.Calculate(from, to, games ?? [], clocked ?? [], rota ?? [], hours ?? [], dayparts ?? [], parties, laserTagOffsetMinutes, holidays);
+
+    private static RotaHoliday Holiday(RotaHolidayKind kind, DateOnly day, DayOfWeek? like = null) => new()
+    {
+        CompanyId = 1, LocationId = 1, Name = "Christmas Day", Kind = kind, StartDate = day, EndDate = day, StaffLike = like
+    };
 
     // A ten-minute game that started at the given time (games are recorded when they end).
     private static GameFact GameStarting(DateTime startUtc, int players = 6) => new(startUtc.AddMinutes(10), 600, players);
@@ -226,6 +232,54 @@ public class InsightsRulesTests
         Assert.AreEqual(3m, figures.Totals.ClockedHours);
         Assert.AreEqual(2m, figures.Totals.ClockedHoursWhileOpen);
         Assert.IsTrue(figures.Slots.Any(x => x.Hour == 9 && !x.IsOpen));
+    }
+
+    [TestMethod]
+    public void Calculate_ClosedDay_IsLeftOutOfTheAverages()
+    {
+        // Two Mondays open 10-18; the second is marked closed, so each Monday cell has one sample.
+        DateOnly nextMonday = Monday.AddDays(7);
+        InsightsFigures figures = Calculate(Monday, nextMonday,
+            games: [GameStarting(Local(Monday, 14)), GameStarting(Local(nextMonday, 14))],
+            hours: [Hours(DayOfWeek.Monday, 10, 18)],
+            holidays: [Holiday(RotaHolidayKind.Closed, nextMonday)]);
+
+        Assert.IsFalse(figures.Slots.Any(x => x.Date == nextMonday && x.IsOpen));
+        Assert.AreEqual(1, figures.Cells.Single(x => x.Day == DayOfWeek.Monday && x.Hour == 14).Samples);
+        Assert.AreEqual(2, figures.Totals.Games, "games still count in the totals");
+    }
+
+    [TestMethod]
+    public void Calculate_ClosedDay_WithNoOpeningHours_IsNotOpenEvenWithActivity()
+    {
+        InsightsFigures figures = Calculate(Monday, Monday,
+            games: [new GameFact(Local(Monday, 14, 20), 900, 6)],
+            holidays: [Holiday(RotaHolidayKind.Closed, Monday)]);
+
+        Assert.AreEqual(0, figures.Slots.Count(x => x.IsOpen));
+        Assert.AreEqual(0, figures.Cells.Count);
+    }
+
+    [TestMethod]
+    public void Calculate_ClosedDay_WithNoOpeningHours_KeepsLastNightsLateTrade()
+    {
+        // Busy Sunday 23:00 through 01:00 Monday, then a game at 14:00 on the Closed Monday.
+        DateOnly sunday = Monday.AddDays(-1);
+        InsightsFigures figures = Calculate(sunday, Monday,
+            games: [GameStarting(Local(sunday, 23)), GameStarting(Local(Monday, 0)), GameStarting(Local(Monday, 1)), GameStarting(Local(Monday, 14))],
+            holidays: [Holiday(RotaHolidayKind.Closed, Monday)]);
+
+        CollectionAssert.AreEqual(new[] { 0, 1 }, figures.Slots.Where(x => x.Date == Monday && x.IsOpen).Select(x => x.Hour).ToArray());
+    }
+
+    [TestMethod]
+    public void Calculate_BankHoliday_IsOpenAtTheStaffedLikeDaysHours()
+    {
+        InsightsFigures figures = Calculate(Monday, Monday,
+            hours: [Hours(DayOfWeek.Monday, 15, 19), Hours(DayOfWeek.Sunday, 10, 17)],
+            holidays: [Holiday(RotaHolidayKind.BankHoliday, Monday)]);
+
+        CollectionAssert.AreEqual(Enumerable.Range(10, 7).ToArray(), figures.Slots.Where(x => x.IsOpen).Select(x => x.Hour).ToArray());
     }
 
     [TestMethod]

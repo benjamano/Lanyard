@@ -91,7 +91,7 @@
     private static string KindHint(RotaHolidayKind value) => value switch
     {
         RotaHolidayKind.BankHoliday => "Staffed like another day of the week",
-        RotaHolidayKind.Closed => "No shifts that day",
+        RotaHolidayKind.Closed => "No shifts, opening-hours rules, clips or kiosk alerts that day",
         _ => "Shift templates set to school holidays run"
     };
 
