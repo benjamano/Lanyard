@@ -196,6 +196,8 @@
 }
 
 .run-item-readings {
+    align-self: flex-start;
+    padding-left: 40px;
     font-size: 0.875rem;
     color: var(--colorBrandForegroundLink, var(--colorBrandForeground1));
 }

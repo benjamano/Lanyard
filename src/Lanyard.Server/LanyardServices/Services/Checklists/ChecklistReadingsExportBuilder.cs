@@ -29,9 +29,9 @@ public static class ChecklistReadingsExportBuilder
                 RotaTime.ToVenueLocal(point.CompletedUtc).ToString("HH:mm", CultureInfo.InvariantCulture),
                 CsvWriter.Text(history.LocationName),
                 CsvWriter.Text(point.ChecklistName),
-                CsvWriter.Text(history.TaskTitle),
+                CsvWriter.Text(point.TaskTitle),
                 CsvWriter.Number(point.Reading, "0.##"),
-                CsvWriter.Text(history.Unit),
+                CsvWriter.Text(point.Unit),
                 CsvWriter.Number(point.MinReading, "0.##"),
                 CsvWriter.Number(point.MaxReading, "0.##"),
                 StatusText(point.Status),
@@ -42,7 +42,8 @@ public static class ChecklistReadingsExportBuilder
         }
 
         string safeTitle = new([.. history.TaskTitle.Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-')]);
-        string fileName = $"readings-{string.Join('-', safeTitle.Split('-', StringSplitOptions.RemoveEmptyEntries))}-{history.From:yyyy-MM-dd}-to-{history.To:yyyy-MM-dd}.csv";
+        string slug = string.Join('-', safeTitle.Split('-', StringSplitOptions.RemoveEmptyEntries));
+        string fileName = $"readings-{(slug.Length == 0 ? "task" : slug)}-{history.From:yyyy-MM-dd}-to-{history.To:yyyy-MM-dd}.csv";
 
         return new ChecklistExportFile(fileName, "text/csv", CsvWriter.ToBytes(csv));
     }

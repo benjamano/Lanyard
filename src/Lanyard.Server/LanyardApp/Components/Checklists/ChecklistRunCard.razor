@@ -77,16 +77,18 @@
                         {
                             <span class="run-item-note">"@tick.Note"</span>
                         }
-                        @if (tick.Reading is not null && ReadingsHref?.Invoke(current) is string readingsLink)
-                        {
-                            <a class="run-item-readings" href="@readingsLink">Readings history</a>
-                        }
                     }
                     else
                     {
                         <span>Not done yet</span>
                     }
                 </div>
+
+                @* Outside the status block, so screen readers don't read the link as part of the checkbox's description. *@
+                @if (current.Tick?.Reading is not null && ReadingsHref?.Invoke(current) is string readingsLink)
+                {
+                    <a class="run-item-readings" href="@readingsLink">Readings history</a>
+                }
 
                 @if (canTick && current.Response == ChecklistResponse.Number)
                 {

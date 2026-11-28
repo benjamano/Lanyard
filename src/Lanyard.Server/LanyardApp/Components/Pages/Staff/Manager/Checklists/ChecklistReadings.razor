@@ -84,7 +84,7 @@
                         bool outOfRange = ChecklistRules.IsOutOfRange(point.Status);
                         <li class="reading @(outOfRange ? "is-out" : "")">
                             <div class="reading-main">
-                                <span class="reading-value">@ChecklistRules.ReadingText(point.Reading, history.Unit)</span>
+                                <span class="reading-value">@ChecklistRules.ReadingText(point.Reading, point.Unit)</span>
                                 @if (point.Status != ChecklistReadingStatus.NoRange)
                                 {
                                     <span class="reading-status">
@@ -100,7 +100,7 @@
                                     </span>
                                 }
                             </div>
-                            <span class="reading-meta">@When(point) · @point.TickedBy@(point.Status != ChecklistReadingStatus.NoRange ? $" · acceptable {ChecklistRules.RangeText(point.MinReading, point.MaxReading, history.Unit)}" : "")</span>
+                            <span class="reading-meta">@When(point) · @point.TickedBy@(point.Status != ChecklistReadingStatus.NoRange ? $" · acceptable {ChecklistRules.RangeText(point.MinReading, point.MaxReading, point.Unit)}" : "")</span>
                             @if (!string.IsNullOrEmpty(point.Note))
                             {
                                 <span class="reading-note">"@point.Note"</span>
@@ -127,6 +127,9 @@
     private string? loadError;
     private string? exportError;
     private bool isExporting;
+
+    // Bumped by every load; a slower, older load that finishes later is ignored.
+    private int loadVersion;
 
     private string Summary
     {
@@ -175,7 +178,13 @@
         }
 
         exportError = null;
+        int version = ++loadVersion;
         Result<ChecklistReadingHistory> result = await _runService.GetReadingHistoryAsync(scope, TaskId, from, to);
+
+        if (version != loadVersion)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {
@@ -237,6 +246,10 @@
             using MemoryStream stream = new(result.Data.Content);
             using DotNetStreamReference streamRef = new(stream);
             await JS.InvokeVoidAsync("lanyardDownload.fromStream", result.Data.FileName, result.Data.ContentType, streamRef);
+        }
+        catch (JSException)
+        {
+            exportError = "Your browser couldn't save the file. Try again, or use a different browser.";
         }
         finally
         {

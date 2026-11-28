@@ -559,7 +559,11 @@ public class ChecklistRunService(
                 return Result<ChecklistReadingHistory>.Fail("That task wasn't found.");
             }
 
-            if (task.Response != ChecklistResponse.Number)
+            // A task changed to a plain tick keeps the readings it took before.
+            if (task.Response != ChecklistResponse.Number && !await ctx.ChecklistCompletions
+                    .AsNoTracking()
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Reading != null && x.RunItem!.TaskId == taskId))
             {
                 return Result<ChecklistReadingHistory>.Fail("Only tasks that ask for a number reading have a readings history.");
             }
@@ -588,6 +592,8 @@ public class ChecklistRunService(
                     x.RunItem!.Run!.VenueDate,
                     x.CompletedUtc,
                     x.RunItem.Run.Name,
+                    x.RunItem.Title,
+                    x.RunItem.Unit,
                     x.Reading!.Value,
                     x.RunItem.MinReading,
                     x.RunItem.MaxReading,

@@ -84,7 +84,7 @@ public class ChecklistReadingHistoryTests
 
     // A day's run at a location with one reading of the fridge, judged against the given range.
     private static async Task AddReadingAsync(World w, Location location, DateOnly day, decimal reading, decimal? min = 0m, decimal? max = 5m,
-        bool live = true, string? note = null, int hour = 9)
+        bool live = true, string? note = null, int hour = 9, string unit = "°C")
     {
         await using ApplicationDbContext ctx = new(w.Options);
 
@@ -104,7 +104,7 @@ public class ChecklistReadingHistoryTests
         ChecklistRunItem item = new()
         {
             Id = Guid.NewGuid(), RunId = run.Id, TaskId = w.Fridge.Id, Title = w.Fridge.Title, Response = ChecklistResponse.Number,
-            Unit = "°C", MinReading = min, MaxReading = max
+            Unit = unit, MinReading = min, MaxReading = max
         };
 
         ctx.ChecklistRuns.Add(run);
@@ -205,5 +205,54 @@ public class ChecklistReadingHistoryTests
         StringAssert.StartsWith(lines[1], "2026-11-20,09:00,Play2Day Ipswich,Opening,\"Fridge, back bar\",-1.5,°C,0,5,Too low,");
         StringAssert.EndsWith(lines[1], ",Phone,\"'=Moved stock, \"\"quickly\"\"\"", "A note can't run as a formula, and its quotes and comma are escaped.");
         StringAssert.StartsWith(lines[2], "2026-11-21,08:00,Play2Day Ipswich,Opening,\"Fridge, back bar\",4,°C,0,5,In range,");
+    }
+
+    [TestMethod]
+    public async Task History_OfATaskNoLongerANumber_KeepsItsReadings()
+    {
+        World w = await SeedAsync();
+        await AddReadingAsync(w, w.Ipswich, Today.AddDays(-1), 3m);
+
+        await using (ApplicationDbContext ctx = new(w.Options))
+        {
+            ChecklistTask fridge = await ctx.ChecklistTasks.IgnoreQueryFilters().SingleAsync(x => x.Id == w.Fridge.Id);
+            fridge.Response = ChecklistResponse.Tick;
+            fridge.MinReading = null;
+            fridge.MaxReading = null;
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<ChecklistReadingHistory> result = await w.Service.GetReadingHistoryAsync(SchedulingTestHelpers.ManagerScopeFor(w.Ipswich),
+            w.Fridge.Id, Today.AddDays(-6), Today);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual(3m, result.Data!.Points.Single().Reading, "The evidence stays readable after the task changes.");
+    }
+
+    [TestMethod]
+    public async Task EachReading_KeepsTheUnitItWasTakenIn()
+    {
+        World w = await SeedAsync();
+        await AddReadingAsync(w, w.Ipswich, Today.AddDays(-2), 39m, min: 32m, max: 40m, unit: "°F");
+        await AddReadingAsync(w, w.Ipswich, Today.AddDays(-1), 4m);
+
+        Result<ChecklistReadingHistory> history = await w.Service.GetReadingHistoryAsync(SchedulingTestHelpers.ManagerScopeFor(w.Ipswich),
+            w.Fridge.Id, Today.AddDays(-6), Today);
+        CollectionAssert.AreEqual(new[] { "°F", "°C" }, history.Data!.Points.Select(x => x.Unit).ToArray());
+        Assert.AreEqual(ChecklistReadingStatus.InRange, history.Data.Points[0].Status, "39 °F is fine against that day's 32-40 °F.");
+
+        Result<ChecklistExportFile> file = await w.Service.ExportReadingsCsvAsync(SchedulingTestHelpers.ManagerScopeFor(w.Ipswich),
+            w.Fridge.Id, Today.AddDays(-6), Today);
+        string csv = Encoding.UTF8.GetString(file.Data!.Content);
+        StringAssert.Contains(csv, ",39,°F,32,40,In range,");
+    }
+
+    [TestMethod]
+    public void FileName_FallsBackWhenTheTitleHasNoLettersOrDigits()
+    {
+        ChecklistReadingHistory history = new(Guid.NewGuid(), Guid.NewGuid(), "?! —", "Opening", 1, "Play2Day Ipswich", "°C", null, null,
+            Today.AddDays(-6), Today, []);
+
+        Assert.AreEqual("readings-task-2026-11-15-to-2026-11-21.csv", ChecklistReadingsExportBuilder.Build(history).FileName);
     }
 }

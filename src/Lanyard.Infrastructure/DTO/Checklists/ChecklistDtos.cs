@@ -59,11 +59,13 @@ public sealed record ChecklistHistoryRow(
     DateTime? DueUtc,
     DateTime? LastTickUtc);
 
-// One live reading of a Number task, judged against the range its run had that day.
+// One live reading of a Number task, with the title, unit and range its run had that day.
 public sealed record ChecklistReadingPoint(
     DateOnly VenueDate,
     DateTime CompletedUtc,
     string ChecklistName,
+    string TaskTitle,
+    string? Unit,
     decimal Reading,
     decimal? MinReading,
     decimal? MaxReading,
