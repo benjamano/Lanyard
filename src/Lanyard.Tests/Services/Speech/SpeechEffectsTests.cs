@@ -46,14 +46,35 @@ public class SpeechEffectsTests
         }
     }
 
+    // The strength of one frequency in the signal (the Goertzel algorithm).
+    private static double Strength(float[] samples, double frequency, int from)
+    {
+        double coefficient = 2 * Math.Cos(2 * Math.PI * frequency / Rate);
+        double s1 = 0, s2 = 0;
+        for (int i = from; i < samples.Length; i++)
+        {
+            double s0 = samples[i] + (coefficient * s1) - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+
+        return Math.Sqrt((s1 * s1) + (s2 * s2) - (coefficient * s1 * s2));
+    }
+
     [TestMethod]
     public void Radio_CutsTheBass_ButKeepsTheMiddle()
     {
-        double bass = Rms(SpeechEffects.Apply(Tone(80, 1), Rate, [SpeechEffect.Radio]), Rate / 4);
-        double middle = Rms(SpeechEffects.Apply(Tone(1000, 1), Rate, [SpeechEffect.Radio]), Rate / 4);
+        // Like a voice: bass and middle together, equally loud going in.
+        float[] bassTone = Tone(80, 1, amplitude: 0.3f);
+        float[] middleTone = Tone(1000, 1, amplitude: 0.3f);
+        float[] mixed = bassTone.Zip(middleTone, (a, b) => a + b).ToArray();
+
+        float[] output = SpeechEffects.Apply(mixed, Rate, [SpeechEffect.Radio]);
+        double bass = Strength(output, 80, Rate / 4);
+        double middle = Strength(output, 1000, Rate / 4);
 
         // Over 20 dB quieter.
-        Assert.IsTrue(bass < middle / 10, $"bass {bass:0.000} vs middle {middle:0.000}");
+        Assert.IsTrue(bass < middle / 10, $"bass {bass:0.0} vs middle {middle:0.0}");
     }
 
     [TestMethod]
