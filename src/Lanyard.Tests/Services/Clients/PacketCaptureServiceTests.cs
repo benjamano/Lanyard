@@ -39,7 +39,7 @@ public class PacketCaptureServiceTests
         ITenantContext? tenant = null,
         Func<string, object?[], PacketCaptureCommandResultDTO>? kiosk = null,
         Exception? kioskThrows = null,
-        string? reportedVersion = "1.0.50")
+        string? reportedVersion = "1.0.51")
     {
         Guid clientId = Guid.NewGuid();
         Harness? harness = null;
@@ -193,11 +193,11 @@ public class PacketCaptureServiceTests
     [TestMethod]
     public async Task AKioskReportingAnOlderVersion_IsToldToUpdate_WithoutBeingAsked()
     {
-        Harness h = Build(reportedVersion: "1.0.49");
+        Harness h = Build(reportedVersion: "1.0.50");
 
         Result<PacketCaptureStateDTO> result = await h.Service.StartRecordingAsync(h.ClientId, new StartPacketRecordingRequestDTO());
 
-        StringAssert.Contains(result.Error, "1.0.50");
+        StringAssert.Contains(result.Error, "1.0.51");
         AssertKioskNeverAsked(h);
     }
 
