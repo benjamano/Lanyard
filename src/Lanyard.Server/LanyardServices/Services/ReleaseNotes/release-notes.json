@@ -1221,5 +1221,17 @@
       "Start a new preset from Arena announcer, Party host, Radio or Robot, then change anything you like.",
       "Changing a preset's effect speaks every announcement using it again."
     ]
+  },
+  {
+    "version": "1.4.48",
+    "releaseDate": "2026-11-28",
+    "summary": "Announcements with live party and game details.",
+    "details": [
+      "Insert a live part into a typed announcement: the birthday child's first name, the party welcome or what's next, the game's time left or the team in the lead, and more. They're filled in at the moment it plays, for the party in that kiosk's room.",
+      "Add a sentence to say instead for when there's nothing to fill in, such as when no party is on.",
+      "Party settings has a new Announcements switch, Speak the birthday child's first name in announcements. It's off to start with and separate from screens.",
+      "In an automation rule, game parts describe the trigger kiosk's game, so \"{game.live-leading-team} are winning with {game.live-time-left} to go!\" works on the arena speakers.",
+      "Live announcements need kiosk version 1.0.51; older kiosks say the other sentence."
+    ]
   }
 ]

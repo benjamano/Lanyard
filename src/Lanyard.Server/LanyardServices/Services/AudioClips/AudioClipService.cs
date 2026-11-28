@@ -220,7 +220,7 @@ public class AudioClipService(
 
             request = resolved.Data!;
 
-            error = speech.Validate(request.Text, request.Voice);
+            error = ValidateWords(request);
             if (error is not null)
             {
                 return Result<AudioClip>.Fail(error);
@@ -301,17 +301,19 @@ public class AudioClipService(
 
             request = resolved.Data!;
 
-            error = speech.Validate(request.Text, request.Voice);
+            error = ValidateWords(request);
             if (error is not null)
             {
                 return Result<AudioClip>.Fail(error);
             }
 
             Guid? previousFileId = clip.FileMetadataId;
-            bool rerender = clip.SpeechRenderKey != speech.RenderKeyFor(request.Text, request.Voice) || clip.FileMetadataId is null;
+            bool rerender = clip.SpeechRenderKey != speech.RenderKeyFor(request.StoredText, request.Voice) || clip.FileMetadataId is null;
 
             Apply(clip, details);
             clip.VoicePresetId = request.VoicePresetId;
+            clip.SpeechText = SpeechRenderService.Clean(request.Text);
+            clip.SpeechFallbackText = SpeechTemplate.HasParts(request.Text) ? SpeechRenderService.Clean(request.FallbackText) : null;
 
             if (rerender)
             {
@@ -380,11 +382,11 @@ public class AudioClipService(
             {
                 Result<AudioClipSpeech> resolved = await ResolveVoiceAsync(
                     ctx,
-                    new AudioClipSpeech(clip.SpeechText ?? string.Empty, new SpeechVoiceSettings(clip.SpeechVoiceId ?? SpeechVoiceCatalogue.DefaultVoiceId), presetId),
+                    new AudioClipSpeech(clip.SpeechText ?? string.Empty, new SpeechVoiceSettings(clip.SpeechVoiceId ?? SpeechVoiceCatalogue.DefaultVoiceId), presetId, clip.SpeechFallbackText),
                     clip.LocationId,
                     ct);
 
-                if (!resolved.IsSuccess || speech.RenderKeyFor(resolved.Data!.Text, resolved.Data.Voice) == clip.SpeechRenderKey)
+                if (!resolved.IsSuccess || speech.RenderKeyFor(resolved.Data!.StoredText, resolved.Data.Voice) == clip.SpeechRenderKey)
                 {
                     continue;
                 }
@@ -477,7 +479,16 @@ public class AudioClipService(
                 request = resolved.Data!;
             }
 
-            Result<RenderedSpeech> rendered = await speech.RenderAsync(request.Text, request.Voice, ct);
+            string? partsError = SpeechTemplate.Validate(request.Text, fallback: "-");
+            if (partsError is not null)
+            {
+                return Result<Guid>.Fail(partsError);
+            }
+
+            // Live parts are filled with examples ("Ava", "2 minutes"), so it sounds like the real thing.
+            string words = await SpeechTemplate.FillAsync(request.Text, key => Task.FromResult<string?>(SpeechTemplate.ExampleFor(key))) ?? request.Text;
+
+            Result<RenderedSpeech> rendered = await speech.RenderAsync(words, request.Voice, ct);
             if (!rendered.IsSuccess || rendered.Data is null)
             {
                 return Result<Guid>.Fail(rendered.Error ?? "Couldn't make the preview.");
@@ -800,6 +811,12 @@ public class AudioClipService(
         clip.FadeUpMs = details.FadeUpMs;
     }
 
+    // The words (with their live parts) and the fallback each have to be sayable.
+    private string? ValidateWords(AudioClipSpeech request) =>
+        SpeechTemplate.Validate(request.Text, request.FallbackText)
+        ?? speech.Validate(request.Text, request.Voice)
+        ?? (SpeechTemplate.HasParts(request.Text) ? speech.Validate(request.FallbackText, request.Voice) : null);
+
     // With a preset, its voice, speed and pitch replace whatever the request carried. A preset
     // limited to one location can only be used by clips at that location.
     private static async Task<Result<AudioClipSpeech>> ResolveVoiceAsync(ApplicationDbContext ctx, AudioClipSpeech request, int? clipLocationId, CancellationToken ct, bool checkLocation = true)
@@ -867,6 +884,7 @@ public class AudioClipService(
     {
         clip.VoicePresetId = request.VoicePresetId;
         clip.SpeechText = SpeechRenderService.Clean(request.Text);
+        clip.SpeechFallbackText = SpeechTemplate.HasParts(request.Text) ? SpeechRenderService.Clean(request.FallbackText) : null;
         clip.SpeechVoiceId = request.Voice.VoiceId;
         clip.SpeechRate = Math.Round(request.Voice.Rate, 2);
         clip.SpeechPitch = request.Voice.Pitch;
@@ -879,7 +897,7 @@ public class AudioClipService(
     // same way an upload is.
     private async Task<Result<(FileMetadata File, RenderedSpeech Speech)>> RenderAndStoreAsync(Guid clipId, AudioClipSpeech request, string userId, CancellationToken ct)
     {
-        Result<RenderedSpeech> rendered = await speech.RenderAsync(request.Text, request.Voice, ct);
+        Result<RenderedSpeech> rendered = await speech.RenderAsync(request.StoredText, request.Voice, ct);
         if (!rendered.IsSuccess || rendered.Data is null)
         {
             return Result<(FileMetadata, RenderedSpeech)>.Fail(rendered.Error ?? "Couldn't make the announcement.");

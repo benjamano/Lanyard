@@ -1,5 +1,6 @@
 @using Lanyard.Application.Services.AudioClips
 @using Lanyard.Application.Services.Speech
+@using Lanyard.Application.Services.Projection.Bindings
 @using Microsoft.AspNetCore.Http
 
 @inject IAudioClipService _audioClipService
@@ -66,10 +67,31 @@
                                     Maxlength="@SpeechRules.MaxTextLength"
                                     Placeholder="e.g. Red team, this is your two minute warning." />
                     <FluentText Class="clip-hint">
-                        @(speechText?.Length ?? 0) of @SpeechRules.MaxTextLength characters. The words are spoken on the server and kept as
-                        this clip's audio, so don't type a child's name: anyone who can play clips will hear it.
+                        @(speechText?.Length ?? 0) of @SpeechRules.MaxTextLength characters. Don't type a child's name: the words are kept with
+                        the clip. Use Insert instead, and the name is only filled in at the moment it plays.
                     </FluentText>
+                    <FluentSelect @key="@($"insert-{insertVersion}")" TOption="string" TValue="string" Value="@NoInsert" ValueChanged="@InsertPart"
+                                  Label="Insert a live part" Width="100%">
+                        <FluentOption Value="@NoInsert">Choose one to add it to the words…</FluentOption>
+                        @foreach (ProjectionBindingDescriptor part in SpeechTemplate.Parts)
+                        {
+                            <FluentOption Value="@part.Key">@part.DisplayName</FluentOption>
+                        }
+                    </FluentSelect>
                 </div>
+
+                @if (SpeechTemplate.HasParts(speechText))
+                {
+                    <div class="clip-field">
+                        <FluentTextArea @bind-Value="fallbackText" Label="Say this instead when a live part has nothing to say" Rows="2" Width="100%"
+                                        Required="true" Maxlength="@SpeechRules.MaxTextLength"
+                                        Placeholder="e.g. Can the birthday party please come to the arena." />
+                        <FluentText Class="clip-hint">
+                            Live parts are filled in for each kiosk as it plays: the party in its room, the game on its laser system.
+                            When there's no party on, the child's name isn't allowed (Party settings), or the kiosk is too old, this is said instead.
+                        </FluentText>
+                    </div>
+                }
 
                 @if (!voices.Any(v => v.IsInstalled))
                 {
@@ -241,6 +263,23 @@
     public IReadOnlyList<VoicePreset> Presets { get; set; } = [];
 
     private const string PresetPrefix = "preset:";
+    private const string NoInsert = "none";
+
+    private string? fallbackText;
+    private int insertVersion;
+
+    // Adds the part where the words end, then puts the dropdown back to its prompt.
+    private void InsertPart(string? key)
+    {
+        if (string.IsNullOrEmpty(key) || key == NoInsert)
+        {
+            return;
+        }
+
+        string words = (speechText ?? string.Empty).TrimEnd();
+        speechText = (words.Length == 0 ? string.Empty : words + " ") + SpeechTemplate.Token(key);
+        insertVersion++;
+    }
 
     private IReadOnlyList<SpeechVoiceOption> voices = [];
     private string? speechText;
@@ -294,6 +333,7 @@
         if (Clip.Kind == AudioClipKind.Speech)
         {
             speechText = Clip.SpeechText;
+            fallbackText = Clip.SpeechFallbackText;
             voiceId = Clip.VoicePresetId is Guid presetId ? PresetPrefix + presetId.ToString("N") : Clip.SpeechVoiceId ?? voiceId;
             ratePercent = (int)Math.Round((Clip.SpeechRate ?? 1.0) * 100);
             pitch = Clip.SpeechPitch ?? 0;
@@ -423,8 +463,8 @@
         : null;
 
     private AudioClipSpeech CurrentSpeech() => SelectedPreset is VoicePreset preset
-        ? new(speechText ?? string.Empty, new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson)), preset.Id)
-        : new(speechText ?? string.Empty, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch));
+        ? new(speechText ?? string.Empty, new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson)), preset.Id, fallbackText)
+        : new(speechText ?? string.Empty, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch), FallbackText: fallbackText);
 
     private async Task PreviewAsync()
     {
@@ -460,7 +500,7 @@
     // An announcement's name defaults to the start of its words, so it can be saved straight away.
     private void NameFromWords()
     {
-        if (string.IsNullOrWhiteSpace(name) && speechText?.Trim() is { Length: > 0 } words)
+        if (string.IsNullOrWhiteSpace(name) && speechText?.Replace("{", string.Empty).Replace("}", string.Empty).Trim() is { Length: > 0 } words)
         {
             name = words.Length <= 40 ? words : words[..40].Trim() + "…";
         }

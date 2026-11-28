@@ -120,6 +120,34 @@
                     </p>
                 }
             </section>
+
+            <section class="settings-card">
+                <h2>Announcements</h2>
+                <p class="settings-intro">
+                    Typed announcements on Audio Clips can include live party details, such as "{party.child-name}'s party, please
+                    come to the arena." Speakers reach the whole venue, so this has its own switch. It applies to every location in your company.
+                </p>
+
+                @if (speakNamesAloud is bool speak)
+                {
+                    <FluentSwitch Value="@speak" ValueChanged="@SetSpeakNamesAsync" Disabled="@(!scope.IsAdmin || isSavingSpeech)"
+                                  Label="Speak the birthday child's first name in announcements" />
+                    <p class="settings-intro">
+                        @if (speak)
+                        {
+                            <span>Announcements say the first name only, never a surname. Nothing they say is kept.</span>
+                        }
+                        else
+                        {
+                            <span>Off: an announcement with the child's name says its fallback sentence instead. Party times are still said.</span>
+                        }
+                        @if (!scope.IsAdmin)
+                        {
+                            <span> Only an Admin can change this.</span>
+                        }
+                    </p>
+                }
+            </section>
         </div>
     }
 </div>
@@ -156,6 +184,42 @@
 
         Result<bool> result = await _partySettingsService.GetShowNamesOnScreensAsync(scope, companyId);
         showNamesOnScreens = result.IsSuccess ? result.Data : null;
+
+        Result<bool> speech = await _partySettingsService.GetSpeakNamesAloudAsync(scope, companyId);
+        speakNamesAloud = speech.IsSuccess ? speech.Data : null;
+    }
+
+    private bool? speakNamesAloud;
+    private bool isSavingSpeech;
+
+    private async Task SetSpeakNamesAsync(bool speak)
+    {
+        if (scope is null || SelectedCompanyId is not int companyId)
+        {
+            return;
+        }
+
+        isSavingSpeech = true;
+
+        try
+        {
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+            Result<bool> result = await _partySettingsService.SetSpeakNamesAloudAsync(scope, companyId, speak, actingUser.Data ?? string.Empty);
+
+            if (result.IsSuccess)
+            {
+                speakNamesAloud = speak;
+                _toastService.ShowSuccess(speak ? "Announcements can now say the birthday child's first name." : "Announcements no longer say names.");
+            }
+            else
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save the setting.");
+            }
+        }
+        finally
+        {
+            isSavingSpeech = false;
+        }
     }
 
     private async Task SetShowNamesAsync(bool show)

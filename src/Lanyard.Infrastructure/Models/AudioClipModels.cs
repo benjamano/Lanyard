@@ -45,6 +45,12 @@ public class AudioClip : ICompanyOwned
     [StringLength(SpeechTextMaxLength)]
     public string? SpeechText { get; set; }
 
+    // What's said instead when the words have live parts ({party.child-name}) and one of them has
+    // nothing to say right now, or the kiosk is too old for live announcements. It's what the
+    // stored audio says, so it's ready to play straight away.
+    [StringLength(SpeechTextMaxLength)]
+    public string? SpeechFallbackText { get; set; }
+
     [StringLength(SpeechVoiceIdMaxLength)]
     public string? SpeechVoiceId { get; set; }
 

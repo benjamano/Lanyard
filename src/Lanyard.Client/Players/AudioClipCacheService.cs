@@ -35,6 +35,12 @@ public sealed class AudioClipCacheService : IAudioClipCacheService, IDisposable
     private readonly string _cacheDir;
     private readonly SemaphoreSlim _downloadLock = new(1, 1);
 
+    /// <summary>
+    /// Where live announcements go for the length of one play. Not the clip cache: they can name
+    /// someone, so nothing keeps them. Emptied at start-up in case the kiosk stopped mid-play.
+    /// </summary>
+    public static string LiveFolder { get; } = Path.Combine(Path.GetTempPath(), "LanyardLiveClips");
+
     public AudioClipCacheService(ILogger<AudioClipCacheService> logger, IHttpClientFactory httpClientFactory)
     {
         _logger = logger;
@@ -42,10 +48,22 @@ public sealed class AudioClipCacheService : IAudioClipCacheService, IDisposable
 
         _cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "LanyardCache", "Clips");
         Directory.CreateDirectory(_cacheDir);
+
+        ClearLiveFolder();
     }
+
+    /// <summary>True for a file in <see cref="LiveFolder"/>, which the player deletes after playing.</summary>
+    public static bool IsLiveFile(string? path) =>
+        !string.IsNullOrEmpty(path)
+        && Path.GetFullPath(path).StartsWith(Path.GetFullPath(LiveFolder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     public async Task<string?> GetAudioSourceAsync(AudioClipPlayCommand command, CancellationToken ct)
     {
+        if (command.DoNotCache)
+        {
+            return await DownloadLiveAsync(command, ct);
+        }
+
         string? fileName = AudioClipFormats.CacheFileName(command.ClipId, command.ContentVersion, command.FileExtension);
 
         if (fileName is null)
@@ -139,6 +157,64 @@ public sealed class AudioClipCacheService : IAudioClipCacheService, IDisposable
         finally
         {
             _downloadLock.Release();
+        }
+    }
+
+    private async Task<string?> DownloadLiveAsync(AudioClipPlayCommand command, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(command.StreamPath) || AudioClipFormats.ExtensionOf("x" + command.FileExtension) is not string extension)
+        {
+            _logger.LogWarning("ClipCache: Live play {PlayId} came without a usable address", command.PlayId);
+            return null;
+        }
+
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(DownloadTimeout);
+
+        Directory.CreateDirectory(LiveFolder);
+        string path = Path.Combine(LiveFolder, $"{command.PlayId:N}{extension}");
+
+        try
+        {
+            string apiUrl = Environment.GetEnvironmentVariable("LANYARD_SERVER_URL")! + "/api/";
+
+            using HttpRequestMessage request = new(HttpMethod.Get, apiUrl + command.StreamPath.TrimStart('/'));
+            KioskCredentials.ApplyTo(request);
+
+            using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            response.EnsureSuccessStatusCode();
+
+            await using (FileStream fs = File.Create(path))
+            {
+                await response.Content.CopyToAsync(fs, timeout.Token);
+            }
+
+            _logger.LogInformation("ClipCache: Fetched live announcement for play {PlayId}", command.PlayId);
+            return path;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "ClipCache: Failed to fetch the live announcement for play {PlayId}", command.PlayId);
+            DeleteQuietly(path);
+            return null;
+        }
+    }
+
+    private void ClearLiveFolder()
+    {
+        try
+        {
+            if (Directory.Exists(LiveFolder))
+            {
+                foreach (string file in Directory.GetFiles(LiveFolder))
+                {
+                    DeleteQuietly(file);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "ClipCache: Couldn't empty the live announcement folder");
         }
     }
 

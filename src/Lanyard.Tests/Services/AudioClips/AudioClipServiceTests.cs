@@ -577,4 +577,35 @@ public class AudioClipServiceTests
         Assert.IsTrue(manager.IsSuccess, manager.Error);
         s.Files.Verify(f => f.UploadFileAsync(It.IsAny<IFormFile>(), It.IsAny<Guid?>(), It.IsAny<string>(), It.IsAny<FileUploadOptions>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [TestMethod]
+    public async Task CreateSpeech_WithLiveParts_NeedsAFallback_AndStoresAudioOfTheFallback()
+    {
+        Setup s = await SeedAsync();
+
+        Result<AudioClip> noFallback = await s.Service.CreateSpeechAsync(s.Admin,
+            new AudioClipSpeech("{party.child-name}'s party, please come to the arena.", new SpeechVoiceSettings("piper-cori")),
+            new AudioClipDetails("Party call", null), UserId);
+
+        Result<AudioClip> withFallback = await s.Service.CreateSpeechAsync(s.Admin,
+            new AudioClipSpeech("{party.child-name}'s party, please come to the arena.", new SpeechVoiceSettings("piper-cori"), FallbackText: "Can the birthday party please come to the arena."),
+            new AudioClipDetails("Party call", null), UserId);
+
+        Assert.IsFalse(noFallback.IsSuccess);
+        Assert.IsTrue(withFallback.IsSuccess, withFallback.Error);
+        Assert.AreEqual("{party.child-name}'s party, please come to the arena.", withFallback.Data!.SpeechText);
+        Assert.AreEqual("Can the birthday party please come to the arena.", withFallback.Data.SpeechFallbackText);
+    }
+
+    [TestMethod]
+    public async Task PreviewSpeech_FillsLivePartsWithExamples()
+    {
+        Setup s = await SeedAsync();
+
+        Result<Guid> preview = await s.Service.PreviewSpeechAsync(s.Admin,
+            new AudioClipSpeech("{party.child-name}'s party, please come to the arena.", new SpeechVoiceSettings("piper-cori")), UserId);
+
+        Assert.IsTrue(preview.IsSuccess, preview.Error);
+    }
 }
+

@@ -15,7 +15,7 @@ namespace Lanyard.API.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
-public class AudioClipsController(IDbContextFactory<ApplicationDbContext> factory, IFileService fileService) : ControllerBase
+public class AudioClipsController(IDbContextFactory<ApplicationDbContext> factory, IFileService fileService, Lanyard.Application.Services.Speech.ILiveSpeechStore liveSpeech) : ControllerBase
 {
     // A kiosk (its credential, or the media token in the URL it streams from) or a signed-in user,
     // as for songs (MusicController.GetAudioFile). Either way the tenant filter keeps it to their company.
@@ -62,4 +62,35 @@ public class AudioClipsController(IDbContextFactory<ApplicationDbContext> factor
             contentType: AudioClipFormats.ContentTypeFor(clip.FileName),
             cacheFor: clip.Kind == AudioClipKind.Speech ? null : TimeSpan.FromDays(1));
     }
+
+    // A live announcement filled in for one play ("Ava's party, please..."). The kiosk it was made
+    // for fetches it straight away; it lives only in server memory for a few minutes and is
+    // never cached anywhere, since it can name a child. The clip id is checked through the
+    // tenant-filtered context, so another company's kiosk gets "not found" like a wrong id.
+    [HttpGet("{id:guid}/live/{liveId:regex(^[[0-9a-f]]{{32}}$)}")]
+    public async Task<IActionResult> GetLive(Guid id, string liveId, CancellationToken cancellationToken)
+    {
+        if (await KioskRequestAuthorization.AuthorizeAsync(HttpContext) == KioskRequestAccess.Denied)
+        {
+            return Challenge(KioskAuthenticationDefaults.Scheme);
+        }
+
+        await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(cancellationToken);
+
+        int? companyId = await ctx.AudioClips
+            .AsNoTracking()
+            .TagWithCallSite()
+            .Where(x => x.Id == id && x.DeleteDate == null)
+            .Select(x => (int?)x.CompanyId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (companyId is not int company || liveSpeech.Get(id, company, liveId) is not byte[] wav)
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return File(wav, "audio/wav", enableRangeProcessing: true);
+    }
 }
+
