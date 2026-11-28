@@ -47,7 +47,8 @@
                 }
             </FluentSelect>
 
-            <FluentSelect TOption="string" TValue="string" @bind-Value="voiceId" Label="Voice" Width="100%">
+            @* Keyed on the template so the dropdown repaints when a template sets its value from code. *@
+            <FluentSelect @key="@($"voice-{templateVersion}")" TOption="string" TValue="string" @bind-Value="voiceId" Label="Voice" Width="100%">
                 @foreach (SpeechVoiceOption voice in voices)
                 {
                     <FluentOption Value="@voice.Id" Disabled="@(!voice.IsInstalled)">
@@ -74,7 +75,7 @@
                 </div>
             </div>
 
-            <FluentSelect TOption="string" TValue="string" @bind-Value="effectValue" Label="Effect" Width="100%">
+            <FluentSelect @key="@($"effect-{templateVersion}")" TOption="string" TValue="string" @bind-Value="effectValue" Label="Effect" Width="100%">
                 <FluentOption Value="@NoEffect">None</FluentOption>
                 @foreach ((SpeechEffect effect, string effectName, string description) in SpeechEffectCatalogue.Effects)
                 {
@@ -128,6 +129,7 @@
 
     private string templateValue = NoTemplate;
     private string effectValue = NoEffect;
+    private int templateVersion;
 
     // What the dialog closes with when Delete is pressed; the page asks to confirm and deletes.
     public const string DeleteRequested = "delete";
@@ -203,6 +205,7 @@
         pitch = template.Pitch;
         effectValue = template.Effect?.ToString() ?? NoEffect;
         previewUrl = null;
+        templateVersion++;
     }
 
     private IReadOnlyList<SpeechEffect> CurrentEffects() =>
