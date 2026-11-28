@@ -82,6 +82,13 @@
         }
         else if (range.Day(date) is WhatsOnDay day)
         {
+            @if (day.Holiday is not null)
+            {
+                <FluentMessageBar Intent="@(day.IsClosed ? MessageBarIntent.Warning : MessageBarIntent.Info)" AllowDismiss="false">
+                    @day.Holiday@(day.IsClosed ? ". Marked closed under Rota > Holidays." : string.Empty)
+                </FluentMessageBar>
+            }
+
             <WhatsOnTotalsStrip Totals="@day.Totals" StaffCount="@day.Staff.Select(x => x.UserId).Distinct().Count()" AriaLabel="Totals for the day" />
 
             <div class="wo-day">

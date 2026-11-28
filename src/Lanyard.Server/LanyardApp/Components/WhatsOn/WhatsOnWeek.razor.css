@@ -120,3 +120,15 @@
 .wo-cancelled .wo-chip-title {
     text-decoration: line-through;
 }
+
+/* A Rota > Holidays label under the day's heading; long names wrap rather than widen the column. */
+.wo-week-holiday {
+    display: flex;
+    min-width: 0;
+}
+
+.wo-week-holiday ::deep fluent-badge {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+}

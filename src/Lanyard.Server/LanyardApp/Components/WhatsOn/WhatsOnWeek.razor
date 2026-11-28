@@ -16,6 +16,13 @@
                 }
             </a>
 
+            @if (day.Holiday is not null)
+            {
+                <div class="wo-week-holiday">
+                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(day.IsClosed ? BadgeColor.Danger : BadgeColor.Informative)">@day.Holiday</FluentBadge>
+                </div>
+            }
+
             <div class="wo-week-summary">
                 @if (day.Totals.Items == 0)
                 {

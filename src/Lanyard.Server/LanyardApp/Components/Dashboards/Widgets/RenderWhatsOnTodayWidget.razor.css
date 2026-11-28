@@ -135,3 +135,15 @@
     font-variant-numeric: tabular-nums;
     color: color-mix(in srgb, var(--colorBrandForeground1) 70%, var(--colorNeutralForeground1));
 }
+
+/* Today's Rota > Holidays label, above the figures. */
+.wot-holiday {
+    display: flex;
+    min-width: 0;
+}
+
+.wot-holiday ::deep fluent-badge {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+}
