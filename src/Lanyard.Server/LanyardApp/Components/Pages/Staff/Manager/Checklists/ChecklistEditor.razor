@@ -138,9 +138,14 @@
                                     {
                                         <span class="task-detail">@task.Detail</span>
                                     }
-                                    <span class="task-response">@ChecklistDisplay.ResponseLabel(task.Response, task.Unit)</span>
+                                    <span class="task-response">@ChecklistDisplay.ResponseLabel(task)</span>
                                 </div>
                                 <div class="task-actions">
+                                    @if (task.Response == ChecklistResponse.Number)
+                                    {
+                                        <FluentButton IconStart="@(new Icons.Regular.Size16.DataTrending())" Title="Readings" aria-label="@($"Readings for {task.Title}")"
+                                                      Disabled="@isBusy" OnClick="@(() => _navigationManager.NavigateTo($"/manage/checklists/tasks/{task.Id}/readings"))" />
+                                    }
                                     <FluentButton IconStart="@(new Icons.Regular.Size16.ArrowUp())" Title="Move up" aria-label="@($"Move {task.Title} up")"
                                                   Disabled="@(isBusy || index == 0)" OnClick="@(() => MoveAsync(task, -1))" />
                                     <FluentButton IconStart="@(new Icons.Regular.Size16.ArrowDown())" Title="Move down" aria-label="@($"Move {task.Title} down")"

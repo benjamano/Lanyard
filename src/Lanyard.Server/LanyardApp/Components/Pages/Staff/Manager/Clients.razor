@@ -72,7 +72,7 @@
         </div>
     }
     <div class="clients-grid-wrapper" @ref="_gridWrapper">
-        <FluentDataGrid ShowHover="true" Items="@_sortedClients" GridTemplateColumns="minmax(0, 0.6fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(125px, 1.1fr) minmax(112px, 1.1fr) 272px" Class="clients-grid">
+        <FluentDataGrid ShowHover="true" Items="@_sortedClients" GridTemplateColumns="minmax(0, 0.6fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(125px, 1.1fr) minmax(112px, 1.1fr) 312px" Class="clients-grid">
             <ChildContent>
                 <PropertyColumn Property="x => x.Id" Title="Client ID" Class="clients-col-id"/>
                 <TemplateColumn Title="Name" Sortable="true" SortBy="@_sortByName">
@@ -135,11 +135,20 @@
                                       IconStart="@(new Icons.Regular.Size20.Desktop())"
                                       Disabled="@(!context.IsCurrentlyConnected)"
                                       OnClick="() => OpenScreensDialogAsync(context)" />
+                        @if (context.VideoDeviceCount > 0)
+                        {
+                            <FluentButton Appearance="ButtonAppearance.Transparent"
+                                          Title="@(context.IsCurrentlyConnected ? "Live camera" : "Live camera (client is offline)")"
+                                          IconStart="@(new Icons.Regular.Size20.Video())"
+                                          Disabled="@(!context.IsCurrentlyConnected)"
+                                          OnClick="() => OpenCameraDialogAsync(context)" />
+                        }
                         <FluentButton Appearance="ButtonAppearance.Transparent"
                                       Title="@(context.IsCurrentlyConnected ? "Self-test" : "Self-test (client is offline)")"
                                       IconStart="@(new Icons.Regular.Size20.Stethoscope())"
                                       Disabled="@(!context.IsCurrentlyConnected)"
                                       OnClick="() => OpenSelfTestDialogAsync(context)" />
+                        <PacketCaptureButton ClientId="@context.Id" OnClick="() => OpenPacketCaptureDialogAsync(context)" />
                         <IdentifyDisplaysButton ClientId="@context.Id" ClientName="@context.Name" IsConnected="@context.IsCurrentlyConnected" />
                     </FluentStack>
                 </TemplateColumn>
@@ -167,6 +176,7 @@
                         }
                         <span>·</span>
                         <KioskHealthBadge Health="@_health.GetValueOrDefault(client.Id)" IsConnected="@client.IsCurrentlyConnected" />
+                        <PacketCaptureBadge ClientId="@client.Id" />
                         @if (client.LastLogin is DateTime lastLogin)
                         {
                             <span>·</span>
@@ -206,11 +216,20 @@
                                   IconStart="@(new Icons.Regular.Size20.Desktop())"
                                   Disabled="@(!client.IsCurrentlyConnected)"
                                   OnClick="() => OpenScreensDialogAsync(client)" />
+                    @if (client.VideoDeviceCount > 0)
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                      Title="@(client.IsCurrentlyConnected ? "Live camera" : "Live camera (client is offline)")"
+                                      IconStart="@(new Icons.Regular.Size20.Video())"
+                                      Disabled="@(!client.IsCurrentlyConnected)"
+                                      OnClick="() => OpenCameraDialogAsync(client)" />
+                    }
                     <FluentButton Appearance="ButtonAppearance.Transparent"
                                   Title="@(client.IsCurrentlyConnected ? "Self-test" : "Self-test (client is offline)")"
                                   IconStart="@(new Icons.Regular.Size20.Stethoscope())"
                                   Disabled="@(!client.IsCurrentlyConnected)"
                                   OnClick="() => OpenSelfTestDialogAsync(client)" />
+                    <PacketCaptureButton ClientId="@client.Id" OnClick="() => OpenPacketCaptureDialogAsync(client)" />
                     <IdentifyDisplaysButton ClientId="@client.Id" ClientName="@client.Name" IsConnected="@client.IsCurrentlyConnected" />
                 </div>
             </div>
@@ -583,6 +602,18 @@
         });
     }
 
+    private async Task OpenCameraDialogAsync(ClientConnectedWithCapabilitiesDTO client)
+    {
+        await _dialogService.ShowDialogAsync<ClientCameraDialog>(options =>
+        {
+            options.Header.Title = $"Live camera: {client.Name}";
+            options.Width = "min(900px, 95vw)";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ClientCameraDialog.ClientId), client.Id);
+            options.Parameters.Add(nameof(ClientCameraDialog.ClientName), client.Name);
+        });
+    }
+
     private async Task OpenPairKioskDialogAsync()
     {
         DialogResult result = await _dialogService.ShowDialogAsync<PairKioskDialog>(options =>
@@ -598,6 +629,19 @@
         }
     }
     
+    private async Task OpenPacketCaptureDialogAsync(ClientConnectedWithCapabilitiesDTO client)
+    {
+        await _dialogService.ShowDialogAsync<ClientPacketCaptureDialog>(options =>
+        {
+            options.Header.Title = $"Record and replay games: {client.Name}";
+            options.Width = "min(760px, 95vw)";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ClientPacketCaptureDialog.ClientId), client.Id);
+            options.Parameters.Add(nameof(ClientPacketCaptureDialog.ClientName), client.Name);
+            options.Parameters.Add(nameof(ClientPacketCaptureDialog.IsConnected), client.IsCurrentlyConnected);
+        });
+    }
+
     private async Task OpenSelfTestDialogAsync(ClientConnectedWithCapabilitiesDTO client)
     {
         await _dialogService.ShowDialogAsync<ClientSelfTestDialog>(options =>

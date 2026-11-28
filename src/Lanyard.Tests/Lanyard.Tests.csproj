@@ -27,4 +27,9 @@
     <ProjectReference Include="..\Lanyard.Server\LanyardServices\Lanyard.Services.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Laser game recordings replayed by LaserReplayFixtureTests. Drop a real recording in here to make it a test. -->
+    <None Update="Shared\LaserGame\Fixtures\*.lanyardcap" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -22,7 +22,9 @@ public enum OperationsAlertType
     // ChecklistMissedAlertHostedService and cleared if it's finished late.
     ChecklistMissed = 12,
 
-    // 13 is kept for checklist readings out of range (item 10.2, F-Checklist-Reading-Ranges).
+    // A Number checklist task's reading was outside its acceptable range, raised by
+    // ChecklistRunService when it's ticked and cleared by an in-range reading of the same task that day.
+    ChecklistReadingOutOfRange = 13,
 
     // A party was booked, moved, changed or cancelled after its day's rota was built, so that day's
     // party staffing no longer matches. One per location and day, raised by PartyStaffingWatch and

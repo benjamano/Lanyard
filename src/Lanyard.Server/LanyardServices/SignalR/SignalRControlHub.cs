@@ -39,7 +39,9 @@ public class SignalRControlHub(
     KioskConnectionRegistry connectionRegistry,
     IKioskHealthService kioskHealthService,
     IAudioClipPlaybackService audioClipPlaybackService,
-    IKioskFleetEventBus fleetEvents) : Hub, ISignalRProjectionControlHub
+    IKioskFleetEventBus fleetEvents,
+    ILaserGameStatusIngestService laserGameStatusIngest,
+    IPacketCaptureStore packetCaptureStore) : Hub, ISignalRProjectionControlHub
 {
     private readonly ILogger<SignalRControlHub> _logger = logger;
     private readonly IKioskMediaTokenService _mediaTokenService = mediaTokenService;
@@ -57,6 +59,8 @@ public class SignalRControlHub(
     private readonly IKioskHealthService _kioskHealthService = kioskHealthService;
     private readonly IAudioClipPlaybackService _audioClipPlaybackService = audioClipPlaybackService;
     private readonly IKioskFleetEventBus _fleetEvents = fleetEvents;
+    private readonly ILaserGameStatusIngestService _laserGameStatusIngest = laserGameStatusIngest;
+    private readonly IPacketCaptureStore _packetCaptureStore = packetCaptureStore;
 
     private static readonly ConcurrentDictionary<string, bool> _connections = new();
 
@@ -200,6 +204,11 @@ public class SignalRControlHub(
             if (await IsCurrentConnectionForClientAsync(getClientResult.Data))
             {
                 _laserGameStatusStore.RemoveStatus(getClientResult.Data);
+
+                // A replay doesn't survive the kiosk going away; nothing later may fire under it,
+                // and the Clients page mustn't keep showing it as recording or replaying.
+                _packetCaptureStore.EndReplaySession(getClientResult.Data);
+                _packetCaptureStore.ClearState(getClientResult.Data);
                 _playerService.MarkClientDisconnected(getClientResult.Data);
             }
 
@@ -332,32 +341,36 @@ public class SignalRControlHub(
             return;
         }
 
-        Guid clientId = getResult.Data;
+        // The live store, automation and game results, with replays kept out of the last two.
+        await _laserGameStatusIngest.IngestAsync(getResult.Data, status);
+    }
 
-        // Read the previous status before overwriting it, so the InGame -> NotStarted edge can be
-        // detected here. This has to be strictly edge-triggered: the kiosk goes on republishing
-        // the finished game's scores for the whole idle period (GameStateService only clears them
-        // on the next game start), so recording on any NotStarted heartbeat would write the same
-        // game over and over.
-        _laserGameStatusStore.TryGetStatus(clientId, out LaserGameStatusDTO? previousStatus);
-
-        bool gameJustEnded = previousStatus?.Status == GameStatus.InGame && status.Status == GameStatus.NotStarted;
-
-        _laserGameStatusStore.UpdateStatus(clientId, status);
-        _automationEngineService.EnqueueTransition(clientId, status.Status, status);
-
-        // After EnqueueTransition, so a publish that starts a game is counted as that new game.
-        _automationEngineService.EnqueueGameData(clientId, status);
-
-        if (gameJustEnded)
+    /// <summary>
+    /// Kiosk to server: what recording or replay is doing on this kiosk. The kiosk is taken from
+    /// the connection, never from the report, so a kiosk can only ever report for itself.
+    /// </summary>
+    public async Task ReportPacketCaptureState(PacketCaptureStateDTO state)
+    {
+        if (state == null)
         {
-            Result<bool> recordResult = await _gameResultService.RecordCompletedGameAsync(clientId, status);
-
-            if (!recordResult.IsSuccess)
-            {
-                _logger.LogWarning("Failed to record completed game for client {ClientId}: {Error}", clientId, recordResult.Error);
-            }
+            return;
         }
+
+        Result<Guid> getResult = await _clientService.GetClientIdFromConnectionIdAsync(Context.ConnectionId);
+        if (!getResult.IsSuccess)
+        {
+            _logger.LogWarning("Failed to resolve client ID for a packet capture report from {ConnectionId}: {Error}", Context.ConnectionId, getResult.Error);
+            return;
+        }
+
+        Guid clientId = getResult.Data;
+        PacketCaptureStateDTO sanitised = PacketCaptureService.Sanitise(state);
+
+        _packetCaptureStore.SaveState(clientId, sanitised);
+
+        // Ends the replay session once the kiosk, having replayed under it, is back to idle; an
+        // idle report sent before the replay began doesn't count.
+        _packetCaptureStore.OnKioskReported(clientId, sanitised.Mode);
     }
 
     // Called by the kiosk's KioskHealthReporter every heartbeat; the name must match its
@@ -674,6 +687,13 @@ public class SignalRControlHub(
         if (!setResult.IsSuccess)
         {
             _logger.LogWarning("Failed to update available video devices for client {ClientId}: {Error}", clientId, setResult.Error);
+            return;
+        }
+
+        // The Clients page shows Live camera only for clients with cameras, so refresh its list now.
+        if (Context.Items.TryGetValue(CompanyIdItemKey, out object? companyId) && companyId is int id)
+        {
+            _fleetEvents.Publish(id);
         }
     }
 

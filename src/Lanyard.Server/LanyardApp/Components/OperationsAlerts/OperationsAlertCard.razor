@@ -92,7 +92,8 @@
 
     private bool CanOpenLink => ShowLink || Alert.Type is OperationsAlertType.MissedClockIn
         or OperationsAlertType.TrainingOverdue or OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired
-        or OperationsAlertType.ChecklistMissed or OperationsAlertType.PartyStaffingOutOfDate;
+        or OperationsAlertType.ChecklistMissed or OperationsAlertType.ChecklistReadingOutOfRange
+        or OperationsAlertType.PartyStaffingOutOfDate;
 
     [Parameter]
     public bool Compact { get; set; }
@@ -112,7 +113,7 @@
         OperationsAlertType.AutomationRuleFailed => "Open Automation",
         OperationsAlertType.MissedClockIn => "Open Timesheets",
         OperationsAlertType.TrainingOverdue or OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired => "Open Compliance",
-        OperationsAlertType.ChecklistMissed => "Open Checklists Today",
+        OperationsAlertType.ChecklistMissed or OperationsAlertType.ChecklistReadingOutOfRange => "Open Checklists Today",
         OperationsAlertType.PartyBookingImportFailed => "Open Booking Import",
         OperationsAlertType.PartyStaffingOutOfDate => "Rerun Auto-build for that day",
         _ => "Open"

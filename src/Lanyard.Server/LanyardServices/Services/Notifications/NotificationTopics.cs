@@ -108,6 +108,11 @@ public static class NotificationTopics
         new(NotificationTopic.ChecklistMissed, NotificationTopicGroup.Operations,
             "Checklist missed", "An opening, closing or other checklist at your location wasn't finished in time.", DefaultPush: true, DefaultEmail: false, ManagerOnly: true),
 
+        // The moment someone records a reading outside its task's range, for tasks set to notify.
+        // Push only: someone has to act on it now (move the stock, call the engineer).
+        new(NotificationTopic.ChecklistReadingOutOfRange, NotificationTopicGroup.Operations,
+            "Checklist reading out of range", "A fridge temperature or other checklist reading at your location was outside its acceptable range.", DefaultPush: true, DefaultEmail: false, ManagerOnly: true),
+
         // One summary per location each time parties change (a booking saved, or an import run), never
         // one per day, so a season of imported bookings is a single push. Push only: it's about the
         // coming fortnight's rota, and the alert stays on the Alerts page until it's sorted.

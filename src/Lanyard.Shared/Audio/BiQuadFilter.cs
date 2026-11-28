@@ -35,6 +35,38 @@ public sealed class BiQuadFilter
         return filter;
     }
 
+    public static BiQuadFilter LowPass(double sampleRate, double frequency, double q = 0.7071)
+    {
+        BiQuadFilter filter = new();
+        (_, double cos, double alpha) = Prepare(sampleRate, frequency, gainDb: 0, q);
+
+        filter.Set(
+            b0: (1 - cos) / 2,
+            b1: 1 - cos,
+            b2: (1 - cos) / 2,
+            a0: 1 + alpha,
+            a1: -2 * cos,
+            a2: 1 - alpha);
+
+        return filter;
+    }
+
+    public static BiQuadFilter HighPass(double sampleRate, double frequency, double q = 0.7071)
+    {
+        BiQuadFilter filter = new();
+        (_, double cos, double alpha) = Prepare(sampleRate, frequency, gainDb: 0, q);
+
+        filter.Set(
+            b0: (1 + cos) / 2,
+            b1: -(1 + cos),
+            b2: (1 + cos) / 2,
+            a0: 1 + alpha,
+            a1: -2 * cos,
+            a2: 1 - alpha);
+
+        return filter;
+    }
+
     public void SetLowShelf(double sampleRate, double frequency, double gainDb)
     {
         (double a, double cos, double alpha) = Prepare(sampleRate, frequency, gainDb, q: Math.Sqrt(0.5));

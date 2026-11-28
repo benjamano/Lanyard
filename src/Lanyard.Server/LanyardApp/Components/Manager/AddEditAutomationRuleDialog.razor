@@ -16,6 +16,7 @@
 @inject IProjectionProgramService _projectionProgramService
 @inject IDmxSceneService _dmxSceneService
 @inject Lanyard.Application.Services.AudioClips.IAudioClipService _audioClipService
+@inject Lanyard.Application.Services.Speech.IVoicePresetService _voicePresetService
 @inject ILogger<AddEditAutomationRuleDialog> _logger
 @inject Lanyard.Application.Services.Tenancy.ITenantContext _tenant
 @inject ICompanyFeatureService _companyFeatures
@@ -432,6 +433,14 @@
                                     OptionValue="@(c => c?.Id.ToString())"
                                     Value="@_actionRows[index].AudioClipIdString"
                                     ValueChanged="@((string? id) => _actionRows[index].AudioClipIdString = id ?? string.Empty)" />
+                                @if (_canAddClips)
+                                {
+                                    int rowIndex = index;
+                                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Megaphone())"
+                                                  OnClick="@(() => NewAnnouncementAsync(rowIndex))">
+                                        New announcement…
+                                    </FluentButton>
+                                }
                             </div>
                         }
                         else
@@ -442,23 +451,59 @@
                                     Label="Operation"
                                     Value="@_actionRows[index].Operation"
                                     ValueChanged="@((string? op) => _actionRows[index].Operation = op ?? "Play")"
-                                    Style="width: 120px;">
+                                    Style="width: 160px;">
                                     <FluentOption Value="@("Play")">Play</FluentOption>
                                     <FluentOption Value="@("Pause")">Pause</FluentOption>
                                 </FluentSelect>
                             </div>
-                            <div>
-                                <FluentSelect TOption="Playlist"
-                                    TValue="string"
-                                    Label="Playlist"
-                                    Placeholder="Select Playlist"
-                                    Items="@_playlists"
-                                    OptionText="@(p => p?.Name ?? string.Empty)"
-                                    OptionValue="@(p => p?.Id.ToString())"
-                                    Value="@(_actionRows[index].PlaylistId?.ToString() ?? string.Empty)"
-                                    ValueChanged="@((string? id) => _actionRows[index].PlaylistId = Guid.TryParse(id, out Guid playlistId) ? playlistId : (Guid?)null)"
-                                    Style="flex: 1;" />
-                            </div>
+                            @if (_actionRows[index].Operation == "Play")
+                            {
+                                <div>
+                                    <FluentSelect TOption="Playlist"
+                                        TValue="string"
+                                        Label="Playlist"
+                                        Placeholder="Select Playlist"
+                                        Items="@_playlists"
+                                        OptionText="@(p => p?.Name ?? string.Empty)"
+                                        OptionValue="@(p => p?.Id.ToString())"
+                                        Value="@(_actionRows[index].PlaylistId?.ToString() ?? string.Empty)"
+                                        ValueChanged="@((string? id) => _actionRows[index].PlaylistId = Guid.TryParse(id, out Guid playlistId) ? playlistId : (Guid?)null)"
+                                        Style="flex: 1;" />
+                                </div>
+                                <div>
+                                    <FluentSelect TOption="string"
+                                        TValue="string"
+                                        Label="Shuffle"
+                                        Value="@_actionRows[index].Shuffle"
+                                        ValueChanged="@((string? value) => _actionRows[index].Shuffle = value ?? string.Empty)"
+                                        Style="width: 160px;">
+                                        <FluentOption TValue="string" Value="@string.Empty">Leave as it is</FluentOption>
+                                        <FluentOption TValue="string" Value="@MusicControlActionExecutor.On">On</FluentOption>
+                                        <FluentOption TValue="string" Value="@MusicControlActionExecutor.Off">Off</FluentOption>
+                                    </FluentSelect>
+                                </div>
+                                <div>
+                                    <FluentSelect TOption="string"
+                                        TValue="string"
+                                        Label="Repeat"
+                                        Value="@_actionRows[index].Repeat"
+                                        ValueChanged="@((string? value) => _actionRows[index].Repeat = value ?? string.Empty)"
+                                        Style="width: 160px;">
+                                        <FluentOption TValue="string" Value="@string.Empty">Leave as it is</FluentOption>
+                                        <FluentOption TValue="string" Value="@nameof(RepeatMode.Off)">Off</FluentOption>
+                                        <FluentOption TValue="string" Value="@nameof(RepeatMode.All)">Repeat playlist</FluentOption>
+                                        <FluentOption TValue="string" Value="@nameof(RepeatMode.One)">Repeat song</FluentOption>
+                                    </FluentSelect>
+                                </div>
+                                @if (_actionRows[index].PlaylistId is not null)
+                                {
+                                    <div class="automation-music-resume">
+                                        <FluentCheckbox Value="@_actionRows[index].ResumeIfLoaded"
+                                                        ValueChanged="@((bool ticked) => _actionRows[index].ResumeIfLoaded = ticked)"
+                                                        Label="If this playlist is already playing or paused, carry on where it left off" />
+                                    </div>
+                                }
+                            }
                         }
                         <FluentButton IconStart="new Icons.Regular.Size20.Dismiss()"
                             Disabled="@(_actionRows.Count <= 1)"
@@ -529,6 +574,10 @@
         public string TargetClientIdString { get; set; } = string.Empty;
         public string Operation { get; set; } = "Play";
         public Guid? PlaylistId { get; set; }
+        public bool ResumeIfLoaded { get; set; }
+        // Empty = leave the kiosk's current setting alone.
+        public string Shuffle { get; set; } = string.Empty;
+        public string Repeat { get; set; } = string.Empty;
         public string ProjectionProgramIdString { get; set; } = string.Empty;
         public string DisplayIndexString { get; set; } = "default";
         public List<ClientAvailableScreen> Screens { get; set; } = [];
@@ -664,6 +713,58 @@
     private IEnumerable<Playlist> _playlists { get; set; } = [];
     private IEnumerable<ProjectionProgram> _programs { get; set; } = [];
     private List<AudioClip> _audioClips = [];
+    private LocationScope? _clipScope;
+    private bool _canAddClips;
+
+    // Types an announcement without leaving the rule, then picks it for this action. Uses the
+    // Audio Clips dialog, so it has the same voices, presets, live parts and checks.
+    private async Task NewAnnouncementAsync(int rowIndex)
+    {
+        if (_clipScope is null)
+        {
+            return;
+        }
+
+        List<Location> locations = [];
+        if (_clipScope.IsAdmin && _clipScope.CompanyId is int companyId)
+        {
+            Result<List<Location>> all = await _companyLocationService.GetLocationsAsync(companyId);
+            locations = all.IsSuccess ? (all.Data ?? []).Where(x => x.IsActive).OrderBy(x => x.Name).ToList() : [];
+        }
+        else if (_clipScope.LocationId is int own)
+        {
+            locations = [new Location { Id = own, CompanyId = _clipScope.CompanyId ?? 0, Name = _clipScope.LocationDisplayName ?? "Your location" }];
+        }
+
+        Result<List<Lanyard.Application.Services.Speech.VoicePresetSummary>> presetResult = await _voicePresetService.ListAsync(_clipScope);
+        HashSet<Guid> before = _audioClips.Select(c => c.Id).ToHashSet();
+
+        DialogResult result = await _dialogService.ShowDialogAsync<Lanyard.App.Components.AudioClips.AddEditAudioClipDialog>(options =>
+        {
+            options.Width = "520px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Scope), _clipScope);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Locations), locations);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.CanChooseEveryLocation), _clipScope.IsAdmin);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.StartWithSpeech), true);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Presets),
+                (presetResult.Data ?? []).Select(x => x.Preset).ToList());
+        });
+
+        if (result.Value is not true)
+        {
+            return;
+        }
+
+        Result<List<AudioClip>> clipResult = await _audioClipService.ListAsync(_clipScope);
+        _audioClips = clipResult.Data ?? [];
+
+        if (_audioClips.Where(c => !before.Contains(c.Id)).OrderByDescending(c => c.CreateDate).FirstOrDefault() is AudioClip added
+            && rowIndex < _actionRows.Count)
+        {
+            _actionRows[rowIndex].AudioClipIdString = added.Id.ToString();
+        }
+    }
 
     // Off when the company doesn't have audio clips. A rule that already plays one keeps the
     // option so it still shows what it does (the play is refused when the rule runs).
@@ -733,8 +834,11 @@
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
         if (_audioClipsEnabled && scopeResult.IsSuccess && scopeResult.Data is not null)
         {
+            _clipScope = scopeResult.Data;
             Result<List<AudioClip>> clipResult = await _audioClipService.ListAsync(scopeResult.Data);
             _audioClips = clipResult.Data ?? [];
+            // A Manager adds clips at their own location, so they need one.
+            _canAddClips = _clipScope.IsAdmin || (_clipScope.IsManager && _clipScope.LocationId is not null);
         }
 
         if (Content != null)
@@ -842,6 +946,24 @@
                         playlistElement.TryGetGuid(out Guid playlistId))
                     {
                         row.PlaylistId = playlistId;
+                    }
+
+                    if (doc.RootElement.TryGetProperty("ResumeIfLoaded", out JsonElement resumeElement) &&
+                        resumeElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        row.ResumeIfLoaded = resumeElement.GetBoolean();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Shuffle", out JsonElement shuffleElement) &&
+                        shuffleElement.ValueKind == JsonValueKind.String)
+                    {
+                        row.Shuffle = shuffleElement.GetString() ?? string.Empty;
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Repeat", out JsonElement repeatElement) &&
+                        repeatElement.ValueKind == JsonValueKind.String)
+                    {
+                        row.Repeat = repeatElement.GetString() ?? string.Empty;
                     }
                 }
 
@@ -1105,11 +1227,16 @@
             }
             else
             {
+                bool isPlay = row.Operation == "Play";
                 parametersJson = JsonSerializer.Serialize(new
                 {
                     TargetClientId = targetClientId,
                     Operation = row.Operation,
-                    PlaylistId = row.PlaylistId
+                    // Pause has no playlist; dropping a stale one keeps the step's summary honest.
+                    PlaylistId = isPlay ? row.PlaylistId : null,
+                    ResumeIfLoaded = isPlay && row.PlaylistId is not null && row.ResumeIfLoaded,
+                    Shuffle = isPlay && !string.IsNullOrEmpty(row.Shuffle) ? row.Shuffle : null,
+                    Repeat = isPlay && !string.IsNullOrEmpty(row.Repeat) ? row.Repeat : null
                 });
             }
 
