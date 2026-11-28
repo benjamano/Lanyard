@@ -54,6 +54,11 @@ public class AudioClip : ICompanyOwned
     // Semitones up (positive) or down (negative) from the voice's own pitch.
     public int? SpeechPitch { get; set; }
 
+    // A voice preset to speak with instead of the voice settings above. When set, the preset's
+    // voice, speed and pitch are what's spoken, and editing the preset speaks the clip again.
+    public Guid? VoicePresetId { get; set; }
+    public VoicePreset? VoicePreset { get; set; }
+
     // A hash of the text, voice and settings the stored audio was rendered from.
     [StringLength(64)]
     public string? SpeechRenderKey { get; set; }

@@ -1201,5 +1201,15 @@
       "Kiosks now download the clips their automation rules play ahead of time, so they start right on the moment.",
       "The voices run on the Lanyard server itself, so the words aren't sent to anyone else."
     ]
+  },
+  {
+    "version": "1.4.46",
+    "releaseDate": "2026-11-28",
+    "summary": "Save voice presets for typed announcements.",
+    "details": [
+      "Audio Clips has a new Voice presets section: save a voice with its speed and pitch, such as an Arena announcer or a Party host, and preview it.",
+      "When typing an announcement, choose a preset as its voice. Change the preset later and every announcement using it is spoken again, and kiosks fetch the new version.",
+      "Presets can be for every location (Admins) or one location (that location's Managers), like clips."
+    ]
   }
 ]

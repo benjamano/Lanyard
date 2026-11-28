@@ -137,6 +137,7 @@ builder.Services.AddSingleton<PiperSpeechEngine>();
 builder.Services.AddSingleton<ISpeechEngine>(sp => sp.GetRequiredService<PiperSpeechEngine>());
 builder.Services.AddSingleton<ISpeechRenderService, SpeechRenderService>();
 builder.Services.AddSingleton<ISpeechPreviewStore, SpeechPreviewStore>();
+builder.Services.AddScoped<IVoicePresetService, VoicePresetService>();
 builder.Services.AddScoped<IAudioClipService, AudioClipService>();
 builder.Services.AddScoped<IAudioClipScheduleService, AudioClipScheduleService>();
 builder.Services.AddSingleton<IAudioClipScheduleEngine, AudioClipScheduleEngine>();

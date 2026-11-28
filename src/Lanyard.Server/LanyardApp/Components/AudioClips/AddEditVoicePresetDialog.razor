@@ -1,0 +1,233 @@
+@using Lanyard.Application.Services.AudioClips
+@using Lanyard.Application.Services.Speech
+
+@inject IVoicePresetService _voicePresetService
+@inject IAudioClipService _audioClipService
+
+<FluentDialogBody>
+    <TitleTemplate>
+        <FluentStack VerticalAlignment="VerticalAlignment.Center">
+            <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.PersonVoice())" />
+            <FluentText As="@TextTag.H3">@(Preset is null ? "Add voice preset" : "Edit voice preset")</FluentText>
+        </FluentStack>
+    </TitleTemplate>
+    <ChildContent>
+        <div class="preset-dialog">
+            <FluentText Class="preset-hint">
+                A saved way of speaking that announcements can use, such as a deep, slow voice for the arena or a bright one for parties.
+                @if (Preset is not null && UsedBy > 0)
+                {
+                    <span> Saving a change speaks the @UsedBy announcement@(UsedBy == 1 ? "" : "s") that use it again.</span>
+                }
+            </FluentText>
+
+            <FluentTextInput @bind-Value="name" Label="Name" Required="true" Width="100%" Maxlength="@VoicePreset.NameMaxLength"
+                             Placeholder="e.g. Arena announcer" />
+
+            <FluentSelect TOption="string" TValue="string" @bind-Value="locationValue" Label="Used at" Width="100%">
+                @if (CanChooseEveryLocation)
+                {
+                    <FluentOption Value="@EveryLocation">Every location</FluentOption>
+                }
+                @foreach (Location location in Locations)
+                {
+                    <FluentOption Value="@location.Id.ToString()">@location.Name only</FluentOption>
+                }
+            </FluentSelect>
+
+            <FluentSelect TOption="string" TValue="string" @bind-Value="voiceId" Label="Voice" Width="100%">
+                @foreach (SpeechVoiceOption voice in voices)
+                {
+                    <FluentOption Value="@voice.Id" Disabled="@(!voice.IsInstalled)">
+                        @voice.Name: @voice.Description@(voice.IsInstalled ? "" : " (not installed)")
+                    </FluentOption>
+                }
+            </FluentSelect>
+
+            <div class="preset-field">
+                <FluentText Weight="TextWeight.Semibold">Speed</FluentText>
+                <div class="preset-slider">
+                    <FluentSlider TValue="int" Min="@((int)(SpeechRules.MinRate * 100))" Max="@((int)(SpeechRules.MaxRate * 100))" Step="5"
+                                  @bind-Value="ratePercent" Class="preset-slider-input" />
+                    <FluentText Weight="TextWeight.Semibold" Class="preset-slider-value">@SpeechLabels.Rate(ratePercent)</FluentText>
+                </div>
+            </div>
+
+            <div class="preset-field">
+                <FluentText Weight="TextWeight.Semibold">Pitch</FluentText>
+                <div class="preset-slider">
+                    <FluentSlider TValue="int" Min="@SpeechRules.MinPitch" Max="@SpeechRules.MaxPitch" Step="1"
+                                  @bind-Value="pitch" Class="preset-slider-input" />
+                    <FluentText Weight="TextWeight.Semibold" Class="preset-slider-value">@SpeechLabels.Pitch(pitch)</FluentText>
+                </div>
+            </div>
+
+            <div class="preset-field">
+                <FluentTextInput @bind-Value="sampleText" Label="Try it with" Width="100%" Maxlength="@SpeechRules.MaxTextLength" />
+                <div class="preset-preview">
+                    <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Speaker2())"
+                                  OnClick="@PreviewAsync" Disabled="@(isPreviewing || isSaving)">
+                        @(isPreviewing ? "Speaking..." : "Preview")
+                    </FluentButton>
+                    @if (previewUrl is not null)
+                    {
+                        <audio @key="previewUrl" class="preset-preview-audio" controls autoplay src="@previewUrl"></audio>
+                    }
+                </div>
+            </div>
+
+            @if (errorMessage is not null)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+            }
+
+            <div class="preset-actions">
+                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@SaveAsync" Disabled="@isSaving">
+                    @(isSaving ? (UsedBy > 0 ? "Saving and speaking..." : "Saving...") : (Preset is null ? "Add" : "Save"))
+                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelAsync" Disabled="@isSaving">
+                    Cancel
+                </FluentButton>
+                @if (Preset is not null)
+                {
+                    <span class="preset-actions-spacer"></span>
+                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Delete())"
+                                  OnClick="@RequestDeleteAsync" Disabled="@isSaving">
+                        Delete
+                    </FluentButton>
+                }
+            </div>
+        </div>
+    </ChildContent>
+</FluentDialogBody>
+
+@code {
+    private const string EveryLocation = "all";
+
+    // What the dialog closes with when Delete is pressed; the page asks to confirm and deletes.
+    public const string DeleteRequested = "delete";
+
+    [CascadingParameter]
+    public required IDialogInstance Dialog { get; set; }
+
+    [Parameter, EditorRequired]
+    public required LocationScope Scope { get; set; }
+
+    // Null = add.
+    [Parameter]
+    public VoicePreset? Preset { get; set; }
+
+    [Parameter]
+    public int UsedBy { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<Location> Locations { get; set; } = [];
+
+    [Parameter]
+    public bool CanChooseEveryLocation { get; set; }
+
+    private IReadOnlyList<SpeechVoiceOption> voices = [];
+    private string name = string.Empty;
+    private string locationValue = EveryLocation;
+    private string voiceId = SpeechVoiceCatalogue.DefaultVoiceId;
+    private int ratePercent = 100;
+    private int pitch;
+    private string sampleText = "Red team, this is your two minute warning.";
+    private string? previewUrl;
+    private string? errorMessage;
+    private bool isPreviewing;
+    private bool isSaving;
+
+    protected override void OnInitialized()
+    {
+        voices = _audioClipService.ListVoices();
+
+        if (voices.FirstOrDefault(v => v.IsInstalled) is { } firstInstalled && !voices.Any(v => v.Id == voiceId && v.IsInstalled))
+        {
+            voiceId = firstInstalled.Id;
+        }
+
+        if (Preset is null)
+        {
+            locationValue = CanChooseEveryLocation ? EveryLocation : Locations.FirstOrDefault()?.Id.ToString() ?? EveryLocation;
+            return;
+        }
+
+        name = Preset.Name;
+        locationValue = Preset.LocationId?.ToString() ?? EveryLocation;
+        voiceId = Preset.VoiceId;
+        ratePercent = (int)Math.Round(Preset.Rate * 100);
+        pitch = Preset.Pitch;
+    }
+
+    private VoicePresetDetails CurrentDetails() => new(
+        name,
+        int.TryParse(locationValue, out int locationId) ? locationId : null,
+        voiceId,
+        ratePercent / 100.0,
+        pitch);
+
+    private async Task PreviewAsync()
+    {
+        errorMessage = null;
+
+        Result<string> userResult = await _securityService.GetCurrentUserIdAsync();
+        if (!userResult.IsSuccess || userResult.Data is null)
+        {
+            errorMessage = "Couldn't work out who you are. Refresh the page and sign in again.";
+            return;
+        }
+
+        isPreviewing = true;
+        Result<Guid> preview = await _audioClipService.PreviewSpeechAsync(
+            Scope,
+            new AudioClipSpeech(sampleText, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch)),
+            userResult.Data);
+        isPreviewing = false;
+
+        if (!preview.IsSuccess)
+        {
+            errorMessage = preview.Error;
+            return;
+        }
+
+        previewUrl = $"/api/speech/preview/{preview.Data:N}";
+    }
+
+    private async Task SaveAsync()
+    {
+        errorMessage = null;
+
+        Result<string> userResult = await _securityService.GetCurrentUserIdAsync();
+        if (!userResult.IsSuccess || userResult.Data is null)
+        {
+            errorMessage = "Couldn't work out who you are. Refresh the page and sign in again.";
+            return;
+        }
+
+        isSaving = true;
+        Result<VoicePreset> result = Preset is null
+            ? await _voicePresetService.CreateAsync(Scope, CurrentDetails(), userResult.Data)
+            : await _voicePresetService.UpdateAsync(Scope, Preset.Id, CurrentDetails(), userResult.Data);
+        isSaving = false;
+
+        if (!result.IsSuccess)
+        {
+            errorMessage = result.Error;
+            return;
+        }
+
+        _toastService.ShowSuccess(Preset is null ? $"Added \"{result.Data!.Name}\"." : "Preset saved.");
+        await Dialog.CloseAsync(true);
+    }
+
+    private async Task RequestDeleteAsync()
+    {
+        await Dialog.CloseAsync(DeleteRequested);
+    }
+
+    private async Task CancelAsync()
+    {
+        await Dialog.CancelAsync();
+    }
+}

@@ -227,7 +227,8 @@ deleting the clip deletes its audio file and blanks its words (the soft-deleted 
 its name, for the play history). Previews are held in server memory for 10 minutes, only for the person who asked, and
 sent with `Cache-Control: no-store`. The editor asks people not to type a child's name; a name
 typed anyway is personal data in the clip until it's edited or deleted. A GDPR erasure clears
-`CreatedByUserId` on clips, as for uploaded ones.
+`CreatedByUserId` on clips, as for uploaded ones. Voice presets hold only a name and voice
+settings; erasure clears their `CreatedByUserId` too.
 
 ## Required follow-up work (tracked separately)
 

@@ -27,7 +27,11 @@ public sealed record AudioClipDetails(
     int? FadeUpMs = null);
 
 /// <summary>What a speech clip says, and the voice it says it in.</summary>
-public sealed record AudioClipSpeech(string Text, SpeechVoiceSettings Voice);
+/// <param name="VoicePresetId">
+/// A voice preset to speak with. When set, the preset's voice, speed and pitch are used and
+/// <paramref name="Voice"/> is ignored.
+/// </param>
+public sealed record AudioClipSpeech(string Text, SpeechVoiceSettings Voice, Guid? VoicePresetId = null);
 
 /// <summary>A kiosk a clip could be played on, for the Play dialog.</summary>
 public sealed record AudioClipKiosk(Guid Id, string Name, int? LocationId, string? LocationName, bool IsOnline, bool CanPlayClips, string? Version);
@@ -81,6 +85,13 @@ public interface IAudioClipService
     Task<Result<Guid>> PreviewSpeechAsync(LocationScope scope, AudioClipSpeech speech, string userId, CancellationToken ct = default);
 
     IReadOnlyList<SpeechVoiceOption> ListVoices();
+
+    /// <summary>
+    /// Speaks every announcement that uses the preset again, after the preset changed. Called by
+    /// the voice preset service once it has checked the caller may change the preset; returns how
+    /// many announcements were spoken again.
+    /// </summary>
+    Task<Result<int>> RerenderForPresetAsync(Guid presetId, string userId, CancellationToken ct = default);
 
     Task<Result<bool>> DeleteAsync(LocationScope scope, Guid clipId);
 
