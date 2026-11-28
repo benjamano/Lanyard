@@ -168,6 +168,18 @@ public class AudioClipService(
                 return Result<AudioClip>.Fail(error);
             }
 
+            // An announcement using a one-location preset has to stay at that location.
+            if (clip.VoicePresetId is Guid presetId)
+            {
+                Result<AudioClipSpeech> stillUsable = await ResolveVoiceAsync(
+                    ctx, new AudioClipSpeech(clip.SpeechText ?? string.Empty, new SpeechVoiceSettings(SpeechVoiceCatalogue.DefaultVoiceId), presetId), details.LocationId, CancellationToken.None);
+
+                if (!stillUsable.IsSuccess)
+                {
+                    return Result<AudioClip>.Fail(stillUsable.Error!);
+                }
+            }
+
             Apply(clip, details);
             clip.UpdateDate = DateTime.UtcNow;
 
@@ -334,13 +346,31 @@ public class AudioClipService(
         }
     }
 
-    public async Task<Result<int>> RerenderForPresetAsync(Guid presetId, string userId, CancellationToken ct = default)
+    public async Task<Result<int>> RerenderForPresetAsync(LocationScope scope, Guid presetId, string userId, CancellationToken ct = default)
     {
         int spoken = 0;
+        HashSet<int?> changedLocations = [];
 
         try
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(ct);
+
+            var preset = await ctx.VoicePresets
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(x => x.Id == presetId && x.DeleteDate == null)
+                .Select(x => new { x.LocationId })
+                .FirstOrDefaultAsync(ct);
+
+            if (preset is null)
+            {
+                return Result<int>.Fail("Voice preset not found.");
+            }
+
+            if (!CanManage(scope, preset.LocationId))
+            {
+                return Result<int>.Fail(NotYoursError(preset.LocationId));
+            }
 
             List<AudioClip> clips = await ctx.AudioClips
                 .Where(x => x.VoicePresetId == presetId && x.DeleteDate == null && x.Kind == AudioClipKind.Speech)
@@ -380,9 +410,16 @@ public class AudioClipService(
                     throw;
                 }
 
-                await AfterRerenderAsync(ctx, clip, previousFileId, ct);
+                if (previousFileId is Guid oldFile && oldFile != clip.FileMetadataId)
+                {
+                    await DeleteRenderAsync(oldFile);
+                }
+
+                changedLocations.Add(clip.LocationId);
                 spoken++;
             }
+
+            await PrefetchAsync(ctx, changedLocations, ct);
 
             logger.LogInformation("Spoke {Count} announcements again after voice preset {PresetId} changed", spoken, presetId);
 
@@ -391,6 +428,17 @@ public class AudioClipService(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to speak announcements again for voice preset {PresetId}", presetId);
+
+            try
+            {
+                await using ApplicationDbContext prefetchCtx = await factory.CreateDbContextAsync(CancellationToken.None);
+                await PrefetchAsync(prefetchCtx, changedLocations, CancellationToken.None);
+            }
+            catch
+            {
+                // Only an optimisation; the failure above is what's reported.
+            }
+
             return Result<int>.Fail($"Failed to update the announcements using this preset ({spoken} done): {ex.Message}");
         }
     }
@@ -409,6 +457,16 @@ public class AudioClipService(
             if (request.VoicePresetId is not null)
             {
                 await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(ct);
+
+                // A preview may use any preset the caller can see: company-wide ones, their own
+                // location's, or (an Admin) any.
+                bool visible = scope.IsAdmin || await ctx.VoicePresets.AnyAsync(
+                    x => x.Id == request.VoicePresetId && (x.LocationId == null || x.LocationId == scope.LocationId), ct);
+
+                if (!visible)
+                {
+                    return Result<Guid>.Fail("That voice preset no longer exists.");
+                }
 
                 Result<AudioClipSpeech> resolved = await ResolveVoiceAsync(ctx, request, clipLocationId: null, ct, checkLocation: false);
                 if (!resolved.IsSuccess)
@@ -778,9 +836,21 @@ public class AudioClipService(
             await DeleteRenderAsync(oldFile);
         }
 
-        List<int> locations = clip.LocationId is int only
-            ? [only]
-            : await ctx.Locations.Where(x => x.IsActive).Select(x => x.Id).ToListAsync(ct);
+        await PrefetchAsync(ctx, [clip.LocationId], ct);
+    }
+
+    // One prefetch per location, however many clips there changed. A null location means a clip
+    // that plays everywhere, so every active location.
+    private async Task PrefetchAsync(ApplicationDbContext ctx, IReadOnlyCollection<int?> clipLocations, CancellationToken ct)
+    {
+        if (clipLocations.Count == 0)
+        {
+            return;
+        }
+
+        HashSet<int> locations = clipLocations.Contains(null)
+            ? (await ctx.Locations.AsNoTracking().TagWithCallSite().Where(x => x.IsActive).Select(x => x.Id).ToListAsync(ct)).ToHashSet()
+            : clipLocations.OfType<int>().ToHashSet();
 
         foreach (int locationId in locations)
         {

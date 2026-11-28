@@ -87,11 +87,11 @@ public interface IAudioClipService
     IReadOnlyList<SpeechVoiceOption> ListVoices();
 
     /// <summary>
-    /// Speaks every announcement that uses the preset again, after the preset changed. Called by
-    /// the voice preset service once it has checked the caller may change the preset; returns how
-    /// many announcements were spoken again.
+    /// Speaks every announcement that uses the preset again if it no longer sounds like the preset
+    /// (after the preset changed, or a previous attempt failed part way). The caller must be able
+    /// to manage the preset. Returns how many announcements were spoken again.
     /// </summary>
-    Task<Result<int>> RerenderForPresetAsync(Guid presetId, string userId, CancellationToken ct = default);
+    Task<Result<int>> RerenderForPresetAsync(LocationScope scope, Guid presetId, string userId, CancellationToken ct = default);
 
     Task<Result<bool>> DeleteAsync(LocationScope scope, Guid clipId);
 

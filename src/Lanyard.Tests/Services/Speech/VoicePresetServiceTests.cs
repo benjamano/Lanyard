@@ -222,4 +222,66 @@ public class VoicePresetServiceTests
         Assert.AreEqual(1, managerView.Single().UsedBy);
         Assert.AreEqual(2, adminView.Count);
     }
+
+    [TestMethod]
+    public async Task Update_WithNoChange_StillFinishesAnnouncementsLeftWithTheOldSound()
+    {
+        Setup s = await SeedAsync();
+        VoicePreset preset = (await s.Presets.CreateAsync(s.Admin, Arena(), UserId)).Data!;
+        AudioClip clip = (await AddAnnouncementAsync(s, preset.Id)).Data!;
+
+        // As if an earlier re-speak failed: the preset is deeper but the clip still has the old sound.
+        await using (ApplicationDbContext ctx = new(s.Options))
+        {
+            VoicePreset stored = await ctx.VoicePresets.SingleAsync();
+            stored.Pitch = -6;
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<VoicePreset> saved = await s.Presets.UpdateAsync(s.Admin, preset.Id, Arena(pitch: -6), UserId);
+
+        Assert.IsTrue(saved.IsSuccess, saved.Error);
+        await using ApplicationDbContext check = new(s.Options);
+        AudioClip now = await check.AudioClips.SingleAsync(x => x.Id == clip.Id);
+        Assert.AreEqual(-6, now.SpeechPitch);
+        Assert.AreNotEqual(clip.FileMetadataId, now.FileMetadataId);
+    }
+
+    [TestMethod]
+    public async Task Preview_CannotUseAnotherLocationsPreset()
+    {
+        Setup s = await SeedAsync();
+        VoicePreset norwichOnly = (await s.Presets.CreateAsync(s.Admin, Arena(s.Norwich.Id), UserId)).Data!;
+        VoicePreset everywhere = (await s.Presets.CreateAsync(s.Admin, Arena() with { Name = "Everywhere" }, UserId)).Data!;
+
+        Result<Guid> blocked = await s.Clips.PreviewSpeechAsync(s.IpswichManager, new AudioClipSpeech("Hello", new SpeechVoiceSettings("piper-cori"), norwichOnly.Id), UserId);
+        Result<Guid> allowed = await s.Clips.PreviewSpeechAsync(s.IpswichManager, new AudioClipSpeech("Hello", new SpeechVoiceSettings("piper-cori"), everywhere.Id), UserId);
+
+        Assert.IsFalse(blocked.IsSuccess);
+        Assert.IsTrue(allowed.IsSuccess, allowed.Error);
+    }
+
+    [TestMethod]
+    public async Task MovingAnAnnouncement_ThatUsesALocationPreset_ToAnotherLocation_IsRefused()
+    {
+        Setup s = await SeedAsync();
+        VoicePreset ipswichOnly = (await s.Presets.CreateAsync(s.Admin, Arena(s.Ipswich.Id), UserId)).Data!;
+        AudioClip clip = (await AddAnnouncementAsync(s, ipswichOnly.Id, locationId: s.Ipswich.Id)).Data!;
+
+        Result<AudioClip> moved = await s.Clips.UpdateAsync(s.Admin, clip.Id, new AudioClipDetails("Warning", s.Norwich.Id));
+
+        Assert.IsFalse(moved.IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task RerenderForPreset_IsRefusedForSomeoneWhoCannotManageThePreset()
+    {
+        Setup s = await SeedAsync();
+        VoicePreset norwichOnly = (await s.Presets.CreateAsync(s.Admin, Arena(s.Norwich.Id), UserId)).Data!;
+
+        Result<int> result = await s.Clips.RerenderForPresetAsync(s.IpswichManager, norwichOnly.Id, UserId);
+
+        Assert.IsFalse(result.IsSuccess);
+    }
 }
+

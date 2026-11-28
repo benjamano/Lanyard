@@ -344,6 +344,12 @@
         if (IsSpeech)
         {
             NameFromWords();
+
+            if (VoiceProblem is string problem)
+            {
+                errorMessage = problem;
+                return;
+            }
         }
 
         AudioClipDetails details = new(
@@ -410,13 +416,23 @@
         await Dialog.CloseAsync(true);
     }
 
+    // A preset chosen for one location stops being offered when "Plays at" moves elsewhere.
+    private string? VoiceProblem => voiceId.StartsWith(PresetPrefix, StringComparison.Ordinal) && SelectedPreset is null
+        ? "The preset you chose can't be used where this announcement plays. Choose another voice."
+        : null;
+
     private AudioClipSpeech CurrentSpeech() => SelectedPreset is VoicePreset preset
         ? new(speechText ?? string.Empty, new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch), preset.Id)
         : new(speechText ?? string.Empty, new SpeechVoiceSettings(voiceId, ratePercent / 100.0, pitch));
 
     private async Task PreviewAsync()
     {
-        errorMessage = null;
+        errorMessage = VoiceProblem;
+
+        if (errorMessage is not null)
+        {
+            return;
+        }
 
         Result<string> userResult = await _securityService.GetCurrentUserIdAsync();
         if (!userResult.IsSuccess || userResult.Data is null)

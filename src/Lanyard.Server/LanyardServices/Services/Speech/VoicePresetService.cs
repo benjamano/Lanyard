@@ -156,13 +156,12 @@ public sealed class VoicePresetService(
 
             logger.LogInformation("Voice preset {PresetId} updated (sound changed: {SoundChanged})", preset.Id, soundChanged);
 
-            if (soundChanged)
+            // Always, not only when the sound changed: it skips announcements that already sound
+            // like the preset, so saving again finishes a run that failed part way.
+            Result<int> spoken = await audioClips.RerenderForPresetAsync(scope, preset.Id, userId, ct);
+            if (!spoken.IsSuccess)
             {
-                Result<int> spoken = await audioClips.RerenderForPresetAsync(preset.Id, userId, ct);
-                if (!spoken.IsSuccess)
-                {
-                    return Result<VoicePreset>.Fail($"The preset was saved, but {spoken.Error}");
-                }
+                return Result<VoicePreset>.Fail($"The preset was saved, but {spoken.Error} Save again to try once more.");
             }
 
             return Result<VoicePreset>.Ok(preset);
@@ -193,6 +192,8 @@ public sealed class VoicePresetService(
             }
 
             List<string> usedBy = await ctx.AudioClips
+                .AsNoTracking()
+                .TagWithCallSite()
                 .Where(c => c.VoicePresetId == presetId && c.DeleteDate == null)
                 .OrderBy(c => c.Name)
                 .Select(c => c.Name)
