@@ -138,6 +138,14 @@
                             @GetStatusText()
                         </FluentStack>
                     </FluentBadge>
+                    @if (_gameStatus.IsReplay)
+                    {
+                        @* A recording played back from Manage > Clients, not a game on the arena. *@
+                        <FluentBadge Appearance="@BadgeAppearance.Tint" Size="@BadgeSize.ExtraLarge" Color="@BadgeColor.Brand"
+                                     Shape="@BadgeShape.Rounded" Title="A recorded game being played back, not a real game">
+                            Replay
+                        </FluentBadge>
+                    }
                 </FluentStack>
                 @if (Widget.ShowTimeLeft == true && _gameStatus.Status == GameStatus.InGame)
                 {

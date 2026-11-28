@@ -111,6 +111,7 @@
                 </TemplateColumn>
                 <TemplateColumn Title="Health" Class="clients-col-health">
                     <KioskHealthBadge Health="@_health.GetValueOrDefault(context.Id)" IsConnected="@context.IsCurrentlyConnected" />
+                    <PacketCaptureBadge ClientId="@context.Id" />
                 </TemplateColumn>
                 <TemplateColumn Title="Session Length" Class="clients-col-session">
                     <KioskSessionClock ConnectedSinceUtc="@(context.IsCurrentlyConnected ? context.LastLogin : null)" />
@@ -148,6 +149,9 @@
                                       IconStart="@(new Icons.Regular.Size20.Stethoscope())"
                                       Disabled="@(!context.IsCurrentlyConnected)"
                                       OnClick="() => OpenSelfTestDialogAsync(context)" />
+                        <FluentButton Appearance="ButtonAppearance.Transparent" Title="Record / replay games"
+                                      IconStart="@(new Icons.Regular.Size20.Record())"
+                                      OnClick="() => OpenPacketCaptureDialogAsync(context)" />
                         <IdentifyDisplaysButton ClientId="@context.Id" ClientName="@context.Name" IsConnected="@context.IsCurrentlyConnected" />
                     </FluentStack>
                 </TemplateColumn>
@@ -175,6 +179,7 @@
                         }
                         <span>·</span>
                         <KioskHealthBadge Health="@_health.GetValueOrDefault(client.Id)" IsConnected="@client.IsCurrentlyConnected" />
+                        <PacketCaptureBadge ClientId="@client.Id" />
                         @if (client.LastLogin is DateTime lastLogin)
                         {
                             <span>·</span>
@@ -227,6 +232,9 @@
                                   IconStart="@(new Icons.Regular.Size20.Stethoscope())"
                                   Disabled="@(!client.IsCurrentlyConnected)"
                                   OnClick="() => OpenSelfTestDialogAsync(client)" />
+                    <FluentButton Appearance="ButtonAppearance.Transparent" Title="Record / replay games"
+                                  IconStart="@(new Icons.Regular.Size20.Record())"
+                                  OnClick="() => OpenPacketCaptureDialogAsync(client)" />
                     <IdentifyDisplaysButton ClientId="@client.Id" ClientName="@client.Name" IsConnected="@client.IsCurrentlyConnected" />
                 </div>
             </div>
@@ -626,6 +634,19 @@
         }
     }
     
+    private async Task OpenPacketCaptureDialogAsync(ClientConnectedWithCapabilitiesDTO client)
+    {
+        await _dialogService.ShowDialogAsync<ClientPacketCaptureDialog>(options =>
+        {
+            options.Header.Title = $"Record and replay games: {client.Name}";
+            options.Width = "min(760px, 95vw)";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ClientPacketCaptureDialog.ClientId), client.Id);
+            options.Parameters.Add(nameof(ClientPacketCaptureDialog.ClientName), client.Name);
+            options.Parameters.Add(nameof(ClientPacketCaptureDialog.IsConnected), client.IsCurrentlyConnected);
+        });
+    }
+
     private async Task OpenSelfTestDialogAsync(ClientConnectedWithCapabilitiesDTO client)
     {
         await _dialogService.ShowDialogAsync<ClientSelfTestDialog>(options =>
