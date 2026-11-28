@@ -6,7 +6,7 @@ namespace Lanyard.Shared.LaserGame.Capture;
 public static class PacketCaptureRules
 {
     /// <summary>The first kiosk version that can record and replay.</summary>
-    public const string MinimumClientVersion = "1.0.50";
+    public const string MinimumClientVersion = "1.0.51";
 
     public const int DefaultMaxMinutes = 30;
     public const int LongestMaxMinutes = 120;

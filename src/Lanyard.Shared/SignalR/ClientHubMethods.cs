@@ -72,7 +72,7 @@ public static class ClientHubMethods
     /// <summary>
     /// Server to kiosk, client result: takes a <c>StartPacketRecordingRequestDTO</c>, starts
     /// recording the laser game's control box packets, and returns a
-    /// <c>PacketCaptureCommandResultDTO</c>. Kiosks before 1.0.50 have no handler.
+    /// <c>PacketCaptureCommandResultDTO</c>. Kiosks before 1.0.51 have no handler.
     /// </summary>
     public const string StartPacketRecording = "StartPacketRecording";
 
