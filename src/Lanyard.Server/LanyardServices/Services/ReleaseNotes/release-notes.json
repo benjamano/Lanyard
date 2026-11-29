@@ -1196,7 +1196,6 @@
   {
     "version": "1.4.45",
     "releaseDate": "2026-11-28",
-    "version": "1.4.45",
     "summary": "Record a real laser game on a kiosk and replay it later, to test scoreboards, screens and lights without anyone playing.",
     "details": [
       "New Record / replay games button on the Clients page (Admins). Record a real laser game as it happens, stopping after the next game ends or when you press Stop recording, with an optional note. The recording uploads to a Packet captures folder in File Manager.",
@@ -1276,8 +1275,13 @@
   {
     "version": "1.4.40",
     "releaseDate": "2026-11-26",
-    "summary": "Booking import only runs where Parties is switched on.",
+    "summary": "Managers are told when a party change leaves the built rota with the wrong party staff.",
     "details": [
+      "When a party or private hire is booked, moved, changed or cancelled after the rota for its day was built (today or the next 14 days), a Party staffing out of date alert appears on Operations alerts and the company's Admins and the location's Managers get a push.",
+      "Rerun Auto-build for that day, on the alert or on the party, opens the rota with Auto-build ready for just that day. The alert clears itself once the day matches the bookings again.",
+      "A published shift for a cancelled or moved party is never changed for you: the alert names it so you can change it on the rota and publish.",
+      "Bookings brought in, moved or cancelled by the Just Step booking import are checked the same way, once per import, so a season of new bookings is a single push rather than one per day.",
+      "Changing Party staffing on Party Settings checks today and the next 14 days the same way. Turn the push off under Notifications if you'd rather only see the alert.",
       "The Just Step Online booking import now only brings bookings in at locations that have Parties switched on, and the Booking Import page is hidden while Parties is off.",
       "A failed booking import now shows as Booking import failed on the Alerts page, with an Open Booking Import link."
     ]
@@ -1320,6 +1324,22 @@
   },
   {
     "version": "1.4.55",
+    "releaseDate": "2026-11-29",
+    "summary": "Solo laser games no longer show a team as the winner.",
+    "details": [
+      "In the Laser Game Status widget's past games, a solo game now shows the top gun as the winner (for example \"Gun 7 won\", marked Solo) instead of \"Red won\". Hall of Fame team totals also leave solo games out, and a projection screen showing the last game's winner names the top gun after a solo game."
+    ]
+  },
+  {
+    "version": "1.4.56",
+    "releaseDate": "2026-11-29",
+    "summary": "Dashboard buttons can show an icon.",
+    "details": [
+      "Button widgets now have an Icon setting in the dashboard designer. Pick from a set of icons (play, stop, megaphone, lights and more) to show one with the button's label, or on its own if the label is left blank."
+    ]
+  },
+  {
+    "version": "1.4.57",
     "releaseDate": "2026-11-29",
     "summary": "The What's On Today widget scrolls to the party that's on now.",
     "details": [

@@ -187,6 +187,12 @@ public class ButtonWidget : DashboardWidget
     public string? Label { get; set; }
     public ButtonAppearance Appearance { get; set; } = ButtonAppearance.Primary;
 
+    // Key into the app's DashboardButtonIcons catalogue; null shows the label alone. Stored as a
+    // short name rather than the icon itself so a key the catalogue no longer knows just renders
+    // no icon instead of failing.
+    [MaxLength(64)]
+    public string? Icon { get; set; }
+
     // Nullable so button rows created before this column existed read as "no action configured"
     public ButtonActionType? ActionType { get; set; }
     public Guid? ClientId { get; set; }
