@@ -13,6 +13,7 @@ public static class WidgetSetup
         ClientZoneLaserScoreboardWidget w => w.ClientId is null,
         ClientZoneLaserGameStatusWidget w => w.ClientId is null,
         MusicTimelineWidget w => w.ClientId is null,
+        MusicUpNextWidget w => w.ClientId is null,
         MusicPlaylistSelectorWidget w => w.ClientId is null,
         ProjectionStatusWidget w => w.ClientId is null,
         LiveCaptureWidget w => w.ClientId is null || string.IsNullOrWhiteSpace(w.DeviceName),

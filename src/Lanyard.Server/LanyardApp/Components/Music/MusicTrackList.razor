@@ -76,6 +76,15 @@
         <button type="button" role="menuitem" @onclick="() => MenuAsync(() => OnPlaySong.InvokeAsync(menuRow.SongId))">
             <FluentIcon Value="@(new Icons.Regular.Size20.Play())" Color="Color.Default" /> Play now
         </button>
+        @if (OnQueueSong.HasDelegate)
+        {
+            <button type="button" role="menuitem" @onclick="() => MenuAsync(() => OnQueueSong.InvokeAsync((menuRow.SongId, true)))">
+                <FluentIcon Value="@(new Icons.Regular.Size20.TextBulletListAdd())" Color="Color.Default" /> Play next
+            </button>
+            <button type="button" role="menuitem" @onclick="() => MenuAsync(() => OnQueueSong.InvokeAsync((menuRow.SongId, false)))">
+                <FluentIcon Value="@(new Icons.Regular.Size20.AppsListDetail())" Color="Color.Default" /> Add to queue
+            </button>
+        }
         @if (CanEdit)
         {
             <button type="button" role="menuitem" @onclick="() => MenuAsync(() => OnAddToPlaylist.InvokeAsync(menuRow))">
@@ -124,6 +133,8 @@
     [Parameter] public int LibraryVersion { get; set; }
 
     [Parameter] public EventCallback<Guid> OnPlaySong { get; set; }
+    // Play next (true) or add to the end of the queue (false). The menu items show only when set.
+    [Parameter] public EventCallback<(Guid SongId, bool PlayNext)> OnQueueSong { get; set; }
     [Parameter] public EventCallback<bool> OnPlayAll { get; set; }
     [Parameter] public EventCallback OnRename { get; set; }
     [Parameter] public EventCallback OnDelete { get; set; }

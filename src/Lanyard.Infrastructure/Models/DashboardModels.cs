@@ -241,6 +241,35 @@ public class MusicTimelineWidget : DashboardWidget
     public bool ShowVolumeAndEq { get; set; }
 }
 
+// What a kiosk plays next: the songs people added by hand (which can be reordered and removed),
+// then the playlist.
+public class MusicUpNextWidget : DashboardWidget
+{
+    public const int MinItems = 3;
+    public const int MaxItemsLimit = 25;
+    public const int DefaultMaxItems = 8;
+
+    [SetsRequiredMembers]
+    public MusicUpNextWidget()
+    {
+        Type = WidgetType.MusicUpNext;
+
+        GridW = 4;
+        GridH = 4;
+
+        MaxItems = DefaultMaxItems;
+        ShowPendingPlaylist = true;
+    }
+
+    public Guid? ClientId { get; set; }
+
+    // How many of the playlist's songs to list. Added songs are always all listed.
+    public int MaxItems { get; set; } = DefaultMaxItems;
+
+    // The "Switching to X when this song ends" line.
+    public bool ShowPendingPlaylist { get; set; } = true;
+}
+
 // Deliberately not scoped to a single ClientId like the other client-facing widgets: the
 // point of this one is an at-a-glance roster of every kiosk, sorted offline-first.
 public class KioskHealthWidget : DashboardWidget

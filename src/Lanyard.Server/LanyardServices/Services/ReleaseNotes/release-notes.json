@@ -1349,8 +1349,10 @@
   {
     "version": "1.4.58",
     "releaseDate": "2026-11-29",
-    "summary": "Video steps in projection programs can play to the end.",
+    "summary": "Projection videos can play to the end, and songs can be queued to play next and reordered on a dashboard.",
     "details": [
+      "On the Music page, a song's ⋯ menu now has Play next and Add to queue. Added songs play before the playlist carries on from where it was, and are marked Added in Up next.",
+      "New Up next dashboard widget: the songs a kiosk plays next. Songs people added can be dragged into a new order, moved with the arrow buttons, or removed.",
       "Play a Video steps in projection programs have a new Wait Until Video Ends switch. With it on, the program stays on the step until the video finishes, then moves on, instead of cutting the video off after a set time. A briefing started from a dashboard button now plays in full, then its window closes and the screen goes back to what it normally shows.",
       "Pausing a projection program now pauses the video on screen too, and resuming carries on from the same point."
     ]

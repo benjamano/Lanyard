@@ -510,6 +510,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingTimeline.ShowSongTitle = incomingTimeline.ShowSongTitle;
                     existingTimeline.ShowVolumeAndEq = incomingTimeline.ShowVolumeAndEq;
                     break;
+                case MusicUpNextWidget existingUpNext when widget is MusicUpNextWidget incomingUpNext:
+                    existingUpNext.ClientId = incomingUpNext.ClientId;
+                    existingUpNext.MaxItems = ClampUpNextItems(incomingUpNext.MaxItems);
+                    existingUpNext.ShowPendingPlaylist = incomingUpNext.ShowPendingPlaylist;
+                    break;
                 case AutomationRuleStatusWidget existingRuleStatus when widget is AutomationRuleStatusWidget incomingRuleStatus:
                     existingRuleStatus.AutomationRuleId = incomingRuleStatus.AutomationRuleId;
                     break;
@@ -915,6 +920,12 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 ShowSongTitle = timelineWidget.ShowSongTitle,
                 ShowVolumeAndEq = timelineWidget.ShowVolumeAndEq
             },
+            MusicUpNextWidget upNextWidget => new MusicUpNextWidget
+            {
+                ClientId = upNextWidget.ClientId,
+                MaxItems = ClampUpNextItems(upNextWidget.MaxItems),
+                ShowPendingPlaylist = upNextWidget.ShowPendingPlaylist
+            },
             AutomationRuleStatusWidget ruleStatusWidget => new AutomationRuleStatusWidget
             {
                 AutomationRuleId = ruleStatusWidget.AutomationRuleId
@@ -1100,6 +1111,13 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetTimeline.ShowVolumeAndEq = sourceTimeline.ShowVolumeAndEq;
         }
 
+        if (target is MusicUpNextWidget targetUpNext && source is MusicUpNextWidget sourceUpNext)
+        {
+            targetUpNext.ClientId = sourceUpNext.ClientId;
+            targetUpNext.MaxItems = ClampUpNextItems(sourceUpNext.MaxItems);
+            targetUpNext.ShowPendingPlaylist = sourceUpNext.ShowPendingPlaylist;
+        }
+
         if (target is AutomationRuleStatusWidget targetRuleStatus && source is AutomationRuleStatusWidget sourceRuleStatus)
         {
             targetRuleStatus.AutomationRuleId = sourceRuleStatus.AutomationRuleId;
@@ -1207,4 +1225,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetLiveCapture.FillTile = sourceLiveCapture.FillTile;
         }
     }
+
+    private static int ClampUpNextItems(int maxItems) =>
+        Math.Clamp(maxItems, MusicUpNextWidget.MinItems, MusicUpNextWidget.MaxItemsLimit);
 }
