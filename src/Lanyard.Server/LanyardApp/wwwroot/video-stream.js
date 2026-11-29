@@ -127,6 +127,7 @@ export const videoPublisher = (() => {
                     report('capture', `opened ${st.width}x${st.height} @ ${st.frameRate}fps resize=${st.resizeMode}`
                         + ` (camera: width ${caps.width ? caps.width.min + '-' + caps.width.max : '?'},`
                         + ` height ${caps.height ? caps.height.min + '-' + caps.height.max : '?'},`
+                        + ` aspect ${caps.aspectRatio ? caps.aspectRatio.min.toFixed(2) + '-' + caps.aspectRatio.max.toFixed(2) : '?'},`
                         + ` label '${video.label}'); viewer asked ${idealWidth}x${idealHeight}`);
                 }
 
