@@ -16,7 +16,7 @@ const DEFAULT_ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
 // Bits per second; see startSession.
 const VIDEO_MAX_BITRATE = 8_000_000;
 
-// The size the publisher always opens a camera at. One open is shared by every viewer, so it
+// The size the publisher always aims to open a camera at (the camera's nearest own mode). One open is shared by every viewer, so it
 // can't follow whichever viewer asked first: a 4:3 projector would put a capture card into a 4:3
 // mode and squash a 16:9 HDMI picture for everyone. Each viewer gets a scaled-down copy instead.
 const CAPTURE_WIDTH = 1920;
@@ -66,7 +66,8 @@ export const videoPublisher = (() => {
             }
         }
 
-        const stream = await acquireCaptureStream(deviceName, enableAudio, CAPTURE_WIDTH, CAPTURE_HEIGHT);
+        // The camera's own mode nearest 1080p, not cropped or reshaped: a 4:3 webcam stays 4:3.
+        const stream = await acquireCaptureStream(deviceName, enableAudio, CAPTURE_WIDTH, CAPTURE_HEIGHT, true);
         streams.set(deviceKey, { stream: stream, refCount: 1 });
         return { stream: stream, deviceKey: deviceKey };
     }
