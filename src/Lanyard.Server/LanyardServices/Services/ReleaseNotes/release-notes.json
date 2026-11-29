@@ -1309,5 +1309,13 @@
     "details": [
       "A capture card that offers both widescreen and 4:3 modes is now asked for its widescreen 1080p mode, instead of sometimes opening in a 4:3 mode and squashing the picture."
     ]
+  },
+  {
+    "version": "1.4.54",
+    "releaseDate": "2026-11-29",
+    "summary": "Capture cards stay in widescreen after a kiosk restarts.",
+    "details": [
+      "Kiosks now open a capture card once, straight in its widescreen mode, and ask it to switch if it comes up in a smaller one. This is to stop a card opening in a small 4:3 mode after the kiosk restarts, which only came right once something else, like the Windows Camera app, had opened it."
+    ]
   }
 ]
