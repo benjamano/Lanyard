@@ -75,6 +75,8 @@ public static class DashboardWidgetCatalog
             WidgetCategory.Music, () => new Icons.Regular.Size20.Search(), () => new MusicSongSearchWidget(), typeof(RenderMusicSongSearchWidget), typeof(MusicSongSearchWidgetSettings)),
         new(WidgetType.AudioClipSoundboard, "Soundboard", "Buttons that play your audio clips and announcements on a kiosk.",
             WidgetCategory.Music, () => new Icons.Regular.Size20.Speaker2(), () => new AudioClipSoundboardWidget(), typeof(RenderAudioClipSoundboardWidget), typeof(AudioClipSoundboardWidgetSettings)),
+        new(WidgetType.MusicKiosksOverview, "All kiosks' music", "What every kiosk is playing, with play and pause for each, and Pause all.",
+            WidgetCategory.Music, () => new Icons.Regular.Size20.DesktopSpeaker(), () => new MusicKiosksOverviewWidget(), typeof(RenderMusicKiosksOverviewWidget), typeof(MusicKiosksOverviewWidgetSettings)),
         new(WidgetType.MusicPlaylistSelector, "Playlist picker", "Switch the playlist a kiosk is playing.",
             WidgetCategory.Music, () => new Icons.Regular.Size20.MusicNote2(), () => new MusicPlaylistSelectorWidget(), typeof(RenderMusicPlaylistSelectorWidget), typeof(MusicPlaylistSelectorWidgetSettings)),
         new(WidgetType.Announcements, "Announcements", "The latest staff announcements for the viewer's location.",

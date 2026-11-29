@@ -5903,6 +5903,25 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(24);
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicKiosksOverviewWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("MusicKiosksOverviewWidget_LocationId");
+
+                    b.Property<bool>("ShowMasterButtons")
+                        .HasColumnType("boolean")
+                        .HasColumnName("MusicKiosksOverviewWidget_ShowMasterButtons");
+
+                    b.Property<bool>("ShowVolume")
+                        .HasColumnType("boolean")
+                        .HasColumnName("MusicKiosksOverviewWidget_ShowVolume");
+
+                    b.HasDiscriminator().HasValue(28);
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicPlaylistSelectorWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
