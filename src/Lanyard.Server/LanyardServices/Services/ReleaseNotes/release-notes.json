@@ -1337,5 +1337,13 @@
     "details": [
       "Button widgets now have an Icon setting in the dashboard designer. Pick from a set of icons (play, stop, megaphone, lights and more) to show one with the button's label, or on its own if the label is left blank."
     ]
+  },
+  {
+    "version": "1.4.57",
+    "releaseDate": "2026-11-29",
+    "summary": "The What's On Today widget scrolls to the party that's on now.",
+    "details": [
+      "Later in the day the What's On Today dashboard widget scrolls its list to the most recent party to start (or the next one, before any have started), instead of starting at the parties from hours ago. Earlier parties still running stay above it, and parties under way are marked \"On now\"."
+    ]
   }
 ]
