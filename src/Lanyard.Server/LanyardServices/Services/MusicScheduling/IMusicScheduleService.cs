@@ -19,6 +19,13 @@ public interface IMusicScheduleService
     /// </summary>
     Task<Result<MusicSchedule>> GetScheduleAsync(LocationScope scope, int locationId);
 
+    /// <summary>
+    /// A location's schedule to show on a dashboard: read only, with no manager check, because
+    /// anyone who can see the dashboard may see it. Fails without a company, and when the location
+    /// isn't that company's or is no longer active.
+    /// </summary>
+    Task<Result<MusicSchedule>> GetScheduleForDisplayAsync(int? companyId, int locationId);
+
     Task<Result<bool>> SetEnabledAsync(LocationScope scope, int locationId, bool isEnabled, string actingUserId);
 
     /// <summary>

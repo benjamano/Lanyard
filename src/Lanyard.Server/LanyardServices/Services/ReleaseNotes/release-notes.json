@@ -1380,5 +1380,13 @@
     "details": [
       "New All kiosks' music dashboard widget: what every kiosk at a location (or all of them) is playing, with play and pause for each and Pause all / Resume all after a confirm."
     ]
+  },
+  {
+    "version": "1.4.62",
+    "releaseDate": "2026-11-29",
+    "summary": "A Music schedule today dashboard widget.",
+    "details": [
+      "New Music schedule today dashboard widget: today's parts of the day at a location with what each plays, a 24-hour bar with the time now, and where each kiosk is in the schedule."
+    ]
   }
 ]
