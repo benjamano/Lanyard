@@ -4,6 +4,7 @@
 
 @inject IMusicPlayerService _player
 @inject IMusicService _musicService
+@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
 
 @* Find a song and play it now, next, or after the other added songs. The result shows in the
    widget itself rather than a toast: a kiosk screen has no toast host. *@
@@ -135,7 +136,10 @@
     private bool _disposed;
 
     private bool IsConnected => Widget.ClientId is Guid id && _player.GetSnapshot(id).IsConnected;
-    private bool CanPlay => AllowTrigger && IsConnected;
+    // A kiosk screen is signed out, so it has to be the real kiosk (its viewer token), not just
+    // anyone who opened the kiosk page's address in a browser.
+    private bool CanPlay => AllowTrigger && IsConnected
+        && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
 
     protected override void OnInitialized()
     {
@@ -243,7 +247,7 @@
 
     private async Task RunAsync(Func<Guid, Task> action)
     {
-        if (_busy || Widget.ClientId is not Guid clientId)
+        if (_busy || !CanPlay || Widget.ClientId is not Guid clientId)
         {
             return;
         }
@@ -265,6 +269,7 @@
         _messageIsError = isError;
 
         _messageTimer?.Cancel();
+        _messageTimer?.Dispose();
         _messageTimer = new CancellationTokenSource();
         CancellationToken token = _messageTimer.Token;
 
@@ -309,6 +314,8 @@
         _disposed = true;
         _player.OnNowPlayingChanged -= HandleNowPlayingChanged;
         _searchDelay?.Cancel();
+        _searchDelay?.Dispose();
         _messageTimer?.Cancel();
+        _messageTimer?.Dispose();
     }
 }
