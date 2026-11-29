@@ -74,6 +74,10 @@
                                     }
                                     else
                                     {
+                                        @if (game.IsSolo)
+                                        {
+                                            <span>Solo – </span>
+                                        }
                                         <span class="game-history-top">@game.WinningScore.ToString("N0", Uk) pts</span>
                                     }
                                 </span>

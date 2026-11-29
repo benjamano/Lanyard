@@ -32,13 +32,16 @@ public class RecentGameDTO
 
     public int PlayerCount { get; set; }
 
-    // Highest total first. Empty for a free-for-all game where nobody had a team.
+    // A solo game: every player for themselves, so the winner is the top gun, never a team.
+    public bool IsSolo { get; set; }
+
+    // Highest total first. Empty for a solo game, or a free-for-all where nobody had a team.
     public List<RecentGameTeamTotalDTO> TeamTotals { get; set; } = [];
 
     // Set when a team won outright.
     public Team? WinningTeam { get; set; }
 
-    // Set when nobody had a team, so the top-scoring gun is the winner instead.
+    // Set for a solo game (or when nobody had a team), where the top-scoring gun is the winner.
     public int? WinningGunId { get; set; }
 
     public int WinningScore { get; set; }

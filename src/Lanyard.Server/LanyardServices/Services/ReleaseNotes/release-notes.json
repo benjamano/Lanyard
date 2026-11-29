@@ -1322,5 +1322,13 @@
     "details": [
       "Kiosks now open a capture card once, straight in its widescreen mode, and ask it to switch if it comes up in a smaller one. This is to stop a card opening in a small 4:3 mode after the kiosk restarts, which only came right once something else, like the Windows Camera app, had opened it."
     ]
+  },
+  {
+    "version": "1.4.55",
+    "releaseDate": "2026-11-29",
+    "summary": "Solo laser games no longer show a team as the winner.",
+    "details": [
+      "In the Laser Game Status widget's past games, a solo game now shows the top gun as the winner (for example \"Gun 7 won\", marked Solo) instead of \"Red won\". Hall of Fame team totals also leave solo games out, and a projection screen showing the last game's winner names the top gun after a solo game."
+    ]
   }
 ]
