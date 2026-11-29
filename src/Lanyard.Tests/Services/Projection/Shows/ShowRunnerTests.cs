@@ -285,4 +285,80 @@ public class ShowRunnerTests
 
         runner.Stop(clientId, 0);
     }
+
+    [TestMethod]
+    public async Task TriggeringAShowAgain_StartsItFromTheTop()
+    {
+        (Guid clientId, Guid showId) = await SeedPublishedShowAsync(TextScene("A"), TextScene("B"));
+        ProjectionProgramRunnerService runner = CreateRunner();
+
+        Guid first = (await runner.StartAsync(clientId, 0, showId, false, 0, true)).Data;
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0)?.StepSequence > 0));
+        runner.SkipToNextStep(clientId, 0);
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0)?.CurrentStepIndex == 1));
+
+        Guid second = (await runner.StartAsync(clientId, 0, showId, false, 0, true)).Data;
+
+        Assert.AreNotEqual(first, second);
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0) is { RunId: var id, CurrentStepIndex: 0, StepSequence: > 0 } && id == second));
+
+        runner.Stop(clientId, 0);
+    }
+
+    [TestMethod]
+    public async Task ATriggeredShowsPageGoing_StopsItStraightAway()
+    {
+        (Guid clientId, Guid showId) = await SeedPublishedShowAsync(TextScene("A"));
+        ProjectionProgramRunnerService runner = CreateRunner(TimeSpan.FromMinutes(5));
+
+        Guid runId = (await runner.StartAsync(clientId, 0, showId, false, 0, true)).Data;
+        runner.Release(clientId, 0, runId);
+
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0) is null, 2000));
+    }
+
+    [TestMethod]
+    public async Task PublishingDuringTheLastSceneOfAShowThatPlaysOnce_LetsItFinish()
+    {
+        (Guid clientId, Guid showId) = await SeedPublishedShowAsync(TextScene("Only", 600));
+        ProjectionProgramRunnerService runner = CreateRunner();
+
+        bool completed = false;
+        runner.OnProgramCompletedNaturally += (_, _, _) => completed = true;
+
+        await runner.StartAsync(clientId, 0, showId, false, 0, true);
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0)?.StepSequence > 0));
+
+        Assert.IsTrue((await _shows.SaveDraftAsync(showId, [TextScene("New", 60000)])).IsSuccess);
+        Assert.IsTrue((await _shows.PublishAsync(showId, null)).IsSuccess);
+
+        Assert.IsTrue(await WaitUntilAsync(() => completed, 3000), "finished as it would have, rather than playing the new revision again");
+    }
+
+    [TestMethod]
+    public async Task AHeldCopyOfAVideoScene_CountsTheVideosTimeFromTheFirstScene()
+    {
+        Guid file = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.FileMetadata.Add(new FileMetadata { Id = file, CompanyId = 0, FileName = "a.mp4", FilePath = "a.mp4", ContentType = "video/mp4", IsActive = true });
+            await ctx.SaveChangesAsync();
+        }
+
+        ShowScene video = new() { Layout = SceneLayout.Full, BackgroundKind = SceneBackgroundKind.Video, BackgroundFileId = file, DurationMilliseconds = 400, IsActive = true };
+        ShowScene held = new() { Layout = SceneLayout.Full, BackgroundKind = SceneBackgroundKind.Video, BackgroundFileId = file, ContinuePreviousBackground = true, DurationMilliseconds = 60000, IsActive = true };
+
+        (Guid clientId, Guid showId) = await SeedPublishedShowAsync(video, held);
+        ProjectionProgramRunnerService runner = CreateRunner();
+
+        await runner.StartAsync(clientId, 0, showId, true, 0, false);
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0)?.CurrentStepIndex == 1));
+        await Task.Delay(100);
+
+        ProjectionRunState state = runner.GetRunningState(clientId, 0)!;
+        Assert.IsTrue(state.BackgroundPlayed >= state.ScenePlayed + TimeSpan.FromMilliseconds(350), $"background {state.BackgroundPlayed}, scene {state.ScenePlayed}");
+
+        runner.Stop(clientId, 0);
+    }
 }

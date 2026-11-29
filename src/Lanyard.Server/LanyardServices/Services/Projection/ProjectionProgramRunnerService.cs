@@ -122,6 +122,10 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         // When the current scene started, on PlayClock.
         public TimeSpan SceneStartedAt;
 
+        // When the background video on screen started: earlier than SceneStartedAt for a held
+        // copy of a video scene, which carries the same video on.
+        public TimeSpan BackgroundStartedAt;
+
         // What the kiosk page has reported about the current scene's video. Reset under _lock
         // whenever a scene is announced, so a report always belongs to the scene on screen.
         public TimeSpan? VideoLoadedAt;
@@ -180,18 +184,19 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 return Result<Guid>.Fail("Projection program does not belong to this kiosk's company.");
             }
 
-            // A page coming back to a show that's still playing here (it reloaded, or a second
-            // window opened) joins it rather than starting it again.
+            // A page coming back to the show that's still playing here (it reloaded, or lost its
+            // connection) joins it rather than starting it again. Only for a display's own show: a
+            // triggered show that's triggered again is meant to start again from the top.
             lock (_lock)
             {
-                if (_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? existing)
+                if (!isTemporaryTrigger
+                    && _runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? existing)
                     && existing.ProgramId == programId
-                    && existing.IsTemporaryTrigger == isTemporaryTrigger
+                    && !existing.IsTemporaryTrigger
                     && !existing.Cts.IsCancellationRequested)
                 {
                     existing.Attachments++;
-                    existing.OrphanCts?.Cancel();
-                    existing.OrphanCts = null;
+                    CancelOrphanStop(existing);
 
                     _logger.LogInformation("Kiosk page rejoined projection program {ProgramId} on client {ClientId} display {DisplayIndex} at scene {SceneIndex}", programId, clientId, displayIndex, existing.CurrentStepIndex);
 
@@ -400,16 +405,15 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         try
         {
             int index = 0;
+            LoadedShow show;
+
+            lock (_lock)
+            {
+                show = run.Show;
+            }
 
             while (!token.IsCancellationRequested)
             {
-                LoadedShow show;
-
-                lock (_lock)
-                {
-                    show = run.Show;
-                }
-
                 ShowScene scene = show.Scenes[index];
 
                 // Resolved before the scene is announced, so its first paint already shows live
@@ -418,10 +422,25 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
                 lock (_lock)
                 {
+                    // The revision and the index into it change together, so nobody reading the
+                    // state ever sees one revision's scenes with the other's index.
+                    ShowScene? previous = run.StepSequence > 0 && ReferenceEquals(run.Show, show) && run.CurrentStepIndex < show.Scenes.Count
+                        ? show.Scenes[run.CurrentStepIndex]
+                        : null;
+
+                    run.Show = show;
                     run.CurrentStepIndex = index;
                     run.StepSequence++;
                     run.BoundValues = boundValues;
                     run.SceneStartedAt = run.PlayClock.Elapsed;
+
+                    // A held copy of a video scene carries on the same video, so its playing time
+                    // carries on too (for a page that joins part-way).
+                    if (!ContinuesBackground(previous, scene))
+                    {
+                        run.BackgroundStartedAt = run.SceneStartedAt;
+                    }
+
                     run.VideoLoadedAt = null;
                     run.VideoDuration = null;
                     run.VideoEnded = false;
@@ -431,18 +450,23 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
                 await HoldSceneAsync(clientId, displayIndex, index, run, show, scene, token);
 
-                // A newer publish takes over from its first scene, whatever a skip asked for.
+                ProjectionStepPosition next = ProjectionSequence.Advance(index, show.Scenes.Count, run.CompletedPasses, run.RepeatInfinitely, run.RepeatCount);
+
+                // A newer publish takes over from its first scene, whatever a skip asked for. A show
+                // that was finishing anyway still finishes: it doesn't play the new one again.
                 if (TakePendingShow(run) is LoadedShow newer)
                 {
                     TakePendingStepIndex(run);
 
-                    lock (_lock)
+                    if (next.Finished)
                     {
-                        run.Show = newer;
+                        completedNaturally = true;
+                        break;
                     }
 
-                    _logger.LogInformation("Client {ClientId} display {DisplayIndex} moved to show {ProgramId} revision {RevisionNumber}", clientId, displayIndex, run.ProgramId, newer.RevisionNumber);
+                    _logger.LogInformation("Client {ClientId} display {DisplayIndex} moves to show {ProgramId} revision {RevisionNumber}", clientId, displayIndex, run.ProgramId, newer.RevisionNumber);
 
+                    show = newer;
                     index = 0;
                     continue;
                 }
@@ -454,8 +478,6 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     index = pending.Value;
                     continue;
                 }
-
-                ProjectionStepPosition next = ProjectionSequence.Advance(index, show.Scenes.Count, run.CompletedPasses, run.RepeatInfinitely, run.RepeatCount);
 
                 if (next.Finished)
                 {
@@ -488,7 +510,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     _runningPrograms.Remove((clientId, displayIndex));
                 }
 
-                run.OrphanCts?.Cancel();
+                CancelOrphanStop(run);
             }
 
             run.Cts.Dispose();
@@ -1078,12 +1100,30 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 return;
             }
 
-            running.OrphanCts?.Cancel();
+            // A triggered show is never rejoined, so there's nothing to wait for.
+            if (running.IsTemporaryTrigger)
+            {
+                running.Cts.Cancel();
+                return;
+            }
+
+            CancelOrphanStop(running);
             running.OrphanCts = orphan = new CancellationTokenSource();
             run = running;
         }
 
         _ = StopOrphanAfterGraceAsync(clientId, displayIndex, run, orphan.Token);
+    }
+
+    // Caller holds _lock.
+    private static void CancelOrphanStop(RunningProgram run)
+    {
+        if (run.OrphanCts is CancellationTokenSource orphan)
+        {
+            run.OrphanCts = null;
+            orphan.Cancel();
+            orphan.Dispose();
+        }
     }
 
     private async Task StopOrphanAfterGraceAsync(Guid clientId, int displayIndex, RunningProgram run, CancellationToken orphanToken)
@@ -1100,16 +1140,32 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
         lock (_lock)
         {
-            if (run.Attachments > 0 || run.Cts.IsCancellationRequested)
+            // Only while it's still this display's run: once its loop has ended, its token is disposed.
+            if (run.Attachments > 0
+                || !_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? current)
+                || current.RunId != run.RunId
+                || run.Cts.IsCancellationRequested)
             {
                 return;
             }
 
+            CancelOrphanStop(run);
             run.Cts.Cancel();
         }
 
         _logger.LogInformation("Stopped projection program {ProgramId} on client {ClientId} display {DisplayIndex}: no kiosk page came back within {GraceSeconds}s", run.ProgramId, clientId, displayIndex, OrphanGrace.TotalSeconds);
     }
+
+    /// <summary>
+    /// Whether <paramref name="scene"/> carries on <paramref name="previous"/>'s background video
+    /// rather than starting its own. The kiosk page makes the same call (KioskDisplay).
+    /// </summary>
+    public static bool ContinuesBackground(ShowScene? previous, ShowScene scene) =>
+        previous is not null
+        && scene.ContinuePreviousBackground
+        && scene.BackgroundKind == SceneBackgroundKind.Video
+        && previous.BackgroundKind == SceneBackgroundKind.Video
+        && previous.BackgroundFileId == scene.BackgroundFileId;
 
     public ProjectionRunState? GetRunningState(Guid clientId, int displayIndex)
     {
@@ -1148,6 +1204,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             NextStepIndex = next.Finished ? null : next.Index,
             StepSequence = running.StepSequence,
             ScenePlayed = running.StepSequence == 0 ? TimeSpan.Zero : running.PlayClock.Elapsed - running.SceneStartedAt,
+            BackgroundPlayed = running.StepSequence == 0 ? TimeSpan.Zero : running.PlayClock.Elapsed - running.BackgroundStartedAt,
             IsPaused = running.IsPaused,
             IsTemporaryTrigger = running.IsTemporaryTrigger,
             BoundValues = running.BoundValues,

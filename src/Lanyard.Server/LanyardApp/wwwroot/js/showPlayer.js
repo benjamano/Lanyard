@@ -11,6 +11,9 @@ let dotnet = null;
 let paused = false;
 let latestSequence = 0;
 let finishTimer = null;
+
+// The stage animating out, while a transition runs.
+let leaving = null;
 let resizeObserver = null;
 
 // stageId -> Map(hostId -> { video, url })
@@ -43,6 +46,9 @@ export function enter(plan) {
     if (!stage) {
         return;
     }
+
+    // A scene that arrives before the last transition finished: the stage that was leaving goes now.
+    finishLeaving(plan.stageId);
 
     // Blazor made this stage's elements fresh (unless it's a held copy), so whatever this stage
     // had before is gone from the page: stop it. A held copy keeps the videos still in place.
@@ -148,6 +154,23 @@ function mountVideo(stageId, mount, sequence) {
         return;
     }
 
+    // Already playing here (a held copy of the previous scene): it carries on, and only takes this
+    // scene's settings and, if this scene moves on when it ends, a watcher for the new announcement.
+    const existing = stageVideos.get(stageId)?.get(mount.hostId);
+
+    if (mount.keep && existing && existing.url === mount.url && host.contains(existing.video)) {
+        existing.watch?.abort();
+        existing.watch = null;
+        existing.video.loop = mount.loop;
+        existing.video.volume = Math.min(1, Math.max(0, mount.volume));
+
+        if (mount.reportsEnd) {
+            existing.watch = watchEnd(existing.video, sequence);
+        }
+
+        return;
+    }
+
     let video = preloaded.get(mount.url);
     preloaded.delete(mount.url);
 
@@ -247,6 +270,7 @@ function runTransition(stage, previous, plan) {
 
     stage.style.setProperty('--show-transition', `${ms}ms`);
     stage.dataset.front = '1';
+    leaving = previous && ms > 0 ? previous : null;
 
     if (previous) {
         previous.style.setProperty('--show-transition', `${ms}ms`);
@@ -276,8 +300,28 @@ function runTransition(stage, previous, plan) {
             releaseStage(previous.id, null);
         }
 
+        leaving = null;
         report('TransitionFinished', sequence);
     }, ms + 50);
+}
+
+// Ends a transition that a newer scene interrupted: the stage that was leaving is hidden and its
+// videos stopped (Blazor drops its elements after the newer scene's transition), unless the newer
+// scene is going onto that same stage.
+function finishLeaving(enteringStageId) {
+    if (!leaving) {
+        return;
+    }
+
+    const stage = leaving;
+    leaving = null;
+
+    stage.classList.remove('show-leave', 'show-t-fade', 'show-t-slide', 'show-t-zoom');
+
+    if (stage.id !== enteringStageId) {
+        stage.dataset.front = '0';
+        releaseStage(stage.id, null);
+    }
 }
 
 function preload(files) {

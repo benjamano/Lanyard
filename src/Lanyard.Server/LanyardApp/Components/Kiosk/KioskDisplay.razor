@@ -221,11 +221,7 @@
 
         // A held copy of the scene (from an old Delay or Wait for Game step) keeps its video going
         // on the same stage instead of starting it again.
-        bool continues = front is not null
-            && scene.ContinuePreviousBackground
-            && scene.BackgroundKind == SceneBackgroundKind.Video
-            && front.Scene.BackgroundKind == SceneBackgroundKind.Video
-            && front.Scene.BackgroundFileId == scene.BackgroundFileId;
+        bool continues = ProjectionProgramRunnerService.ContinuesBackground(front?.Scene, scene);
 
         int target = front is null || continues ? _front : 1 - _front;
         int? previous = front is null || continues ? null : _front;
@@ -235,15 +231,17 @@
 
         // Only a page that joined part-way through (a reload) picks its videos up mid-scene.
         TimeSpan played = _firstScene ? state.ScenePlayed : TimeSpan.Zero;
+        TimeSpan backgroundPlayed = _firstScene ? state.BackgroundPlayed : TimeSpan.Zero;
         _firstScene = false;
 
-        List<ShowVideoMount> videos = ShowPlayerPlan.Videos(ShowId, scene, target, played);
+        List<ShowVideoMount> videos = ShowPlayerPlan.Videos(ShowId, scene, target, played, backgroundPlayed);
 
         if (continues)
         {
-            // Videos already playing in the same place on this stage keep playing.
+            // Videos already playing in the same place on this stage keep playing; they only take
+            // this scene's loop, volume and end reporting.
             HashSet<(string, string)> playing = [.. ShowPlayerPlan.Videos(ShowId, front!.Scene, target, TimeSpan.Zero).Select(v => (v.HostId, v.Url))];
-            videos.RemoveAll(v => playing.Contains((v.HostId, v.Url)));
+            videos = [.. videos.Select(v => playing.Contains((v.HostId, v.Url)) ? v with { Keep = true } : v)];
         }
 
         ShowScene? next = state.NextStepIndex is int nextIndex && nextIndex < state.Scenes.Count ? state.Scenes[nextIndex] : null;
@@ -284,7 +282,10 @@
             {
                 _pendingEnter = null;
                 _refitAfterRender = false;
-                await _player.InvokeVoidAsync("enter", plan);
+
+                // Paused as of now, not as of when the scene was applied: a pause may have come in
+                // while this render (or the module import) was under way.
+                await _player.InvokeVoidAsync("enter", plan with { Paused = _isPaused });
             }
             else if (_refitAfterRender)
             {

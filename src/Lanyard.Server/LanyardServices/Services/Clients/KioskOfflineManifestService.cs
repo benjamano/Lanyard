@@ -164,7 +164,7 @@ public class KioskOfflineManifestService(
 
         for (int i = 0; i < scenes.Count; i++)
         {
-            KioskOfflineStepDTO? offlineStep = BuildStep(scenes[i], i, videos);
+            KioskOfflineStepDTO? offlineStep = BuildStep(scenes[i], i > 0 ? scenes[i - 1] : null, i, videos);
 
             if (offlineStep == null)
             {
@@ -184,7 +184,7 @@ public class KioskOfflineManifestService(
     /// layouts, so a scene with both shows its video; dashboards, cameras and pictures need the
     /// server and are left out. Game waits are left out too, as the old Wait for Game step was.
     /// </summary>
-    private static KioskOfflineStepDTO? BuildStep(ShowScene scene, int index, Dictionary<Guid, FileMetadata> videos)
+    private static KioskOfflineStepDTO? BuildStep(ShowScene scene, ShowScene? previous, int index, Dictionary<Guid, FileMetadata> videos)
     {
         if (scene.AdvanceKind == SceneAdvanceKind.GameEvent)
         {
@@ -198,7 +198,7 @@ public class KioskOfflineManifestService(
             HoldForMilliseconds = scene.DurationMilliseconds,
         };
 
-        if (scene.ContinuePreviousBackground)
+        if (IsHeldCopy(previous, scene))
         {
             offlineStep.TemplateName = ProjectionTemplateNames.Delay;
             return offlineStep;
@@ -235,6 +235,19 @@ public class KioskOfflineManifestService(
 
         return null;
     }
+
+    /// <summary>
+    /// A scene that carries on the previous one's video and shows exactly what it showed (an old
+    /// Delay or Wait for Game step) just holds it on screen. One with content of its own is played
+    /// as itself.
+    /// </summary>
+    private static bool IsHeldCopy(ShowScene? previous, ShowScene scene) =>
+        ProjectionProgramRunnerService.ContinuesBackground(previous, scene)
+        && previous!.Layout == scene.Layout
+        && LayerContent(previous).SequenceEqual(LayerContent(scene));
+
+    private static IEnumerable<(int Slot, SceneLayerKind Kind, string Settings)> LayerContent(ShowScene scene) =>
+        scene.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot).Select(l => (l.Slot, l.Kind, l.SettingsJson));
 
     private static (Guid FileId, int Volume, bool Loop)? OfflineVideo(ShowScene scene)
     {

@@ -50,6 +50,12 @@ public class ProjectionRunState
     /// </summary>
     public TimeSpan ScenePlayed { get; init; }
 
+    /// <summary>
+    /// How long the current background video has played: longer than <see cref="ScenePlayed"/>
+    /// when this scene carries on the previous scene's video.
+    /// </summary>
+    public TimeSpan BackgroundPlayed { get; init; }
+
     public ShowScene? CurrentScene => CurrentStepIndex >= 0 && CurrentStepIndex < Scenes.Count ? Scenes[CurrentStepIndex] : null;
 
     public required bool IsPaused { get; init; }

@@ -5,7 +5,12 @@ using Lanyard.Shared.Projection.Shows;
 namespace Lanyard.App.Components.Kiosk.Show;
 
 /// <summary>A video showPlayer.js puts into a host element the stage rendered.</summary>
-public sealed record ShowVideoMount(string HostId, string Url, double Volume, bool Loop, string Fit, bool ReportsEnd, double SeekSeconds);
+/// <summary>
+/// A video showPlayer.js puts into a host element the stage rendered. With <c>Keep</c> the host
+/// already has this video playing (a held copy of the previous scene): it keeps playing, and only
+/// its loop, volume and end reporting are brought up to date.
+/// </summary>
+public sealed record ShowVideoMount(string HostId, string Url, double Volume, bool Loop, string Fit, bool ReportsEnd, double SeekSeconds, bool Keep = false);
 
 /// <summary>A file showPlayer.js fetches ahead, so the next scene starts without waiting for it.</summary>
 public sealed record ShowPreload(string Url, string Kind);
@@ -56,13 +61,16 @@ public static class ShowPlayerPlan
     /// <summary>
     /// The videos to start for <paramref name="scene"/> on <paramref name="stage"/>. The one whose
     /// end moves a "when the video ends" scene on reports its end. <paramref name="played"/> is how
-    /// far into the scene playback already is (a page that joined part-way), so videos pick up there.
+    /// far into the scene playback already is, and <paramref name="backgroundPlayed"/> how far into
+    /// its background video (longer, for a held copy of a video scene), for a page that joins
+    /// part-way; zero otherwise.
     /// </summary>
-    public static List<ShowVideoMount> Videos(Guid showId, ShowScene scene, int stage, TimeSpan played)
+    public static List<ShowVideoMount> Videos(Guid showId, ShowScene scene, int stage, TimeSpan played, TimeSpan? backgroundPlayed = null)
     {
         List<ShowVideoMount> videos = [];
         Guid? reportsEnd = scene.AdvanceKind == SceneAdvanceKind.VideoEnds ? ShowValidator.FindAdvanceVideo(scene) : null;
         double seek = Math.Max(0, played.TotalSeconds);
+        double backgroundSeek = Math.Max(0, (backgroundPlayed ?? played).TotalSeconds);
         bool backgroundReports = false;
 
         if (scene.BackgroundKind == SceneBackgroundKind.Video && scene.BackgroundFileId is Guid background)
@@ -76,7 +84,7 @@ public static class ShowPlayerPlan
                 scene.BackgroundLoop && !backgroundReports,
                 "cover",
                 backgroundReports,
-                seek));
+                backgroundSeek));
         }
 
         foreach (ShowSceneLayer layer in scene.Layers.Where(l => l.IsActive && l.Kind == SceneLayerKind.Video).OrderBy(l => l.Slot))
