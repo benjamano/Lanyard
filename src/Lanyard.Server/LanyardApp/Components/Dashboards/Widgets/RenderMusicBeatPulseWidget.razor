@@ -10,7 +10,7 @@
    time between updates (beatPulse.js), so this only re-renders when the song or play state changes. *@
 <FluentCard Height="100%">
     <div class="beat-pulse-widget">
-        @if (Widget.ClientId is not Guid || Widget.ClientId == Guid.Empty)
+        @if (!HasKiosk)
         {
             <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a kiosk</FluentBadge>
         }
@@ -46,9 +46,13 @@
                     {
                         <span class="beat-pulse-widget-bpm">@Math.Round(bpm) <span class="beat-pulse-widget-unit">BPM</span></span>
                     }
-                    @if (_snapshot.State != PlaybackState.Playing)
+                    @if (_snapshot.State == PlaybackState.Paused)
                     {
                         <span class="is-muted">Paused</span>
+                    }
+                    else if (_snapshot.State == PlaybackState.Stopped)
+                    {
+                        <span class="is-muted">Stopped</span>
                     }
                     else if (_beat.FirstBeatOffsetSeconds is null)
                     {
@@ -72,8 +76,21 @@
     private SongBeatDetails? _beat;
     private ElementReference _visual;
     private IJSObjectReference? _module;
-    private (Guid? Song, PlaybackState State, double Position, DateTime At, double? Bpm, BeatPulseStyle Style)? _pushed;
+    // What the browser was last told; it's told again when this changes or a now-playing event
+    // says the position may have jumped (the snapshot's own times change on every read).
+    private (Guid? Song, PlaybackState State, double? Bpm, double? Offset, BeatPulseStyle Style)? _pushed;
+    private bool _repush;
+
+    // Only the newest refresh may set the beat data, so a slow lookup for a song the kiosk has
+    // already skipped can't overwrite the current one's.
+    private int _refreshes;
+
+    // While a song's tempo is still being worked out, look again now and then.
+    private static readonly TimeSpan AnalysisPoll = TimeSpan.FromSeconds(30);
+    private Timer? _poll;
     private bool _disposed;
+
+    private bool HasKiosk => Widget.ClientId is Guid id && id != Guid.Empty;
 
     private bool IsBeating => _snapshot is { IsConnected: true, State: PlaybackState.Playing } && _beat?.Bpm is > 0;
 
@@ -96,6 +113,8 @@
 
     private async Task RefreshAsync()
     {
+        int refresh = ++_refreshes;
+
         if (Widget.ClientId is not Guid clientId || clientId == Guid.Empty)
         {
             _snapshot = null;
@@ -108,7 +127,31 @@
         // The tempo is looked up once per song (and cached by the beat clock).
         if (_snapshot.Song?.Id != _beat?.SongId || _beat?.Bpm is null)
         {
-            _beat = _snapshot.Song is null ? null : await _beatClock.GetBeatInfoAsync(clientId);
+            SongBeatDetails? beat = _snapshot.Song is null ? null : await _beatClock.GetBeatInfoAsync(clientId);
+
+            // A newer refresh started meanwhile, or the lookup saw a different song: keep out.
+            if (refresh != _refreshes || (beat is not null && beat.SongId != _snapshot.Song?.Id))
+            {
+                return;
+            }
+
+            _beat = beat;
+        }
+
+        UpdatePolling();
+    }
+
+    private void UpdatePolling()
+    {
+        bool waiting = _beat is { Bpm: null, Status: BpmAnalysisStatus.NotAnalyzed };
+        if (waiting && _poll is null)
+        {
+            _poll = new Timer(_ => HandleNowPlayingChanged(Widget.ClientId ?? Guid.Empty), null, AnalysisPoll, AnalysisPoll);
+        }
+        else if (!waiting && _poll is not null)
+        {
+            _poll.Dispose();
+            _poll = null;
         }
     }
 
@@ -126,6 +169,7 @@
                 return;
             }
 
+            _repush = true;
             await RefreshAsync();
             StateHasChanged();
         });
@@ -133,15 +177,14 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (Widget.ClientId is null || _disposed)
+        if (!HasKiosk || _disposed)
         {
             return;
         }
 
         // Only tell the browser when something it times from has changed.
-        var wanted = (_snapshot?.Song?.Id, _snapshot?.State ?? PlaybackState.Stopped, _snapshot?.PositionSeconds ?? 0,
-            _snapshot?.PositionAtUtc ?? default, _beat?.Bpm, Widget.Style);
-        if (_pushed == wanted)
+        var wanted = (_snapshot?.Song?.Id, _snapshot?.State ?? PlaybackState.Stopped, _beat?.Bpm, _beat?.FirstBeatOffsetSeconds, Widget.Style);
+        if (_pushed == wanted && !_repush)
         {
             return;
         }
@@ -159,6 +202,7 @@
 
             await _module.InvokeVoidAsync("update", _visual, _beat?.Bpm ?? 0, _beat?.FirstBeatOffsetSeconds ?? 0, position, IsBeating);
             _pushed = wanted;
+            _repush = false;
         }
         catch (JSDisconnectedException)
         {
@@ -173,6 +217,7 @@
     {
         _disposed = true;
         _player.OnNowPlayingChanged -= HandleNowPlayingChanged;
+        _poll?.Dispose();
 
         if (_module is not null)
         {

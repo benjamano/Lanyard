@@ -17,9 +17,23 @@ function frame(el) {
 
     state.raf = 0;
 
-    if (!state.playing || !(state.bpm > 0) || reducedMotion()) {
+    // The widget re-renders its visual when it changes kiosk; a removed element's loop just ends.
+    if (!el.isConnected) {
+        states.delete(el);
+        return;
+    }
+
+    if (!state.playing || !(state.bpm > 0)) {
         el.style.setProperty('--beat-phase', '1');
         el.removeAttribute('data-beat');
+        return;
+    }
+
+    if (reducedMotion()) {
+        // Keep checking, so the pulse comes back if reduced motion is switched off mid-song.
+        el.style.setProperty('--beat-phase', '1');
+        el.removeAttribute('data-beat');
+        state.raf = requestAnimationFrame(() => frame(el));
         return;
     }
 
@@ -41,7 +55,7 @@ function frame(el) {
  * offset: seconds to the first beat (0 when unknown).
  */
 export function update(el, bpm, offset, position, playing) {
-    if (!el) {
+    if (!(el instanceof Element)) {
         return;
     }
 

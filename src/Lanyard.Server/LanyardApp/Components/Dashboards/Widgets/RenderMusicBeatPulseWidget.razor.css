@@ -29,7 +29,7 @@
     width: var(--size);
     height: var(--size);
     border-radius: 50%;
-    background: var(--colorNeutralBackground4, var(--colorNeutralBackground3));
+    background: var(--colorNeutralStroke1);
 }
 
 .is-beating .beat-pulse-widget-circle {
@@ -44,7 +44,7 @@
     width: var(--size);
     height: var(--size);
     border-radius: 50%;
-    background: var(--colorNeutralBackground4, var(--colorNeutralBackground3));
+    background: var(--colorNeutralStroke1);
 }
 
 .is-beating[data-beat="1"] .beat-pulse-widget-dot[data-n="1"],
