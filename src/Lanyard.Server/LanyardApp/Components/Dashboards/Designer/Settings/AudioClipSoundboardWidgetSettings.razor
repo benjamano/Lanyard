@@ -1,0 +1,126 @@
+@using Lanyard.Application.Services.AudioClips
+
+@inherits WidgetSettingsBase<AudioClipSoundboardWidget>
+
+@inject IAudioClipService AudioClipService
+
+<div class="widget-settings">
+    <KioskPicker Value="@W.ClientId" ValueChanged="@(v => SetAsync(() => { W.ClientId = v; }, "Chose a kiosk"))" Label="Kiosk to play on" />
+    <FluentSwitch Value="@W.PlayOnScreenKiosk"
+                  ValueChanged="@(v => SetAsync(() => W.PlayOnScreenKiosk = v, v ? "Played on the screen's own kiosk" : "Played on the chosen kiosk"))"
+                  Label="On a kiosk screen, play on that kiosk" />
+
+    <FluentNumberInput TValue="int" Value="@W.Columns"
+                       ValueChanged="@(v => SetAsync(() => W.Columns = Math.Clamp(v, AudioClipSoundboardWidget.MinColumns, AudioClipSoundboardWidget.MaxColumns), "Changed the number of columns"))"
+                       Min="AudioClipSoundboardWidget.MinColumns" Max="AudioClipSoundboardWidget.MaxColumns" Label="Buttons per row" />
+
+    <div class="soundboard-settings-label">Clips on the soundboard</div>
+    @if (_chosen.Count == 0)
+    {
+        <div class="widget-settings-note">No clips yet. Add some below.</div>
+    }
+    else
+    {
+        <ol class="soundboard-settings-list">
+            @for (int i = 0; i < _chosen.Count; i++)
+            {
+                int index = i;
+                Guid id = _chosen[i];
+                <li @key="id">
+                    <span class="soundboard-settings-name">@NameOf(id)</span>
+                    <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Move up" Disabled="@(index == 0)"
+                                  OnClick="@(() => MoveAsync(index, index - 1))">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.ArrowUp())" Color="Color.Default" />
+                    </FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Move down" Disabled="@(index == _chosen.Count - 1)"
+                                  OnClick="@(() => MoveAsync(index, index + 1))">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.ArrowDown())" Color="Color.Default" />
+                    </FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Take off the soundboard"
+                                  OnClick="@(() => RemoveAsync(index))">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" Color="Color.Default" />
+                    </FluentButton>
+                </li>
+            }
+        </ol>
+    }
+
+    @if (_available.Count > 0)
+    {
+        @* Re-keyed after each add so the select goes back to its placeholder. *@
+        <FluentSelect @key="_addKey" TOption="AudioClip" TValue="string" Label="Add a clip" Width="100%" Placeholder="Choose a clip to add"
+                      Items="@_available" OptionText="@(c => c?.Name ?? string.Empty)" OptionValue="@(c => c?.Id.ToString())"
+                      ValueChanged="@((string? v) => AddAsync(v))" />
+    }
+    else if (_loaded && _clips.Count == 0)
+    {
+        <div class="widget-settings-note">There are no audio clips you can play yet. Add them on the Audio Clips page.</div>
+    }
+
+    <div class="widget-settings-note">
+        Each button plays its clip with the clip's own volume and ducking. Anyone who can see the dashboard can press
+        them, kiosk screens included. A clip set to one location only plays on a kiosk there.
+    </div>
+</div>
+
+@code {
+    private List<AudioClip> _clips = [];
+    private List<Guid> _chosen = [];
+    private List<AudioClip> _available = [];
+    private bool _loaded;
+    private int _addKey;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+        if (scope.IsSuccess && scope.Data is not null)
+        {
+            Result<List<AudioClip>> result = await AudioClipService.ListAsync(scope.Data);
+            _clips = result.IsSuccess && result.Data is not null ? result.Data : [];
+        }
+
+        _loaded = true;
+        Refresh();
+    }
+
+    protected override void OnParametersSet() => Refresh();
+
+    private void Refresh()
+    {
+        _chosen = W.GetClipIds();
+        _available = _clips.Where(x => !_chosen.Contains(x.Id)).ToList();
+    }
+
+    // A clip this person can't see (another location's) or that was deleted still shows, so it can be taken off.
+    private string NameOf(Guid id) => _clips.FirstOrDefault(x => x.Id == id)?.Name ?? "(a clip you can't see, or deleted)";
+
+    private async Task AddAsync(string? value)
+    {
+        if (!Guid.TryParse(value, out Guid id) || _chosen.Contains(id))
+        {
+            return;
+        }
+
+        _addKey++;
+        await SetAsync(() => W.SetClipIds(_chosen.Append(id)), "Added a clip");
+        Refresh();
+    }
+
+    private async Task MoveAsync(int from, int to)
+    {
+        List<Guid> ids = [.. _chosen];
+        Guid id = ids[from];
+        ids.RemoveAt(from);
+        ids.Insert(to, id);
+        await SetAsync(() => W.SetClipIds(ids), "Moved a clip");
+        Refresh();
+    }
+
+    private async Task RemoveAsync(int index)
+    {
+        List<Guid> ids = [.. _chosen];
+        ids.RemoveAt(index);
+        await SetAsync(() => W.SetClipIds(ids), "Took a clip off");
+        Refresh();
+    }
+}

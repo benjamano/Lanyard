@@ -1,5 +1,6 @@
 ﻿@implements IDisposable
 @using Lanyard.App.Components.Kiosk
+@using Lanyard.Application.Services.Projection
 
 @inject IProjectionProgramRunnerService _programRunner
 @inject IClientService _clientService
@@ -61,6 +62,11 @@
                             @if (run.GameWait is { } gameWait)
                             {
                                 <ProjectionGameWaitLine Wait="gameWait" />
+                            }
+                            else if (run.CurrentStepIndex >= 0 && run.CurrentStepIndex < run.Steps.Count
+                                     && VideoEndWait.WaitsForVideoEnd(run.Steps[run.CurrentStepIndex]))
+                            {
+                                <FluentText Size="@TextSize.Size200">Plays until the video ends, then moves on</FluentText>
                             }
 
                             <FluentProgressBar Min="0" Max="100" Value="@Progress(run)" Width="240px" />

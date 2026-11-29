@@ -36,8 +36,15 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
         }
     }
 
-    public async Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(string? search, int skip, int take, CancellationToken cancellationToken = default)
+    public Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(string? search, int skip, int take, CancellationToken cancellationToken = default) =>
+        SearchSongsAsync(new MusicSongQuery(search, skip, take), cancellationToken);
+
+    public async Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(MusicSongQuery request, CancellationToken cancellationToken = default)
     {
+        string? search = request.Search;
+        int skip = request.Skip;
+        int take = request.Take;
+
         try
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync(cancellationToken);
@@ -46,6 +53,17 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
                 .AsNoTracking()
                 .TagWithCallSite()
                 .Where(x => x.IsActive);
+
+            if (request.CompanyId is int companyId)
+            {
+                query = query.Where(x => x.CompanyId == companyId);
+            }
+
+            if (request.PlaylistId is Guid playlistId)
+            {
+                query = query.Where(x => context.PlaylistSongMembers.Any(m =>
+                    m.SongId == x.Id && m.PlaylistId == playlistId && m.DeleteDate == null && m.Playlist!.DeleteDate == null));
+            }
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -75,20 +93,34 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
         }
     }
 
-    public async Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync()
+    public Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync() => GetKiosksAsync(null, null);
+
+    public async Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync(int? companyId, int? locationId)
     {
         try
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
-            var rows = await context.Clients
+            IQueryable<Client> query = context.Clients
                 .AsNoTracking()
-                .TagWithCallSite()
-                .Select(x => new { x.Id, x.Name, x.MostRecentConnectionId })
+                .TagWithCallSite();
+
+            if (companyId is int company)
+            {
+                query = query.Where(x => x.CompanyId == company);
+            }
+
+            if (locationId is int location)
+            {
+                query = query.Where(x => x.LocationId == location);
+            }
+
+            var rows = await query
+                .Select(x => new { x.Id, x.Name, x.MostRecentConnectionId, x.LocationId })
                 .ToListAsync();
 
             List<MusicKiosk> kiosks = rows
-                .Select(x => new MusicKiosk(x.Id, x.Name, IsConnected(x.MostRecentConnectionId)))
+                .Select(x => new MusicKiosk(x.Id, x.Name, IsConnected(x.MostRecentConnectionId), x.LocationId))
                 .OrderByDescending(x => x.IsConnected)
                 .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();

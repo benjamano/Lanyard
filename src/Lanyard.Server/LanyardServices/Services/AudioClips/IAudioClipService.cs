@@ -70,6 +70,13 @@ public interface IAudioClipService
 {
     Task<Result<List<AudioClip>>> ListAsync(LocationScope scope);
 
+    /// <summary>
+    /// The clips a dashboard soundboard shows, by id, in no particular order; deleted ones are left
+    /// out. Scoped to <paramref name="companyId"/> explicitly when given: a kiosk screen runs signed
+    /// out as the system tenant, with no company filter of its own.
+    /// </summary>
+    Task<Result<List<AudioClip>>> GetByIdsAsync(IReadOnlyCollection<Guid> clipIds, int? companyId);
+
     Task<Result<AudioClip>> UploadAsync(LocationScope scope, IFormFile file, AudioClipDetails details, string userId, CancellationToken ct = default);
 
     Task<Result<AudioClip>> CreateFromFileAsync(LocationScope scope, Guid fileId, AudioClipDetails details, string userId, CancellationToken ct = default);

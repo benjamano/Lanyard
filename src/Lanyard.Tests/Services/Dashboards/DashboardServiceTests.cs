@@ -321,6 +321,7 @@ public class DashboardServiceTests
                 Id = Guid.Empty,
                 Label = "Show Intro",
                 Appearance = ButtonAppearance.Outline,
+                Icon = "megaphone",
                 ActionType = ButtonActionType.TriggerProjectionProgram,
                 ClientId = clientId,
                 ProjectionProgramId = projectionProgramId,
@@ -337,6 +338,7 @@ public class DashboardServiceTests
         ButtonWidget dbWidget = await ctx.DashboardWidgets.OfType<ButtonWidget>().SingleAsync(x => x.DashboardId == dashboard.Id);
         Assert.AreEqual("Show Intro", dbWidget.Label);
         Assert.AreEqual(ButtonAppearance.Outline, dbWidget.Appearance);
+        Assert.AreEqual("megaphone", dbWidget.Icon);
         Assert.AreEqual(ButtonActionType.TriggerProjectionProgram, dbWidget.ActionType);
         Assert.AreEqual(clientId, dbWidget.ClientId);
         Assert.AreEqual(projectionProgramId, dbWidget.ProjectionProgramId);
@@ -372,6 +374,7 @@ public class DashboardServiceTests
 
         buttonWidget.Label = "Updated";
         buttonWidget.Appearance = ButtonAppearance.Subtle;
+        buttonWidget.Icon = "stop";
         buttonWidget.ActionType = ButtonActionType.SkipProjectionProgramStep;
         buttonWidget.ClientId = clientId;
         buttonWidget.ProjectionProgramId = projectionProgramId;
@@ -384,6 +387,7 @@ public class DashboardServiceTests
         ButtonWidget dbWidget = await ctx.DashboardWidgets.OfType<ButtonWidget>().SingleAsync(x => x.Id == buttonWidget.Id);
         Assert.AreEqual("Updated", dbWidget.Label);
         Assert.AreEqual(ButtonAppearance.Subtle, dbWidget.Appearance);
+        Assert.AreEqual("stop", dbWidget.Icon);
         Assert.AreEqual(ButtonActionType.SkipProjectionProgramStep, dbWidget.ActionType);
         Assert.AreEqual(clientId, dbWidget.ClientId);
         Assert.AreEqual(projectionProgramId, dbWidget.ProjectionProgramId);
@@ -421,6 +425,7 @@ public class DashboardServiceTests
             DashboardId = dashboard.Id,
             Label = "Updated",
             Appearance = ButtonAppearance.Transparent,
+            Icon = "lightbulb",
             ActionType = ButtonActionType.SkipProjectionProgramStep,
             ClientId = clientId,
             ProjectionProgramId = projectionProgramId,
@@ -434,6 +439,7 @@ public class DashboardServiceTests
 
         await using ApplicationDbContext ctx = new(options);
         ButtonWidget dbWidget = await ctx.DashboardWidgets.OfType<ButtonWidget>().SingleAsync(x => x.Id == existingWidget.Id);
+        Assert.AreEqual("lightbulb", dbWidget.Icon);
         Assert.AreEqual("Updated", dbWidget.Label);
         Assert.AreEqual(ButtonAppearance.Transparent, dbWidget.Appearance);
         Assert.AreEqual(ButtonActionType.SkipProjectionProgramStep, dbWidget.ActionType);
@@ -652,6 +658,233 @@ public class DashboardServiceTests
         Assert.AreEqual(clientId, dbWidget.ClientId);
         Assert.IsFalse(dbWidget.ShowSongTitle);
         Assert.IsTrue(dbWidget.ShowVolumeAndEq);
+    }
+
+    [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesMusicUpNextWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        Guid clientId = Guid.NewGuid();
+        MusicUpNextWidget widget = new()
+        {
+            Id = Guid.NewGuid(),
+            ClientId = clientId,
+            MaxItems = 12,
+            ShowPendingPlaylist = false,
+            IsActive = true
+        };
+
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            MusicUpNextWidget created = await ctx.DashboardWidgets.OfType<MusicUpNextWidget>().SingleAsync(x => x.Id == widget.Id);
+            Assert.AreEqual(clientId, created.ClientId);
+            Assert.AreEqual(12, created.MaxItems);
+            Assert.IsFalse(created.ShowPendingPlaylist);
+        }
+
+        // Out of range is clamped rather than saved as-is.
+        widget.MaxItems = 500;
+        widget.ShowPendingPlaylist = true;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            MusicUpNextWidget updated = await ctx.DashboardWidgets.OfType<MusicUpNextWidget>().SingleAsync(x => x.Id == widget.Id);
+            Assert.AreEqual(MusicUpNextWidget.MaxItemsLimit, updated.MaxItems);
+            Assert.IsTrue(updated.ShowPendingPlaylist);
+        }
+    }
+
+    [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesBeatPulseWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        Guid clientId = Guid.NewGuid();
+        MusicBeatPulseWidget widget = new() { Id = Guid.NewGuid(), ClientId = clientId, IsActive = true };
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        widget.Style = BeatPulseStyle.Count;
+        widget.ShowBpm = false;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using ApplicationDbContext ctx = new(options);
+        MusicBeatPulseWidget saved = await ctx.DashboardWidgets.OfType<MusicBeatPulseWidget>().SingleAsync(x => x.Id == widget.Id);
+        Assert.AreEqual(clientId, saved.ClientId);
+        Assert.AreEqual(BeatPulseStyle.Count, saved.Style);
+        Assert.IsFalse(saved.ShowBpm);
+    }
+
+    [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesScheduleTodayWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        MusicScheduleTodayWidget widget = new() { Id = Guid.NewGuid(), IsActive = true };
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        widget.LocationId = 3;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using ApplicationDbContext ctx = new(options);
+        Assert.AreEqual(3, (await ctx.DashboardWidgets.OfType<MusicScheduleTodayWidget>().SingleAsync(x => x.Id == widget.Id)).LocationId);
+    }
+
+    [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesKiosksOverviewWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        MusicKiosksOverviewWidget widget = new() { Id = Guid.NewGuid(), IsActive = true };
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        widget.LocationId = 7;
+        widget.ShowMasterButtons = false;
+        widget.ShowVolume = true;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using ApplicationDbContext ctx = new(options);
+        MusicKiosksOverviewWidget saved = await ctx.DashboardWidgets.OfType<MusicKiosksOverviewWidget>().SingleAsync(x => x.Id == widget.Id);
+        Assert.AreEqual(7, saved.LocationId);
+        Assert.IsFalse(saved.ShowMasterButtons);
+        Assert.IsTrue(saved.ShowVolume);
+    }
+
+    [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesSoundboardWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        Guid clientId = Guid.NewGuid();
+        Guid first = Guid.NewGuid();
+        Guid second = Guid.NewGuid();
+        AudioClipSoundboardWidget widget = new() { Id = Guid.NewGuid(), ClientId = clientId, IsActive = true };
+        widget.SetClipIds([first, second]);
+
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        // Reordered, a duplicate dropped, and columns clamped.
+        widget.ClipIds = $"{second},{first},{second}";
+        widget.Columns = 9;
+        widget.PlayOnScreenKiosk = true;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using ApplicationDbContext ctx = new(options);
+        AudioClipSoundboardWidget saved = await ctx.DashboardWidgets.OfType<AudioClipSoundboardWidget>().SingleAsync(x => x.Id == widget.Id);
+        Assert.AreEqual(clientId, saved.ClientId);
+        CollectionAssert.AreEqual(new[] { second, first }, saved.GetClipIds());
+        Assert.AreEqual(AudioClipSoundboardWidget.MaxColumns, saved.Columns);
+        Assert.IsTrue(saved.PlayOnScreenKiosk);
+    }
+
+    [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesMusicSongSearchWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        Guid clientId = Guid.NewGuid();
+        Guid playlistId = Guid.NewGuid();
+        MusicSongSearchWidget widget = new() { Id = Guid.NewGuid(), ClientId = clientId, IsActive = true };
+
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        widget.PlaylistId = playlistId;
+        widget.AllowOnKioskScreens = true;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            MusicSongSearchWidget saved = await ctx.DashboardWidgets.OfType<MusicSongSearchWidget>().SingleAsync(x => x.Id == widget.Id);
+            Assert.AreEqual(clientId, saved.ClientId);
+            Assert.AreEqual(playlistId, saved.PlaylistId);
+            Assert.IsTrue(saved.AllowOnKioskScreens);
+        }
+
+        Result<DashboardWidget> copied = await service.SaveWidgetAsync(new MusicSongSearchWidget
+        {
+            Id = widget.Id,
+            DashboardId = dashboard.Id,
+            ClientId = clientId,
+            PlaylistId = null,
+            AllowOnKioskScreens = false,
+            IsActive = true
+        });
+        Assert.IsTrue(copied.Success, copied.Error);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            MusicSongSearchWidget saved = await ctx.DashboardWidgets.OfType<MusicSongSearchWidget>().SingleAsync(x => x.Id == widget.Id);
+            Assert.IsNull(saved.PlaylistId);
+            Assert.IsFalse(saved.AllowOnKioskScreens);
+        }
+    }
+
+    [TestMethod]
+    public async Task DashboardService_SaveWidget_CopiesMusicUpNextConfiguration()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        MusicUpNextWidget existingWidget = new() { Id = Guid.NewGuid(), DashboardId = dashboard.Id, IsActive = true };
+
+        await using (ApplicationDbContext seedCtx = new(options))
+        {
+            seedCtx.DashboardWidgets.Add(existingWidget);
+            await seedCtx.SaveChangesAsync();
+        }
+
+        Guid clientId = Guid.NewGuid();
+        Result<DashboardWidget> result = await service.SaveWidgetAsync(new MusicUpNextWidget
+        {
+            Id = existingWidget.Id,
+            DashboardId = dashboard.Id,
+            ClientId = clientId,
+            MaxItems = 4,
+            ShowPendingPlaylist = false,
+            IsActive = true
+        });
+
+        Assert.IsTrue(result.Success, result.Error);
+
+        await using ApplicationDbContext ctx = new(options);
+        MusicUpNextWidget dbWidget = await ctx.DashboardWidgets.OfType<MusicUpNextWidget>().SingleAsync(x => x.Id == existingWidget.Id);
+        Assert.AreEqual(clientId, dbWidget.ClientId);
+        Assert.AreEqual(4, dbWidget.MaxItems);
+        Assert.IsFalse(dbWidget.ShowPendingPlaylist);
     }
 
     [TestMethod]

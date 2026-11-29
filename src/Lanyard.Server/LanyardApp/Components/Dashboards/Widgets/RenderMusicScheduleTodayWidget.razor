@@ -1,0 +1,263 @@
+@using Lanyard.App.Components.Music.Schedule
+@using Lanyard.Application.Services.MusicScheduling
+@using System.Globalization
+
+@implements IDisposable
+
+@inject IMusicScheduleService _musicScheduleService
+@inject IMusicService _musicService
+@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
+
+@* Today's music schedule at a location. The timeline shows when the tile is wide enough; the
+   list always does. Times are UK wall-clock, like the Music Schedule page. *@
+<FluentCard Height="100%">
+    <div class="schedule-today-widget">
+        @if (_message is { } message)
+        {
+            <div class="schedule-today-widget-empty">@message</div>
+        }
+        else if (_schedule is { } schedule)
+        {
+            <div class="schedule-today-widget-heading">
+                <span>@_today.ToString("dddd d MMMM", CultureInfo.GetCultureInfo("en-GB"))</span>
+                @if (!schedule.IsEnabled)
+                {
+                    <span class="schedule-today-widget-off">The music schedule is off here</span>
+                }
+            </div>
+
+            @if (_parts.Count == 0)
+            {
+                <div class="schedule-today-widget-empty">Nothing planned today.</div>
+            }
+            else
+            {
+                <div class="schedule-today-widget-timeline" aria-hidden="true">
+                    <div class="schedule-today-widget-track">
+                        @foreach (ActiveDaypart part in _parts)
+                        {
+                            (double left, double width) = Span(part);
+                            <div class="schedule-today-widget-block @(IsNow(part) ? "is-now" : null) @(part.Daypart.PlaylistId is null ? "is-off" : null)"
+                                 style="left: @Pct(left); width: @Pct(width)" title="@part.Daypart.Name">
+                                <span>@part.Daypart.Name</span>
+                            </div>
+                        }
+                        <div class="schedule-today-widget-now" style="left: @Pct(NowFraction)"></div>
+                    </div>
+                    <div class="schedule-today-widget-hours">
+                        <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
+                    </div>
+                </div>
+
+                <ul class="schedule-today-widget-list">
+                    @foreach (ActiveDaypart part in _parts)
+                    {
+                        <li @key="(part.Daypart.Id, part.StartDate)" class="@(IsNow(part) ? "is-now" : null)">
+                            <span class="schedule-today-widget-times">
+                                @Times(part)
+                                @if (part.StartDate == _today && part.EndLocal > DayStart.AddDays(1))
+                                {
+                                    <span class="schedule-today-widget-next-day">until tomorrow</span>
+                                }
+                            </span>
+                            <span class="schedule-today-widget-name">
+                                @part.Daypart.Name
+                                @if (IsNow(part))
+                                {
+                                    <span class="schedule-today-widget-badge">Now</span>
+                                }
+                            </span>
+                            <span class="schedule-today-widget-playlist">
+                                @(part.Daypart.PlaylistId is null ? "Music off"
+                                    : part.Daypart.Playlist is { DeleteDate: null } playlist ? playlist.Name
+                                    : "A deleted playlist (the music won't change)")
+                                @if (part.Daypart.Volume is int volume)
+                                {
+                                    <span class="schedule-today-widget-volume"> · volume @volume%</span>
+                                }
+                            </span>
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (_kiosks.Count > 0 && schedule.IsEnabled)
+            {
+                <div class="schedule-today-widget-label">Kiosks here</div>
+                <ul class="schedule-today-widget-kiosks">
+                    @foreach (MusicKiosk kiosk in _kiosks)
+                    {
+                        <li @key="kiosk.Id">
+                            <span class="schedule-today-widget-kiosk-name">@kiosk.Name</span>
+                            <MusicScheduleStatusChip ClientId="kiosk.Id" AllowResume="@(CanControl && Kiosk is null)" />
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+</FluentCard>
+
+@code {
+    private static readonly TimeSpan Tick = TimeSpan.FromMinutes(1);
+
+    // Reload the schedule this often, so a wall screen picks up edits made on the schedule page.
+    private const int ReloadEveryTicks = 5;
+
+    [Parameter]
+    public required MusicScheduleTodayWidget Widget { get; set; }
+
+    [Parameter]
+    public bool AllowTrigger { get; set; } = true;
+
+    // The dashboard's company: a kiosk screen runs signed out, with no company filter of its own.
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
+    private MusicSchedule? _schedule;
+    private IReadOnlyList<ActiveDaypart> _parts = [];
+    private List<MusicKiosk> _kiosks = [];
+    private string? _message;
+    private DateOnly _today;
+    private DateTime _nowLocal;
+    private string? _loadedFor;
+    private int _ticks;
+    private Timer? _timer;
+    private bool _disposed;
+
+    private bool CanControl { get; set; }
+
+    private int? EffectiveCompanyId => CompanyId is > 0 ? CompanyId : null;
+
+    protected override void OnInitialized()
+    {
+        _timer = new Timer(_ => _ = InvokeAsync(OnTickAsync), null, Tick, Tick);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        CanControl = AllowTrigger && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+        await LoadAsync(force: false);
+    }
+
+    private async Task OnTickAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ticks++;
+        bool newDay = RotaTime.Today(DateTime.UtcNow) != _today;
+        await LoadAsync(force: newDay || _ticks % ReloadEveryTicks == 0);
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync(bool force)
+    {
+        _nowLocal = RotaTime.ToVenueLocal(DateTime.UtcNow);
+        _today = DateOnly.FromDateTime(_nowLocal);
+
+        int? locationId = Widget.LocationId;
+        int? companyId = EffectiveCompanyId;
+        bool scopeFailed = false;
+
+        if (Kiosk is null && (locationId is null || companyId is null))
+        {
+            // Signed in: the viewer's location when none is set, and their company for an
+            // unsaved dashboard in the editor (which has no company yet).
+            Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+            scopeFailed = !scope.IsSuccess;
+            locationId ??= scope.Data?.LocationId;
+            companyId ??= scope.Data?.CompanyId;
+        }
+
+        if (locationId is not int location || companyId is not int company)
+        {
+            Clear();
+            _message = Kiosk is not null ? "Choose a location in this widget's settings to show its music schedule."
+                : scopeFailed ? "Couldn't work out your location just now."
+                : "Pick a location at the top of the page, or choose one in this widget's settings.";
+            return;
+        }
+
+        string key = $"{location}|{company}";
+        if (!force && _loadedFor == key)
+        {
+            if (_schedule is not null)
+            {
+                _parts = MusicDaypartRules.OccurrencesOn(_schedule.Dayparts, _today);
+            }
+
+            return;
+        }
+
+        Result<MusicSchedule> result = await _musicScheduleService.GetScheduleForDisplayAsync(company, location);
+        if (!result.IsSuccess || result.Data is null)
+        {
+            // After a blip keep showing the same location's last good schedule; never another's.
+            if (_loadedFor != key || _schedule is null)
+            {
+                Clear();
+                _message = "Couldn't load the music schedule just now.";
+            }
+
+            return;
+        }
+
+        Result<IReadOnlyList<MusicKiosk>> kiosks = await _musicService.GetKiosksAsync(company, location);
+
+        bool sameLocation = _loadedFor == key;
+        _loadedFor = key;
+        _message = null;
+        _schedule = result.Data;
+        _parts = MusicDaypartRules.OccurrencesOn(_schedule.Dayparts, _today);
+        _kiosks = kiosks.IsSuccess && kiosks.Data is not null ? [.. kiosks.Data] : sameLocation ? _kiosks : [];
+    }
+
+    private void Clear()
+    {
+        _loadedFor = null;
+        _schedule = null;
+        _parts = [];
+        _kiosks = [];
+    }
+
+    private bool IsNow(ActiveDaypart part) => part.StartLocal <= _nowLocal && _nowLocal < part.EndLocal;
+
+    private DateTime DayStart => _today.ToDateTime(TimeOnly.MinValue);
+
+    private double NowFraction => Math.Clamp((_nowLocal - DayStart).TotalMinutes / (24 * 60), 0, 1);
+
+    // Where a part sits on today's 24-hour track, clipped to today.
+    private (double Left, double Width) Span(ActiveDaypart part)
+    {
+        double start = Math.Clamp((part.StartLocal - DayStart).TotalMinutes / (24 * 60), 0, 1);
+        double end = Math.Clamp((part.EndLocal - DayStart).TotalMinutes / (24 * 60), 0, 1);
+        return (start, Math.Max(0, end - start));
+    }
+
+    private static string Pct(double fraction) => (fraction * 100).ToString("0.###", CultureInfo.InvariantCulture) + "%";
+
+    private string Times(ActiveDaypart part)
+    {
+        string start = MusicDaypartRules.FormatTime(TimeOnly.FromDateTime(part.StartLocal));
+        string end = MusicDaypartRules.FormatTime(TimeOnly.FromDateTime(part.EndLocal));
+
+        if (part.StartDate < _today)
+        {
+            return $"Until {end}";
+        }
+
+        return $"{start}–{end}";
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _timer?.Dispose();
+    }
+}

@@ -48,6 +48,44 @@ public class MusicScheduleService(
         }
     }
 
+    public async Task<Result<MusicSchedule>> GetScheduleForDisplayAsync(int? companyId, int locationId)
+    {
+        try
+        {
+            // Locations have no company filter of their own, so the company is always checked here.
+            if (companyId is not int company)
+            {
+                return Result<MusicSchedule>.Fail("No company to check the location against.");
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            bool isTheirs = await ctx.Locations
+                .AsNoTracking()
+                .TagWithCallSite()
+                .AnyAsync(x => x.Id == locationId && x.CompanyId == company && x.IsActive);
+
+            if (!isTheirs)
+            {
+                return Result<MusicSchedule>.Fail("That location isn't available.");
+            }
+
+            MusicSchedule? schedule = await ctx.MusicSchedules
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Include(x => x.Dayparts.Where(d => d.IsActive))
+                    .ThenInclude(d => d.Playlist)
+                .FirstOrDefaultAsync(x => x.LocationId == locationId);
+
+            return Result<MusicSchedule>.Ok(schedule ?? new MusicSchedule { LocationId = locationId });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the music schedule for location {LocationId} to show", locationId);
+            return Result<MusicSchedule>.Fail($"Failed to load the music schedule: {ex.Message}");
+        }
+    }
+
     public async Task<Result<bool>> SetEnabledAsync(LocationScope scope, int locationId, bool isEnabled, string actingUserId)
     {
         try

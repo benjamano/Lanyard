@@ -1196,7 +1196,6 @@
   {
     "version": "1.4.45",
     "releaseDate": "2026-11-28",
-    "version": "1.4.45",
     "summary": "Record a real laser game on a kiosk and replay it later, to test scoreboards, screens and lights without anyone playing.",
     "details": [
       "New Record / replay games button on the Clients page (Admins). Record a real laser game as it happens, stopping after the next game ends or when you press Stop recording, with an optional note. The recording uploads to a Packet captures folder in File Manager.",
@@ -1276,8 +1275,13 @@
   {
     "version": "1.4.40",
     "releaseDate": "2026-11-26",
-    "summary": "Booking import only runs where Parties is switched on.",
+    "summary": "Managers are told when a party change leaves the built rota with the wrong party staff.",
     "details": [
+      "When a party or private hire is booked, moved, changed or cancelled after the rota for its day was built (today or the next 14 days), a Party staffing out of date alert appears on Operations alerts and the company's Admins and the location's Managers get a push.",
+      "Rerun Auto-build for that day, on the alert or on the party, opens the rota with Auto-build ready for just that day. The alert clears itself once the day matches the bookings again.",
+      "A published shift for a cancelled or moved party is never changed for you: the alert names it so you can change it on the rota and publish.",
+      "Bookings brought in, moved or cancelled by the Just Step booking import are checked the same way, once per import, so a season of new bookings is a single push rather than one per day.",
+      "Changing Party staffing on Party Settings checks today and the next 14 days the same way. Turn the push off under Notifications if you'd rather only see the alert.",
       "The Just Step Online booking import now only brings bookings in at locations that have Parties switched on, and the Booking Import page is hidden while Parties is off.",
       "A failed booking import now shows as Booking import failed on the Alerts page, with an Open Booking Import link."
     ]
@@ -1316,6 +1320,81 @@
     "summary": "Capture cards stay in widescreen after a kiosk restarts.",
     "details": [
       "Kiosks now open a capture card once, straight in its widescreen mode, and ask it to switch if it comes up in a smaller one. This is to stop a card opening in a small 4:3 mode after the kiosk restarts, which only came right once something else, like the Windows Camera app, had opened it."
+    ]
+  },
+  {
+    "version": "1.4.55",
+    "releaseDate": "2026-11-29",
+    "summary": "Solo laser games no longer show a team as the winner.",
+    "details": [
+      "In the Laser Game Status widget's past games, a solo game now shows the top gun as the winner (for example \"Gun 7 won\", marked Solo) instead of \"Red won\". Hall of Fame team totals also leave solo games out, and a projection screen showing the last game's winner names the top gun after a solo game."
+    ]
+  },
+  {
+    "version": "1.4.56",
+    "releaseDate": "2026-11-29",
+    "summary": "Dashboard buttons can show an icon.",
+    "details": [
+      "Button widgets now have an Icon setting in the dashboard designer. Pick from a set of icons (play, stop, megaphone, lights and more) to show one with the button's label, or on its own if the label is left blank."
+    ]
+  },
+  {
+    "version": "1.4.57",
+    "releaseDate": "2026-11-29",
+    "summary": "The What's On Today widget scrolls to the party that's on now.",
+    "details": [
+      "Later in the day the What's On Today dashboard widget scrolls its list to the most recent party to start (or the next one, before any have started), instead of starting at the parties from hours ago. Earlier parties still running stay above it, and parties under way are marked \"On now\"."
+    ]
+  },
+  {
+    "version": "1.4.58",
+    "releaseDate": "2026-11-29",
+    "summary": "Projection videos can play to the end, and songs can be queued to play next and reordered on a dashboard.",
+    "details": [
+      "On the Music page, a song's ⋯ menu now has Play next and Add to queue. Added songs play before the playlist carries on from where it was, and are marked Added in Up next.",
+      "New Up next dashboard widget: the songs a kiosk plays next. Songs people added can be dragged into a new order, moved with the arrow buttons, or removed.",
+      "Play a Video steps in projection programs have a new Wait Until Video Ends switch. With it on, the program stays on the step until the video finishes, then moves on, instead of cutting the video off after a set time. A briefing started from a dashboard button now plays in full, then its window closes and the screen goes back to what it normally shows.",
+      "Pausing a projection program now pauses the video on screen too, and resuming carries on from the same point."
+    ]
+  },
+  {
+    "version": "1.4.59",
+    "releaseDate": "2026-11-29",
+    "summary": "A Song search dashboard widget for playing or queueing any song.",
+    "details": [
+      "New Song search dashboard widget: find a song by name or album and play it now, play it next, or add it to the queue. It can search one playlist instead of the whole library, and is off on kiosk screens unless you allow it."
+    ]
+  },
+  {
+    "version": "1.4.60",
+    "releaseDate": "2026-11-29",
+    "summary": "A Soundboard dashboard widget for playing audio clips with one tap.",
+    "details": [
+      "New Soundboard dashboard widget: big buttons that play the audio clips you choose on a kiosk, with a Stop button while one plays. It can play on whichever kiosk is showing the dashboard."
+    ]
+  },
+  {
+    "version": "1.4.61",
+    "releaseDate": "2026-11-29",
+    "summary": "An All kiosks' music dashboard widget, with Pause all and Resume all.",
+    "details": [
+      "New All kiosks' music dashboard widget: what every kiosk at a location (or all of them) is playing, with play and pause for each and Pause all / Resume all after a confirm."
+    ]
+  },
+  {
+    "version": "1.4.62",
+    "releaseDate": "2026-11-29",
+    "summary": "A Music schedule today dashboard widget.",
+    "details": [
+      "New Music schedule today dashboard widget: today's parts of the day at a location with what each plays, a 24-hour bar with the time now, and where each kiosk is in the schedule."
+    ]
+  },
+  {
+    "version": "1.4.63",
+    "releaseDate": "2026-11-29",
+    "summary": "A Beat pulse dashboard widget that shows the song's tempo.",
+    "details": [
+      "New Beat pulse dashboard widget: the tempo of the song a kiosk is playing, with a light that pulses (or counts 1 2 3 4) on the beat."
     ]
   }
 ]

@@ -1,0 +1,16 @@
+@inherits WidgetSettingsBase<MusicKiosksOverviewWidget>
+
+<div class="widget-settings">
+    <LocationPicker Value="@W.LocationId" ValueChanged="@(v => SetAsync(() => W.LocationId = v, "Changed the location"))"
+                    NoneText="All locations" ManagersPickTheirOwn="true" />
+    <FluentSwitch Value="@W.ShowMasterButtons"
+                  ValueChanged="@(v => SetAsync(() => W.ShowMasterButtons = v, v ? "Showed Pause all and Resume all" : "Hid Pause all and Resume all"))"
+                  Label="Show Pause all and Resume all" />
+    <FluentSwitch Value="@W.ShowVolume"
+                  ValueChanged="@(v => SetAsync(() => W.ShowVolume = v, v ? "Showed each kiosk's volume" : "Hid each kiosk's volume"))"
+                  Label="Show each kiosk's volume" />
+    <div class="widget-settings-note">
+        Pausing by hand holds the music schedule off that kiosk until its next change, the same as on the Music page.
+        Resume all carries on the kiosks that are paused or stopped with a song loaded.
+    </div>
+</div>

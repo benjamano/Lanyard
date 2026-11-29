@@ -53,6 +53,37 @@ public class AudioClipService(
         }
     }
 
+    public async Task<Result<List<AudioClip>>> GetByIdsAsync(IReadOnlyCollection<Guid> clipIds, int? companyId)
+    {
+        if (clipIds.Count == 0)
+        {
+            return Result<List<AudioClip>>.Ok([]);
+        }
+
+        try
+        {
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            IQueryable<AudioClip> query = ctx.AudioClips
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Include(x => x.Location)
+                .Where(x => clipIds.Contains(x.Id) && x.DeleteDate == null);
+
+            if (companyId is int id)
+            {
+                query = query.Where(x => x.CompanyId == id);
+            }
+
+            return Result<List<AudioClip>>.Ok(await query.ToListAsync());
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to load {Count} audio clips for a soundboard", clipIds.Count);
+            return Result<List<AudioClip>>.Fail($"Failed to load the clips: {ex.Message}");
+        }
+    }
+
     public async Task<Result<AudioClip>> UploadAsync(LocationScope scope, IFormFile file, AudioClipDetails details, string userId, CancellationToken ct = default)
     {
         try

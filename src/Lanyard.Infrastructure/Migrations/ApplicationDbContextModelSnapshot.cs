@@ -3290,6 +3290,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("DurationSeconds")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("GameMode")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("PlayedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -5661,6 +5664,29 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(13);
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.AudioClipSoundboardWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("AudioClipSoundboardWidget_ClientId");
+
+                    b.Property<string>("ClipIds")
+                        .HasColumnType("text")
+                        .HasColumnName("AudioClipSoundboardWidget_ClipIds");
+
+                    b.Property<int>("Columns")
+                        .HasColumnType("integer")
+                        .HasColumnName("AudioClipSoundboardWidget_Columns");
+
+                    b.Property<bool>("PlayOnScreenKiosk")
+                        .HasColumnType("boolean")
+                        .HasColumnName("AudioClipSoundboardWidget_PlayOnScreenKiosk");
+
+                    b.HasDiscriminator().HasValue(27);
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.AutomationRuleStatusWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
@@ -5687,6 +5713,10 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int?>("DisplayIndex")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Icon")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Label")
                         .HasColumnType("text");
@@ -5873,6 +5903,44 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(24);
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicBeatPulseWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("MusicBeatPulseWidget_ClientId");
+
+                    b.Property<bool>("ShowBpm")
+                        .HasColumnType("boolean")
+                        .HasColumnName("MusicBeatPulseWidget_ShowBpm");
+
+                    b.Property<int>("Style")
+                        .HasColumnType("integer")
+                        .HasColumnName("MusicBeatPulseWidget_Style");
+
+                    b.HasDiscriminator().HasValue(30);
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicKiosksOverviewWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("MusicKiosksOverviewWidget_LocationId");
+
+                    b.Property<bool>("ShowMasterButtons")
+                        .HasColumnType("boolean")
+                        .HasColumnName("MusicKiosksOverviewWidget_ShowMasterButtons");
+
+                    b.Property<bool>("ShowVolume")
+                        .HasColumnType("boolean")
+                        .HasColumnName("MusicKiosksOverviewWidget_ShowVolume");
+
+                    b.HasDiscriminator().HasValue(28);
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicPlaylistSelectorWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
@@ -5882,6 +5950,36 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasColumnName("MusicPlaylistSelectorWidget_ClientId");
 
                     b.HasDiscriminator().HasValue(6);
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicScheduleTodayWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("MusicScheduleTodayWidget_LocationId");
+
+                    b.HasDiscriminator().HasValue(29);
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicSongSearchWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<bool>("AllowOnKioskScreens")
+                        .HasColumnType("boolean")
+                        .HasColumnName("MusicSongSearchWidget_AllowOnKioskScreens");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("MusicSongSearchWidget_ClientId");
+
+                    b.Property<Guid?>("PlaylistId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("MusicSongSearchWidget_PlaylistId");
+
+                    b.HasDiscriminator().HasValue(26);
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicTimelineWidget", b =>
@@ -5899,6 +5997,25 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasColumnType("boolean");
 
                     b.HasDiscriminator().HasValue(7);
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicUpNextWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("MusicUpNextWidget_ClientId");
+
+                    b.Property<int>("MaxItems")
+                        .HasColumnType("integer")
+                        .HasColumnName("MusicUpNextWidget_MaxItems");
+
+                    b.Property<bool>("ShowPendingPlaylist")
+                        .HasColumnType("boolean")
+                        .HasColumnName("MusicUpNextWidget_ShowPendingPlaylist");
+
+                    b.HasDiscriminator().HasValue(25);
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.MyShiftsWidget", b =>
