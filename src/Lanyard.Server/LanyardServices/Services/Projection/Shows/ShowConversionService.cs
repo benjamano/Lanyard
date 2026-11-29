@@ -29,7 +29,7 @@ public interface IShowConversionService
 /// Each program is converted under its <see cref="ShowLocks"/> lock, so the startup sweep, an
 /// on-demand conversion and an editor publish can't change the same show's revisions at once.
 /// </summary>
-public sealed class ShowConversionService(ISystemDbContextFactory factory, ShowLocks locks, ILogger<ShowConversionService> logger) : IShowConversionService
+public sealed class ShowConversionService(ISystemDbContextFactory factory, ShowLocks locks, IShowPublishEvents publishEvents, ILogger<ShowConversionService> logger) : IShowConversionService
 {
 
     public async Task<Result<bool>> EnsureConvertedAsync(Guid programId, bool replace = false, CancellationToken cancellationToken = default)
@@ -129,7 +129,7 @@ public sealed class ShowConversionService(ISystemDbContextFactory factory, ShowL
 
         // Superseded first, in its own save, because Postgres checks the one-live-revision index
         // per statement; one transaction so a failure never leaves the show with nothing to play.
-        await using IDbContextTransaction? transaction = ctx.Database.IsRelational() ? await ctx.Database.BeginTransactionAsync(cancellationToken) : null;
+        await using IDbContextTransaction? transaction = await ShowDb.BeginTransactionIfSupportedAsync(ctx, cancellationToken);
 
         foreach (ShowRevision revision in current)
         {
@@ -179,6 +179,12 @@ public sealed class ShowConversionService(ISystemDbContextFactory factory, ShowL
         }
 
         logger.LogInformation("Converted projection program {ProgramId} ({StepCount} steps) into show revision {RevisionNumber}", programId, steps.Count, nextNumber);
+
+        // A rebuild (the step editor saved) is a new publish: screens playing it pick it up.
+        if (current.Count > 0)
+        {
+            publishEvents.RaisePublished(programId);
+        }
 
         return true;
     }

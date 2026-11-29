@@ -1,3 +1,6 @@
+using Lanyard.Application.Services.Projection.Shows;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
+using Lanyard.Tests.Services.Projection.Shows;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Infrastructure.DataAccess;
@@ -31,7 +34,11 @@ public class KioskOfflineManifestServiceTests
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
-        return new KioskOfflineManifestService(factoryMock.Object, new TestClock(new DateTime(2026, 10, 15, 9, 0, 0, DateTimeKind.Utc)), NullLogger<KioskOfflineManifestService>.Instance);
+        Mock<ISystemDbContextFactory> systemFactory = new();
+        systemFactory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new ApplicationDbContext(options));
+
+        return new KioskOfflineManifestService(factoryMock.Object, new TestClock(new DateTime(2026, 10, 15, 9, 0, 0, DateTimeKind.Utc)), TestShowConversion.Real(systemFactory.Object), NullLogger<KioskOfflineManifestService>.Instance);
     }
 
     // One kiosk, one screen, one program with every kind of step.
@@ -121,10 +128,11 @@ public class KioskOfflineManifestServiceTests
         Assert.AreEqual(1, display.DisplayIndex);
         Assert.AreEqual("Arena loop", display.ProgramName);
         Assert.IsTrue(display.IsDarkTheme);
+        // The Delay after the dashboard lengthened the dashboard's scene, which can't play offline.
         CollectionAssert.AreEqual(
-            new[] { ProjectionTemplateNames.ShowText, ProjectionTemplateNames.PlayVideo, ProjectionTemplateNames.Delay },
+            new[] { ProjectionTemplateNames.ShowText, ProjectionTemplateNames.PlayVideo },
             display.Steps.Select(x => x.TemplateName).ToArray(),
-            "The dashboard step is left out and the deleted step never appears.");
+            "The dashboard scene is left out and the deleted step never appears.");
         Assert.AreEqual(1, display.SkippedStepCount, "Only the dashboard counts as skipped; deleted steps aren't part of the program.");
     }
 
@@ -148,7 +156,7 @@ public class KioskOfflineManifestServiceTests
         Assert.IsTrue(result.IsSuccess, result.Error);
         KioskOfflineDisplayDTO display = result.Data!.Displays.Single();
         Assert.IsFalse(display.Steps.Any(x => x.TemplateName == Lanyard.Application.Services.Projection.GameWaitStepNames.Template));
-        Assert.AreEqual(2, display.SkippedStepCount, "The dashboard and the wait step are both skipped.");
+        Assert.AreEqual(2, display.SkippedStepCount, "The dashboard and the wait scene are both skipped.");
     }
 
     [TestMethod]
@@ -265,6 +273,9 @@ public class KioskOfflineManifestServiceTests
             await ctx.SaveChangesAsync();
         }
 
+        // As the step editor does after a save: the show is rebuilt from the steps.
+        await ReconvertAsync(options);
+
         string edited = (await service.BuildManifestAsync(seed.ClientId)).Data!.ManifestVersion;
         Assert.AreNotEqual(first, edited);
     }
@@ -281,6 +292,22 @@ public class KioskOfflineManifestServiceTests
         Assert.IsFalse((await service.IsFileInManifestAsync(Guid.NewGuid(), seed.VideoFileId)).IsSuccess);
     }
 
+    private static async Task ReconvertAsync(DbContextOptions<ApplicationDbContext> options)
+    {
+        Mock<ISystemDbContextFactory> systemFactory = new();
+        systemFactory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new ApplicationDbContext(options));
+
+        IShowConversionService conversion = TestShowConversion.Real(systemFactory.Object);
+
+        await using ApplicationDbContext ctx = new(options);
+
+        foreach (Guid programId in await ctx.ProjectionPrograms.Select(p => p.Id).ToListAsync())
+        {
+            await conversion.EnsureConvertedAsync(programId, replace: true);
+        }
+    }
+
     private static async Task BindTextStepAsync(DbContextOptions<ApplicationDbContext> options, Seed seed, string bindingKey, string? fallback)
     {
         await using ApplicationDbContext ctx = new(options);
@@ -292,6 +319,7 @@ public class KioskOfflineManifestServiceTests
         text.Value = fallback;
 
         await ctx.SaveChangesAsync();
+        await ReconvertAsync(options);
     }
 
     [TestMethod]
@@ -306,10 +334,10 @@ public class KioskOfflineManifestServiceTests
         await BindTextStepAsync(options, seed, ProjectionBindingKeys.TopScoreToday, "");
         Result<KioskOfflineManifestDTO> withoutFallback = await GetService(options).BuildManifestAsync(seed.ClientId);
 
-        Assert.AreEqual("Beat today's best!", withFallback.Data!.Displays.Single().Steps.First(x => x.StepId == seed.TextStepId).Text);
+        Assert.AreEqual("Beat today's best!", withFallback.Data!.Displays.Single().Steps[0].Text);
         Assert.AreEqual(
             ProjectionBindingCatalogue.Find(ProjectionBindingKeys.TopScoreToday)!.DefaultFallback,
-            withoutFallback.Data!.Displays.Single().Steps.First(x => x.StepId == seed.TextStepId).Text);
+            withoutFallback.Data!.Displays.Single().Steps[0].Text);
     }
 
     [TestMethod]

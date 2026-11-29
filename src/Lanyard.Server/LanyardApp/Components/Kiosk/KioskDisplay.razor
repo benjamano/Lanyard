@@ -1,39 +1,41 @@
-﻿@implements IDisposable
-@using Lanyard.App.Components.Kiosk.Templates
-@using Lanyard.Application.Services.Projection
-@using Lanyard.App.Components.Pages.Staff.Dashboards
+﻿@implements IAsyncDisposable
+@using Lanyard.App.Components.Kiosk.Show
+@using Lanyard.Shared.Projection.Shows
 
 @inject IProjectionProgramRunnerService _programRunner
+@inject IJSRuntime JS
 @inject ILogger<KioskDisplay> _logger
 
-@if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.TemplateNames.ShowText)
-{
-    <KioskShowTextTemplate Step="CurrentProjectionStep" BoundValues="_boundValues" />
-}
-else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.TemplateNames.PlayVideo)
-{
-    // Reports go against the announcement this video was drawn for, so a late one from an
-    // earlier step, or the previous pass of this one, is turned away by the runner.
-    int videoSequence = _appliedStepSequence ?? 0;
+<HeadContent>
+    <link rel="stylesheet" href="css/showPlayer.css" />
+</HeadContent>
 
-    <KioskPlayVideoTemplate @key="_videoKey"
-                            Step="CurrentProjectionStep"
-                            IsPaused="_isPaused"
-                            OnVideoLoaded="@(duration => HandleVideoLoaded(videoSequence, duration))"
-                            OnVideoEnded="@(() => HandleVideoEnded(videoSequence))" />
-}
-else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.TemplateNames.Dashboard)
-{
-    <RenderDashboardTemplate Step="CurrentProjectionStep" ClientId="ClientId" ViewerToken="@ViewerToken" />
-}
-else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.TemplateNames.LiveCapture)
-{
-    <KioskLiveCaptureTemplate Step="CurrentProjectionStep" ClientId="ClientId" ViewerToken="@ViewerToken" />
-}
+@* Two stages: the scene on screen and the one coming in (or going out) during a transition.
+   showPlayer.js runs the transitions and the videos; Blazor draws everything else. *@
+<div class="show-player" @ref="_root">
+    @for (int i = 0; i < 2; i++)
+    {
+        int stage = i;
+        StageContent? content = _stages[stage];
+
+        <div class="show-stage" id="@ShowPlayerPlan.StageId(stage)" data-front="@(stage == _front ? "1" : "0")">
+            @if (content is not null)
+            {
+                <SceneStage @key="content.Key"
+                            Scene="content.Scene"
+                            ShowId="ShowId"
+                            Stage="stage"
+                            BoundValues="content.Values"
+                            ClientId="ClientId"
+                            ViewerToken="@ViewerToken" />
+            }
+        </div>
+    }
+</div>
 
 @code {
-    [Parameter]
-    public ProjectionProgram projectionProgram { get; set; } = new() { Name = "" };
+    [Parameter, EditorRequired]
+    public Guid ShowId { get; set; }
 
     [Parameter]
     public Guid ClientId { get; set; }
@@ -54,34 +56,38 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
     public bool IsTemporaryTrigger { get; set; }
 
     [Parameter]
-    public EventCallback<ProjectionProgramStep?> OnCurrentStepChanged { get; set; }
+    public EventCallback<ProjectionRunState?> OnSceneChanged { get; set; }
 
     [Parameter]
     public EventCallback<bool> OnPauseChanged { get; set; }
 
-    public ProjectionProgramStep CurrentProjectionStep { get; set; } = new();
+    [Parameter]
+    public EventCallback<string> OnStartFailed { get; set; }
 
-    // This component no longer owns the step loop - IProjectionProgramRunnerService does, as a
-    // singleton the rest of the app can see and control. The runner and this circuit live in the
-    // same process, so the subscription below is a plain in-process event, not another SignalR hop.
+    // Key changes whenever a stage gets a different scene, so its elements (and the video hosts
+    // showPlayer.js fills) are made fresh. A held copy of the scene keeps the key and the video.
+    private sealed record StageContent(ShowScene Scene, int Key, IReadOnlyDictionary<string, string> Values);
+
+    private readonly StageContent?[] _stages = new StageContent?[2];
+    private int _front;
+
+    // This component doesn't own the show: IProjectionProgramRunnerService does, as a singleton
+    // the rest of the app can see and control. It runs in the same process as this circuit, so
+    // the subscriptions below are plain in-process events, not another SignalR hop.
     private Guid? _runId;
-    private IReadOnlyList<ProjectionProgramStep> _steps = [];
 
-    // Live values for the on-screen step's data-bound parameters. Only replaced when a step that
-    // renders is applied, so a Delay step keeps the previous step's text and values together.
-    private IReadOnlyDictionary<Guid, string> _boundValues = new Dictionary<Guid, string>();
-
-    // The runner's StepSequence for the step on screen. Each announcement is drawn once, and
+    // The runner's StepSequence for the scene on screen. Each announcement is drawn once, and
     // never one older than what's already drawn.
-    private int? _appliedStepSequence;
+    private int? _appliedSequence;
     private bool _isPaused;
+    private bool _firstScene = true;
 
-    // A Wait Until Video Ends step gets a fresh video element every time it comes round, so a
-    // program that repeats it plays the video from the start again (and gets a new end). Other
-    // video steps keep one element, so consecutive steps of the same looping video don't restart.
-    private object _videoKey = SteadyVideoKey;
-    private int _videoWaitOccurrence;
-    private static readonly object SteadyVideoKey = new();
+    private ElementReference _root;
+    private IJSObjectReference? _player;
+    private DotNetObjectReference<KioskDisplay>? _selfRef;
+    private ShowEnterPlan? _pendingEnter;
+    private bool _refitAfterRender;
+    private bool _disposed;
 
     protected override void OnInitialized()
     {
@@ -93,34 +99,32 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
     public async Task StartProcessingAsync()
     {
         Result<Guid> startResult = await _programRunner.StartAsync(
-            ClientId, DisplayIndex, projectionProgram.Id, RepeatInfinitely, RepeatCount, IsTemporaryTrigger);
+            ClientId, DisplayIndex, ShowId, RepeatInfinitely, RepeatCount, IsTemporaryTrigger);
 
         if (!startResult.IsSuccess)
         {
-            _logger.LogWarning("Failed to start projection program {ProgramId} for client {ClientId} display {DisplayIndex}: {Error}", projectionProgram.Id, ClientId, DisplayIndex, startResult.Error);
+            _logger.LogWarning("Failed to start show {ShowId} for client {ClientId} display {DisplayIndex}: {Error}", ShowId, ClientId, DisplayIndex, startResult.Error);
 
-            _toastService.ShowError($"Failed to start projection program: {startResult.Error}");
+            await OnStartFailed.InvokeAsync(startResult.Error ?? "The show couldn't start.");
 
             return;
         }
 
         _runId = startResult.Data;
 
-        // The runner raises its first step-advanced event from a background task that can beat
-        // StartAsync's return, so paint from the run's current state rather than relying on
-        // having been subscribed in time to catch it.
+        // The runner raises its first scene event from a background task that can beat StartAsync's
+        // return, and a page that joined a show already playing has missed it, so paint from the
+        // run's current state rather than relying on having been subscribed in time.
         ProjectionRunState? state = _programRunner.GetRunningState(ClientId, DisplayIndex);
 
-        if (state is not null)
+        if (state is not null && state.RunId == _runId)
         {
-            _steps = state.Steps;
             _isPaused = state.IsPaused;
 
-            // StepSequence 0: the runner hasn't announced its first step yet. This page subscribed
-            // before starting the run, so that announcement's event is still to come.
+            // StepSequence 0: the runner hasn't announced its first scene yet; its event is to come.
             if (state.StepSequence > 0)
             {
-                await ApplyStepAsync(state.CurrentStepIndex, state.StepSequence);
+                await ApplySceneAsync(state);
             }
         }
     }
@@ -136,12 +140,12 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
         // has already moved on again, this announcement is stale: its successor's event follows.
         ProjectionRunState? state = _programRunner.GetRunningState(ClientId, DisplayIndex);
 
-        if (state is null || state.CurrentStepIndex != stepIndex)
+        if (state is null || state.CurrentStepIndex != stepIndex || (_runId is Guid runId && state.RunId != runId))
         {
             return;
         }
 
-        _ = ApplyStepAsync(stepIndex, state.StepSequence);
+        _ = ApplySceneAsync(state);
     }
 
     private void HandleStepValuesChanged(Guid clientId, int displayIndex, int stepIndex)
@@ -151,15 +155,20 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
             return;
         }
 
-        // Only repaint if it's the step on screen that refreshed.
-        if (stepIndex < 0 || stepIndex >= _steps.Count || !ReferenceEquals(_steps[stepIndex], CurrentProjectionStep))
+        ProjectionRunState? state = _programRunner.GetRunningState(ClientId, DisplayIndex);
+
+        _ = InvokeAsync(() =>
         {
-            return;
-        }
+            // Only the scene on screen takes new values.
+            if (state is null || state.StepSequence != _appliedSequence || _stages[_front] is not StageContent front)
+            {
+                return;
+            }
 
-        _boundValues = _programRunner.GetRunningState(ClientId, DisplayIndex)?.BoundValues ?? _boundValues;
-
-        _ = InvokeAsync(StateHasChanged);
+            _stages[_front] = front with { Values = state.BoundValues };
+            _refitAfterRender = true;
+            StateHasChanged();
+        });
     }
 
     private void HandlePauseChanged(Guid clientId, int displayIndex, bool isPaused)
@@ -173,70 +182,158 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
         {
             _isPaused = isPaused;
 
-            StateHasChanged();
+            try
+            {
+                if (_player is not null)
+                {
+                    await _player.InvokeVoidAsync("setPaused", isPaused);
+                }
+            }
+            catch (JSDisconnectedException) { }
+            catch (JSException ex)
+            {
+                _logger.LogWarning(ex, "Couldn't pause the videos on client {ClientId} display {DisplayIndex}", ClientId, DisplayIndex);
+            }
 
             await OnPauseChanged.InvokeAsync(isPaused);
         });
     }
 
-    private async Task ApplyStepAsync(int stepIndex, int stepSequence)
+    private Task ApplySceneAsync(ProjectionRunState state) => InvokeAsync(async () =>
     {
-        if (_steps.Count == 0)
-        {
-            _steps = _programRunner.GetRunningState(ClientId, DisplayIndex)?.Steps ?? [];
-        }
-
-        if (stepIndex < 0 || stepIndex >= _steps.Count)
-        {
-            return;
-        }
-
-        ProjectionProgramStep step = _steps[stepIndex];
-
-        // Delay and Wait for Game steps hold, they don't render - whatever the previous step put
-        // on screen stays.
-        if (KioskTemplateConstants.IsHoldOnly(step.Template?.Name))
+        // StartProcessingAsync paints the current scene in case its event came too early to catch,
+        // so a scene can arrive here twice, in either order. Drawing an announcement again would
+        // restart its video; drawing an older one would put a previous scene back. The same scene
+        // on the next pass of a repeating show is a new, higher, announcement.
+        if (_appliedSequence is int applied && state.StepSequence <= applied)
         {
             return;
         }
 
-        await InvokeAsync(async () =>
+        if (state.CurrentScene is not ShowScene scene)
         {
-            // StartProcessingAsync paints the current step in case its step-advanced event came
-            // too early to catch, so a step can arrive here twice, in either order, and its
-            // snapshot can be older than an event already drawn. Drawing an announcement again
-            // would restart a Wait Until Video Ends video; drawing an older one would put a
-            // previous step back on screen. The same step on the next pass of a repeating
-            // program is a new, higher, announcement.
-            if (_appliedStepSequence is int applied && stepSequence <= applied)
+            return;
+        }
+
+        _appliedSequence = state.StepSequence;
+
+        StageContent? front = _stages[_front];
+
+        // A held copy of the scene (from an old Delay or Wait for Game step) keeps its video going
+        // on the same stage instead of starting it again.
+        bool continues = front is not null
+            && scene.ContinuePreviousBackground
+            && scene.BackgroundKind == SceneBackgroundKind.Video
+            && front.Scene.BackgroundKind == SceneBackgroundKind.Video
+            && front.Scene.BackgroundFileId == scene.BackgroundFileId;
+
+        int target = front is null || continues ? _front : 1 - _front;
+        int? previous = front is null || continues ? null : _front;
+
+        _stages[target] = new StageContent(scene, continues ? front!.Key : state.StepSequence, state.BoundValues);
+        _front = target;
+
+        // Only a page that joined part-way through (a reload) picks its videos up mid-scene.
+        TimeSpan played = _firstScene ? state.ScenePlayed : TimeSpan.Zero;
+        _firstScene = false;
+
+        List<ShowVideoMount> videos = ShowPlayerPlan.Videos(ShowId, scene, target, played);
+
+        if (continues)
+        {
+            // Videos already playing in the same place on this stage keep playing.
+            HashSet<(string, string)> playing = [.. ShowPlayerPlan.Videos(ShowId, front!.Scene, target, TimeSpan.Zero).Select(v => (v.HostId, v.Url))];
+            videos.RemoveAll(v => playing.Contains((v.HostId, v.Url)));
+        }
+
+        ShowScene? next = state.NextStepIndex is int nextIndex && nextIndex < state.Scenes.Count ? state.Scenes[nextIndex] : null;
+
+        _pendingEnter = new ShowEnterPlan(
+            ShowPlayerPlan.StageId(target),
+            previous is int p ? ShowPlayerPlan.StageId(p) : null,
+            state.StepSequence,
+            continues ? "cut" : ShowPlayerPlan.TransitionName(scene.Transition),
+            scene.TransitionMilliseconds,
+            continues,
+            _isPaused,
+            videos,
+            ShowPlayerPlan.Preload(ShowId, next));
+
+        StateHasChanged();
+
+        await OnSceneChanged.InvokeAsync(state);
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_player is null)
             {
-                return;
+                _selfRef = DotNetObjectReference.Create(this);
+                _player = await JS.InvokeAsync<IJSObjectReference>("import", "./js/showPlayer.js");
+                await _player.InvokeVoidAsync("init", _root, _selfRef);
             }
 
-            _appliedStepSequence = stepSequence;
-            CurrentProjectionStep = step;
-            _videoKey = VideoEndWait.WaitsForVideoEnd(step) ? ++_videoWaitOccurrence : SteadyVideoKey;
-            _boundValues = _programRunner.GetRunningState(ClientId, DisplayIndex)?.BoundValues ?? new Dictionary<Guid, string>();
-
-            StateHasChanged();
-
-            await OnCurrentStepChanged.InvokeAsync(step);
-        });
-    }
-
-    private void HandleVideoLoaded(int stepSequence, double durationSeconds)
-    {
-        if (ReportingRunId() is Guid runId)
+            if (_pendingEnter is ShowEnterPlan plan)
+            {
+                _pendingEnter = null;
+                _refitAfterRender = false;
+                await _player.InvokeVoidAsync("enter", plan);
+            }
+            else if (_refitAfterRender)
+            {
+                _refitAfterRender = false;
+                await _player.InvokeVoidAsync("refit");
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException ex)
         {
-            LogRejectedReport(_programRunner.ReportVideoLoaded(ClientId, DisplayIndex, runId, stepSequence, durationSeconds), "loaded");
+            _logger.LogWarning(ex, "The show player failed on client {ClientId} display {DisplayIndex}", ClientId, DisplayIndex);
         }
     }
 
-    private void HandleVideoEnded(int stepSequence)
+    /// <summary>The outgoing stage has finished leaving: drop its scene so its dashboards and cameras stop.</summary>
+    [JSInvokable]
+    public Task TransitionFinished(int sequence) => InvokeAsync(() =>
+    {
+        if (sequence != _appliedSequence || _stages[1 - _front] is null)
+        {
+            return;
+        }
+
+        _stages[1 - _front] = null;
+        StateHasChanged();
+    });
+
+    /// <summary>The video whose end moves this scene on has loaded: its length in seconds, or -1.</summary>
+    [JSInvokable]
+    public void VideoLoaded(int sequence, double durationSeconds)
     {
         if (ReportingRunId() is Guid runId)
         {
-            LogRejectedReport(_programRunner.ReportVideoEnded(ClientId, DisplayIndex, runId, stepSequence), "ended");
+            LogRejectedReport(_programRunner.ReportVideoLoaded(ClientId, DisplayIndex, runId, sequence, durationSeconds), "loaded");
+        }
+    }
+
+    /// <summary>The video whose end moves this scene on finished, or couldn't play.</summary>
+    [JSInvokable]
+    public void VideoEnded(int sequence, bool failed)
+    {
+        if (failed)
+        {
+            _logger.LogWarning("A show video failed to play on client {ClientId} display {DisplayIndex}, moving on", ClientId, DisplayIndex);
+        }
+
+        if (ReportingRunId() is Guid runId)
+        {
+            LogRejectedReport(_programRunner.ReportVideoEnded(ClientId, DisplayIndex, runId, sequence), "ended");
         }
     }
 
@@ -249,21 +346,36 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
         }
     }
 
-    // The first step can render before StartAsync has handed back the run id; until then the run
+    // The first scene can render before StartAsync has handed back the run id; until then the run
     // on this display is the one this page just started.
     private Guid? ReportingRunId() => _runId ?? _programRunner.GetRunningState(ClientId, DisplayIndex)?.RunId;
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        _disposed = true;
+
         _programRunner.OnProgramStepAdvanced -= HandleStepAdvanced;
         _programRunner.OnProgramPauseChanged -= HandlePauseChanged;
         _programRunner.OnProgramStepValuesChanged -= HandleStepValuesChanged;
 
-        // Passing the run id makes this a no-op if a newer kiosk circuit has already taken over
-        // this display - on a page reload the replacing circuit can start before this one disposes.
-        if (_runId is not null)
+        // Not a stop: the show keeps playing briefly in case this page is reloading, and a newer
+        // page that has already taken the display over makes this a no-op.
+        if (_runId is Guid runId)
         {
-            _programRunner.Stop(ClientId, DisplayIndex, _runId);
+            _programRunner.Release(ClientId, DisplayIndex, runId);
         }
+
+        try
+        {
+            if (_player is not null)
+            {
+                await _player.InvokeVoidAsync("dispose");
+                await _player.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+
+        _selfRef?.Dispose();
     }
 }

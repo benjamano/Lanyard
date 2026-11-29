@@ -1,3 +1,4 @@
+using Lanyard.Shared.Projection.Shows;
 ﻿using Lanyard.Application.Services;
 using Lanyard.Application.Services.Checklists;
 using Lanyard.Application.Services.Locations;
@@ -57,17 +58,18 @@ public class ChecklistKioskCardTests
         CurrentStepIndex = 0,
         IsPaused = false,
         IsTemporaryTrigger = false,
-        Steps =
+        Scenes =
         [
-            new ProjectionProgramStep
+            new ShowScene
             {
-                Template = new ProjectionProgramStepTemplate { Name = ProjectionTemplateNames.Dashboard },
-                ParameterValues =
+                Layout = SceneLayout.Full,
+                Layers =
                 [
-                    new ProjectionProgramParameterValue
+                    new ShowSceneLayer
                     {
-                        Parameter = new ProjectionProgramStepTemplateParameter { TemplateId = Guid.Empty, Name = ProjectionParameterNames.Dashboard, DataType = "string" },
-                        Value = dashboardId.ToString()
+                        Slot = 0,
+                        Kind = SceneLayerKind.Dashboard,
+                        SettingsJson = SceneLayerSettingsJson.Serialize(new DashboardLayerSettings { DashboardId = dashboardId })
                     }
                 ]
             }

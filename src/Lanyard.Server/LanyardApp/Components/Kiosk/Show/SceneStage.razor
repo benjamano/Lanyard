@@ -1,0 +1,120 @@
+@using Lanyard.App.Components.Kiosk.Templates
+@using Lanyard.Shared.Projection.Shows
+
+@* One scene, drawn into its layout's slots. Video hosts are left empty for showPlayer.js to fill
+   (Blazor never touches an element's children it didn't render), everything else is Blazor's. *@
+
+<div class="show-scene show-layout-@LayoutClass(Scene.Layout) @(Scene.BackgroundKind == SceneBackgroundKind.None ? null : "show-has-bg")" style="@BackgroundStyle()">
+    @if (Scene.BackgroundKind == SceneBackgroundKind.Image && Scene.BackgroundFileId is Guid image)
+    {
+        <img class="show-bg-image" src="@ShowPlayerPlan.MediaUrl(ShowId, image)" alt="" />
+    }
+    else if (Scene.BackgroundKind == SceneBackgroundKind.Video)
+    {
+        <div class="show-bg-video" id="@ShowPlayerPlan.BackgroundHostId(Stage)"></div>
+    }
+
+    @for (int slot = 0; slot < SceneLayouts.SlotCount(Scene.Layout); slot++)
+    {
+        ShowSceneLayer? layer = Scene.Layers.FirstOrDefault(l => l.IsActive && l.Slot == slot);
+
+        <div class="show-slot show-slot-@slot" @key="@ShowPlayerPlan.SlotKey(slot, layer)">
+            @if (layer is not null)
+            {
+                switch (layer.Kind)
+                {
+                    case SceneLayerKind.Text:
+                        TextLayerSettings text = SceneLayerSettingsJson.Deserialize<TextLayerSettings>(layer.SettingsJson);
+                        <div class="show-text @SceneText.SizeClass(text.Size) @SceneText.AlignClass(text.Align)" style="@ColourStyle(text.Colour)" data-fit="@(text.Size == SceneTextSize.Auto ? "1" : null)">
+                            <span class="show-text-inner">@SceneText.Render(text.Text, BoundValues)</span>
+                        </div>
+                        break;
+
+                    case SceneLayerKind.Title:
+                        TitleLayerSettings title = SceneLayerSettingsJson.Deserialize<TitleLayerSettings>(layer.SettingsJson);
+                        <div class="show-title @SceneText.AlignClass(title.Align)" style="@ColourStyle(title.Colour)">
+                            <div class="show-title-main" data-fit="1"><span class="show-text-inner">@SceneText.Render(title.Title, BoundValues)</span></div>
+                            @if (!string.IsNullOrWhiteSpace(title.Subtitle))
+                            {
+                                <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(title.Subtitle, BoundValues)</span></div>
+                            }
+                        </div>
+                        break;
+
+                    case SceneLayerKind.Image:
+                        ImageLayerSettings picture = SceneLayerSettingsJson.Deserialize<ImageLayerSettings>(layer.SettingsJson);
+                        @if (picture.FileId is Guid pictureId)
+                        {
+                            <img class="show-image show-fit-@(picture.Fit == SceneImageFit.Contain ? "contain" : "cover")" src="@ShowPlayerPlan.MediaUrl(ShowId, pictureId)" alt="" />
+                        }
+                        break;
+
+                    case SceneLayerKind.Video:
+                        <div class="show-video-host" id="@ShowPlayerPlan.LayerHostId(Stage, layer.Slot)"></div>
+                        break;
+
+                    case SceneLayerKind.Dashboard:
+                        <div class="show-dashboard">
+                            <RenderDashboardTemplate DashboardId="SceneLayerSettingsJson.Deserialize<DashboardLayerSettings>(layer.SettingsJson).DashboardId"
+                                                     ClientId="ClientId"
+                                                     ViewerToken="@ViewerToken" />
+                        </div>
+                        break;
+
+                    case SceneLayerKind.Camera:
+                        CameraLayerSettings camera = SceneLayerSettingsJson.Deserialize<CameraLayerSettings>(layer.SettingsJson);
+                        <div class="show-camera">
+                            <KioskLiveCaptureTemplate ElementKey="@ShowPlayerPlan.LayerHostId(Stage, layer.Slot)"
+                                                      VideoDevice="@camera.VideoDevice"
+                                                      EnableAudio="camera.EnableAudio"
+                                                      ClientId="ClientId"
+                                                      ViewerToken="@ViewerToken" />
+                        </div>
+                        break;
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ShowScene Scene { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Guid ShowId { get; set; }
+
+    /// <summary>0 or 1: which of the player's two stages this is (for element ids).</summary>
+    [Parameter]
+    public int Stage { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, string>? BoundValues { get; set; }
+
+    [Parameter]
+    public Guid ClientId { get; set; }
+
+    [Parameter]
+    public string? ViewerToken { get; set; }
+
+    public static string LayoutClass(SceneLayout layout) => layout switch
+    {
+        SceneLayout.SplitLeftRight => "split",
+        SceneLayout.LowerThird => "lower-third",
+        SceneLayout.LShape => "l-shape",
+        SceneLayout.PictureInPicture => "pip",
+        SceneLayout.Grid2x2 => "grid",
+        _ => "full",
+    };
+
+    private string? BackgroundStyle() =>
+        Scene.BackgroundKind != SceneBackgroundKind.None && IsHexColour(Scene.BackgroundColour)
+            ? $"background-color:{Scene.BackgroundColour}"
+            : null;
+
+    private static string? ColourStyle(string? colour) => IsHexColour(colour) ? $"color:{colour}" : null;
+
+    // Only ever a validated #rrggbb, but checked again here as it goes into a style attribute.
+    private static bool IsHexColour(string? colour) =>
+        colour is { Length: 7 } && colour[0] == '#' && colour.Skip(1).All(Uri.IsHexDigit);
+}

@@ -1,3 +1,5 @@
+using Lanyard.Shared.Projection.Shows;
+using Lanyard.Tests.Services.Projection.Shows;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Infrastructure.DataAccess;
@@ -36,7 +38,9 @@ public class ProjectionProgramRunnerServiceTests
             GetFactoryMock(options).Object,
             new ProjectionBindingResolver([], Mock.Of<ILogger<ProjectionBindingResolver>>()),
             Mock.Of<ILogger<ProjectionProgramRunnerService>>(),
-            new LaserGameStatusStore());
+            new LaserGameStatusStore(),
+            TestShowConversion.Real(GetFactoryMock(options).Object),
+            TestShowConversion.Events());
     }
 
     // The runner refuses a kiosk from another company, so every run needs a real client. Programs
@@ -161,7 +165,7 @@ public class ProjectionProgramRunnerServiceTests
         Result<Guid> result = await runner.StartAsync(clientId, 0, programId, true, 0, false);
 
         Assert.IsFalse(result.IsSuccess);
-        Assert.AreEqual("Projection program has no playable steps.", result.Error);
+        Assert.AreEqual("This show has no scenes.", result.Error);
     }
 
     [TestMethod]
@@ -185,7 +189,7 @@ public class ProjectionProgramRunnerServiceTests
 
         Assert.IsNotNull(state);
         Assert.AreEqual(programId, state.ProgramId);
-        Assert.HasCount(3, state.Steps);
+        Assert.HasCount(3, state.Scenes);
         Assert.AreEqual(1, state.DisplayIndex);
         Assert.IsFalse(state.IsPaused);
         Assert.AreEqual(result.Data, state.RunId);
@@ -345,7 +349,7 @@ public class ProjectionProgramRunnerServiceTests
         Result<bool> skipResult = runner.SkipToStep(clientId, 0, 7);
 
         Assert.IsFalse(skipResult.IsSuccess);
-        Assert.AreEqual("Step index is outside the running program.", skipResult.Error);
+        Assert.AreEqual("That scene isn't in the running show.", skipResult.Error);
 
         runner.Stop(clientId, 0);
     }
@@ -568,7 +572,7 @@ public class ProjectionProgramRunnerServiceTests
             CacheDuration = TimeSpan.Zero
         };
 
-        return new ProjectionProgramRunnerService(GetFactoryMock(options).Object, resolver, Mock.Of<ILogger<ProjectionProgramRunnerService>>(), new LaserGameStatusStore())
+        return new ProjectionProgramRunnerService(GetFactoryMock(options).Object, resolver, Mock.Of<ILogger<ProjectionProgramRunnerService>>(), new LaserGameStatusStore(), TestShowConversion.Real(GetFactoryMock(options).Object), TestShowConversion.Events())
         {
             BindingRefreshInterval = refreshInterval
         };
@@ -658,7 +662,7 @@ public class ProjectionProgramRunnerServiceTests
 
         string? seenOnAdvance = null;
         runner.OnProgramStepAdvanced += (c, d, i) =>
-            seenOnAdvance = runner.GetRunningState(c, d)?.BoundValues.GetValueOrDefault(parameterValueId);
+            seenOnAdvance = runner.GetRunningState(c, d)?.BoundValues.GetValueOrDefault(ProjectionBindingKeys.TopScoreToday);
 
         await runner.StartAsync(clientId, 0, programId, true, 0, false);
 
@@ -666,7 +670,7 @@ public class ProjectionProgramRunnerServiceTests
         Assert.AreEqual("Today's top score: Gun 3 – 900", seenOnAdvance);
 
         ProjectionRunState state = runner.GetRunningState(clientId, 0)!;
-        Assert.AreEqual("Fallback", state.Steps[0].ParameterValues[0].Value, "The snapshotted step must keep its stored fallback.");
+        StringAssert.Contains(state.Scenes[0].Layers[0].SettingsJson, "|Fallback}", "The scene must keep its stored fallback.");
 
         runner.Stop(clientId, 0);
     }
@@ -683,8 +687,14 @@ public class ProjectionProgramRunnerServiceTests
 
         await runner.StartAsync(clientId, 0, programId, true, 0, false);
 
+        // No data: the key is left out, so the token shows its own fallback (the source's default,
+        // as this one's fallback was left blank).
         string expected = ProjectionBindingCatalogue.Find(ProjectionBindingKeys.LastGameWinner)!.DefaultFallback;
-        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0)?.BoundValues.GetValueOrDefault(parameterValueId) == expected));
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0)?.StepSequence > 0));
+        ProjectionRunState state = runner.GetRunningState(clientId, 0)!;
+        Assert.IsFalse(state.BoundValues.ContainsKey(ProjectionBindingKeys.LastGameWinner));
+        string text = SceneLayerSettingsJson.Deserialize<TextLayerSettings>(state.Scenes[0].Layers[0].SettingsJson).Text;
+        Assert.AreEqual(expected, ShowTokens.RenderFallbacks(text));
 
         runner.Stop(clientId, 0);
     }
@@ -711,7 +721,7 @@ public class ProjectionProgramRunnerServiceTests
         source.Value = "Score 2";
 
         Assert.IsTrue(await WaitUntilAsync(() => changes == 1));
-        Assert.AreEqual("Score 2", runner.GetRunningState(clientId, 0)!.BoundValues[parameterValueId]);
+        Assert.AreEqual("Score 2", runner.GetRunningState(clientId, 0)!.BoundValues[ProjectionBindingKeys.TopScoreToday]);
         Assert.AreEqual(0, runner.GetRunningState(clientId, 0)!.CurrentStepIndex, "Refreshing must not advance the step.");
 
         runner.Stop(clientId, 0);

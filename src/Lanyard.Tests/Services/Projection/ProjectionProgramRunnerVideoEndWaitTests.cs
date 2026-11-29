@@ -1,3 +1,4 @@
+using Lanyard.Tests.Services.Projection.Shows;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Projection;
 using Lanyard.Application.Services.Projection.Bindings;
@@ -35,7 +36,9 @@ public class ProjectionProgramRunnerVideoEndWaitTests
             factoryMock.Object,
             new ProjectionBindingResolver([], Mock.Of<ILogger<ProjectionBindingResolver>>()),
             Mock.Of<ILogger<ProjectionProgramRunnerService>>(),
-            new LaserGameStatusStore())
+            new LaserGameStatusStore(),
+            TestShowConversion.Real(factoryMock.Object),
+            TestShowConversion.Events())
         {
             VideoLoadTimeout = TimeSpan.FromMilliseconds(loadTimeoutMs),
             VideoEndGrace = TimeSpan.FromMilliseconds(endGraceMs),

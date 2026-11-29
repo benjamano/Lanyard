@@ -1,3 +1,4 @@
+using Lanyard.Tests.Services.Projection.Shows;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Projection;
 using Lanyard.Application.Services.Projection.Bindings;
@@ -40,7 +41,9 @@ public class ProjectionProgramRunnerGameWaitTests
             factoryMock.Object,
             new ProjectionBindingResolver([], Mock.Of<ILogger<ProjectionBindingResolver>>()),
             Mock.Of<ILogger<ProjectionProgramRunnerService>>(),
-            store)
+            store,
+            TestShowConversion.Real(factoryMock.Object),
+            TestShowConversion.Events())
         {
             GameWaitTimeoutUnit = TimeoutUnit
         };
@@ -364,7 +367,7 @@ public class ProjectionProgramRunnerGameWaitTests
         Result<Guid> started = await runner.StartAsync(seed.ProjectorId, 0, seed.ProgramId, false, 0, false);
 
         Assert.IsFalse(started.IsSuccess);
-        StringAssert.Contains(started.Error, "Step 2");
+        StringAssert.Contains(started.Error, "Scene 2");
         Assert.IsNull(runner.GetRunningState(seed.ProjectorId, 0));
     }
 
