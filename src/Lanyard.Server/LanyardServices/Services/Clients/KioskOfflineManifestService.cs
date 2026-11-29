@@ -204,7 +204,10 @@ public class KioskOfflineManifestService(
 
             offlineStep.VideoFileId = fileId;
             offlineStep.VideoSizeBytes = file.FileSize;
-            offlineStep.VideoShouldRepeat = bool.TryParse(GetParameterValue(step, ProjectionParameterNames.ShouldRepeat), out bool repeat) && repeat;
+            // Wait Until Video Ends turns repeat off online; offline the step keeps its set time, but
+            // still plays the video once rather than looping it.
+            bool waitsForEnd = bool.TryParse(GetParameterValue(step, ProjectionParameterNames.WaitUntilVideoEnds), out bool waits) && waits;
+            offlineStep.VideoShouldRepeat = !waitsForEnd && bool.TryParse(GetParameterValue(step, ProjectionParameterNames.ShouldRepeat), out bool repeat) && repeat;
             offlineStep.VideoVolume = ParseVolume(GetParameterValue(step, ProjectionParameterNames.Volume));
         }
 

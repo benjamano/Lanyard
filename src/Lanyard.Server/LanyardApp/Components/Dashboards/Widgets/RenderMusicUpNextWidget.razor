@@ -4,6 +4,7 @@
 
 @inject IMusicPlayerService _player
 @inject IJSRuntime JS
+@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
 
 @* What a kiosk plays next. Songs added by hand come first and can be dragged (or moved with the
    arrow buttons, on a phone or keyboard) into a new order, or removed; the playlist follows. *@
@@ -110,6 +111,10 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    // Set when the dashboard is shown on a kiosk (see KioskScreen).
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
     private MusicNowPlayingSnapshot? _snapshot;
     private IReadOnlyList<MusicUpNextItem> _items = [];
     private List<MusicUpNextItem> _added = [];
@@ -124,8 +129,10 @@
     private bool _reorderWired;
     private bool _disposed;
 
-    // Editing the added songs is a command like skip: anyone viewing the live dashboard may.
-    private bool CanEdit => AllowTrigger && _snapshot?.IsConnected == true;
+    // Editing the added songs is a command like skip: anyone viewing the live dashboard may. A
+    // kiosk screen is signed out, so it has to be the real kiosk (its viewer token), not just
+    // anyone who opened the kiosk page's address in a browser.
+    private bool CanEdit => AllowTrigger && _snapshot?.IsConnected == true && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
 
     protected override void OnInitialized()
     {

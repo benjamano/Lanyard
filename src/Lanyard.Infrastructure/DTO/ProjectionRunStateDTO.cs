@@ -28,6 +28,12 @@ public class ProjectionRunState
 
     public required int CurrentStepIndex { get; init; }
 
+    /// <summary>
+    /// Goes up by one every time the runner announces a step, including the same step again on
+    /// the next pass of a repeating program, so a page can tell a new pass from a repaint.
+    /// </summary>
+    public int StepSequence { get; init; }
+
     public required bool IsPaused { get; init; }
 
     public required bool IsTemporaryTrigger { get; init; }

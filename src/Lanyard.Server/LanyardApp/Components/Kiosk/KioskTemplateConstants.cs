@@ -31,6 +31,7 @@ public static class KioskTemplateConstants
         public const string Video = ProjectionParameterNames.Video;
         public const string ShouldRepeat = ProjectionParameterNames.ShouldRepeat;
         public const string Volume = ProjectionParameterNames.Volume;
+        public const string WaitUntilVideoEnds = ProjectionParameterNames.WaitUntilVideoEnds;
         public const string Dashboard = ProjectionParameterNames.Dashboard;
         public const string VideoDevice = ProjectionParameterNames.VideoDevice;
         public const string EnableAudio = ProjectionParameterNames.EnableAudio;

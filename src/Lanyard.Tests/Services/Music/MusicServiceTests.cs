@@ -1,4 +1,4 @@
-﻿using Lanyard.Application.Services;
+using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
