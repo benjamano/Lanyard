@@ -1196,7 +1196,6 @@
   {
     "version": "1.4.45",
     "releaseDate": "2026-11-28",
-    "version": "1.4.45",
     "summary": "Record a real laser game on a kiosk and replay it later, to test scoreboards, screens and lights without anyone playing.",
     "details": [
       "New Record / replay games button on the Clients page (Admins). Record a real laser game as it happens, stopping after the next game ends or when you press Stop recording, with an optional note. The recording uploads to a Packet captures folder in File Manager.",
@@ -1329,6 +1328,14 @@
     "summary": "Solo laser games no longer show a team as the winner.",
     "details": [
       "In the Laser Game Status widget's past games, a solo game now shows the top gun as the winner (for example \"Gun 7 won\", marked Solo) instead of \"Red won\". Hall of Fame team totals also leave solo games out, and a projection screen showing the last game's winner names the top gun after a solo game."
+    ]
+  },
+  {
+    "version": "1.4.56",
+    "releaseDate": "2026-11-29",
+    "summary": "Dashboard buttons can show an icon.",
+    "details": [
+      "Button widgets now have an Icon setting in the dashboard designer. Pick from a set of icons (play, stop, megaphone, lights and more) to show one with the button's label, or on its own if the label is left blank."
     ]
   }
 ]
