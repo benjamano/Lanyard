@@ -4,6 +4,26 @@
     <FluentTextInput Value="@W.Label" ValueChanged="@(v => SetAsync(() => W.Label = v, "Changed the label"))"
                      Immediate="true" Label="Label" Placeholder="Button label" Width="100%" />
 
+    <div class="button-icon-picker">
+        <div class="button-icon-picker-label" id="button-icon-picker-label">Icon</div>
+        <div class="button-icon-picker-grid" role="radiogroup" aria-labelledby="button-icon-picker-label">
+            <button type="button" role="radio" aria-checked="@(W.Icon is null ? "true" : "false")"
+                    class="button-icon-option @(W.Icon is null ? "is-selected" : null)" title="No icon"
+                    @onclick="@(() => SetIconAsync(null))">
+                <span class="button-icon-none">None</span>
+            </button>
+            @foreach (DashboardButtonIcons.ButtonIcon icon in DashboardButtonIcons.All)
+            {
+                bool selected = W.Icon == icon.Key;
+                <button type="button" role="radio" aria-checked="@(selected ? "true" : "false")" aria-label="@icon.Label"
+                        class="button-icon-option @(selected ? "is-selected" : null)" title="@icon.Label"
+                        @onclick="@(() => SetIconAsync(icon.Key))">
+                    <FluentIcon Value="@icon.Create()" Color="Color.Custom" CustomColor="currentColor" />
+                </button>
+            }
+        </div>
+    </div>
+
     <FluentSelect TOption="ButtonAppearance" TValue="string" Items="@Appearances"
                   OptionText="@(a => a.ToString())" OptionValue="@(a => a.ToString())"
                   Label="Style" Width="100%" Value="@W.Appearance.ToString()"
@@ -82,6 +102,9 @@
 
         _programs = [.. (result.Data ?? []).OrderBy(p => p.Name)];
     }
+
+    private Task SetIconAsync(string? key) =>
+        W.Icon == key ? Task.CompletedTask : SetAsync(() => W.Icon = key, key is null ? "Removed the icon" : "Changed the icon");
 
     private Task OnActionChangedAsync(string? value) => SetAsync(() =>
     {
