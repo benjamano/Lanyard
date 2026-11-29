@@ -15,7 +15,11 @@
         {
             <div class="kiosks-music-widget-empty">@error</div>
         }
-        else if (_loaded && _kiosks.Count == 0)
+        else if (!_loaded)
+        {
+            <div class="kiosks-music-widget-empty">Loading the kiosks…</div>
+        }
+        else if (_kiosks.Count == 0)
         {
             <div class="kiosks-music-widget-empty">No kiosks @(Widget.LocationId is null ? "yet" : "at this location").</div>
         }
@@ -48,16 +52,17 @@
                             <FluentIcon Value="@(new Icons.Regular.Size16.Play())" Color="Color.Custom" CustomColor="currentColor" />
                             Resume all
                         </button>
-                        @if (_message is { } message)
-                        {
-                            <span class="kiosks-music-widget-message" role="status">@message</span>
-                        }
                     }
                 </div>
             }
 
+            @if (_message is { } message && _confirming is null)
+            {
+                <div class="kiosks-music-widget-message" role="status">@message</div>
+            }
+
             <ul class="kiosks-music-widget-list">
-                @foreach (MusicKiosk kiosk in _kiosks)
+                @foreach (MusicKiosk kiosk in Ordered)
                 {
                     MusicNowPlayingSnapshot snapshot = _snapshots.GetValueOrDefault(kiosk.Id) ?? MusicNowPlayingSnapshot.Empty(kiosk.Id);
                     string state = StateOf(snapshot);
@@ -87,7 +92,7 @@
                                     <span class="kiosks-music-widget-volume"> · Volume @snapshot.Volume%</span>
                                 }
                             </span>
-                            <MusicScheduleStatusChip ClientId="kiosk.Id" AllowResume="CanControl" />
+                            <MusicScheduleStatusChip ClientId="kiosk.Id" AllowResume="@(CanControl && Kiosk is null)" />
                         </span>
                         <button type="button" class="kiosks-music-widget-play"
                                 aria-label="@(snapshot.State == PlaybackState.Playing ? $"Pause {kiosk.Name}" : $"Play {kiosk.Name}")"
@@ -134,28 +139,60 @@
     private string? _message;
     private CancellationTokenSource? _messageTimer;
 
-    // Bursts of now-playing events (several kiosks at once) become one redraw.
+    // Bursts of now-playing events (several kiosks at once) become one redraw, re-reading only
+    // the kiosks that changed.
+    private readonly HashSet<Guid> _changed = [];
+    private readonly object _changedLock = new();
     private int _refreshQueued;
     private bool _disposed;
 
+    // Kiosks are added and moved rarely, but a wall screen runs for days: look again now and then.
+    private static readonly TimeSpan ReloadEvery = TimeSpan.FromMinutes(1);
+    private Timer? _reload;
+
     // A kiosk screen is signed out, so it has to be the real kiosk (its viewer token), not just
-    // anyone who opened the kiosk page's address in a browser.
-    private bool CanControl => AllowTrigger && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+    // anyone who opened the kiosk page's address in a browser. Worked out once per render.
+    private bool CanControl { get; set; }
+
+    // Online kiosks first, as they are now rather than when the list was loaded.
+    private IEnumerable<MusicKiosk> Ordered => _kiosks
+        .OrderByDescending(k => _snapshots.GetValueOrDefault(k.Id)?.IsConnected == true)
+        .ThenBy(k => k.Name, StringComparer.CurrentCultureIgnoreCase);
 
     private IEnumerable<MusicNowPlayingSnapshot> Shown => _kiosks.Select(k => _snapshots.GetValueOrDefault(k.Id) ?? MusicNowPlayingSnapshot.Empty(k.Id));
     private int PausableCount => Shown.Count(x => x.IsConnected && x.State == PlaybackState.Playing);
-    private int ResumableCount => Shown.Count(x => x.IsConnected && x.State == PlaybackState.Paused && x.Song is not null);
+    private int ResumableCount => Shown.Count(IsResumable);
+
+    // Paused, or stopped with a song still loaded: Play carries either on.
+    private static bool IsResumable(MusicNowPlayingSnapshot s) =>
+        s.IsConnected && s.Song is not null && s.State is PlaybackState.Paused or PlaybackState.Stopped;
 
     protected override void OnInitialized()
     {
         _player.OnNowPlayingChanged += HandleNowPlayingChanged;
+        _reload = new Timer(_ => _ = InvokeAsync(async () =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            await LoadAsync(force: true);
+            StateHasChanged();
+        }), null, ReloadEvery, ReloadEvery);
     }
 
     protected override async Task OnParametersSetAsync()
     {
+        CanControl = AllowTrigger && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+        await LoadAsync(force: false);
+    }
+
+    private async Task LoadAsync(bool force)
+    {
         int? companyId = CompanyId is > 0 ? CompanyId : null;
         string key = $"{Widget.LocationId}|{companyId}";
-        if (_loadedFor == key)
+        if (!force && _loadedFor == key)
         {
             return;
         }
@@ -163,7 +200,12 @@
         Result<IReadOnlyList<MusicKiosk>> result = await _musicService.GetKiosksAsync(companyId, Widget.LocationId);
         if (!result.IsSuccess || result.Data is null)
         {
-            _error = "Couldn't load the kiosks just now.";
+            // Keep showing what was there; only say so when there's nothing to show.
+            if (!_loaded)
+            {
+                _error = "Couldn't load the kiosks just now. Trying again shortly.";
+            }
+
             return;
         }
 
@@ -180,7 +222,17 @@
 
     private void HandleNowPlayingChanged(Guid clientId)
     {
-        if (!_kioskIds.Contains(clientId) || Interlocked.Exchange(ref _refreshQueued, 1) == 1)
+        if (!_kioskIds.Contains(clientId))
+        {
+            return;
+        }
+
+        lock (_changedLock)
+        {
+            _changed.Add(clientId);
+        }
+
+        if (Interlocked.Exchange(ref _refreshQueued, 1) == 1)
         {
             return;
         }
@@ -197,7 +249,18 @@
                     return;
                 }
 
-                RefreshSnapshots();
+                List<Guid> changed;
+                lock (_changedLock)
+                {
+                    changed = [.. _changed];
+                    _changed.Clear();
+                }
+
+                foreach (MusicNowPlayingSnapshot snapshot in _player.GetSnapshots(changed))
+                {
+                    _snapshots[snapshot.ClientId] = snapshot;
+                }
+
                 StateHasChanged();
             }
             catch (ObjectDisposedException)
@@ -269,9 +332,9 @@
             List<MusicKiosk> targets = _kiosks.Where(k =>
             {
                 MusicNowPlayingSnapshot s = _snapshots.GetValueOrDefault(k.Id) ?? MusicNowPlayingSnapshot.Empty(k.Id);
-                return s.IsConnected && (action == MasterAction.Pause
-                    ? s.State == PlaybackState.Playing
-                    : s.State == PlaybackState.Paused && s.Song is not null);
+                return action == MasterAction.Pause
+                    ? s.IsConnected && s.State == PlaybackState.Playing
+                    : IsResumable(s);
             }).ToList();
             int offline = _kiosks.Count(k => _snapshots.GetValueOrDefault(k.Id)?.IsConnected != true);
 
@@ -331,5 +394,6 @@
         _player.OnNowPlayingChanged -= HandleNowPlayingChanged;
         _messageTimer?.Cancel();
         _messageTimer?.Dispose();
+        _reload?.Dispose();
     }
 }
