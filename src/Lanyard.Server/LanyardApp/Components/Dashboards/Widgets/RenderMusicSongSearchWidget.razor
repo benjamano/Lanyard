@@ -44,7 +44,18 @@
             else if (_loaded && _results.Count == 0)
             {
                 <div class="music-song-search-widget-empty">
-                    @(string.IsNullOrWhiteSpace(_appliedSearch) ? "No songs yet." : $"No songs match \"{_appliedSearch}\".")
+                    @if (!string.IsNullOrWhiteSpace(_appliedSearch))
+                    {
+                        @($"No songs match \"{_appliedSearch}\".")
+                    }
+                    else if (Widget.PlaylistId is not null)
+                    {
+                        @("The playlist this searches has no songs, or has been deleted. Choose another under Search in, in the widget's settings.")
+                    }
+                    else
+                    {
+                        @("No songs yet.")
+                    }
                 </div>
             }
             else
@@ -59,17 +70,17 @@
                             </span>
                             <span class="music-song-search-widget-actions">
                                 <button type="button" class="widget-small-button" title="Play now" aria-label="Play @song.Name now"
-                                        disabled="@(!CanPlay)" @onclick="() => PlayNow(song)">
+                                        disabled="@(!CanPlay || _busy)" @onclick="() => PlayNow(song)">
                                     <FluentIcon Value="@(new Icons.Regular.Size20.Play())" Color="Color.Default" />
                                     <span class="widget-button-label">Play now</span>
                                 </button>
                                 <button type="button" class="widget-small-button" title="Play next" aria-label="Play @song.Name next"
-                                        disabled="@(!CanPlay)" @onclick="() => Queue(song, playNext: true)">
+                                        disabled="@(!CanPlay || _busy)" @onclick="() => Queue(song, playNext: true)">
                                     <FluentIcon Value="@(new Icons.Regular.Size20.TextBulletListAdd())" Color="Color.Default" />
                                     <span class="widget-button-label">Play next</span>
                                 </button>
                                 <button type="button" class="widget-small-button" title="Add to queue" aria-label="Add @song.Name to the queue"
-                                        disabled="@(!CanPlay)" @onclick="() => Queue(song, playNext: false)">
+                                        disabled="@(!CanPlay || _busy)" @onclick="() => Queue(song, playNext: false)">
                                     <FluentIcon Value="@(new Icons.Regular.Size20.AppsListDetail())" Color="Color.Default" />
                                     <span class="widget-button-label">Add to queue</span>
                                 </button>
@@ -115,6 +126,9 @@
     private string? _message;
     private bool _messageIsError;
 
+    // One play or queue at a time, so a double tap can't add a song twice.
+    private bool _busy;
+
     private CancellationTokenSource? _searchDelay;
     private CancellationTokenSource? _messageTimer;
     private (Guid? Playlist, int? Company)? _loadedFor;
@@ -135,7 +149,11 @@
         if (_loadedFor != wanted && !(Kiosk is not null && !Widget.AllowOnKioskScreens))
         {
             _loadedFor = wanted;
-            await SearchAsync(CancellationToken.None);
+
+            // Replace any typed search still waiting, so only the newest results can show.
+            _searchDelay?.Cancel();
+            _searchDelay = new CancellationTokenSource();
+            await SearchAsync(_searchDelay.Token);
         }
     }
 
@@ -201,26 +219,44 @@
         StateHasChanged();
     }
 
-    private async Task PlayNow(LibrarySong song)
+    // Play it now without losing anything: it goes to the front of the added songs and the kiosk
+    // skips to it, so the playlist and the other added songs carry on after it.
+    private Task PlayNow(LibrarySong song) => RunAsync(async clientId =>
     {
-        if (Widget.ClientId is not Guid clientId)
+        Result<int> added = await _player.AddToQueue(clientId, song.Id, playNext: true);
+        if (!added.IsSuccess)
         {
+            ShowMessage(added.Error ?? "Couldn't play that song.", isError: true);
             return;
         }
 
-        Result<bool> result = await _player.PlaySong(clientId, song.Id, Widget.PlaylistId);
-        ShowMessage(result.IsSuccess ? $"Playing {song.Name}." : result.Error ?? "Couldn't play that song.", !result.IsSuccess);
-    }
+        // 0: nothing was loaded, so it's already playing.
+        Result<bool> skipped = added.Data == 0 ? Result<bool>.Ok(true) : await _player.Next(clientId);
+        ShowMessage(skipped.IsSuccess ? $"Playing {song.Name}." : skipped.Error ?? "Couldn't play that song.", !skipped.IsSuccess);
+    });
 
-    private async Task Queue(LibrarySong song, bool playNext)
+    private Task Queue(LibrarySong song, bool playNext) => RunAsync(async clientId =>
     {
-        if (Widget.ClientId is not Guid clientId)
-        {
-            return;
-        }
-
         Result<int> result = await _player.AddToQueue(clientId, song.Id, playNext);
         ShowMessage(result.IsSuccess ? $"{song.Name}: {MusicQueueText.Added(result.Data)}" : result.Error ?? "Couldn't add that song.", !result.IsSuccess);
+    });
+
+    private async Task RunAsync(Func<Guid, Task> action)
+    {
+        if (_busy || Widget.ClientId is not Guid clientId)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await action(clientId);
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private void ShowMessage(string message, bool isError)
