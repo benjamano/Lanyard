@@ -1293,5 +1293,13 @@
       "Live camera pictures are sharper: the picture is sent at a higher quality where the network allows.",
       "Kiosks now try a busy camera again for a few seconds before giving up, and open it once instead of twice."
     ]
+  },
+  {
+    "version": "1.4.52",
+    "releaseDate": "2026-11-29",
+    "summary": "Live camera pictures keep their shape.",
+    "details": [
+      "A kiosk's camera or capture card is no longer squashed into 4:3 when the first screen to show it is a 4:3 projector. It's always captured in widescreen and each screen gets it at the right shape, with bars where needed."
+    ]
   }
 ]
