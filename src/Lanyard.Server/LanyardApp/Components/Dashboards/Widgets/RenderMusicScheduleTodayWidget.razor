@@ -55,7 +55,7 @@
                         <li @key="(part.Daypart.Id, part.StartDate)" class="@(IsNow(part) ? "is-now" : null)">
                             <span class="schedule-today-widget-times">
                                 @Times(part)
-                                @if (part.StartDate == _today && DateOnly.FromDateTime(part.EndLocal) > _today)
+                                @if (part.StartDate == _today && part.EndLocal > DayStart.AddDays(1))
                                 {
                                     <span class="schedule-today-widget-next-day">until tomorrow</span>
                                 }
@@ -68,7 +68,9 @@
                                 }
                             </span>
                             <span class="schedule-today-widget-playlist">
-                                @(part.Daypart.PlaylistId is null ? "Music off" : part.Daypart.Playlist?.Name ?? "A deleted playlist")
+                                @(part.Daypart.PlaylistId is null ? "Music off"
+                                    : part.Daypart.Playlist is { DeleteDate: null } playlist ? playlist.Name
+                                    : "A deleted playlist (the music won't change)")
                                 @if (part.Daypart.Volume is int volume)
                                 {
                                     <span class="schedule-today-widget-volume"> · volume @volume%</span>
@@ -160,22 +162,29 @@
         _today = DateOnly.FromDateTime(_nowLocal);
 
         int? locationId = Widget.LocationId;
-        if (locationId is null && Kiosk is null)
+        int? companyId = EffectiveCompanyId;
+        bool scopeFailed = false;
+
+        if (Kiosk is null && (locationId is null || companyId is null))
         {
+            // Signed in: the viewer's location when none is set, and their company for an
+            // unsaved dashboard in the editor (which has no company yet).
             Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
-            locationId = scope.Data?.LocationId;
+            scopeFailed = !scope.IsSuccess;
+            locationId ??= scope.Data?.LocationId;
+            companyId ??= scope.Data?.CompanyId;
         }
 
-        if (locationId is not int location)
+        if (locationId is not int location || companyId is not int company)
         {
-            _schedule = null;
-            _message = Kiosk is null
-                ? "Sign in to a location to see its music schedule."
-                : "Choose a location in this widget's settings to show its music schedule.";
+            Clear();
+            _message = Kiosk is not null ? "Choose a location in this widget's settings to show its music schedule."
+                : scopeFailed ? "Couldn't work out your location just now."
+                : "Pick a location at the top of the page, or choose one in this widget's settings.";
             return;
         }
 
-        string key = $"{location}|{EffectiveCompanyId}";
+        string key = $"{location}|{company}";
         if (!force && _loadedFor == key)
         {
             if (_schedule is not null)
@@ -186,25 +195,35 @@
             return;
         }
 
-        Result<MusicSchedule> result = await _musicScheduleService.GetScheduleForDisplayAsync(EffectiveCompanyId, location);
+        Result<MusicSchedule> result = await _musicScheduleService.GetScheduleForDisplayAsync(company, location);
         if (!result.IsSuccess || result.Data is null)
         {
-            // Keep showing the last good schedule after a blip; only say so when there's none.
-            if (_schedule is null)
+            // After a blip keep showing the same location's last good schedule; never another's.
+            if (_loadedFor != key || _schedule is null)
             {
+                Clear();
                 _message = "Couldn't load the music schedule just now.";
             }
 
             return;
         }
 
-        Result<IReadOnlyList<MusicKiosk>> kiosks = await _musicService.GetKiosksAsync(EffectiveCompanyId, location);
+        Result<IReadOnlyList<MusicKiosk>> kiosks = await _musicService.GetKiosksAsync(company, location);
 
+        bool sameLocation = _loadedFor == key;
         _loadedFor = key;
         _message = null;
         _schedule = result.Data;
         _parts = MusicDaypartRules.OccurrencesOn(_schedule.Dayparts, _today);
-        _kiosks = kiosks.IsSuccess && kiosks.Data is not null ? [.. kiosks.Data] : _kiosks;
+        _kiosks = kiosks.IsSuccess && kiosks.Data is not null ? [.. kiosks.Data] : sameLocation ? _kiosks : [];
+    }
+
+    private void Clear()
+    {
+        _loadedFor = null;
+        _schedule = null;
+        _parts = [];
+        _kiosks = [];
     }
 
     private bool IsNow(ActiveDaypart part) => part.StartLocal <= _nowLocal && _nowLocal < part.EndLocal;

@@ -52,13 +52,18 @@ public class MusicScheduleService(
     {
         try
         {
+            // Locations have no company filter of their own, so the company is always checked here.
+            if (companyId is not int company)
+            {
+                return Result<MusicSchedule>.Fail("No company to check the location against.");
+            }
+
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            // Locations are company-filtered for a signed-in viewer; a kiosk screen passes the company.
             bool isTheirs = await ctx.Locations
                 .AsNoTracking()
                 .TagWithCallSite()
-                .AnyAsync(x => x.Id == locationId && (companyId == null || x.CompanyId == companyId));
+                .AnyAsync(x => x.Id == locationId && x.CompanyId == company && x.IsActive);
 
             if (!isTheirs)
             {

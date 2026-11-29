@@ -347,5 +347,6 @@ public class MusicScheduleServiceTests
         Assert.AreEqual("Morning", mine.Data!.Dayparts.Single().Name);
         Assert.AreEqual(playlist.Name, mine.Data.Dayparts.Single().Playlist?.Name);
         Assert.IsFalse(notMine.IsSuccess);
+        Assert.IsFalse((await service.GetScheduleForDisplayAsync(null, location.Id)).IsSuccess, "A company is always needed.");
     }
 }
