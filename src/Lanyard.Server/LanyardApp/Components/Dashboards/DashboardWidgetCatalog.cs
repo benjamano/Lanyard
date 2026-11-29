@@ -79,6 +79,8 @@ public static class DashboardWidgetCatalog
             WidgetCategory.Music, () => new Icons.Regular.Size20.DesktopSpeaker(), () => new MusicKiosksOverviewWidget(), typeof(RenderMusicKiosksOverviewWidget), typeof(MusicKiosksOverviewWidgetSettings)),
         new(WidgetType.MusicScheduleToday, "Music schedule today", "Today's parts of the day at a location, what each plays, and where its kiosks are.",
             WidgetCategory.Music, () => new Icons.Regular.Size20.CalendarClock(), () => new MusicScheduleTodayWidget(), typeof(RenderMusicScheduleTodayWidget), typeof(MusicScheduleTodayWidgetSettings)),
+        new(WidgetType.MusicBeatPulse, "Beat pulse", "The tempo of the song a kiosk is playing, with a light that pulses on the beat.",
+            WidgetCategory.Music, () => new Icons.Regular.Size20.PulseSquare(), () => new MusicBeatPulseWidget(), typeof(RenderMusicBeatPulseWidget), typeof(MusicBeatPulseWidgetSettings)),
         new(WidgetType.MusicPlaylistSelector, "Playlist picker", "Switch the playlist a kiosk is playing.",
             WidgetCategory.Music, () => new Icons.Regular.Size20.MusicNote2(), () => new MusicPlaylistSelectorWidget(), typeof(RenderMusicPlaylistSelectorWidget), typeof(MusicPlaylistSelectorWidgetSettings)),
         new(WidgetType.Announcements, "Announcements", "The latest staff announcements for the viewer's location.",

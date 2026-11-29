@@ -1,0 +1,19 @@
+@inherits WidgetSettingsBase<MusicBeatPulseWidget>
+
+<div class="widget-settings">
+    <KioskPicker Value="@W.ClientId" ValueChanged="@(v => SetAsync(() => { W.ClientId = v; }, "Chose a kiosk"))" Label="Kiosk playing the music" />
+    <FluentSelect TOption="BeatPulseStyle" TValue="string" Items="@Styles" Label="Style" Width="100%"
+                  OptionText="@(s => s == BeatPulseStyle.Count ? "Count 1 2 3 4" : "Pulse")" OptionValue="@(s => s.ToString())"
+                  Value="@W.Style.ToString()"
+                  ValueChanged="@((string? v) => SetAsync(() => W.Style = Enum.TryParse(v, out BeatPulseStyle s) ? s : BeatPulseStyle.Pulse, "Changed the style"))" />
+    <FluentSwitch Value="@W.ShowBpm" ValueChanged="@(v => SetAsync(() => W.ShowBpm = v, v ? "Showed the BPM" : "Hid the BPM"))" Label="Show the BPM" />
+    <div class="widget-settings-note">
+        The tempo comes from Lanyard's analysis of each song. Songs that haven't been analysed yet, or whose tempo couldn't be
+        worked out, show no beat. The pulse keeps time on the screen between the kiosk's position reports, so it can drift
+        by a fraction of a beat. Screens set to reduce motion show the BPM without the pulse.
+    </div>
+</div>
+
+@code {
+    private static readonly BeatPulseStyle[] Styles = [BeatPulseStyle.Pulse, BeatPulseStyle.Count];
+}

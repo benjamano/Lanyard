@@ -24,7 +24,7 @@ public class BeatClockService(
     // trip on every scene step.
     private static readonly TimeSpan _bpmCacheDuration = TimeSpan.FromSeconds(30);
 
-    private sealed record SongBeatInfo(double? Bpm, double? FirstBeatOffsetSeconds);
+    private sealed record SongBeatInfo(double? Bpm, double? FirstBeatOffsetSeconds, BpmAnalysisStatus Status);
 
     public async Task<TimeSpan?> GetDelayUntilNextStepAsync(Guid clientId, double beats)
     {
@@ -66,6 +66,32 @@ public class BeatClockService(
         }
     }
 
+    public async Task<SongBeatDetails?> GetBeatInfoAsync(Guid clientId)
+    {
+        try
+        {
+            Song? song = _musicPlayerService.GetCurrentSong(clientId);
+            if (song == null)
+            {
+                return null;
+            }
+
+            SongBeatInfo? beatInfo = await GetSongBeatInfoAsync(song.Id);
+            if (beatInfo is null)
+            {
+                return null;
+            }
+
+            double? bpm = beatInfo.Bpm is > 0 ? beatInfo.Bpm : null;
+            return new SongBeatDetails(song.Id, bpm, bpm is null ? null : beatInfo.FirstBeatOffsetSeconds, beatInfo.Status);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error reading beat data for client {ClientId}", clientId);
+            return null;
+        }
+    }
+
     /// <summary>
     /// BPM and beat offset are read from the database rather than the in-memory
     /// now-playing snapshot: that snapshot is taken when the queue loads and can
@@ -86,7 +112,7 @@ public class BeatClockService(
             .AsNoTracking()
             .TagWithCallSite()
             .Where(s => s.Id == songId)
-            .Select(s => new SongBeatInfo(s.Bpm, s.FirstBeatOffsetSeconds))
+            .Select(s => new SongBeatInfo(s.Bpm, s.FirstBeatOffsetSeconds, s.BpmAnalysisStatus))
             .FirstOrDefaultAsync();
 
         _cache.Set(cacheKey, beatInfo, _bpmCacheDuration);

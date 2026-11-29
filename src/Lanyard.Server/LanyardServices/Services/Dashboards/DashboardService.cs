@@ -510,6 +510,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingTimeline.ShowSongTitle = incomingTimeline.ShowSongTitle;
                     existingTimeline.ShowVolumeAndEq = incomingTimeline.ShowVolumeAndEq;
                     break;
+                case MusicBeatPulseWidget existingPulse when widget is MusicBeatPulseWidget incomingPulse:
+                    existingPulse.ClientId = incomingPulse.ClientId;
+                    existingPulse.Style = incomingPulse.Style;
+                    existingPulse.ShowBpm = incomingPulse.ShowBpm;
+                    break;
                 case MusicScheduleTodayWidget existingSchedule when widget is MusicScheduleTodayWidget incomingSchedule:
                     existingSchedule.LocationId = incomingSchedule.LocationId;
                     break;
@@ -938,6 +943,12 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             },
             AudioClipSoundboardWidget boardWidget => CopySoundboard(boardWidget, new AudioClipSoundboardWidget()),
             MusicScheduleTodayWidget scheduleWidget => new MusicScheduleTodayWidget { LocationId = scheduleWidget.LocationId },
+            MusicBeatPulseWidget pulseWidget => new MusicBeatPulseWidget
+            {
+                ClientId = pulseWidget.ClientId,
+                Style = pulseWidget.Style,
+                ShowBpm = pulseWidget.ShowBpm
+            },
             MusicKiosksOverviewWidget overviewWidget => new MusicKiosksOverviewWidget
             {
                 LocationId = overviewWidget.LocationId,
@@ -1139,6 +1150,13 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetTimeline.ClientId = sourceTimeline.ClientId;
             targetTimeline.ShowSongTitle = sourceTimeline.ShowSongTitle;
             targetTimeline.ShowVolumeAndEq = sourceTimeline.ShowVolumeAndEq;
+        }
+
+        if (target is MusicBeatPulseWidget targetPulse && source is MusicBeatPulseWidget sourcePulse)
+        {
+            targetPulse.ClientId = sourcePulse.ClientId;
+            targetPulse.Style = sourcePulse.Style;
+            targetPulse.ShowBpm = sourcePulse.ShowBpm;
         }
 
         if (target is MusicScheduleTodayWidget targetSchedule && source is MusicScheduleTodayWidget sourceSchedule)

@@ -378,6 +378,37 @@ public class MusicScheduleTodayWidget : DashboardWidget
     public int? LocationId { get; set; }
 }
 
+public enum BeatPulseStyle
+{
+    // A circle that swells on every beat.
+    Pulse = 0,
+
+    // Four dots that light 1-2-3-4 in time.
+    Count = 1
+}
+
+// The tempo of the song a kiosk is playing, with a light that pulses on the beat.
+public class MusicBeatPulseWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public MusicBeatPulseWidget()
+    {
+        Type = WidgetType.MusicBeatPulse;
+
+        GridW = 3;
+        GridH = 2;
+
+        ShowBpm = true;
+        Style = BeatPulseStyle.Pulse;
+    }
+
+    public Guid? ClientId { get; set; }
+
+    public BeatPulseStyle Style { get; set; } = BeatPulseStyle.Pulse;
+
+    public bool ShowBpm { get; set; } = true;
+}
+
 // Deliberately not scoped to a single ClientId like the other client-facing widgets: the
 // point of this one is an at-a-glance roster of every kiosk, sorted offline-first.
 public class KioskHealthWidget : DashboardWidget
