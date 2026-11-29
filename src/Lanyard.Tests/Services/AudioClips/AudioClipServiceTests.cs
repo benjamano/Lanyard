@@ -1,4 +1,4 @@
-﻿using Lanyard.Application.Services;
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Locations;
