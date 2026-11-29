@@ -48,7 +48,11 @@
                 {
                     <div class="step-summary">@GameWaitSummary(step)</div>
                 }
-                
+                else if (WaitsForVideoEnd(step))
+                {
+                    <div class="step-summary">Plays until the video ends, then moves on.</div>
+                }
+
                 @if (step.Template?.Parameters.Any() == true)
                 {
                     <FluentAccordion Size="@AccordionItemSize.Large">
@@ -151,6 +155,11 @@
                                             <FluentSwitch Label="@parameter.Name"
                                                           Value="@(bool.TryParse(paramValue.Value, out bool boolValue) && boolValue)"
                                                           ValueChanged="@(newValue => paramValue.Value = newValue.ToString().ToLowerInvariant())" />
+                                            @if (parameter.Name == Lanyard.Shared.Projection.ProjectionParameterNames.WaitUntilVideoEnds
+                                                 && !string.IsNullOrWhiteSpace(parameter.Description))
+                                            {
+                                                <div class="parameter-hint">@parameter.Description</div>
+                                            }
                                         }
                                         else if (parameter.DataType == "File" || isVideoParameter)
                                         {
@@ -261,6 +270,15 @@
 
         return hidesSecondsLeft ? count - 1 : count;
     }
+
+    // Read through the template's parameters, like the rest of the editor: a step being edited
+    // hasn't necessarily got each value's Parameter loaded.
+    private static bool WaitsForVideoEnd(ProjectionProgramStep step) =>
+        step.Template?.Name == Lanyard.Shared.Projection.ProjectionTemplateNames.PlayVideo
+        && bool.TryParse(ParameterValueByName(step, Lanyard.Shared.Projection.ProjectionParameterNames.WaitUntilVideoEnds), out bool waits)
+        && waits
+        // Same rule as the runner: with no video chosen, the step keeps its set time.
+        && Guid.TryParse(ParameterValueByName(step, Lanyard.Shared.Projection.ProjectionParameterNames.Video), out _);
 
     private static Guid? ParseKioskId(string? value) =>
         Guid.TryParse(value, out Guid id) && id != Guid.Empty ? id : null;
