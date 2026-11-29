@@ -1356,5 +1356,13 @@
       "Play a Video steps in projection programs have a new Wait Until Video Ends switch. With it on, the program stays on the step until the video finishes, then moves on, instead of cutting the video off after a set time. A briefing started from a dashboard button now plays in full, then its window closes and the screen goes back to what it normally shows.",
       "Pausing a projection program now pauses the video on screen too, and resuming carries on from the same point."
     ]
+  },
+  {
+    "version": "1.4.59",
+    "releaseDate": "2026-11-29",
+    "summary": "A Song search dashboard widget for playing or queueing any song.",
+    "details": [
+      "New Song search dashboard widget: find a song by name or album and play it now, play it next, or add it to the queue. It can search one playlist instead of the whole library, and is off on kiosk screens unless you allow it."
+    ]
   }
 ]

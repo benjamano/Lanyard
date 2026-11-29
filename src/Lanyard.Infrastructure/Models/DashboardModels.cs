@@ -270,6 +270,29 @@ public class MusicUpNextWidget : DashboardWidget
     public bool ShowPendingPlaylist { get; set; } = true;
 }
 
+// Search the music library and play a song now, next, or at the end of the queue on one kiosk.
+// Off on signed-out kiosk screens unless turned on: those are often where customers can reach.
+public class MusicSongSearchWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public MusicSongSearchWidget()
+    {
+        Type = WidgetType.MusicSongSearch;
+
+        GridW = 4;
+        GridH = 4;
+
+        AllowOnKioskScreens = false;
+    }
+
+    public Guid? ClientId { get; set; }
+
+    // Only search this playlist's songs; null searches the whole library.
+    public Guid? PlaylistId { get; set; }
+
+    public bool AllowOnKioskScreens { get; set; }
+}
+
 // Deliberately not scoped to a single ClientId like the other client-facing widgets: the
 // point of this one is an at-a-glance roster of every kiosk, sorted offline-first.
 public class KioskHealthWidget : DashboardWidget

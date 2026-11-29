@@ -510,6 +510,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingTimeline.ShowSongTitle = incomingTimeline.ShowSongTitle;
                     existingTimeline.ShowVolumeAndEq = incomingTimeline.ShowVolumeAndEq;
                     break;
+                case MusicSongSearchWidget existingSearch when widget is MusicSongSearchWidget incomingSearch:
+                    existingSearch.ClientId = incomingSearch.ClientId;
+                    existingSearch.PlaylistId = incomingSearch.PlaylistId;
+                    existingSearch.AllowOnKioskScreens = incomingSearch.AllowOnKioskScreens;
+                    break;
                 case MusicUpNextWidget existingUpNext when widget is MusicUpNextWidget incomingUpNext:
                     existingUpNext.ClientId = incomingUpNext.ClientId;
                     existingUpNext.MaxItems = ClampUpNextItems(incomingUpNext.MaxItems);
@@ -920,6 +925,12 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 ShowSongTitle = timelineWidget.ShowSongTitle,
                 ShowVolumeAndEq = timelineWidget.ShowVolumeAndEq
             },
+            MusicSongSearchWidget searchWidget => new MusicSongSearchWidget
+            {
+                ClientId = searchWidget.ClientId,
+                PlaylistId = searchWidget.PlaylistId,
+                AllowOnKioskScreens = searchWidget.AllowOnKioskScreens
+            },
             MusicUpNextWidget upNextWidget => new MusicUpNextWidget
             {
                 ClientId = upNextWidget.ClientId,
@@ -1109,6 +1120,13 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetTimeline.ClientId = sourceTimeline.ClientId;
             targetTimeline.ShowSongTitle = sourceTimeline.ShowSongTitle;
             targetTimeline.ShowVolumeAndEq = sourceTimeline.ShowVolumeAndEq;
+        }
+
+        if (target is MusicSongSearchWidget targetSearch && source is MusicSongSearchWidget sourceSearch)
+        {
+            targetSearch.ClientId = sourceSearch.ClientId;
+            targetSearch.PlaylistId = sourceSearch.PlaylistId;
+            targetSearch.AllowOnKioskScreens = sourceSearch.AllowOnKioskScreens;
         }
 
         if (target is MusicUpNextWidget targetUpNext && source is MusicUpNextWidget sourceUpNext)

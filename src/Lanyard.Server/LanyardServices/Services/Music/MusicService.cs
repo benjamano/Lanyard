@@ -36,8 +36,15 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
         }
     }
 
-    public async Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(string? search, int skip, int take, CancellationToken cancellationToken = default)
+    public Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(string? search, int skip, int take, CancellationToken cancellationToken = default) =>
+        SearchSongsAsync(new MusicSongQuery(search, skip, take), cancellationToken);
+
+    public async Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(MusicSongQuery request, CancellationToken cancellationToken = default)
     {
+        string? search = request.Search;
+        int skip = request.Skip;
+        int take = request.Take;
+
         try
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync(cancellationToken);
@@ -46,6 +53,17 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
                 .AsNoTracking()
                 .TagWithCallSite()
                 .Where(x => x.IsActive);
+
+            if (request.CompanyId is int companyId)
+            {
+                query = query.Where(x => x.CompanyId == companyId);
+            }
+
+            if (request.PlaylistId is Guid playlistId)
+            {
+                query = query.Where(x => context.PlaylistSongMembers.Any(m =>
+                    m.SongId == x.Id && m.PlaylistId == playlistId && m.DeleteDate == null && m.Playlist!.DeleteDate == null));
+            }
 
             if (!string.IsNullOrWhiteSpace(search))
             {

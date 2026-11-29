@@ -71,4 +71,38 @@ public class MusicServiceTests
         Assert.AreEqual(MusicService.MaxPageSize, page.Items.Count);
         Assert.AreEqual(MusicService.MaxPageSize + 10, page.Total);
     }
+
+    [TestMethod]
+    public async Task Search_CanBeKeptToOnePlaylistAndOneCompany()
+    {
+        DbContextOptions<ApplicationDbContext> options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+        Guid playlistId = Guid.NewGuid();
+        Guid inPlaylist = Guid.NewGuid();
+        Guid removedFromPlaylist = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Songs.Add(new Song { Id = inPlaylist, Name = "Song in playlist", AlbumName = "A", FilePath = "x.mp3", IsActive = true, CreateDate = DateTime.UtcNow, CompanyId = 1 });
+            ctx.Songs.Add(new Song { Id = removedFromPlaylist, Name = "Song taken out", AlbumName = "A", FilePath = "x.mp3", IsActive = true, CreateDate = DateTime.UtcNow, CompanyId = 1 });
+            ctx.Songs.Add(new Song { Id = Guid.NewGuid(), Name = "Song elsewhere", AlbumName = "A", FilePath = "x.mp3", IsActive = true, CreateDate = DateTime.UtcNow, CompanyId = 1 });
+            ctx.Songs.Add(new Song { Id = Guid.NewGuid(), Name = "Song another company", AlbumName = "A", FilePath = "x.mp3", IsActive = true, CreateDate = DateTime.UtcNow, CompanyId = 2 });
+            ctx.Playlists.Add(new Playlist { Id = playlistId, Name = "Lobby", CreateDate = DateTime.UtcNow, CompanyId = 1 });
+            ctx.PlaylistSongMembers.Add(new PlaylistSongMember { SongId = inPlaylist, PlaylistId = playlistId, CreateDate = DateTime.UtcNow });
+            ctx.PlaylistSongMembers.Add(new PlaylistSongMember { SongId = removedFromPlaylist, PlaylistId = playlistId, CreateDate = DateTime.UtcNow, DeleteDate = DateTime.UtcNow });
+            await ctx.SaveChangesAsync();
+        }
+
+        Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
+        factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(options));
+        MusicService service = new(factory.Object);
+
+        PagedResult<LibrarySong> playlistOnly = (await service.SearchSongsAsync(new MusicSongQuery("song", 0, 50, PlaylistId: playlistId))).Data!;
+        PagedResult<LibrarySong> companyOnly = (await service.SearchSongsAsync(new MusicSongQuery(null, 0, 50, CompanyId: 1))).Data!;
+
+        CollectionAssert.AreEqual(new[] { "Song in playlist" }, playlistOnly.Items.Select(x => x.Name).ToList());
+        Assert.AreEqual(3, companyOnly.Total, "Another company's songs are never listed.");
+    }
 }
