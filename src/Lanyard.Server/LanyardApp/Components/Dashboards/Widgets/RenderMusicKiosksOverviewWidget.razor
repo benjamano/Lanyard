@@ -1,0 +1,335 @@
+@using Lanyard.App.Components.Music.Schedule
+@using NAudio.Wave
+
+@implements IDisposable
+
+@inject IMusicPlayerService _player
+@inject IMusicService _musicService
+@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
+
+@* Every kiosk's music at once. Pause all asks first, inline, because a kiosk screen has no
+   dialog host. Pausing counts as a change by hand, so the schedule holds off, as on the Music page. *@
+<FluentCard Height="100%">
+    <div class="kiosks-music-widget">
+        @if (_error is { } error)
+        {
+            <div class="kiosks-music-widget-empty">@error</div>
+        }
+        else if (_loaded && _kiosks.Count == 0)
+        {
+            <div class="kiosks-music-widget-empty">No kiosks @(Widget.LocationId is null ? "yet" : "at this location").</div>
+        }
+        else
+        {
+            @if (Widget.ShowMasterButtons)
+            {
+                <div class="kiosks-music-widget-master">
+                    @if (_confirming is { } action)
+                    {
+                        <span class="kiosks-music-widget-confirm-text">
+                            @(action == MasterAction.Pause
+                                ? $"Pause the music on {Plural(PausableCount, "kiosk")}?"
+                                : $"Carry on the music on {Plural(ResumableCount, "kiosk")}?")
+                        </span>
+                        <button type="button" class="kiosks-music-widget-button is-primary" disabled="@_busy" @onclick="ConfirmAsync">
+                            @(action == MasterAction.Pause ? "Pause all" : "Resume all")
+                        </button>
+                        <button type="button" class="kiosks-music-widget-button" disabled="@_busy" @onclick="() => _confirming = null">Cancel</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="kiosks-music-widget-button" disabled="@(!CanControl || PausableCount == 0 || _busy)"
+                                @onclick="() => Ask(MasterAction.Pause)">
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Pause())" Color="Color.Custom" CustomColor="currentColor" />
+                            Pause all
+                        </button>
+                        <button type="button" class="kiosks-music-widget-button" disabled="@(!CanControl || ResumableCount == 0 || _busy)"
+                                @onclick="() => Ask(MasterAction.Resume)">
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Play())" Color="Color.Custom" CustomColor="currentColor" />
+                            Resume all
+                        </button>
+                        @if (_message is { } message)
+                        {
+                            <span class="kiosks-music-widget-message" role="status">@message</span>
+                        }
+                    }
+                </div>
+            }
+
+            <ul class="kiosks-music-widget-list">
+                @foreach (MusicKiosk kiosk in _kiosks)
+                {
+                    MusicNowPlayingSnapshot snapshot = _snapshots.GetValueOrDefault(kiosk.Id) ?? MusicNowPlayingSnapshot.Empty(kiosk.Id);
+                    string state = StateOf(snapshot);
+                    <li @key="kiosk.Id" class="kiosks-music-widget-row">
+                        <span class="kiosks-music-widget-dot is-@state" title="@StateText(snapshot)"></span>
+                        <span class="kiosks-music-widget-text">
+                            <span class="kiosks-music-widget-name">@kiosk.Name</span>
+                            <span class="kiosks-music-widget-song">
+                                @if (!snapshot.IsConnected)
+                                {
+                                    @("Offline")
+                                }
+                                else if (snapshot.Song is { } song)
+                                {
+                                    @(snapshot.State == PlaybackState.Paused ? "Paused · " : snapshot.State == PlaybackState.Stopped ? "Stopped · " : "")@song.Name
+                                    @if (snapshot.PlaylistName is { Length: > 0 } playlist)
+                                    {
+                                        <span class="kiosks-music-widget-playlist"> · @playlist</span>
+                                    }
+                                }
+                                else
+                                {
+                                    @("Nothing playing")
+                                }
+                                @if (Widget.ShowVolume && snapshot.IsConnected && snapshot.IsVolumeKnown)
+                                {
+                                    <span class="kiosks-music-widget-volume"> · Volume @snapshot.Volume%</span>
+                                }
+                            </span>
+                            <MusicScheduleStatusChip ClientId="kiosk.Id" AllowResume="CanControl" />
+                        </span>
+                        <button type="button" class="kiosks-music-widget-play"
+                                aria-label="@(snapshot.State == PlaybackState.Playing ? $"Pause {kiosk.Name}" : $"Play {kiosk.Name}")"
+                                title="@(snapshot.State == PlaybackState.Playing ? "Pause" : "Play")"
+                                disabled="@(!CanControl || !snapshot.IsConnected || snapshot.Song is null || _busy)"
+                                @onclick="() => ToggleAsync(kiosk)">
+                            <FluentIcon Value="@(snapshot.State == PlaybackState.Playing ? (Icon)new Icons.Filled.Size20.Pause() : new Icons.Filled.Size20.Play())"
+                                        Color="Color.Custom" CustomColor="currentColor" />
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</FluentCard>
+
+@code {
+    private enum MasterAction { Pause, Resume }
+
+    private static readonly TimeSpan MessageFor = TimeSpan.FromSeconds(6);
+
+    [Parameter]
+    public required MusicKiosksOverviewWidget Widget { get; set; }
+
+    [Parameter]
+    public bool AllowTrigger { get; set; } = true;
+
+    // The dashboard's company: a kiosk screen runs signed out, with no company filter of its own.
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
+    private List<MusicKiosk> _kiosks = [];
+    private HashSet<Guid> _kioskIds = [];
+    private Dictionary<Guid, MusicNowPlayingSnapshot> _snapshots = [];
+    private bool _loaded;
+    private string? _error;
+    private string? _loadedFor;
+
+    private MasterAction? _confirming;
+    private bool _busy;
+    private string? _message;
+    private CancellationTokenSource? _messageTimer;
+
+    // Bursts of now-playing events (several kiosks at once) become one redraw.
+    private int _refreshQueued;
+    private bool _disposed;
+
+    // A kiosk screen is signed out, so it has to be the real kiosk (its viewer token), not just
+    // anyone who opened the kiosk page's address in a browser.
+    private bool CanControl => AllowTrigger && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+
+    private IEnumerable<MusicNowPlayingSnapshot> Shown => _kiosks.Select(k => _snapshots.GetValueOrDefault(k.Id) ?? MusicNowPlayingSnapshot.Empty(k.Id));
+    private int PausableCount => Shown.Count(x => x.IsConnected && x.State == PlaybackState.Playing);
+    private int ResumableCount => Shown.Count(x => x.IsConnected && x.State == PlaybackState.Paused && x.Song is not null);
+
+    protected override void OnInitialized()
+    {
+        _player.OnNowPlayingChanged += HandleNowPlayingChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int? companyId = CompanyId is > 0 ? CompanyId : null;
+        string key = $"{Widget.LocationId}|{companyId}";
+        if (_loadedFor == key)
+        {
+            return;
+        }
+
+        Result<IReadOnlyList<MusicKiosk>> result = await _musicService.GetKiosksAsync(companyId, Widget.LocationId);
+        if (!result.IsSuccess || result.Data is null)
+        {
+            _error = "Couldn't load the kiosks just now.";
+            return;
+        }
+
+        _loadedFor = key;
+        _error = null;
+        _loaded = true;
+        _kiosks = [.. result.Data];
+        _kioskIds = [.. _kiosks.Select(x => x.Id)];
+        RefreshSnapshots();
+    }
+
+    private void RefreshSnapshots() =>
+        _snapshots = _player.GetSnapshots(_kioskIds).ToDictionary(x => x.ClientId);
+
+    private void HandleNowPlayingChanged(Guid clientId)
+    {
+        if (!_kioskIds.Contains(clientId) || Interlocked.Exchange(ref _refreshQueued, 1) == 1)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await Task.Delay(150);
+                Interlocked.Exchange(ref _refreshQueued, 0);
+
+                if (_disposed)
+                {
+                    return;
+                }
+
+                RefreshSnapshots();
+                StateHasChanged();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        });
+    }
+
+    private static string StateOf(MusicNowPlayingSnapshot s) =>
+        !s.IsConnected ? "offline"
+        : s.State == PlaybackState.Playing ? "playing"
+        : s.State == PlaybackState.Paused ? "paused"
+        : "idle";
+
+    private static string StateText(MusicNowPlayingSnapshot s) => StateOf(s) switch
+    {
+        "offline" => "Offline",
+        "playing" => "Playing",
+        "paused" => "Paused",
+        _ => "Not playing"
+    };
+
+    private static string Plural(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
+
+    private async Task ToggleAsync(MusicKiosk kiosk)
+    {
+        if (!CanControl || _busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            Result<bool> result = await _player.TogglePlay(kiosk.Id);
+            if (!result.IsSuccess)
+            {
+                ShowMessage($"{kiosk.Name}: {result.Error ?? "couldn't reach the kiosk."}");
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        RefreshSnapshots();
+    }
+
+    private void Ask(MasterAction action)
+    {
+        _message = null;
+        _confirming = action;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (_confirming is not MasterAction action || !CanControl || _busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            RefreshSnapshots();
+
+            // Only the kiosks it applies to: playing ones to pause, paused ones (with a song
+            // loaded) to carry on. Offline ones are counted so the message says so.
+            List<MusicKiosk> targets = _kiosks.Where(k =>
+            {
+                MusicNowPlayingSnapshot s = _snapshots.GetValueOrDefault(k.Id) ?? MusicNowPlayingSnapshot.Empty(k.Id);
+                return s.IsConnected && (action == MasterAction.Pause
+                    ? s.State == PlaybackState.Playing
+                    : s.State == PlaybackState.Paused && s.Song is not null);
+            }).ToList();
+            int offline = _kiosks.Count(k => _snapshots.GetValueOrDefault(k.Id)?.IsConnected != true);
+
+            Result<bool>[] results = await Task.WhenAll(targets.Select(k =>
+                action == MasterAction.Pause ? _player.Pause(k.Id) : _player.Play(k.Id)));
+
+            int done = results.Count(x => x.IsSuccess);
+            string verb = action == MasterAction.Pause ? "Paused" : "Resumed";
+            string text = $"{verb} {done} of {Plural(targets.Count, "kiosk")}";
+            if (offline > 0)
+            {
+                text += $" ({offline} offline)";
+            }
+
+            _confirming = null;
+            ShowMessage(text + ".");
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        RefreshSnapshots();
+    }
+
+    private void ShowMessage(string message)
+    {
+        _message = message;
+
+        _messageTimer?.Cancel();
+        _messageTimer?.Dispose();
+        _messageTimer = new CancellationTokenSource();
+        CancellationToken token = _messageTimer.Token;
+
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await Task.Delay(MessageFor, token);
+            }
+            catch (TaskCanceledException)
+            {
+                return;
+            }
+
+            if (!_disposed)
+            {
+                _message = null;
+                StateHasChanged();
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _player.OnNowPlayingChanged -= HandleNowPlayingChanged;
+        _messageTimer?.Cancel();
+        _messageTimer?.Dispose();
+    }
+}

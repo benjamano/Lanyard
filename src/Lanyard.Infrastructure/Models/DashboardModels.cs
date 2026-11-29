@@ -337,6 +337,30 @@ public class AudioClipSoundboardWidget : DashboardWidget
     }
 }
 
+// Every kiosk's music at a glance, at one location or all of them, with play/pause per kiosk and
+// optional Pause all / Resume all.
+public class MusicKiosksOverviewWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public MusicKiosksOverviewWidget()
+    {
+        Type = WidgetType.MusicKiosksOverview;
+
+        GridW = 6;
+        GridH = 4;
+
+        ShowMasterButtons = true;
+        ShowVolume = false;
+    }
+
+    // Null shows every location's kiosks.
+    public int? LocationId { get; set; }
+
+    public bool ShowMasterButtons { get; set; } = true;
+
+    public bool ShowVolume { get; set; }
+}
+
 // Deliberately not scoped to a single ClientId like the other client-facing widgets: the
 // point of this one is an at-a-glance roster of every kiosk, sorted offline-first.
 public class KioskHealthWidget : DashboardWidget

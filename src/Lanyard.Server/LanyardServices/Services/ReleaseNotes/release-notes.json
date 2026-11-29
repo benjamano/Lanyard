@@ -1372,5 +1372,13 @@
     "details": [
       "New Soundboard dashboard widget: big buttons that play the audio clips you choose on a kiosk, with a Stop button while one plays. It can play on whichever kiosk is showing the dashboard."
     ]
+  },
+  {
+    "version": "1.4.61",
+    "releaseDate": "2026-11-29",
+    "summary": "An All kiosks' music dashboard widget, with Pause all and Resume all.",
+    "details": [
+      "New All kiosks' music dashboard widget: what every kiosk at a location (or all of them) is playing, with play and pause for each and Pause all / Resume all after a confirm."
+    ]
   }
 ]

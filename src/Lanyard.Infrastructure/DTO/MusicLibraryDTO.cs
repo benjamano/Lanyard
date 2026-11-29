@@ -20,4 +20,4 @@ public sealed record MusicSongQuery(string? Search, int Skip, int Take, Guid? Pl
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total);
 
 /// <summary>A kiosk as the Music page lists it.</summary>
-public sealed record MusicKiosk(Guid Id, string Name, bool IsConnected);
+public sealed record MusicKiosk(Guid Id, string Name, bool IsConnected, int? LocationId = null);

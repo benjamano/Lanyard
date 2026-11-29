@@ -26,6 +26,12 @@ public interface IMusicService
     /// </summary>
     Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync();
 
+    /// <summary>
+    /// The same list, optionally only one location's kiosks, and scoped to a company explicitly
+    /// when given: a kiosk screen runs signed out as the system tenant, with no company filter.
+    /// </summary>
+    Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync(int? companyId, int? locationId);
+
     /// <summary>Names for a set of song ids in one query (missing ids are simply absent).</summary>
     Task<Result<IReadOnlyDictionary<Guid, string>>> GetSongNamesAsync(IReadOnlyCollection<Guid> songIds);
 }

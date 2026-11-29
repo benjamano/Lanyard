@@ -510,6 +510,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingTimeline.ShowSongTitle = incomingTimeline.ShowSongTitle;
                     existingTimeline.ShowVolumeAndEq = incomingTimeline.ShowVolumeAndEq;
                     break;
+                case MusicKiosksOverviewWidget existingOverview when widget is MusicKiosksOverviewWidget incomingOverview:
+                    existingOverview.LocationId = incomingOverview.LocationId;
+                    existingOverview.ShowMasterButtons = incomingOverview.ShowMasterButtons;
+                    existingOverview.ShowVolume = incomingOverview.ShowVolume;
+                    break;
                 case AudioClipSoundboardWidget existingBoard when widget is AudioClipSoundboardWidget incomingBoard:
                     CopySoundboard(incomingBoard, existingBoard);
                     break;
@@ -929,6 +934,12 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 ShowVolumeAndEq = timelineWidget.ShowVolumeAndEq
             },
             AudioClipSoundboardWidget boardWidget => CopySoundboard(boardWidget, new AudioClipSoundboardWidget()),
+            MusicKiosksOverviewWidget overviewWidget => new MusicKiosksOverviewWidget
+            {
+                LocationId = overviewWidget.LocationId,
+                ShowMasterButtons = overviewWidget.ShowMasterButtons,
+                ShowVolume = overviewWidget.ShowVolume
+            },
             MusicSongSearchWidget searchWidget => new MusicSongSearchWidget
             {
                 ClientId = searchWidget.ClientId,
@@ -1124,6 +1135,13 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetTimeline.ClientId = sourceTimeline.ClientId;
             targetTimeline.ShowSongTitle = sourceTimeline.ShowSongTitle;
             targetTimeline.ShowVolumeAndEq = sourceTimeline.ShowVolumeAndEq;
+        }
+
+        if (target is MusicKiosksOverviewWidget targetOverview && source is MusicKiosksOverviewWidget sourceOverview)
+        {
+            targetOverview.LocationId = sourceOverview.LocationId;
+            targetOverview.ShowMasterButtons = sourceOverview.ShowMasterButtons;
+            targetOverview.ShowVolume = sourceOverview.ShowVolume;
         }
 
         if (target is AudioClipSoundboardWidget targetBoard && source is AudioClipSoundboardWidget sourceBoard)

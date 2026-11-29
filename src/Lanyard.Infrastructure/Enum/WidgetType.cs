@@ -29,5 +29,6 @@ public enum WidgetType
     LiveCapture = 24,
     MusicUpNext = 25,
     MusicSongSearch = 26,
-    AudioClipSoundboard = 27
+    AudioClipSoundboard = 27,
+    MusicKiosksOverview = 28
 }

@@ -93,20 +93,34 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
         }
     }
 
-    public async Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync()
+    public Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync() => GetKiosksAsync(null, null);
+
+    public async Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync(int? companyId, int? locationId)
     {
         try
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
-            var rows = await context.Clients
+            IQueryable<Client> query = context.Clients
                 .AsNoTracking()
-                .TagWithCallSite()
-                .Select(x => new { x.Id, x.Name, x.MostRecentConnectionId })
+                .TagWithCallSite();
+
+            if (companyId is int company)
+            {
+                query = query.Where(x => x.CompanyId == company);
+            }
+
+            if (locationId is int location)
+            {
+                query = query.Where(x => x.LocationId == location);
+            }
+
+            var rows = await query
+                .Select(x => new { x.Id, x.Name, x.MostRecentConnectionId, x.LocationId })
                 .ToListAsync();
 
             List<MusicKiosk> kiosks = rows
-                .Select(x => new MusicKiosk(x.Id, x.Name, IsConnected(x.MostRecentConnectionId)))
+                .Select(x => new MusicKiosk(x.Id, x.Name, IsConnected(x.MostRecentConnectionId), x.LocationId))
                 .OrderByDescending(x => x.IsConnected)
                 .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
