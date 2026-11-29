@@ -16,6 +16,12 @@ const DEFAULT_ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
 // Bits per second; see startSession.
 const VIDEO_MAX_BITRATE = 8_000_000;
 
+// The size the publisher always aims to open a camera at (the camera's nearest own mode). One open is shared by every viewer, so it
+// can't follow whichever viewer asked first: a 4:3 projector would put a capture card into a 4:3
+// mode and squash a 16:9 HDMI picture for everyone. Each viewer gets a scaled-down copy instead.
+const CAPTURE_WIDTH = 1920;
+const CAPTURE_HEIGHT = 1080;
+
 function parseIceServers(iceServersJson) {
     try {
         const parsed = JSON.parse(iceServersJson || '[]');
@@ -44,7 +50,7 @@ export const videoPublisher = (() => {
     const streams = new Map();  // deviceKey -> { stream, refCount } — one camera open shared by N viewers
 
     // Returns { stream, deviceKey } - the key actually held, which endSession must release.
-    async function acquireShared(deviceName, enableAudio, idealWidth, idealHeight) {
+    async function acquireShared(deviceName, enableAudio) {
         const name = (deviceName || "").toLowerCase();
         const deviceKey = `${name}|${!!enableAudio}`;
 
@@ -60,9 +66,19 @@ export const videoPublisher = (() => {
             }
         }
 
-        const stream = await acquireCaptureStream(deviceName, enableAudio, idealWidth, idealHeight);
+        // The camera's own mode nearest 1080p, not cropped or reshaped: a 4:3 webcam stays 4:3.
+        const stream = await acquireCaptureStream(deviceName, enableAudio, CAPTURE_WIDTH, CAPTURE_HEIGHT, true);
         streams.set(deviceKey, { stream: stream, refCount: 1 });
         return { stream: stream, deviceKey: deviceKey };
+    }
+
+    // How far to shrink the shared camera picture so it fits inside the size this viewer asked
+    // for (its screen, or a 720p tile), keeping the picture's shape. Never enlarges. Saves the
+    // kiosk encoding full 1080p for a dashboard tile.
+    function downscaleToFit(track, idealWidth, idealHeight) {
+        const settings = track.getSettings ? track.getSettings() : {};
+        if (!settings.width || !settings.height || !idealWidth || !idealHeight) return 1;
+        return Math.max(1, settings.width / idealWidth, settings.height / idealHeight);
     }
 
     function releaseShared(deviceKey) {
@@ -94,7 +110,7 @@ export const videoPublisher = (() => {
             };
 
             try {
-                const { stream, deviceKey } = await acquireShared(deviceName, enableAudio, idealWidth || 1920, idealHeight || 1080);
+                const { stream, deviceKey } = await acquireShared(deviceName, enableAudio);
 
                 const pc = new RTCPeerConnection({ iceServers: parseIceServers(iceServersJson) });
                 sessions.set(sessionId, { pc: pc, deviceKey: deviceKey, pendingCandidates: [], remoteDescSet: false });
@@ -112,7 +128,10 @@ export const videoPublisher = (() => {
                             const transceiver = pc.addTransceiver(t, {
                                 direction: 'sendonly',
                                 streams: [stream],
-                                sendEncodings: [{ maxBitrate: VIDEO_MAX_BITRATE }]
+                                sendEncodings: [{
+                                    maxBitrate: VIDEO_MAX_BITRATE,
+                                    scaleResolutionDownBy: downscaleToFit(t, idealWidth, idealHeight)
+                                }]
                             });
                             // WebRTC starts from a low bandwidth guess and by default drops the
                             // resolution while it ramps up (320x180 for the first few seconds on a
