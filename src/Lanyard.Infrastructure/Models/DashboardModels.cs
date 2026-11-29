@@ -293,6 +293,50 @@ public class MusicSongSearchWidget : DashboardWidget
     public bool AllowOnKioskScreens { get; set; }
 }
 
+// A grid of buttons that each play an audio clip on a kiosk, with its own duck and fade settings.
+public class AudioClipSoundboardWidget : DashboardWidget
+{
+    public const int MinColumns = 1;
+    public const int MaxColumns = 4;
+    public const int DefaultColumns = 3;
+
+    [SetsRequiredMembers]
+    public AudioClipSoundboardWidget()
+    {
+        Type = WidgetType.AudioClipSoundboard;
+
+        GridW = 6;
+        GridH = 3;
+
+        Columns = DefaultColumns;
+        PlayOnScreenKiosk = false;
+    }
+
+    // The kiosk to play on. Unused on a kiosk screen when PlayOnScreenKiosk is on.
+    public Guid? ClientId { get; set; }
+
+    // On a kiosk screen, play on the kiosk showing the dashboard rather than ClientId.
+    public bool PlayOnScreenKiosk { get; set; }
+
+    // The clips, in button order, as comma-separated ids.
+    public string? ClipIds { get; set; }
+
+    public int Columns { get; set; } = DefaultColumns;
+
+    public List<Guid> GetClipIds() => (ClipIds ?? string.Empty)
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(x => Guid.TryParse(x, out Guid id) ? id : Guid.Empty)
+        .Where(x => x != Guid.Empty)
+        .Distinct()
+        .ToList();
+
+    public void SetClipIds(IEnumerable<Guid> ids)
+    {
+        List<Guid> list = ids.Where(x => x != Guid.Empty).Distinct().ToList();
+        ClipIds = list.Count == 0 ? null : string.Join(',', list);
+    }
+}
+
 // Deliberately not scoped to a single ClientId like the other client-facing widgets: the
 // point of this one is an at-a-glance roster of every kiosk, sorted offline-first.
 public class KioskHealthWidget : DashboardWidget

@@ -5664,6 +5664,29 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(13);
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.AudioClipSoundboardWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("AudioClipSoundboardWidget_ClientId");
+
+                    b.Property<string>("ClipIds")
+                        .HasColumnType("text")
+                        .HasColumnName("AudioClipSoundboardWidget_ClipIds");
+
+                    b.Property<int>("Columns")
+                        .HasColumnType("integer")
+                        .HasColumnName("AudioClipSoundboardWidget_Columns");
+
+                    b.Property<bool>("PlayOnScreenKiosk")
+                        .HasColumnType("boolean")
+                        .HasColumnName("AudioClipSoundboardWidget_PlayOnScreenKiosk");
+
+                    b.HasDiscriminator().HasValue(27);
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.AutomationRuleStatusWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");

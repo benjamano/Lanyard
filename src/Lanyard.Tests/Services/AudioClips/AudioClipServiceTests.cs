@@ -1,4 +1,4 @@
-using Lanyard.Application.Services;
+﻿using Lanyard.Application.Services;
 using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Locations;
@@ -622,6 +622,25 @@ public class AudioClipServiceTests
         AudioClip deleted = await ctx.AudioClips.SingleAsync(x => x.Id == clip.Id);
         Assert.IsNull(deleted.SpeechText);
         Assert.IsNull(deleted.SpeechFallbackText);
+    }
+
+    [TestMethod]
+    public async Task GetByIds_ReturnsTheCompanysLiveClips_ForASoundboard()
+    {
+        Setup s = await SeedAsync();
+        AudioClip kept = await AddClipAsync(s, "Party room ready", s.Ipswich.Id);
+        AudioClip deleted = await AddClipAsync(s, "Old jingle", null, DateTime.UtcNow);
+        AudioClip otherCompany = new() { Id = Guid.NewGuid(), CompanyId = s.Company.Id + 100, Name = "Not ours", DurationSeconds = 5, CreateDate = DateTime.UtcNow };
+        await using (ApplicationDbContext ctx = new(s.Options))
+        {
+            ctx.AudioClips.Add(otherCompany);
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<List<AudioClip>> result = await s.Service.GetByIdsAsync([kept.Id, deleted.Id, otherCompany.Id], s.Company.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        CollectionAssert.AreEqual(new[] { kept.Id }, result.Data!.Select(x => x.Id).ToList());
     }
 }
 

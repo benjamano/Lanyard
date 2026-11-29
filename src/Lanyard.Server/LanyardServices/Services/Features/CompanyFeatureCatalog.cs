@@ -45,6 +45,7 @@ public static class CompanyFeatureCatalog
         WidgetType.WhatsOnToday => CompanyFeature.Parties,
         WidgetType.OperationsAlerts => CompanyFeature.OperationsAlerts,
         WidgetType.ChecklistsToday or WidgetType.Checklist => CompanyFeature.Checklists,
+        WidgetType.AudioClipSoundboard => CompanyFeature.AudioClips,
         _ => null
     };
 

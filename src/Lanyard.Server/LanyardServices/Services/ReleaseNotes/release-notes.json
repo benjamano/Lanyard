@@ -1362,5 +1362,13 @@
     "details": [
       "New Song search dashboard widget: find a song by name or album and play it now, play it next, or add it to the queue. It can search one playlist instead of the whole library, and is off on kiosk screens unless you allow it."
     ]
+  },
+  {
+    "version": "1.4.60",
+    "releaseDate": "2026-11-29",
+    "summary": "A Soundboard dashboard widget for playing audio clips with one tap.",
+    "details": [
+      "New Soundboard dashboard widget: big buttons that play the audio clips you choose on a kiosk, with a Stop button while one plays. It can play on whichever kiosk is showing the dashboard."
+    ]
   }
 ]

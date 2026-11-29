@@ -28,5 +28,6 @@ public enum WidgetType
     Checklist = 23,
     LiveCapture = 24,
     MusicUpNext = 25,
-    MusicSongSearch = 26
+    MusicSongSearch = 26,
+    AudioClipSoundboard = 27
 }

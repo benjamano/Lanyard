@@ -510,6 +510,9 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingTimeline.ShowSongTitle = incomingTimeline.ShowSongTitle;
                     existingTimeline.ShowVolumeAndEq = incomingTimeline.ShowVolumeAndEq;
                     break;
+                case AudioClipSoundboardWidget existingBoard when widget is AudioClipSoundboardWidget incomingBoard:
+                    CopySoundboard(incomingBoard, existingBoard);
+                    break;
                 case MusicSongSearchWidget existingSearch when widget is MusicSongSearchWidget incomingSearch:
                     existingSearch.ClientId = incomingSearch.ClientId;
                     existingSearch.PlaylistId = incomingSearch.PlaylistId;
@@ -925,6 +928,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 ShowSongTitle = timelineWidget.ShowSongTitle,
                 ShowVolumeAndEq = timelineWidget.ShowVolumeAndEq
             },
+            AudioClipSoundboardWidget boardWidget => CopySoundboard(boardWidget, new AudioClipSoundboardWidget()),
             MusicSongSearchWidget searchWidget => new MusicSongSearchWidget
             {
                 ClientId = searchWidget.ClientId,
@@ -1122,6 +1126,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetTimeline.ShowVolumeAndEq = sourceTimeline.ShowVolumeAndEq;
         }
 
+        if (target is AudioClipSoundboardWidget targetBoard && source is AudioClipSoundboardWidget sourceBoard)
+        {
+            CopySoundboard(sourceBoard, targetBoard);
+        }
+
         if (target is MusicSongSearchWidget targetSearch && source is MusicSongSearchWidget sourceSearch)
         {
             targetSearch.ClientId = sourceSearch.ClientId;
@@ -1242,6 +1251,15 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetLiveCapture.EnableAudio = sourceLiveCapture.EnableAudio;
             targetLiveCapture.FillTile = sourceLiveCapture.FillTile;
         }
+    }
+
+    private static AudioClipSoundboardWidget CopySoundboard(AudioClipSoundboardWidget source, AudioClipSoundboardWidget target)
+    {
+        target.ClientId = source.ClientId;
+        target.PlayOnScreenKiosk = source.PlayOnScreenKiosk;
+        target.SetClipIds(source.GetClipIds());
+        target.Columns = Math.Clamp(source.Columns, AudioClipSoundboardWidget.MinColumns, AudioClipSoundboardWidget.MaxColumns);
+        return target;
     }
 
     private static int ClampUpNextItems(int maxItems) =>
