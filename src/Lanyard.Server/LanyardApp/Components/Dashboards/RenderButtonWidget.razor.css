@@ -1,7 +1,10 @@
 .button-widget {
     width: 100%;
     height: 100%;
-    /* Lets the icon scale with the button's own size, so a big tile gets a big icon. */
+}
+
+/* Lets the icon scale with the button's own size, so a big tile gets a big icon. */
+.button-widget.has-icon {
     container-type: size;
 }
 
@@ -28,6 +31,7 @@
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* A short, wide button has no room to stack: put the icon beside the label instead. */
