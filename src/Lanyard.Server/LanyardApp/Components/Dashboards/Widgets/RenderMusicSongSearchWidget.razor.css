@@ -73,8 +73,9 @@
 
 .music-song-search-widget-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0 0.5rem;
     padding: 0.25rem 0;
     border-bottom: 1px solid var(--colorNeutralStroke2);
 }
@@ -83,10 +84,11 @@
     border-bottom: 0;
 }
 
+/* In a narrow tile the buttons wrap under the song rather than squeezing its name. */
 .music-song-search-widget-text {
     display: flex;
     flex-direction: column;
-    flex: 1 1 auto;
+    flex: 1 1 8rem;
     min-width: 0;
 }
 
@@ -104,6 +106,7 @@
 .music-song-search-widget-actions {
     display: inline-flex;
     flex: none;
+    margin-left: auto;
 }
 
 .music-song-search-widget-blocked {
