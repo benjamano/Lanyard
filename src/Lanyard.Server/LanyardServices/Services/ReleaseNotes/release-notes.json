@@ -1388,5 +1388,13 @@
     "details": [
       "New Music schedule today dashboard widget: today's parts of the day at a location with what each plays, a 24-hour bar with the time now, and where each kiosk is in the schedule."
     ]
+  },
+  {
+    "version": "1.4.63",
+    "releaseDate": "2026-11-29",
+    "summary": "A Beat pulse dashboard widget that shows the song's tempo.",
+    "details": [
+      "New Beat pulse dashboard widget: the tempo of the song a kiosk is playing, with a light that pulses (or counts 1 2 3 4) on the beat."
+    ]
   }
 ]

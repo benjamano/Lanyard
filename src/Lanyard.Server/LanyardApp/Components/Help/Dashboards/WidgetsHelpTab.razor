@@ -49,8 +49,8 @@
                 Make the card taller to fit more games; if it's too short, the list scrolls.</li>
             <li><strong>Hall of Fame</strong>: top scores, best accuracy and team totals for a period.</li>
             <li><strong>Playlist picker</strong>, <strong>Now playing</strong>, <strong>Up next</strong>,
-                <strong>Song search</strong>, <strong>Soundboard</strong>, <strong>All kiosks' music</strong> and
-                <strong>Music schedule today</strong>: the music widgets. See <strong>Music widgets</strong> below.</li>
+                <strong>Song search</strong>, <strong>Soundboard</strong>, <strong>All kiosks' music</strong>,
+                <strong>Music schedule today</strong> and <strong>Beat pulse</strong>: the music widgets. See <strong>Music widgets</strong> below.</li>
             <li><strong>Projection Status</strong>: what's showing on a screen, with optional pause, skip and stop. When
                 you set it up (and a projection <strong>Button</strong>), the # button beside <strong>Screen</strong> shows
                 each screen's number on the kiosk for 8 seconds, so you can pick the right one.</li>
@@ -123,6 +123,13 @@
                 <strong>Resume schedule</strong> if someone changed its music by hand (not on kiosk screens). Choose the
                 <strong>Location</strong> in its settings; left as <strong>The viewer's location</strong>, it shows wherever
                 the viewer signed in. A kiosk dashboard needs a location chosen.</li>
+            <li><strong>Beat pulse</strong>: the tempo of the song a kiosk is playing, in BPM, with a light that pulses on every
+                beat. Choose the <strong>Style</strong>: <strong>Pulse</strong> (a circle that swells on the beat) or
+                <strong>Count 1 2 3 4</strong> (four dots lit in turn), and turn off <strong>Show the BPM</strong> for just the
+                light. The tempo comes from Lanyard's analysis of each song; a song still being analysed says
+                <strong>Working out the tempo of this song</strong>, and one with no clear beat says so. When only the tempo
+                is known (from the file's tags) it says <strong>Timing approximate</strong>: the speed is right but the
+                light may not land exactly on the beat. Screens set to reduce motion show the BPM without the pulse.</li>
         </ul>
     </HelpSection>
 

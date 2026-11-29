@@ -15,6 +15,7 @@ public static class WidgetSetup
         MusicTimelineWidget w => w.ClientId is null,
         MusicUpNextWidget w => w.ClientId is null,
         MusicSongSearchWidget w => w.ClientId is null,
+        MusicBeatPulseWidget w => w.ClientId is null,
         AudioClipSoundboardWidget w => (w.ClientId is null && !w.PlayOnScreenKiosk) || w.GetClipIds().Count == 0,
         MusicPlaylistSelectorWidget w => w.ClientId is null,
         ProjectionStatusWidget w => w.ClientId is null,
