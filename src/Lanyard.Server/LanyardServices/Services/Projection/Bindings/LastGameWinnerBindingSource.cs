@@ -35,7 +35,7 @@ public class LastGameWinnerBindingSource(ISystemDbContextFactory factory) : IPro
                 return Result<string?>.Ok(null);
             }
 
-            return Result<string?>.Ok(DescribeWinner(game.PlayerScores));
+            return Result<string?>.Ok(DescribeWinner(game.PlayerScores, GameResultService.IsSoloGame(game.GameMode, game.PlayerScores.Select(s => s.Team))));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -43,9 +43,11 @@ public class LastGameWinnerBindingSource(ISystemDbContextFactory factory) : IPro
         }
     }
 
-    public static string DescribeWinner(IReadOnlyCollection<GameResultPlayerScore> scores)
+    // In a solo game the box still tags every gun with a team, so team totals are skipped and the
+    // top gun wins.
+    public static string DescribeWinner(IReadOnlyCollection<GameResultPlayerScore> scores, bool isSolo = false)
     {
-        List<(Team Team, int Total)> teams = [.. scores
+        List<(Team Team, int Total)> teams = isSolo ? [] : [.. scores
             .Where(s => s.Team.HasValue)
             .GroupBy(s => s.Team!.Value)
             .Select(g => (g.Key, g.Sum(s => s.Score)))

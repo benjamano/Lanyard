@@ -1323,7 +1323,7 @@
     "releaseDate": "2026-11-29",
     "summary": "Solo laser games no longer show a team as the winner.",
     "details": [
-      "In the Laser Game Status widget's past games, a solo game now shows the top gun as the winner (for example \"Gun 7 won\", marked Solo) instead of \"Red won\". Hall of Fame team totals also leave solo games out."
+      "In the Laser Game Status widget's past games, a solo game now shows the top gun as the winner (for example \"Gun 7 won\", marked Solo) instead of \"Red won\". Hall of Fame team totals also leave solo games out, and a projection screen showing the last game's winner names the top gun after a solo game."
     ]
   }
 ]

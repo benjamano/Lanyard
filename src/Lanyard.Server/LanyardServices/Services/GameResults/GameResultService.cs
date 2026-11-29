@@ -182,22 +182,21 @@ public class GameResultService(
     }
 
     // A solo mode is played every player for themselves, but the box still tags every gun with a
-    // team (all the same one), so team totals would always crown that team. Games saved without a
-    // mode (older games, older kiosks) count as solo when every player is on the same team: a
-    // single-team game has no team to beat anyway.
-    private static bool IsSoloGame(GameResult game)
+    // team (all the same one), so team totals would always crown that team. A game with fewer than
+    // two teams in it is treated the same way whatever its mode, since beating nobody isn't winning
+    // (as GameWinner rules); that also covers solo games saved without a mode (older games, older
+    // kiosks). Public so the projection "last game winner" text uses the same rule.
+    public static bool IsSoloGame(GameMode? mode, IEnumerable<Team?> teams)
     {
-        if (game.GameMode is GameMode mode)
+        if (mode is GameMode known && known.IsSolo())
         {
-            return mode.IsSolo();
+            return true;
         }
 
-        return game.PlayerScores
-            .Where(x => x.Team != null)
-            .Select(x => x.Team)
-            .Distinct()
-            .Count() < 2;
+        return teams.Where(x => x != null).Distinct().Count() < 2;
     }
+
+    private static bool IsSoloGame(GameResult game) => IsSoloGame(game.GameMode, game.PlayerScores.Select(x => x.Team));
 
     public async Task<Result<IReadOnlyList<HallOfFameEntryDTO>>> GetTopScoresAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId)
     {
@@ -217,7 +216,9 @@ public class GameResultService(
 
             List<HallOfFameTeamTotalDTO> totals = await BuildScoreQuery(ctx, period, clientId, companyId)
                 .Where(x => x.Team != null)
+                // Same rule as IsSoloGame: no solo-mode games, and no games with fewer than two teams.
                 .Where(x => x.GameResult!.GameMode == null || !SoloModes.Contains(x.GameResult.GameMode.Value))
+                .Where(x => x.GameResult!.PlayerScores.Where(p => p.Team != null).Select(p => p.Team).Distinct().Count() >= 2)
                 .GroupBy(x => x.Team!.Value)
                 .Select(g => new HallOfFameTeamTotalDTO
                 {
