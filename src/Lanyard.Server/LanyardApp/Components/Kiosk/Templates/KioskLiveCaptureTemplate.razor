@@ -72,17 +72,22 @@
 
         if (VideoDeviceParameterValue.TryParseRemote(deviceValue, out Guid sourceClientId, out string parsedDeviceName))
         {
-            // The device belongs to this kiosk's own machine: capture locally, no WebRTC loopback.
-            _isRemote = sourceClientId != ClientId;
             _sourceClientId = sourceClientId;
             _deviceName = parsedDeviceName;
         }
         else
         {
-            _isRemote = false;
-            _sourceClientId = Guid.Empty;
+            // An older step that names only the device: it's on this kiosk's own machine.
+            _sourceClientId = ClientId;
             _deviceName = deviceValue ?? string.Empty;
         }
+
+        // Even a camera on this kiosk's own machine goes through its video publisher (the hidden
+        // Edge window) rather than being opened here. Most capture cards only open in one program
+        // at a time, and the publisher shares its one open with every screen watching, so a
+        // dashboard's Live capture widget or the Clients page can watch while this step shows it.
+        // Without a viewer token (it couldn't be fetched) or a kiosk id, open it here as before.
+        _isRemote = _sourceClientId != Guid.Empty && !string.IsNullOrEmpty(ViewerToken);
 
         _startGeneration++;
         _pendingStart = true;

@@ -304,6 +304,54 @@ namespace Lanyard.Tests.Services.VideoStreaming
         }
 
         [TestMethod]
+        public async Task CreateSessionAsync_PublisherFailsDuringStart_ReturnsThePublishersError()
+        {
+            // The publisher page reports a camera that won't open before StartSessionAsync
+            // returns, so the viewer doesn't know the session id yet. The error must come back
+            // from CreateSession instead of being lost while the viewer waits for an offer.
+            Guid clientId = Guid.NewGuid();
+            Guid viewingClientId = Guid.NewGuid();
+
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+            publisherMock
+                .Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns((Guid sessionId, string _, bool _, int _, int _) =>
+                    _service.PublisherReportSessionErrorAsync(sessionId, "Could not start video source"));
+
+            RegisterPublisherWithToken(publisherMock.Object);
+
+            Result<Guid> result = await CreateSessionAsync(clientId, viewingClientId, new Mock<IVideoViewerHandle>().Object);
+
+            Assert.IsFalse(result.Success);
+            // The browser's raw wording is swapped for one that says what to check.
+            StringAssert.Contains(result.Error, "capture card");
+            Assert.AreEqual(0, _service.GetActiveSessionCount(clientId));
+        }
+
+        [TestMethod]
+        public async Task CreateSessionAsync_PublisherDisconnectsDuringStart_Fails()
+        {
+            Guid clientId = Guid.NewGuid();
+            Guid viewingClientId = Guid.NewGuid();
+
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+            publisherMock
+                .Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns(() =>
+                {
+                    _service.UnregisterPublisher(publisherMock.Object);
+                    return Task.CompletedTask;
+                });
+
+            RegisterPublisherWithToken(publisherMock.Object);
+
+            Result<Guid> result = await CreateSessionAsync(clientId, viewingClientId, new Mock<IVideoViewerHandle>().Object);
+
+            Assert.IsFalse(result.Success);
+            Assert.AreEqual("Video source disconnected.", result.Error);
+        }
+
+        [TestMethod]
         public async Task ThrowingViewer_EndsItsSessionWithoutBreakingOthers()
         {
             Guid clientId = Guid.NewGuid();

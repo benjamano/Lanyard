@@ -9,6 +9,11 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
 {
     private static readonly TimeSpan PublisherStartTimeout = TimeSpan.FromSeconds(15);
 
+    // The browser's own words for a camera that won't open, from a publisher page still running
+    // a cached copy of liveCapture.js from before it explained the error itself.
+    private const string RawCameraStartError = "Could not start video source";
+    private const string CameraStartError = "The kiosk couldn't start the camera. If it's a capture card, check the device plugged into it is switched on and sending a picture.";
+
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
     private readonly IVideoStreamTokenService _tokenService = tokenService;
     private readonly ILogger<VideoStreamSignalingService> _logger = logger;
@@ -23,6 +28,11 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         public required Guid SourceClientId { get; init; }
         public required IVideoViewerHandle Viewer { get; init; }
         public required IVideoPublisherHandle Publisher { get; init; }
+
+        // Set when the publisher reports the session failed. It can report that before
+        // StartSessionAsync returns (e.g. the camera won't open), when the viewer doesn't know
+        // the session id yet and would drop the news, so CreateSession returns it as the error.
+        public string? FailedWith { get; set; }
     }
 
     public bool RegisterPublisher(IVideoPublisherHandle publisher, string? publisherToken)
@@ -62,6 +72,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         {
             if (_sessions.TryRemove(session.SessionId, out _))
             {
+                session.FailedWith = "Video source disconnected.";
                 _ = NotifyViewerSessionEndedAsync(session, "Video source disconnected.");
             }
         }
@@ -135,6 +146,14 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
                 _logger.LogWarning(ex, "Video publisher for client {ClientId} failed to start a session; deregistered.", sourceClientId);
 
                 return Result<Guid>.Fail("The video publisher is no longer reachable.");
+            }
+
+            // The session ended while it was starting (the camera wouldn't open, or the publisher
+            // went away). The viewer doesn't know the session id yet, so it would miss the
+            // SessionEnded notice and wait for an offer that never comes: fail here instead.
+            if (!_sessions.ContainsKey(sessionId))
+            {
+                return Result<Guid>.Fail(session.FailedWith ?? "The video source stopped before the picture started.");
             }
 
             _logger.LogInformation("Video session {SessionId} created ({ViewerKind}): client {ClientId} device '{DeviceName}'", sessionId, viewerKind, sourceClientId, deviceName);
@@ -235,6 +254,12 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         {
             return;
         }
+
+        error = string.IsNullOrWhiteSpace(error) ? "The video source could not be started."
+            : error == RawCameraStartError ? CameraStartError
+            : error;
+
+        session.FailedWith = error;
 
         _logger.LogWarning("Video session {SessionId} failed on the publisher: {Error}", sessionId, error);
 
