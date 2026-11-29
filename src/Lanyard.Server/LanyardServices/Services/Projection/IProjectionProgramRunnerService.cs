@@ -60,6 +60,19 @@ public interface IProjectionProgramRunnerService
     /// </summary>
     Result<bool> Stop(Guid clientId, int displayIndex, Guid? runId = null);
 
+    /// <summary>
+    /// The kiosk page reports the length of the current step's video, for a Wait Until Video
+    /// Ends step. Ignored (returns false) unless <paramref name="runId"/> is the run on that
+    /// display and <paramref name="stepIndex"/> is its current step and waits for its video.
+    /// </summary>
+    bool ReportVideoLoaded(Guid clientId, int displayIndex, Guid runId, int stepIndex, double durationSeconds);
+
+    /// <summary>
+    /// The kiosk page reports that the current step's video finished (or failed to play), so a
+    /// Wait Until Video Ends step moves on. Ignored on the same terms as <see cref="ReportVideoLoaded"/>.
+    /// </summary>
+    bool ReportVideoEnded(Guid clientId, int displayIndex, Guid runId, int stepIndex);
+
     ProjectionRunState? GetRunningState(Guid clientId, int displayIndex);
 
     List<ProjectionRunState> GetRunningStates();

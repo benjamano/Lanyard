@@ -1,5 +1,6 @@
 ﻿@implements IDisposable
 @using Lanyard.App.Components.Kiosk.Templates
+@using Lanyard.Application.Services.Projection
 @using Lanyard.App.Components.Pages.Staff.Dashboards
 
 @inject IProjectionProgramRunnerService _programRunner
@@ -11,7 +12,11 @@
 }
 else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.TemplateNames.PlayVideo)
 {
-    <KioskPlayVideoTemplate Step="CurrentProjectionStep" />
+    <KioskPlayVideoTemplate @key="_videoKey"
+                            Step="CurrentProjectionStep"
+                            IsPaused="_isPaused"
+                            OnVideoLoaded="HandleVideoLoaded"
+                            OnVideoEnded="HandleVideoEnded" />
 }
 else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.TemplateNames.Dashboard)
 {
@@ -62,6 +67,18 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
     // renders is applied, so a Delay step keeps the previous step's text and values together.
     private IReadOnlyDictionary<Guid, string> _boundValues = new Dictionary<Guid, string>();
 
+    // The run's index of the step on screen; video reports are made against it.
+    private int _currentStepIndex = -1;
+    private int? _appliedStepSequence;
+    private bool _isPaused;
+
+    // A Wait Until Video Ends step gets a fresh video element every time it comes round, so a
+    // program that repeats it plays the video from the start again (and gets a new end). Other
+    // video steps keep one element, so consecutive steps of the same looping video don't restart.
+    private object _videoKey = SteadyVideoKey;
+    private int _videoWaitOccurrence;
+    private static readonly object SteadyVideoKey = new();
+
     protected override void OnInitialized()
     {
         _programRunner.OnProgramStepAdvanced += HandleStepAdvanced;
@@ -93,6 +110,7 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
         if (state is not null)
         {
             _steps = state.Steps;
+            _isPaused = state.IsPaused;
 
             await ApplyStepAsync(state.CurrentStepIndex);
         }
@@ -135,6 +153,8 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
 
         _ = InvokeAsync(async () =>
         {
+            _isPaused = isPaused;
+
             StateHasChanged();
 
             await OnPauseChanged.InvokeAsync(isPaused);
@@ -162,16 +182,50 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
             return;
         }
 
-        CurrentProjectionStep = step;
-        _boundValues = _programRunner.GetRunningState(ClientId, DisplayIndex)?.BoundValues ?? new Dictionary<Guid, string>();
-
         await InvokeAsync(async () =>
         {
+            // StartProcessingAsync paints the current step in case its step-advanced event came
+            // too early to catch, so most steps arrive here twice, in either order. Each
+            // announcement is drawn once: drawing it again would restart a Wait Until Video Ends
+            // video. The same step on the next pass of a repeating program is a new announcement.
+            int? sequence = _programRunner.GetRunningState(ClientId, DisplayIndex)?.StepSequence;
+
+            if (sequence is not null && sequence == _appliedStepSequence && stepIndex == _currentStepIndex)
+            {
+                return;
+            }
+
+            _appliedStepSequence = sequence;
+            CurrentProjectionStep = step;
+            _currentStepIndex = stepIndex;
+            _videoKey = VideoEndWait.WaitsForVideoEnd(step) ? ++_videoWaitOccurrence : SteadyVideoKey;
+            _boundValues = _programRunner.GetRunningState(ClientId, DisplayIndex)?.BoundValues ?? new Dictionary<Guid, string>();
+
             StateHasChanged();
 
             await OnCurrentStepChanged.InvokeAsync(step);
         });
     }
+
+    private void HandleVideoLoaded(double durationSeconds)
+    {
+        if (ReportingRunId() is Guid runId)
+        {
+            _programRunner.ReportVideoLoaded(ClientId, DisplayIndex, runId, _currentStepIndex, durationSeconds);
+        }
+    }
+
+    private void HandleVideoEnded()
+    {
+        if (ReportingRunId() is Guid runId)
+        {
+            _programRunner.ReportVideoEnded(ClientId, DisplayIndex, runId, _currentStepIndex);
+        }
+    }
+
+    // The first step can render before StartAsync has handed back the run id; until then the run
+    // on this display is the one this page just started.
+    private Guid? ReportingRunId() => _runId ?? _programRunner.GetRunningState(ClientId, DisplayIndex)?.RunId;
 
     public void Dispose()
     {

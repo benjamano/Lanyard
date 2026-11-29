@@ -37,6 +37,12 @@ public class ProjectionProgramRunnerService(
     /// </summary>
     public TimeSpan GameWaitTimeoutUnit { get; init; } = TimeSpan.FromMinutes(1);
 
+    /// <inheritdoc cref="VideoEndWait.DefaultLoadTimeout"/>
+    public TimeSpan VideoLoadTimeout { get; init; } = VideoEndWait.DefaultLoadTimeout;
+
+    /// <inheritdoc cref="VideoEndWait.DefaultEndGrace"/>
+    public TimeSpan VideoEndGrace { get; init; } = VideoEndWait.DefaultEndGrace;
+
     // Hold, tick and next-step rules live in ProjectionSequence (Lanyard.Shared), so the kiosk's
     // offline player follows the same ones. Paused time doesn't count toward a step's hold, so a
     // plain Task.Delay for the whole hold can't be used - the hold loop re-checks every tick.
@@ -68,7 +74,16 @@ public class ProjectionProgramRunnerService(
         // against the program's company.
         public required IReadOnlyDictionary<int, ProjectionGameWaitState> GameWaits { get; init; }
 
+        // Indexes of Play a Video steps that hold until their video finishes.
+        public required IReadOnlySet<int> VideoEndWaits { get; init; }
+
         public int CurrentStepIndex;
+        public int StepSequence;
+
+        // What the kiosk page has reported about the current step's video. Reset under _lock
+        // whenever a step is announced, so a report always belongs to the step on screen.
+        public TimeSpan? VideoDuration;
+        public bool VideoEnded;
 
         // The current step's bound values. Kept here, never written onto the step entities: those are
         // shared with every page rendering this run, and with the next pass of the same step.
@@ -168,7 +183,11 @@ public class ProjectionProgramRunnerService(
                 Cts = cts,
                 IsTemporaryTrigger = isTemporaryTrigger,
                 BindingContext = new ProjectionBindingContext(program.CompanyId, client.LocationId, clientId, DateTime.UtcNow, client.PartyRoom),
-                GameWaits = gameWaits.Data!
+                GameWaits = gameWaits.Data!,
+                VideoEndWaits = steps.Select((s, i) => (Step: s, Index: i))
+                    .Where(x => VideoEndWait.WaitsForVideoEnd(x.Step))
+                    .Select(x => x.Index)
+                    .ToHashSet()
             };
 
             lock (_lock)
@@ -291,7 +310,10 @@ public class ProjectionProgramRunnerService(
                 lock (_lock)
                 {
                     run.CurrentStepIndex = index;
+                    run.StepSequence++;
                     run.BoundValues = boundValues;
+                    run.VideoDuration = null;
+                    run.VideoEnded = false;
                 }
 
                 OnProgramStepAdvanced?.Invoke(clientId, displayIndex, index);
@@ -395,6 +417,12 @@ public class ProjectionProgramRunnerService(
         if (run.GameWaits.TryGetValue(stepIndex, out ProjectionGameWaitState? gameWait))
         {
             await HoldUntilGameEventAsync(clientId, displayIndex, stepIndex, run, gameWait, token);
+            return;
+        }
+
+        if (run.VideoEndWaits.Contains(stepIndex))
+        {
+            await HoldUntilVideoEndsAsync(clientId, displayIndex, stepIndex, run, token);
             return;
         }
 
@@ -521,6 +549,113 @@ public class ProjectionProgramRunnerService(
         {
             _laserGameStatusStore.OnStatusUpdated -= OnStatusUpdated;
         }
+    }
+
+    /// <summary>
+    /// Holds a Wait Until Video Ends step until the kiosk page reports the video finished, or a
+    /// skip or stop arrives. Gives up after <see cref="VideoLoadTimeout"/> if the page never
+    /// reports the video's length (no page showing it, or the file won't load), and after the
+    /// length plus <see cref="VideoEndGrace"/> once it has. Both are measured in played time, and
+    /// the kiosk pauses the video when the program pauses, so a pause never runs either out.
+    /// </summary>
+    private async Task HoldUntilVideoEndsAsync(Guid clientId, int displayIndex, int stepIndex, RunningProgram run, CancellationToken token)
+    {
+        TimeSpan startedAt = GetPlayedTime(run);
+
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+
+            if (HasPendingStepIndex(run))
+            {
+                return;
+            }
+
+            bool ended;
+            TimeSpan? duration;
+
+            lock (_lock)
+            {
+                ended = run.VideoEnded;
+                duration = run.VideoDuration;
+            }
+
+            // An end reported while paused is remembered and moves on once playback resumes.
+            if (ended && !run.IsPaused)
+            {
+                _logger.LogInformation("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video finished", run.ProgramId, clientId, displayIndex, stepIndex);
+                return;
+            }
+
+            TimeSpan limit = duration.HasValue ? duration.Value + VideoEndGrace : VideoLoadTimeout;
+            TimeSpan played = GetPlayedTime(run) - startedAt;
+
+            if (played >= limit)
+            {
+                if (duration.HasValue)
+                {
+                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video ({DurationSeconds}s) didn't report finishing, moving on", run.ProgramId, clientId, displayIndex, stepIndex, duration.Value.TotalSeconds);
+                }
+                else
+                {
+                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video didn't load within {TimeoutSeconds}s, moving on", run.ProgramId, clientId, displayIndex, stepIndex, VideoLoadTimeout.TotalSeconds);
+                }
+
+                return;
+            }
+
+            await Task.Delay(ComputeHoldDelayMilliseconds(limit, played, run.IsPaused), token);
+        }
+    }
+
+    public bool ReportVideoLoaded(Guid clientId, int displayIndex, Guid runId, int stepIndex, double durationSeconds)
+    {
+        // A live stream or a broken file reports NaN or Infinity: leave the load timeout in charge.
+        if (double.IsNaN(durationSeconds) || double.IsInfinity(durationSeconds) || durationSeconds < 0)
+        {
+            return false;
+        }
+
+        lock (_lock)
+        {
+            if (!TryGetVideoWaitRun(clientId, displayIndex, runId, stepIndex, out RunningProgram? run))
+            {
+                return false;
+            }
+
+            run.VideoDuration = TimeSpan.FromSeconds(durationSeconds);
+            return true;
+        }
+    }
+
+    public bool ReportVideoEnded(Guid clientId, int displayIndex, Guid runId, int stepIndex)
+    {
+        lock (_lock)
+        {
+            if (!TryGetVideoWaitRun(clientId, displayIndex, runId, stepIndex, out RunningProgram? run))
+            {
+                return false;
+            }
+
+            run.VideoEnded = true;
+            return true;
+        }
+    }
+
+    // Caller holds _lock. Only the run that's on the display, showing that step, and waiting for
+    // its video takes a report - a late one from a replaced page or a previous step is dropped.
+    private bool TryGetVideoWaitRun(Guid clientId, int displayIndex, Guid runId, int stepIndex, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out RunningProgram? run)
+    {
+        if (_runningPrograms.TryGetValue((clientId, displayIndex), out run)
+            && run.RunId == runId
+            && run.CurrentStepIndex == stepIndex
+            && run.VideoEndWaits.Contains(stepIndex))
+        {
+            return true;
+        }
+
+        run = null;
+        return false;
     }
 
     /// <inheritdoc cref="ProjectionSequence.ComputeHoldDelayMilliseconds"/>
@@ -703,6 +838,7 @@ public class ProjectionProgramRunnerService(
         ProgramName = running.ProgramName,
         Steps = running.Steps,
         CurrentStepIndex = running.CurrentStepIndex,
+        StepSequence = running.StepSequence,
         IsPaused = running.IsPaused,
         IsTemporaryTrigger = running.IsTemporaryTrigger,
         BoundValues = running.BoundValues,

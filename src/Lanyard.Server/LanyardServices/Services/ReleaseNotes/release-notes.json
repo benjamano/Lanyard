@@ -1196,7 +1196,6 @@
   {
     "version": "1.4.45",
     "releaseDate": "2026-11-28",
-    "version": "1.4.45",
     "summary": "Record a real laser game on a kiosk and replay it later, to test scoreboards, screens and lights without anyone playing.",
     "details": [
       "New Record / replay games button on the Clients page (Admins). Record a real laser game as it happens, stopping after the next game ends or when you press Stop recording, with an optional note. The recording uploads to a Packet captures folder in File Manager.",
@@ -1311,11 +1310,13 @@
     ]
   },
   {
-    "version": "1.4.54",
+    "version": "1.4.55",
     "releaseDate": "2026-11-29",
-    "summary": "Capture cards stay in widescreen after a kiosk restarts.",
+    "summary": "Capture cards stay in widescreen after a kiosk restarts, and video steps can play to the end.",
     "details": [
-      "Kiosks now open a capture card once, straight in its widescreen mode, and ask it to switch if it comes up in a smaller one. This is to stop a card opening in a small 4:3 mode after the kiosk restarts, which only came right once something else, like the Windows Camera app, had opened it."
+      "Kiosks now open a capture card once, straight in its widescreen mode, and ask it to switch if it comes up in a smaller one. This is to stop a card opening in a small 4:3 mode after the kiosk restarts, which only came right once something else, like the Windows Camera app, had opened it.",
+      "Play a Video steps in projection programs have a new Wait Until Video Ends switch. With it on, the program stays on the step until the video finishes, then moves on, instead of cutting the video off after a set time. A briefing started from a dashboard button now plays in full, then its window closes and the screen goes back to what it normally shows.",
+      "Pausing a projection program now pauses the video on screen too, and resuming carries on from the same point."
     ]
   }
 ]

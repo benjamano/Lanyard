@@ -1,7 +1,9 @@
 ﻿@using Lanyard.App.Components.Kiosk
+@using Lanyard.Application.Services.Projection
 @implements IAsyncDisposable
 
 @inject IJSRuntime JS
+@inject ILogger<KioskPlayVideoTemplate> Logger
 
 @if (string.IsNullOrWhiteSpace(_currentVideoSource))
 {
@@ -20,12 +22,35 @@ else
     [Parameter, EditorRequired]
     public ProjectionProgramStep Step { get; set; } = default!;
 
+    /// <summary>The program is paused: the video pauses with it and picks up where it left off.</summary>
+    [Parameter]
+    public bool IsPaused { get; set; }
+
+    /// <summary>
+    /// Wait Until Video Ends steps only: the video's length in seconds (-1 if the browser can't
+    /// tell), once it has loaded.
+    /// </summary>
+    [Parameter]
+    public EventCallback<double> OnVideoLoaded { get; set; }
+
+    /// <summary>Wait Until Video Ends steps only: the video finished, or failed to play.</summary>
+    [Parameter]
+    public EventCallback OnVideoEnded { get; set; }
+
     private string? _currentVideoSource;
     private Guid? _currentVideoFileId;
     private bool _currentVideoRepeat;
     private string _currentVolume = "1";
     private bool _applyVolumeAfterRender;
     private IJSObjectReference? _captureModule;
+    private IJSObjectReference? _videoModule;
+    private DotNetObjectReference<KioskPlayVideoTemplate>? _selfRef;
+
+    // A Wait Until Video Ends step plays once (never loops) and reports its end.
+    private bool _waitUntilEnd;
+    private bool _watchAfterRender;
+    private bool? _appliedPaused;
+    private string? _lastWaitValue;
 
     private Guid _lastStepId = Guid.Empty;
     private string? _lastVideoValue;
@@ -37,11 +62,13 @@ else
         string? videoValue = GetStepParameterValue(KioskTemplateConstants.ParameterNames.Video);
         string? repeatValue = GetStepParameterValue(KioskTemplateConstants.ParameterNames.ShouldRepeat);
         string? volumeValue = GetStepParameterValue(KioskTemplateConstants.ParameterNames.Volume);
+        string? waitValue = GetStepParameterValue(KioskTemplateConstants.ParameterNames.WaitUntilVideoEnds);
 
         bool hasRelevantChange = _lastStepId != Step.Id
             || !string.Equals(videoValue, _lastVideoValue, StringComparison.Ordinal)
             || !string.Equals(repeatValue, _lastRepeatValue, StringComparison.Ordinal)
-            || !string.Equals(volumeValue, _lastVolumeValue, StringComparison.Ordinal);
+            || !string.Equals(volumeValue, _lastVolumeValue, StringComparison.Ordinal)
+            || !string.Equals(waitValue, _lastWaitValue, StringComparison.Ordinal);
 
         if (!hasRelevantChange)
         {
@@ -52,8 +79,10 @@ else
         _lastVideoValue = videoValue;
         _lastRepeatValue = repeatValue;
         _lastVolumeValue = volumeValue;
+        _lastWaitValue = waitValue;
 
-        _currentVideoRepeat = bool.TryParse(repeatValue, out bool repeat) && repeat;
+        _waitUntilEnd = VideoEndWait.WaitsForVideoEnd(Step);
+        _currentVideoRepeat = !_waitUntilEnd && bool.TryParse(repeatValue, out bool repeat) && repeat;
         _currentVolume = string.IsNullOrWhiteSpace(volumeValue) ? "1" : volumeValue;
 
         if (!Guid.TryParse(videoValue, out Guid fileId))
@@ -65,6 +94,7 @@ else
         if (_currentVideoFileId == fileId && !string.IsNullOrWhiteSpace(_currentVideoSource))
         {
             _applyVolumeAfterRender = true;
+            _watchAfterRender = _waitUntilEnd;
             return;
         }
 
@@ -75,19 +105,68 @@ else
         _currentVideoSource = $"/api/kiosk/programs/{Step.ProjectionProgramId:D}/steps/{Step.Id:D}/video?v={fileId:N}";
         _currentVideoFileId = fileId;
         _applyVolumeAfterRender = true;
+        _watchAfterRender = _waitUntilEnd;
+        _appliedPaused = null;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_applyVolumeAfterRender || _currentVideoFileId is null)
+        if (_currentVideoFileId is null)
         {
             return;
         }
 
-        _applyVolumeAfterRender = false;
+        string elementId = $"video_{_currentVideoFileId}";
 
-        _captureModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/liveCapture.js");
-        await _captureModule.InvokeVoidAsync("setVideoVolume", $"video_{_currentVideoFileId}", double.Parse(_currentVolume) / 100);
+        try
+        {
+            if (_applyVolumeAfterRender)
+            {
+                _applyVolumeAfterRender = false;
+
+                _captureModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/liveCapture.js");
+                await _captureModule.InvokeVoidAsync("setVideoVolume", elementId, double.Parse(_currentVolume) / 100);
+            }
+
+            if (_watchAfterRender)
+            {
+                _watchAfterRender = false;
+
+                _videoModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/kioskVideo.js");
+                _selfRef ??= DotNetObjectReference.Create(this);
+                await _videoModule.InvokeVoidAsync("watchVideo", elementId, _selfRef);
+            }
+
+            if (_appliedPaused != IsPaused)
+            {
+                // The element autoplays, so there's nothing to do until the program is paused.
+                if (_appliedPaused is not null || IsPaused)
+                {
+                    _videoModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/kioskVideo.js");
+                    await _videoModule.InvokeVoidAsync("setVideoPaused", elementId, IsPaused);
+                }
+
+                _appliedPaused = IsPaused;
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable]
+    public async Task VideoLoaded(double durationSeconds)
+    {
+        await OnVideoLoaded.InvokeAsync(durationSeconds);
+    }
+
+    [JSInvokable]
+    public async Task VideoEnded(bool failed)
+    {
+        if (failed)
+        {
+            Logger.LogWarning("Video for projection step {StepId} failed to play; moving on", Step.Id);
+        }
+
+        await OnVideoEnded.InvokeAsync();
     }
 
     private string? GetStepParameterValue(string parameterName)
@@ -100,6 +179,7 @@ else
         _currentVideoSource = null;
         _currentVideoFileId = null;
         _applyVolumeAfterRender = false;
+        _watchAfterRender = false;
     }
 
     public async ValueTask DisposeAsync()
@@ -110,7 +190,14 @@ else
             {
                 await _captureModule.DisposeAsync();
             }
+
+            if (_videoModule is not null)
+            {
+                await _videoModule.DisposeAsync();
+            }
         }
         catch (JSDisconnectedException) { }
+
+        _selfRef?.Dispose();
     }
 }
