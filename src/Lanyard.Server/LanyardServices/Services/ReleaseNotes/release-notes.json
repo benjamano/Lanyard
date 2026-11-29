@@ -1341,6 +1341,14 @@
   {
     "version": "1.4.57",
     "releaseDate": "2026-11-29",
+    "summary": "The What's On Today widget scrolls to the party that's on now.",
+    "details": [
+      "Later in the day the What's On Today dashboard widget scrolls its list to the most recent party to start (or the next one, before any have started), instead of starting at the parties from hours ago. Earlier parties still running stay above it, and parties under way are marked \"On now\"."
+    ]
+  },
+  {
+    "version": "1.4.58",
+    "releaseDate": "2026-11-29",
     "summary": "Video steps in projection programs can play to the end.",
     "details": [
       "Play a Video steps in projection programs have a new Wait Until Video Ends switch. With it on, the program stays on the step until the video finishes, then moves on, instead of cutting the video off after a set time. A briefing started from a dashboard button now plays in full, then its window closes and the screen goes back to what it normally shows.",
