@@ -1315,7 +1315,7 @@
     "releaseDate": "2026-11-29",
     "summary": "Capture cards stay in widescreen after a kiosk restarts.",
     "details": [
-      "A kiosk's capture card no longer opens in a small 4:3 mode after the kiosk restarts. Before, it only showed in widescreen once something else, like the Windows Camera app, had opened it."
+      "Kiosks now open a capture card once, straight in its widescreen mode, and ask it to switch if it comes up in a smaller one. This is to stop a card opening in a small 4:3 mode after the kiosk restarts, which only came right once something else, like the Windows Camera app, had opened it."
     ]
   }
 ]

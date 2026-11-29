@@ -82,6 +82,10 @@ export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth
 
         // The default camera was the one wanted (or no particular one was): keep it open.
         if (primedTrack && (!videoDeviceId || primedDeviceId === videoDeviceId)) {
+            if (nativeShape) {
+                await insistOnMode(primedTrack, targetWidth, targetHeight);
+            }
+
             if (!audioConstraint) {
                 return primingStream;
             }
@@ -103,10 +107,41 @@ export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth
         videoConstraints.deviceId = { exact: videoDeviceId };
     }
 
-    return await openWithRetry({
+    const stream = await openWithRetry({
         video: videoConstraints,
         audio: audioConstraint
     });
+
+    if (nativeShape && stream.getVideoTracks()[0]) {
+        await insistOnMode(stream.getVideoTracks()[0], targetWidth, targetHeight);
+    }
+
+    return stream;
+}
+
+// A capture card can come up in a smaller mode than asked for even though it has the one wanted
+// (kiosk 557dfffd's MS2109 card opened at 640x480 after every reboot, though it lists 1080p,
+// until the Windows Camera app had used it). Asking the open track for the exact mode makes the
+// browser set it on the device. Only when the camera can do the target size; never throws.
+async function insistOnMode(track, targetWidth, targetHeight) {
+    try {
+        const settings = track.getSettings ? track.getSettings() : {};
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        if (!settings.width || !caps.width || !caps.height) return;
+
+        const width = Math.min(targetWidth, caps.width.max);
+        const height = Math.min(targetHeight, caps.height.max);
+        if (settings.width >= width && settings.height >= height) return;
+
+        await track.applyConstraints({
+            width: { exact: width },
+            height: { exact: height },
+            frameRate: { ideal: 30 },
+            resizeMode: "none"
+        });
+    } catch {
+        // No such mode, or the camera refused: keep what it gave.
+    }
 }
 
 // getUserMedia, retried a few times when the camera won't start: Windows can take a moment to
