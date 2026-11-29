@@ -4,6 +4,7 @@ using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Shared.LaserGame;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -65,6 +66,7 @@ public class GameResultService(
                 PlayedAtUtc = playedAtUtc,
                 StartedAtUtc = plausibleStartUtc,
                 DurationSeconds = status.TotalTimeSeconds,
+                GameMode = status.GameMode,
                 PlayerScores = [.. status.PlayerScores.Select(x => new GameResultPlayerScore
                 {
                     Id = Guid.NewGuid(),
@@ -95,6 +97,9 @@ public class GameResultService(
     // Leeway on top of the game's configured length when judging whether a start is plausible:
     // status reports are batched, so the edges can land a little late.
     private const int StartTimeSlackSeconds = 120;
+
+    // Solo modes as a list EF can translate, for leaving solo games out of team totals.
+    private static readonly GameMode[] SoloModes = [.. Enum.GetValues<GameMode>().Where(x => x.IsSolo())];
 
     public async Task<Result<IReadOnlyList<RecentGameDTO>>> GetRecentGamesAsync(Guid clientId, int take, int? companyId)
     {
@@ -141,13 +146,18 @@ public class GameResultService(
             StartedAtUtc = game.StartedAtUtc ?? game.PlayedAtUtc.AddSeconds(-game.DurationSeconds),
             StartIsEstimate = game.StartedAtUtc is null,
             PlayerCount = game.PlayerScores.Count,
-            TeamTotals = [.. game.PlayerScores
+            IsSolo = IsSoloGame(game),
+        };
+
+        if (!dto.IsSolo)
+        {
+            dto.TeamTotals = [.. game.PlayerScores
                 .Where(x => x.Team != null)
                 .GroupBy(x => x.Team!.Value)
                 .Select(g => new RecentGameTeamTotalDTO { Team = g.Key, TotalScore = g.Sum(x => x.Score) })
                 .OrderByDescending(x => x.TotalScore)
-                .ThenBy(x => x.Team)]
-        };
+                .ThenBy(x => x.Team)];
+        }
 
         if (dto.TeamTotals.Count > 0)
         {
@@ -159,7 +169,7 @@ public class GameResultService(
         }
         else if (game.PlayerScores.Count > 0)
         {
-            // Free-for-all: nobody had a team, so the best gun wins.
+            // Solo game, or nobody had a team: the best gun wins.
             int topScore = game.PlayerScores.Max(x => x.Score);
             List<GameResultPlayerScore> topGuns = [.. game.PlayerScores.Where(x => x.Score == topScore)];
 
@@ -169,6 +179,24 @@ public class GameResultService(
         }
 
         return dto;
+    }
+
+    // A solo mode is played every player for themselves, but the box still tags every gun with a
+    // team (all the same one), so team totals would always crown that team. Games saved without a
+    // mode (older games, older kiosks) count as solo when every player is on the same team: a
+    // single-team game has no team to beat anyway.
+    private static bool IsSoloGame(GameResult game)
+    {
+        if (game.GameMode is GameMode mode)
+        {
+            return mode.IsSolo();
+        }
+
+        return game.PlayerScores
+            .Where(x => x.Team != null)
+            .Select(x => x.Team)
+            .Distinct()
+            .Count() < 2;
     }
 
     public async Task<Result<IReadOnlyList<HallOfFameEntryDTO>>> GetTopScoresAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId)
@@ -189,6 +217,7 @@ public class GameResultService(
 
             List<HallOfFameTeamTotalDTO> totals = await BuildScoreQuery(ctx, period, clientId, companyId)
                 .Where(x => x.Team != null)
+                .Where(x => x.GameResult!.GameMode == null || !SoloModes.Contains(x.GameResult.GameMode.Value))
                 .GroupBy(x => x.Team!.Value)
                 .Select(g => new HallOfFameTeamTotalDTO
                 {

@@ -434,4 +434,30 @@ public class GameResultServiceTests
         Assert.AreEqual(1, result.Data!.Count);
         Assert.AreEqual(100, result.Data[0].TotalScore);
     }
+
+    [TestMethod]
+    public async Task GameResultService_GetTopTeamTotals_LeavesOutSoloGames()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        GameResultService service = GetService(options);
+        Guid clientId = Guid.NewGuid();
+
+        await SeedGameAsync(options, clientId, DateTime.UtcNow, (1, 100, 10, Team.Red), (2, 50, 10, Team.Green));
+        await SeedGameAsync(options, clientId, DateTime.UtcNow, (1, 5000, 10, Team.Red), (2, 4000, 10, Team.Red));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            GameResult solo = await ctx.GameResults.SingleAsync(x => x.PlayerScores.Any(p => p.Score == 5000));
+            solo.GameMode = GameMode.StandardSolo;
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<IReadOnlyList<HallOfFameTeamTotalDTO>> result =
+            await service.GetTopTeamTotalsAsync(HallOfFamePeriod.AllTime, null, null);
+
+        Assert.IsTrue(result.Success, result.Error);
+        HallOfFameTeamTotalDTO red = result.Data!.Single(x => x.Team == Team.Red);
+        Assert.AreEqual(100, red.TotalScore);
+        Assert.AreEqual(1, red.GameCount);
+    }
 }
