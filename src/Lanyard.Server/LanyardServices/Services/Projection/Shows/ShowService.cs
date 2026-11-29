@@ -1,0 +1,583 @@
+using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.Projection.Shows;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
+
+namespace Lanyard.Application.Services.Projection.Shows;
+
+/// <summary>A show with its draft and the revision screens are playing.</summary>
+public sealed record ShowDetails(ProjectionProgram Show, ShowRevision Draft, ShowRevision? Published)
+{
+    /// <summary>The draft was saved after the last publish (or the show was never published).</summary>
+    public bool HasUnpublishedChanges => Published is null || Draft.UpdatedUtc > Published.PublishedUtc;
+}
+
+public interface IShowService
+{
+    /// <summary>The show's draft and published revisions, converting it from its old steps first if it has never been.</summary>
+    Task<Result<ShowDetails>> GetShowAsync(Guid showId);
+
+    Task<Result<ProjectionProgram>> CreateShowAsync(string name, string? description);
+
+    Task<Result<bool>> RenameShowAsync(Guid showId, string name, string? description);
+
+    /// <summary>Copies the show's draft into a new show (unpublished), named <paramref name="name"/>.</summary>
+    Task<Result<ProjectionProgram>> DuplicateShowAsync(Guid showId, string name);
+
+    /// <summary>Saves the draft's scenes. Screens keep playing the published revision until <see cref="PublishAsync"/>.</summary>
+    Task<Result<ShowRevision>> SaveDraftAsync(Guid showId, IReadOnlyList<ShowScene> scenes);
+
+    /// <summary>Makes the draft what screens play. Returns the new published revision.</summary>
+    Task<Result<ShowRevision>> PublishAsync(Guid showId, string? publishedByUserId);
+
+    /// <summary>Throws the draft's changes away: the draft becomes a copy of the published revision again.</summary>
+    Task<Result<ShowRevision>> DiscardDraftAsync(Guid showId);
+}
+
+/// <summary>
+/// Shows: editing a draft and publishing it. A show is a ProjectionProgram row (see ShowModels.cs);
+/// the old step editor's <see cref="IProjectionProgramService"/> still owns deleting and triggering.
+/// </summary>
+public sealed class ShowService(
+    IDbContextFactory<ApplicationDbContext> factory,
+    IShowConversionService conversion,
+    ILogger<ShowService> logger) : IShowService
+{
+    public async Task<Result<ShowDetails>> GetShowAsync(Guid showId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            ProjectionProgram? show = await ctx.ProjectionPrograms
+                .AsNoTracking()
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
+
+            if (show is null)
+            {
+                return Result<ShowDetails>.Fail("That show doesn't exist.");
+            }
+
+            List<ShowRevision> revisions = await LoadLiveRevisionsAsync(ctx, showId);
+
+            if (revisions.All(r => r.State != ShowRevisionState.Draft))
+            {
+                Result<bool> converted = await conversion.EnsureConvertedAsync(showId);
+
+                if (!converted.IsSuccess)
+                {
+                    return Result<ShowDetails>.Fail(converted.Error!);
+                }
+
+                revisions = await LoadLiveRevisionsAsync(ctx, showId);
+            }
+
+            ShowRevision? draft = revisions.FirstOrDefault(r => r.State == ShowRevisionState.Draft);
+
+            if (draft is null)
+            {
+                return Result<ShowDetails>.Fail("That show has nothing to edit yet.");
+            }
+
+            return Result<ShowDetails>.Ok(new ShowDetails(show, draft, revisions.FirstOrDefault(r => r.State == ShowRevisionState.Published)));
+        }
+        catch (Exception ex)
+        {
+            return Result<ShowDetails>.Fail($"Couldn't load the show: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<ProjectionProgram>> CreateShowAsync(string name, string? description)
+    {
+        try
+        {
+            string? nameError = CheckName(name);
+
+            if (nameError is not null)
+            {
+                return Result<ProjectionProgram>.Fail(nameError);
+            }
+
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            DateTime now = DateTime.UtcNow;
+
+            ProjectionProgram show = new()
+            {
+                Id = Guid.NewGuid(),
+                Name = name.Trim(),
+                Description = description?.Trim() ?? string.Empty,
+                IsActive = true,
+            };
+
+            show.Revisions.Add(new ShowRevision
+            {
+                Id = Guid.NewGuid(),
+                ProjectionProgramId = show.Id,
+                State = ShowRevisionState.Draft,
+                RevisionNumber = 0,
+                CreatedUtc = now,
+                UpdatedUtc = now,
+            });
+
+            ctx.ProjectionPrograms.Add(show);
+            await ctx.SaveChangesAsync();
+
+            logger.LogInformation("Created show {ShowId} ({Name})", show.Id, show.Name);
+
+            show.Revisions = [];
+            return Result<ProjectionProgram>.Ok(show);
+        }
+        catch (Exception ex)
+        {
+            return Result<ProjectionProgram>.Fail($"Couldn't create the show: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<bool>> RenameShowAsync(Guid showId, string name, string? description)
+    {
+        try
+        {
+            string? nameError = CheckName(name);
+
+            if (nameError is not null)
+            {
+                return Result<bool>.Fail(nameError);
+            }
+
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            ProjectionProgram? show = await ctx.ProjectionPrograms.FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
+
+            if (show is null)
+            {
+                return Result<bool>.Fail("That show doesn't exist.");
+            }
+
+            show.Name = name.Trim();
+            show.Description = description?.Trim() ?? string.Empty;
+            await ctx.SaveChangesAsync();
+
+            return Result<bool>.Ok(true);
+        }
+        catch (Exception ex)
+        {
+            return Result<bool>.Fail($"Couldn't rename the show: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<ProjectionProgram>> DuplicateShowAsync(Guid showId, string name)
+    {
+        try
+        {
+            Result<ShowDetails> source = await GetShowAsync(showId);
+
+            if (!source.IsSuccess)
+            {
+                return Result<ProjectionProgram>.Fail(source.Error!);
+            }
+
+            string? nameError = CheckName(name);
+
+            if (nameError is not null)
+            {
+                return Result<ProjectionProgram>.Fail(nameError);
+            }
+
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            DateTime now = DateTime.UtcNow;
+
+            ProjectionProgram copy = new()
+            {
+                Id = Guid.NewGuid(),
+                Name = name.Trim(),
+                Description = source.Data!.Show.Description,
+                IsActive = true,
+            };
+
+            copy.Revisions.Add(new ShowRevision
+            {
+                Id = Guid.NewGuid(),
+                ProjectionProgramId = copy.Id,
+                State = ShowRevisionState.Draft,
+                RevisionNumber = 0,
+                CreatedUtc = now,
+                UpdatedUtc = now,
+                Scenes = CloneScenes(source.Data.Draft.Scenes),
+            });
+
+            ctx.ProjectionPrograms.Add(copy);
+            await ctx.SaveChangesAsync();
+
+            logger.LogInformation("Duplicated show {ShowId} as {CopyId}", showId, copy.Id);
+
+            copy.Revisions = [];
+            return Result<ProjectionProgram>.Ok(copy);
+        }
+        catch (Exception ex)
+        {
+            return Result<ProjectionProgram>.Fail($"Couldn't duplicate the show: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<ShowRevision>> SaveDraftAsync(Guid showId, IReadOnlyList<ShowScene> scenes)
+    {
+        try
+        {
+            Result<bool> valid = ShowValidator.Validate(scenes);
+
+            if (!valid.IsSuccess)
+            {
+                return Result<ShowRevision>.Fail(valid.Error!);
+            }
+
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            ProjectionProgram? show = await ctx.ProjectionPrograms
+                .AsNoTracking()
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
+
+            if (show is null)
+            {
+                return Result<ShowRevision>.Fail("That show doesn't exist.");
+            }
+
+            string? referenceError = await CheckReferencesAsync(ctx, show.CompanyId, scenes);
+
+            if (referenceError is not null)
+            {
+                return Result<ShowRevision>.Fail(referenceError);
+            }
+
+            ShowRevision? draft = await ctx.ShowRevisions
+                .Include(r => r.Scenes)
+                    .ThenInclude(s => s.Layers)
+                .FirstOrDefaultAsync(r => r.ProjectionProgramId == showId && r.IsActive && r.State == ShowRevisionState.Draft);
+
+            if (draft is null)
+            {
+                return Result<ShowRevision>.Fail("That show has nothing to edit yet. Reload the page.");
+            }
+
+            ApplyScenes(ctx, draft, scenes);
+            draft.UpdatedUtc = DateTime.UtcNow;
+
+            await ctx.SaveChangesAsync();
+
+            return Result<ShowRevision>.Ok(Trimmed(draft));
+        }
+        catch (Exception ex)
+        {
+            return Result<ShowRevision>.Fail($"Couldn't save the show: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<ShowRevision>> PublishAsync(Guid showId, string? publishedByUserId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            List<ShowRevision> revisions = await ctx.ShowRevisions
+                .Include(r => r.Scenes.Where(s => s.IsActive))
+                    .ThenInclude(s => s.Layers.Where(l => l.IsActive))
+                .Where(r => r.ProjectionProgramId == showId && r.IsActive)
+                .ToListAsync();
+
+            ShowRevision? draft = revisions.FirstOrDefault(r => r.State == ShowRevisionState.Draft);
+
+            if (draft is null)
+            {
+                return Result<ShowRevision>.Fail("That show has nothing to publish.");
+            }
+
+            if (draft.Scenes.Count == 0)
+            {
+                return Result<ShowRevision>.Fail("Add a scene before publishing: a show with no scenes would leave screens blank.");
+            }
+
+            Result<bool> valid = ShowValidator.Validate(draft.Scenes);
+
+            if (!valid.IsSuccess)
+            {
+                return Result<ShowRevision>.Fail(valid.Error!);
+            }
+
+            DateTime now = DateTime.UtcNow;
+            int number = revisions.Count == 0 ? 1 : revisions.Max(r => r.RevisionNumber) + 1;
+
+            // Two saves in one transaction: Postgres checks the one-live-published-revision index
+            // per statement, so the old one is superseded before the new one is written, and a
+            // failure part-way never leaves the show with nothing published.
+            await using IDbContextTransaction? transaction = ctx.Database.IsRelational() ? await ctx.Database.BeginTransactionAsync() : null;
+
+            foreach (ShowRevision old in revisions.Where(r => r.State == ShowRevisionState.Published))
+            {
+                old.State = ShowRevisionState.Superseded;
+            }
+
+            await ctx.SaveChangesAsync();
+
+            ShowRevision published = new()
+            {
+                Id = Guid.NewGuid(),
+                ProjectionProgramId = showId,
+                State = ShowRevisionState.Published,
+                RevisionNumber = number,
+                CreatedUtc = now,
+                UpdatedUtc = now,
+                PublishedUtc = now,
+                PublishedByUserId = publishedByUserId,
+                Scenes = CloneScenes(draft.Scenes),
+            };
+
+            ctx.ShowRevisions.Add(published);
+            draft.RevisionNumber = number;
+            draft.UpdatedUtc = now;
+
+            await ctx.SaveChangesAsync();
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync();
+            }
+
+            logger.LogInformation("Published show {ShowId} revision {RevisionNumber} ({SceneCount} scenes)", showId, number, published.Scenes.Count);
+
+            return Result<ShowRevision>.Ok(Trimmed(published));
+        }
+        catch (Exception ex)
+        {
+            return Result<ShowRevision>.Fail($"Couldn't publish the show: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<ShowRevision>> DiscardDraftAsync(Guid showId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            List<ShowRevision> revisions = await ctx.ShowRevisions
+                .Include(r => r.Scenes)
+                    .ThenInclude(s => s.Layers)
+                .Where(r => r.ProjectionProgramId == showId && r.IsActive && r.State != ShowRevisionState.Superseded)
+                .ToListAsync();
+
+            ShowRevision? draft = revisions.FirstOrDefault(r => r.State == ShowRevisionState.Draft);
+            ShowRevision? published = revisions.FirstOrDefault(r => r.State == ShowRevisionState.Published);
+
+            if (draft is null || published is null)
+            {
+                return Result<ShowRevision>.Fail("This show has never been published, so there's nothing to go back to.");
+            }
+
+            foreach (ShowScene scene in draft.Scenes)
+            {
+                scene.IsActive = false;
+            }
+
+            foreach (ShowScene scene in CloneScenes(published.Scenes.Where(s => s.IsActive)))
+            {
+                scene.ShowRevisionId = draft.Id;
+                ctx.ShowScenes.Add(scene);
+            }
+
+            // Not newer than the published revision, so it reads as "no unpublished changes".
+            draft.UpdatedUtc = published.PublishedUtc ?? published.CreatedUtc;
+
+            await ctx.SaveChangesAsync();
+
+            return Result<ShowRevision>.Ok(Trimmed(draft));
+        }
+        catch (Exception ex)
+        {
+            return Result<ShowRevision>.Fail($"Couldn't discard the changes: {ex.Message}");
+        }
+    }
+
+    private static async Task<List<ShowRevision>> LoadLiveRevisionsAsync(ApplicationDbContext ctx, Guid showId) =>
+        await ctx.ShowRevisions
+            .AsNoTracking()
+            .TagWithCallSite()
+            .Include(r => r.Scenes.Where(s => s.IsActive).OrderBy(s => s.SortOrder))
+                .ThenInclude(s => s.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot))
+            .Where(r => r.ProjectionProgramId == showId && r.IsActive && r.State != ShowRevisionState.Superseded)
+            .AsSplitQuery()
+            .ToListAsync();
+
+    /// <summary>
+    /// Updates the draft's scenes and layers in place by id: changed rows are updated, new ones
+    /// added and missing ones switched off, so ids the editor holds stay valid.
+    /// </summary>
+    private static void ApplyScenes(ApplicationDbContext ctx, ShowRevision draft, IReadOnlyList<ShowScene> incoming)
+    {
+        Dictionary<Guid, ShowScene> existing = draft.Scenes.Where(s => s.IsActive).ToDictionary(s => s.Id);
+        HashSet<Guid> kept = [];
+        List<ShowScene> ordered = incoming.Where(s => s.IsActive).OrderBy(s => s.SortOrder).ToList();
+
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            ShowScene source = ordered[i];
+
+            if (source.Id != Guid.Empty && existing.TryGetValue(source.Id, out ShowScene? target))
+            {
+                kept.Add(target.Id);
+                CopySceneFields(source, target);
+                target.SortOrder = i;
+                ApplyLayers(ctx, target, source.Layers);
+                continue;
+            }
+
+            ShowScene added = CloneScene(source);
+            added.SortOrder = i;
+            added.ShowRevisionId = draft.Id;
+            ctx.ShowScenes.Add(added);
+        }
+
+        foreach (ShowScene removed in existing.Values.Where(s => !kept.Contains(s.Id)))
+        {
+            removed.IsActive = false;
+        }
+    }
+
+    private static void ApplyLayers(ApplicationDbContext ctx, ShowScene target, IEnumerable<ShowSceneLayer> incoming)
+    {
+        Dictionary<Guid, ShowSceneLayer> existing = target.Layers.Where(l => l.IsActive).ToDictionary(l => l.Id);
+        HashSet<Guid> kept = [];
+
+        foreach (ShowSceneLayer source in incoming.Where(l => l.IsActive))
+        {
+            if (source.Id != Guid.Empty && existing.TryGetValue(source.Id, out ShowSceneLayer? layer))
+            {
+                kept.Add(layer.Id);
+                layer.Slot = source.Slot;
+                layer.Kind = source.Kind;
+                layer.SettingsJson = source.SettingsJson;
+                continue;
+            }
+
+            ctx.ShowSceneLayers.Add(new ShowSceneLayer
+            {
+                Id = Guid.NewGuid(),
+                ShowSceneId = target.Id,
+                Slot = source.Slot,
+                Kind = source.Kind,
+                SettingsJson = source.SettingsJson,
+            });
+        }
+
+        foreach (ShowSceneLayer removed in existing.Values.Where(l => !kept.Contains(l.Id)))
+        {
+            removed.IsActive = false;
+        }
+    }
+
+    private static void CopySceneFields(ShowScene source, ShowScene target)
+    {
+        target.Name = string.IsNullOrWhiteSpace(source.Name) ? null : source.Name.Trim();
+        target.Layout = source.Layout;
+        target.BackgroundKind = source.BackgroundKind;
+        target.BackgroundColour = source.BackgroundColour;
+        target.BackgroundFileId = source.BackgroundKind is SceneBackgroundKind.Image or SceneBackgroundKind.Video ? source.BackgroundFileId : null;
+        target.BackgroundVolume = source.BackgroundVolume;
+        target.BackgroundLoop = source.BackgroundLoop;
+        target.Transition = source.Transition;
+        target.TransitionMilliseconds = source.TransitionMilliseconds;
+        target.AdvanceKind = source.AdvanceKind;
+        target.DurationMilliseconds = source.DurationMilliseconds;
+        target.AdvanceSettingsJson = source.AdvanceKind == SceneAdvanceKind.GameEvent ? source.AdvanceSettingsJson : null;
+    }
+
+    /// <summary>Copies of the scenes and their layers with new ids, ready to add to another revision.</summary>
+    public static List<ShowScene> CloneScenes(IEnumerable<ShowScene> scenes) =>
+        scenes.Where(s => s.IsActive).OrderBy(s => s.SortOrder).Select(CloneScene).ToList();
+
+    private static ShowScene CloneScene(ShowScene source)
+    {
+        ShowScene copy = new() { Id = Guid.NewGuid(), SortOrder = source.SortOrder, IsActive = true };
+        CopySceneFields(source, copy);
+        copy.Layers = source.Layers
+            .Where(l => l.IsActive)
+            .Select(l => new ShowSceneLayer { Id = Guid.NewGuid(), Slot = l.Slot, Kind = l.Kind, SettingsJson = l.SettingsJson })
+            .ToList();
+        return copy;
+    }
+
+    /// <summary>Files, dashboards and laser kiosks a scene points at must be the show's company's own.</summary>
+    private static async Task<string?> CheckReferencesAsync(ApplicationDbContext ctx, int companyId, IEnumerable<ShowScene> scenes)
+    {
+        ShowValidator.ShowReferences refs = ShowValidator.ReferencedIds(scenes);
+
+        if (refs.FileIds.Count > 0)
+        {
+            int found = await ctx.FileMetadata.AsNoTracking().TagWithCallSite()
+                .CountAsync(f => refs.FileIds.Contains(f.Id) && f.CompanyId == companyId);
+
+            if (found != refs.FileIds.Count)
+            {
+                return "A picture or video in this show isn't in your files any more. Choose it again.";
+            }
+        }
+
+        if (refs.DashboardIds.Count > 0)
+        {
+            int found = await ctx.Dashboards.AsNoTracking().TagWithCallSite()
+                .CountAsync(d => refs.DashboardIds.Contains(d.Id) && d.CompanyId == companyId);
+
+            if (found != refs.DashboardIds.Count)
+            {
+                return "A dashboard in this show doesn't exist any more. Choose another.";
+            }
+        }
+
+        if (refs.LaserKioskIds.Count > 0)
+        {
+            int found = await ctx.Clients.AsNoTracking().TagWithCallSite()
+                .CountAsync(c => refs.LaserKioskIds.Contains(c.Id) && c.CompanyId == companyId);
+
+            if (found != refs.LaserKioskIds.Count)
+            {
+                return "A laser kiosk a scene waits for isn't available. Choose another.";
+            }
+        }
+
+        return null;
+    }
+
+    private static string? CheckName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "Give the show a name.";
+        }
+
+        return name.Trim().Length > 100 ? "The name can be at most 100 characters." : null;
+    }
+
+    /// <summary>Only active scenes and layers, in order, without the tracked graph's back-references.</summary>
+    private static ShowRevision Trimmed(ShowRevision revision)
+    {
+        revision.ProjectionProgram = null;
+        revision.Scenes = revision.Scenes.Where(s => s.IsActive).OrderBy(s => s.SortOrder).ToList();
+
+        foreach (ShowScene scene in revision.Scenes)
+        {
+            scene.ShowRevision = null;
+            scene.Layers = scene.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot).ToList();
+
+            foreach (ShowSceneLayer layer in scene.Layers)
+            {
+                layer.ShowScene = null;
+            }
+        }
+
+        return revision;
+    }
+}

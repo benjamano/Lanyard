@@ -4539,6 +4539,138 @@ namespace Lanyard.Infrastructure.Migrations
                     b.ToTable("ShiftTemplateSlotRegulars");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ShowRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("ConvertedFromSteps")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ProjectionProgramId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PublishedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime?>("PublishedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectionProgramId", "State")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\" AND \"State\" <> 2");
+
+                    b.ToTable("ShowRevisions");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ShowScene", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AdvanceKind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AdvanceSettingsJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BackgroundColour")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("BackgroundFileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BackgroundKind")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("BackgroundLoop")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("BackgroundVolume")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DurationMilliseconds")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Layout")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("ShowRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Transition")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TransitionMilliseconds")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShowRevisionId");
+
+                    b.ToTable("ShowScenes");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ShowSceneLayer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SettingsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ShowSceneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Slot")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShowSceneId");
+
+                    b.ToTable("ShowSceneLayers");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.Song", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7782,6 +7914,39 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ShowRevision", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.ProjectionProgram", "ProjectionProgram")
+                        .WithMany("Revisions")
+                        .HasForeignKey("ProjectionProgramId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProjectionProgram");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ShowScene", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.ShowRevision", "ShowRevision")
+                        .WithMany("Scenes")
+                        .HasForeignKey("ShowRevisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ShowRevision");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ShowSceneLayer", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.ShowScene", "ShowScene")
+                        .WithMany("Layers")
+                        .HasForeignKey("ShowSceneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ShowScene");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.Song", b =>
                 {
                     b.HasOne("Lanyard.Infrastructure.Models.Company", null)
@@ -8376,6 +8541,8 @@ namespace Lanyard.Infrastructure.Migrations
             modelBuilder.Entity("Lanyard.Infrastructure.Models.ProjectionProgram", b =>
                 {
                     b.Navigation("ProjectionProgramSteps");
+
+                    b.Navigation("Revisions");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.ProjectionProgramStep", b =>
@@ -8396,6 +8563,16 @@ namespace Lanyard.Infrastructure.Migrations
             modelBuilder.Entity("Lanyard.Infrastructure.Models.ShiftTemplateSlot", b =>
                 {
                     b.Navigation("Regulars");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ShowRevision", b =>
+                {
+                    b.Navigation("Scenes");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ShowScene", b =>
+                {
+                    b.Navigation("Layers");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.StaffPosition", b =>
