@@ -77,8 +77,8 @@ export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth
 
 // getUserMedia, retried a few times when the camera won't start: Windows can take a moment to
 // release a camera that was just closed. Still failing after that usually means a capture card
-// with no picture coming in (its source is switched off), or another program (or another
-// Lanyard screen on the same kiosk) holding it, so say that rather than the browser's
+// with no picture coming in (its source is switched off), or another program holding it,
+// so say that rather than the browser's
 // "Could not start video source".
 async function openWithRetry(constraints) {
     const delaysMs = [500, 1000, 2000];
@@ -98,7 +98,7 @@ async function openWithRetry(constraints) {
             }
 
             if (busy || timedOut) {
-                throw new Error("The kiosk couldn't start the camera. If it's a capture card, check the device plugged into it is switched on and sending a picture. Otherwise it may be in use by something else on the kiosk (another app, or a Live Capture screen on the same kiosk).");
+                throw new Error("The kiosk couldn't start the camera. If it's a capture card, check the device plugged into it is switched on and sending a picture. Otherwise another app on the kiosk may be using it.");
             }
 
             if (e && (e.name === "NotFoundError" || e.name === "OverconstrainedError")) {

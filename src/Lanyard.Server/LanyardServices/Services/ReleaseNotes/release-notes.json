@@ -1285,10 +1285,12 @@
   {
     "version": "1.4.51",
     "releaseDate": "2026-11-28",
-    "summary": "Live camera views now say why a kiosk's camera won't start.",
+    "summary": "A kiosk's camera can be shown by its own projection and watched from dashboards at the same time.",
     "details": [
+      "A projection Live Capture step showing a camera or capture card on its own kiosk no longer locks everyone else out of it, so a dashboard's Live capture widget and the Clients page Live camera can watch while the projection shows it.",
       "When a kiosk can't start its camera or capture card, the Live capture widget, the Clients page Live camera and the Live Capture step now say so straight away, instead of waiting 20 seconds and saying the camera didn't respond.",
       "The message suggests the likely cause: a capture card whose source device is switched off, or a camera another app is using.",
+      "Live camera pictures are sharper: the picture is sent at a higher quality where the network allows.",
       "Kiosks now try a busy camera again for a few seconds before giving up, and open it once instead of twice."
     ]
   }

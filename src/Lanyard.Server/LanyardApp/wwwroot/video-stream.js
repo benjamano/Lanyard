@@ -13,6 +13,9 @@ import { acquireCaptureStream } from './js/liveCapture.js';
 // configured TURN server is what makes blocked networks work.
 const DEFAULT_ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
 
+// Bits per second; see startSession.
+const VIDEO_MAX_BITRATE = 8_000_000;
+
 function parseIceServers(iceServersJson) {
     try {
         const parsed = JSON.parse(iceServersJson || '[]');
@@ -99,9 +102,34 @@ export const videoPublisher = (() => {
                 attachIceDiagnostics(pc, report);
 
                 // A shared stream may carry audio this viewer didn't ask for; don't send it.
+                // Video gets a higher bitrate cap than the browser's default (about 2.5 Mbps),
+                // which looked soft on a projector: a kiosk now shows its own camera through
+                // this too. Congestion control still lowers it on a slow link.
                 stream.getTracks()
                     .filter(t => enableAudio || t.kind === 'video')
-                    .forEach(t => pc.addTrack(t, stream));
+                    .forEach(t => {
+                        if (t.kind === 'video') {
+                            const transceiver = pc.addTransceiver(t, {
+                                direction: 'sendonly',
+                                streams: [stream],
+                                sendEncodings: [{ maxBitrate: VIDEO_MAX_BITRATE }]
+                            });
+                            // WebRTC starts from a low bandwidth guess and by default drops the
+                            // resolution while it ramps up (320x180 for the first few seconds on a
+                            // LAN). Keep the camera's resolution and give up frame rate instead:
+                            // a soft picture on a projector looks broken, a slightly jerky one
+                            // for a moment doesn't.
+                            try {
+                                const params = transceiver.sender.getParameters();
+                                params.degradationPreference = 'maintain-resolution';
+                                transceiver.sender.setParameters(params).catch(() => { });
+                            } catch {
+                                // Not supported: fall back to the browser's default.
+                            }
+                        } else {
+                            pc.addTrack(t, stream);
+                        }
+                    });
 
                 pc.onicecandidate = e => {
                     if (e.candidate && dotNetRef) {
