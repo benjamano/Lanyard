@@ -4610,6 +4610,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("BackgroundVolume")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("ContinuePreviousBackground")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("DurationMilliseconds")
                         .HasColumnType("integer");
 

@@ -23,7 +23,8 @@ public static class ShowStepConverter
     {
         List<ShowScene> scenes = [];
 
-        foreach (ProjectionProgramStep step in steps.Where(s => s.IsActive).OrderBy(s => s.SortOrder))
+        // A step whose template is gone was skipped by the old runner, so it leaves no gap here.
+        foreach (ProjectionProgramStep step in steps.Where(s => s.IsActive && s.Template is not null).OrderBy(s => s.SortOrder))
         {
             int hold = (int)ProjectionSequence.EffectiveHold(step.HoldForMilliseconds).TotalMilliseconds;
             string? templateName = step.Template?.Name;
@@ -179,6 +180,10 @@ public static class ShowStepConverter
         string name = advance == SceneAdvanceKind.GameEvent ? $"{scene.Name} (wait for game)" : $"{scene.Name} (hold)";
         scene.Name = name.Length > 100 ? name[..100] : name;
         scene.Transition = SceneTransition.Cut;
+
+        // The old screen just stayed as it was: a video carried on (or stayed on its last frame)
+        // rather than starting again.
+        scene.ContinuePreviousBackground = previous is { BackgroundKind: SceneBackgroundKind.Video };
         scene.AdvanceKind = advance;
         scene.AdvanceSettingsJson = advanceSettingsJson;
 

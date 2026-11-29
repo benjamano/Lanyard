@@ -136,12 +136,12 @@ public static partial class ShowValidator
         {
             case SceneLayerKind.Text:
                 TextLayerSettings text = SceneLayerSettingsJson.Deserialize<TextLayerSettings>(layer.SettingsJson);
-                return text.Text.Length > MaxTextLength ? $"text can be at most {MaxTextLength} characters."
+                return (text.Text ?? string.Empty).Length > MaxTextLength ? $"text can be at most {MaxTextLength} characters."
                     : BadColour(text.Colour);
 
             case SceneLayerKind.Title:
                 TitleLayerSettings title = SceneLayerSettingsJson.Deserialize<TitleLayerSettings>(layer.SettingsJson);
-                return title.Title.Length > MaxTextLength || title.Subtitle.Length > MaxTextLength ? $"text can be at most {MaxTextLength} characters."
+                return (title.Title ?? string.Empty).Length > MaxTextLength || (title.Subtitle ?? string.Empty).Length > MaxTextLength ? $"text can be at most {MaxTextLength} characters."
                     : BadColour(title.Colour);
 
             case SceneLayerKind.Image:

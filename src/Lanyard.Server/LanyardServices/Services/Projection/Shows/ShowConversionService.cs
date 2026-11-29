@@ -26,19 +26,17 @@ public interface IShowConversionService
 /// Turns old projection programs into shows (see <see cref="ShowStepConverter"/>). The program row
 /// and its id are kept, so every kiosk assignment, automation, button and widget pointing at it
 /// keeps working. Safe to run any number of times: a program that has revisions is left alone.
-/// A singleton with its own lock, so the startup sweep and an on-demand conversion can't both
-/// build revisions for the same program.
+/// Each program is converted under its <see cref="ShowLocks"/> lock, so the startup sweep, an
+/// on-demand conversion and an editor publish can't change the same show's revisions at once.
 /// </summary>
-public sealed class ShowConversionService(ISystemDbContextFactory factory, ILogger<ShowConversionService> logger) : IShowConversionService
+public sealed class ShowConversionService(ISystemDbContextFactory factory, ShowLocks locks, ILogger<ShowConversionService> logger) : IShowConversionService
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
 
     public async Task<Result<bool>> EnsureConvertedAsync(Guid programId, bool replace = false, CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken);
-
         try
         {
+            using IDisposable held = await locks.AcquireAsync(programId, cancellationToken);
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(cancellationToken);
 
             return Result<bool>.Ok(await ConvertAsync(ctx, programId, replace, cancellationToken));
@@ -48,16 +46,10 @@ public sealed class ShowConversionService(ISystemDbContextFactory factory, ILogg
             logger.LogError(ex, "Couldn't convert projection program {ProgramId} into a show", programId);
             return Result<bool>.Fail($"Couldn't convert the program into a show: {ex.Message}");
         }
-        finally
-        {
-            _gate.Release();
-        }
     }
 
     public async Task<Result<int>> ConvertAllMissingAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken);
-
         try
         {
             List<Guid> programIds;
@@ -79,6 +71,7 @@ public sealed class ShowConversionService(ISystemDbContextFactory factory, ILogg
                 // One context per program, so one bad program doesn't stop the rest.
                 try
                 {
+                    using IDisposable held = await locks.AcquireAsync(programId, cancellationToken);
                     await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(cancellationToken);
 
                     if (await ConvertAsync(ctx, programId, replace: false, cancellationToken))
@@ -102,10 +95,6 @@ public sealed class ShowConversionService(ISystemDbContextFactory factory, ILogg
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return Result<int>.Fail($"Couldn't convert projection programs into shows: {ex.Message}");
-        }
-        finally
-        {
-            _gate.Release();
         }
     }
 

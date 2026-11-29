@@ -173,4 +173,19 @@ public class ShowValidatorTests
         CollectionAssert.AreEquivalent(new[] { dash }, refs.DashboardIds.ToArray());
         CollectionAssert.AreEquivalent(new[] { kiosk }, refs.LaserKioskIds.ToArray());
     }
+
+    [TestMethod]
+    public void GameWaitJsonWithoutAnEvent_IsRefusedNotReadAsGetReady()
+    {
+        Assert.IsFalse(GameWaitSettings.ParseJson($"{{\"kioskClientId\":\"{Guid.NewGuid()}\"}}").IsSuccess);
+    }
+
+    [TestMethod]
+    public void NullTextInLayerJson_IsAValidationAnswerNotACrash()
+    {
+        ShowScene scene = TextScene();
+        scene.Layers[0].SettingsJson = "{\"text\":null}";
+
+        Assert.IsTrue(ShowValidator.Validate([scene]).IsSuccess);
+    }
 }

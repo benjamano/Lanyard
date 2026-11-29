@@ -44,8 +44,11 @@ public interface IShowService
 public sealed class ShowService(
     IDbContextFactory<ApplicationDbContext> factory,
     IShowConversionService conversion,
+    ShowLocks locks,
     ILogger<ShowService> logger) : IShowService
 {
+    private const string ChangedElsewhere = "Someone else changed this show at the same moment. Reload it and try again.";
+
     public async Task<Result<ShowDetails>> GetShowAsync(Guid showId)
     {
         try
@@ -236,6 +239,7 @@ public sealed class ShowService(
                 return Result<ShowRevision>.Fail(valid.Error!);
             }
 
+            using IDisposable held = await locks.AcquireAsync(showId);
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
             ProjectionProgram? show = await ctx.ProjectionPrograms
@@ -272,6 +276,11 @@ public sealed class ShowService(
 
             return Result<ShowRevision>.Ok(Trimmed(draft));
         }
+        catch (DbUpdateException ex)
+        {
+            logger.LogWarning(ex, "Saving show {ShowId} clashed with another change", showId);
+            return Result<ShowRevision>.Fail(ChangedElsewhere);
+        }
         catch (Exception ex)
         {
             return Result<ShowRevision>.Fail($"Couldn't save the show: {ex.Message}");
@@ -282,7 +291,18 @@ public sealed class ShowService(
     {
         try
         {
+            using IDisposable held = await locks.AcquireAsync(showId);
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            ProjectionProgram? show = await ctx.ProjectionPrograms
+                .AsNoTracking()
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
+
+            if (show is null)
+            {
+                return Result<ShowRevision>.Fail("That show doesn't exist.");
+            }
 
             List<ShowRevision> revisions = await ctx.ShowRevisions
                 .Include(r => r.Scenes.Where(s => s.IsActive))
@@ -307,6 +327,15 @@ public sealed class ShowService(
             if (!valid.IsSuccess)
             {
                 return Result<ShowRevision>.Fail(valid.Error!);
+            }
+
+            // Again here: a file or dashboard may have gone since the draft was saved, and a
+            // converted draft was never saved through the checks at all.
+            string? referenceError = await CheckReferencesAsync(ctx, show.CompanyId, draft.Scenes);
+
+            if (referenceError is not null)
+            {
+                return Result<ShowRevision>.Fail(referenceError);
             }
 
             DateTime now = DateTime.UtcNow;
@@ -352,6 +381,11 @@ public sealed class ShowService(
 
             return Result<ShowRevision>.Ok(Trimmed(published));
         }
+        catch (DbUpdateException ex)
+        {
+            logger.LogWarning(ex, "Publishing show {ShowId} clashed with another change", showId);
+            return Result<ShowRevision>.Fail(ChangedElsewhere);
+        }
         catch (Exception ex)
         {
             return Result<ShowRevision>.Fail($"Couldn't publish the show: {ex.Message}");
@@ -362,6 +396,7 @@ public sealed class ShowService(
     {
         try
         {
+            using IDisposable held = await locks.AcquireAsync(showId);
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
             List<ShowRevision> revisions = await ctx.ShowRevisions
@@ -488,6 +523,7 @@ public sealed class ShowService(
         target.BackgroundFileId = source.BackgroundKind is SceneBackgroundKind.Image or SceneBackgroundKind.Video ? source.BackgroundFileId : null;
         target.BackgroundVolume = source.BackgroundVolume;
         target.BackgroundLoop = source.BackgroundLoop;
+        target.ContinuePreviousBackground = source.BackgroundKind == SceneBackgroundKind.Video && source.ContinuePreviousBackground;
         target.Transition = source.Transition;
         target.TransitionMilliseconds = source.TransitionMilliseconds;
         target.AdvanceKind = source.AdvanceKind;
@@ -518,7 +554,7 @@ public sealed class ShowService(
         if (refs.FileIds.Count > 0)
         {
             int found = await ctx.FileMetadata.AsNoTracking().TagWithCallSite()
-                .CountAsync(f => refs.FileIds.Contains(f.Id) && f.CompanyId == companyId);
+                .CountAsync(f => refs.FileIds.Contains(f.Id) && f.CompanyId == companyId && f.IsActive);
 
             if (found != refs.FileIds.Count)
             {
@@ -529,7 +565,7 @@ public sealed class ShowService(
         if (refs.DashboardIds.Count > 0)
         {
             int found = await ctx.Dashboards.AsNoTracking().TagWithCallSite()
-                .CountAsync(d => refs.DashboardIds.Contains(d.Id) && d.CompanyId == companyId);
+                .CountAsync(d => refs.DashboardIds.Contains(d.Id) && d.CompanyId == companyId && d.IsActive);
 
             if (found != refs.DashboardIds.Count)
             {

@@ -87,25 +87,26 @@ public sealed record GameWaitSettings(ProjectionGameEvent Event, Guid KioskClien
     /// </summary>
     public static Result<GameWaitSettings> ParseJson(string? json)
     {
-        GameWaitSettings? raw = null;
+        StoredGameWait? raw = null;
 
         try
         {
-            raw = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<GameWaitSettings>(json, SceneLayerSettingsJson.Options);
+            raw = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<StoredGameWait>(json, SceneLayerSettingsJson.Options);
         }
         catch (JsonException)
         {
         }
 
-        if (raw is null)
+        // A missing event must not default to the enum's first value (Get ready).
+        if (raw?.Event is null)
         {
             return Result<GameWaitSettings>.Fail("Choose which game event to wait for.");
         }
 
         return Parse(new Dictionary<string, string?>
         {
-            [GameWaitStepNames.GameEventParameter] = raw.Event.ToString(),
-            [GameWaitStepNames.LaserKioskParameter] = raw.KioskClientId.ToString(),
+            [GameWaitStepNames.GameEventParameter] = raw.Event.Value.ToString(),
+            [GameWaitStepNames.LaserKioskParameter] = raw.KioskClientId?.ToString(),
             [GameWaitStepNames.SecondsLeftParameter] = raw.SecondsLeft?.ToString(System.Globalization.CultureInfo.InvariantCulture),
             [GameWaitStepNames.GiveUpAfterParameter] = raw.GiveUpAfterMinutes?.ToString(System.Globalization.CultureInfo.InvariantCulture),
         });
@@ -113,4 +114,7 @@ public sealed record GameWaitSettings(ProjectionGameEvent Event, Guid KioskClien
 
     private static string? Get(IReadOnlyDictionary<string, string?> values, string name) =>
         values.TryGetValue(name, out string? value) ? value : null;
+
+    // The stored JSON's shape, with nothing defaulted, so a missing field reads as missing.
+    private sealed record StoredGameWait(ProjectionGameEvent? Event, Guid? KioskClientId, int? SecondsLeft, int? GiveUpAfterMinutes);
 }

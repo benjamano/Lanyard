@@ -164,6 +164,7 @@ builder.Services.AddScoped<IKioskClientListService, KioskClientListService>();
 builder.Services.AddScoped<IKioskOfflineManifestService, KioskOfflineManifestService>();
 builder.Services.Configure<KioskHealthOptions>(builder.Configuration.GetSection(KioskHealthOptions.SectionName));
 builder.Services.AddScoped<IProjectionProgramService, ProjectionProgramService>();
+builder.Services.AddSingleton<ShowLocks>();
 builder.Services.AddScoped<IShowService, ShowService>();
 builder.Services.AddSingleton<IShowConversionService, ShowConversionService>();
 builder.Services.AddHostedService<ShowConversionHostedService>();

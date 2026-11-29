@@ -31,8 +31,9 @@ public class ShowServiceTests
         Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(_options));
 
-        _conversion = new ShowConversionService(systemFactory.Object, NullLogger<ShowConversionService>.Instance);
-        _service = new ShowService(factory.Object, _conversion, NullLogger<ShowService>.Instance);
+        ShowLocks locks = new();
+        _conversion = new ShowConversionService(systemFactory.Object, locks, NullLogger<ShowConversionService>.Instance);
+        _service = new ShowService(factory.Object, _conversion, locks, NullLogger<ShowService>.Instance);
     }
 
     private async Task<Guid> SeedOldProgramAsync(params string[] texts)
@@ -271,5 +272,40 @@ public class ShowServiceTests
         Assert.IsFalse((await _service.RenameShowAsync(programId, " ", null)).IsSuccess);
         Assert.IsTrue((await _service.RenameShowAsync(programId, "Front window", "Desc")).IsSuccess);
         Assert.AreEqual("Front window", (await _service.GetShowAsync(programId)).Data!.Show.Name);
+    }
+
+    [TestMethod]
+    public async Task SaveDraft_RefusesAFileInTheRecycleBin()
+    {
+        Guid programId = await SeedOldProgramAsync("A");
+        Guid file = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.FileMetadata.Add(new FileMetadata { Id = file, CompanyId = 1, FileName = "promo.mp4", FilePath = "x/promo.mp4", IsActive = false });
+            await ctx.SaveChangesAsync();
+        }
+
+        ShowScene scene = NewTextScene("x");
+        scene.BackgroundKind = SceneBackgroundKind.Video;
+        scene.BackgroundFileId = file;
+
+        Assert.IsFalse((await _service.SaveDraftAsync(programId, [scene])).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task Publish_RefusesADeletedShow()
+    {
+        Guid programId = await SeedOldProgramAsync("A");
+        await _service.GetShowAsync(programId);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ProjectionProgram program = await ctx.ProjectionPrograms.SingleAsync();
+            program.IsActive = false;
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.IsFalse((await _service.PublishAsync(programId, null)).IsSuccess);
     }
 }

@@ -249,4 +249,48 @@ public class ShowStepConverterTests
         var result = ShowValidator.Validate(scenes);
         Assert.IsTrue(result.IsSuccess, result.Error);
     }
+
+    [TestMethod]
+    public void StepsWithNoTemplate_AreSkippedLikeTheOldRunnerDid()
+    {
+        ProjectionProgramStep orphan = Step(ProjectionTemplateNames.ShowText, 5000);
+        orphan.Template = null;
+
+        List<ShowScene> scenes = ShowStepConverter.Convert([
+            Step(ProjectionTemplateNames.ShowText, 5000, (ProjectionParameterNames.Text, "A", null)),
+            orphan,
+            Step(ProjectionTemplateNames.ShowText, 5000, (ProjectionParameterNames.Text, "B", null)),
+        ]);
+
+        Assert.AreEqual(2, scenes.Count);
+    }
+
+    [TestMethod]
+    public void HoldAfterAVideo_KeepsTheVideoPlayingRatherThanRestartingIt()
+    {
+        List<ShowScene> scenes = ShowStepConverter.Convert([
+            Step(ProjectionTemplateNames.PlayVideo, 10000,
+                (ProjectionParameterNames.Video, Guid.NewGuid().ToString(), null),
+                (ProjectionParameterNames.WaitUntilVideoEnds, "True", null)),
+            Step(ProjectionTemplateNames.Delay, 4000),
+        ]);
+
+        Assert.AreEqual(2, scenes.Count, "a delay after a video-ends scene can't just lengthen it");
+        Assert.IsTrue(scenes[1].ContinuePreviousBackground);
+        Assert.AreEqual(scenes[0].BackgroundFileId, scenes[1].BackgroundFileId);
+        Assert.IsFalse(scenes[0].ContinuePreviousBackground);
+    }
+
+    [TestMethod]
+    public void HoldAfterText_DoesntMarkABackgroundToContinue()
+    {
+        List<ShowScene> scenes = ShowStepConverter.Convert([
+            Step(ProjectionTemplateNames.ShowText, 5000, (ProjectionParameterNames.Text, "A", null)),
+            Step(GameWaitStepNames.Template, 0,
+                (GameWaitStepNames.GameEventParameter, nameof(ProjectionGameEvent.GameEnds), null),
+                (GameWaitStepNames.LaserKioskParameter, Guid.NewGuid().ToString(), null)),
+        ]);
+
+        Assert.IsFalse(scenes[1].ContinuePreviousBackground);
+    }
 }

@@ -14,7 +14,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Lanyard.Infrastructure.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261129213610_AddShows")]
+    [Migration("20261129214810_AddShows")]
     partial class AddShows
     {
         /// <inheritdoc />
@@ -4612,6 +4612,9 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int>("BackgroundVolume")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("ContinuePreviousBackground")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("DurationMilliseconds")
                         .HasColumnType("integer");

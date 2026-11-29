@@ -51,6 +51,7 @@ namespace Lanyard.Infrastructure.Migrations
                     BackgroundFileId = table.Column<Guid>(type: "uuid", nullable: true),
                     BackgroundVolume = table.Column<int>(type: "integer", nullable: false),
                     BackgroundLoop = table.Column<bool>(type: "boolean", nullable: false),
+                    ContinuePreviousBackground = table.Column<bool>(type: "boolean", nullable: false),
                     Transition = table.Column<int>(type: "integer", nullable: false),
                     TransitionMilliseconds = table.Column<int>(type: "integer", nullable: false),
                     AdvanceKind = table.Column<int>(type: "integer", nullable: false),

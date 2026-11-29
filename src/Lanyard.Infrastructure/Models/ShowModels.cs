@@ -70,6 +70,13 @@ public class ShowScene
 
     public bool BackgroundLoop { get; set; } = true;
 
+    /// <summary>
+    /// When the previous scene has the same background video, keep it playing from where it is
+    /// (or on its last frame) instead of starting it again. Converted Delay and Wait for Game
+    /// steps use it, as the old screen simply stayed as it was while they held.
+    /// </summary>
+    public bool ContinuePreviousBackground { get; set; }
+
     public SceneTransition Transition { get; set; }
     public int TransitionMilliseconds { get; set; } = 600;
 

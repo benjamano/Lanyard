@@ -292,13 +292,10 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             await ctx.SaveChangesAsync();
 
             // Until the show editor replaces this one, its saves rebuild the show from the steps,
-            // so what screens play still follows this editor.
-            Result<bool> converted = await _showConversion.EnsureConvertedAsync(programId, replace: true);
-
-            if (!converted.IsSuccess)
-            {
-                return Result<bool>.Fail(converted.Error!);
-            }
+            // so what screens play still follows this editor. The steps are saved either way, so a
+            // failed rebuild (logged by the conversion service) doesn't fail the save or stop the
+            // kiosks hearing about it.
+            await _showConversion.EnsureConvertedAsync(programId, replace: true);
 
             await _clientService.SendUpdatedProjectionProgramInfoToClientsAsync(projectionProgramSteps.First().ProjectionProgramId);
 
@@ -499,6 +496,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
             await ctx.SaveChangesAsync();
 
+            // Logged by the conversion service if it fails; the step is deleted either way.
             await _showConversion.EnsureConvertedAsync(projectionProgramStep.ProjectionProgramId, replace: true);
 
             await _clientService.SendUpdatedProjectionProgramInfoToClientsAsync(projectionProgramStep.ProjectionProgramId);
