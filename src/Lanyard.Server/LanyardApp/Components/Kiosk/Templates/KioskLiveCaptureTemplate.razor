@@ -89,6 +89,12 @@
         // Without a viewer token (it couldn't be fetched) or a kiosk id, open it here as before.
         _isRemote = _sourceClientId != Guid.Empty && !string.IsNullOrEmpty(ViewerToken);
 
+        // Opening the camera here instead of through the publisher locks it (and its mode) away
+        // from every other viewer, so log which way each step went.
+        _logger.LogInformation("Live Capture step {StepId} on client {ClientId}: device '{DeviceName}' on client {SourceClientId}, {Route}",
+            Step.Id, ClientId, _deviceName, _sourceClientId,
+            _isRemote ? "through the video publisher" : string.IsNullOrEmpty(ViewerToken) ? "opened locally (no viewer token)" : "opened locally");
+
         _startGeneration++;
         _pendingStart = true;
     }

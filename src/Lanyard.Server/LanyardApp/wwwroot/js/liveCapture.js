@@ -56,8 +56,18 @@ export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth
     // The ideal capture size steers the browser's constraint matching toward the camera
     // mode closest to the display (e.g. 16:9 1080p over the 4:3 default), or the largest
     // available mode when the target outresolves the camera.
+    // nativeShape: among the camera's own modes (resizeMode "none", so nothing is cropped),
+    // prefer the target's shape and 30fps as well as its size. Width and height alone let a
+    // capture card listing both "1080p 16:9" and "1200p 4:3" (1600x1200) be opened in the 4:3
+    // one, squashing a 16:9 HDMI picture. A camera with only 4:3 modes still opens in 4:3.
     const videoConstraints = nativeShape
-        ? { width: { ideal: targetWidth }, height: { ideal: targetHeight }, resizeMode: "none" }
+        ? {
+            width: { ideal: targetWidth },
+            height: { ideal: targetHeight },
+            aspectRatio: { ideal: targetWidth / targetHeight },
+            frameRate: { ideal: 30 },
+            resizeMode: "none"
+        }
         : {
             width: { ideal: targetWidth },
             height: { ideal: targetHeight },
