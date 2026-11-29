@@ -44,6 +44,16 @@ public class WhatsOnTodayWidgetWindowTests
     }
 
     [TestMethod]
+    public void PartiesStartingTogether_AnchorsOnTheFirstOfThem()
+    {
+        List<WhatsOnItem> items = [Party("A", 14, 18), Party("B", 15, 18), Party("C", 15, 18), Party("D", 18, 20)];
+
+        RenderWhatsOnTodayWidget.ListWindow window = RenderWhatsOnTodayWidget.PickWindow(items, Day.AddHours(16), 5);
+
+        Assert.AreEqual(items[1].Id, window.AnchorId);
+    }
+
+    [TestMethod]
     public void FinishedAndCancelledParties_AreLeftOut()
     {
         List<WhatsOnItem> items = [Party("Done", 12, 14), Party("Cancelled", 17, 19, cancelled: true), Party("Next", 18, 20)];

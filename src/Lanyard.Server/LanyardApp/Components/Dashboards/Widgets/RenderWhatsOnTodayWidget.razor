@@ -54,7 +54,7 @@
                     </div>
                 </div>
 
-                ListWindow window = Window;
+                ListWindow window = _rendered = Window;
 
                 <div class="sw-list" @ref="_listRef">
                     @if (window.Items.Count == 0)
@@ -135,8 +135,13 @@
     private ElementReference _listRef;
     private IJSObjectReference? _scrollModule;
 
-    // The entry the list was last scrolled to, so a re-render doesn't undo someone's own scrolling.
-    private Guid? _scrolledTo;
+    // The list as last rendered, so the scroll matches the rows actually on screen.
+    private ListWindow? _rendered;
+
+    // The entry (and its row) the list was last scrolled to, so a re-render doesn't undo someone's
+    // own scrolling, and the list the scroll watcher is attached to.
+    private (Guid Id, int Index)? _scrolledTo;
+    private ElementReference? _watchedList;
 
     private int MaxItems => Math.Clamp(Widget.MaxItems, 1, WhatsOnTodayWidget.MaxSupportedItems);
 
@@ -162,7 +167,9 @@
             return new ListWindow([], 0, null, nowUtc);
         }
 
-        int anchor = Math.Max(0, upcoming.FindLastIndex(x => x.StartUtc <= nowUtc));
+        // Parties that started at the same moment are equally "on now", so anchor on the first.
+        int latest = upcoming.FindLastIndex(x => x.StartUtc <= nowUtc);
+        int anchor = latest < 0 ? 0 : upcoming.FindIndex(x => x.StartUtc == upcoming[latest].StartUtc);
         List<WhatsOnItem> shown = upcoming.Take(anchor + Math.Max(1, maxItems)).ToList();
 
         return new ListWindow(shown, upcoming.Count - shown.Count, upcoming[anchor].Id, nowUtc);
@@ -170,32 +177,53 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_state != State.Ready || _day is null)
+        if (_state != State.Ready || _rendered is null)
         {
             // The list is gone; when it comes back it's a new element that needs scrolling again.
             _scrolledTo = null;
+            await StopWatchingAsync();
             return;
         }
 
-        ListWindow window = Window;
-
-        if (window.AnchorId is not Guid anchorId || anchorId == _scrolledTo)
+        if (_rendered.AnchorId is not Guid anchorId)
         {
             return;
         }
 
-        _scrolledTo = anchorId;
-        int index = window.Items.FindIndex(x => x.Id == anchorId);
+        int index = _rendered.Items.FindIndex(x => x.Id == anchorId);
 
+        if (_scrolledTo == (anchorId, index))
+        {
+            return;
+        }
+
+        // A new party on now scrolls to it even after someone has scrolled; the same party moving
+        // up a row (one above it finished) only updates the row, unless they've scrolled.
+        bool newAnchor = _scrolledTo?.Id != anchorId;
+        _scrolledTo = (anchorId, index);
+
+        await CallScrollModuleAsync("scrollToRow", _listRef, index, newAnchor);
+        _watchedList = _listRef;
+    }
+
+    private async Task StopWatchingAsync()
+    {
+        if (_watchedList is ElementReference list)
+        {
+            _watchedList = null;
+            await CallScrollModuleAsync("dispose", list);
+        }
+    }
+
+    // The scroll is a nicety: a failed import or a gone circuit must never break the widget.
+    private async Task CallScrollModuleAsync(string identifier, params object?[] args)
+    {
         try
         {
             _scrollModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/whatsOnWidget.js");
-            await _scrollModule.InvokeVoidAsync("scrollToRow", _listRef, index);
+            await _scrollModule.InvokeVoidAsync(identifier, args);
         }
-        catch (JSDisconnectedException)
-        {
-        }
-        catch (TaskCanceledException)
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
         {
         }
     }
@@ -309,12 +337,13 @@
 
         if (_scrollModule is not null)
         {
+            await StopWatchingAsync();
+
             try
             {
-                await _scrollModule.InvokeVoidAsync("dispose", _listRef);
                 await _scrollModule.DisposeAsync();
             }
-            catch (JSDisconnectedException)
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
             {
             }
         }

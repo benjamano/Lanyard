@@ -8,16 +8,25 @@
 // The list's height often settles after the first render (fit-to-screen layouts, going full
 // screen, a TV finishing its resize), so the scroll is re-applied whenever the list changes size -
 // until someone scrolls it themselves, after which it's left where they put it.
-export function scrollToRow(list, index) {
+
+// newAnchor: a different party is now the one on now, so scroll to it even if someone had
+// scrolled. Otherwise the same party has just moved row (one above it finished): follow it only
+// if the list is still where we put it.
+export function scrollToRow(list, index, newAnchor) {
     if (!list || index < 0) {
         return;
     }
 
     const state = list.__whatsOnScroll ??= watch(list);
     state.index = index;
-    state.userScrolled = false;
 
-    apply(list, state);
+    if (newAnchor) {
+        state.userScrolled = false;
+    }
+
+    if (!state.userScrolled) {
+        apply(list, state);
+    }
 }
 
 export function dispose(list) {
