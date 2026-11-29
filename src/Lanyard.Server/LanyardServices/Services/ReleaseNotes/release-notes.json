@@ -1301,5 +1301,13 @@
     "details": [
       "A kiosk's camera or capture card is no longer squashed into 4:3 when the first screen to show it is a 4:3 projector. It's always captured in widescreen and each screen gets it at the right shape, with bars where needed."
     ]
+  },
+  {
+    "version": "1.4.53",
+    "releaseDate": "2026-11-29",
+    "summary": "Capture cards open in widescreen more reliably.",
+    "details": [
+      "A capture card that offers both widescreen and 4:3 modes is now asked for its widescreen 1080p mode, instead of sometimes opening in a 4:3 mode and squashing the picture."
+    ]
   }
 ]

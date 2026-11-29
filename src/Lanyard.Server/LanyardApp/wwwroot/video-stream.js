@@ -81,6 +81,34 @@ export const videoPublisher = (() => {
         return Math.max(1, settings.width / idealWidth, settings.height / idealHeight);
     }
 
+    // The size of the first frame the track actually delivers, or why it couldn't be read.
+    // Reads a clone so the shared track is never touched. Never throws.
+    function reportFirstFrameSize(track, done) {
+        if (typeof MediaStreamTrackProcessor === 'undefined') {
+            done('unknown (no MediaStreamTrackProcessor)');
+            return;
+        }
+
+        const clone = track.clone();
+        (async () => {
+            try {
+                const reader = new MediaStreamTrackProcessor({ track: clone }).readable.getReader();
+                const { value: frame } = await reader.read();
+                if (frame) {
+                    done(`${frame.displayWidth}x${frame.displayHeight} (coded ${frame.codedWidth}x${frame.codedHeight})`);
+                    frame.close();
+                } else {
+                    done('none');
+                }
+                reader.cancel().catch(() => { });
+            } catch (e) {
+                done(`unreadable (${e && e.message ? e.message : e})`);
+            } finally {
+                clone.stop();
+            }
+        })();
+    }
+
     function releaseShared(deviceKey) {
         const entry = streams.get(deviceKey);
         if (!entry) return;
@@ -124,11 +152,16 @@ export const videoPublisher = (() => {
                 if (video) {
                     const st = video.getSettings ? video.getSettings() : {};
                     const caps = video.getCapabilities ? video.getCapabilities() : {};
-                    report('capture', `opened ${st.width}x${st.height} @ ${st.frameRate}fps resize=${st.resizeMode}`
+                    report('capture', `opened ${st.width}x${st.height} (aspect ${st.aspectRatio ? st.aspectRatio.toFixed(2) : '?'}) @ ${st.frameRate}fps resize=${st.resizeMode}`
                         + ` (camera: width ${caps.width ? caps.width.min + '-' + caps.width.max : '?'},`
                         + ` height ${caps.height ? caps.height.min + '-' + caps.height.max : '?'},`
                         + ` aspect ${caps.aspectRatio ? caps.aspectRatio.min.toFixed(2) + '-' + caps.aspectRatio.max.toFixed(2) : '?'},`
                         + ` label '${video.label}'); viewer asked ${idealWidth}x${idealHeight}`);
+
+                    // The mode Chrome asked for isn't always what arrives: a card whose mode another
+                    // program set (or its power-on default) can keep sending that. Report the size
+                    // of a real frame too.
+                    reportFirstFrameSize(video, size => report('capture-frames', `first frame ${size}`));
                 }
 
                 // A shared stream may carry audio this viewer didn't ask for; don't send it.
