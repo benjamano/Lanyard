@@ -486,6 +486,18 @@
     white-space: nowrap;
 }
 
+.music-page ::deep .music-up-next-added {
+    display: inline-block;
+    margin-right: 0.375rem;
+    padding: 0 0.375rem;
+    border-radius: var(--borderRadiusSmall);
+    background: var(--colorBrandBackground2);
+    color: var(--colorBrandForeground2);
+    font-size: var(--fontSizeBase100);
+    font-weight: var(--fontWeightSemibold);
+    vertical-align: 1px;
+}
+
 .music-page ::deep .music-up-next-length {
     color: var(--colorNeutralForeground3);
     font-variant-numeric: tabular-nums;

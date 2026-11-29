@@ -69,6 +69,8 @@ public static class DashboardWidgetCatalog
             WidgetCategory.VenueAndGames, () => new Icons.Regular.Size20.Target(), () => new HallOfFameWidget(), typeof(RenderHallOfFameWidget), typeof(HallOfFameWidgetSettings)),
         new(WidgetType.MusicTimeline, "Now playing", "The song a kiosk is playing, with skip buttons and, if you turn them on, volume and EQ.",
             WidgetCategory.Music, () => new Icons.Regular.Size20.MusicNote2Play(), () => new MusicTimelineWidget(), typeof(RenderMusicTimelineWidget), typeof(MusicTimelineWidgetSettings)),
+        new(WidgetType.MusicUpNext, "Up next", "The songs a kiosk plays next. Songs people added can be dragged into a new order or removed.",
+            WidgetCategory.Music, () => new Icons.Regular.Size20.TextBulletListLtr(), () => new MusicUpNextWidget(), typeof(RenderMusicUpNextWidget), typeof(MusicUpNextWidgetSettings)),
         new(WidgetType.MusicPlaylistSelector, "Playlist picker", "Switch the playlist a kiosk is playing.",
             WidgetCategory.Music, () => new Icons.Regular.Size20.MusicNote2(), () => new MusicPlaylistSelectorWidget(), typeof(RenderMusicPlaylistSelectorWidget), typeof(MusicPlaylistSelectorWidgetSettings)),
         new(WidgetType.Announcements, "Announcements", "The latest staff announcements for the viewer's location.",

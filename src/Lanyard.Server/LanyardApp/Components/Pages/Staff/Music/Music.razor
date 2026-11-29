@@ -72,7 +72,7 @@
                                 PlayingSongId="SelectedSnapshot?.Song?.Id" PlayingPlaylistId="SelectedSnapshot?.PlaylistId"
                                 IsPlaying="@(SelectedSnapshot?.IsConnected == true && SelectedSnapshot.State == NAudio.Wave.PlaybackState.Playing)"
                                 CanEdit="_canEdit" LibraryVersion="_libraryVersion"
-                                OnPlaySong="PlaySongAsync" OnPlayAll="PlayAllAsync"
+                                OnPlaySong="PlaySongAsync" OnQueueSong="QueueSongAsync" OnPlayAll="PlayAllAsync"
                                 OnRename="RenamePlaylistAsync" OnDelete="DeletePlaylistAsync"
                                 OnAddToPlaylist="AddToPlaylistAsync" OnRemove="RemoveFromPlaylistAsync" OnMove="MoveSongAsync" />
             </div>
@@ -410,6 +410,24 @@
         if (!result.IsSuccess)
         {
             _toastService.ShowWarning(result.Error ?? "Couldn't play that song.");
+        }
+    }
+
+    private async Task QueueSongAsync((Guid SongId, bool PlayNext) request)
+    {
+        if (!TryGetControllableKiosk(out Guid kioskId))
+        {
+            return;
+        }
+
+        Result<int> result = await _player.AddToQueue(kioskId, request.SongId, request.PlayNext);
+        if (result.IsSuccess)
+        {
+            _toastService.ShowSuccess(MusicQueueText.Added(result.Data));
+        }
+        else
+        {
+            _toastService.ShowWarning(result.Error ?? "Couldn't add that song.");
         }
     }
 

@@ -5901,6 +5901,25 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(7);
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicUpNextWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("MusicUpNextWidget_ClientId");
+
+                    b.Property<int>("MaxItems")
+                        .HasColumnType("integer")
+                        .HasColumnName("MusicUpNextWidget_MaxItems");
+
+                    b.Property<bool>("ShowPendingPlaylist")
+                        .HasColumnType("boolean")
+                        .HasColumnName("MusicUpNextWidget_ShowPendingPlaylist");
+
+                    b.HasDiscriminator().HasValue(25);
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.MyShiftsWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");

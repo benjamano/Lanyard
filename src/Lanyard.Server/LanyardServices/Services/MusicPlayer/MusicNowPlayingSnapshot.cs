@@ -9,6 +9,15 @@ namespace Lanyard.Application.Services;
 public sealed record MusicTrackInfo(Guid Id, string Name, string AlbumName, double DurationSeconds);
 
 /// <summary>
+/// One song in what's up next. <see cref="AddedIndex"/> is its place among the songs added by hand,
+/// or null for a song the playlist will play.
+/// </summary>
+public sealed record MusicUpNextItem(MusicTrackInfo Song, int? AddedIndex)
+{
+    public bool IsAdded => AddedIndex is not null;
+}
+
+/// <summary>
 /// Everything a screen needs to show one kiosk's music in one read, taken under the player's lock
 /// so the fields agree with each other.
 /// </summary>
@@ -32,7 +41,8 @@ public sealed record MusicNowPlayingSnapshot(
     bool IsShuffleEnabled,
     RepeatMode RepeatMode,
     IReadOnlyList<MusicTrackInfo> UpNext,
-    Guid? PendingPlaylistId)
+    Guid? PendingPlaylistId,
+    int AddedSongCount = 0)
 {
     public double LengthSeconds => Song?.DurationSeconds ?? 0;
 

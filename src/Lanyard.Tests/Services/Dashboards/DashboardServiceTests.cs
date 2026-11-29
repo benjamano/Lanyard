@@ -655,6 +655,84 @@ public class DashboardServiceTests
     }
 
     [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesMusicUpNextWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        Guid clientId = Guid.NewGuid();
+        MusicUpNextWidget widget = new()
+        {
+            Id = Guid.NewGuid(),
+            ClientId = clientId,
+            MaxItems = 12,
+            ShowPendingPlaylist = false,
+            IsActive = true
+        };
+
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            MusicUpNextWidget created = await ctx.DashboardWidgets.OfType<MusicUpNextWidget>().SingleAsync(x => x.Id == widget.Id);
+            Assert.AreEqual(clientId, created.ClientId);
+            Assert.AreEqual(12, created.MaxItems);
+            Assert.IsFalse(created.ShowPendingPlaylist);
+        }
+
+        // Out of range is clamped rather than saved as-is.
+        widget.MaxItems = 500;
+        widget.ShowPendingPlaylist = true;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            MusicUpNextWidget updated = await ctx.DashboardWidgets.OfType<MusicUpNextWidget>().SingleAsync(x => x.Id == widget.Id);
+            Assert.AreEqual(MusicUpNextWidget.MaxItemsLimit, updated.MaxItems);
+            Assert.IsTrue(updated.ShowPendingPlaylist);
+        }
+    }
+
+    [TestMethod]
+    public async Task DashboardService_SaveWidget_CopiesMusicUpNextConfiguration()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        MusicUpNextWidget existingWidget = new() { Id = Guid.NewGuid(), DashboardId = dashboard.Id, IsActive = true };
+
+        await using (ApplicationDbContext seedCtx = new(options))
+        {
+            seedCtx.DashboardWidgets.Add(existingWidget);
+            await seedCtx.SaveChangesAsync();
+        }
+
+        Guid clientId = Guid.NewGuid();
+        Result<DashboardWidget> result = await service.SaveWidgetAsync(new MusicUpNextWidget
+        {
+            Id = existingWidget.Id,
+            DashboardId = dashboard.Id,
+            ClientId = clientId,
+            MaxItems = 4,
+            ShowPendingPlaylist = false,
+            IsActive = true
+        });
+
+        Assert.IsTrue(result.Success, result.Error);
+
+        await using ApplicationDbContext ctx = new(options);
+        MusicUpNextWidget dbWidget = await ctx.DashboardWidgets.OfType<MusicUpNextWidget>().SingleAsync(x => x.Id == existingWidget.Id);
+        Assert.AreEqual(clientId, dbWidget.ClientId);
+        Assert.AreEqual(4, dbWidget.MaxItems);
+        Assert.IsFalse(dbWidget.ShowPendingPlaylist);
+    }
+
+    [TestMethod]
     public async Task DashboardService_SaveDashboard_PersistsAndUpdatesLiveCaptureWidget()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
