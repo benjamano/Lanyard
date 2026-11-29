@@ -276,7 +276,9 @@
     private static bool WaitsForVideoEnd(ProjectionProgramStep step) =>
         step.Template?.Name == Lanyard.Shared.Projection.ProjectionTemplateNames.PlayVideo
         && bool.TryParse(ParameterValueByName(step, Lanyard.Shared.Projection.ProjectionParameterNames.WaitUntilVideoEnds), out bool waits)
-        && waits;
+        && waits
+        // Same rule as the runner: with no video chosen, the step keeps its set time.
+        && Guid.TryParse(ParameterValueByName(step, Lanyard.Shared.Projection.ProjectionParameterNames.Video), out _);
 
     private static Guid? ParseKioskId(string? value) =>
         Guid.TryParse(value, out Guid id) && id != Guid.Empty ? id : null;

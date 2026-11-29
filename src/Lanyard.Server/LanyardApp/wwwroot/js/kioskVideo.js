@@ -19,6 +19,13 @@ export function watchVideo(id, dotnetRef) {
     const reportLoaded = () => report('VideoLoaded', Number.isFinite(video.duration) ? video.duration : -1);
 
     video.addEventListener('loadedmetadata', reportLoaded, { signal: watch.signal });
+
+    // Some files (recorded WebMs) only learn their length while playing: pass it on once known.
+    video.addEventListener('durationchange', () => {
+        if (video.readyState >= 1 && Number.isFinite(video.duration)) {
+            reportLoaded();
+        }
+    }, { signal: watch.signal });
     video.addEventListener('ended', () => report('VideoEnded', false), { signal: watch.signal });
     video.addEventListener('error', () => report('VideoEnded', true), { signal: watch.signal });
 

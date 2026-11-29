@@ -43,6 +43,9 @@ public class ProjectionProgramRunnerService(
     /// <inheritdoc cref="VideoEndWait.DefaultEndGrace"/>
     public TimeSpan VideoEndGrace { get; init; } = VideoEndWait.DefaultEndGrace;
 
+    /// <inheritdoc cref="VideoEndWait.DefaultUnknownLengthTimeout"/>
+    public TimeSpan VideoUnknownLengthTimeout { get; init; } = VideoEndWait.DefaultUnknownLengthTimeout;
+
     // Hold, tick and next-step rules live in ProjectionSequence (Lanyard.Shared), so the kiosk's
     // offline player follows the same ones. Paused time doesn't count toward a step's hold, so a
     // plain Task.Delay for the whole hold can't be used - the hold loop re-checks every tick.
@@ -82,6 +85,7 @@ public class ProjectionProgramRunnerService(
 
         // What the kiosk page has reported about the current step's video. Reset under _lock
         // whenever a step is announced, so a report always belongs to the step on screen.
+        public TimeSpan? VideoLoadedAt;
         public TimeSpan? VideoDuration;
         public bool VideoEnded;
 
@@ -312,6 +316,7 @@ public class ProjectionProgramRunnerService(
                     run.CurrentStepIndex = index;
                     run.StepSequence++;
                     run.BoundValues = boundValues;
+                    run.VideoLoadedAt = null;
                     run.VideoDuration = null;
                     run.VideoEnded = false;
                 }
@@ -554,9 +559,11 @@ public class ProjectionProgramRunnerService(
     /// <summary>
     /// Holds a Wait Until Video Ends step until the kiosk page reports the video finished, or a
     /// skip or stop arrives. Gives up after <see cref="VideoLoadTimeout"/> if the page never
-    /// reports the video's length (no page showing it, or the file won't load), and after the
-    /// length plus <see cref="VideoEndGrace"/> once it has. Both are measured in played time, and
-    /// the kiosk pauses the video when the program pauses, so a pause never runs either out.
+    /// reports the video loading (no page showing it, or the file won't load); once it has, after
+    /// the video's length plus <see cref="VideoEndGrace"/>, counted from when it loaded, or after
+    /// <see cref="VideoUnknownLengthTimeout"/> if the browser can't tell its length. All of these
+    /// are measured in played time, and the kiosk pauses the video when the program pauses, so a
+    /// pause never runs one out.
     /// </summary>
     private async Task HoldUntilVideoEndsAsync(Guid clientId, int displayIndex, int stepIndex, RunningProgram run, CancellationToken token)
     {
@@ -572,11 +579,13 @@ public class ProjectionProgramRunnerService(
             }
 
             bool ended;
+            TimeSpan? loadedAt;
             TimeSpan? duration;
 
             lock (_lock)
             {
                 ended = run.VideoEnded;
+                loadedAt = run.VideoLoadedAt;
                 duration = run.VideoDuration;
             }
 
@@ -587,18 +596,22 @@ public class ProjectionProgramRunnerService(
                 return;
             }
 
-            TimeSpan limit = duration.HasValue ? duration.Value + VideoEndGrace : VideoLoadTimeout;
+            // Measured from the step's start: the deadline itself is moved on by a slow load.
+            TimeSpan limit = loadedAt is null
+                ? VideoLoadTimeout
+                : loadedAt.Value - startedAt + (duration is null ? VideoUnknownLengthTimeout : duration.Value + VideoEndGrace);
+
             TimeSpan played = GetPlayedTime(run) - startedAt;
 
             if (played >= limit)
             {
-                if (duration.HasValue)
+                if (loadedAt is null)
                 {
-                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video ({DurationSeconds}s) didn't report finishing, moving on", run.ProgramId, clientId, displayIndex, stepIndex, duration.Value.TotalSeconds);
+                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video didn't load within {TimeoutSeconds}s, moving on", run.ProgramId, clientId, displayIndex, stepIndex, VideoLoadTimeout.TotalSeconds);
                 }
                 else
                 {
-                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video didn't load within {TimeoutSeconds}s, moving on", run.ProgramId, clientId, displayIndex, stepIndex, VideoLoadTimeout.TotalSeconds);
+                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video (length {DurationSeconds}s) didn't report finishing, moving on", run.ProgramId, clientId, displayIndex, stepIndex, duration?.TotalSeconds);
                 }
 
                 return;
@@ -608,54 +621,70 @@ public class ProjectionProgramRunnerService(
         }
     }
 
-    public bool ReportVideoLoaded(Guid clientId, int displayIndex, Guid runId, int stepIndex, double durationSeconds)
-    {
-        // A live stream or a broken file reports NaN or Infinity: leave the load timeout in charge.
-        if (double.IsNaN(durationSeconds) || double.IsInfinity(durationSeconds) || durationSeconds < 0)
-        {
-            return false;
-        }
-
-        lock (_lock)
-        {
-            if (!TryGetVideoWaitRun(clientId, displayIndex, runId, stepIndex, out RunningProgram? run))
-            {
-                return false;
-            }
-
-            run.VideoDuration = TimeSpan.FromSeconds(durationSeconds);
-            return true;
-        }
-    }
-
-    public bool ReportVideoEnded(Guid clientId, int displayIndex, Guid runId, int stepIndex)
+    public Result<bool> ReportVideoLoaded(Guid clientId, int displayIndex, Guid runId, int stepSequence, double durationSeconds)
     {
         lock (_lock)
         {
-            if (!TryGetVideoWaitRun(clientId, displayIndex, runId, stepIndex, out RunningProgram? run))
+            Result<RunningProgram> found = FindVideoWaitRun(clientId, displayIndex, runId, stepSequence);
+
+            if (!found.IsSuccess)
             {
-                return false;
+                return Result<bool>.Fail(found.Error!);
             }
 
-            run.VideoEnded = true;
-            return true;
+            RunningProgram run = found.Data!;
+
+            // The first report starts the clock. A later one (the browser working out the length
+            // after all) only fills the length in.
+            run.VideoLoadedAt ??= run.PlayClock.Elapsed;
+
+            // Some files (recorded WebMs, streams) don't know their length: NaN, Infinity or -1.
+            if (double.IsFinite(durationSeconds) && durationSeconds >= 0)
+            {
+                run.VideoDuration = TimeSpan.FromSeconds(durationSeconds);
+            }
+
+            return Result<bool>.Ok(true);
         }
     }
 
-    // Caller holds _lock. Only the run that's on the display, showing that step, and waiting for
-    // its video takes a report - a late one from a replaced page or a previous step is dropped.
-    private bool TryGetVideoWaitRun(Guid clientId, int displayIndex, Guid runId, int stepIndex, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out RunningProgram? run)
+    public Result<bool> ReportVideoEnded(Guid clientId, int displayIndex, Guid runId, int stepSequence)
     {
-        if (_runningPrograms.TryGetValue((clientId, displayIndex), out run)
-            && run.RunId == runId
-            && run.CurrentStepIndex == stepIndex
-            && run.VideoEndWaits.Contains(stepIndex))
+        lock (_lock)
         {
-            return true;
+            Result<RunningProgram> found = FindVideoWaitRun(clientId, displayIndex, runId, stepSequence);
+
+            if (!found.IsSuccess)
+            {
+                return Result<bool>.Fail(found.Error!);
+            }
+
+            found.Data!.VideoEnded = true;
+            return Result<bool>.Ok(true);
+        }
+    }
+
+    // Caller holds _lock. Only the run on the display, still on the step announcement the page
+    // drew, and waiting for its video takes a report: a late one from a replaced page, an earlier
+    // step, or the previous pass of the same step is dropped.
+    private Result<RunningProgram> FindVideoWaitRun(Guid clientId, int displayIndex, Guid runId, int stepSequence)
+    {
+        if (!_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? run) || run.RunId != runId)
+        {
+            return Result<RunningProgram>.Fail("That run isn't playing on this display any more.");
         }
 
-        run = null;
-        return false;
+        if (run.StepSequence != stepSequence)
+        {
+            return Result<RunningProgram>.Fail("The run has moved on from that step.");
+        }
+
+        if (!run.VideoEndWaits.Contains(run.CurrentStepIndex))
+        {
+            return Result<RunningProgram>.Fail("The current step doesn't wait for its video to end.");
+        }
+
+        return Result<RunningProgram>.Ok(run);
     }
 
     /// <inheritdoc cref="ProjectionSequence.ComputeHoldDelayMilliseconds"/>

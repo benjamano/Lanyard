@@ -25,7 +25,7 @@ public class ProjectionProgramRunnerVideoEndWaitTests
     private static DbContextOptions<ApplicationDbContext> GetInMemoryOptions() =>
         new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
 
-    private static ProjectionProgramRunnerService CreateRunner(DbContextOptions<ApplicationDbContext> options, int loadTimeoutMs = 5000, int endGraceMs = 5000)
+    private static ProjectionProgramRunnerService CreateRunner(DbContextOptions<ApplicationDbContext> options, int loadTimeoutMs = 5000, int endGraceMs = 5000, int unknownLengthMs = 5000)
     {
         Mock<ISystemDbContextFactory> factoryMock = new();
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
@@ -38,7 +38,8 @@ public class ProjectionProgramRunnerVideoEndWaitTests
             new LaserGameStatusStore())
         {
             VideoLoadTimeout = TimeSpan.FromMilliseconds(loadTimeoutMs),
-            VideoEndGrace = TimeSpan.FromMilliseconds(endGraceMs)
+            VideoEndGrace = TimeSpan.FromMilliseconds(endGraceMs),
+            VideoUnknownLengthTimeout = TimeSpan.FromMilliseconds(unknownLengthMs)
         };
     }
 
@@ -115,6 +116,10 @@ public class ProjectionProgramRunnerVideoEndWaitTests
     private static int? StepIndex(ProjectionProgramRunnerService runner, Seeded seed) =>
         runner.GetRunningState(seed.ClientId, 0)?.CurrentStepIndex;
 
+    // The announcement the kiosk page drew, which its reports are made against.
+    private static int Sequence(ProjectionProgramRunnerService runner, Seeded seed) =>
+        runner.GetRunningState(seed.ClientId, 0)!.StepSequence;
+
     private static async Task<Guid> StartAndReachTheVideoAsync(ProjectionProgramRunnerService runner, Seeded seed)
     {
         Result<Guid> started = await runner.StartAsync(seed.ClientId, 0, seed.ProgramId, false, 0, false);
@@ -134,13 +139,13 @@ public class ProjectionProgramRunnerVideoEndWaitTests
 
         Guid runId = await StartAndReachTheVideoAsync(runner, seed);
 
-        Assert.IsTrue(runner.ReportVideoLoaded(seed.ClientId, 0, runId, 1, 120));
+        Assert.IsTrue(runner.ReportVideoLoaded(seed.ClientId, 0, runId, Sequence(runner, seed), 120).IsSuccess);
 
         // Well past the step's 200ms fixed time.
         await Task.Delay(700);
         Assert.AreEqual(1, StepIndex(runner, seed));
 
-        Assert.IsTrue(runner.ReportVideoEnded(seed.ClientId, 0, runId, 1));
+        Assert.IsTrue(runner.ReportVideoEnded(seed.ClientId, 0, runId, Sequence(runner, seed)).IsSuccess);
 
         Assert.IsTrue(await WaitUntilAsync(() => StepIndex(runner, seed) == 2), "The step didn't move on when the video ended.");
         runner.Stop(seed.ClientId, 0);
@@ -156,7 +161,7 @@ public class ProjectionProgramRunnerVideoEndWaitTests
         Guid runId = await StartAndReachTheVideoAsync(runner, seed);
 
         Assert.IsTrue(await WaitUntilAsync(() => StepIndex(runner, seed) == 2, 2000), "A normal video step should move on after its fixed time.");
-        Assert.IsFalse(runner.ReportVideoEnded(seed.ClientId, 0, runId, 1));
+        Assert.IsFalse(runner.ReportVideoEnded(seed.ClientId, 0, runId, Sequence(runner, seed)).IsSuccess);
         runner.Stop(seed.ClientId, 0);
     }
 
@@ -182,9 +187,11 @@ public class ProjectionProgramRunnerVideoEndWaitTests
 
         Guid runId = await StartAndReachTheVideoAsync(runner, seed);
 
-        Assert.IsFalse(runner.ReportVideoEnded(seed.ClientId, 0, Guid.NewGuid(), 1), "Another run's report was taken.");
-        Assert.IsFalse(runner.ReportVideoEnded(seed.ClientId, 0, runId, 0), "A report for a step that isn't on screen was taken.");
-        Assert.IsFalse(runner.ReportVideoEnded(seed.ClientId, 1, runId, 1), "A report for another display was taken.");
+        int sequence = Sequence(runner, seed);
+
+        Assert.IsFalse(runner.ReportVideoEnded(seed.ClientId, 0, Guid.NewGuid(), sequence).IsSuccess, "Another run's report was taken.");
+        Assert.IsFalse(runner.ReportVideoEnded(seed.ClientId, 0, runId, sequence - 1).IsSuccess, "A report for an earlier step was taken.");
+        Assert.IsFalse(runner.ReportVideoEnded(seed.ClientId, 1, runId, sequence).IsSuccess, "A report for another display was taken.");
 
         await Task.Delay(500);
         Assert.AreEqual(1, StepIndex(runner, seed));
@@ -213,7 +220,7 @@ public class ProjectionProgramRunnerVideoEndWaitTests
 
         Guid runId = await StartAndReachTheVideoAsync(runner, seed);
 
-        Assert.IsTrue(runner.ReportVideoLoaded(seed.ClientId, 0, runId, 1, 0.6));
+        Assert.IsTrue(runner.ReportVideoLoaded(seed.ClientId, 0, runId, Sequence(runner, seed), 0.6).IsSuccess);
 
         // Past the load timeout, short of 0.6s + 0.3s.
         await Task.Delay(500);
@@ -224,17 +231,64 @@ public class ProjectionProgramRunnerVideoEndWaitTests
     }
 
     [TestMethod]
-    public async Task VideoStep_RejectsAnUnknownLength()
+    public async Task VideoStep_WithAnUnknownLength_WaitsPastTheLoadTimeout_ForItsOwnCap()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Seeded seed = await SeedAsync(options);
+        ProjectionProgramRunnerService runner = CreateRunner(options, loadTimeoutMs: 200, unknownLengthMs: 900);
+
+        Guid runId = await StartAndReachTheVideoAsync(runner, seed);
+
+        // A recorded WebM: loaded and playing, but the browser can't say how long it is.
+        Assert.IsTrue(runner.ReportVideoLoaded(seed.ClientId, 0, runId, Sequence(runner, seed), double.PositiveInfinity).IsSuccess);
+
+        await Task.Delay(500);
+        Assert.AreEqual(1, StepIndex(runner, seed), "A loaded video of unknown length was cut off by the load timeout.");
+
+        Assert.IsTrue(await WaitUntilAsync(() => StepIndex(runner, seed) == 2, 3000), "The step should give up at the unknown-length cap.");
+        runner.Stop(seed.ClientId, 0);
+    }
+
+    [TestMethod]
+    public async Task VideoStep_LengthAndGrace_CountFromWhenTheVideoLoaded()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Seeded seed = await SeedAsync(options);
+        ProjectionProgramRunnerService runner = CreateRunner(options, loadTimeoutMs: 5000, endGraceMs: 200);
+
+        Guid runId = await StartAndReachTheVideoAsync(runner, seed);
+
+        // A slow load: the 0.4s video only loads after 0.6s.
+        await Task.Delay(600);
+        Assert.IsTrue(runner.ReportVideoLoaded(seed.ClientId, 0, runId, Sequence(runner, seed), 0.4).IsSuccess);
+
+        // 0.7s into the step: past length + grace counted from the step's start, short of it
+        // counted from the load.
+        await Task.Delay(100);
+        Assert.AreEqual(1, StepIndex(runner, seed), "A slow load ate into the video's time.");
+
+        Assert.IsTrue(await WaitUntilAsync(() => StepIndex(runner, seed) == 2, 3000));
+        runner.Stop(seed.ClientId, 0);
+    }
+
+    [TestMethod]
+    public async Task VideoStep_ALateEndFromThePreviousPass_DoesNotEndTheNextOne()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         Seeded seed = await SeedAsync(options);
         ProjectionProgramRunnerService runner = CreateRunner(options);
 
         Guid runId = await StartAndReachTheVideoAsync(runner, seed);
+        int firstPass = Sequence(runner, seed);
 
-        Assert.IsFalse(runner.ReportVideoLoaded(seed.ClientId, 0, runId, 1, -1));
-        Assert.IsFalse(runner.ReportVideoLoaded(seed.ClientId, 0, runId, 1, double.NaN));
-        Assert.IsFalse(runner.ReportVideoLoaded(seed.ClientId, 0, runId, 1, double.PositiveInfinity));
+        // Skip back onto the same step: a new pass, same index.
+        runner.SkipToStep(seed.ClientId, 0, 1);
+        Assert.IsTrue(await WaitUntilAsync(() => Sequence(runner, seed) > firstPass));
+
+        Assert.IsFalse(runner.ReportVideoEnded(seed.ClientId, 0, runId, firstPass).IsSuccess, "The previous pass's end was taken.");
+
+        await Task.Delay(400);
+        Assert.AreEqual(1, StepIndex(runner, seed));
         runner.Stop(seed.ClientId, 0);
     }
 
@@ -248,7 +302,7 @@ public class ProjectionProgramRunnerVideoEndWaitTests
         Guid runId = await StartAndReachTheVideoAsync(runner, seed);
 
         runner.Pause(seed.ClientId, 0);
-        Assert.IsTrue(runner.ReportVideoEnded(seed.ClientId, 0, runId, 1));
+        Assert.IsTrue(runner.ReportVideoEnded(seed.ClientId, 0, runId, Sequence(runner, seed)).IsSuccess);
 
         await Task.Delay(400);
         Assert.AreEqual(1, StepIndex(runner, seed), "A paused program shouldn't move on.");
@@ -274,7 +328,7 @@ public class ProjectionProgramRunnerVideoEndWaitTests
         int firstPass = runner.GetRunningState(seed.ClientId, 0)!.StepSequence;
         Assert.AreEqual(2, firstPass);
 
-        runner.ReportVideoEnded(seed.ClientId, 0, started.Data, 1);
+        runner.ReportVideoEnded(seed.ClientId, 0, started.Data, Sequence(runner, seed));
         Assert.IsTrue(await WaitUntilAsync(() => StepIndex(runner, seed) == 2));
 
         runner.SkipToStep(seed.ClientId, 0, 1);
@@ -309,7 +363,7 @@ public class ProjectionProgramRunnerVideoEndWaitTests
         await Task.Delay(400);
         Assert.IsFalse(completed, "The briefing closed before its video ended.");
 
-        runner.ReportVideoEnded(seed.ClientId, 0, started.Data, 1);
+        runner.ReportVideoEnded(seed.ClientId, 0, started.Data, Sequence(runner, seed));
 
         Assert.IsTrue(await WaitUntilAsync(() => completed), "The briefing didn't finish when its video ended.");
     }

@@ -45,8 +45,8 @@ public class ProjectionProgramCompletionListenerTests
         public Result<bool> SkipToNextStep(Guid clientId, int displayIndex) => Result<bool>.Ok(true);
         public Result<bool> SkipToPreviousStep(Guid clientId, int displayIndex) => Result<bool>.Ok(true);
         public Result<bool> Stop(Guid clientId, int displayIndex, Guid? runId = null) => Result<bool>.Ok(true);
-        public bool ReportVideoLoaded(Guid clientId, int displayIndex, Guid runId, int stepIndex, double durationSeconds) => false;
-        public bool ReportVideoEnded(Guid clientId, int displayIndex, Guid runId, int stepIndex) => false;
+        public Result<bool> ReportVideoLoaded(Guid clientId, int displayIndex, Guid runId, int stepSequence, double durationSeconds) => Result<bool>.Fail("Not running.");
+        public Result<bool> ReportVideoEnded(Guid clientId, int displayIndex, Guid runId, int stepSequence) => Result<bool>.Fail("Not running.");
         public ProjectionRunState? GetRunningState(Guid clientId, int displayIndex) => null;
         public List<ProjectionRunState> GetRunningStates() => [];
     }

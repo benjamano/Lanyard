@@ -12,11 +12,15 @@
 }
 else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.TemplateNames.PlayVideo)
 {
+    // Reports go against the announcement this video was drawn for, so a late one from an
+    // earlier step, or the previous pass of this one, is turned away by the runner.
+    int videoSequence = _appliedStepSequence ?? 0;
+
     <KioskPlayVideoTemplate @key="_videoKey"
                             Step="CurrentProjectionStep"
                             IsPaused="_isPaused"
-                            OnVideoLoaded="HandleVideoLoaded"
-                            OnVideoEnded="HandleVideoEnded" />
+                            OnVideoLoaded="@(duration => HandleVideoLoaded(videoSequence, duration))"
+                            OnVideoEnded="@(() => HandleVideoEnded(videoSequence))" />
 }
 else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.TemplateNames.Dashboard)
 {
@@ -67,8 +71,8 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
     // renders is applied, so a Delay step keeps the previous step's text and values together.
     private IReadOnlyDictionary<Guid, string> _boundValues = new Dictionary<Guid, string>();
 
-    // The run's index of the step on screen; video reports are made against it.
-    private int _currentStepIndex = -1;
+    // The runner's StepSequence for the step on screen. Each announcement is drawn once, and
+    // never one older than what's already drawn.
     private int? _appliedStepSequence;
     private bool _isPaused;
 
@@ -112,7 +116,12 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
             _steps = state.Steps;
             _isPaused = state.IsPaused;
 
-            await ApplyStepAsync(state.CurrentStepIndex);
+            // StepSequence 0: the runner hasn't announced its first step yet. This page subscribed
+            // before starting the run, so that announcement's event is still to come.
+            if (state.StepSequence > 0)
+            {
+                await ApplyStepAsync(state.CurrentStepIndex, state.StepSequence);
+            }
         }
     }
 
@@ -123,7 +132,16 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
             return;
         }
 
-        _ = ApplyStepAsync(stepIndex);
+        // Raised straight after the runner moves on, so the state normally matches. If the runner
+        // has already moved on again, this announcement is stale: its successor's event follows.
+        ProjectionRunState? state = _programRunner.GetRunningState(ClientId, DisplayIndex);
+
+        if (state is null || state.CurrentStepIndex != stepIndex)
+        {
+            return;
+        }
+
+        _ = ApplyStepAsync(stepIndex, state.StepSequence);
     }
 
     private void HandleStepValuesChanged(Guid clientId, int displayIndex, int stepIndex)
@@ -161,7 +179,7 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
         });
     }
 
-    private async Task ApplyStepAsync(int stepIndex)
+    private async Task ApplyStepAsync(int stepIndex, int stepSequence)
     {
         if (_steps.Count == 0)
         {
@@ -185,19 +203,18 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
         await InvokeAsync(async () =>
         {
             // StartProcessingAsync paints the current step in case its step-advanced event came
-            // too early to catch, so most steps arrive here twice, in either order. Each
-            // announcement is drawn once: drawing it again would restart a Wait Until Video Ends
-            // video. The same step on the next pass of a repeating program is a new announcement.
-            int? sequence = _programRunner.GetRunningState(ClientId, DisplayIndex)?.StepSequence;
-
-            if (sequence is not null && sequence == _appliedStepSequence && stepIndex == _currentStepIndex)
+            // too early to catch, so a step can arrive here twice, in either order, and its
+            // snapshot can be older than an event already drawn. Drawing an announcement again
+            // would restart a Wait Until Video Ends video; drawing an older one would put a
+            // previous step back on screen. The same step on the next pass of a repeating
+            // program is a new, higher, announcement.
+            if (_appliedStepSequence is int applied && stepSequence <= applied)
             {
                 return;
             }
 
-            _appliedStepSequence = sequence;
+            _appliedStepSequence = stepSequence;
             CurrentProjectionStep = step;
-            _currentStepIndex = stepIndex;
             _videoKey = VideoEndWait.WaitsForVideoEnd(step) ? ++_videoWaitOccurrence : SteadyVideoKey;
             _boundValues = _programRunner.GetRunningState(ClientId, DisplayIndex)?.BoundValues ?? new Dictionary<Guid, string>();
 
@@ -207,19 +224,28 @@ else if (CurrentProjectionStep?.Template?.Name == KioskTemplateConstants.Templat
         });
     }
 
-    private void HandleVideoLoaded(double durationSeconds)
+    private void HandleVideoLoaded(int stepSequence, double durationSeconds)
     {
         if (ReportingRunId() is Guid runId)
         {
-            _programRunner.ReportVideoLoaded(ClientId, DisplayIndex, runId, _currentStepIndex, durationSeconds);
+            LogRejectedReport(_programRunner.ReportVideoLoaded(ClientId, DisplayIndex, runId, stepSequence, durationSeconds), "loaded");
         }
     }
 
-    private void HandleVideoEnded()
+    private void HandleVideoEnded(int stepSequence)
     {
         if (ReportingRunId() is Guid runId)
         {
-            _programRunner.ReportVideoEnded(ClientId, DisplayIndex, runId, _currentStepIndex);
+            LogRejectedReport(_programRunner.ReportVideoEnded(ClientId, DisplayIndex, runId, stepSequence), "ended");
+        }
+    }
+
+    // Expected after a skip or a stop (the video was still on screen), so only a debug line.
+    private void LogRejectedReport(Result<bool> result, string what)
+    {
+        if (!result.IsSuccess)
+        {
+            _logger.LogDebug("Video {What} report for client {ClientId} display {DisplayIndex} not taken: {Error}", what, ClientId, DisplayIndex, result.Error);
         }
     }
 

@@ -22,6 +22,12 @@ public static class VideoEndWait
     /// </summary>
     public static readonly TimeSpan DefaultEndGrace = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// How long a step waits, once its video has loaded, for a video whose length the browser
+    /// can't tell (some recorded WebMs). Long, because the end report is all there is to go on.
+    /// </summary>
+    public static readonly TimeSpan DefaultUnknownLengthTimeout = TimeSpan.FromHours(4);
+
     public static bool WaitsForVideoEnd(ProjectionProgramStep step)
     {
         if (!string.Equals(step.Template?.Name, ProjectionTemplateNames.PlayVideo, StringComparison.Ordinal))

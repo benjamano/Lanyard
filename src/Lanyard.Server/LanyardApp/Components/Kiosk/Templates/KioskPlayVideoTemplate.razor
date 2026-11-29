@@ -125,9 +125,18 @@ else
                 _applyVolumeAfterRender = false;
 
                 _captureModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/liveCapture.js");
-                await _captureModule.InvokeVoidAsync("setVideoVolume", elementId, double.Parse(_currentVolume) / 100);
+                await _captureModule.InvokeVoidAsync("setVideoVolume", elementId, VolumeFraction(_currentVolume));
             }
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException ex)
+        {
+            // Never let the volume stop the end being watched below.
+            Logger.LogWarning(ex, "Couldn't set the volume for projection step {StepId}", Step.Id);
+        }
 
+        try
+        {
             if (_watchAfterRender)
             {
                 _watchAfterRender = false;
@@ -150,7 +159,18 @@ else
             }
         }
         catch (JSDisconnectedException) { }
+        catch (JSException ex)
+        {
+            Logger.LogWarning(ex, "Couldn't watch or pause the video for projection step {StepId}", Step.Id);
+        }
     }
+
+    // Volume is typed in as 0-100. Anything that isn't a number plays at full volume, and the
+    // browser throws on a volume outside 0-1, so it's kept in range.
+    private static double VolumeFraction(string volume) =>
+        double.TryParse(volume, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value)
+            ? Math.Clamp(value, 0, 100) / 100
+            : 1;
 
     [JSInvokable]
     public async Task VideoLoaded(double durationSeconds)
