@@ -21,6 +21,30 @@
         </ol>
     </HelpSection>
 
+    <HelpSection Title="Playing a whole video">
+        <FluentText>
+            A <strong>Play a Video</strong> step normally stays on screen for a set time, which can cut a long video off.
+            Turn on <strong>Wait Until Video Ends</strong> in the step's settings and the program stays on that step until
+            the video has finished, however long it is, then moves on. The step's card then says
+            <strong>Plays until the video ends, then moves on</strong>.
+        </FluentText>
+        <ul>
+            <li>The video plays once. <strong>ShouldRepeat</strong> is ignored while Wait Until Video Ends is on, because a
+                repeating video never finishes.</li>
+            <li>Pausing the program pauses the video too, and resuming carries on from the same point.</li>
+            <li>If the video can't be played, or no screen is showing it, the program moves on rather than getting stuck:
+                after a minute if the video never loads, or 30 seconds after the video should have finished.</li>
+            <li><strong>Volume</strong> runs from 0 (silent) to 100 (full volume).</li>
+            <li>A kiosk that has lost its connection to Lanyard plays its saved copy of the program, and there video steps keep
+                their set time.</li>
+        </ul>
+        <HelpNote>
+            For a briefing started from a dashboard button, put the video in its own program with Wait Until Video Ends
+            on. When the video finishes, the program ends and its window closes, so whatever that screen normally shows,
+            such as the scoreboard, comes back.
+        </HelpNote>
+    </HelpSection>
+
     <HelpSection Title="Waiting for a laser game">
         <FluentText>
             A <strong>Wait for Game</strong> step holds the program until something happens in a laser game, instead of
