@@ -329,4 +329,23 @@ public class MusicScheduleServiceTests
             }
         ]
     };
+
+    [TestMethod]
+    public async Task GetScheduleForDisplay_ReturnsTheSchedule_OnlyForTheCompanysLocation()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        Playlist playlist = await SeedPlaylistAsync(options, company.Id);
+
+        MusicScheduleService service = GetService(options, company.Id);
+        await service.SaveDaypartAsync(AdminScopeFor(location), location.Id, NewDaypart("Morning", "08:00", "12:00", playlist.Id), "admin");
+
+        Result<MusicSchedule> mine = await service.GetScheduleForDisplayAsync(company.Id, location.Id);
+        Result<MusicSchedule> notMine = await service.GetScheduleForDisplayAsync(company.Id + 100, location.Id);
+
+        Assert.IsTrue(mine.IsSuccess, mine.Error);
+        Assert.AreEqual("Morning", mine.Data!.Dayparts.Single().Name);
+        Assert.AreEqual(playlist.Name, mine.Data.Dayparts.Single().Playlist?.Name);
+        Assert.IsFalse(notMine.IsSuccess);
+    }
 }

@@ -48,6 +48,39 @@ public class MusicScheduleService(
         }
     }
 
+    public async Task<Result<MusicSchedule>> GetScheduleForDisplayAsync(int? companyId, int locationId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            // Locations are company-filtered for a signed-in viewer; a kiosk screen passes the company.
+            bool isTheirs = await ctx.Locations
+                .AsNoTracking()
+                .TagWithCallSite()
+                .AnyAsync(x => x.Id == locationId && (companyId == null || x.CompanyId == companyId));
+
+            if (!isTheirs)
+            {
+                return Result<MusicSchedule>.Fail("That location isn't available.");
+            }
+
+            MusicSchedule? schedule = await ctx.MusicSchedules
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Include(x => x.Dayparts.Where(d => d.IsActive))
+                    .ThenInclude(d => d.Playlist)
+                .FirstOrDefaultAsync(x => x.LocationId == locationId);
+
+            return Result<MusicSchedule>.Ok(schedule ?? new MusicSchedule { LocationId = locationId });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the music schedule for location {LocationId} to show", locationId);
+            return Result<MusicSchedule>.Fail($"Failed to load the music schedule: {ex.Message}");
+        }
+    }
+
     public async Task<Result<bool>> SetEnabledAsync(LocationScope scope, int locationId, bool isEnabled, string actingUserId)
     {
         try

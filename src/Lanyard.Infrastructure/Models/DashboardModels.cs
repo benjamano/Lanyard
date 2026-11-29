@@ -361,6 +361,23 @@ public class MusicKiosksOverviewWidget : DashboardWidget
     public bool ShowVolume { get; set; }
 }
 
+// Today's music schedule at a location: each part of the day, what it plays, and where the
+// location's kiosks are in it.
+public class MusicScheduleTodayWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public MusicScheduleTodayWidget()
+    {
+        Type = WidgetType.MusicScheduleToday;
+
+        GridW = 6;
+        GridH = 3;
+    }
+
+    // Null: the location the viewer signed in to (a kiosk screen has none, so it needs one set).
+    public int? LocationId { get; set; }
+}
+
 // Deliberately not scoped to a single ClientId like the other client-facing widgets: the
 // point of this one is an at-a-glance roster of every kiosk, sorted offline-first.
 public class KioskHealthWidget : DashboardWidget

@@ -326,7 +326,8 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasValue<MusicUpNextWidget>(WidgetType.MusicUpNext)
                 .HasValue<MusicSongSearchWidget>(WidgetType.MusicSongSearch)
                 .HasValue<AudioClipSoundboardWidget>(WidgetType.AudioClipSoundboard)
-                .HasValue<MusicKiosksOverviewWidget>(WidgetType.MusicKiosksOverview);
+                .HasValue<MusicKiosksOverviewWidget>(WidgetType.MusicKiosksOverview)
+                .HasValue<MusicScheduleTodayWidget>(WidgetType.MusicScheduleToday);
 
             // Sibling widget types share a ClientId property in the TPH table; pin the
             // column names so EF's automatic uniquification cannot rename existing columns.
@@ -468,6 +469,10 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<MusicKiosksOverviewWidget>()
                 .Property(x => x.ShowVolume)
                 .HasColumnName("MusicKiosksOverviewWidget_ShowVolume");
+
+            modelBuilder.Entity<MusicScheduleTodayWidget>()
+                .Property(x => x.LocationId)
+                .HasColumnName("MusicScheduleTodayWidget_LocationId");
 
             modelBuilder.Entity<WhatsOnTodayWidget>()
                 .Property(x => x.LocationId)

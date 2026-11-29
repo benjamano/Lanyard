@@ -704,6 +704,26 @@ public class DashboardServiceTests
     }
 
     [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesScheduleTodayWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        MusicScheduleTodayWidget widget = new() { Id = Guid.NewGuid(), IsActive = true };
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        widget.LocationId = 3;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using ApplicationDbContext ctx = new(options);
+        Assert.AreEqual(3, (await ctx.DashboardWidgets.OfType<MusicScheduleTodayWidget>().SingleAsync(x => x.Id == widget.Id)).LocationId);
+    }
+
+    [TestMethod]
     public async Task DashboardService_SaveDashboard_PersistsAndUpdatesKiosksOverviewWidget()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();

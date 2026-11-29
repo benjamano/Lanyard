@@ -5933,6 +5933,17 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(6);
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicScheduleTodayWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("MusicScheduleTodayWidget_LocationId");
+
+                    b.HasDiscriminator().HasValue(29);
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.MusicSongSearchWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");

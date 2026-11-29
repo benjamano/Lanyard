@@ -510,6 +510,9 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingTimeline.ShowSongTitle = incomingTimeline.ShowSongTitle;
                     existingTimeline.ShowVolumeAndEq = incomingTimeline.ShowVolumeAndEq;
                     break;
+                case MusicScheduleTodayWidget existingSchedule when widget is MusicScheduleTodayWidget incomingSchedule:
+                    existingSchedule.LocationId = incomingSchedule.LocationId;
+                    break;
                 case MusicKiosksOverviewWidget existingOverview when widget is MusicKiosksOverviewWidget incomingOverview:
                     existingOverview.LocationId = incomingOverview.LocationId;
                     existingOverview.ShowMasterButtons = incomingOverview.ShowMasterButtons;
@@ -934,6 +937,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 ShowVolumeAndEq = timelineWidget.ShowVolumeAndEq
             },
             AudioClipSoundboardWidget boardWidget => CopySoundboard(boardWidget, new AudioClipSoundboardWidget()),
+            MusicScheduleTodayWidget scheduleWidget => new MusicScheduleTodayWidget { LocationId = scheduleWidget.LocationId },
             MusicKiosksOverviewWidget overviewWidget => new MusicKiosksOverviewWidget
             {
                 LocationId = overviewWidget.LocationId,
@@ -1135,6 +1139,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetTimeline.ClientId = sourceTimeline.ClientId;
             targetTimeline.ShowSongTitle = sourceTimeline.ShowSongTitle;
             targetTimeline.ShowVolumeAndEq = sourceTimeline.ShowVolumeAndEq;
+        }
+
+        if (target is MusicScheduleTodayWidget targetSchedule && source is MusicScheduleTodayWidget sourceSchedule)
+        {
+            targetSchedule.LocationId = sourceSchedule.LocationId;
         }
 
         if (target is MusicKiosksOverviewWidget targetOverview && source is MusicKiosksOverviewWidget sourceOverview)

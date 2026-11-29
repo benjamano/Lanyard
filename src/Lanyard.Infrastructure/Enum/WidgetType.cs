@@ -30,5 +30,6 @@ public enum WidgetType
     MusicUpNext = 25,
     MusicSongSearch = 26,
     AudioClipSoundboard = 27,
-    MusicKiosksOverview = 28
+    MusicKiosksOverview = 28,
+    MusicScheduleToday = 29
 }
