@@ -3293,6 +3293,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("DurationSeconds")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("GameMode")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("PlayedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
