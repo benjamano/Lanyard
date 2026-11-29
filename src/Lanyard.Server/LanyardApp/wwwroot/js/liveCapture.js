@@ -23,14 +23,37 @@ export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth
         throw new Error("Camera API unavailable. The page must be served from a secure origin (https or localhost).");
     }
 
-    // Labels are hidden until the page has camera permission. Only open a default stream to
-    // reveal them when they're missing: every extra open is another chance for a camera that's
-    // slow to let go (or held elsewhere) to refuse.
+    // The ideal capture size steers the browser's constraint matching toward the camera
+    // mode closest to the display (e.g. 16:9 1080p over the 4:3 default), or the largest
+    // available mode when the target outresolves the camera.
+    // nativeShape: among the camera's own modes (resizeMode "none", so nothing is cropped),
+    // prefer the target's shape and 30fps as well as its size. Width and height alone let a
+    // capture card listing both "1080p 16:9" and "1200p 4:3" (1600x1200) be opened in the 4:3
+    // one, squashing a 16:9 HDMI picture. A camera with only 4:3 modes still opens in 4:3.
+    const videoConstraints = nativeShape
+        ? {
+            width: { ideal: targetWidth },
+            height: { ideal: targetHeight },
+            aspectRatio: { ideal: targetWidth / targetHeight },
+            frameRate: { ideal: 30 },
+            resizeMode: "none"
+        }
+        : {
+            width: { ideal: targetWidth },
+            height: { ideal: targetHeight },
+            aspectRatio: { ideal: targetWidth / targetHeight }
+        };
+
+    // Labels are hidden until the page has camera permission, so with none yet the camera has
+    // to be opened once to find the device by name. That open asks for the same size and shape
+    // as the real one, and is kept when it turned out to be the right camera: a capture card
+    // opened at the browser's default 640x480 and closed again kept sending 640x480 to the
+    // re-open straight after it, until something else (the Windows Camera app) reset it.
     let devices = await navigator.mediaDevices.enumerateDevices();
     let primingStream = null;
 
     if (!devices.some(d => d.kind === "videoinput" && d.label)) {
-        primingStream = await openWithRetry({ video: true, audio: false });
+        primingStream = await openWithRetry({ video: { ...videoConstraints }, audio: false });
         devices = await navigator.mediaDevices.enumerateDevices();
     }
 
@@ -53,34 +76,31 @@ export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth
         audioConstraint = audioMatch ? { deviceId: { exact: audioMatch.deviceId } } : true;
     }
 
-    // The ideal capture size steers the browser's constraint matching toward the camera
-    // mode closest to the display (e.g. 16:9 1080p over the 4:3 default), or the largest
-    // available mode when the target outresolves the camera.
-    // nativeShape: among the camera's own modes (resizeMode "none", so nothing is cropped),
-    // prefer the target's shape and 30fps as well as its size. Width and height alone let a
-    // capture card listing both "1080p 16:9" and "1200p 4:3" (1600x1200) be opened in the 4:3
-    // one, squashing a 16:9 HDMI picture. A camera with only 4:3 modes still opens in 4:3.
-    const videoConstraints = nativeShape
-        ? {
-            width: { ideal: targetWidth },
-            height: { ideal: targetHeight },
-            aspectRatio: { ideal: targetWidth / targetHeight },
-            frameRate: { ideal: 30 },
-            resizeMode: "none"
+    if (primingStream) {
+        const primedTrack = primingStream.getVideoTracks()[0];
+        const primedDeviceId = primedTrack && primedTrack.getSettings ? primedTrack.getSettings().deviceId : null;
+
+        // The default camera was the one wanted (or no particular one was): keep it open.
+        if (primedTrack && (!videoDeviceId || primedDeviceId === videoDeviceId)) {
+            if (!audioConstraint) {
+                return primingStream;
+            }
+
+            try {
+                const audioStream = await openWithRetry({ video: false, audio: audioConstraint });
+                return new MediaStream([primedTrack, ...audioStream.getAudioTracks()]);
+            } catch (e) {
+                primingStream.getTracks().forEach(t => t.stop());
+                throw e;
+            }
         }
-        : {
-            width: { ideal: targetWidth },
-            height: { ideal: targetHeight },
-            aspectRatio: { ideal: targetWidth / targetHeight }
-        };
+
+        // A different camera: close it before opening the one wanted.
+        primingStream.getTracks().forEach(t => t.stop());
+    }
 
     if (videoDeviceId) {
         videoConstraints.deviceId = { exact: videoDeviceId };
-    }
-
-    // Always re-acquire: the priming stream used default constraints (typically 640x480).
-    if (primingStream) {
-        primingStream.getTracks().forEach(t => t.stop());
     }
 
     return await openWithRetry({
