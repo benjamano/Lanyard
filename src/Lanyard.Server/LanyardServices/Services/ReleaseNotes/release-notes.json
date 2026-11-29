@@ -1317,5 +1317,13 @@
     "details": [
       "Kiosks now open a capture card once, straight in its widescreen mode, and ask it to switch if it comes up in a smaller one. This is to stop a card opening in a small 4:3 mode after the kiosk restarts, which only came right once something else, like the Windows Camera app, had opened it."
     ]
+  },
+  {
+    "version": "1.4.55",
+    "releaseDate": "2026-11-29",
+    "summary": "The What's On Today widget scrolls to the party that's on now.",
+    "details": [
+      "Later in the day the What's On Today dashboard widget scrolls its list to the most recent party to start (or the next one, before any have started), instead of starting at the parties from hours ago. Earlier parties still running stay above it, and parties under way are marked \"On now\"."
+    ]
   }
 ]

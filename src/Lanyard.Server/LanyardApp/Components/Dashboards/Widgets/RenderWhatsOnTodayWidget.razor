@@ -2,9 +2,10 @@
 @using Lanyard.Application.Services.WhatsOn
 @using Lanyard.Infrastructure.DTO.Scheduling
 @using Lanyard.Infrastructure.DTO.WhatsOn
-@implements IDisposable
+@implements IAsyncDisposable
 
 @inject IWhatsOnService _whatsOnService
+@inject IJSRuntime JS
 
 @* Today at one location: the day's totals and what's still to come. Shown to anyone who can see
    the dashboard, signed-out kiosk screens included. Entries only open for an Admin, or a Manager
@@ -53,8 +54,10 @@
                     </div>
                 </div>
 
-                <div class="sw-list">
-                    @if (Upcoming.Count == 0)
+                ListWindow window = Window;
+
+                <div class="sw-list" @ref="_listRef">
+                    @if (window.Items.Count == 0)
                     {
                         <div class="sw-empty">
                             <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Subtle">
@@ -64,24 +67,30 @@
                     }
                     else
                     {
-                        @foreach (WhatsOnItem item in Upcoming.Take(MaxItems))
+                        @foreach (WhatsOnItem item in window.Items)
                         {
-                            <button type="button" class="sw-row" disabled="@(!CanOpen)" @onclick="@(() => Open(item.Href))"
+                            bool onNow = item.StartUtc <= window.NowUtc;
+
+                            <button type="button" class="@(onNow ? "sw-row wot-now" : "sw-row")" disabled="@(!CanOpen)" @onclick="@(() => Open(item.Href))"
                                     title="@($"{item.TimeRange()} · {item.Title} · {item.Headcount()}")">
                                 <span class="wot-time">@RotaFormat.LocalTime(item.StartUtc)</span>
                                 <span class="sw-text">
                                     <span class="sw-primary">@item.Title</span>
                                     <span class="sw-secondary">@item.Headcount()@(item.Room is not null ? $" · {item.Room}" : string.Empty)</span>
                                 </span>
+                                @if (onNow)
+                                {
+                                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">On now</FluentBadge>
+                                }
                                 @if (item.IsProvisional)
                                 {
                                     <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">Provisional</FluentBadge>
                                 }
                             </button>
                         }
-                        @if (Upcoming.Count > MaxItems)
+                        @if (window.Hidden > 0)
                         {
-                            <span class="wot-more">and @(Upcoming.Count - MaxItems) more</span>
+                            <span class="wot-more">and @window.Hidden more</span>
                         }
                     }
                 </div>
@@ -123,12 +132,73 @@
     private PeriodicTimer? _refreshTimer;
     private CancellationTokenSource? _refreshCancellation;
 
+    private ElementReference _listRef;
+    private IJSObjectReference? _scrollModule;
+
+    // The entry the list was last scrolled to, so a re-render doesn't undo someone's own scrolling.
+    private Guid? _scrolledTo;
+
     private int MaxItems => Math.Clamp(Widget.MaxItems, 1, WhatsOnTodayWidget.MaxSupportedItems);
 
-    // Entries not finished yet and not cancelled, earliest first.
-    private List<WhatsOnItem> Upcoming => _day is null
-        ? []
-        : _day.Items.Where(x => !x.IsCancelled && x.EndUtc > DateTime.UtcNow).ToList();
+    private ListWindow Window => _day is null
+        ? new ListWindow([], 0, null, DateTime.UtcNow)
+        : PickWindow(_day.Items, DateTime.UtcNow, MaxItems);
+
+    public sealed record ListWindow(List<WhatsOnItem> Items, int Hidden, Guid? AnchorId, DateTime NowUtc);
+
+    // Entries not finished yet and not cancelled, earliest first. The anchor is the party that
+    // started most recently (or, before anything has started, the next one): the list scrolls to
+    // it, with any earlier parties still running above it. MaxItems counts from the anchor down,
+    // so a long afternoon of overlapping parties can't push what's next out of the list.
+    public static ListWindow PickWindow(IEnumerable<WhatsOnItem> items, DateTime nowUtc, int maxItems)
+    {
+        List<WhatsOnItem> upcoming = items
+            .Where(x => !x.IsCancelled && x.EndUtc > nowUtc)
+            .OrderBy(x => x.StartUtc)
+            .ToList();
+
+        if (upcoming.Count == 0)
+        {
+            return new ListWindow([], 0, null, nowUtc);
+        }
+
+        int anchor = Math.Max(0, upcoming.FindLastIndex(x => x.StartUtc <= nowUtc));
+        List<WhatsOnItem> shown = upcoming.Take(anchor + Math.Max(1, maxItems)).ToList();
+
+        return new ListWindow(shown, upcoming.Count - shown.Count, upcoming[anchor].Id, nowUtc);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_state != State.Ready || _day is null)
+        {
+            // The list is gone; when it comes back it's a new element that needs scrolling again.
+            _scrolledTo = null;
+            return;
+        }
+
+        ListWindow window = Window;
+
+        if (window.AnchorId is not Guid anchorId || anchorId == _scrolledTo)
+        {
+            return;
+        }
+
+        _scrolledTo = anchorId;
+        int index = window.Items.FindIndex(x => x.Id == anchorId);
+
+        try
+        {
+            _scrollModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/whatsOnWidget.js");
+            await _scrollModule.InvokeVoidAsync("scrollToRow", _listRef, index);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
 
     // Clicking through needs a live dashboard and a viewer who can open the party pages.
     private bool CanOpen => AllowTrigger && _viewerManagesLocation;
@@ -231,10 +301,22 @@
         });
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         _refreshCancellation?.Cancel();
         _refreshTimer?.Dispose();
         _refreshCancellation?.Dispose();
+
+        if (_scrollModule is not null)
+        {
+            try
+            {
+                await _scrollModule.InvokeVoidAsync("dispose", _listRef);
+                await _scrollModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
     }
 }
