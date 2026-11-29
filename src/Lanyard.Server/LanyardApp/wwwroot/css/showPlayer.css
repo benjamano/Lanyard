@@ -51,6 +51,7 @@
     inset: 0;
     display: grid;
     overflow: hidden;
+    container-type: size;
 }
 
 .show-scene.show-has-bg {
@@ -180,4 +181,39 @@
 @media (prefers-reduced-motion: reduce) {
     .show-stage.show-enter,
     .show-stage.show-leave { animation-duration: 1ms !important; }
+}
+
+/* The editor's stand-ins for things it doesn't run (SceneStage Placeholders). */
+.show-placeholder {
+    position: absolute;
+    inset: 6%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2cqh;
+    border: 2px dashed rgb(255 255 255 / .45);
+    border-radius: 8px;
+    background: rgb(0 0 0 / .25);
+    color: #fff;
+    font-size: 8cqh;
+    text-align: center;
+}
+
+.show-placeholder-icon {
+    font-size: 18cqh;
+    line-height: 1;
+    opacity: .8;
+}
+
+.show-placeholder-bg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #2b2f3a, #12151c);
+    color: rgb(255 255 255 / .35);
+}
+
+.show-placeholder-bg .show-placeholder-icon {
+    font-size: 30cqh;
 }

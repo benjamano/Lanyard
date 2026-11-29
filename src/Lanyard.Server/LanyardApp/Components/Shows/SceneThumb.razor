@@ -1,0 +1,45 @@
+@using Lanyard.App.Components.Kiosk.Show
+@using Lanyard.Shared.Projection.Shows
+
+@inject IJSRuntime JS
+
+@* A scene drawn small: a full 1280x720 stage, scaled down, so it looks exactly like the screen. *@
+<div class="scene-thumb" @ref="_box">
+    <div class="scene-thumb-inner show-player">
+        <div class="show-stage" data-front="1">
+            <SceneStage Scene="Scene"
+                        ShowId="ShowId"
+                        Stage="-1"
+                        BoundValues="BoundValues"
+                        Placeholders="true"
+                        PlaceholderLabel="PlaceholderLabel" />
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ShowScene Scene { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Guid ShowId { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, string>? BoundValues { get; set; }
+
+    [Parameter]
+    public Func<ShowSceneLayer, string?>? PlaceholderLabel { get; set; }
+
+    private ElementReference _box;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            IJSObjectReference player = await JS.InvokeAsync<IJSObjectReference>("import", "./js/showPlayer.js");
+            await player.InvokeVoidAsync("fitWithin", _box);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+}

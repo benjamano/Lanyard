@@ -1,0 +1,277 @@
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@using Lanyard.App.Components.Dashboards.Designer.Settings
+@using Lanyard.App.Components.ProjectionPrograms
+@using Lanyard.Application.Services.Projection
+@using Lanyard.Infrastructure.DTO.VideoDevices
+@using Lanyard.Infrastructure.Enum
+@using Lanyard.Shared.Projection.Shows
+@using Lanyard.App.Components.Kiosk.Show
+
+@* Everything about the selected scene, top to bottom in the order people think about it: what it
+   looks like, what's in it, what's behind it, how long it stays and how it comes on. *@
+<div class="scene-inspector">
+    <section class="inspector-section">
+        <h3 class="inspector-heading">Scene</h3>
+        <FluentTextInput Label="Name (only you see this)"
+                         Value="@Scene.Name"
+                         ValueChanged="@((string? v) => Edit(() => Scene.Name = string.IsNullOrWhiteSpace(v) ? null : v.Trim(), false))"
+                         MaxLength="100"
+                         Placeholder="@($"Scene {Scene.SortOrder + 1}")" />
+
+        <div class="studio-label">Layout</div>
+        <div class="layout-picker" role="radiogroup" aria-label="Layout">
+            @foreach (SceneLayoutDescriptor preset in SceneLayouts.All)
+            {
+                bool selected = preset.Layout == Scene.Layout;
+                <button type="button"
+                        class="layout-option @(selected ? "is-selected" : null)"
+                        role="radio"
+                        aria-checked="@(selected ? "true" : "false")"
+                        title="@preset.Description"
+                        @onclick="@(() => Edit(() => ShowDraft.SetLayout(Scene, preset.Layout), true))">
+                    <span class="layout-diagram show-layout-@SceneStage.LayoutClass(preset.Layout)">
+                        @for (int i = 0; i < preset.SlotCount; i++)
+                        {
+                            <span class="show-slot-@i"></span>
+                        }
+                    </span>
+                    <span class="layout-name">@preset.DisplayName</span>
+                </button>
+            }
+        </div>
+    </section>
+
+    <section class="inspector-section">
+        <h3 class="inspector-heading">What's on it</h3>
+        @{ SceneLayoutDescriptor current = SceneLayouts.Get(Scene.Layout); }
+        @for (int i = 0; i < current.SlotCount; i++)
+        {
+            int slot = i;
+            <SlotEditor @key="@($"{Scene.Id}:{slot}")"
+                        Scene="Scene"
+                        Slot="slot"
+                        SlotName="@current.SlotNames[slot]"
+                        Dashboards="Dashboards"
+                        VideoDevices="VideoDevices"
+                        Edit="Edit" />
+        }
+    </section>
+
+    <section class="inspector-section">
+        <h3 class="inspector-heading">Background</h3>
+        <FluentSelect TOption="string" TValue="string" Label="Background"
+                      Value="@Scene.BackgroundKind.ToString()"
+                      ValueChanged="@(v => Edit(() => SetBackgroundKind(Enum.Parse<SceneBackgroundKind>(v!)), true))">
+            <FluentOption Value="@nameof(SceneBackgroundKind.None)">None (the screen's own colour)</FluentOption>
+            <FluentOption Value="@nameof(SceneBackgroundKind.Colour)">A colour</FluentOption>
+            <FluentOption Value="@nameof(SceneBackgroundKind.Image)">A picture</FluentOption>
+            <FluentOption Value="@nameof(SceneBackgroundKind.Video)">A video</FluentOption>
+        </FluentSelect>
+
+        @if (Scene.BackgroundKind != SceneBackgroundKind.None)
+        {
+            <div class="studio-colour">
+                <label class="studio-label" for="bg-colour-@Scene.Id">Colour</label>
+                <input id="bg-colour-@Scene.Id" type="color" class="studio-colour-input" value="@(Scene.BackgroundColour ?? "#000000")"
+                       @onchange="@(e => Edit(() => Scene.BackgroundColour = e.Value?.ToString(), false))" />
+            </div>
+        }
+
+        @if (Scene.BackgroundKind is SceneBackgroundKind.Image or SceneBackgroundKind.Video)
+        {
+            <FilePicker SelectedFileId="@Scene.BackgroundFileId?.ToString()"
+                        AllowedExtensions="@(Scene.BackgroundKind == SceneBackgroundKind.Video ? ShowStudioFiles.VideoExtensions : ShowStudioFiles.ImageExtensions)"
+                        OnFileSelected="@(id => Edit(() => Scene.BackgroundFileId = Guid.TryParse(id, out Guid g) ? g : null, true))" />
+        }
+
+        @if (Scene.BackgroundKind == SceneBackgroundKind.Video)
+        {
+            <VolumeField Value="Scene.BackgroundVolume" ValueChanged="@(v => Edit(() => Scene.BackgroundVolume = v, false))" />
+            <FluentSwitch Label="Play on a loop" Value="Scene.BackgroundLoop"
+                          ValueChanged="@((bool v) => Edit(() => Scene.BackgroundLoop = v, false))" />
+            @if (Scene.SortOrder > 0)
+            {
+                <FluentSwitch Label="Carry on the last scene's video (don't start it again)" Value="Scene.ContinuePreviousBackground"
+                              ValueChanged="@((bool v) => Edit(() => Scene.ContinuePreviousBackground = v, false))" />
+            }
+        }
+    </section>
+
+    <section class="inspector-section">
+        <h3 class="inspector-heading">How long it stays</h3>
+        <FluentSelect TOption="string" TValue="string" Label="Moves on"
+                      Value="@Scene.AdvanceKind.ToString()"
+                      ValueChanged="@(v => Edit(() => SetAdvance(Enum.Parse<SceneAdvanceKind>(v!)), true))">
+            <FluentOption Value="@nameof(SceneAdvanceKind.AfterTime)">After a set time</FluentOption>
+            <FluentOption Value="@nameof(SceneAdvanceKind.VideoEnds)">When its video ends</FluentOption>
+            <FluentOption Value="@nameof(SceneAdvanceKind.GameEvent)">When something happens in a laser game</FluentOption>
+            <FluentOption Value="@nameof(SceneAdvanceKind.Manual)">Only when someone presses Next</FluentOption>
+        </FluentSelect>
+
+        @if (Scene.AdvanceKind == SceneAdvanceKind.AfterTime)
+        {
+            <FluentTextInput Label="Seconds on screen"
+                             TextInputType="TextInputType.Number"
+                             Value="@Seconds(Scene.DurationMilliseconds)"
+                             ValueChanged="@((string? v) => SetDurationAsync(v))" />
+        }
+        else if (Scene.AdvanceKind == SceneAdvanceKind.VideoEnds)
+        {
+            <div class="inspector-hint">
+                Plays its video once, then moves on: the background video, or else the first video in a slot.
+                If the video can't play, it moves on after a minute.
+            </div>
+        }
+        else if (Scene.AdvanceKind == SceneAdvanceKind.GameEvent)
+        {
+            GameWaitFields wait = ReadWait();
+            <FluentSelect TOption="string" TValue="string" Label="Wait until"
+                          Value="@(wait.Event ?? string.Empty)"
+                          ValueChanged="@(v => Edit(() => WriteWait(wait with { Event = string.IsNullOrEmpty(v) ? null : v }), true))">
+                <FluentOption Value="@string.Empty">Choose an event…</FluentOption>
+                @foreach (ProjectionGameEvent gameEvent in GameWaitStepNames.Events)
+                {
+                    <FluentOption Value="@gameEvent.ToString()">@GameWaitStepNames.EventLabel(gameEvent)</FluentOption>
+                }
+            </FluentSelect>
+            <KioskPicker Value="wait.KioskClientId"
+                         ValueChanged="@(id => Edit(() => WriteWait(wait with { KioskClientId = id }), true))"
+                         Label="Laser kiosk"
+                         LaserGameKiosksOnly="true"
+                         Required="true" />
+            @if (wait.Event == nameof(ProjectionGameEvent.TimeLeftBelow))
+            {
+                <FluentTextInput Label="Seconds left" TextInputType="TextInputType.Number"
+                                 Value="@wait.SecondsLeft?.ToString()"
+                                 ValueChanged="@((string? v) => Edit(() => WriteWait(wait with { SecondsLeft = int.TryParse(v, out int n) ? n : null }), false))" />
+            }
+            <FluentTextInput Label="Give up after (minutes, blank to wait for ever)" TextInputType="TextInputType.Number"
+                             Value="@wait.GiveUpAfterMinutes?.ToString()"
+                             ValueChanged="@((string? v) => Edit(() => WriteWait(wait with { GiveUpAfterMinutes = int.TryParse(v, out int n) && n > 0 ? n : null }), false))" />
+        }
+        else
+        {
+            <div class="inspector-hint">
+                Stays on screen until someone presses Next on Projection Control, a dashboard button, or an automation skips on.
+            </div>
+        }
+    </section>
+
+    <section class="inspector-section">
+        <h3 class="inspector-heading">How it comes on</h3>
+        <div class="studio-row">
+            <FluentSelect TOption="string" TValue="string" Label="Transition"
+                          Value="@Scene.Transition.ToString()"
+                          ValueChanged="@(v => Edit(() => Scene.Transition = Enum.Parse<SceneTransition>(v!), false))">
+                <FluentOption Value="@nameof(SceneTransition.Cut)">Cut</FluentOption>
+                <FluentOption Value="@nameof(SceneTransition.Fade)">Fade</FluentOption>
+                <FluentOption Value="@nameof(SceneTransition.Slide)">Slide</FluentOption>
+                <FluentOption Value="@nameof(SceneTransition.Zoom)">Zoom</FluentOption>
+            </FluentSelect>
+            @if (Scene.Transition != SceneTransition.Cut)
+            {
+                <FluentSelect TOption="string" TValue="string" Label="Speed"
+                              Value="@Scene.TransitionMilliseconds.ToString()"
+                              ValueChanged="@(v => Edit(() => Scene.TransitionMilliseconds = int.Parse(v!), false))">
+                    <FluentOption Value="@("300")">Quick</FluentOption>
+                    <FluentOption Value="@("600")">Normal</FluentOption>
+                    <FluentOption Value="@("1200")">Slow</FluentOption>
+                    @if (Scene.TransitionMilliseconds is not (300 or 600 or 1200))
+                    {
+                        <FluentOption Value="@Scene.TransitionMilliseconds.ToString()">@(Scene.TransitionMilliseconds) ms</FluentOption>
+                    }
+                </FluentSelect>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ShowScene Scene { get; set; } = default!;
+
+    [Parameter]
+    public IReadOnlyList<Dashboard> Dashboards { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<ActiveVideoDeviceInfoDTO> VideoDevices { get; set; } = [];
+
+    /// <summary>Makes a change to the scene (immediately saved when the flag is set, else after a pause).</summary>
+    [Parameter, EditorRequired]
+    public Func<Action, bool, Task> Edit { get; set; } = default!;
+
+    private static string Seconds(int milliseconds) =>
+        (milliseconds / 1000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    private Task SetDurationAsync(string? value)
+    {
+        if (!double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double seconds))
+        {
+            return Task.CompletedTask;
+        }
+
+        int milliseconds = (int)Math.Round(Math.Clamp(seconds, 0.1, 24 * 60 * 60) * 1000);
+        return Edit(() => Scene.DurationMilliseconds = milliseconds, false);
+    }
+
+    private void SetBackgroundKind(SceneBackgroundKind kind)
+    {
+        if (kind != Scene.BackgroundKind && kind is SceneBackgroundKind.Image or SceneBackgroundKind.Video)
+        {
+            // A picture and a video are different files: don't carry one over as the other.
+            Scene.BackgroundFileId = null;
+        }
+
+        Scene.BackgroundKind = kind;
+        Scene.BackgroundColour ??= "#1b2a4a";
+
+        if (kind != SceneBackgroundKind.Video)
+        {
+            Scene.ContinuePreviousBackground = false;
+        }
+    }
+
+    private void SetAdvance(SceneAdvanceKind kind)
+    {
+        Scene.AdvanceKind = kind;
+
+        if (kind != SceneAdvanceKind.GameEvent)
+        {
+            Scene.AdvanceSettingsJson = null;
+        }
+    }
+
+    // A game wait as the form holds it: any field can be missing while it's being filled in.
+    private sealed record GameWaitFields(string? Event, Guid? KioskClientId, int? SecondsLeft, int? GiveUpAfterMinutes);
+
+    private GameWaitFields ReadWait()
+    {
+        try
+        {
+            JsonNode? node = string.IsNullOrWhiteSpace(Scene.AdvanceSettingsJson) ? null : JsonNode.Parse(Scene.AdvanceSettingsJson);
+
+            return new GameWaitFields(
+                node?["event"]?.GetValue<string>(),
+                Guid.TryParse(node?["kioskClientId"]?.GetValue<string>(), out Guid kiosk) ? kiosk : null,
+                node?["secondsLeft"]?.GetValue<int>(),
+                node?["giveUpAfterMinutes"]?.GetValue<int>());
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        {
+            return new GameWaitFields(null, null, null, null);
+        }
+    }
+
+    private void WriteWait(GameWaitFields wait)
+    {
+        JsonObject node = new();
+
+        if (wait.Event is not null) node["event"] = wait.Event;
+        if (wait.KioskClientId is Guid kiosk) node["kioskClientId"] = kiosk.ToString();
+        if (wait.SecondsLeft is int seconds) node["secondsLeft"] = seconds;
+        if (wait.GiveUpAfterMinutes is int minutes) node["giveUpAfterMinutes"] = minutes;
+
+        Scene.AdvanceSettingsJson = node.ToJsonString();
+    }
+}

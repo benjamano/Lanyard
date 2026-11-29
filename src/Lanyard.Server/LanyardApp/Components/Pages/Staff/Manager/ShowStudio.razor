@@ -1,0 +1,756 @@
+@page "/manage/shows"
+@page "/manage/shows/{ShowId:guid}"
+@page "/manage/projectionprograms"
+@attribute [Authorize(Roles = "Admin,Manager")]
+@implements IAsyncDisposable
+
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Dialogs
+@using Lanyard.App.Components.Kiosk.Show
+@using Lanyard.App.Components.Shows
+@using Lanyard.Application.Services.Projection.Bindings
+@using Lanyard.Application.Services.Projection.Shows
+@using Lanyard.Infrastructure.DTO.VideoDevices
+@using Lanyard.Shared.Projection.Shows
+
+@inject IShowService _shows
+@inject IProjectionProgramService _projectionService
+@inject IDashboardService _dashboardService
+@inject IClientService _clientService
+@inject IProjectionBindingResolver _bindingResolver
+@inject ILogger<ShowStudio> _logger
+
+<PageTitle>Shows</PageTitle>
+
+<HeadContent>
+    <link rel="stylesheet" href="css/showPlayer.css" />
+    <link rel="stylesheet" href="css/showStudio.css" />
+</HeadContent>
+
+<NavigationLock OnBeforeInternalNavigation="FlushBeforeLeavingAsync" />
+
+<div class="show-studio">
+    <aside class="studio-shows" aria-label="Shows">
+        <div class="studio-shows-header">
+            <h2 class="studio-title">Shows</h2>
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick="CreateShowAsync">New show</FluentButton>
+        </div>
+        <FluentTextInput Placeholder="Search shows" @bind-Value="_search" @bind-Value:after="StateHasChanged" Immediate="true" aria-label="Search shows" />
+
+        <div class="studio-show-list">
+            @foreach (ShowSummary show in FilteredShows)
+            {
+                bool selected = show.Id == _details?.Show.Id;
+                <button type="button" class="studio-show @(selected ? "is-selected" : null)" @onclick="@(() => SelectShowAsync(show.Id))">
+                    <span class="studio-show-name">@show.Name</span>
+                    <span class="studio-show-meta">
+                        @(show.SceneCount == 1 ? "1 scene" : $"{show.SceneCount} scenes")
+                        @if (show.PublishedUtc is null)
+                        {
+                            <span class="studio-pill is-warning">Not published</span>
+                        }
+                        else if (show.HasUnpublishedChanges)
+                        {
+                            <span class="studio-pill">Unpublished changes</span>
+                        }
+                    </span>
+                </button>
+            }
+
+            @if (_summaries.Count == 0 && !_loading)
+            {
+                <div class="studio-empty">No shows yet. Select <strong>New show</strong> to make one.</div>
+            }
+        </div>
+    </aside>
+
+    @if (_details is null || _draft is null)
+    {
+        <section class="studio-main studio-empty-main">
+            <div class="d-flex justify-content-end w-100">
+                <HelpButton AreaKey="@HelpRegistry.Projection" Topic="programs" />
+            </div>
+            <div class="studio-empty">
+                @if (_loading)
+                {
+                    <FluentSpinner />
+                }
+                else
+                {
+                    <span>Choose a show on the left, or make a new one.</span>
+                }
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="studio-main">
+            <div class="studio-toolbar">
+                <FluentTextInput Class="studio-name"
+                                 Value="@_details.Show.Name"
+                                 ValueChanged="@((string? v) => RenameAsync(v))"
+                                 aria-label="Show name"
+                                 MaxLength="100" />
+
+                <span class="studio-status" role="status">@StatusText</span>
+
+                <div class="studio-actions">
+                    <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size20.ArrowUndo())"
+                                  Disabled="@(!_draft.CanUndo)" OnClick="UndoAsync" Title="Undo">Undo</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size20.MoreHorizontal())"
+                                  OnClick="@(() => _menuOpen = !_menuOpen)" Title="More" aria-label="More options" />
+                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Send())"
+                                  Disabled="@(!_details.HasUnpublishedChanges || _saveError is not null || _draft.Scenes.Count == 0)"
+                                  OnClick="PublishAsync">Publish</FluentButton>
+                    <HelpButton AreaKey="@HelpRegistry.Projection" Topic="programs" />
+                </div>
+
+                @if (_menuOpen)
+                {
+                    <div class="studio-menu" role="menu">
+                        <button type="button" role="menuitem" @onclick="DuplicateShowAsync">Duplicate show</button>
+                        <button type="button" role="menuitem" disabled="@(_details.Published is null || !_details.HasUnpublishedChanges)" @onclick="DiscardAsync">Discard unpublished changes</button>
+                        <button type="button" role="menuitem" class="is-danger" @onclick="DeleteShowAsync">Delete show</button>
+                    </div>
+                }
+            </div>
+
+            @if (_saveError is not null)
+            {
+                <div class="studio-error" role="alert">
+                    <FluentIcon Value="@(new Icons.Regular.Size20.Warning())" Color="Color.Warning" />
+                    <span>Not saved yet: @_saveError</span>
+                </div>
+            }
+
+            <ShowPreview Scene="SelectedScene"
+                         ShowId="_details.Show.Id"
+                         BoundValues="_liveValues"
+                         MediaVersion="_mediaVersion"
+                         PlaceholderLabel="PlaceholderLabel" />
+
+            <div class="studio-filmstrip" aria-label="Scenes">
+                @for (int i = 0; i < _draft.Scenes.Count; i++)
+                {
+                    int index = i;
+                    ShowScene scene = _draft.Scenes[index];
+                    bool selected = index == _selected;
+
+                    <div class="filmstrip-item @(selected ? "is-selected" : null) @(_dragOver == index ? "is-drop-target" : null)"
+                         draggable="true"
+                         @ondragstart="@(() => _dragFrom = index)"
+                         @ondragenter="@(() => _dragOver = index)"
+                         @ondragover:preventDefault="true"
+                         @ondrop="@(() => DropAsync(index))"
+                         @ondragend="@(() => { _dragFrom = null; _dragOver = null; })">
+                        <button type="button" class="filmstrip-select" @onclick="@(() => Select(index))"
+                                aria-label="@($"Scene {index + 1}: {ShowRunText.SceneLabel(scene)}")"
+                                aria-pressed="@(selected ? "true" : "false")">
+                            <SceneThumb @key="@($"{scene.Id}:{_mediaVersion}")" Scene="scene" ShowId="_details.Show.Id" BoundValues="_liveValues" PlaceholderLabel="PlaceholderLabel" />
+                        </button>
+                        <div class="filmstrip-caption">
+                            <span class="filmstrip-number">@(index + 1)</span>
+                            <span class="filmstrip-name">@ShowRunText.SceneLabel(scene)</span>
+                            <span class="filmstrip-time">@TimeLabel(scene)</span>
+                        </div>
+                        @if (selected)
+                        {
+                            <div class="filmstrip-tools">
+                                <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowLeft())"
+                                              Disabled="@(index == 0)" Title="Move earlier" aria-label="Move earlier" OnClick="@(() => MoveAsync(index, index - 1))" />
+                                <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Copy())"
+                                              Title="Duplicate scene" aria-label="Duplicate scene" OnClick="@(() => DuplicateSceneAsync(index))" />
+                                <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Delete())"
+                                              Title="Delete scene" aria-label="Delete scene" OnClick="@(() => RemoveSceneAsync(index))" />
+                                <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowRight())"
+                                              Disabled="@(index == _draft.Scenes.Count - 1)" Title="Move later" aria-label="Move later" OnClick="@(() => MoveAsync(index, index + 1))" />
+                            </div>
+                        }
+                    </div>
+                }
+
+                <button type="button" class="filmstrip-add" @onclick="AddSceneAsync">
+                    <FluentIcon Value="@(new Icons.Regular.Size24.Add())" />
+                    <span>Add scene</span>
+                </button>
+            </div>
+        </section>
+
+        <aside class="studio-inspector" aria-label="Scene settings">
+            @if (SelectedScene is ShowScene current)
+            {
+                <SceneInspector @key="@($"{current.Id}:{_inspectorVersion}")" Scene="current" Dashboards="_dashboards" VideoDevices="_videoDevices" Edit="EditAsync" />
+            }
+            else
+            {
+                <div class="studio-empty">Add a scene to start.</div>
+            }
+        </aside>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid? ShowId { get; set; }
+
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(700);
+
+    private List<ShowSummary> _summaries = [];
+    private string? _search;
+    private bool _loading = true;
+
+    private ShowDetails? _details;
+    private ShowDraft? _draft;
+    private int _selected;
+
+    private List<Dashboard> _dashboards = [];
+    private List<ActiveVideoDeviceInfoDTO> _videoDevices = [];
+    private Dictionary<string, string> _liveValues = [];
+
+    private int? _dragFrom;
+    private int? _dragOver;
+    private bool _menuOpen;
+
+    // Saving: every edit marks the draft dirty and (re)starts a short timer; a file choice or a
+    // structural change saves straight away. Saves never overlap.
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
+    private CancellationTokenSource? _saveDelay;
+    private bool _dirty;
+    private bool _saving;
+    private string? _saveError;
+    private int _mediaVersion;
+
+    // Fluent's selects don't redraw when their value changes underneath them, so the inspector is
+    // drawn fresh whenever the scenes are replaced wholesale (undo, discard, another show).
+    private int _inspectorVersion;
+
+    private ShowScene? SelectedScene => _draft is { Scenes.Count: > 0 } d ? d.Scenes[Math.Clamp(_selected, 0, d.Scenes.Count - 1)] : null;
+
+    private IEnumerable<ShowSummary> FilteredShows => string.IsNullOrWhiteSpace(_search)
+        ? _summaries
+        : _summaries.Where(s => s.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private string StatusText =>
+        _saving ? "Saving…"
+        : _dirty ? "Changes not saved yet"
+        : _details is null ? string.Empty
+        : _details.Published is null ? "Not published yet: screens can't play it"
+        : _details.HasUnpublishedChanges ? "Saved. Unpublished changes: screens still play the last version"
+        : $"Published {UkTime(_details.Published.PublishedUtc ?? _details.Published.CreatedUtc):d MMM, HH:mm}. Screens are up to date";
+
+    private static readonly TimeZoneInfo Uk = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
+
+    private static DateTime UkTime(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Uk);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Task listTask = LoadListAsync();
+        Task<Result<IEnumerable<Dashboard>>> dashboardsTask = _dashboardService.GetDashboardSummariesAsync();
+        Task<Result<IEnumerable<ActiveVideoDeviceInfoDTO>>> devicesTask = _clientService.GetAllActiveVideoDevicesWithClientNamesAsync();
+        Task liveTask = LoadLiveValuesAsync();
+
+        await Task.WhenAll(listTask, dashboardsTask, devicesTask, liveTask);
+
+        _dashboards = dashboardsTask.Result.IsSuccess ? [.. dashboardsTask.Result.Data!] : [];
+        _videoDevices = devicesTask.Result.IsSuccess ? [.. devicesTask.Result.Data!] : [];
+
+        Guid? first = ShowId ?? _summaries.FirstOrDefault()?.Id;
+
+        if (first is Guid id)
+        {
+            await LoadShowAsync(id);
+        }
+
+        _loading = false;
+    }
+
+    private async Task LoadListAsync()
+    {
+        Result<List<ShowSummary>> result = await _shows.GetShowSummariesAsync();
+
+        if (result.IsSuccess)
+        {
+            _summaries = result.Data!;
+        }
+        else
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't load the shows.");
+        }
+    }
+
+    // What live data shows right now at this person's location, so the preview looks like the screen.
+    private async Task LoadLiveValuesAsync()
+    {
+        try
+        {
+            Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+
+            if (!scope.IsSuccess || scope.Data?.CompanyId is not int companyId)
+            {
+                return;
+            }
+
+            foreach (ProjectionBindingDescriptor source in ProjectionBindingCatalogue.All)
+            {
+                Result<string?> value = await _bindingResolver.PreviewAsync(source.Key, companyId, scope.Data.LocationId);
+
+                if (value.IsSuccess && !string.IsNullOrWhiteSpace(value.Data))
+                {
+                    _liveValues[source.Key] = value.Data;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Couldn't load live data for the show preview");
+        }
+    }
+
+    private async Task LoadShowAsync(Guid showId)
+    {
+        Result<ShowDetails> result = await _shows.GetShowAsync(showId);
+
+        if (!result.IsSuccess)
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't open that show.");
+            return;
+        }
+
+        _details = result.Data!;
+        _draft = new ShowDraft(_details.Draft.Scenes);
+        _selected = 0;
+        _saveError = null;
+        _dirty = false;
+        _menuOpen = false;
+        _mediaVersion++;
+        _inspectorVersion++;
+    }
+
+    private async Task SelectShowAsync(Guid showId)
+    {
+        if (_details?.Show.Id == showId)
+        {
+            return;
+        }
+
+        await FlushAsync();
+        await LoadShowAsync(showId);
+        _navigationManager.NavigateTo($"/manage/shows/{showId}", replace: true);
+    }
+
+    private void Select(int index)
+    {
+        _selected = index;
+        _menuOpen = false;
+    }
+
+    // Every change goes through here: an undo point first, the change, then a save (straight away
+    // for structural changes and file choices, or after a short pause while typing).
+    private async Task EditAsync(Action change, bool immediate)
+    {
+        if (_draft is null)
+        {
+            return;
+        }
+
+        _draft.Checkpoint();
+        change();
+        await ChangedAsync(immediate);
+    }
+
+    private async Task ChangedAsync(bool immediate)
+    {
+        _dirty = true;
+        StateHasChanged();
+
+        _saveDelay?.Cancel();
+        _saveDelay?.Dispose();
+        _saveDelay = null;
+
+        if (immediate)
+        {
+            await SaveAsync();
+            return;
+        }
+
+        CancellationTokenSource delay = _saveDelay = new CancellationTokenSource();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(SaveDelay, delay.Token);
+                await InvokeAsync(SaveAsync);
+            }
+            catch (OperationCanceledException)
+            {
+                // A newer change restarted the wait.
+            }
+        });
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_details is null || _draft is null || !_dirty)
+        {
+            return;
+        }
+
+        await _saveGate.WaitAsync();
+
+        try
+        {
+            _dirty = false;
+            _saving = true;
+            StateHasChanged();
+
+            Result<ShowRevision> saved = await _shows.SaveDraftAsync(_details.Show.Id, _draft.Scenes);
+
+            if (!saved.IsSuccess)
+            {
+                // Kept as the working copy: the next change tries again, and Publish waits.
+                _saveError = saved.Error;
+                return;
+            }
+
+            bool mediaChanged = MediaOf(_details.Draft.Scenes) != MediaOf(saved.Data!.Scenes);
+
+            _saveError = null;
+            _details = _details with { Draft = saved.Data! };
+
+            // A newly chosen file only becomes servable to the preview once it's saved.
+            if (mediaChanged)
+            {
+                _mediaVersion++;
+            }
+
+            UpdateSummary();
+        }
+        finally
+        {
+            _saving = false;
+            _saveGate.Release();
+            StateHasChanged();
+        }
+    }
+
+    private static string MediaOf(IEnumerable<ShowScene> scenes) =>
+        string.Join(",", ShowValidator.ReferencedIds(scenes).FileIds.Order());
+
+    private async Task FlushAsync()
+    {
+        _saveDelay?.Cancel();
+
+        if (_dirty)
+        {
+            await SaveAsync();
+        }
+    }
+
+    private async Task FlushBeforeLeavingAsync(LocationChangingContext context)
+    {
+        await FlushAsync();
+
+        if (_saveError is not null && !context.TargetLocation.Contains("/manage/shows", StringComparison.OrdinalIgnoreCase))
+        {
+            _toastService.ShowWarning($"Your last change to this show wasn't saved: {_saveError}");
+        }
+    }
+
+    private void UpdateSummary()
+    {
+        if (_details is null || _draft is null)
+        {
+            return;
+        }
+
+        int index = _summaries.FindIndex(s => s.Id == _details.Show.Id);
+
+        if (index >= 0)
+        {
+            _summaries[index] = _summaries[index] with
+            {
+                Name = _details.Show.Name,
+                SceneCount = _draft.Scenes.Count,
+                HasUnpublishedChanges = _details.HasUnpublishedChanges,
+                PublishedUtc = _details.Published?.PublishedUtc,
+            };
+        }
+    }
+
+    private async Task AddSceneAsync()
+    {
+        if (_draft is null)
+        {
+            return;
+        }
+
+        _draft.Checkpoint();
+        _selected = _draft.AddScene(_draft.Scenes.Count == 0 ? -1 : _selected);
+        await ChangedAsync(immediate: true);
+    }
+
+    private async Task DuplicateSceneAsync(int index)
+    {
+        _draft!.Checkpoint();
+        _selected = _draft.DuplicateScene(index);
+        await ChangedAsync(immediate: true);
+    }
+
+    private async Task RemoveSceneAsync(int index)
+    {
+        _draft!.Checkpoint();
+        _draft.RemoveScene(index);
+        _selected = Math.Clamp(index, 0, Math.Max(0, _draft.Scenes.Count - 1));
+        _toastService.ShowInfo("Scene deleted. Select Undo to bring it back.");
+        await ChangedAsync(immediate: true);
+    }
+
+    private async Task MoveAsync(int from, int to)
+    {
+        if (_draft is null || to < 0 || to >= _draft.Scenes.Count)
+        {
+            return;
+        }
+
+        _draft.Checkpoint();
+        _draft.MoveScene(from, to);
+        _selected = to;
+        await ChangedAsync(immediate: true);
+    }
+
+    private async Task DropAsync(int index)
+    {
+        int? from = _dragFrom;
+        _dragFrom = null;
+        _dragOver = null;
+
+        if (from is int f && f != index)
+        {
+            await MoveAsync(f, index);
+        }
+    }
+
+    private async Task UndoAsync()
+    {
+        if (_draft?.Undo() == true)
+        {
+            _selected = Math.Clamp(_selected, 0, Math.Max(0, _draft.Scenes.Count - 1));
+            _mediaVersion++;
+            _inspectorVersion++;
+            await ChangedAsync(immediate: true);
+        }
+    }
+
+    private async Task PublishAsync()
+    {
+        if (_details is null)
+        {
+            return;
+        }
+
+        await FlushAsync();
+
+        if (_saveError is not null)
+        {
+            _toastService.ShowError($"Fix this before publishing: {_saveError}");
+            return;
+        }
+
+        Result<string> user = await _securityService.GetCurrentUserIdAsync();
+        Result<ShowRevision> published = await _shows.PublishAsync(_details.Show.Id, user.IsSuccess ? user.Data : null);
+
+        if (!published.IsSuccess)
+        {
+            _toastService.ShowError(published.Error ?? "Couldn't publish the show.");
+            return;
+        }
+
+        int selected = _selected;
+        await LoadShowAsync(_details.Show.Id);
+        _selected = Math.Clamp(selected, 0, Math.Max(0, _draft!.Scenes.Count - 1));
+        UpdateSummary();
+        _toastService.ShowSuccess("Published. Screens playing this show switch over when their current scene finishes.");
+    }
+
+    private async Task DiscardAsync()
+    {
+        _menuOpen = false;
+
+        if (_details is null || !await ConfirmAsync("Discard changes", "Throw away every change since the show was last published? Screens aren't affected.", "Discard"))
+        {
+            return;
+        }
+
+        await FlushAsync();
+        Result<ShowRevision> discarded = await _shows.DiscardDraftAsync(_details.Show.Id);
+
+        if (!discarded.IsSuccess)
+        {
+            _toastService.ShowError(discarded.Error ?? "Couldn't discard the changes.");
+            return;
+        }
+
+        int selected = _selected;
+        await LoadShowAsync(_details.Show.Id);
+        _selected = Math.Clamp(selected, 0, Math.Max(0, _draft!.Scenes.Count - 1));
+        UpdateSummary();
+    }
+
+    private async Task CreateShowAsync()
+    {
+        await FlushAsync();
+
+        string name = UniqueName("New show");
+        Result<ProjectionProgram> created = await _shows.CreateShowAsync(name, null);
+
+        if (!created.IsSuccess)
+        {
+            _toastService.ShowError(created.Error ?? "Couldn't create the show.");
+            return;
+        }
+
+        _summaries.Add(new ShowSummary(created.Data!.Id, name, string.Empty, 0, null, true));
+        _summaries = [.. _summaries.OrderBy(s => s.Name)];
+        await LoadShowAsync(created.Data.Id);
+
+        // A new show starts with one scene to type over.
+        await AddSceneAsync();
+        _navigationManager.NavigateTo($"/manage/shows/{created.Data.Id}", replace: true);
+    }
+
+    private async Task DuplicateShowAsync()
+    {
+        _menuOpen = false;
+
+        if (_details is null)
+        {
+            return;
+        }
+
+        await FlushAsync();
+        string name = UniqueName($"{_details.Show.Name} (copy)");
+        Result<ProjectionProgram> copy = await _shows.DuplicateShowAsync(_details.Show.Id, name);
+
+        if (!copy.IsSuccess)
+        {
+            _toastService.ShowError(copy.Error ?? "Couldn't duplicate the show.");
+            return;
+        }
+
+        await LoadListAsync();
+        await LoadShowAsync(copy.Data!.Id);
+        _navigationManager.NavigateTo($"/manage/shows/{copy.Data.Id}", replace: true);
+    }
+
+    private async Task DeleteShowAsync()
+    {
+        _menuOpen = false;
+
+        if (_details is null || !await ConfirmAsync("Delete show", $"Delete \"{_details.Show.Name}\"? Screens playing it stop, and kiosks set to play it play nothing until you choose another show.", "Delete"))
+        {
+            return;
+        }
+
+        _saveDelay?.Cancel();
+        _dirty = false;
+
+        Result<bool> deleted = await _projectionService.DeleteProjectionProgramAsync(_details.Show.Id);
+
+        if (!deleted.IsSuccess)
+        {
+            _toastService.ShowError(deleted.Error ?? "Couldn't delete the show.");
+            return;
+        }
+
+        _details = null;
+        _draft = null;
+        await LoadListAsync();
+
+        if (_summaries.FirstOrDefault() is ShowSummary next)
+        {
+            await LoadShowAsync(next.Id);
+        }
+
+        _navigationManager.NavigateTo("/manage/shows", replace: true);
+    }
+
+    private async Task RenameAsync(string? name)
+    {
+        if (_details is null || string.IsNullOrWhiteSpace(name) || name.Trim() == _details.Show.Name)
+        {
+            return;
+        }
+
+        Result<bool> renamed = await _shows.RenameShowAsync(_details.Show.Id, name, _details.Show.Description);
+
+        if (!renamed.IsSuccess)
+        {
+            _toastService.ShowError(renamed.Error ?? "Couldn't rename the show.");
+            return;
+        }
+
+        _details.Show.Name = name.Trim();
+        UpdateSummary();
+        _summaries = [.. _summaries.OrderBy(s => s.Name)];
+    }
+
+    private async Task<bool> ConfirmAsync(string title, string message, string confirmText)
+    {
+        DialogResult result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = title;
+            options.Width = "min(450px, 95vw)";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), message);
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), confirmText);
+        });
+
+        return !result.Cancelled && result.Value is true;
+    }
+
+    private string UniqueName(string name)
+    {
+        string candidate = name.Length > 100 ? name[..100] : name;
+
+        for (int n = 2; _summaries.Any(s => string.Equals(s.Name, candidate, StringComparison.OrdinalIgnoreCase)); n++)
+        {
+            candidate = $"{name} {n}";
+        }
+
+        return candidate;
+    }
+
+    private string? PlaceholderLabel(ShowSceneLayer layer) => layer.Kind switch
+    {
+        SceneLayerKind.Dashboard => SceneLayerSettingsJson.Deserialize<DashboardLayerSettings>(layer.SettingsJson).DashboardId is Guid id
+            ? _dashboards.FirstOrDefault(d => d.Id == id)?.Name ?? "Dashboard"
+            : "Choose a dashboard",
+        SceneLayerKind.Camera => SceneLayerSettingsJson.Deserialize<CameraLayerSettings>(layer.SettingsJson).VideoDevice is string device
+            ? $"Live camera: {(device.Contains('+') ? device[(device.IndexOf('+') + 1)..] : device)}"
+            : "Choose a camera",
+        _ => null,
+    };
+
+    private static string TimeLabel(ShowScene scene) => scene.AdvanceKind switch
+    {
+        SceneAdvanceKind.VideoEnds => "Video",
+        SceneAdvanceKind.GameEvent => "Game",
+        SceneAdvanceKind.Manual => "Next",
+        _ => $"{scene.DurationMilliseconds / 1000.0:0.#}s",
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await FlushAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Couldn't save the show on leaving the page");
+        }
+
+        _saveDelay?.Dispose();
+    }
+}

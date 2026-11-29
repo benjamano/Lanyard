@@ -9,6 +9,10 @@
     {
         <img class="show-bg-image" src="@ShowPlayerPlan.MediaUrl(ShowId, image)" alt="" />
     }
+    else if (Scene.BackgroundKind == SceneBackgroundKind.Video && Placeholders && !PlayVideos)
+    {
+        <div class="show-bg-video show-placeholder-bg"><span class="show-placeholder-icon">▶</span></div>
+    }
     else if (Scene.BackgroundKind == SceneBackgroundKind.Video)
     {
         <div class="show-bg-video" id="@ShowPlayerPlan.BackgroundHostId(Stage)"></div>
@@ -49,8 +53,20 @@
                         }
                         break;
 
+                    case SceneLayerKind.Video when Placeholders && !PlayVideos:
+                        <div class="show-placeholder"><span class="show-placeholder-icon">▶</span><span>Video</span></div>
+                        break;
+
                     case SceneLayerKind.Video:
                         <div class="show-video-host" id="@ShowPlayerPlan.LayerHostId(Stage, layer.Slot)"></div>
+                        break;
+
+                    case SceneLayerKind.Dashboard when Placeholders:
+                        <div class="show-placeholder"><span class="show-placeholder-icon">▦</span><span>@(PlaceholderLabel?.Invoke(layer) ?? "Dashboard")</span></div>
+                        break;
+
+                    case SceneLayerKind.Camera when Placeholders:
+                        <div class="show-placeholder"><span class="show-placeholder-icon">●</span><span>@(PlaceholderLabel?.Invoke(layer) ?? "Live camera")</span></div>
                         break;
 
                     case SceneLayerKind.Dashboard:
@@ -96,6 +112,21 @@
 
     [Parameter]
     public string? ViewerToken { get; set; }
+
+    /// <summary>
+    /// For the editor: dashboards and cameras are drawn as labelled boxes rather than run (a
+    /// camera would otherwise open on the editor's own device). Videos too, unless <see cref="PlayVideos"/>.
+    /// </summary>
+    [Parameter]
+    public bool Placeholders { get; set; }
+
+    /// <summary>With <see cref="Placeholders"/>: still leave video hosts for showPlayer.js to play into (the preview).</summary>
+    [Parameter]
+    public bool PlayVideos { get; set; }
+
+    /// <summary>With <see cref="Placeholders"/>: what to call a dashboard or camera box, such as the dashboard's name.</summary>
+    [Parameter]
+    public Func<ShowSceneLayer, string?>? PlaceholderLabel { get; set; }
 
     public static string LayoutClass(SceneLayout layout) => layout switch
     {

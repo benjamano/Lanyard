@@ -308,4 +308,77 @@ public class ShowServiceTests
 
         Assert.IsFalse((await _service.PublishAsync(programId, null)).IsSuccess);
     }
+
+    [TestMethod]
+    public async Task SaveDraft_KeepsTheIdsTheEditorGaveNewScenes_SoTheNextSaveUpdatesThem()
+    {
+        Guid programId = await SeedOldProgramAsync("A");
+        List<ShowScene> scenes = (await _service.GetShowAsync(programId)).Data!.Draft.Scenes;
+
+        ShowScene added = NewTextScene("New");
+        added.Id = Guid.NewGuid();
+        added.Layers[0].Id = Guid.NewGuid();
+        added.SortOrder = 1;
+
+        Assert.IsTrue((await _service.SaveDraftAsync(programId, [.. scenes, added])).IsSuccess);
+        Assert.IsTrue((await _service.SaveDraftAsync(programId, [.. scenes, added])).IsSuccess, "saving again doesn't add it twice");
+
+        ShowDetails show = (await _service.GetShowAsync(programId)).Data!;
+        Assert.AreEqual(2, show.Draft.Scenes.Count);
+        Assert.AreEqual(added.Id, show.Draft.Scenes[1].Id);
+        Assert.AreEqual(added.Layers[0].Id, show.Draft.Scenes[1].Layers[0].Id);
+    }
+
+    [TestMethod]
+    public async Task SaveDraft_BringsBackASceneThatWasRemoved_WhenUndoSendsItAgain()
+    {
+        Guid programId = await SeedOldProgramAsync("A", "B");
+        List<ShowScene> scenes = (await _service.GetShowAsync(programId)).Data!.Draft.Scenes;
+
+        Assert.IsTrue((await _service.SaveDraftAsync(programId, [scenes[1]])).IsSuccess);
+        Assert.IsTrue((await _service.SaveDraftAsync(programId, scenes)).IsSuccess);
+
+        ShowDetails show = (await _service.GetShowAsync(programId)).Data!;
+        CollectionAssert.AreEqual(new[] { "A", "B" }, show.Draft.Scenes.Select(TextOf).ToArray());
+        Assert.AreEqual(scenes[0].Id, show.Draft.Scenes[0].Id);
+    }
+
+    [TestMethod]
+    public async Task Summaries_SayWhatsPublished()
+    {
+        Guid converted = await SeedOldProgramAsync("A");
+        await _service.GetShowAsync(converted);
+        Result<ProjectionProgram> fresh = await _service.CreateShowAsync("Brand new", null);
+
+        List<ShowSummary> summaries = (await _service.GetShowSummariesAsync()).Data!;
+
+        ShowSummary published = summaries.Single(s => s.Id == converted);
+        Assert.IsNotNull(published.PublishedUtc);
+        Assert.IsFalse(published.HasUnpublishedChanges);
+        Assert.AreEqual(1, published.SceneCount);
+
+        ShowSummary draftOnly = summaries.Single(s => s.Id == fresh.Data!.Id);
+        Assert.IsNull(draftOnly.PublishedUtc);
+        Assert.IsTrue(draftOnly.HasUnpublishedChanges);
+    }
+
+    [TestMethod]
+    public async Task GetShow_MakesADraftFromThePublishedRevision_WhenThereIsNone()
+    {
+        Guid programId = await SeedOldProgramAsync("A");
+        await _service.GetShowAsync(programId);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ShowRevision draft = await ctx.ShowRevisions.SingleAsync(r => r.State == ShowRevisionState.Draft);
+            draft.IsActive = false;
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<ShowDetails> show = await _service.GetShowAsync(programId);
+
+        Assert.IsTrue(show.IsSuccess, show.Error);
+        Assert.AreEqual("A", TextOf(show.Data!.Draft.Scenes.Single()));
+        Assert.IsFalse(show.Data.HasUnpublishedChanges);
+    }
 }

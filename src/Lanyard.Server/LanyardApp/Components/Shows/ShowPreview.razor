@@ -1,0 +1,107 @@
+@using Lanyard.App.Components.Kiosk.Show
+@using Lanyard.Shared.Projection.Shows
+@implements IAsyncDisposable
+
+@inject IJSRuntime JS
+@inject ILogger<ShowPreview> _logger
+
+@* The Show Studio's big preview: the scene as screens draw it, with its videos playing silently.
+   Dashboards and cameras are labelled boxes, so nothing opens on the editor's own device. *@
+<div class="studio-preview show-player" @ref="_root">
+    <div class="show-stage" id="@ShowPlayerPlan.StageId(0)" data-front="1">
+        @if (Scene is not null)
+        {
+            <SceneStage @key="RenderKey"
+                        Scene="Scene"
+                        ShowId="ShowId"
+                        Stage="0"
+                        BoundValues="BoundValues"
+                        Placeholders="true"
+                        PlayVideos="true"
+                        PlaceholderLabel="PlaceholderLabel" />
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public ShowScene? Scene { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid ShowId { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, string>? BoundValues { get; set; }
+
+    [Parameter]
+    public Func<ShowSceneLayer, string?>? PlaceholderLabel { get; set; }
+
+    /// <summary>
+    /// Goes up when the scene's pictures or videos may have changed (a different scene, or a save
+    /// that made a newly chosen file servable), so the stage is drawn fresh and its videos restarted.
+    /// </summary>
+    [Parameter]
+    public int MediaVersion { get; set; }
+
+    private ElementReference _root;
+    private IJSObjectReference? _player;
+    private string? _enteredKey;
+    private int _sequence;
+    private bool _disposed;
+
+    private string RenderKey => $"{Scene?.Id}:{MediaVersion}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_player is null)
+            {
+                _player = await JS.InvokeAsync<IJSObjectReference>("import", "./js/showPlayer.js");
+                await _player.InvokeVoidAsync("init", _root, null);
+            }
+
+            if (Scene is not null && _enteredKey != RenderKey)
+            {
+                _enteredKey = RenderKey;
+
+                // The editor's preview is silent: whoever is editing doesn't want the venue's
+                // soundtrack in their ears.
+                List<ShowVideoMount> videos = [.. ShowPlayerPlan.Videos(ShowId, Scene, 0, TimeSpan.Zero).Select(v => v with { Volume = 0, ReportsEnd = false, Loop = true })];
+
+                await _player.InvokeVoidAsync("enter", new ShowEnterPlan(
+                    ShowPlayerPlan.StageId(0), null, ++_sequence, "cut", 0, false, false, videos, []));
+            }
+            else
+            {
+                await _player.InvokeVoidAsync("refit");
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException ex)
+        {
+            _logger.LogWarning(ex, "The show preview failed");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+
+        try
+        {
+            if (_player is not null)
+            {
+                await _player.InvokeVoidAsync("dispose");
+                await _player.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+}

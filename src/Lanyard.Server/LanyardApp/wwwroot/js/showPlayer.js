@@ -77,6 +77,13 @@ export function setPaused(isPaused) {
     }
 }
 
+// Fits the auto-sized text inside one element (the editor's scene thumbnails).
+export function fitWithin(element) {
+    if (element) {
+        fitAll(element);
+    }
+}
+
 // Text changed (new live data): fit it again.
 export function refit() {
     if (root) {
