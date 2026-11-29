@@ -704,6 +704,53 @@ public class DashboardServiceTests
     }
 
     [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesMusicSongSearchWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        Guid clientId = Guid.NewGuid();
+        Guid playlistId = Guid.NewGuid();
+        MusicSongSearchWidget widget = new() { Id = Guid.NewGuid(), ClientId = clientId, IsActive = true };
+
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        widget.PlaylistId = playlistId;
+        widget.AllowOnKioskScreens = true;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            MusicSongSearchWidget saved = await ctx.DashboardWidgets.OfType<MusicSongSearchWidget>().SingleAsync(x => x.Id == widget.Id);
+            Assert.AreEqual(clientId, saved.ClientId);
+            Assert.AreEqual(playlistId, saved.PlaylistId);
+            Assert.IsTrue(saved.AllowOnKioskScreens);
+        }
+
+        Result<DashboardWidget> copied = await service.SaveWidgetAsync(new MusicSongSearchWidget
+        {
+            Id = widget.Id,
+            DashboardId = dashboard.Id,
+            ClientId = clientId,
+            PlaylistId = null,
+            AllowOnKioskScreens = false,
+            IsActive = true
+        });
+        Assert.IsTrue(copied.Success, copied.Error);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            MusicSongSearchWidget saved = await ctx.DashboardWidgets.OfType<MusicSongSearchWidget>().SingleAsync(x => x.Id == widget.Id);
+            Assert.IsNull(saved.PlaylistId);
+            Assert.IsFalse(saved.AllowOnKioskScreens);
+        }
+    }
+
+    [TestMethod]
     public async Task DashboardService_SaveWidget_CopiesMusicUpNextConfiguration()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();

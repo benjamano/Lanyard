@@ -17,6 +17,9 @@ public interface IMusicService
     /// </summary>
     Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(string? search, int skip, int take, CancellationToken cancellationToken = default);
 
+    /// <summary>The same search, optionally within one playlist and scoped to a company (see <see cref="MusicSongQuery"/>).</summary>
+    Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(MusicSongQuery query, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// The company's kiosks for the Music page, connected ones first, then by name. Just what the
     /// page shows - not the capability checks the Clients page needs.

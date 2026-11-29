@@ -14,6 +14,7 @@ public static class WidgetSetup
         ClientZoneLaserGameStatusWidget w => w.ClientId is null,
         MusicTimelineWidget w => w.ClientId is null,
         MusicUpNextWidget w => w.ClientId is null,
+        MusicSongSearchWidget w => w.ClientId is null,
         MusicPlaylistSelectorWidget w => w.ClientId is null,
         ProjectionStatusWidget w => w.ClientId is null,
         LiveCaptureWidget w => w.ClientId is null || string.IsNullOrWhiteSpace(w.DeviceName),

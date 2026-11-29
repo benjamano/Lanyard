@@ -1354,5 +1354,13 @@
       "On the Music page, a song's ⋯ menu now has Play next and Add to queue. Added songs play before the playlist carries on from where it was, and are marked Added in Up next.",
       "New Up next dashboard widget: the songs a kiosk plays next. Songs people added can be dragged into a new order, moved with the arrow buttons, or removed."
     ]
+  },
+  {
+    "version": "1.4.59",
+    "releaseDate": "2026-11-29",
+    "summary": "A Song search dashboard widget for playing or queueing any song.",
+    "details": [
+      "New Song search dashboard widget: find a song by name or album and play it now, play it next, or add it to the queue. It can search one playlist instead of the whole library, and is off on kiosk screens unless you allow it."
+    ]
   }
 ]

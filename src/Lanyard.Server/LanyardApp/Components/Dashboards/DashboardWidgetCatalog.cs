@@ -71,6 +71,8 @@ public static class DashboardWidgetCatalog
             WidgetCategory.Music, () => new Icons.Regular.Size20.MusicNote2Play(), () => new MusicTimelineWidget(), typeof(RenderMusicTimelineWidget), typeof(MusicTimelineWidgetSettings)),
         new(WidgetType.MusicUpNext, "Up next", "The songs a kiosk plays next. Songs people added can be dragged into a new order or removed.",
             WidgetCategory.Music, () => new Icons.Regular.Size20.TextBulletListLtr(), () => new MusicUpNextWidget(), typeof(RenderMusicUpNextWidget), typeof(MusicUpNextWidgetSettings)),
+        new(WidgetType.MusicSongSearch, "Song search", "Find a song and play it now, next, or after the other added songs.",
+            WidgetCategory.Music, () => new Icons.Regular.Size20.Search(), () => new MusicSongSearchWidget(), typeof(RenderMusicSongSearchWidget), typeof(MusicSongSearchWidgetSettings)),
         new(WidgetType.MusicPlaylistSelector, "Playlist picker", "Switch the playlist a kiosk is playing.",
             WidgetCategory.Music, () => new Icons.Regular.Size20.MusicNote2(), () => new MusicPlaylistSelectorWidget(), typeof(RenderMusicPlaylistSelectorWidget), typeof(MusicPlaylistSelectorWidgetSettings)),
         new(WidgetType.Announcements, "Announcements", "The latest staff announcements for the viewer's location.",
