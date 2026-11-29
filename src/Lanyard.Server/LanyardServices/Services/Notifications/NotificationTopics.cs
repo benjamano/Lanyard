@@ -111,7 +111,13 @@ public static class NotificationTopics
         // The moment someone records a reading outside its task's range, for tasks set to notify.
         // Push only: someone has to act on it now (move the stock, call the engineer).
         new(NotificationTopic.ChecklistReadingOutOfRange, NotificationTopicGroup.Operations,
-            "Checklist reading out of range", "A fridge temperature or other checklist reading at your location was outside its acceptable range.", DefaultPush: true, DefaultEmail: false, ManagerOnly: true)
+            "Checklist reading out of range", "A fridge temperature or other checklist reading at your location was outside its acceptable range.", DefaultPush: true, DefaultEmail: false, ManagerOnly: true),
+
+        // One summary per location each time parties change (a booking saved, or an import run), never
+        // one per day, so a season of imported bookings is a single push. Push only: it's about the
+        // coming fortnight's rota, and the alert stays on the Alerts page until it's sorted.
+        new(NotificationTopic.PartyStaffingOutOfDate, NotificationTopicGroup.Operations,
+            "Party staffing out of date", "A party was booked, moved or cancelled after the rota for its day was built.", DefaultPush: true, DefaultEmail: false, ManagerOnly: true)
     ];
 
     public static NotificationTopicInfo Get(NotificationTopic topic) =>

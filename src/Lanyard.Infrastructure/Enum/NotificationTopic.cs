@@ -37,5 +37,8 @@ public enum NotificationTopic
 
     // A checklist reading (a fridge temperature, say) was outside its task's acceptable range.
     // Raised as an operations alert, for tasks set to notify.
-    ChecklistReadingOutOfRange = 25
+    ChecklistReadingOutOfRange = 25,
+
+    // A party change left a day's built rota with the wrong party staffing. Raised as an operations alert.
+    PartyStaffingOutOfDate = 26
 }
