@@ -257,7 +257,7 @@ public class MusicUpNextWidget : DashboardWidget
 
     public Guid? ClientId { get; set; }
 
-    // How many songs to list, added and playlist together.
+    // How many of the playlist's songs to list. Added songs are always all listed.
     public int MaxItems { get; set; } = DefaultMaxItems;
 
     // The "Switching to X when this song ends" line.

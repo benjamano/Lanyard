@@ -1018,5 +1018,149 @@ public class MusicPlayerServiceTests
         CollectionAssert.AreEqual(new[] { extra }, Added(player, clientId));
     }
 
+    private static Guid LastLoadedPlaylist(Mock<ISingleClientProxy> proxy) =>
+        (Guid)((object?[])proxy.Invocations.Last(x => (string)x.Arguments[0] == "Load").Arguments[1])[1]!;
+
+    [TestMethod]
+    public async Task AnAddedSong_IsSentWithoutAPlaylist_SoTheKioskDoesNotKeepItInThePlaylist()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Guid clientId = Guid.NewGuid();
+        Guid playlistId = Guid.NewGuid();
+        List<Guid> songs = await SeedOrderedPlaylistAsync(options, playlistId, 3);
+        await SeedClientAsync(options, clientId);
+        Guid extra = await SeedSongAsync(options, "Requested");
+
+        (MusicPlayerService player, Mock<ISingleClientProxy> proxy) = GetConnectedPlayer(options, clientId);
+        await player.PlaySong(clientId, songs[0], playlistId);
+        await player.AddToQueue(clientId, extra, false);
+
+        await player.Next(clientId);
+        Assert.AreEqual(Guid.Empty, LastLoadedPlaylist(proxy));
+
+        await player.Restart(clientId);
+        Assert.AreEqual(Guid.Empty, LastLoadedPlaylist(proxy));
+
+        await player.Next(clientId);
+        Assert.AreEqual(playlistId, LastLoadedPlaylist(proxy), "Playlist songs still go with their playlist.");
+    }
+
+    [TestMethod]
+    public async Task Next_WhenTheKioskCannotBeReached_KeepsTheAddedSong()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Guid clientId = Guid.NewGuid();
+        Guid playlistId = Guid.NewGuid();
+        List<Guid> songs = await SeedOrderedPlaylistAsync(options, playlistId, 3);
+        await SeedClientAsync(options, clientId);
+        Guid extra = await SeedSongAsync(options, "Requested");
+
+        (MusicPlayerService player, Mock<ISingleClientProxy> proxy) = GetConnectedPlayer(options, clientId);
+        await player.PlaySong(clientId, songs[0], playlistId);
+        await player.AddToQueue(clientId, extra, false);
+
+        proxy.Setup(p => p.SendCoreAsync("Load", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("gone"));
+
+        Result<bool> result = await player.Next(clientId);
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual(songs[0], player.GetCurrentSong(clientId)!.Id, "Screens keep showing what's really playing.");
+        CollectionAssert.AreEqual(new[] { extra }, Added(player, clientId), "The added song is still waiting.");
+    }
+
+    [TestMethod]
+    public async Task AddToQueue_PlayNowThatCannotReachTheKiosk_DoesNotClaimToBePlaying()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Guid clientId = Guid.NewGuid();
+        await SeedClientAsync(options, clientId);
+        Guid song = await SeedSongAsync(options, "Requested");
+
+        (MusicPlayerService player, Mock<ISingleClientProxy> proxy) = GetConnectedPlayer(options, clientId);
+        proxy.Setup(p => p.SendCoreAsync("Load", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("gone"));
+
+        Result<int> result = await player.AddToQueue(clientId, song, false);
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.IsNull(player.GetCurrentSong(clientId));
+    }
+
+    [TestMethod]
+    public async Task ALateReportForAnAddedSong_IsIgnored()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Guid clientId = Guid.NewGuid();
+        Guid playlistId = Guid.NewGuid();
+        List<Guid> songs = await SeedOrderedPlaylistAsync(options, playlistId, 4);
+        await SeedClientAsync(options, clientId);
+
+        (MusicPlayerService player, Mock<ISingleClientProxy> proxy) = GetConnectedPlayer(options, clientId);
+        await player.PlaySong(clientId, songs[0], playlistId);
+        // Two added songs that are also in the playlist, then Next twice quickly.
+        await player.AddToQueue(clientId, songs[2], false);
+        await player.AddToQueue(clientId, songs[3], false);
+        await player.Next(clientId);
+        await player.Next(clientId);
+
+        // The kiosk's report for the first arrives after the server moved on.
+        await player.UpdateCurrentSongAsync(clientId, songs[2]);
+        await player.UpdateCurrentSongAsync(clientId, songs[3]);
+
+        Assert.AreEqual(songs[3], player.GetCurrentSong(clientId)!.Id);
+        await player.Next(clientId);
+        Assert.AreEqual(songs[1], LastLoadedSong(proxy), "The playlist carries on after song 0, where it left off.");
+    }
+
+    [TestMethod]
+    public async Task KioskReconnectingDuringAnAddedSong_KeepsThePlaylistPlaceAndName()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Guid clientId = Guid.NewGuid();
+        Guid playlistId = Guid.NewGuid();
+        List<Guid> songs = await SeedOrderedPlaylistAsync(options, playlistId, 5);
+        await SeedClientAsync(options, clientId);
+        Guid extra = await SeedSongAsync(options, "Requested");
+
+        (MusicPlayerService player, Mock<ISingleClientProxy> proxy) = GetConnectedPlayer(options, clientId);
+        await player.PlaySong(clientId, songs[2], playlistId);
+        await player.AddToQueue(clientId, extra, false);
+        await player.Next(clientId);
+
+        // Reconnect: the kiosk reports no playlist (the added song was sent without one) and a
+        // queue in a different order.
+        await player.SetCurrentPlaylist(clientId, Guid.Empty);
+        await player.SetQueue(clientId, [songs[4], songs[3], songs[2], songs[1]], playlistId);
+
+        Assert.AreEqual(playlistId, player.GetCurrentPlaylist(clientId)?.Id);
+        Assert.AreEqual(extra, player.GetCurrentSong(clientId)!.Id, "The added song is still the one playing.");
+
+        await player.Next(clientId);
+        Assert.AreEqual(songs[1], LastLoadedSong(proxy), "Carries on after song 2 in the kiosk's order.");
+    }
+
+    [TestMethod]
+    public async Task GetUpNext_ListsEveryAddedSong_AndLimitsOnlyThePlaylist()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Guid clientId = Guid.NewGuid();
+        Guid playlistId = Guid.NewGuid();
+        List<Guid> songs = await SeedOrderedPlaylistAsync(options, playlistId, 6);
+        await SeedClientAsync(options, clientId);
+
+        (MusicPlayerService player, _) = GetConnectedPlayer(options, clientId);
+        await player.PlaySong(clientId, songs[0], playlistId);
+        for (int i = 0; i < 6; i++)
+        {
+            await player.AddToQueue(clientId, songs[i], false);
+        }
+
+        IReadOnlyList<MusicUpNextItem> upNext = player.GetUpNext(clientId, 2);
+
+        Assert.AreEqual(6, upNext.Count(x => x.IsAdded));
+        Assert.AreEqual(2, upNext.Count(x => !x.IsAdded));
+    }
+
     #endregion
 }

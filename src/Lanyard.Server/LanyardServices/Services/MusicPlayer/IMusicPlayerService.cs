@@ -58,10 +58,10 @@ public interface IMusicPlayerService
     // Picking new music by hand (a playlist, a song, Stop) clears them; the schedule doesn't.
 
     /// <summary>
-    /// What plays after the current song, up to <paramref name="count"/>: added songs first (with
-    /// their place in the added list), then the playlist.
+    /// What plays after the current song: every added song first (with its place in the added
+    /// list), then up to <paramref name="playlistCount"/> songs of the playlist.
     /// </summary>
-    IReadOnlyList<MusicUpNextItem> GetUpNext(Guid clientId, int count);
+    IReadOnlyList<MusicUpNextItem> GetUpNext(Guid clientId, int playlistCount);
 
     /// <summary>
     /// Adds a song to play next (front of the added songs) or at the end of them. When the kiosk
