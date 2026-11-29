@@ -1396,5 +1396,13 @@
     "details": [
       "New Beat pulse dashboard widget: the tempo of the song a kiosk is playing, with a light that pulses (or counts 1 2 3 4) on the beat."
     ]
+  },
+  {
+    "version": "1.4.64",
+    "releaseDate": "2026-11-29",
+    "summary": "Groundwork for rebuilt projection shows: existing projection programs are converted automatically.",
+    "details": [
+      "Projection programs are now stored as shows made of scenes, ready for the new show player and editor. Every existing program is converted automatically when the app starts and keeps its id, so kiosk assignments, automations, buttons and widgets carry on working. Nothing changes on screen yet."
+    ]
   }
 ]
