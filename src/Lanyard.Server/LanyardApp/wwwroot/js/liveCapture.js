@@ -16,7 +16,9 @@ const liveCaptureStreams = {};
 // (exact match first, then contains; empty label = default camera). Throws on failure.
 // Shared by the local kiosk capture (startLiveCapture) and the WebRTC publisher
 // (video-stream.js).
-export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth, targetHeight) {
+// nativeShape: take the camera's own nearest mode, with no cropping or reshaping to the target's
+// shape. The video publisher uses it because its one open is shared by screens of every shape.
+export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth, targetHeight, nativeShape = false) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error("Camera API unavailable. The page must be served from a secure origin (https or localhost).");
     }
@@ -54,11 +56,13 @@ export async function acquireCaptureStream(deviceLabel, enableAudio, targetWidth
     // The ideal capture size steers the browser's constraint matching toward the camera
     // mode closest to the display (e.g. 16:9 1080p over the 4:3 default), or the largest
     // available mode when the target outresolves the camera.
-    const videoConstraints = {
-        width: { ideal: targetWidth },
-        height: { ideal: targetHeight },
-        aspectRatio: { ideal: targetWidth / targetHeight }
-    };
+    const videoConstraints = nativeShape
+        ? { width: { ideal: targetWidth }, height: { ideal: targetHeight }, resizeMode: "none" }
+        : {
+            width: { ideal: targetWidth },
+            height: { ideal: targetHeight },
+            aspectRatio: { ideal: targetWidth / targetHeight }
+        };
 
     if (videoDeviceId) {
         videoConstraints.deviceId = { exact: videoDeviceId };
