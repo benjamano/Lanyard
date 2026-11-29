@@ -25,6 +25,10 @@ public class GameResult : ICompanyOwned
     // Snapshot of the game's configured length, taken from LaserGameStatusDTO.TotalTimeSeconds.
     public int DurationSeconds { get; set; }
 
+    // The mode the control box reported for the game. Null for games recorded before this was
+    // saved, or from kiosks too old to send it (client 1.0.50+). Solo modes have no team winner.
+    public GameMode? GameMode { get; set; }
+
     public virtual List<GameResultPlayerScore> PlayerScores { get; set; } = [];
 }
 

@@ -194,4 +194,28 @@ public class GameBindingSourceTests
         Assert.AreEqual("Sam won with 10", LastGameWinnerBindingSource.DescribeWinner([named]));
         Assert.AreEqual("Gun 4 won with 10", LastGameWinnerBindingSource.DescribeWinner([unnamed]));
     }
+
+    [TestMethod]
+    public async Task LastWinner_SoloGame_NamesTheTopGun_EvenThoughEveryoneIsTaggedRed()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Guid clientId = Guid.NewGuid();
+        await SeedGameAsync(options, clientId, NowUtc.AddMinutes(-5), CompanyId, (3, 400, Team.Red), (7, 900, Team.Red));
+
+        Result<string?> result = await new LastGameWinnerBindingSource(GetFactory(options)).ResolveAsync(Context(), CancellationToken.None);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual("Gun 7 won with 900", result.Data);
+    }
+
+    [TestMethod]
+    public void DescribeWinner_SoloMode_IgnoresTeamTags()
+    {
+        GameResultPlayerScore red = new() { GunId = 2, Score = 500, Team = Team.Red };
+        GameResultPlayerScore green = new() { GunId = 5, Score = 800, Team = Team.Green };
+        GameResultPlayerScore red2 = new() { GunId = 6, Score = 700, Team = Team.Red };
+
+        Assert.AreEqual("Red team won with 1,200", LastGameWinnerBindingSource.DescribeWinner([red, green, red2]));
+        Assert.AreEqual("Gun 5 won with 800", LastGameWinnerBindingSource.DescribeWinner([red, green, red2], isSolo: true));
+    }
 }

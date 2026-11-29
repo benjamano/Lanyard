@@ -1325,6 +1325,30 @@
   {
     "version": "1.4.55",
     "releaseDate": "2026-11-29",
+    "summary": "Solo laser games no longer show a team as the winner.",
+    "details": [
+      "In the Laser Game Status widget's past games, a solo game now shows the top gun as the winner (for example \"Gun 7 won\", marked Solo) instead of \"Red won\". Hall of Fame team totals also leave solo games out, and a projection screen showing the last game's winner names the top gun after a solo game."
+    ]
+  },
+  {
+    "version": "1.4.56",
+    "releaseDate": "2026-11-29",
+    "summary": "Dashboard buttons can show an icon.",
+    "details": [
+      "Button widgets now have an Icon setting in the dashboard designer. Pick from a set of icons (play, stop, megaphone, lights and more) to show one with the button's label, or on its own if the label is left blank."
+    ]
+  },
+  {
+    "version": "1.4.57",
+    "releaseDate": "2026-11-29",
+    "summary": "The What's On Today widget scrolls to the party that's on now.",
+    "details": [
+      "Later in the day the What's On Today dashboard widget scrolls its list to the most recent party to start (or the next one, before any have started), instead of starting at the parties from hours ago. Earlier parties still running stay above it, and parties under way are marked \"On now\"."
+    ]
+  },
+  {
+    "version": "1.4.58",
+    "releaseDate": "2026-11-29",
     "summary": "Queue songs to play next, and see and reorder them on a dashboard.",
     "details": [
       "On the Music page, a song's ⋯ menu now has Play next and Add to queue. Added songs play before the playlist carries on from where it was, and are marked Added in Up next.",

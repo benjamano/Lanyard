@@ -3290,6 +3290,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("DurationSeconds")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("GameMode")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("PlayedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -5687,6 +5690,10 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int?>("DisplayIndex")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Icon")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Label")
                         .HasColumnType("text");

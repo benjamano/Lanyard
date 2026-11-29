@@ -321,6 +321,7 @@ public class DashboardServiceTests
                 Id = Guid.Empty,
                 Label = "Show Intro",
                 Appearance = ButtonAppearance.Outline,
+                Icon = "megaphone",
                 ActionType = ButtonActionType.TriggerProjectionProgram,
                 ClientId = clientId,
                 ProjectionProgramId = projectionProgramId,
@@ -337,6 +338,7 @@ public class DashboardServiceTests
         ButtonWidget dbWidget = await ctx.DashboardWidgets.OfType<ButtonWidget>().SingleAsync(x => x.DashboardId == dashboard.Id);
         Assert.AreEqual("Show Intro", dbWidget.Label);
         Assert.AreEqual(ButtonAppearance.Outline, dbWidget.Appearance);
+        Assert.AreEqual("megaphone", dbWidget.Icon);
         Assert.AreEqual(ButtonActionType.TriggerProjectionProgram, dbWidget.ActionType);
         Assert.AreEqual(clientId, dbWidget.ClientId);
         Assert.AreEqual(projectionProgramId, dbWidget.ProjectionProgramId);
@@ -372,6 +374,7 @@ public class DashboardServiceTests
 
         buttonWidget.Label = "Updated";
         buttonWidget.Appearance = ButtonAppearance.Subtle;
+        buttonWidget.Icon = "stop";
         buttonWidget.ActionType = ButtonActionType.SkipProjectionProgramStep;
         buttonWidget.ClientId = clientId;
         buttonWidget.ProjectionProgramId = projectionProgramId;
@@ -384,6 +387,7 @@ public class DashboardServiceTests
         ButtonWidget dbWidget = await ctx.DashboardWidgets.OfType<ButtonWidget>().SingleAsync(x => x.Id == buttonWidget.Id);
         Assert.AreEqual("Updated", dbWidget.Label);
         Assert.AreEqual(ButtonAppearance.Subtle, dbWidget.Appearance);
+        Assert.AreEqual("stop", dbWidget.Icon);
         Assert.AreEqual(ButtonActionType.SkipProjectionProgramStep, dbWidget.ActionType);
         Assert.AreEqual(clientId, dbWidget.ClientId);
         Assert.AreEqual(projectionProgramId, dbWidget.ProjectionProgramId);
@@ -421,6 +425,7 @@ public class DashboardServiceTests
             DashboardId = dashboard.Id,
             Label = "Updated",
             Appearance = ButtonAppearance.Transparent,
+            Icon = "lightbulb",
             ActionType = ButtonActionType.SkipProjectionProgramStep,
             ClientId = clientId,
             ProjectionProgramId = projectionProgramId,
@@ -434,6 +439,7 @@ public class DashboardServiceTests
 
         await using ApplicationDbContext ctx = new(options);
         ButtonWidget dbWidget = await ctx.DashboardWidgets.OfType<ButtonWidget>().SingleAsync(x => x.Id == existingWidget.Id);
+        Assert.AreEqual("lightbulb", dbWidget.Icon);
         Assert.AreEqual("Updated", dbWidget.Label);
         Assert.AreEqual(ButtonAppearance.Transparent, dbWidget.Appearance);
         Assert.AreEqual(ButtonActionType.SkipProjectionProgramStep, dbWidget.ActionType);
