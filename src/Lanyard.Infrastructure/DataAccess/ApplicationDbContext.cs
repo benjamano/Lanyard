@@ -324,7 +324,8 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasValue<WhatsOnTodayWidget>(WidgetType.WhatsOnToday)
                 .HasValue<LiveCaptureWidget>(WidgetType.LiveCapture)
                 .HasValue<MusicUpNextWidget>(WidgetType.MusicUpNext)
-                .HasValue<MusicSongSearchWidget>(WidgetType.MusicSongSearch);
+                .HasValue<MusicSongSearchWidget>(WidgetType.MusicSongSearch)
+                .HasValue<AudioClipSoundboardWidget>(WidgetType.AudioClipSoundboard);
 
             // Sibling widget types share a ClientId property in the TPH table; pin the
             // column names so EF's automatic uniquification cannot rename existing columns.
@@ -438,6 +439,22 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<MusicSongSearchWidget>()
                 .Property(x => x.AllowOnKioskScreens)
                 .HasColumnName("MusicSongSearchWidget_AllowOnKioskScreens");
+
+            modelBuilder.Entity<AudioClipSoundboardWidget>()
+                .Property(x => x.ClientId)
+                .HasColumnName("AudioClipSoundboardWidget_ClientId");
+
+            modelBuilder.Entity<AudioClipSoundboardWidget>()
+                .Property(x => x.PlayOnScreenKiosk)
+                .HasColumnName("AudioClipSoundboardWidget_PlayOnScreenKiosk");
+
+            modelBuilder.Entity<AudioClipSoundboardWidget>()
+                .Property(x => x.ClipIds)
+                .HasColumnName("AudioClipSoundboardWidget_ClipIds");
+
+            modelBuilder.Entity<AudioClipSoundboardWidget>()
+                .Property(x => x.Columns)
+                .HasColumnName("AudioClipSoundboardWidget_Columns");
 
             modelBuilder.Entity<WhatsOnTodayWidget>()
                 .Property(x => x.LocationId)

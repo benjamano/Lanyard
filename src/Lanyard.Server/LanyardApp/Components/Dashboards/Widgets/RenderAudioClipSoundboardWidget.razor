@@ -1,0 +1,364 @@
+@using Lanyard.Application.Services.AudioClips
+
+@implements IDisposable
+
+@inject IAudioClipService _audioClipService
+@inject IAudioClipPlaybackService _playback
+@inject IClientService _clientService
+@inject IMusicPlayerService _player
+@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
+
+@* A button per clip. The kiosk plays it with the clip's own volume and ducking, the same as the
+   Play button on the Audio Clips page. Results show in the widget: a kiosk screen has no toasts. *@
+<FluentCard Height="100%">
+    <div class="soundboard-widget">
+        @if (TargetClientId is null && Widget.PlayOnScreenKiosk && Kiosk is null)
+        {
+            <div class="soundboard-widget-empty">This soundboard plays on the kiosk showing it, so its buttons only work on a kiosk screen. Choose a kiosk in its settings to use it here too.</div>
+        }
+        else if (TargetClientId is null)
+        {
+            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a kiosk to play on</FluentBadge>
+        }
+        else if (_loadError)
+        {
+            <div class="soundboard-widget-empty">Couldn't load the clips just now. Trying again shortly.</div>
+        }
+        else if (_loaded && _clips.Count == 0)
+        {
+            <div class="soundboard-widget-empty">No clips on this soundboard yet. Choose them in the widget's settings.</div>
+        }
+        else
+        {
+            <div class="soundboard-widget-status" role="status">
+                @if (_nowPlaying is { } playing)
+                {
+                    <FluentIcon Value="@(new Icons.Filled.Size16.Speaker2())" Color="Color.Default" />
+                    <span class="soundboard-widget-status-text">Playing <strong>@playing.ClipName</strong></span>
+                    <button type="button" class="soundboard-widget-stop" disabled="@(!CanPress || _busy)" @onclick="StopAsync">
+                        <FluentIcon Value="@(new Icons.Filled.Size16.Stop())" Color="Color.Custom" CustomColor="currentColor" />
+                        Stop
+                    </button>
+                }
+                else if (_message is { } message)
+                {
+                    <span class="soundboard-widget-status-text @(_messageIsError ? "is-error" : null)">@message</span>
+                }
+                else if (!_kioskOnline)
+                {
+                    <span class="soundboard-widget-status-text is-error">@(_kioskName ?? "The kiosk") is offline.</span>
+                }
+            </div>
+
+            <div class="soundboard-widget-grid" style="--soundboard-columns: @Columns">
+                @foreach (AudioClip clip in _clips)
+                {
+                    bool here = PlaysHere(clip);
+                    bool isPlaying = _nowPlaying?.ClipId == clip.Id;
+                    <button type="button" @key="clip.Id"
+                            class="soundboard-widget-button @(isPlaying ? "is-playing" : null)"
+                            disabled="@(!CanPress || !_kioskOnline || !here || _busy)"
+                            title="@(here ? $"Play {clip.Name}" : $"{clip.Name} only plays at {clip.Location?.Name ?? "its own location"}")"
+                            @onclick="() => PlayAsync(clip)">
+                        <FluentIcon Value="@(clip.Kind == AudioClipKind.Speech ? (Icon)new Icons.Regular.Size24.PersonVoice() : new Icons.Regular.Size24.MusicNote2())"
+                                    Color="Color.Custom" CustomColor="currentColor" />
+                        <span class="soundboard-widget-name">@clip.Name</span>
+                        @if (!here)
+                        {
+                            <span class="soundboard-widget-note">Not at this kiosk's location</span>
+                        }
+                    </button>
+                }
+            </div>
+        }
+    </div>
+</FluentCard>
+
+@code {
+    private static readonly TimeSpan MessageFor = TimeSpan.FromSeconds(5);
+
+    [Parameter]
+    public required AudioClipSoundboardWidget Widget { get; set; }
+
+    [Parameter]
+    public bool AllowTrigger { get; set; } = true;
+
+    // The dashboard's company: a kiosk screen runs signed out, with no company filter of its own.
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
+    private List<AudioClip> _clips = [];
+    private bool _loaded;
+    private bool _loadError;
+    private string? _loadedFor;
+    private Timer? _retry;
+
+    private int? _kioskLocationId;
+    private string? _kioskName;
+    private bool _kioskOnline;
+    private Guid? _kioskFor;
+
+    private AudioClipNowPlaying? _nowPlaying;
+    private string? _message;
+    private bool _messageIsError;
+    private CancellationTokenSource? _messageTimer;
+    private bool _busy;
+    private bool _disposed;
+
+    private Guid? TargetClientId =>
+        Widget.PlayOnScreenKiosk && Kiosk is not null ? Kiosk.ClientId
+        : Widget.ClientId is Guid id && id != Guid.Empty ? id
+        : null;
+
+    // A kiosk screen is signed out, so it has to be the real kiosk (its viewer token), not just
+    // anyone who opened the kiosk page's address in a browser.
+    private bool CanPress => AllowTrigger && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+
+    private int Columns => Math.Clamp(Widget.Columns, AudioClipSoundboardWidget.MinColumns, AudioClipSoundboardWidget.MaxColumns);
+
+    // An unsaved dashboard in the editor has no company yet (0); the editor is signed in, so the
+    // tenant filter already scopes it.
+    private int? EffectiveCompanyId => CompanyId is > 0 ? CompanyId : null;
+
+    // A clip set to one location only plays on a kiosk there (the playback service refuses it too).
+    private bool PlaysHere(AudioClip clip) => clip.LocationId is not int clipLocation || clipLocation == _kioskLocationId;
+
+    protected override void OnInitialized()
+    {
+        _playback.OnClipPlaybackChanged += HandlePlaybackChanged;
+        _player.OnNowPlayingChanged += HandlePlaybackChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor != ClipsKey)
+        {
+            await LoadClipsAsync();
+        }
+
+        if (TargetClientId != _kioskFor)
+        {
+            await LoadKioskAsync();
+        }
+
+        RefreshKiosk();
+    }
+
+    private string ClipsKey => $"{Widget.ClipIds}|{EffectiveCompanyId}";
+
+    private async Task LoadClipsAsync()
+    {
+        string key = ClipsKey;
+        List<Guid> ids = Widget.GetClipIds();
+        Result<List<AudioClip>> result = await _audioClipService.GetByIdsAsync(ids, EffectiveCompanyId);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            // Keep what's showing and try again in a minute, rather than claim there are no clips.
+            _loadError = _clips.Count == 0;
+            _loadedFor = null;
+            ScheduleRetry();
+            return;
+        }
+
+        Dictionary<Guid, AudioClip> byId = result.Data.ToDictionary(x => x.Id);
+        _clips = ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+        _loaded = true;
+        _loadError = false;
+        _loadedFor = key;
+    }
+
+    // Who the clips play on, and where it is. Looked up again whenever the kiosk changes, and
+    // forgotten if the lookup fails, so an old kiosk's location never greys out the wrong buttons.
+    private async Task LoadKioskAsync()
+    {
+        _kioskFor = TargetClientId;
+        _kioskLocationId = null;
+        _kioskName = null;
+
+        if (TargetClientId is not Guid clientId)
+        {
+            return;
+        }
+
+        Result<Client?> client = await _clientService.GetClientFromIdAsync(clientId);
+        if (client.Data is { } found && (EffectiveCompanyId is null || found.CompanyId == EffectiveCompanyId))
+        {
+            _kioskLocationId = found.LocationId;
+            _kioskName = found.Name;
+        }
+        else
+        {
+            // Try again on the next render.
+            _kioskFor = null;
+        }
+    }
+
+    private void ScheduleRetry()
+    {
+        _retry?.Dispose();
+        _retry = new Timer(_ => _ = InvokeAsync(async () =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            await LoadClipsAsync();
+            StateHasChanged();
+        }), null, TimeSpan.FromMinutes(1), Timeout.InfiniteTimeSpan);
+    }
+
+    private void RefreshKiosk()
+    {
+        if (TargetClientId is not Guid clientId)
+        {
+            _nowPlaying = null;
+            _kioskOnline = false;
+            return;
+        }
+
+        _nowPlaying = _playback.GetNowPlaying(clientId) is { } playing && IsActive(playing.Status) ? playing : null;
+        // The music player hears every kiosk connect and drop, clips or not.
+        _kioskOnline = _player.GetSnapshot(clientId).IsConnected;
+    }
+
+    private static bool IsActive(AudioClipPlayStatus status) =>
+        status is AudioClipPlayStatus.Sent or AudioClipPlayStatus.Preparing or AudioClipPlayStatus.Playing;
+
+    private async Task PlayAsync(AudioClip clip)
+    {
+        if (_busy || !CanPress || TargetClientId is not Guid clientId)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            int? companyId = EffectiveCompanyId ?? clip.CompanyId;
+            string? userId = null;
+            if (Kiosk is null)
+            {
+                Result<string> user = await _securityService.GetCurrentUserIdAsync();
+                userId = user.IsSuccess ? user.Data : null;
+            }
+
+            Result<List<AudioClipKioskOutcome>> result = await _playback.PlayAsync(
+                new AudioClipPlayRequest(clip.Id, [clientId], companyId.Value, AudioClipPlaySource.Manual, userId));
+
+            AudioClipKioskOutcome? outcome = result.Data?.FirstOrDefault();
+            bool failed = false;
+            if (!result.IsSuccess)
+            {
+                ShowMessage(result.Error ?? "Couldn't play that clip.", isError: true);
+                failed = true;
+            }
+            else if (outcome is { Status: not (AudioClipPlayStatus.Sent or AudioClipPlayStatus.Preparing or AudioClipPlayStatus.Playing) })
+            {
+                ShowMessage(outcome.Error ?? "The kiosk couldn't play that clip.", isError: true);
+                failed = true;
+            }
+
+            if (failed)
+            {
+                // The clip may have been deleted, renamed or moved since this screen loaded it, or
+                // the kiosk moved location: look both up again.
+                await LoadClipsAsync();
+                await LoadKioskAsync();
+            }
+
+            RefreshKiosk();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        if (_busy || !CanPress || TargetClientId is not Guid clientId)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            int companyId = EffectiveCompanyId ?? _clips.FirstOrDefault()?.CompanyId ?? 0;
+            Result<bool> result = await _playback.StopAsync(clientId, companyId);
+            if (!result.IsSuccess)
+            {
+                ShowMessage(result.Error ?? "Couldn't stop the clip.", isError: true);
+            }
+
+            RefreshKiosk();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ShowMessage(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+
+        _messageTimer?.Cancel();
+        _messageTimer?.Dispose();
+        _messageTimer = new CancellationTokenSource();
+        CancellationToken token = _messageTimer.Token;
+
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await Task.Delay(MessageFor, token);
+            }
+            catch (TaskCanceledException)
+            {
+                return;
+            }
+
+            if (!_disposed)
+            {
+                _message = null;
+                StateHasChanged();
+            }
+        });
+    }
+
+    private void HandlePlaybackChanged(Guid clientId)
+    {
+        if (clientId != TargetClientId)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            RefreshKiosk();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _playback.OnClipPlaybackChanged -= HandlePlaybackChanged;
+        _player.OnNowPlayingChanged -= HandlePlaybackChanged;
+        _messageTimer?.Cancel();
+        _messageTimer?.Dispose();
+        _retry?.Dispose();
+    }
+}

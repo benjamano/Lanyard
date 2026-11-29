@@ -704,6 +704,38 @@ public class DashboardServiceTests
     }
 
     [TestMethod]
+    public async Task DashboardService_SaveDashboard_PersistsAndUpdatesSoundboardWidget()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+
+        Guid clientId = Guid.NewGuid();
+        Guid first = Guid.NewGuid();
+        Guid second = Guid.NewGuid();
+        AudioClipSoundboardWidget widget = new() { Id = Guid.NewGuid(), ClientId = clientId, IsActive = true };
+        widget.SetClipIds([first, second]);
+
+        dashboard.Widgets = [widget];
+        Result<bool> createResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(createResult.Success, createResult.Error);
+
+        // Reordered, a duplicate dropped, and columns clamped.
+        widget.ClipIds = $"{second},{first},{second}";
+        widget.Columns = 9;
+        widget.PlayOnScreenKiosk = true;
+        Result<bool> updateResult = await service.SaveDashboardAsync(dashboard);
+        Assert.IsTrue(updateResult.Success, updateResult.Error);
+
+        await using ApplicationDbContext ctx = new(options);
+        AudioClipSoundboardWidget saved = await ctx.DashboardWidgets.OfType<AudioClipSoundboardWidget>().SingleAsync(x => x.Id == widget.Id);
+        Assert.AreEqual(clientId, saved.ClientId);
+        CollectionAssert.AreEqual(new[] { second, first }, saved.GetClipIds());
+        Assert.AreEqual(AudioClipSoundboardWidget.MaxColumns, saved.Columns);
+        Assert.IsTrue(saved.PlayOnScreenKiosk);
+    }
+
+    [TestMethod]
     public async Task DashboardService_SaveDashboard_PersistsAndUpdatesMusicSongSearchWidget()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
