@@ -117,6 +117,19 @@ export const videoPublisher = (() => {
 
                 attachIceDiagnostics(pc, report);
 
+                // What the camera actually gave us, and what it can do: the picture's size and
+                // shape are decided by the camera's mode, so this is the first thing to check
+                // when a picture looks squashed or soft.
+                const video = stream.getVideoTracks()[0];
+                if (video) {
+                    const st = video.getSettings ? video.getSettings() : {};
+                    const caps = video.getCapabilities ? video.getCapabilities() : {};
+                    report('capture', `opened ${st.width}x${st.height} @ ${st.frameRate}fps resize=${st.resizeMode}`
+                        + ` (camera: width ${caps.width ? caps.width.min + '-' + caps.width.max : '?'},`
+                        + ` height ${caps.height ? caps.height.min + '-' + caps.height.max : '?'},`
+                        + ` label '${video.label}'); viewer asked ${idealWidth}x${idealHeight}`);
+                }
+
                 // A shared stream may carry audio this viewer didn't ask for; don't send it.
                 // Video gets a higher bitrate cap than the browser's default (about 2.5 Mbps),
                 // which looked soft on a projector: a kiosk now shows its own camera through
