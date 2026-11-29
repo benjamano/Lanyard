@@ -190,7 +190,9 @@ function mountVideo(stageId, mount, sequence) {
     video.className = 'show-video';
     video.playsInline = true;
     video.autoplay = true;
-    video.muted = false;
+    // Silent videos (the editor's preview) are muted rather than just turned down: browsers only
+    // autoplay a muted video before someone has clicked the page.
+    video.muted = mount.volume <= 0;
     video.loop = mount.loop;
     video.volume = Math.min(1, Math.max(0, mount.volume));
     video.style.objectFit = mount.fit;

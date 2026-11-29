@@ -18,6 +18,7 @@
 @inject IDashboardService _dashboardService
 @inject IClientService _clientService
 @inject IProjectionBindingResolver _bindingResolver
+@inject IProjectionProgramRunnerService _runner
 @inject ILogger<ShowStudio> _logger
 
 <PageTitle>Shows</PageTitle>
@@ -400,11 +401,25 @@
 
         try
         {
+            if (_details is null || _draft is null || !_dirty)
+            {
+                return;
+            }
+
             _dirty = false;
             _saving = true;
             StateHasChanged();
 
-            Result<ShowRevision> saved = await _shows.SaveDraftAsync(_details.Show.Id, _draft.Scenes);
+            // A copy: editing carries on while the save is out, and the service must check and
+            // write the same scenes.
+            Guid showId = _details.Show.Id;
+            Result<ShowRevision> saved = await _shows.SaveDraftAsync(showId, _draft.Snapshot());
+
+            // Another show was opened meanwhile: this result belongs to the old one.
+            if (_details?.Show.Id != showId)
+            {
+                return;
+            }
 
             if (!saved.IsSuccess)
             {
@@ -437,6 +452,7 @@
     private static string MediaOf(IEnumerable<ShowScene> scenes) =>
         string.Join(",", ShowValidator.ReferencedIds(scenes).FileIds.Order());
 
+    /// <summary>Saves anything not yet saved, and waits for a save that's already out.</summary>
     private async Task FlushAsync()
     {
         _saveDelay?.Cancel();
@@ -445,6 +461,10 @@
         {
             await SaveAsync();
         }
+
+        // A save that started before this call may still be running: wait for it to finish.
+        await _saveGate.WaitAsync();
+        _saveGate.Release();
     }
 
     private async Task FlushBeforeLeavingAsync(LocationChangingContext context)
@@ -654,13 +674,22 @@
 
         _saveDelay?.Cancel();
         _dirty = false;
+        await FlushAsync();
 
-        Result<bool> deleted = await _projectionService.DeleteProjectionProgramAsync(_details.Show.Id);
+        Guid showId = _details.Show.Id;
+        Result<bool> deleted = await _projectionService.DeleteProjectionProgramAsync(showId);
 
         if (!deleted.IsSuccess)
         {
             _toastService.ShowError(deleted.Error ?? "Couldn't delete the show.");
             return;
+        }
+
+        // As the confirmation says: screens playing it stop, and their windows close.
+        foreach (ProjectionRunState run in _runner.GetRunningStates().Where(r => r.ProgramId == showId))
+        {
+            _runner.Stop(run.ClientId, run.DisplayIndex);
+            await _clientService.CloseTemporaryProjectionWindowOnClientAsync(run.ClientId, run.DisplayIndex);
         }
 
         _details = null;
@@ -711,11 +740,13 @@
 
     private string UniqueName(string name)
     {
-        string candidate = name.Length > 100 ? name[..100] : name;
+        // Room for " 99" on the end, so a numbered name never runs over the 100-character limit.
+        string stem = name.Length > 96 ? name[..96].TrimEnd() : name;
+        string candidate = stem;
 
         for (int n = 2; _summaries.Any(s => string.Equals(s.Name, candidate, StringComparison.OrdinalIgnoreCase)); n++)
         {
-            candidate = $"{name} {n}";
+            candidate = $"{stem} {n}";
         }
 
         return candidate;

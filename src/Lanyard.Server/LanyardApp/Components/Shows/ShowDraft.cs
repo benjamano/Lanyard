@@ -32,6 +32,9 @@ public sealed class ShowDraft
 
     public bool CanUndo => _undo.Count > 0;
 
+    /// <summary>A copy of the scenes as they are now, to hand to a save while editing carries on.</summary>
+    public List<ShowScene> Snapshot() => [.. Scenes.Select(Detach)];
+
     /// <summary>Call before every change, so Undo can go back to how things were.</summary>
     public void Checkpoint()
     {

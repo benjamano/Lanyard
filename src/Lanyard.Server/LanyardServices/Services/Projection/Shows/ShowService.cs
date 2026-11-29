@@ -503,7 +503,7 @@ public sealed class ShowService(
         using IDisposable held = await locks.AcquireAsync(showId);
         await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-        if (await ctx.ShowRevisions.AnyAsync(r => r.ProjectionProgramId == showId && r.IsActive && r.State == ShowRevisionState.Draft))
+        if (await ctx.ShowRevisions.AsNoTracking().TagWithCallSite().AnyAsync(r => r.ProjectionProgramId == showId && r.IsActive && r.State == ShowRevisionState.Draft))
         {
             return;
         }

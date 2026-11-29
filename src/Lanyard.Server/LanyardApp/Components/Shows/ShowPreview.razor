@@ -49,7 +49,11 @@
     private int _sequence;
     private bool _disposed;
 
-    private string RenderKey => $"{Scene?.Id}:{MediaVersion}";
+    // The video hosts are made fresh whenever a video part's settings or place change (SceneStage
+    // keys parts on their content), so those changes start the videos again too.
+    private string RenderKey => Scene is null
+        ? string.Empty
+        : $"{Scene.Id}:{MediaVersion}:{string.Join(";", ShowPlayerPlan.Videos(ShowId, Scene, 0, TimeSpan.Zero).Select(v => $"{v.HostId}|{v.Url}|{v.Fit}|{v.Loop}"))}:{string.Join(";", Scene.Layers.Where(l => l.Kind == SceneLayerKind.Video).Select(l => ShowPlayerPlan.SlotKey(l.Slot, l)))}";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
