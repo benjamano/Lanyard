@@ -495,6 +495,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 case ButtonWidget existingButton when widget is ButtonWidget incomingButton:
                     existingButton.Label = incomingButton.Label;
                     existingButton.Appearance = incomingButton.Appearance;
+                    existingButton.Icon = incomingButton.Icon;
                     existingButton.ActionType = incomingButton.ActionType;
                     existingButton.ClientId = incomingButton.ClientId;
                     existingButton.ProjectionProgramId = incomingButton.ProjectionProgramId;
@@ -897,6 +898,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             {
                 Label = buttonWidget.Label,
                 Appearance = buttonWidget.Appearance,
+                Icon = buttonWidget.Icon,
                 ActionType = buttonWidget.ActionType,
                 ClientId = buttonWidget.ClientId,
                 ProjectionProgramId = buttonWidget.ProjectionProgramId,
@@ -1078,6 +1080,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         {
             targetButton.Label = sourceButton.Label;
             targetButton.Appearance = sourceButton.Appearance;
+            targetButton.Icon = sourceButton.Icon;
             targetButton.ActionType = sourceButton.ActionType;
             targetButton.ClientId = sourceButton.ClientId;
             targetButton.ProjectionProgramId = sourceButton.ProjectionProgramId;

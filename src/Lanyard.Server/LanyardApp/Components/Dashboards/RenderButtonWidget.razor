@@ -4,13 +4,37 @@
 @inject IProjectionProgramRunnerService ProgramRunner
 @inject IClientService ClientService
 
-<div style="width: 100%; height: 100%;">
+@{
+    DashboardButtonIcons.ButtonIcon? icon = DashboardButtonIcons.Find(Widget.Icon);
+
+    // An icon-only button still needs a name for screen readers, voice control and a tooltip.
+    string? iconOnlyName = icon is not null && string.IsNullOrWhiteSpace(Widget.Label) ? icon.Label : null;
+}
+@* Size containment only when an icon is shown: it stops the button's content sizing its grid row. *@
+<div class="button-widget @(icon is null ? null : "has-icon")">
     <FluentButton Appearance="@Widget.Appearance"
                     Style="width: 100%; height: 100%;"
                     Disabled="@(_isExecuting || !CanRunConfiguredAction)"
-                    Title="@(CanRunConfiguredAction ? null : "Only Admins and Managers can control projection programs")"
+                    Title="@(CanRunConfiguredAction ? iconOnlyName : "Only Admins and Managers can control projection programs")"
+                    aria-label="@iconOnlyName"
                     @onclick="HandleClick">
-        @Widget.Label
+        @if (icon is null)
+        {
+            @Widget.Label
+        }
+        else
+        {
+            @* FluentIcon is a Fluent component root, which scoped CSS cannot size - hence the wrapper. *@
+            <span class="button-widget-content">
+                <span class="button-widget-icon" aria-hidden="true">
+                    <FluentIcon Value="@icon.Create()" Color="Color.Custom" CustomColor="currentColor" />
+                </span>
+                @if (!string.IsNullOrWhiteSpace(Widget.Label))
+                {
+                    <span class="button-widget-label">@Widget.Label</span>
+                }
+            </span>
+        }
     </FluentButton>
 </div>
 

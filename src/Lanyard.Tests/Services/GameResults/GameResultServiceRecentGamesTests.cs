@@ -156,6 +156,46 @@ public class GameResultServiceRecentGamesTests
     }
 
     [TestMethod]
+    public void ToRecentGame_SoloMode_TopGunWins_EvenThoughTheBoxTaggedEveryoneRed()
+    {
+        GameResult game = Game(Guid.NewGuid(), DateTime.UtcNow, players: [Player(4, 300, Team.Red), Player(7, 900, Team.Red), Player(9, 500, Team.Green)]);
+        game.GameMode = GameMode.StandardSolo;
+
+        RecentGameDTO dto = GameResultService.ToRecentGame(game);
+
+        Assert.IsTrue(dto.IsSolo);
+        Assert.IsNull(dto.WinningTeam);
+        Assert.AreEqual(7, dto.WinningGunId);
+        Assert.AreEqual(900, dto.WinningScore);
+        Assert.AreEqual(0, dto.TeamTotals.Count);
+    }
+
+    [TestMethod]
+    public void ToRecentGame_UnknownMode_EveryoneOnOneTeam_IsTreatedAsSolo()
+    {
+        GameResult game = Game(Guid.NewGuid(), DateTime.UtcNow, players: [Player(4, 300, Team.Red), Player(7, 900, Team.Red)]);
+
+        RecentGameDTO dto = GameResultService.ToRecentGame(game);
+
+        Assert.IsTrue(dto.IsSolo);
+        Assert.IsNull(dto.WinningTeam);
+        Assert.AreEqual(7, dto.WinningGunId);
+    }
+
+    [TestMethod]
+    public void ToRecentGame_TeamMode_StillPicksTheTeam()
+    {
+        GameResult game = Game(Guid.NewGuid(), DateTime.UtcNow, players: [Player(4, 300, Team.Red), Player(7, 900, Team.Green)]);
+        game.GameMode = GameMode.FastTeam;
+
+        RecentGameDTO dto = GameResultService.ToRecentGame(game);
+
+        Assert.IsFalse(dto.IsSolo);
+        Assert.AreEqual(Team.Green, dto.WinningTeam);
+        Assert.IsNull(dto.WinningGunId);
+    }
+
+    [TestMethod]
     public void ToRecentGame_UsesTheRecordedStart_WhenThereIsOne()
     {
         DateTime ended = new(2026, 11, 28, 15, 0, 0, DateTimeKind.Utc);
@@ -205,6 +245,34 @@ public class GameResultServiceRecentGamesTests
         Assert.IsTrue(result.IsSuccess, result.Error);
         await using ApplicationDbContext verify = new(options);
         Assert.AreEqual(started, (await verify.GameResults.SingleAsync()).StartedAtUtc);
+    }
+
+    [TestMethod]
+    public async Task RecordCompletedGameAsync_StoresTheGameMode()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Guid clientId;
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            Client client = new() { Id = Guid.NewGuid(), Name = "Arena kiosk", CompanyId = CompanyA };
+            ctx.Clients.Add(client);
+            await ctx.SaveChangesAsync();
+            clientId = client.Id;
+        }
+
+        LaserGameStatusDTO status = new()
+        {
+            Status = GameStatus.NotStarted,
+            TotalTimeSeconds = 600,
+            GameMode = GameMode.FastSolo,
+            PlayerScores = [new PlayerScoreDTO { GunId = 1, Score = 100, Accuracy = 20, Team = Team.Red }]
+        };
+
+        Result<bool> result = await GetService(options).RecordCompletedGameAsync(clientId, status, null);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        await using ApplicationDbContext verify = new(options);
+        Assert.AreEqual(GameMode.FastSolo, (await verify.GameResults.SingleAsync()).GameMode);
     }
 
     [TestMethod]
