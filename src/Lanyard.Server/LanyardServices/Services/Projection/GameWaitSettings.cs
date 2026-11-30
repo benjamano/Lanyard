@@ -1,5 +1,7 @@
 using Lanyard.Infrastructure.DTO;
+using System.Text.Json;
 using Lanyard.Infrastructure.Enum;
+using Lanyard.Shared.Projection.Shows;
 
 namespace Lanyard.Application.Services.Projection;
 
@@ -10,6 +12,7 @@ namespace Lanyard.Application.Services.Projection;
 public sealed record GameWaitSettings(ProjectionGameEvent Event, Guid KioskClientId, int? SecondsLeft, int? GiveUpAfterMinutes)
 {
     /// <summary>Null means wait for as long as it takes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public TimeSpan? Timeout => GiveUpAfterMinutes is > 0 ? TimeSpan.FromMinutes(GiveUpAfterMinutes.Value) : null;
 
     /// <param name="valuesByParameterName">The step's parameter values, keyed by parameter name.</param>
@@ -75,6 +78,43 @@ public sealed record GameWaitSettings(ProjectionGameEvent Event, Guid KioskClien
         return Result<GameWaitSettings>.Ok(new GameWaitSettings(gameEvent, kioskClientId, secondsLeft, giveUpAfter));
     }
 
+    /// <summary>The settings as a show scene's AdvanceSettingsJson.</summary>
+    public string ToJson() => JsonSerializer.Serialize(this, SceneLayerSettingsJson.Options);
+
+    /// <summary>
+    /// Reads a show scene's AdvanceSettingsJson, checked by the same rules as <see cref="Parse"/>,
+    /// so a scene that saved can always start.
+    /// </summary>
+    public static Result<GameWaitSettings> ParseJson(string? json)
+    {
+        StoredGameWait? raw = null;
+
+        try
+        {
+            raw = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<StoredGameWait>(json, SceneLayerSettingsJson.Options);
+        }
+        catch (JsonException)
+        {
+        }
+
+        // A missing event must not default to the enum's first value (Get ready).
+        if (raw?.Event is null)
+        {
+            return Result<GameWaitSettings>.Fail("Choose which game event to wait for.");
+        }
+
+        return Parse(new Dictionary<string, string?>
+        {
+            [GameWaitStepNames.GameEventParameter] = raw.Event.Value.ToString(),
+            [GameWaitStepNames.LaserKioskParameter] = raw.KioskClientId?.ToString(),
+            [GameWaitStepNames.SecondsLeftParameter] = raw.SecondsLeft?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [GameWaitStepNames.GiveUpAfterParameter] = raw.GiveUpAfterMinutes?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        });
+    }
+
     private static string? Get(IReadOnlyDictionary<string, string?> values, string name) =>
         values.TryGetValue(name, out string? value) ? value : null;
+
+    // The stored JSON's shape, with nothing defaulted, so a missing field reads as missing.
+    private sealed record StoredGameWait(ProjectionGameEvent? Event, Guid? KioskClientId, int? SecondsLeft, int? GiveUpAfterMinutes);
 }

@@ -1,5 +1,6 @@
 ﻿using Lanyard.Application.Services.Projection;
 using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -9,8 +10,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lanyard.Application.Services;
 
-public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> factory, IClientService clientService) : IProjectionProgramService
+public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> factory, IClientService clientService, IShowConversionService showConversion) : IProjectionProgramService
 {
+    private readonly IShowConversionService _showConversion = showConversion;
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IClientService _clientService = clientService;
 
@@ -289,6 +291,12 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
             await ctx.SaveChangesAsync();
 
+            // Until the show editor replaces this one, its saves rebuild the show from the steps,
+            // so what screens play still follows this editor. The steps are saved either way, so a
+            // failed rebuild (logged by the conversion service) doesn't fail the save or stop the
+            // kiosks hearing about it.
+            await _showConversion.EnsureConvertedAsync(programId, replace: true);
+
             await _clientService.SendUpdatedProjectionProgramInfoToClientsAsync(projectionProgramSteps.First().ProjectionProgramId);
 
             return Result<bool>.Ok(true);
@@ -487,6 +495,9 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             projectionProgramStep.IsActive = false;
 
             await ctx.SaveChangesAsync();
+
+            // Logged by the conversion service if it fails; the step is deleted either way.
+            await _showConversion.EnsureConvertedAsync(projectionProgramStep.ProjectionProgramId, replace: true);
 
             await _clientService.SendUpdatedProjectionProgramInfoToClientsAsync(projectionProgramStep.ProjectionProgramId);
 
