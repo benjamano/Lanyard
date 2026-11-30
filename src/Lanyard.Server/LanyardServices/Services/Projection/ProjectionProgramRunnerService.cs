@@ -32,6 +32,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     private readonly ILaserGameStatusStore _laserGameStatusStore;
     private readonly IShowConversionService _conversion;
     private readonly IShowPublishEvents _publishEvents;
+    private readonly ISceneConditionService? _sceneConditions;
     private readonly ILogger<ProjectionProgramRunnerService> _logger;
 
     public ProjectionProgramRunnerService(
@@ -40,8 +41,10 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         ILogger<ProjectionProgramRunnerService> logger,
         ILaserGameStatusStore laserGameStatusStore,
         IShowConversionService conversion,
-        IShowPublishEvents publishEvents)
+        IShowPublishEvents publishEvents,
+        ISceneConditionService? sceneConditions = null)
     {
+        _sceneConditions = sceneConditions;
         _factory = factory;
         _bindingResolver = bindingResolver;
         _logger = logger;
@@ -80,6 +83,12 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     /// carries on where the show was instead of starting it again. Settable for tests.
     /// </summary>
     public TimeSpan OrphanGrace { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// When no scene in the show can show (every one has conditions that don't hold), how long the
+    /// screen waits before checking again. Settable for tests.
+    /// </summary>
+    public TimeSpan NothingToShowWait { get; init; } = TimeSpan.FromSeconds(15);
 
     public event Action<Guid, int, Guid>? OnProgramStarted;
     public event Action<Guid, int, int>? OnProgramStepAdvanced;
@@ -541,10 +550,44 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             }
 
             bool switched = false;
+            int skippedInARow = 0;
 
             while (!token.IsCancellationRequested)
             {
                 ShowScene scene = show.Scenes[index];
+
+                // A scene whose "show only when…" conditions don't hold is skipped, by the same
+                // rules as reaching the end of it.
+                if (_sceneConditions is not null
+                    && !string.IsNullOrWhiteSpace(scene.ConditionsJson)
+                    && !await _sceneConditions.IsShownAsync(scene.ConditionsJson, run.BindingContext.CompanyId, token))
+                {
+                    // Nothing in the show can show: wait a moment and look again, rather than spin.
+                    if (++skippedInARow >= show.Scenes.Count)
+                    {
+                        skippedInARow = 0;
+                        await Task.Delay(NothingToShowWait, token);
+                    }
+
+                    ProjectionStepPosition skip = ProjectionSequence.Advance(index, show.Scenes.Count, run.CompletedPasses, run.RepeatInfinitely, run.RepeatCount);
+
+                    if (skip.Finished)
+                    {
+                        completedNaturally = true;
+                        break;
+                    }
+
+                    index = skip.Index;
+
+                    lock (_lock)
+                    {
+                        run.CompletedPasses = skip.CompletedPasses;
+                    }
+
+                    continue;
+                }
+
+                skippedInARow = 0;
 
                 // Resolved before the scene is announced, so its first paint already shows live
                 // data rather than flashing the fallback.

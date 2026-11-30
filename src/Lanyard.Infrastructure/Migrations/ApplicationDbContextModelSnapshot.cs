@@ -4646,6 +4646,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("BackgroundVolume")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ConditionsJson")
+                        .HasColumnType("text");
+
                     b.Property<bool>("ContinuePreviousBackground")
                         .HasColumnType("boolean");
 

@@ -54,6 +54,10 @@ public enum SceneLayerKind
     Video = 3,
     Dashboard = 4,
     Camera = 5,
+    Clock = 6,
+    Countdown = 7,
+    QrCode = 8,
+    Slideshow = 9,
 }
 
 public enum ShowRevisionState
@@ -79,6 +83,18 @@ public enum SceneTextAlign
     Centre = 0,
     Left = 1,
     Right = 2,
+}
+
+public enum SceneClockFormat
+{
+    /// <summary>14:05</summary>
+    Time = 0,
+
+    /// <summary>14:05:09</summary>
+    TimeWithSeconds = 1,
+
+    /// <summary>Sat 28 Nov, 14:05</summary>
+    DateAndTime = 2,
 }
 
 public enum SceneImageFit

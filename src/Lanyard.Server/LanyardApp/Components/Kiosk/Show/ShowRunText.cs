@@ -30,6 +30,10 @@ public static class ShowRunText
             SceneLayerKind.Video => "Video",
             SceneLayerKind.Dashboard => "Dashboard",
             SceneLayerKind.Camera => "Live camera",
+            SceneLayerKind.Clock => "Clock",
+            SceneLayerKind.Countdown => "Countdown",
+            SceneLayerKind.QrCode => "QR code",
+            SceneLayerKind.Slideshow => "Slideshow",
             _ => scene.BackgroundKind == SceneBackgroundKind.Video ? "Video" : "Scene",
         };
     }

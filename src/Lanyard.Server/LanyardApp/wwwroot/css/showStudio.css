@@ -591,3 +591,54 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+.studio-time-input {
+    display: block;
+    margin-top: 4px;
+    padding: 6px 8px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 4px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+}
+
+.slideshow-pictures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.slideshow-picture {
+    position: relative;
+    width: 96px;
+    height: 54px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #000;
+}
+
+.slideshow-picture img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.slideshow-picture fluent-button {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: rgb(0 0 0 / .55);
+    color: #fff;
+}
+
+.inspector-conditions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.filmstrip-flag {
+    color: var(--colorBrandForeground1);
+    font-size: 12px;
+}

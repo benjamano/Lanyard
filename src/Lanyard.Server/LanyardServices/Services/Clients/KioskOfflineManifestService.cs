@@ -186,7 +186,9 @@ public class KioskOfflineManifestService(
     /// </summary>
     private static KioskOfflineStepDTO? BuildStep(ShowScene scene, ShowScene? previous, int index, Dictionary<Guid, FileMetadata> videos)
     {
-        if (scene.AdvanceKind == SceneAdvanceKind.GameEvent)
+        // Offline there are no game events to wait for, and nothing to check a scene's
+        // "show only when…" conditions against, so neither kind plays.
+        if (scene.AdvanceKind == SceneAdvanceKind.GameEvent || !string.IsNullOrWhiteSpace(scene.ConditionsJson))
         {
             return null;
         }

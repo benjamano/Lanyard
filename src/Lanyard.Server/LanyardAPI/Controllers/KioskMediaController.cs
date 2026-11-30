@@ -84,7 +84,7 @@ namespace Lanyard.API.Controllers
                     && s.ShowRevision.ProjectionProgram != null && s.ShowRevision.ProjectionProgram.IsActive)
                 .AnyAsync(s => s.BackgroundFileId == fileId
                     || s.Layers.Any(l => l.IsActive
-                        && (l.Kind == SceneLayerKind.Image || l.Kind == SceneLayerKind.Video)
+                        && (l.Kind == SceneLayerKind.Image || l.Kind == SceneLayerKind.Video || l.Kind == SceneLayerKind.Slideshow)
                         && l.SettingsJson.Contains(idText)), cancellationToken);
 
             if (!used)

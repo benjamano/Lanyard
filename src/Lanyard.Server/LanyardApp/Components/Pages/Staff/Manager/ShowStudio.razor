@@ -152,6 +152,10 @@
                         <div class="filmstrip-caption">
                             <span class="filmstrip-number">@(index + 1)</span>
                             <span class="filmstrip-name">@ShowRunText.SceneLabel(scene)</span>
+                            @if (!string.IsNullOrWhiteSpace(scene.ConditionsJson))
+                            {
+                                <span class="filmstrip-flag" title="Only shows when its conditions hold">◐</span>
+                            }
                             <span class="filmstrip-time">@TimeLabel(scene)</span>
                         </div>
                         @if (selected)
@@ -180,7 +184,7 @@
         <aside class="studio-inspector" aria-label="Scene settings">
             @if (SelectedScene is ShowScene current)
             {
-                <SceneInspector @key="@($"{current.Id}:{_inspectorVersion}")" Scene="current" Dashboards="_dashboards" VideoDevices="_videoDevices" Edit="EditAsync" />
+                <SceneInspector @key="@($"{current.Id}:{_inspectorVersion}")" Scene="current" ShowId="_details.Show.Id" CompanyId="_details.Show.CompanyId" Dashboards="_dashboards" VideoDevices="_videoDevices" Edit="EditAsync" />
             }
             else
             {

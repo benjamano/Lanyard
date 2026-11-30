@@ -624,6 +624,7 @@ public sealed class ShowService(
         target.AdvanceKind = source.AdvanceKind;
         target.DurationMilliseconds = source.DurationMilliseconds;
         target.AdvanceSettingsJson = source.AdvanceKind == SceneAdvanceKind.GameEvent ? source.AdvanceSettingsJson : null;
+        target.ConditionsJson = string.IsNullOrWhiteSpace(source.ConditionsJson) ? null : source.ConditionsJson;
     }
 
     /// <summary>Copies of the scenes and their layers with new ids, ready to add to another revision.</summary>

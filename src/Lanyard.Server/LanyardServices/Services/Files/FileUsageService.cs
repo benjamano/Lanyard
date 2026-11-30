@@ -119,7 +119,7 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
                 .ToListAsync(cancellationToken);
 
             var mediaLayers = await db.ShowSceneLayers.AsNoTracking().TagWithCallSite()
-                .Where(x => x.IsActive && (x.Kind == SceneLayerKind.Image || x.Kind == SceneLayerKind.Video)
+                .Where(x => x.IsActive && (x.Kind == SceneLayerKind.Image || x.Kind == SceneLayerKind.Video || x.Kind == SceneLayerKind.Slideshow)
                     && x.ShowScene!.IsActive && x.ShowScene.ShowRevision!.IsActive
                     && x.ShowScene.ShowRevision.State != ShowRevisionState.Superseded
                     && x.ShowScene.ShowRevision.ProjectionProgram!.IsActive)
