@@ -162,9 +162,13 @@ public class KioskOfflineManifestService(
             ProgramName = program.Name,
         };
 
+        // What's on the offline screen before each scene: the last scene that made a step, so a held
+        // copy after a scene left out offline isn't mistaken for a copy of that one.
+        ShowScene? onScreen = null;
+
         for (int i = 0; i < scenes.Count; i++)
         {
-            KioskOfflineStepDTO? offlineStep = BuildStep(scenes[i], i > 0 ? scenes[i - 1] : null, i, videos);
+            KioskOfflineStepDTO? offlineStep = BuildStep(scenes[i], onScreen, i, videos);
 
             if (offlineStep == null)
             {
@@ -173,6 +177,7 @@ public class KioskOfflineManifestService(
             }
 
             display.Steps.Add(offlineStep);
+            onScreen = scenes[i];
         }
 
         return display;

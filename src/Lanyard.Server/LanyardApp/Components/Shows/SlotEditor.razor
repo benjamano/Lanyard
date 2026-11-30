@@ -138,14 +138,14 @@
                                 <img src="@ShowPlayerPlan.MediaUrl(ShowId, slide)" alt="@($"Picture {index + 1}")" />
                                 <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Dismiss())"
                                               Title="Take out" aria-label="@($"Take out picture {index + 1}")"
-                                              OnClick="@(() => Change<SlideshowLayerSettings>(s => s with { FileIds = [.. s.FileIds.Where((_, i) => i != remove)] }, immediate: true))" />
+                                              OnClick="@(() => Change<SlideshowLayerSettings>(s => s with { FileIds = [.. (s.FileIds ?? []).Where((_, i) => i != remove)] }, immediate: true))" />
                             </div>
                         }
                     </div>
                     <FilePicker @key="@((slides.FileIds ?? []).Count)"
                                 SelectedFileId="@null"
                                 AllowedExtensions="ShowStudioFiles.ImageExtensions"
-                                OnFileSelected="@(id => Guid.TryParse(id, out Guid g) ? Change<SlideshowLayerSettings>(s => s with { FileIds = [.. s.FileIds, g] }, immediate: true) : Task.CompletedTask)" />
+                                OnFileSelected="@(id => Guid.TryParse(id, out Guid g) ? Change<SlideshowLayerSettings>(s => s with { FileIds = [.. s.FileIds ?? [], g] }, immediate: true) : Task.CompletedTask)" />
                     <FluentTextInput Label="Seconds each picture shows" TextInputType="TextInputType.Number" Value="@slides.SecondsEach.ToString()"
                                      ValueChanged="@((string? v) => int.TryParse(v, out int n) ? Change<SlideshowLayerSettings>(s => s with { SecondsEach = Math.Clamp(n, 2, 600) }) : Task.CompletedTask)" />
                     <FitSelect Value="slides.Fit" ValueChanged="@(v => Change<SlideshowLayerSettings>(s => s with { Fit = v }))" />

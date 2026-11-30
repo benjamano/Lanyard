@@ -33,8 +33,18 @@ public static class ShowTime
     public static long TodayAtUnixMs(TimeOnly target)
     {
         DateTime local = DateTime.SpecifyKind(VenueNow().Date + target.ToTimeSpan(), DateTimeKind.Unspecified);
+
+        // A time in the hour the clocks skip in spring doesn't exist that day: count to an hour later.
+        if (Uk.IsInvalidTime(local))
+        {
+            local = local.AddHours(1);
+        }
+
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, Uk)).ToUnixTimeMilliseconds();
     }
+
+    /// <summary>Today's venue date as yyyy-MM-dd, so the player can tell when a countdown should move on a day.</summary>
+    public static string VenueDate() => VenueNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>What a countdown shows right now: "4:59", "1:02:03", or the done text once it's passed.</summary>
     public static string Countdown(TimeOnly target, string doneText)

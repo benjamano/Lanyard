@@ -41,18 +41,46 @@ function formatRemaining(ms) {
     return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`;
 }
 
+// The venue's date (yyyy-MM-dd), for moving a countdown on to the next day's target.
+const venueDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+// Sets ticking text, refitting its box when the text's length changes (digits to words, say).
+function setTicker(el, text) {
+    if (el.textContent === text) {
+        return;
+    }
+
+    const lengthChanged = el.textContent.length !== text.length;
+    el.textContent = text;
+
+    if (lengthChanged) {
+        const box = el.closest('[data-fit="1"]');
+        if (box) {
+            fit(box);
+        }
+    }
+}
+
 function tick() {
     const now = Date.now();
 
     for (const el of document.querySelectorAll('[data-clock]')) {
         const format = clockFormats[el.dataset.clock] ?? clockFormats.time;
-        // en-GB puts a comma between the date and the time already ("Sat 28 Nov, 14:05").
-        el.textContent = format.format(now).replace(/^(\w{3}) /, '$1 ');
+        setTicker(el, format.format(now));
     }
 
+    const today = venueDate.format(now);
+
     for (const el of document.querySelectorAll('[data-countdown-to]')) {
+        // Left on screen past midnight: count to the same time on the new day.
+        if (el.dataset.countdownDay && el.dataset.countdownDay < today) {
+            const days = Math.round((Date.parse(today) - Date.parse(el.dataset.countdownDay)) / 86400000);
+            el.dataset.countdownTo = String(Number(el.dataset.countdownTo) + days * 86400000);
+            el.dataset.countdownDay = today;
+        }
+
         const remaining = Number(el.dataset.countdownTo) - now;
-        el.textContent = remaining > 0 ? formatRemaining(remaining) : (el.dataset.done ?? '');
+        setTicker(el, remaining > 0 ? formatRemaining(remaining) : (el.dataset.done ?? ''));
     }
 
     for (const show of document.querySelectorAll('.show-slideshow')) {
@@ -116,6 +144,16 @@ export function enter(plan) {
     fitAll(stage);
     runTransition(stage, previous, plan);
     preload(plan.preload);
+}
+
+// Nothing in the show can show right now: stop every video (Blazor empties the stages).
+export function clear() {
+    clearTimeout(finishTimer);
+    leaving = null;
+
+    for (const stageId of [...stageVideos.keys()]) {
+        releaseStage(stageId, null);
+    }
 }
 
 export function setPaused(isPaused) {

@@ -551,6 +551,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             bool switched = false;
             int skippedInARow = 0;
+            bool showingNothing = false;
 
             while (!token.IsCancellationRequested)
             {
@@ -562,11 +563,42 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     && !string.IsNullOrWhiteSpace(scene.ConditionsJson)
                     && !await _sceneConditions.IsShownAsync(scene.ConditionsJson, run.BindingContext.CompanyId, token))
                 {
-                    // Nothing in the show can show: wait a moment and look again, rather than spin.
+                    // Nothing in the show can show: clear the screen (once), wait a moment, and look
+                    // again, still picking up a publish, the schedule or a skip meanwhile.
                     if (++skippedInARow >= show.Scenes.Count)
                     {
                         skippedInARow = 0;
+
+                        if (!showingNothing)
+                        {
+                            showingNothing = true;
+                            ShowNothing(clientId, displayIndex, run);
+                        }
+
                         await Task.Delay(NothingToShowWait, token);
+
+                        if (await ScheduledSwapAsync(clientId, displayIndex, run, token) is LoadedShow scheduledNow)
+                        {
+                            TakePendingStepIndex(run);
+                            TakePendingShow(run);
+                            show = scheduledNow;
+                            index = 0;
+                            continue;
+                        }
+
+                        if (TakePendingShow(run) is LoadedShow published && published.ShowId == show.ShowId)
+                        {
+                            TakePendingStepIndex(run);
+                            show = published;
+                            index = 0;
+                            continue;
+                        }
+
+                        if (TakePendingStepIndex(run) is int asked && asked < show.Scenes.Count)
+                        {
+                            index = asked;
+                            continue;
+                        }
                     }
 
                     ProjectionStepPosition skip = ProjectionSequence.Advance(index, show.Scenes.Count, run.CompletedPasses, run.RepeatInfinitely, run.RepeatCount);
@@ -587,6 +619,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     continue;
                 }
 
+                showingNothing = false;
                 skippedInARow = 0;
 
                 // Resolved before the scene is announced, so its first paint already shows live
@@ -597,7 +630,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 {
                     // The revision and the index into it change together, so nobody reading the
                     // state ever sees one revision's scenes with the other's index.
-                    ShowScene? previous = run.StepSequence > 0 && ReferenceEquals(run.Show, show) && run.CurrentStepIndex < show.Scenes.Count
+                    ShowScene? previous = run.StepSequence > 0 && ReferenceEquals(run.Show, show) && run.CurrentStepIndex >= 0 && run.CurrentStepIndex < show.Scenes.Count
                         ? show.Scenes[run.CurrentStepIndex]
                         : null;
 
@@ -753,6 +786,25 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         }
     }
 
+    /// <summary>
+    /// Takes the scene off screen when nothing in the show can show: the state has no current scene
+    /// (index -1), and pages draw nothing until a scene is announced again.
+    /// </summary>
+    private void ShowNothing(Guid clientId, int displayIndex, RunningProgram run)
+    {
+        lock (_lock)
+        {
+            run.CurrentStepIndex = -1;
+            run.StepSequence++;
+            run.BoundValues = NoBoundValues;
+            run.SceneStartedAt = run.PlayClock.Elapsed;
+        }
+
+        _logger.LogInformation("Client {ClientId} display {DisplayIndex}: no scene in show {ProgramId} can show right now", clientId, displayIndex, run.ProgramId);
+
+        Raise(OnProgramStepAdvanced, clientId, displayIndex, -1);
+    }
+
     private static IReadOnlyList<string> TokenKeys(ShowScene scene)
     {
         List<string> keys = [];
@@ -768,6 +820,15 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     TitleLayerSettings title = SceneLayerSettingsJson.Deserialize<TitleLayerSettings>(layer.SettingsJson);
                     keys.AddRange(ShowTokens.Find(title.Title).Select(t => t.Key));
                     keys.AddRange(ShowTokens.Find(title.Subtitle).Select(t => t.Key));
+                    break;
+                case SceneLayerKind.Clock:
+                    keys.AddRange(ShowTokens.Find(SceneLayerSettingsJson.Deserialize<ClockLayerSettings>(layer.SettingsJson).Label).Select(t => t.Key));
+                    break;
+                case SceneLayerKind.Countdown:
+                    keys.AddRange(ShowTokens.Find(SceneLayerSettingsJson.Deserialize<CountdownLayerSettings>(layer.SettingsJson).Label).Select(t => t.Key));
+                    break;
+                case SceneLayerKind.QrCode:
+                    keys.AddRange(ShowTokens.Find(SceneLayerSettingsJson.Deserialize<QrCodeLayerSettings>(layer.SettingsJson).Caption).Select(t => t.Key));
                     break;
             }
         }

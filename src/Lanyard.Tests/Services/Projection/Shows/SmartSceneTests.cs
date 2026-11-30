@@ -200,11 +200,51 @@ public class SmartSceneTests
 
         await runner.StartAsync(clientId, 0, showId, true, 0, false);
         await Task.Delay(400);
-        Assert.AreEqual(0, runner.GetRunningState(clientId, 0)!.StepSequence, "nothing announced while nothing can show");
+        Assert.IsNull(runner.GetRunningState(clientId, 0)!.CurrentScene, "nothing on screen while nothing can show");
 
         open = true;
 
         Assert.IsTrue(await WaitUntilAsync(() => TextOn(runner, clientId) == "Only when open"));
         runner.Stop(clientId, 0);
+    }
+
+    [TestMethod]
+    public async Task WhenTheSceneOnScreenStopsQualifying_AndNothingElseCan_TheScreenClears()
+    {
+        bool partyOn = true;
+        string party = TimeWindow(new(1, 0), new(2, 0));
+        (ProjectionProgramRunnerService runner, Guid clientId, Guid showId) = await RunnerWithAsync(
+            new FakeConditions(_ => partyOn), Named("Party welcome", party, ms: 300));
+
+        int? lastAnnounced = null;
+        runner.OnProgramStepAdvanced += (_, _, i) => lastAnnounced = i;
+
+        await runner.StartAsync(clientId, 0, showId, true, 0, false);
+        Assert.IsTrue(await WaitUntilAsync(() => TextOn(runner, clientId) == "Party welcome"));
+
+        partyOn = false;
+
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0)?.CurrentScene is null && lastAnnounced == -1));
+        runner.Stop(clientId, 0);
+    }
+
+    [TestMethod]
+    public void ACountdownToAMissingSpringHour_DoesntBreak()
+    {
+        Func<DateTime> was = ShowTime.UtcNow;
+
+        try
+        {
+            // Sunday 29 March 2026: 01:00 to 02:00 UK doesn't happen.
+            ShowTime.UtcNow = () => new DateTime(2026, 3, 29, 0, 30, 0, DateTimeKind.Utc);
+
+            long target = ShowTime.TodayAtUnixMs(new TimeOnly(1, 30));
+
+            Assert.AreEqual(new DateTimeOffset(2026, 3, 29, 1, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), target, "counts to 02:30 BST, an hour on");
+        }
+        finally
+        {
+            ShowTime.UtcNow = was;
+        }
     }
 }

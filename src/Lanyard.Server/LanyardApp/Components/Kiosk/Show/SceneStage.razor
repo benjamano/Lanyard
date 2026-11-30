@@ -73,7 +73,7 @@
                                 <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(countdown.Label, BoundValues)</span></div>
                             }
                             <div class="show-title-main" data-fit="1">
-                                <span class="show-text-inner show-ticker" data-countdown-to="@ShowTime.TodayAtUnixMs(countdown.Target)" data-done="@countdown.DoneText">@ShowTime.Countdown(countdown.Target, countdown.DoneText)</span>
+                                <span class="show-text-inner show-ticker" data-countdown-to="@ShowTime.TodayAtUnixMs(countdown.Target)" data-countdown-day="@ShowTime.VenueDate()" data-done="@countdown.DoneText">@ShowTime.Countdown(countdown.Target, countdown.DoneText)</span>
                             </div>
                         </div>
                         break;

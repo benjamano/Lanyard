@@ -11,7 +11,7 @@ public static class ShowRunText
     public static string SceneLine(ProjectionRunState run) =>
         run.CurrentScene is ShowScene scene
             ? $"Scene {run.CurrentStepIndex + 1} of {run.Scenes.Count}: {SceneLabel(scene)}"
-            : "Starting…";
+            : run.StepSequence > 0 ? "Nothing to show right now: no scene's conditions hold" : "Starting…";
 
     public static string SceneLabel(ShowScene scene)
     {
