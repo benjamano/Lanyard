@@ -253,6 +253,8 @@
                 @for (int i = 0; i < _actionRows.Count; i++)
                 {
                     int index = i;
+                    @* Fields on the left (they wrap), remove on the right, level with the first line's boxes. *@
+                    <div class="automation-action-row">
                     <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8" VerticalGap="8" Wrap="true">
                         <div>
                             <FluentSelect TOption="string"
@@ -524,10 +526,15 @@
                                 }
                             }
                         }
+                    </FluentStack>
+                    <div class="automation-action-remove">
+                        <span class="automation-action-spacer" aria-hidden="true"></span>
                         <FluentButton IconStart="new Icons.Regular.Size20.Dismiss()"
                             Disabled="@(_actionRows.Count <= 1)"
+                            Title="Remove this action" aria-label="Remove this action"
                             OnClick="@(() => RemoveActionRow(index))" />
-                    </FluentStack>
+                    </div>
+                    </div>
                 }
 
                 <div>
