@@ -76,6 +76,7 @@ public class ShowGalleryTests
         // Never published: only the draft exists.
         Guid showId = (await shows.CreateShowAsync("Draft show", null)).Data!.Id;
         ShowScene scene = ShowDraft.NewScene();
+        scene.DurationMilliseconds = 200;
         ShowDraft.Update<TitleLayerSettings>(scene.Layers[0], s => s with { Title = "Work in progress" });
         Assert.IsTrue((await shows.SaveDraftAsync(showId, [scene])).IsSuccess);
 
@@ -89,8 +90,12 @@ public class ShowGalleryTests
         Assert.AreEqual("Work in progress", SceneLayerSettingsJson.Deserialize<TitleLayerSettings>(runner.GetRunningState(clientId, 0)!.Scenes[0].Layers[0].SettingsJson).Title);
 
         int revision = runner.GetRunningState(clientId, 0)!.RevisionNumber;
+        int sequence = runner.GetRunningState(clientId, 0)!.StepSequence;
         Assert.IsTrue((await shows.PublishAsync(showId, null)).IsSuccess);
-        await Task.Delay(500);
+
+        // Several scene boundaries pass (each scene is 200 ms), where a swap would happen.
+        await Task.Delay(1000);
+        Assert.IsTrue(runner.GetRunningState(clientId, 0)!.StepSequence > sequence + 2);
 
         Assert.AreEqual(revision, runner.GetRunningState(clientId, 0)!.RevisionNumber, "a preview isn't swapped by a publish");
         runner.Stop(clientId, 0);

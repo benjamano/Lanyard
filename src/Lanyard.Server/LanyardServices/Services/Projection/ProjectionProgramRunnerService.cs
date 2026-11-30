@@ -303,6 +303,19 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             Result<LoadedShow> loaded = await LoadPublishedShowAsync(context, playing, playDraft ? ShowRevisionState.Draft : ShowRevisionState.Published);
 
+            // A draft hasn't been through Publish's checks (it may never have been, if it was
+            // converted, and a file or dashboard may have gone since it was saved): run them now.
+            if (playDraft && loaded.IsSuccess)
+            {
+                Result<bool> valid = ShowValidator.Validate(loaded.Data!.Scenes);
+                string? referenceError = valid.IsSuccess ? await ShowService.CheckReferencesAsync(context, program.CompanyId, loaded.Data.Scenes) : null;
+
+                if (!valid.IsSuccess || referenceError is not null)
+                {
+                    return Result<Guid>.Fail($"The draft can't play yet: {valid.Error ?? referenceError}");
+                }
+            }
+
             // A scheduled show that can't play (never published, say) gives way to the usual one.
             if (!loaded.IsSuccess && playing.Id != program.Id)
             {

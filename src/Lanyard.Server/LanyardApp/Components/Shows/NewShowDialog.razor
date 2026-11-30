@@ -2,7 +2,7 @@
 <FluentDialogBody>
     <ChildContent>
         <div class="new-show">
-            <FluentTextInput Label="Name" @bind-Value="_name" @bind-Value:after="StateHasChanged" Immediate="true" MaxLength="100" />
+            <FluentTextInput Label="Name" Value="@_name" ValueChanged="@((string? v) => { _name = v; _nameTouched = true; })" Immediate="true" MaxLength="100" />
 
             <div class="studio-label">Start from</div>
             <div class="template-grid" role="radiogroup" aria-label="Start from">
@@ -54,8 +54,9 @@
 
     private void Choose(ShowTemplate template)
     {
-        // A name still at its suggestion follows the choice, so "Party welcome" gets that name.
-        if (!_nameTouched || _name == SuggestedName || ShowTemplates.All.Any(t => t.Name == _name))
+        // A name nobody has typed (still the suggestion, or a template's name) follows the choice,
+        // so "Party welcome" gets that name; one they typed is kept.
+        if (!_nameTouched || string.IsNullOrWhiteSpace(_name) || _name == SuggestedName || ShowTemplates.All.Any(t => t.Name == _name))
         {
             _name = template.Key == "blank" ? SuggestedName : template.Name;
         }
@@ -63,9 +64,6 @@
         _template = template.Key;
     }
 
-    private async Task CreateAsync()
-    {
-        _nameTouched = true;
+    private async Task CreateAsync() =>
         await Dialog.CloseAsync(new NewShowChoice(_name!.Trim(), _template));
-    }
 }

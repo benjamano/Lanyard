@@ -651,14 +651,16 @@
         List<ShowScene> scenes = (ShowTemplates.Find(choice.TemplateKey) ?? ShowTemplates.All[0]).Scenes();
         Result<ShowRevision> filled = await _shows.SaveDraftAsync(created.Data!.Id, scenes);
 
+        _summaries.Add(new ShowSummary(created.Data.Id, name, string.Empty, filled.IsSuccess ? scenes.Count : 0, null, true));
+        _summaries = [.. _summaries.OrderBy(s => s.Name)];
+        await LoadShowAsync(created.Data.Id);
+
+        // The starting scenes couldn't be saved: start it with a blank scene, as before templates.
         if (!filled.IsSuccess)
         {
             _toastService.ShowWarning($"The show was made, but its starting scenes couldn't be added: {filled.Error}");
+            await AddSceneAsync();
         }
-
-        _summaries.Add(new ShowSummary(created.Data.Id, name, string.Empty, scenes.Count, null, true));
-        _summaries = [.. _summaries.OrderBy(s => s.Name)];
-        await LoadShowAsync(created.Data.Id);
         _navigationManager.NavigateTo($"/manage/shows/{created.Data.Id}", replace: true);
     }
 
@@ -672,6 +674,13 @@
         }
 
         await FlushAsync();
+
+        // The draft on the server is older than what's on screen here: playing it would mislead.
+        if (_saveError is not null)
+        {
+            _toastService.ShowWarning($"Fix this first, so the screen plays what you see here: {_saveError}");
+            return;
+        }
 
         await _dialogService.ShowDialogAsync<PlayOnScreenDialog>(options =>
         {

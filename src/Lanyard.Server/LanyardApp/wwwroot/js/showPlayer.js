@@ -176,16 +176,14 @@ export function fitWithin(element, attempt = 0) {
         return;
     }
 
-    tick();
-
-    // Inside a dialog that's still opening, boxes measure nothing for a frame or two: try again.
-    const boxes = [...element.querySelectorAll('[data-fit="1"]')];
-
-    if (boxes.some(box => !box.clientHeight) && attempt < 30) {
+    // Inside a dialog that's still opening, the thumbnail itself measures nothing for a frame or
+    // two: try again until it has a size.
+    if (!element.clientHeight && attempt < 30) {
         requestAnimationFrame(() => fitWithin(element, attempt + 1));
         return;
     }
 
+    tick();
     fitAll(element);
 }
 
