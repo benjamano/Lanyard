@@ -513,3 +513,81 @@
         transform: scale(.1109);
     }
 }
+
+/* A screen's schedule (DisplayScheduleDialog). */
+.schedule-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.schedule-now {
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--colorBrandBackground2);
+    color: var(--colorNeutralForeground1);
+}
+
+.schedule-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    align-items: end;
+    padding: 10px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 6px;
+}
+
+.schedule-days {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.schedule-day {
+    width: 36px;
+    height: 32px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 4px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground2);
+    cursor: pointer;
+}
+
+.schedule-day.is-on {
+    background: var(--colorBrandBackground);
+    border-color: var(--colorBrandBackground);
+    color: var(--colorNeutralForegroundOnBrand);
+}
+
+.schedule-times {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    color: var(--colorNeutralForeground2);
+}
+
+.schedule-times input {
+    margin-left: 4px;
+    padding: 4px 6px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 4px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+}
+
+.schedule-row-tools {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.schedule-error {
+    color: #c50f1f;
+}
+
+@media (max-width: 600px) {
+    .schedule-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

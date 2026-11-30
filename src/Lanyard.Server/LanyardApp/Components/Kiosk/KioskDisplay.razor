@@ -23,7 +23,7 @@
             {
                 <SceneStage @key="content.Key"
                             Scene="content.Scene"
-                            ShowId="ShowId"
+                            ShowId="content.ShowId"
                             Stage="stage"
                             BoundValues="content.Values"
                             ClientId="ClientId"
@@ -66,7 +66,9 @@
 
     // Key changes whenever a stage gets a different scene, so its elements (and the video hosts
     // showPlayer.js fills) are made fresh. A held copy of the scene keeps the key and the video.
-    private sealed record StageContent(ShowScene Scene, int Key, IReadOnlyDictionary<string, string> Values);
+    // ShowId: the show the scene came from, for its media. A display's channel can move to another
+    // show than the one this page was opened for.
+    private sealed record StageContent(ShowScene Scene, Guid ShowId, int Key, IReadOnlyDictionary<string, string> Values);
 
     private readonly StageContent?[] _stages = new StageContent?[2];
     private int _front;
@@ -226,7 +228,7 @@
         int target = front is null || continues ? _front : 1 - _front;
         int? previous = front is null || continues ? null : _front;
 
-        _stages[target] = new StageContent(scene, continues ? front!.Key : state.StepSequence, state.BoundValues);
+        _stages[target] = new StageContent(scene, state.ProgramId, continues ? front!.Key : state.StepSequence, state.BoundValues);
         _front = target;
 
         // Only a page that joined part-way through (a reload) picks its videos up mid-scene.
@@ -234,13 +236,13 @@
         TimeSpan backgroundPlayed = _firstScene ? state.BackgroundPlayed : TimeSpan.Zero;
         _firstScene = false;
 
-        List<ShowVideoMount> videos = ShowPlayerPlan.Videos(ShowId, scene, target, played, backgroundPlayed);
+        List<ShowVideoMount> videos = ShowPlayerPlan.Videos(state.ProgramId, scene, target, played, backgroundPlayed);
 
         if (continues)
         {
             // Videos already playing in the same place on this stage keep playing; they only take
             // this scene's loop, volume and end reporting.
-            HashSet<(string, string)> playing = [.. ShowPlayerPlan.Videos(ShowId, front!.Scene, target, TimeSpan.Zero).Select(v => (v.HostId, v.Url))];
+            HashSet<(string, string)> playing = [.. ShowPlayerPlan.Videos(front!.ShowId, front.Scene, target, TimeSpan.Zero).Select(v => (v.HostId, v.Url))];
             videos = [.. videos.Select(v => playing.Contains((v.HostId, v.Url)) ? v with { Keep = true } : v)];
         }
 
@@ -255,7 +257,7 @@
             continues,
             _isPaused,
             videos,
-            ShowPlayerPlan.Preload(ShowId, next));
+            ShowPlayerPlan.Preload(state.ProgramId, next));
 
         StateHasChanged();
 

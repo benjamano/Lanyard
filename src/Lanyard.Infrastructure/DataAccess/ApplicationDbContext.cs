@@ -77,6 +77,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<ShowRevision> ShowRevisions { get; set; }
         public DbSet<ShowScene> ShowScenes { get; set; }
         public DbSet<ShowSceneLayer> ShowSceneLayers { get; set; }
+        public DbSet<ClientProjectionScheduleSlot> ClientProjectionScheduleSlots { get; set; }
         public DbSet<Dashboard> Dashboards { get; set; }
         public DbSet<DashboardWidget> DashboardWidgets { get; set; }
         public DbSet<FileMetadata> FileMetadata { get; set; }
@@ -1594,6 +1595,12 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<PlaylistSongMember>().HasQueryFilter(x => TenantFilterDisabled || x.Playlist!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ProjectionProgramStep>().HasQueryFilter(x => TenantFilterDisabled || x.ProjectionProgram!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ProjectionProgramParameterValue>().HasQueryFilter(x => TenantFilterDisabled || x.ProjectionProgramStep!.ProjectionProgram!.CompanyId == TenantCompanyId);
+            modelBuilder.Entity<ClientProjectionScheduleSlot>(entity =>
+            {
+                entity.HasOne(x => x.ClientProjectionSettings).WithMany(x => x.ScheduleSlots).HasForeignKey(x => x.ClientProjectionSettingsId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.ProjectionProgram).WithMany().HasForeignKey(x => x.ProjectionProgramId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasQueryFilter(x => TenantFilterDisabled || x.ClientProjectionSettings!.Client!.CompanyId == TenantCompanyId);
+            });
             modelBuilder.Entity<ShowRevision>(entity =>
             {
                 entity.HasOne(x => x.ProjectionProgram).WithMany(x => x.Revisions).HasForeignKey(x => x.ProjectionProgramId).OnDelete(DeleteBehavior.Cascade);

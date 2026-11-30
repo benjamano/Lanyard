@@ -1787,6 +1787,42 @@ namespace Lanyard.Infrastructure.Migrations
                     b.ToTable("ClientHealthSnapshots");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ClientProjectionScheduleSlot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientProjectionSettingsId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Days")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ProjectionProgramId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientProjectionSettingsId");
+
+                    b.HasIndex("ProjectionProgramId");
+
+                    b.ToTable("ClientProjectionScheduleSlots");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.ClientProjectionSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6905,6 +6941,25 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Navigation("Client");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ClientProjectionScheduleSlot", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.ClientProjectionSettings", "ClientProjectionSettings")
+                        .WithMany("ScheduleSlots")
+                        .HasForeignKey("ClientProjectionSettingsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.ProjectionProgram", "ProjectionProgram")
+                        .WithMany()
+                        .HasForeignKey("ProjectionProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ClientProjectionSettings");
+
+                    b.Navigation("ProjectionProgram");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.ClientProjectionSettings", b =>
                 {
                     b.HasOne("Lanyard.Infrastructure.Models.Client", "Client")
@@ -8448,6 +8503,11 @@ namespace Lanyard.Infrastructure.Migrations
             modelBuilder.Entity("Lanyard.Infrastructure.Models.Client", b =>
                 {
                     b.Navigation("Credentials");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.ClientProjectionSettings", b =>
+                {
+                    b.Navigation("ScheduleSlots");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.ClientSelfTestRun", b =>

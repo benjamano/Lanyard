@@ -167,6 +167,7 @@ builder.Services.AddScoped<IProjectionProgramService, ProjectionProgramService>(
 builder.Services.AddSingleton<ShowLocks>();
 builder.Services.AddSingleton<IShowPublishEvents, ShowPublishEvents>();
 builder.Services.AddScoped<IShowService, ShowService>();
+builder.Services.AddScoped<IChannelScheduleService, ChannelScheduleService>();
 builder.Services.AddSingleton<IShowConversionService, ShowConversionService>();
 builder.Services.AddHostedService<ShowConversionHostedService>();
 builder.Services.AddScoped<ICourseService, CourseService>();

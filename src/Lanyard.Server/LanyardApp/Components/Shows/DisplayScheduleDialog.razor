@@ -1,0 +1,203 @@
+@using System.Globalization
+@using Lanyard.Application.Services.Projection.Shows
+@using Lanyard.Shared.Kiosk
+@using Lanyard.Shared.Projection.Shows
+
+@inject IChannelScheduleService _channels
+@inject IShowService _shows
+
+@* A screen's schedule: the show it plays at different times of day, over its usual show. *@
+<HeadContent>
+    <link rel="stylesheet" href="css/showStudio.css" />
+</HeadContent>
+
+<FluentDialogBody>
+    <ChildContent>
+        @if (_channel is null)
+        {
+            <FluentSpinner />
+        }
+        else
+        {
+            <div class="schedule-dialog">
+                <FluentText>
+                    Usually plays <strong>@_channel.Settings.ProjectionProgram?.Name</strong>. Add times when it should play
+                    something else, such as a party show at the weekend. If two times overlap, the higher one in the list wins.
+                </FluentText>
+
+                <div class="schedule-now" role="status">@NowText</div>
+
+                @for (int i = 0; i < _rows.Count; i++)
+                {
+                    int index = i;
+                    Row row = _rows[index];
+
+                    <div class="schedule-row">
+                        <FluentSelect TOption="string" TValue="string" Label="Show"
+                                      Value="@row.ShowId"
+                                      ValueChanged="@((string? v) => row.ShowId = v ?? string.Empty)"
+                                      Style="min-width: 0;">
+                            <FluentOption Value="@string.Empty">Choose a show…</FluentOption>
+                            @foreach (ShowSummary show in _showList)
+                            {
+                                <FluentOption Value="@show.Id.ToString()">@show.Name</FluentOption>
+                            }
+                        </FluentSelect>
+
+                        <div class="schedule-days" role="group" aria-label="Days">
+                            @foreach (DayOfWeek day in WeekFromMonday)
+                            {
+                                ShowDays flag = ShowChannel.DayFlag(day);
+                                bool on = row.Days.HasFlag(flag);
+                                <button type="button" class="schedule-day @(on ? "is-on" : null)" aria-pressed="@(on ? "true" : "false")"
+                                        title="@CultureInfo.GetCultureInfo("en-GB").DateTimeFormat.GetDayName(day)"
+                                        @onclick="@(() => row.Days ^= flag)">
+                                    @CultureInfo.GetCultureInfo("en-GB").DateTimeFormat.GetAbbreviatedDayName(day)[..2]
+                                </button>
+                            }
+                        </div>
+
+                        <div class="schedule-times">
+                            <label>From <input type="time" value="@row.Start.ToString("HH:mm")" @onchange="@(e => row.Start = ParseTime(e.Value, row.Start))" /></label>
+                            <label>until <input type="time" value="@row.End.ToString("HH:mm")" @onchange="@(e => row.End = ParseTime(e.Value, row.End))" /></label>
+                        </div>
+
+                        <div class="schedule-row-tools">
+                            <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowUp())"
+                                          Disabled="@(index == 0)" Title="Higher in the list" aria-label="Move up" OnClick="@(() => Move(index, -1))" />
+                            <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Delete())"
+                                          Title="Remove" aria-label="Remove this time" OnClick="@(() => _rows.RemoveAt(index))" />
+                        </div>
+                    </div>
+                }
+
+                <FluentButton IconStart="@(new Icons.Regular.Size20.Add())" OnClick="AddRow">Add a time</FluentButton>
+
+                @if (_error is not null)
+                {
+                    <div class="schedule-error" role="alert">@_error</div>
+                }
+            </div>
+        }
+    </ChildContent>
+    <ActionTemplate>
+        <FluentStack HorizontalGap="4" HorizontalAlignment="HorizontalAlignment.End">
+            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_channel is null || _saving)" OnClick="SaveAsync">Save</FluentButton>
+            <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+        </FluentStack>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [Parameter]
+    public Guid SettingsId { get; set; }
+
+    [CascadingParameter]
+    public required IDialogInstance Dialog { get; set; }
+
+    private static readonly DayOfWeek[] WeekFromMonday =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private static readonly TimeZoneInfo Uk = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
+
+    private sealed class Row
+    {
+        public string ShowId { get; set; } = string.Empty;
+        public ShowDays Days { get; set; } = ShowDays.Every;
+        public TimeOnly Start { get; set; } = new(9, 0);
+        public TimeOnly End { get; set; } = new(17, 0);
+    }
+
+    private DisplayChannel? _channel;
+    private List<ShowSummary> _showList = [];
+    private List<Row> _rows = [];
+    private string? _error;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Task<Result<DisplayChannel>> channelTask = _channels.GetChannelAsync(SettingsId);
+        Task<Result<List<ShowSummary>>> showsTask = _shows.GetShowSummariesAsync();
+        await Task.WhenAll(channelTask, showsTask);
+
+        if (!channelTask.Result.IsSuccess)
+        {
+            _error = channelTask.Result.Error;
+            return;
+        }
+
+        _channel = channelTask.Result.Data!;
+        _showList = showsTask.Result.IsSuccess ? showsTask.Result.Data! : [];
+        _rows = [.. _channel.Slots.Select(s => new Row { ShowId = s.ProjectionProgramId.ToString(), Days = (ShowDays)s.Days, Start = s.StartTime, End = s.EndTime })];
+    }
+
+    private string NowText
+    {
+        get
+        {
+            if (_channel is null)
+            {
+                return string.Empty;
+            }
+
+            DateTime now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Uk);
+            List<ShowChannelSlot> slots = [.. _rows
+                .Where(r => Guid.TryParse(r.ShowId, out _) && r.Days != ShowDays.None)
+                .Select(r => new ShowChannelSlot(Guid.Parse(r.ShowId), r.Days, r.Start, r.End))];
+
+            Guid current = ShowChannel.Resolve(_channel.Settings.ProjectionProgramId, slots, now);
+            string text = $"Right now it plays {Name(current)}.";
+
+            if (ShowChannel.NextChange(_channel.Settings.ProjectionProgramId, slots, now) is (DateTime at, Guid next))
+            {
+                string when = at.Date == now.Date ? $"at {at:HH:mm}" : at.Date == now.Date.AddDays(1) ? $"tomorrow at {at:HH:mm}" : $"on {at:dddd} at {at:HH:mm}";
+                text += $" It changes to {Name(next)} {when}.";
+            }
+
+            return text;
+        }
+    }
+
+    private string Name(Guid showId) =>
+        showId == _channel?.Settings.ProjectionProgramId
+            ? _channel.Settings.ProjectionProgram?.Name ?? "its usual show"
+            : _showList.FirstOrDefault(s => s.Id == showId)?.Name ?? "a show";
+
+    private void AddRow() => _rows.Add(new Row());
+
+    private void Move(int index, int offset)
+    {
+        Row row = _rows[index];
+        _rows.RemoveAt(index);
+        _rows.Insert(index + offset, row);
+    }
+
+    private static TimeOnly ParseTime(object? value, TimeOnly fallback) =>
+        TimeOnly.TryParse(value?.ToString(), CultureInfo.InvariantCulture, out TimeOnly time) ? time : fallback;
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+
+        List<ClientProjectionScheduleSlot> slots = [.. _rows.Select(r => new ClientProjectionScheduleSlot
+        {
+            ProjectionProgramId = Guid.TryParse(r.ShowId, out Guid id) ? id : Guid.Empty,
+            Days = (int)r.Days,
+            StartTime = r.Start,
+            EndTime = r.End,
+        })];
+
+        Result<bool> saved = await _channels.SaveSlotsAsync(SettingsId, slots);
+        _saving = false;
+
+        if (!saved.IsSuccess)
+        {
+            _error = saved.Error;
+            return;
+        }
+
+        _toastService.ShowSuccess("Schedule saved. The screen switches over at its next scene.");
+        await Dialog.CloseAsync(true);
+    }
+}
