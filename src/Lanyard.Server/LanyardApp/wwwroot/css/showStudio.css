@@ -532,10 +532,30 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 12px;
-    align-items: end;
+    /* Top-aligned: the Show select and the Days buttons each have a label of the same height, so
+       their boxes start level. (Bottom-aligning drops the buttons below the select's box.) */
+    align-items: start;
     padding: 10px;
     border: 1px solid var(--colorNeutralStroke2);
     border-radius: 6px;
+}
+
+/* Fluent gives its field a 12px margin (my-3); here it would push the select below the Days. */
+.schedule-row fluent-field {
+    margin-block: 0;
+}
+
+.schedule-days-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+/* Matches Fluent's field label, which sits above the Show select. */
+.schedule-days-label {
+    font-size: var(--fontSizeBase300);
+    line-height: var(--lineHeightBase300);
+    color: var(--colorNeutralForeground1);
 }
 
 .schedule-days {
@@ -546,7 +566,7 @@
 
 .schedule-day {
     width: 36px;
-    height: 32px;
+    height: 34px;
     border: 1px solid var(--colorNeutralStroke1);
     border-radius: 4px;
     background: var(--colorNeutralBackground1);
@@ -569,6 +589,10 @@
 }
 
 .schedule-times input {
+    width: 5.5em;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
     margin-left: 4px;
     padding: 4px 6px;
     border: 1px solid var(--colorNeutralStroke1);
@@ -577,8 +601,14 @@
     color: var(--colorNeutralForeground1);
 }
 
+.schedule-times input.is-invalid {
+    border-color: #c50f1f;
+    outline-color: #c50f1f;
+}
+
 .schedule-row-tools {
     display: flex;
+    align-self: center;
     justify-content: flex-end;
 }
 

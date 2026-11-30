@@ -48,7 +48,10 @@
                             }
                         </FluentSelect>
 
-                        <div class="schedule-days" role="group" aria-label="Days">
+                        @* Labelled like the Show select beside it, so the buttons line up with its box. *@
+                        <div class="schedule-days-field">
+                        <span class="schedule-days-label" id="@($"schedule-days-{index}")">Days</span>
+                        <div class="schedule-days" role="group" aria-labelledby="@($"schedule-days-{index}")">
                             @foreach (DayOfWeek day in WeekFromMonday)
                             {
                                 ShowDays flag = ShowChannel.DayFlag(day);
@@ -60,10 +63,18 @@
                                 </button>
                             }
                         </div>
+                        </div>
 
                         <div class="schedule-times">
-                            <label>From <input type="time" value="@row.Start.ToString("HH:mm")" @onchange="@(e => row.Start = ParseTime(e.Value, row.Start))" /></label>
-                            <label>until <input type="time" value="@row.End.ToString("HH:mm")" @onchange="@(e => row.End = ParseTime(e.Value, row.End))" /></label>
+                            @* Typed as 24-hour text: a browser's own time box shows AM/PM on an American-set browser. *@
+                            <label>From <input type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"
+                                               class="@(row.StartText is null ? null : "is-invalid")" aria-invalid="@(row.StartText is null ? "false" : "true")"
+                                               value="@(row.StartText ?? TimeOfDayText.Format(row.Start))"
+                                               @onchange="@(e => SetTime(row, e.Value, start: true))" /></label>
+                            <label>until <input type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"
+                                                class="@(row.EndText is null ? null : "is-invalid")" aria-invalid="@(row.EndText is null ? "false" : "true")"
+                                                value="@(row.EndText ?? TimeOfDayText.Format(row.End))"
+                                                @onchange="@(e => SetTime(row, e.Value, start: false))" /></label>
                         </div>
 
                         <div class="schedule-row-tools">
@@ -110,6 +121,10 @@
         public ShowDays Days { get; set; } = ShowDays.Every;
         public TimeOnly Start { get; set; } = new(9, 0);
         public TimeOnly End { get; set; } = new(17, 0);
+
+        // What was typed into a time box that isn't a time yet; null once it reads as one.
+        public string? StartText { get; set; }
+        public string? EndText { get; set; }
     }
 
     private DisplayChannel? _channel;
@@ -177,11 +192,38 @@
         _rows.Insert(index + offset, row);
     }
 
-    private static TimeOnly ParseTime(object? value, TimeOnly fallback) =>
-        TimeOnly.TryParse(value?.ToString(), CultureInfo.InvariantCulture, out TimeOnly time) ? time : fallback;
+    // A time that reads is tidied to HH:MM; one that doesn't stays as typed, marked, and blocks Save.
+    private void SetTime(Row row, object? value, bool start)
+    {
+        string text = value?.ToString() ?? string.Empty;
+        TimeOnly? time = TimeOfDayText.Parse(text);
+
+        if (start)
+        {
+            row.StartText = time is null ? text : null;
+            row.Start = time ?? row.Start;
+        }
+        else
+        {
+            row.EndText = time is null ? text : null;
+            row.End = time ?? row.End;
+        }
+
+        // The "24-hour clock" message goes once every time reads again.
+        if (_error is not null && _rows.All(r => r.StartText is null && r.EndText is null))
+        {
+            _error = null;
+        }
+    }
 
     private async Task SaveAsync()
     {
+        if (_rows.Any(r => r.StartText is not null || r.EndText is not null))
+        {
+            _error = "Enter each time on the 24-hour clock, such as 09:30 or 21:00.";
+            return;
+        }
+
         _saving = true;
         _error = null;
 
