@@ -45,6 +45,7 @@ public sealed class ShowService(
     IDbContextFactory<ApplicationDbContext> factory,
     IShowConversionService conversion,
     ShowLocks locks,
+    IShowPublishEvents publishEvents,
     ILogger<ShowService> logger) : IShowService
 {
     private const string ChangedElsewhere = "Someone else changed this show at the same moment. Reload it and try again.";
@@ -344,7 +345,7 @@ public sealed class ShowService(
             // Two saves in one transaction: Postgres checks the one-live-published-revision index
             // per statement, so the old one is superseded before the new one is written, and a
             // failure part-way never leaves the show with nothing published.
-            await using IDbContextTransaction? transaction = ctx.Database.IsRelational() ? await ctx.Database.BeginTransactionAsync() : null;
+            await using IDbContextTransaction? transaction = await ShowDb.BeginTransactionIfSupportedAsync(ctx);
 
             foreach (ShowRevision old in revisions.Where(r => r.State == ShowRevisionState.Published))
             {
@@ -378,6 +379,9 @@ public sealed class ShowService(
             }
 
             logger.LogInformation("Published show {ShowId} revision {RevisionNumber} ({SceneCount} scenes)", showId, number, published.Scenes.Count);
+
+            // Screens playing the show switch to it at their next scene.
+            publishEvents.RaisePublished(showId);
 
             return Result<ShowRevision>.Ok(Trimmed(published));
         }
@@ -425,6 +429,7 @@ public sealed class ShowService(
             }
 
             // Not newer than the published revision, so it reads as "no unpublished changes".
+            // Screens keep playing the published revision, so there's nothing to tell them.
             draft.UpdatedUtc = published.PublishedUtc ?? published.CreatedUtc;
 
             await ctx.SaveChangesAsync();

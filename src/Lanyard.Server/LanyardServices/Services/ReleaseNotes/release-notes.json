@@ -1404,5 +1404,18 @@
     "details": [
       "Projection programs are now stored as shows made of scenes, ready for the new show player and editor. Every existing program is converted automatically when the app starts and keeps its id, so kiosk assignments, automations, buttons and widgets carry on working. Nothing changes on screen yet."
     ]
+  },
+  {
+    "version": "1.4.65",
+    "releaseDate": "2026-11-29",
+    "summary": "A new show player for projection screens: smooth transitions, layouts, and screens that carry on where they were after a reload.",
+    "details": [
+      "Projection screens now play shows with a new player. Scenes can fade, slide or zoom in, and can be split into layouts (split screen, lower third, L-shape, picture in picture, grid) with text, titles, pictures, videos, dashboards and live cameras in each part.",
+      "Text sizes itself to fit its space, and live data (like today's top score or the birthday child's name) can sit inside any sentence.",
+      "The next scene's pictures and videos load in the background, so scenes change without a blank gap.",
+      "If a kiosk's screen reloads or briefly loses its connection, the show carries on from the scene it was on instead of starting again.",
+      "Stop on the Projection Control page now clears the screen, like the Stop button on dashboards, instead of leaving the last picture frozen.",
+      "Existing programs look the same, except that their text now grows to fill the screen."
+    ]
   }
 ]

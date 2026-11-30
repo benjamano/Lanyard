@@ -1,11 +1,13 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Projection;
+using Lanyard.Shared.Projection.Shows;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -19,20 +21,12 @@ namespace Lanyard.Application.Services;
 public class KioskOfflineManifestService(
     IDbContextFactory<ApplicationDbContext> factory,
     TimeProvider timeProvider,
+    IShowConversionService showConversion,
     ILogger<KioskOfflineManifestService> logger) : IKioskOfflineManifestService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<KioskOfflineManifestService> _logger = logger;
-
-    // Only these play without the server. Dashboards need live data and Live Capture needs a
-    // live stream, so they're dropped here rather than left for the kiosk to interpret.
-    private static readonly HashSet<string> OfflineTemplates =
-    [
-        ProjectionTemplateNames.ShowText,
-        ProjectionTemplateNames.PlayVideo,
-        ProjectionTemplateNames.Delay,
-    ];
 
     public async Task<Result<KioskOfflineManifestDTO>> BuildManifestAsync(Guid clientId, CancellationToken cancellationToken = default)
     {
@@ -57,23 +51,45 @@ public class KioskOfflineManifestService(
                 .Where(x => x.ProjectionProgram != null && x.ProjectionProgram.IsActive && x.ProjectionProgram.CompanyId == client.CompanyId)
                 .Where(x => x.Width != null && x.Height != null)
                 .Include(x => x.ProjectionProgram)
-                    .ThenInclude(x => x!.ProjectionProgramSteps.Where(s => s.IsActive))
-                        .ThenInclude(x => x.Template)
-                .Include(x => x.ProjectionProgram)
-                    .ThenInclude(x => x!.ProjectionProgramSteps.Where(s => s.IsActive))
-                        .ThenInclude(x => x.ParameterValues)
-                            .ThenInclude(x => x.Parameter)
                 .OrderBy(x => x.DisplayIndex)
                 .ThenBy(x => x.Id)
                 .ToListAsync(cancellationToken);
 
-            Dictionary<Guid, FileMetadata> videos = await LoadVideosAsync(ctx, settings, client.CompanyId, cancellationToken);
+            // What each show plays online: its published revision. A show that has never been
+            // published has nothing to play offline either.
+            HashSet<Guid> showIds = [.. settings.Select(x => x.ProjectionProgramId)];
+
+            // A program that has never been converted into a show (it was made before shows, and
+            // the startup sweep hasn't reached it) is converted now, as the runner would.
+            List<Guid> unconverted = await ctx.ProjectionPrograms
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(p => showIds.Contains(p.Id) && !p.Revisions.Any(r => r.IsActive))
+                .Select(p => p.Id)
+                .ToListAsync(cancellationToken);
+
+            foreach (Guid showId in unconverted)
+            {
+                await showConversion.EnsureConvertedAsync(showId, cancellationToken: cancellationToken);
+            }
+
+            Dictionary<Guid, List<ShowScene>> scenesByShow = (await ctx.ShowRevisions
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(r => showIds.Contains(r.ProjectionProgramId) && r.IsActive && r.State == ShowRevisionState.Published)
+                .Include(r => r.Scenes.Where(s => s.IsActive))
+                    .ThenInclude(s => s.Layers.Where(l => l.IsActive))
+                .AsSplitQuery()
+                .ToListAsync(cancellationToken))
+                .ToDictionary(r => r.ProjectionProgramId, r => r.Scenes.OrderBy(s => s.SortOrder).ToList());
+
+            Dictionary<Guid, FileMetadata> videos = await LoadVideosAsync(ctx, scenesByShow.Values.SelectMany(x => x), client.CompanyId, cancellationToken);
 
             // The kiosk opens one window per display and a later assignment replaces an earlier one,
             // so only the last assignment per display ever shows. Mirror that.
             List<KioskOfflineDisplayDTO> displays = [.. settings
                 .GroupBy(x => x.DisplayIndex)
-                .Select(g => BuildDisplay(g.Last(), videos))];
+                .Select(g => BuildDisplay(g.Last(), scenesByShow.GetValueOrDefault(g.Last().ProjectionProgramId) ?? [], videos))];
 
             KioskOfflineManifestDTO manifest = new()
             {
@@ -111,14 +127,9 @@ public class KioskOfflineManifestService(
         return Result<bool>.Ok(referenced);
     }
 
-    private static async Task<Dictionary<Guid, FileMetadata>> LoadVideosAsync(ApplicationDbContext ctx, List<ClientProjectionSettings> settings, int companyId, CancellationToken cancellationToken)
+    private static async Task<Dictionary<Guid, FileMetadata>> LoadVideosAsync(ApplicationDbContext ctx, IEnumerable<ShowScene> scenes, int companyId, CancellationToken cancellationToken)
     {
-        HashSet<Guid> fileIds = [.. settings
-            .SelectMany(x => x.ProjectionProgram!.ProjectionProgramSteps)
-            .Where(x => x.Template?.Name == ProjectionTemplateNames.PlayVideo)
-            .Select(x => GetParameterValue(x, ProjectionParameterNames.Video))
-            .Select(x => Guid.TryParse(x, out Guid id) ? id : Guid.Empty)
-            .Where(x => x != Guid.Empty)];
+        HashSet<Guid> fileIds = [.. scenes.Select(OfflineVideo).Where(x => x is not null).Select(x => x!.Value.FileId)];
 
         if (fileIds.Count == 0)
         {
@@ -128,12 +139,12 @@ public class KioskOfflineManifestService(
         return await ctx.FileMetadata
             .AsNoTracking()
             .TagWithCallSite()
-            .Where(x => fileIds.Contains(x.Id) && x.CompanyId == companyId)
+            .Where(x => fileIds.Contains(x.Id) && x.CompanyId == companyId && x.IsActive)
             .Where(x => x.ContentType != null && x.ContentType.StartsWith("video/"))
             .ToDictionaryAsync(x => x.Id, cancellationToken);
     }
 
-    private static KioskOfflineDisplayDTO BuildDisplay(ClientProjectionSettings setting, Dictionary<Guid, FileMetadata> videos)
+    private static KioskOfflineDisplayDTO BuildDisplay(ClientProjectionSettings setting, List<ShowScene> scenes, Dictionary<Guid, FileMetadata> videos)
     {
         ProjectionProgram program = setting.ProjectionProgram!;
 
@@ -151,10 +162,9 @@ public class KioskOfflineManifestService(
             ProgramName = program.Name,
         };
 
-        // Same ordering, and the same "a step with no template can't play" rule, as the runner.
-        foreach (ProjectionProgramStep step in program.ProjectionProgramSteps.Where(x => x.Template != null).OrderBy(x => x.SortOrder))
+        for (int i = 0; i < scenes.Count; i++)
         {
-            KioskOfflineStepDTO? offlineStep = BuildStep(step, videos);
+            KioskOfflineStepDTO? offlineStep = BuildStep(scenes[i], i > 0 ? scenes[i - 1] : null, i, videos);
 
             if (offlineStep == null)
             {
@@ -168,69 +178,118 @@ public class KioskOfflineManifestService(
         return display;
     }
 
-    private static KioskOfflineStepDTO? BuildStep(ProjectionProgramStep step, Dictionary<Guid, FileMetadata> videos)
+    /// <summary>
+    /// A scene as one step of the offline player kiosks up to now have: text, or a video, or (for
+    /// a held copy of the previous scene) a Delay that leaves it on screen. That player has no
+    /// layouts, so a scene with both shows its video; dashboards, cameras and pictures need the
+    /// server and are left out. Game waits are left out too, as the old Wait for Game step was.
+    /// </summary>
+    private static KioskOfflineStepDTO? BuildStep(ShowScene scene, ShowScene? previous, int index, Dictionary<Guid, FileMetadata> videos)
     {
-        string templateName = step.Template!.Name;
-
-        if (!OfflineTemplates.Contains(templateName))
+        if (scene.AdvanceKind == SceneAdvanceKind.GameEvent)
         {
             return null;
         }
 
         KioskOfflineStepDTO offlineStep = new()
         {
-            StepId = step.Id,
-            SortOrder = step.SortOrder,
-            TemplateName = templateName,
-            HoldForMilliseconds = step.HoldForMilliseconds,
+            StepId = scene.Id,
+            SortOrder = index,
+            HoldForMilliseconds = scene.DurationMilliseconds,
         };
 
-        if (templateName == ProjectionTemplateNames.ShowText)
+        if (IsHeldCopy(previous, scene))
         {
-            // A data-bound text can't be resolved without the server, so offline it shows its fallback.
-            // Live values are deliberately kept out: they'd change ManifestVersion on every new
-            // score and send the kiosk re-syncing.
-            ProjectionProgramParameterValue? text = step.ParameterValues.FirstOrDefault(x => x.Parameter?.Name == ProjectionParameterNames.Text);
-            offlineStep.Text = ProjectionBindingCatalogue.FallbackFor(text?.BindingKey, text?.Value);
+            offlineStep.TemplateName = ProjectionTemplateNames.Delay;
+            return offlineStep;
         }
-        else if (templateName == ProjectionTemplateNames.PlayVideo)
+
+        if (OfflineVideo(scene) is (Guid fileId, int volume, bool loop))
         {
-            // A missing, deleted or non-video file can't be cached, so the step can't play offline.
-            if (!Guid.TryParse(GetParameterValue(step, ProjectionParameterNames.Video), out Guid fileId)
-                || !videos.TryGetValue(fileId, out FileMetadata? file))
+            // A missing, deleted or non-video file can't be cached, so the scene can't play offline.
+            if (!videos.TryGetValue(fileId, out FileMetadata? file))
             {
                 return null;
             }
 
+            offlineStep.TemplateName = ProjectionTemplateNames.PlayVideo;
             offlineStep.VideoFileId = fileId;
             offlineStep.VideoSizeBytes = file.FileSize;
-            // Wait Until Video Ends turns repeat off online; offline the step keeps its set time, but
-            // still plays the video once rather than looping it.
-            bool waitsForEnd = bool.TryParse(GetParameterValue(step, ProjectionParameterNames.WaitUntilVideoEnds), out bool waits) && waits;
-            offlineStep.VideoShouldRepeat = !waitsForEnd && bool.TryParse(GetParameterValue(step, ProjectionParameterNames.ShouldRepeat), out bool repeat) && repeat;
-            offlineStep.VideoVolume = ParseVolume(GetParameterValue(step, ProjectionParameterNames.Volume));
+
+            // A "when the video ends" scene plays its video once; offline it keeps its set time.
+            offlineStep.VideoShouldRepeat = loop && scene.AdvanceKind != SceneAdvanceKind.VideoEnds;
+            offlineStep.VideoVolume = volume;
+            return offlineStep;
         }
 
-        return offlineStep;
-    }
-
-    private static int ParseVolume(string? value)
-    {
-        if (!double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double volume))
+        if (OfflineText(scene) is string text)
         {
-            return 100;
+            offlineStep.TemplateName = ProjectionTemplateNames.ShowText;
+
+            // Live data can't be resolved without the server, so offline each token shows its
+            // fallback. Live values are deliberately kept out: they'd change ManifestVersion on
+            // every new score and send the kiosk re-syncing.
+            offlineStep.Text = text;
+            return offlineStep;
         }
 
-        return (int)Math.Clamp(Math.Round(volume), 0, 100);
+        return null;
     }
 
-    private static string? GetParameterValue(ProjectionProgramStep step, string parameterName)
+    /// <summary>
+    /// A scene that carries on the previous one's video and shows exactly what it showed (an old
+    /// Delay or Wait for Game step) just holds it on screen. One with content of its own is played
+    /// as itself.
+    /// </summary>
+    private static bool IsHeldCopy(ShowScene? previous, ShowScene scene) =>
+        ProjectionProgramRunnerService.ContinuesBackground(previous, scene)
+        && previous!.Layout == scene.Layout
+        && LayerContent(previous).SequenceEqual(LayerContent(scene));
+
+    private static IEnumerable<(int Slot, SceneLayerKind Kind, string Settings)> LayerContent(ShowScene scene) =>
+        scene.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot).Select(l => (l.Slot, l.Kind, l.SettingsJson));
+
+    private static (Guid FileId, int Volume, bool Loop)? OfflineVideo(ShowScene scene)
     {
-        return step.ParameterValues
-            .Where(x => x.Parameter?.Name == parameterName)
-            .Select(x => x.Value)
-            .FirstOrDefault();
+        if (scene.BackgroundKind == SceneBackgroundKind.Video && scene.BackgroundFileId is Guid background)
+        {
+            return (background, Math.Clamp(scene.BackgroundVolume, 0, 100), scene.BackgroundLoop);
+        }
+
+        foreach (ShowSceneLayer layer in scene.Layers.Where(l => l.IsActive && l.Kind == SceneLayerKind.Video).OrderBy(l => l.Slot))
+        {
+            VideoLayerSettings video = SceneLayerSettingsJson.Deserialize<VideoLayerSettings>(layer.SettingsJson);
+
+            if (video.FileId is Guid fileId)
+            {
+                return (fileId, Math.Clamp(video.Volume, 0, 100), video.Loop);
+            }
+        }
+
+        return null;
     }
+
+    private static string? OfflineText(ShowScene scene)
+    {
+        foreach (ShowSceneLayer layer in scene.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot))
+        {
+            switch (layer.Kind)
+            {
+                case SceneLayerKind.Text:
+                    return Fallbacks(SceneLayerSettingsJson.Deserialize<TextLayerSettings>(layer.SettingsJson).Text);
+
+                case SceneLayerKind.Title:
+                    TitleLayerSettings title = SceneLayerSettingsJson.Deserialize<TitleLayerSettings>(layer.SettingsJson);
+                    string subtitle = Fallbacks(title.Subtitle);
+                    return subtitle.Length == 0 ? Fallbacks(title.Title) : $"{Fallbacks(title.Title)}\n{subtitle}";
+            }
+        }
+
+        return null;
+    }
+
+    private static string Fallbacks(string? text) =>
+        ShowTokens.RenderFallbacks(text, key => ProjectionBindingCatalogue.Find(key)?.DefaultFallback);
 
     /// <summary>
     /// A hash of everything the kiosk would play or download. GeneratedUtc is left out so an

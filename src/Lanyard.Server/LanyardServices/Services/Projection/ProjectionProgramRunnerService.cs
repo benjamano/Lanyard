@@ -1,39 +1,68 @@
 using Lanyard.Application.Services.Projection;
 using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Projection;
+using Lanyard.Shared.Projection.Shows;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Lanyard.Application.Services;
 
-public class ProjectionProgramRunnerService(
-    ISystemDbContextFactory factory,
-    IProjectionBindingResolver bindingResolver,
-    ILogger<ProjectionProgramRunnerService> logger,
-    ILaserGameStatusStore laserGameStatusStore) : IProjectionProgramRunnerService
+/// <summary>
+/// Plays shows (projection programs) on kiosk displays: which scene is on screen, for how long,
+/// pause, skip, game and video waits, and live data. The kiosk page only draws what this says.
+/// </summary>
+/// <remarks>
+/// A show plays its Published revision. Publishing a new one swaps it in at the next scene
+/// boundary, starting from its first scene, so an edit never yanks a scene off screen half-way.
+/// A kiosk page attaches to a run rather than owning it: a page that reloads (a dropped
+/// connection, a browser restart) while its run is still playing picks the show up where it is,
+/// and a run whose pages have all gone keeps playing for <see cref="OrphanGrace"/> in case one
+/// comes back before it stops.
+/// </remarks>
+public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, IDisposable
 {
-    private readonly ISystemDbContextFactory _factory = factory;
-    private readonly IProjectionBindingResolver _bindingResolver = bindingResolver;
-    private readonly ILaserGameStatusStore _laserGameStatusStore = laserGameStatusStore;
-    private readonly ILogger<ProjectionProgramRunnerService> _logger = logger;
+    private readonly ISystemDbContextFactory _factory;
+    private readonly IProjectionBindingResolver _bindingResolver;
+    private readonly ILaserGameStatusStore _laserGameStatusStore;
+    private readonly IShowConversionService _conversion;
+    private readonly IShowPublishEvents _publishEvents;
+    private readonly ILogger<ProjectionProgramRunnerService> _logger;
 
-    private static readonly IReadOnlyDictionary<Guid, string> NoBoundValues = new Dictionary<Guid, string>();
-    private static readonly IReadOnlyDictionary<int, ProjectionGameWaitState> NoGameWaits = new Dictionary<int, ProjectionGameWaitState>();
+    public ProjectionProgramRunnerService(
+        ISystemDbContextFactory factory,
+        IProjectionBindingResolver bindingResolver,
+        ILogger<ProjectionProgramRunnerService> logger,
+        ILaserGameStatusStore laserGameStatusStore,
+        IShowConversionService conversion,
+        IShowPublishEvents publishEvents)
+    {
+        _factory = factory;
+        _bindingResolver = bindingResolver;
+        _logger = logger;
+        _laserGameStatusStore = laserGameStatusStore;
+        _conversion = conversion;
+        _publishEvents = publishEvents;
+
+        _publishEvents.ShowPublished += HandleShowPublished;
+    }
+
+    private static readonly IReadOnlyDictionary<string, string> NoBoundValues = new Dictionary<string, string>();
 
     /// <summary>
-    /// How often a held step with data-bound parameters re-resolves them, in wall-clock time (a
-    /// paused screen keeps its data current too). Settable for tests.
+    /// How often a held scene with live data re-resolves it, in wall-clock time (a paused screen
+    /// keeps its data current too). Settable for tests.
     /// </summary>
     public TimeSpan BindingRefreshInterval { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// What one unit of a "Wait for Game" step's Give Up After setting is worth: a minute.
-    /// Settable so tests can time out in milliseconds.
+    /// What one unit of a game wait's Give Up After setting is worth: a minute. Settable so tests
+    /// can time out in milliseconds.
     /// </summary>
     public TimeSpan GameWaitTimeoutUnit { get; init; } = TimeSpan.FromMinutes(1);
 
@@ -46,9 +75,11 @@ public class ProjectionProgramRunnerService(
     /// <inheritdoc cref="VideoEndWait.DefaultUnknownLengthTimeout"/>
     public TimeSpan VideoUnknownLengthTimeout { get; init; } = VideoEndWait.DefaultUnknownLengthTimeout;
 
-    // Hold, tick and next-step rules live in ProjectionSequence (Lanyard.Shared), so the kiosk's
-    // offline player follows the same ones. Paused time doesn't count toward a step's hold, so a
-    // plain Task.Delay for the whole hold can't be used - the hold loop re-checks every tick.
+    /// <summary>
+    /// How long a run keeps playing once no kiosk page is attached to it, so a page that reloads
+    /// carries on where the show was instead of starting it again. Settable for tests.
+    /// </summary>
+    public TimeSpan OrphanGrace { get; init; } = TimeSpan.FromSeconds(60);
 
     public event Action<Guid, int, Guid>? OnProgramStarted;
     public event Action<Guid, int, int>? OnProgramStepAdvanced;
@@ -57,50 +88,64 @@ public class ProjectionProgramRunnerService(
     public event Action<Guid, int, Guid>? OnProgramCompletedNaturally;
     public event Action<Guid, int, int>? OnProgramStepValuesChanged;
 
+    /// <summary>A published revision, loaded and checked, ready to play.</summary>
+    private sealed record LoadedShow(
+        string Name,
+        int RevisionNumber,
+        List<ShowScene> Scenes,
+        IReadOnlyDictionary<int, ProjectionGameWaitState> GameWaits,
+        IReadOnlySet<int> VideoEndWaits);
+
     private sealed class RunningProgram
     {
         public required Guid RunId { get; init; }
         public required Guid ProgramId { get; init; }
-        public required string ProgramName { get; init; }
-
-        // Snapshot the steps at start: edits mid-run never corrupt playback.
-        // CRUD on a running program stops it; restarting picks up the new definition.
-        public required List<ProjectionProgramStep> Steps { get; init; }
-
         public required CancellationTokenSource Cts { get; init; }
         public required bool IsTemporaryTrigger { get; init; }
+        public required bool RepeatInfinitely { get; init; }
+        public required int RepeatCount { get; init; }
 
-        // Who data-bound parameters are resolved for: the program's company and the kiosk's location.
+        // Who live data is resolved for: the show's company and the kiosk's location.
         public required ProjectionBindingContext BindingContext { get; init; }
 
-        // "Wait for Game" steps, keyed by step index, with the watched kiosk already checked
-        // against the program's company.
-        public required IReadOnlyDictionary<int, ProjectionGameWaitState> GameWaits { get; init; }
+        // What's playing. Replaced whole (under _lock) when a newer publish is swapped in at a
+        // scene boundary, never changed in place: pages hold on to the scene list they were given.
+        public required LoadedShow Show { get; set; }
 
-        // Indexes of Play a Video steps that hold until their video finishes.
-        public required IReadOnlySet<int> VideoEndWaits { get; init; }
+        // A newer published revision waiting for the current scene to finish.
+        public LoadedShow? PendingShow;
 
         public int CurrentStepIndex;
         public int StepSequence;
+        public int CompletedPasses;
 
-        // What the kiosk page has reported about the current step's video. Reset under _lock
-        // whenever a step is announced, so a report always belongs to the step on screen.
+        // When the current scene started, on PlayClock.
+        public TimeSpan SceneStartedAt;
+
+        // When the background video on screen started: earlier than SceneStartedAt for a held
+        // copy of a video scene, which carries the same video on.
+        public TimeSpan BackgroundStartedAt;
+
+        // What the kiosk page has reported about the current scene's video. Reset under _lock
+        // whenever a scene is announced, so a report always belongs to the scene on screen.
         public TimeSpan? VideoLoadedAt;
         public TimeSpan? VideoDuration;
         public bool VideoEnded;
 
-        // The current step's bound values. Kept here, never written onto the step entities: those are
-        // shared with every page rendering this run, and with the next pass of the same step.
-        // Replaced whole under _lock, never changed in place.
-        public IReadOnlyDictionary<Guid, string> BoundValues = NoBoundValues;
+        // The current scene's live values by token key. Replaced whole under _lock.
+        public IReadOnlyDictionary<string, string> BoundValues = NoBoundValues;
         public volatile bool IsPaused;
 
-        // Runs only while the program is unpaused (stopped/started in SetPaused under _lock), so
-        // a step's hold is measured in exact played time however a pause lines up with a tick.
+        // Runs only while unpaused (stopped and started under _lock), so a scene's time is
+        // measured in exact played time however a pause lines up with a tick.
         public readonly System.Diagnostics.Stopwatch PlayClock = System.Diagnostics.Stopwatch.StartNew();
 
-        // Set by a skip request, consumed by the run loop when its current hold breaks out.
+        // Set by a skip, taken by the run loop when the current hold breaks out.
         public int? PendingStepIndex;
+
+        // Kiosk pages showing this run. At zero, OrphanCts stops it after the grace period.
+        public int Attachments;
+        public CancellationTokenSource? OrphanCts;
     }
 
     private readonly Dictionary<(Guid ClientId, int DisplayIndex), RunningProgram> _runningPrograms = [];
@@ -124,8 +169,8 @@ public class ProjectionProgramRunnerService(
             }
 
             // The kiosk page is anonymous and takes both ids from its URL, and this context has no
-            // tenant filter, so nothing else stops one company's program playing (and resolving
-            // live data) on another company's kiosk.
+            // tenant filter, so nothing else stops one company's show playing (and resolving live
+            // data) on another company's kiosk.
             var client = await context.Clients
                 .AsNoTracking()
                 .TagWithCallSite()
@@ -139,40 +184,32 @@ public class ProjectionProgramRunnerService(
                 return Result<Guid>.Fail("Projection program does not belong to this kiosk's company.");
             }
 
-            // ParameterValues.Parameter is included explicitly rather than left to EF's
-            // relationship fixup: the kiosk templates read parameters by Parameter.Name,
-            // and a no-tracking query does no identity resolution to wire that navigation up.
-            List<ProjectionProgramStep> steps = await context.ProjectionProgramSteps
-                .AsNoTracking()
-                .TagWithCallSite()
-                .Where(s => s.ProjectionProgramId == programId && s.IsActive)
-                .OrderBy(s => s.SortOrder)
-                .Include(s => s.Template)
-                    .ThenInclude(t => t!.Parameters.Where(p => p.IsActive))
-                .Include(s => s.ParameterValues)
-                    .ThenInclude(pv => pv.Parameter)
-                .ToListAsync();
-
-            // A step with no template can't be rendered, and leaving it in would make the
-            // step indexes the runner reports disagree with what the kiosk page draws.
-            int unrenderableSteps = steps.RemoveAll(s => s.Template == null);
-
-            if (unrenderableSteps > 0)
+            // A page coming back to the show that's still playing here (it reloaded, or lost its
+            // connection) joins it rather than starting it again. Only for a display's own show: a
+            // triggered show that's triggered again is meant to start again from the top.
+            lock (_lock)
             {
-                _logger.LogWarning("Skipped {StepCount} step(s) with no template in projection program {ProgramId}", unrenderableSteps, programId);
+                if (!isTemporaryTrigger
+                    && _runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? existing)
+                    && existing.ProgramId == programId
+                    && !existing.IsTemporaryTrigger
+                    && !existing.Cts.IsCancellationRequested)
+                {
+                    existing.Attachments++;
+                    CancelOrphanStop(existing);
+
+                    _logger.LogInformation("Kiosk page rejoined projection program {ProgramId} on client {ClientId} display {DisplayIndex} at scene {SceneIndex}", programId, clientId, displayIndex, existing.CurrentStepIndex);
+
+                    return Result<Guid>.Ok(existing.RunId);
+                }
             }
 
-            if (steps.Count == 0)
-            {
-                return Result<Guid>.Fail("Projection program has no playable steps.");
-            }
+            Result<LoadedShow> loaded = await LoadPublishedShowAsync(context, program);
 
-            Result<IReadOnlyDictionary<int, ProjectionGameWaitState>> gameWaits = await LoadGameWaitsAsync(context, program, steps);
-
-            if (!gameWaits.IsSuccess)
+            if (!loaded.IsSuccess)
             {
-                _logger.LogWarning("Refused to start projection program {ProgramId} on client {ClientId}: {Error}", programId, clientId, gameWaits.Error);
-                return Result<Guid>.Fail(gameWaits.Error!);
+                _logger.LogWarning("Refused to start projection program {ProgramId} on client {ClientId}: {Error}", programId, clientId, loaded.Error);
+                return Result<Guid>.Fail(loaded.Error!);
             }
 
             Guid runId = Guid.NewGuid();
@@ -182,22 +219,18 @@ public class ProjectionProgramRunnerService(
             {
                 RunId = runId,
                 ProgramId = programId,
-                ProgramName = program.Name,
-                Steps = steps,
                 Cts = cts,
                 IsTemporaryTrigger = isTemporaryTrigger,
+                RepeatInfinitely = repeatInfinitely,
+                RepeatCount = repeatCount,
                 BindingContext = new ProjectionBindingContext(program.CompanyId, client.LocationId, clientId, DateTime.UtcNow, client.PartyRoom),
-                GameWaits = gameWaits.Data!,
-                VideoEndWaits = steps.Select((s, i) => (Step: s, Index: i))
-                    .Where(x => VideoEndWait.WaitsForVideoEnd(x.Step))
-                    .Select(x => x.Index)
-                    .ToHashSet()
+                Show = loaded.Data!,
+                Attachments = 1,
             };
 
             lock (_lock)
             {
-                // Restart if this display is already running something, so playback always
-                // reflects the latest start request.
+                // Replace whatever this display was playing, so playback follows the latest start.
                 if (_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? existing))
                 {
                     existing.Cts.Cancel();
@@ -206,11 +239,11 @@ public class ProjectionProgramRunnerService(
                 _runningPrograms[(clientId, displayIndex)] = run;
             }
 
-            OnProgramStarted?.Invoke(clientId, displayIndex, programId);
+            Raise(OnProgramStarted, clientId, displayIndex, programId);
 
-            _logger.LogInformation("Started projection program {ProgramId} for client {ClientId} display {DisplayIndex} ({StepCount} steps, repeatInfinitely: {RepeatInfinitely}, repeatCount: {RepeatCount}, temporary: {IsTemporary})", programId, clientId, displayIndex, steps.Count, repeatInfinitely, repeatCount, isTemporaryTrigger);
+            _logger.LogInformation("Started projection program {ProgramId} revision {RevisionNumber} for client {ClientId} display {DisplayIndex} ({SceneCount} scenes, repeatInfinitely: {RepeatInfinitely}, repeatCount: {RepeatCount}, temporary: {IsTemporary})", programId, run.Show.RevisionNumber, clientId, displayIndex, run.Show.Scenes.Count, repeatInfinitely, repeatCount, isTemporaryTrigger);
 
-            _ = Task.Run(() => RunProgramLoopAsync(clientId, displayIndex, run, repeatInfinitely, repeatCount, cts.Token));
+            _ = Task.Run(() => RunProgramLoopAsync(clientId, displayIndex, run, cts.Token));
 
             return Result<Guid>.Ok(runId);
         }
@@ -222,108 +255,221 @@ public class ProjectionProgramRunnerService(
     }
 
     /// <summary>
-    /// Reads every "Wait for Game" step's settings and checks each watched kiosk exists and is in
-    /// the program's company. This context has no tenant filter, so without the check a program
-    /// could follow another company's games. Fails closed: the program doesn't start.
+    /// The show's published revision, converted from its old steps first if it never has been.
+    /// Every game wait's laser kiosk is checked against the show's company: this context has no
+    /// tenant filter, so without it a show could follow another company's games. Fails closed.
     /// </summary>
-    private static async Task<Result<IReadOnlyDictionary<int, ProjectionGameWaitState>>> LoadGameWaitsAsync(ApplicationDbContext context, ProjectionProgram program, List<ProjectionProgramStep> steps)
+    private async Task<Result<LoadedShow>> LoadPublishedShowAsync(ApplicationDbContext context, ProjectionProgram program)
     {
+        ShowRevision? published = await LoadPublishedRevisionAsync(context, program.Id);
+
+        if (published is null)
+        {
+            await _conversion.EnsureConvertedAsync(program.Id);
+            published = await LoadPublishedRevisionAsync(context, program.Id);
+        }
+
+        if (published is null)
+        {
+            return Result<LoadedShow>.Fail("This show hasn't been published yet.");
+        }
+
+        List<ShowScene> scenes = published.Scenes.OrderBy(s => s.SortOrder).ToList();
+
+        if (scenes.Count == 0)
+        {
+            return Result<LoadedShow>.Fail("This show has no scenes.");
+        }
+
         Dictionary<int, GameWaitSettings> settingsByIndex = [];
 
-        for (int i = 0; i < steps.Count; i++)
+        for (int i = 0; i < scenes.Count; i++)
         {
-            if (!GameWaitStepNames.IsWaitForGame(steps[i].Template?.Name))
+            if (scenes[i].AdvanceKind != SceneAdvanceKind.GameEvent)
             {
                 continue;
             }
 
-            Result<GameWaitSettings> parsed = GameWaitSettings.Parse(ParameterValuesByName(steps[i]));
+            Result<GameWaitSettings> parsed = GameWaitSettings.ParseJson(scenes[i].AdvanceSettingsJson);
 
             if (!parsed.IsSuccess)
             {
-                return Result<IReadOnlyDictionary<int, ProjectionGameWaitState>>.Fail($"Step {steps[i].SortOrder + 1} ({GameWaitStepNames.Template}): {parsed.Error}");
+                return Result<LoadedShow>.Fail($"Scene {i + 1}: {parsed.Error}");
             }
 
             settingsByIndex[i] = parsed.Data!;
         }
 
-        if (settingsByIndex.Count == 0)
-        {
-            return Result<IReadOnlyDictionary<int, ProjectionGameWaitState>>.Ok(NoGameWaits);
-        }
-
-        List<Guid> kioskIds = [.. settingsByIndex.Values.Select(s => s.KioskClientId).Distinct()];
-
-        var kiosks = await context.Clients
-            .AsNoTracking()
-            .TagWithCallSite()
-            .Where(c => kioskIds.Contains(c.Id))
-            .Select(c => new { c.Id, c.CompanyId, c.Name })
-            .ToDictionaryAsync(c => c.Id);
-
         Dictionary<int, ProjectionGameWaitState> waits = [];
 
-        foreach ((int index, GameWaitSettings settings) in settingsByIndex)
+        if (settingsByIndex.Count > 0)
         {
-            if (!kiosks.TryGetValue(settings.KioskClientId, out var kiosk) || kiosk.CompanyId != program.CompanyId)
-            {
-                return Result<IReadOnlyDictionary<int, ProjectionGameWaitState>>.Fail($"Step {steps[index].SortOrder + 1} ({GameWaitStepNames.Template}) watches a laser kiosk that isn't available. Choose its kiosk again.");
-            }
+            List<Guid> kioskIds = [.. settingsByIndex.Values.Select(s => s.KioskClientId).Distinct()];
 
-            waits[index] = new ProjectionGameWaitState(settings.Event, settings.KioskClientId, kiosk.Name, settings.SecondsLeft, settings.GiveUpAfterMinutes);
+            var kiosks = await context.Clients
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(c => kioskIds.Contains(c.Id))
+                .Select(c => new { c.Id, c.CompanyId, c.Name })
+                .ToDictionaryAsync(c => c.Id);
+
+            foreach ((int index, GameWaitSettings settings) in settingsByIndex)
+            {
+                if (!kiosks.TryGetValue(settings.KioskClientId, out var kiosk) || kiosk.CompanyId != program.CompanyId)
+                {
+                    return Result<LoadedShow>.Fail($"Scene {index + 1} waits for a laser kiosk that isn't available. Choose its kiosk again.");
+                }
+
+                waits[index] = new ProjectionGameWaitState(settings.Event, settings.KioskClientId, kiosk.Name, settings.SecondsLeft, settings.GiveUpAfterMinutes);
+            }
         }
 
-        return Result<IReadOnlyDictionary<int, ProjectionGameWaitState>>.Ok(waits);
+        HashSet<int> videoEndWaits = [.. scenes
+            .Select((scene, index) => (scene, index))
+            .Where(x => x.scene.AdvanceKind == SceneAdvanceKind.VideoEnds && ShowValidator.FindAdvanceVideo(x.scene) is not null)
+            .Select(x => x.index)];
+
+        return Result<LoadedShow>.Ok(new LoadedShow(program.Name, published.RevisionNumber, scenes, waits, videoEndWaits));
     }
 
-    private static Dictionary<string, string?> ParameterValuesByName(ProjectionProgramStep step)
+    private static async Task<ShowRevision?> LoadPublishedRevisionAsync(ApplicationDbContext context, Guid programId) =>
+        await context.ShowRevisions
+            .AsNoTracking()
+            .TagWithCallSite()
+            .Include(r => r.Scenes.Where(s => s.IsActive))
+                .ThenInclude(s => s.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot))
+            .Where(r => r.ProjectionProgramId == programId && r.IsActive && r.State == ShowRevisionState.Published)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync();
+
+    private void HandleShowPublished(Guid showId)
     {
-        Dictionary<string, string?> values = new(StringComparer.Ordinal);
+        List<RunningProgram> runs;
 
-        foreach (ProjectionProgramParameterValue value in step.ParameterValues)
+        lock (_lock)
         {
-            if (value.Parameter is { IsActive: true } parameter)
-            {
-                values[parameter.Name] = value.Value;
-            }
+            runs = [.. _runningPrograms.Values.Where(r => r.ProgramId == showId)];
         }
 
-        return values;
+        if (runs.Count == 0)
+        {
+            return;
+        }
+
+        // Off the publisher's thread: loading the revision is a database read.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
+
+                ProjectionProgram? program = await context.ProjectionPrograms
+                    .AsNoTracking()
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
+
+                if (program is null)
+                {
+                    return;
+                }
+
+                Result<LoadedShow> loaded = await LoadPublishedShowAsync(context, program);
+
+                if (!loaded.IsSuccess)
+                {
+                    _logger.LogWarning("Screens playing show {ShowId} keep the revision they have: the new one can't play ({Error})", showId, loaded.Error);
+                    return;
+                }
+
+                lock (_lock)
+                {
+                    foreach (RunningProgram run in runs.Where(r => !r.Cts.IsCancellationRequested))
+                    {
+                        run.PendingShow = loaded.Data;
+                    }
+                }
+
+                _logger.LogInformation("Show {ShowId} revision {RevisionNumber} will replace what {RunCount} screen(s) are playing at their next scene", showId, loaded.Data!.RevisionNumber, runs.Count);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Couldn't pick up the new revision of show {ShowId}", showId);
+            }
+        });
     }
 
-    private async Task RunProgramLoopAsync(Guid clientId, int displayIndex, RunningProgram run, bool repeatInfinitely, int repeatCount, CancellationToken token)
+    private async Task RunProgramLoopAsync(Guid clientId, int displayIndex, RunningProgram run, CancellationToken token)
     {
         bool completedNaturally = false;
 
         try
         {
             int index = 0;
+            LoadedShow show;
 
-            // repeatCount is the number of *extra* passes, so 0 plays the program once -
-            // the semantics the kiosk page's own loop already had.
-            int completedPasses = 0;
+            lock (_lock)
+            {
+                show = run.Show;
+            }
 
             while (!token.IsCancellationRequested)
             {
-                ProjectionProgramStep step = run.Steps[index];
+                ShowScene scene = show.Scenes[index];
 
-                // Resolved before the step is announced, so the kiosk's first paint of it already
-                // shows live data rather than flashing the fallback.
-                IReadOnlyDictionary<Guid, string> boundValues = await ResolveBoundValuesAsync(run, step, token);
+                // Resolved before the scene is announced, so its first paint already shows live
+                // data rather than flashing the fallback.
+                IReadOnlyDictionary<string, string> boundValues = await ResolveBoundValuesAsync(run, scene, token);
 
                 lock (_lock)
                 {
+                    // The revision and the index into it change together, so nobody reading the
+                    // state ever sees one revision's scenes with the other's index.
+                    ShowScene? previous = run.StepSequence > 0 && ReferenceEquals(run.Show, show) && run.CurrentStepIndex < show.Scenes.Count
+                        ? show.Scenes[run.CurrentStepIndex]
+                        : null;
+
+                    run.Show = show;
                     run.CurrentStepIndex = index;
                     run.StepSequence++;
                     run.BoundValues = boundValues;
+                    run.SceneStartedAt = run.PlayClock.Elapsed;
+
+                    // A held copy of a video scene carries on the same video, so its playing time
+                    // carries on too (for a page that joins part-way).
+                    if (!ContinuesBackground(previous, scene))
+                    {
+                        run.BackgroundStartedAt = run.SceneStartedAt;
+                    }
+
                     run.VideoLoadedAt = null;
                     run.VideoDuration = null;
                     run.VideoEnded = false;
                 }
 
-                OnProgramStepAdvanced?.Invoke(clientId, displayIndex, index);
+                Raise(OnProgramStepAdvanced, clientId, displayIndex, index);
 
-                await HoldStepAsync(clientId, displayIndex, index, run, step, token);
+                await HoldSceneAsync(clientId, displayIndex, index, run, show, scene, token);
+
+                ProjectionStepPosition next = ProjectionSequence.Advance(index, show.Scenes.Count, run.CompletedPasses, run.RepeatInfinitely, run.RepeatCount);
+
+                // A newer publish takes over from its first scene, whatever a skip asked for. A show
+                // that was finishing anyway still finishes: it doesn't play the new one again.
+                if (TakePendingShow(run) is LoadedShow newer)
+                {
+                    TakePendingStepIndex(run);
+
+                    if (next.Finished)
+                    {
+                        completedNaturally = true;
+                        break;
+                    }
+
+                    _logger.LogInformation("Client {ClientId} display {DisplayIndex} moves to show {ProgramId} revision {RevisionNumber}", clientId, displayIndex, run.ProgramId, newer.RevisionNumber);
+
+                    show = newer;
+                    index = 0;
+                    continue;
+                }
 
                 int? pending = TakePendingStepIndex(run);
 
@@ -333,8 +479,6 @@ public class ProjectionProgramRunnerService(
                     continue;
                 }
 
-                ProjectionStepPosition next = ProjectionSequence.Advance(index, run.Steps.Count, completedPasses, repeatInfinitely, repeatCount);
-
                 if (next.Finished)
                 {
                     completedNaturally = true;
@@ -342,12 +486,16 @@ public class ProjectionProgramRunnerService(
                 }
 
                 index = next.Index;
-                completedPasses = next.CompletedPasses;
+
+                lock (_lock)
+                {
+                    run.CompletedPasses = next.CompletedPasses;
+                }
             }
         }
         catch (OperationCanceledException)
         {
-            // Stopped deliberately via Stop, or replaced by a newer run on this display.
+            // Stopped, replaced by a newer run on this display, or no page came back in time.
         }
         catch (Exception ex)
         {
@@ -361,46 +509,107 @@ public class ProjectionProgramRunnerService(
                 {
                     _runningPrograms.Remove((clientId, displayIndex));
                 }
+
+                CancelOrphanStop(run);
             }
 
             run.Cts.Dispose();
 
             _logger.LogInformation("Stopped projection program {ProgramId} for client {ClientId} display {DisplayIndex} (completed naturally: {CompletedNaturally})", run.ProgramId, clientId, displayIndex, completedNaturally);
 
-            OnProgramStopped?.Invoke(clientId, displayIndex, run.ProgramId);
+            Raise(OnProgramStopped, clientId, displayIndex, run.ProgramId);
 
             if (completedNaturally && run.IsTemporaryTrigger)
             {
-                OnProgramCompletedNaturally?.Invoke(clientId, displayIndex, run.ProgramId);
+                Raise(OnProgramCompletedNaturally, clientId, displayIndex, run.ProgramId);
             }
         }
     }
 
-    private static bool HasBindings(ProjectionProgramStep step) => step.ParameterValues.Any(pv => pv.BindingKey != null);
-
-    private async Task<IReadOnlyDictionary<Guid, string>> ResolveBoundValuesAsync(RunningProgram run, ProjectionProgramStep step, CancellationToken token)
+    /// <summary>
+    /// Raises an event to each subscriber on its own, so a page whose handler throws can neither
+    /// end the run (these are raised from its loop) nor stop the other pages hearing.
+    /// </summary>
+    private void Raise<T1, T2, T3>(Action<T1, T2, T3>? handlers, T1 a, T2 b, T3 c)
     {
-        if (!HasBindings(step))
+        if (handlers is null)
+        {
+            return;
+        }
+
+        foreach (Action<T1, T2, T3> handler in handlers.GetInvocationList().Cast<Action<T1, T2, T3>>())
+        {
+            try
+            {
+                handler(a, b, c);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "A projection program listener failed");
+            }
+        }
+    }
+
+    private static IReadOnlyList<string> TokenKeys(ShowScene scene)
+    {
+        List<string> keys = [];
+
+        foreach (ShowSceneLayer layer in scene.Layers.Where(l => l.IsActive))
+        {
+            switch (layer.Kind)
+            {
+                case SceneLayerKind.Text:
+                    keys.AddRange(ShowTokens.Find(SceneLayerSettingsJson.Deserialize<TextLayerSettings>(layer.SettingsJson).Text).Select(t => t.Key));
+                    break;
+                case SceneLayerKind.Title:
+                    TitleLayerSettings title = SceneLayerSettingsJson.Deserialize<TitleLayerSettings>(layer.SettingsJson);
+                    keys.AddRange(ShowTokens.Find(title.Title).Select(t => t.Key));
+                    keys.AddRange(ShowTokens.Find(title.Subtitle).Select(t => t.Key));
+                    break;
+            }
+        }
+
+        return [.. keys.Distinct(StringComparer.Ordinal)];
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> ResolveBoundValuesAsync(RunningProgram run, ShowScene scene, CancellationToken token)
+    {
+        IReadOnlyList<string> keys = TokenKeys(scene);
+
+        if (keys.Count == 0)
         {
             return NoBoundValues;
         }
 
         ProjectionBindingContext context = run.BindingContext with { NowUtc = DateTime.UtcNow };
 
-        return await _bindingResolver.ResolveStepAsync(context, step, token);
+        // The resolver never throws and has its own per-source timeout and cache.
+        string?[] values = await Task.WhenAll(keys.Select(key => _bindingResolver.ResolveTextAsync(key, context, token)));
+
+        Dictionary<string, string> resolved = new(StringComparer.Ordinal);
+
+        for (int i = 0; i < keys.Count; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(values[i]))
+            {
+                resolved[keys[i]] = values[i]!;
+            }
+        }
+
+        return resolved;
     }
 
     /// <summary>
-    /// Re-resolves a held step's bound values, and tells the kiosk only if one actually changed, so
-    /// an unchanged leaderboard doesn't re-render every refresh.
+    /// Re-resolves a held scene's live data, and tells the kiosk only if something changed, so an
+    /// unchanged leaderboard doesn't re-render every refresh.
     /// </summary>
-    private async Task RefreshBoundValuesAsync(Guid clientId, int displayIndex, int stepIndex, RunningProgram run, ProjectionProgramStep step, CancellationToken token)
+    private async Task RefreshBoundValuesAsync(Guid clientId, int displayIndex, int stepIndex, int stepSequence, RunningProgram run, ShowScene scene, CancellationToken token)
     {
-        IReadOnlyDictionary<Guid, string> refreshed = await ResolveBoundValuesAsync(run, step, token);
+        IReadOnlyDictionary<string, string> refreshed = await ResolveBoundValuesAsync(run, scene, token);
 
         lock (_lock)
         {
-            if (run.CurrentStepIndex != stepIndex || HaveSameValues(run.BoundValues, refreshed))
+            if (run.StepSequence != stepSequence || HaveSameValues(run.BoundValues, refreshed))
             {
                 return;
             }
@@ -408,38 +617,60 @@ public class ProjectionProgramRunnerService(
             run.BoundValues = refreshed;
         }
 
-        OnProgramStepValuesChanged?.Invoke(clientId, displayIndex, stepIndex);
+        Raise(OnProgramStepValuesChanged, clientId, displayIndex, stepIndex);
     }
 
-    private static bool HaveSameValues(IReadOnlyDictionary<Guid, string> current, IReadOnlyDictionary<Guid, string> refreshed)
+    private static bool HaveSameValues(IReadOnlyDictionary<string, string> current, IReadOnlyDictionary<string, string> refreshed)
     {
         return current.Count == refreshed.Count
             && refreshed.All(kvp => current.TryGetValue(kvp.Key, out string? value) && value == kvp.Value);
     }
 
-    private async Task HoldStepAsync(Guid clientId, int displayIndex, int stepIndex, RunningProgram run, ProjectionProgramStep step, CancellationToken token)
+    /// <summary>
+    /// Holds a scene until its advance rule says to move on, or a skip or stop arrives, keeping
+    /// its live data fresh meanwhile.
+    /// </summary>
+    private async Task HoldSceneAsync(Guid clientId, int displayIndex, int stepIndex, RunningProgram run, LoadedShow show, ShowScene scene, CancellationToken token)
     {
-        if (run.GameWaits.TryGetValue(stepIndex, out ProjectionGameWaitState? gameWait))
+        int stepSequence;
+
+        lock (_lock)
         {
-            await HoldUntilGameEventAsync(clientId, displayIndex, stepIndex, run, gameWait, token);
-            return;
+            stepSequence = run.StepSequence;
         }
 
-        if (run.VideoEndWaits.Contains(stepIndex))
-        {
-            await HoldUntilVideoEndsAsync(clientId, displayIndex, stepIndex, run, token);
-            return;
-        }
-
-        TimeSpan hold = ProjectionSequence.EffectiveHold(step.HoldForMilliseconds);
-
-        bool hasBindings = HasBindings(step);
+        bool hasTokens = TokenKeys(scene).Count > 0;
         System.Diagnostics.Stopwatch sinceResolved = System.Diagnostics.Stopwatch.StartNew();
 
-        // Played time comes from the run's PlayClock, which stops while paused. Paused time
-        // therefore never counts toward the hold (resuming continues the step where it left
-        // off), and no played time is lost or double-counted when a pause or resume lands
-        // part-way through a tick.
+        // Wall-clock, not played time: the data on a paused screen should stay current too. The
+        // hold is measured on PlayClock, so time spent resolving never stretches the scene.
+        async Task RefreshIfDueAsync()
+        {
+            if (hasTokens && sinceResolved.Elapsed >= BindingRefreshInterval)
+            {
+                sinceResolved.Restart();
+                await RefreshBoundValuesAsync(clientId, displayIndex, stepIndex, stepSequence, run, scene, token);
+            }
+        }
+
+        if (show.GameWaits.TryGetValue(stepIndex, out ProjectionGameWaitState? gameWait))
+        {
+            await HoldUntilGameEventAsync(clientId, displayIndex, stepIndex, run, gameWait, RefreshIfDueAsync, token);
+            return;
+        }
+
+        if (show.VideoEndWaits.Contains(stepIndex))
+        {
+            await HoldUntilVideoEndsAsync(clientId, displayIndex, stepIndex, run, RefreshIfDueAsync, token);
+            return;
+        }
+
+        TimeSpan? hold = scene.AdvanceKind == SceneAdvanceKind.Manual
+            ? null
+            : ProjectionSequence.EffectiveHold(scene.DurationMilliseconds);
+
+        // Paused time never counts toward the hold (PlayClock stops), so resuming carries the
+        // scene on where it left off.
         TimeSpan startedAt = GetPlayedTime(run);
 
         while (true)
@@ -453,34 +684,29 @@ public class ProjectionProgramRunnerService(
 
             TimeSpan played = GetPlayedTime(run) - startedAt;
 
-            if (played >= hold)
+            if (hold.HasValue && played >= hold.Value)
             {
                 return;
             }
 
-            // Wall-clock, not played time: the data on a paused screen should stay current too.
-            // The hold is measured on PlayClock, so time spent resolving never stretches the step.
-            if (hasBindings && sinceResolved.Elapsed >= BindingRefreshInterval)
-            {
-                sinceResolved.Restart();
+            await RefreshIfDueAsync();
 
-                await RefreshBoundValuesAsync(clientId, displayIndex, stepIndex, run, step, token);
+            int delay = hold.HasValue
+                ? ComputeHoldDelayMilliseconds(hold.Value, played, run.IsPaused)
+                : ProjectionSequence.TickMilliseconds;
 
-                continue;
-            }
-
-            await Task.Delay(ComputeHoldDelayMilliseconds(hold, played, run.IsPaused), token);
+            await Task.Delay(delay, token);
         }
     }
 
     /// <summary>
-    /// Holds a "Wait for Game" step until its laser kiosk reports the event, the step's timeout
-    /// runs out, or a skip or stop arrives. The status store's event sees every publish in order,
-    /// so a short Get ready can't slip between two ticks; the loop also reads the store each tick
-    /// for the starting status and in case a publish lands while subscribing. The automation
-    /// engine's transition channel is never read here: it has exactly one reader.
+    /// Holds a scene until its laser kiosk reports the game event, the wait's timeout runs out, or
+    /// a skip or stop arrives. The status store's event sees every publish in order, so a short
+    /// Get ready can't slip between two ticks; the loop also reads the store each tick for the
+    /// starting status and in case a publish lands while subscribing. The automation engine's
+    /// transition channel is never read here: it has exactly one reader.
     /// </summary>
-    private async Task HoldUntilGameEventAsync(Guid clientId, int displayIndex, int stepIndex, RunningProgram run, ProjectionGameWaitState gameWait, CancellationToken token)
+    private async Task HoldUntilGameEventAsync(Guid clientId, int displayIndex, int stepIndex, RunningProgram run, ProjectionGameWaitState gameWait, Func<Task> refreshIfDue, CancellationToken token)
     {
         GameEventWait wait = new(gameWait.Event, gameWait.KioskClientId, gameWait.SecondsLeft);
         TimeSpan? timeout = gameWait.GiveUpAfterMinutes is > 0 ? GameWaitTimeoutUnit * gameWait.GiveUpAfterMinutes.Value : null;
@@ -502,7 +728,7 @@ public class ProjectionProgramRunnerService(
         _laserGameStatusStore.OnStatusUpdated += OnStatusUpdated;
 
         // A wait that's met straight away would otherwise return without awaiting anything, and a
-        // repeating program made only of such steps would spin the run loop flat out.
+        // repeating show made only of such scenes would spin the run loop flat out.
         bool hasYielded = false;
 
         try
@@ -521,7 +747,7 @@ public class ProjectionProgramRunnerService(
                 _laserGameStatusStore.TryGetStatus(gameWait.KioskClientId, out LaserGameStatusDTO? current);
                 wait.Observe(current);
 
-                // A paused step stays on screen: an event that arrives meanwhile is remembered and
+                // A paused scene stays on screen: an event that arrives meanwhile is remembered and
                 // moves on as soon as playback resumes.
                 if (wait.Satisfied && !run.IsPaused)
                 {
@@ -530,7 +756,7 @@ public class ProjectionProgramRunnerService(
                         await Task.Delay(ProjectionSequence.TickMilliseconds, token);
                     }
 
-                    _logger.LogInformation("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex} saw {GameEvent} on kiosk {KioskClientId}", run.ProgramId, clientId, displayIndex, stepIndex, gameWait.Event, gameWait.KioskClientId);
+                    _logger.LogInformation("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: scene {SceneIndex} saw {GameEvent} on kiosk {KioskClientId}", run.ProgramId, clientId, displayIndex, stepIndex, gameWait.Event, gameWait.KioskClientId);
                     return;
                 }
 
@@ -538,9 +764,11 @@ public class ProjectionProgramRunnerService(
 
                 if (timeout.HasValue && played >= timeout.Value)
                 {
-                    _logger.LogInformation("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex} gave up waiting for {GameEvent} on kiosk {KioskClientId} after {TimeoutMinutes} minutes", run.ProgramId, clientId, displayIndex, stepIndex, gameWait.Event, gameWait.KioskClientId, gameWait.GiveUpAfterMinutes);
+                    _logger.LogInformation("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: scene {SceneIndex} gave up waiting for {GameEvent} on kiosk {KioskClientId} after {TimeoutMinutes} minutes", run.ProgramId, clientId, displayIndex, stepIndex, gameWait.Event, gameWait.KioskClientId, gameWait.GiveUpAfterMinutes);
                     return;
                 }
+
+                await refreshIfDue();
 
                 int delay = timeout.HasValue
                     ? ComputeHoldDelayMilliseconds(timeout.Value, played, run.IsPaused)
@@ -557,15 +785,15 @@ public class ProjectionProgramRunnerService(
     }
 
     /// <summary>
-    /// Holds a Wait Until Video Ends step until the kiosk page reports the video finished, or a
+    /// Holds a "when the video ends" scene until the kiosk page reports its video finished, or a
     /// skip or stop arrives. Gives up after <see cref="VideoLoadTimeout"/> if the page never
     /// reports the video loading (no page showing it, or the file won't load); once it has, after
     /// the video's length plus <see cref="VideoEndGrace"/>, counted from when it loaded, or after
     /// <see cref="VideoUnknownLengthTimeout"/> if the browser can't tell its length. All of these
-    /// are measured in played time, and the kiosk pauses the video when the program pauses, so a
+    /// are measured in played time, and the kiosk pauses the video when the show pauses, so a
     /// pause never runs one out.
     /// </summary>
-    private async Task HoldUntilVideoEndsAsync(Guid clientId, int displayIndex, int stepIndex, RunningProgram run, CancellationToken token)
+    private async Task HoldUntilVideoEndsAsync(Guid clientId, int displayIndex, int stepIndex, RunningProgram run, Func<Task> refreshIfDue, CancellationToken token)
     {
         TimeSpan startedAt = GetPlayedTime(run);
 
@@ -592,11 +820,11 @@ public class ProjectionProgramRunnerService(
             // An end reported while paused is remembered and moves on once playback resumes.
             if (ended && !run.IsPaused)
             {
-                _logger.LogInformation("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video finished", run.ProgramId, clientId, displayIndex, stepIndex);
+                _logger.LogInformation("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: scene {SceneIndex}'s video finished", run.ProgramId, clientId, displayIndex, stepIndex);
                 return;
             }
 
-            // Measured from the step's start: the deadline itself is moved on by a slow load.
+            // Measured from the scene's start: the deadline itself is moved on by a slow load.
             TimeSpan limit = loadedAt is null
                 ? VideoLoadTimeout
                 : loadedAt.Value - startedAt + (duration is null ? VideoUnknownLengthTimeout : duration.Value + VideoEndGrace);
@@ -607,15 +835,17 @@ public class ProjectionProgramRunnerService(
             {
                 if (loadedAt is null)
                 {
-                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video didn't load within {TimeoutSeconds}s, moving on", run.ProgramId, clientId, displayIndex, stepIndex, VideoLoadTimeout.TotalSeconds);
+                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: scene {SceneIndex}'s video didn't load within {TimeoutSeconds}s, moving on", run.ProgramId, clientId, displayIndex, stepIndex, VideoLoadTimeout.TotalSeconds);
                 }
                 else
                 {
-                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: step {StepIndex}'s video (length {DurationSeconds}s) didn't report finishing, moving on", run.ProgramId, clientId, displayIndex, stepIndex, duration?.TotalSeconds);
+                    _logger.LogWarning("Projection program {ProgramId} on client {ClientId} display {DisplayIndex}: scene {SceneIndex}'s video (length {DurationSeconds}s) didn't report finishing, moving on", run.ProgramId, clientId, displayIndex, stepIndex, duration?.TotalSeconds);
                 }
 
                 return;
             }
+
+            await refreshIfDue();
 
             await Task.Delay(ComputeHoldDelayMilliseconds(limit, played, run.IsPaused), token);
         }
@@ -664,9 +894,9 @@ public class ProjectionProgramRunnerService(
         }
     }
 
-    // Caller holds _lock. Only the run on the display, still on the step announcement the page
+    // Caller holds _lock. Only the run on the display, still on the scene announcement the page
     // drew, and waiting for its video takes a report: a late one from a replaced page, an earlier
-    // step, or the previous pass of the same step is dropped.
+    // scene, or the previous pass of the same scene is dropped.
     private Result<RunningProgram> FindVideoWaitRun(Guid clientId, int displayIndex, Guid runId, int stepSequence)
     {
         if (!_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? run) || run.RunId != runId)
@@ -676,12 +906,12 @@ public class ProjectionProgramRunnerService(
 
         if (run.StepSequence != stepSequence)
         {
-            return Result<RunningProgram>.Fail("The run has moved on from that step.");
+            return Result<RunningProgram>.Fail("The run has moved on from that scene.");
         }
 
-        if (!run.VideoEndWaits.Contains(run.CurrentStepIndex))
+        if (!run.Show.VideoEndWaits.Contains(run.CurrentStepIndex))
         {
-            return Result<RunningProgram>.Fail("The current step doesn't wait for its video to end.");
+            return Result<RunningProgram>.Fail("The current scene doesn't wait for its video to end.");
         }
 
         return Result<RunningProgram>.Ok(run);
@@ -715,6 +945,17 @@ public class ProjectionProgramRunnerService(
         {
             int? pending = run.PendingStepIndex;
             run.PendingStepIndex = null;
+
+            return pending;
+        }
+    }
+
+    private LoadedShow? TakePendingShow(RunningProgram run)
+    {
+        lock (_lock)
+        {
+            LoadedShow? pending = run.PendingShow;
+            run.PendingShow = null;
 
             return pending;
         }
@@ -754,7 +995,7 @@ public class ProjectionProgramRunnerService(
 
             _logger.LogInformation("Projection program on client {ClientId} display {DisplayIndex} was {PauseState}", clientId, displayIndex, isPaused ? "paused" : "resumed");
 
-            OnProgramPauseChanged?.Invoke(clientId, displayIndex, isPaused);
+            Raise(OnProgramPauseChanged, clientId, displayIndex, isPaused);
 
             return Result<bool>.Ok(true);
         }
@@ -776,9 +1017,9 @@ public class ProjectionProgramRunnerService(
                     return Result<bool>.Fail("No projection program is running on that display.");
                 }
 
-                if (stepIndex < 0 || stepIndex >= running.Steps.Count)
+                if (stepIndex < 0 || stepIndex >= running.Show.Scenes.Count)
                 {
-                    return Result<bool>.Fail("Step index is outside the running program.");
+                    return Result<bool>.Fail("That scene isn't in the running show.");
                 }
 
                 // The run loop notices this within one tick, abandons the current hold and
@@ -790,8 +1031,8 @@ public class ProjectionProgramRunnerService(
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error skipping to step {StepIndex} for client {ClientId} display {DisplayIndex}", stepIndex, clientId, displayIndex);
-            return Result<bool>.Fail("An error occurred while skipping to the requested step.");
+            _logger.LogError(ex, "Error skipping to scene {SceneIndex} for client {ClientId} display {DisplayIndex}", stepIndex, clientId, displayIndex);
+            return Result<bool>.Fail("An error occurred while skipping to the requested scene.");
         }
     }
 
@@ -811,8 +1052,8 @@ public class ProjectionProgramRunnerService(
             }
 
             // Wraps in both directions so next/previous never dead-ends at either end.
-            int stepCount = running.Steps.Count;
-            target = ((running.CurrentStepIndex + offset) % stepCount + stepCount) % stepCount;
+            int count = running.Show.Scenes.Count;
+            target = ((running.CurrentStepIndex + offset) % count + count) % count;
         }
 
         return SkipToStep(clientId, displayIndex, target);
@@ -840,6 +1081,92 @@ public class ProjectionProgramRunnerService(
         }
     }
 
+    public void Release(Guid clientId, int displayIndex, Guid runId)
+    {
+        CancellationTokenSource orphan;
+        RunningProgram run;
+
+        lock (_lock)
+        {
+            if (!_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? running) || running.RunId != runId)
+            {
+                return;
+            }
+
+            running.Attachments = Math.Max(0, running.Attachments - 1);
+
+            if (running.Attachments > 0)
+            {
+                return;
+            }
+
+            // A triggered show is never rejoined, so there's nothing to wait for.
+            if (running.IsTemporaryTrigger)
+            {
+                running.Cts.Cancel();
+                return;
+            }
+
+            CancelOrphanStop(running);
+            running.OrphanCts = orphan = new CancellationTokenSource();
+            run = running;
+        }
+
+        _ = StopOrphanAfterGraceAsync(clientId, displayIndex, run, orphan.Token);
+    }
+
+    // Caller holds _lock.
+    private static void CancelOrphanStop(RunningProgram run)
+    {
+        if (run.OrphanCts is CancellationTokenSource orphan)
+        {
+            run.OrphanCts = null;
+            orphan.Cancel();
+            orphan.Dispose();
+        }
+    }
+
+    private async Task StopOrphanAfterGraceAsync(Guid clientId, int displayIndex, RunningProgram run, CancellationToken orphanToken)
+    {
+        try
+        {
+            await Task.Delay(OrphanGrace, orphanToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // A page came back, or the run ended anyway.
+            return;
+        }
+
+        lock (_lock)
+        {
+            // Only while it's still this display's run: once its loop has ended, its token is disposed.
+            if (run.Attachments > 0
+                || !_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? current)
+                || current.RunId != run.RunId
+                || run.Cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            CancelOrphanStop(run);
+            run.Cts.Cancel();
+        }
+
+        _logger.LogInformation("Stopped projection program {ProgramId} on client {ClientId} display {DisplayIndex}: no kiosk page came back within {GraceSeconds}s", run.ProgramId, clientId, displayIndex, OrphanGrace.TotalSeconds);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="scene"/> carries on <paramref name="previous"/>'s background video
+    /// rather than starting its own. The kiosk page makes the same call (KioskDisplay).
+    /// </summary>
+    public static bool ContinuesBackground(ShowScene? previous, ShowScene scene) =>
+        previous is not null
+        && scene.ContinuePreviousBackground
+        && scene.BackgroundKind == SceneBackgroundKind.Video
+        && previous.BackgroundKind == SceneBackgroundKind.Video
+        && previous.BackgroundFileId == scene.BackgroundFileId;
+
     public ProjectionRunState? GetRunningState(Guid clientId, int displayIndex)
     {
         lock (_lock)
@@ -858,19 +1185,36 @@ public class ProjectionProgramRunnerService(
         }
     }
 
-    private static ProjectionRunState ToState(Guid clientId, int displayIndex, RunningProgram running) => new()
+    // Caller holds _lock.
+    private static ProjectionRunState ToState(Guid clientId, int displayIndex, RunningProgram running)
     {
-        RunId = running.RunId,
-        ClientId = clientId,
-        DisplayIndex = displayIndex,
-        ProgramId = running.ProgramId,
-        ProgramName = running.ProgramName,
-        Steps = running.Steps,
-        CurrentStepIndex = running.CurrentStepIndex,
-        StepSequence = running.StepSequence,
-        IsPaused = running.IsPaused,
-        IsTemporaryTrigger = running.IsTemporaryTrigger,
-        BoundValues = running.BoundValues,
-        GameWait = running.GameWaits.GetValueOrDefault(running.CurrentStepIndex)
-    };
+        LoadedShow show = running.Show;
+        ProjectionStepPosition next = ProjectionSequence.Advance(running.CurrentStepIndex, show.Scenes.Count, running.CompletedPasses, running.RepeatInfinitely, running.RepeatCount);
+
+        return new ProjectionRunState
+        {
+            RunId = running.RunId,
+            ClientId = clientId,
+            DisplayIndex = displayIndex,
+            ProgramId = running.ProgramId,
+            ProgramName = show.Name,
+            Scenes = show.Scenes,
+            RevisionNumber = show.RevisionNumber,
+            CurrentStepIndex = running.CurrentStepIndex,
+            NextStepIndex = next.Finished ? null : next.Index,
+            StepSequence = running.StepSequence,
+            ScenePlayed = running.StepSequence == 0 ? TimeSpan.Zero : running.PlayClock.Elapsed - running.SceneStartedAt,
+            BackgroundPlayed = running.StepSequence == 0 ? TimeSpan.Zero : running.PlayClock.Elapsed - running.BackgroundStartedAt,
+            IsPaused = running.IsPaused,
+            IsTemporaryTrigger = running.IsTemporaryTrigger,
+            BoundValues = running.BoundValues,
+            GameWait = show.GameWaits.GetValueOrDefault(running.CurrentStepIndex)
+        };
+    }
+
+    public void Dispose()
+    {
+        _publishEvents.ShowPublished -= HandleShowPublished;
+        GC.SuppressFinalize(this);
+    }
 }

@@ -1,0 +1,183 @@
+/* The show player (KioskDisplay, SceneStage, showPlayer.js). Global rather than scoped: the
+   video elements are created by showPlayer.js, which scoped CSS can't reach. Slot sizes come
+   from SceneLayouts' presets; their order there is the slot numbers used here. */
+
+.show-player {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 100vh;
+    overflow: hidden;
+}
+
+.show-stage {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    --show-transition: 600ms;
+}
+
+.show-stage[data-front="1"],
+.show-stage.show-leave {
+    visibility: visible;
+}
+
+.show-stage.show-leave {
+    z-index: 1;
+}
+
+.show-stage.show-enter {
+    z-index: 2;
+}
+
+/* Transitions: the incoming stage animates in over the outgoing one. */
+.show-stage.show-enter.show-t-fade { animation: show-fade-in var(--show-transition) ease both; }
+.show-stage.show-leave.show-t-fade { animation: show-fade-out var(--show-transition) ease both; }
+.show-stage.show-enter.show-t-slide { animation: show-slide-in var(--show-transition) cubic-bezier(.2, .7, .2, 1) both; }
+.show-stage.show-leave.show-t-slide { animation: show-slide-out var(--show-transition) cubic-bezier(.2, .7, .2, 1) both; }
+.show-stage.show-enter.show-t-zoom { animation: show-zoom-in var(--show-transition) ease both; }
+.show-stage.show-leave.show-t-zoom { animation: show-fade-out var(--show-transition) ease both; }
+
+@keyframes show-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes show-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes show-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes show-slide-out { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@keyframes show-zoom-in { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: scale(1); } }
+
+/* A scene: its background fills the stage, its slots sit on a grid on top. Screens are mostly
+   dark: text is white unless a layer picks a colour; with no background the page's theme decides. */
+.show-scene {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    overflow: hidden;
+}
+
+.show-scene.show-has-bg {
+    color: #fff;
+}
+
+.show-bg-image,
+.show-bg-video,
+.show-bg-video > .show-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 0;
+}
+
+.show-slot {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    container-type: size;
+}
+
+.show-layout-full { grid-template: "a" 1fr / 1fr; }
+.show-layout-full .show-slot-0 { grid-area: a; }
+
+.show-layout-split { grid-template: "a b" 1fr / 1fr 1fr; }
+.show-layout-split .show-slot-0 { grid-area: a; }
+.show-layout-split .show-slot-1 { grid-area: b; }
+
+.show-layout-lower-third { grid-template: "a" 76fr "b" 24fr / 1fr; }
+.show-layout-lower-third .show-slot-0 { grid-area: a; }
+.show-layout-lower-third .show-slot-1 { grid-area: b; background: rgb(0 0 0 / .55); color: #fff; }
+
+.show-layout-l-shape { grid-template: "a c" 76fr "b b" 24fr / 72fr 28fr; }
+.show-layout-l-shape .show-slot-0 { grid-area: a; }
+.show-layout-l-shape .show-slot-1 { grid-area: c; background: rgb(0 0 0 / .4); color: #fff; }
+.show-layout-l-shape .show-slot-2 { grid-area: b; background: rgb(0 0 0 / .55); color: #fff; }
+
+.show-layout-pip { grid-template: "a" 1fr / 1fr; }
+.show-layout-pip .show-slot-0 { grid-area: a; }
+.show-layout-pip .show-slot-1 {
+    position: absolute;
+    right: 3%;
+    bottom: 4%;
+    width: 30%;
+    aspect-ratio: 16 / 9;
+    z-index: 2;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgb(0 0 0 / .45);
+}
+
+.show-layout-grid { grid-template: "a b" 1fr "c d" 1fr / 1fr 1fr; }
+.show-layout-grid .show-slot-0 { grid-area: a; }
+.show-layout-grid .show-slot-1 { grid-area: b; }
+.show-layout-grid .show-slot-2 { grid-area: c; }
+.show-layout-grid .show-slot-3 { grid-area: d; }
+
+/* What goes in a slot. */
+.show-video-host,
+.show-video-host > .show-video,
+.show-image,
+.show-dashboard,
+.show-camera {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.show-video-host > .show-video { object-fit: cover; }
+.show-fit-cover { object-fit: cover; }
+.show-fit-contain { object-fit: contain; }
+
+.show-dashboard { overflow: auto; }
+
+.show-camera video { width: 100%; height: 100%; object-fit: cover; }
+
+.show-text,
+.show-title {
+    position: absolute;
+    inset: 4cqh 4cqw;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+    font-weight: 600;
+    line-height: 1.15;
+    text-shadow: 0 2px 12px rgb(0 0 0 / .35);
+}
+
+.show-text-inner {
+    display: block;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+/* Auto-sized text never breaks inside a word: a word too long for the box makes the text
+   smaller instead (showPlayer.js measures the overflow). */
+[data-fit="1"] .show-text-inner {
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+.show-align-centre { text-align: center; align-items: center; }
+.show-align-left { text-align: left; align-items: flex-start; }
+.show-align-right { text-align: right; align-items: flex-end; }
+
+.show-text-small .show-text-inner { font-size: 6cqh; }
+.show-text-medium .show-text-inner { font-size: 10cqh; }
+.show-text-large .show-text-inner { font-size: 16cqh; }
+.show-text-huge .show-text-inner { font-size: 26cqh; }
+
+.show-title { gap: 2cqh; }
+.show-title-main { flex: 3 1 0; min-height: 0; display: flex; align-items: flex-end; width: 100%; font-weight: 800; }
+.show-title-sub { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-start; width: 100%; font-weight: 500; opacity: .9; }
+.show-align-centre .show-title-main,
+.show-align-centre .show-title-sub { justify-content: center; }
+.show-align-right .show-title-main,
+.show-align-right .show-title-sub { justify-content: flex-end; }
+.show-title-main .show-text-inner,
+.show-title-sub .show-text-inner { width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+    .show-stage.show-enter,
+    .show-stage.show-leave { animation-duration: 1ms !important; }
+}

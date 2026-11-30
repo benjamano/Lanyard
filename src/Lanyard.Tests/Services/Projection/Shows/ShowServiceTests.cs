@@ -32,8 +32,8 @@ public class ShowServiceTests
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(_options));
 
         ShowLocks locks = new();
-        _conversion = new ShowConversionService(systemFactory.Object, locks, NullLogger<ShowConversionService>.Instance);
-        _service = new ShowService(factory.Object, _conversion, locks, NullLogger<ShowService>.Instance);
+        _conversion = new ShowConversionService(systemFactory.Object, locks, new ShowPublishEvents(NullLogger<ShowPublishEvents>.Instance), NullLogger<ShowConversionService>.Instance);
+        _service = new ShowService(factory.Object, _conversion, locks, new ShowPublishEvents(NullLogger<ShowPublishEvents>.Instance), NullLogger<ShowService>.Instance);
     }
 
     private async Task<Guid> SeedOldProgramAsync(params string[] texts)

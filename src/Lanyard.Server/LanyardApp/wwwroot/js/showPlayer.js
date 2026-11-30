@@ -1,0 +1,396 @@
+// The kiosk's show player: brings scenes on screen with their transition, runs their videos,
+// fetches the next scene's files ahead, and fits text to its slot. Blazor (KioskDisplay and
+// SceneStage) renders the scenes into two stages; this only fills the empty video hosts it left,
+// so Blazor and this never manage the same elements.
+//
+// Videos are owned here, per stage, and always paused and emptied before they're dropped: a
+// detached <video> keeps playing its sound until it's garbage collected.
+
+let root = null;
+let dotnet = null;
+let paused = false;
+let latestSequence = 0;
+let finishTimer = null;
+
+// The stage animating out, while a transition runs.
+let leaving = null;
+let resizeObserver = null;
+
+// stageId -> Map(hostId -> { video, url })
+const stageVideos = new Map();
+
+// url -> preloaded element, kept until used or replaced by the next scene's list.
+const preloaded = new Map();
+
+const report = (method, ...args) => dotnet?.invokeMethodAsync(method, ...args).catch(() => { });
+
+export function init(rootElement, dotnetRef) {
+    root = rootElement;
+    dotnet = dotnetRef;
+
+    resizeObserver = new ResizeObserver(() => fitAll(root));
+    resizeObserver.observe(root);
+}
+
+export function enter(plan) {
+    if (!root) {
+        return;
+    }
+
+    latestSequence = plan.sequence;
+    paused = plan.paused;
+
+    const stage = document.getElementById(plan.stageId);
+    const previous = plan.previousStageId ? document.getElementById(plan.previousStageId) : null;
+
+    if (!stage) {
+        return;
+    }
+
+    // A scene that arrives before the last transition finished: the stage that was leaving goes now.
+    finishLeaving(plan.stageId);
+
+    // Blazor made this stage's elements fresh (unless it's a held copy), so whatever this stage
+    // had before is gone from the page: stop it. A held copy keeps the videos still in place.
+    releaseStage(plan.stageId, plan.continueBackground ? keptHosts(plan.stageId) : null);
+
+    for (const mount of plan.videos) {
+        mountVideo(plan.stageId, mount, plan.sequence);
+    }
+
+    fitAll(stage);
+    runTransition(stage, previous, plan);
+    preload(plan.preload);
+}
+
+export function setPaused(isPaused) {
+    paused = isPaused;
+
+    for (const videos of stageVideos.values()) {
+        for (const { video } of videos.values()) {
+            if (isPaused) {
+                video.pause();
+            } else if (video.paused && !video.ended) {
+                video.play().catch(() => { });
+            }
+        }
+    }
+}
+
+// Text changed (new live data): fit it again.
+export function refit() {
+    if (root) {
+        fitAll(root);
+    }
+}
+
+export function dispose() {
+    clearTimeout(finishTimer);
+    resizeObserver?.disconnect();
+
+    for (const stageId of [...stageVideos.keys()]) {
+        releaseStage(stageId, null);
+    }
+
+    for (const element of preloaded.values()) {
+        emptyVideo(element);
+    }
+
+    preloaded.clear();
+    root = null;
+    dotnet = null;
+}
+
+// The hosts on a stage whose elements Blazor kept (a held copy): their videos keep playing.
+function keptHosts(stageId) {
+    const kept = new Set();
+    const videos = stageVideos.get(stageId);
+
+    for (const hostId of videos?.keys() ?? []) {
+        const host = document.getElementById(hostId);
+        const entry = videos.get(hostId);
+
+        if (host && entry && host.contains(entry.video)) {
+            kept.add(hostId);
+        }
+    }
+
+    return kept;
+}
+
+function releaseStage(stageId, keep) {
+    const videos = stageVideos.get(stageId);
+
+    if (!videos) {
+        return;
+    }
+
+    for (const [hostId, entry] of [...videos]) {
+        if (keep?.has(hostId)) {
+            continue;
+        }
+
+        entry.watch?.abort();
+        emptyVideo(entry.video);
+        videos.delete(hostId);
+    }
+}
+
+function emptyVideo(video) {
+    try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        video.remove();
+    } catch {
+        // Already gone.
+    }
+}
+
+function mountVideo(stageId, mount, sequence) {
+    const host = document.getElementById(mount.hostId);
+
+    if (!host) {
+        return;
+    }
+
+    // Already playing here (a held copy of the previous scene): it carries on, and only takes this
+    // scene's settings and, if this scene moves on when it ends, a watcher for the new announcement.
+    const existing = stageVideos.get(stageId)?.get(mount.hostId);
+
+    if (mount.keep && existing && existing.url === mount.url && host.contains(existing.video)) {
+        existing.watch?.abort();
+        existing.watch = null;
+        existing.video.loop = mount.loop;
+        existing.video.volume = Math.min(1, Math.max(0, mount.volume));
+
+        if (mount.reportsEnd) {
+            existing.watch = watchEnd(existing.video, sequence);
+        }
+
+        return;
+    }
+
+    let video = preloaded.get(mount.url);
+    preloaded.delete(mount.url);
+
+    if (!video) {
+        video = document.createElement('video');
+        video.preload = 'auto';
+        video.src = mount.url;
+    }
+
+    video.className = 'show-video';
+    video.playsInline = true;
+    video.autoplay = true;
+    video.muted = false;
+    video.loop = mount.loop;
+    video.volume = Math.min(1, Math.max(0, mount.volume));
+    video.style.objectFit = mount.fit;
+
+    host.replaceChildren(video);
+
+    const entry = { video, url: mount.url, watch: null };
+
+    if (!stageVideos.has(stageId)) {
+        stageVideos.set(stageId, new Map());
+    }
+
+    stageVideos.get(stageId).set(mount.hostId, entry);
+
+    // A page that joined part-way through picks the video up where the scene is.
+    if (mount.seekSeconds > 0.5) {
+        const seek = () => {
+            const length = video.duration;
+
+            if (Number.isFinite(length) && length > 0) {
+                video.currentTime = mount.loop ? mount.seekSeconds % length : Math.min(mount.seekSeconds, Math.max(0, length - 0.25));
+            }
+        };
+
+        if (video.readyState >= 1) {
+            seek();
+        } else {
+            video.addEventListener('loadedmetadata', seek, { once: true });
+        }
+    }
+
+    if (mount.reportsEnd) {
+        entry.watch = watchEnd(video, sequence);
+    }
+
+    if (paused) {
+        video.pause();
+    } else {
+        video.play().catch(() => { });
+    }
+}
+
+// Tells the server the video's length once known and when it ends (or fails, so the show moves
+// on instead of waiting out the server's timeout).
+function watchEnd(video, sequence) {
+    const watch = new AbortController();
+    const signal = watch.signal;
+
+    // NaN/Infinity don't survive JSON; -1 tells the server the length isn't known.
+    const reportLoaded = () => report('VideoLoaded', sequence, Number.isFinite(video.duration) ? video.duration : -1);
+
+    video.addEventListener('loadedmetadata', reportLoaded, { signal });
+
+    // Some files (recorded WebMs) only learn their length while playing: pass it on once known.
+    video.addEventListener('durationchange', () => {
+        if (video.readyState >= 1 && Number.isFinite(video.duration)) {
+            reportLoaded();
+        }
+    }, { signal });
+    video.addEventListener('ended', () => report('VideoEnded', sequence, false), { signal });
+    video.addEventListener('error', () => report('VideoEnded', sequence, true), { signal });
+
+    // The element may have got there before this ran (a preloaded video).
+    if (video.error) {
+        report('VideoEnded', sequence, true);
+    } else if (video.ended) {
+        report('VideoEnded', sequence, false);
+    } else if (video.readyState >= 1) {
+        reportLoaded();
+    }
+
+    return watch;
+}
+
+function runTransition(stage, previous, plan) {
+    clearTimeout(finishTimer);
+
+    const transition = previous ? plan.transition : 'cut';
+    const ms = transition === 'cut' ? 0 : Math.max(0, plan.transitionMilliseconds);
+
+    for (const element of [stage, previous]) {
+        element?.classList.remove('show-enter', 'show-leave', 'show-t-fade', 'show-t-slide', 'show-t-zoom');
+    }
+
+    stage.style.setProperty('--show-transition', `${ms}ms`);
+    stage.dataset.front = '1';
+    leaving = previous && ms > 0 ? previous : null;
+
+    if (previous) {
+        previous.style.setProperty('--show-transition', `${ms}ms`);
+
+        if (ms > 0) {
+            // Restart the animations even if the same classes were on a moment ago.
+            void stage.offsetWidth;
+            stage.classList.add('show-enter', `show-t-${transition}`);
+            previous.classList.add('show-leave', `show-t-${transition}`);
+        } else {
+            previous.dataset.front = '0';
+        }
+    }
+
+    const sequence = plan.sequence;
+
+    finishTimer = setTimeout(() => {
+        if (sequence !== latestSequence) {
+            return;
+        }
+
+        stage.classList.remove('show-enter', `show-t-${transition}`);
+
+        if (previous) {
+            previous.classList.remove('show-leave', `show-t-${transition}`);
+            previous.dataset.front = '0';
+            releaseStage(previous.id, null);
+        }
+
+        leaving = null;
+        report('TransitionFinished', sequence);
+    }, ms + 50);
+}
+
+// Ends a transition that a newer scene interrupted: the stage that was leaving is hidden and its
+// videos stopped (Blazor drops its elements after the newer scene's transition), unless the newer
+// scene is going onto that same stage.
+function finishLeaving(enteringStageId) {
+    if (!leaving) {
+        return;
+    }
+
+    const stage = leaving;
+    leaving = null;
+
+    stage.classList.remove('show-leave', 'show-t-fade', 'show-t-slide', 'show-t-zoom');
+
+    if (stage.id !== enteringStageId) {
+        stage.dataset.front = '0';
+        releaseStage(stage.id, null);
+    }
+}
+
+function preload(files) {
+    const wanted = new Set(files.map(f => f.url));
+
+    // Only the next scene's files are kept ready: anything else fetched earlier is let go.
+    for (const [url, element] of [...preloaded]) {
+        if (!wanted.has(url)) {
+            emptyVideo(element);
+            preloaded.delete(url);
+        }
+    }
+
+    for (const file of files) {
+        if (file.kind === 'image') {
+            const image = new Image();
+            image.decoding = 'async';
+            image.src = file.url;
+        } else if (file.kind === 'video' && !preloaded.has(file.url) && !isPlaying(file.url)) {
+            const video = document.createElement('video');
+            video.preload = 'auto';
+            video.muted = true;
+            video.src = file.url;
+            preloaded.set(file.url, video);
+        }
+    }
+}
+
+function isPlaying(url) {
+    for (const videos of stageVideos.values()) {
+        for (const entry of videos.values()) {
+            if (entry.url === url) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+// Auto-sized text grows to the largest size that fits its box, found by halving.
+function fitAll(scope) {
+    for (const box of scope.querySelectorAll('[data-fit="1"]')) {
+        fit(box);
+    }
+}
+
+function fit(box) {
+    const inner = box.querySelector('.show-text-inner') ?? box;
+    const height = box.clientHeight;
+    const width = box.clientWidth;
+
+    if (!height || !width) {
+        return;
+    }
+
+    let low = 8;
+    let high = Math.max(low, Math.floor(height * 0.9));
+
+    while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        inner.style.fontSize = `${middle}px`;
+
+        if (inner.scrollHeight <= height && inner.scrollWidth <= width) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+
+    inner.style.fontSize = `${low}px`;
+}
