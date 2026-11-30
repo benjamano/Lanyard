@@ -24,6 +24,88 @@ const preloaded = new Map();
 
 const report = (method, ...args) => dotnet?.invokeMethodAsync(method, ...args).catch(() => { });
 
+// Clocks, countdowns and slideshows tick here, once a second, for every scene on the page (the
+// kiosk's stages, the editor's preview and its thumbnails), so the server never re-renders for them.
+const clockFormats = {
+    time: new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false }),
+    seconds: new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+    date: new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }),
+};
+
+function formatRemaining(ms) {
+    const total = Math.ceil(ms / 1000);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    const two = n => String(n).padStart(2, '0');
+    return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`;
+}
+
+// The venue's date (yyyy-MM-dd), for moving a countdown on to the next day's target.
+const venueDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+// Sets ticking text, refitting its box when the text's length changes (digits to words, say).
+function setTicker(el, text) {
+    if (el.textContent === text) {
+        return;
+    }
+
+    const lengthChanged = el.textContent.length !== text.length;
+    el.textContent = text;
+
+    if (lengthChanged) {
+        const box = el.closest('[data-fit="1"]');
+        if (box) {
+            fit(box);
+        }
+    }
+}
+
+function tick() {
+    const now = Date.now();
+
+    for (const el of document.querySelectorAll('[data-clock]')) {
+        const format = clockFormats[el.dataset.clock] ?? clockFormats.time;
+        setTicker(el, format.format(now));
+    }
+
+    const today = venueDate.format(now);
+
+    for (const el of document.querySelectorAll('[data-countdown-to]')) {
+        // Left on screen past midnight: count to the same time on the new day.
+        if (el.dataset.countdownDay && el.dataset.countdownDay < today) {
+            const days = Math.round((Date.parse(today) - Date.parse(el.dataset.countdownDay)) / 86400000);
+            el.dataset.countdownTo = String(Number(el.dataset.countdownTo) + days * 86400000);
+            el.dataset.countdownDay = today;
+        }
+
+        const remaining = Number(el.dataset.countdownTo) - now;
+        setTicker(el, remaining > 0 ? formatRemaining(remaining) : (el.dataset.done ?? ''));
+    }
+
+    for (const show of document.querySelectorAll('.show-slideshow')) {
+        const pictures = show.querySelectorAll('img');
+
+        if (pictures.length < 2) {
+            continue;
+        }
+
+        const every = Math.max(2, Number(show.dataset.seconds) || 6) * 1000;
+        const next = Number(show.dataset.next ?? 0);
+
+        if (!next) {
+            show.dataset.next = String(now + every);
+        } else if (now >= next) {
+            const current = [...pictures].findIndex(p => p.classList.contains('is-current'));
+            pictures[Math.max(0, current)].classList.remove('is-current');
+            pictures[(current + 1) % pictures.length].classList.add('is-current');
+            show.dataset.next = String(now + every);
+        }
+    }
+}
+
+setInterval(tick, 1000);
+
 export function init(rootElement, dotnetRef) {
     root = rootElement;
     dotnet = dotnetRef;
@@ -58,9 +140,20 @@ export function enter(plan) {
         mountVideo(plan.stageId, mount, plan.sequence);
     }
 
+    tick();
     fitAll(stage);
     runTransition(stage, previous, plan);
     preload(plan.preload);
+}
+
+// Nothing in the show can show right now: stop every video (Blazor empties the stages).
+export function clear() {
+    clearTimeout(finishTimer);
+    leaving = null;
+
+    for (const stageId of [...stageVideos.keys()]) {
+        releaseStage(stageId, null);
+    }
 }
 
 export function setPaused(isPaused) {
@@ -80,6 +173,7 @@ export function setPaused(isPaused) {
 // Fits the auto-sized text inside one element (the editor's scene thumbnails).
 export function fitWithin(element) {
     if (element) {
+        tick();
         fitAll(element);
     }
 }

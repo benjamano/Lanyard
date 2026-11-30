@@ -54,6 +54,7 @@
                         SlotName="@current.SlotNames[slot]"
                         Dashboards="Dashboards"
                         VideoDevices="VideoDevices"
+                        ShowId="ShowId"
                         Edit="Edit" />
         }
     </section>
@@ -159,6 +160,17 @@
     </section>
 
     <section class="inspector-section">
+        <h3 class="inspector-heading">When it shows</h3>
+        @{ int conditionCount = WidgetShowConditions.Parse(Scene.ConditionsJson).Count; }
+        <div class="inspector-conditions">
+            <span>@(conditionCount == 0 ? "Every time the show comes round." : $"Only when {conditionCount} {(conditionCount == 1 ? "condition holds" : "conditions hold")}; otherwise it's skipped.")</span>
+            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Filter())" OnClick="EditConditionsAsync">
+                @(conditionCount == 0 ? "Show only when…" : "Change")
+            </FluentButton>
+        </div>
+    </section>
+
+    <section class="inspector-section">
         <h3 class="inspector-heading">How it comes on</h3>
         <div class="studio-row">
             <FluentSelect TOption="string" TValue="string" Label="Transition"
@@ -195,11 +207,34 @@
     public IReadOnlyList<Dashboard> Dashboards { get; set; } = [];
 
     [Parameter]
+    public Guid ShowId { get; set; }
+
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    [Parameter]
     public IReadOnlyList<ActiveVideoDeviceInfoDTO> VideoDevices { get; set; } = [];
 
     /// <summary>Makes a change to the scene (immediately saved when the flag is set, else after a pause).</summary>
     [Parameter, EditorRequired]
     public Func<Action, bool, Task> Edit { get; set; } = default!;
+
+    private async Task EditConditionsAsync()
+    {
+        DialogResult result = await _dialogService.ShowDialogAsync<SceneConditionsDialog>(options =>
+        {
+            options.Header.Title = "Show this scene only when…";
+            options.Modal = true;
+            options.Width = "min(600px, 96vw)";
+            options.Parameters.Add(nameof(SceneConditionsDialog.ConditionsJson), Scene.ConditionsJson);
+            options.Parameters.Add(nameof(SceneConditionsDialog.CompanyId), CompanyId);
+        });
+
+        if (!result.Cancelled && result.Value is string json)
+        {
+            await Edit(() => Scene.ConditionsJson = string.IsNullOrWhiteSpace(json) ? null : json, true);
+        }
+    }
 
     private static string Seconds(int milliseconds) =>
         (milliseconds / 1000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);

@@ -88,6 +88,12 @@ public class ShowScene
     /// <summary>For GameEvent: the wait's settings as JSON (event, laser kiosk, seconds left, give up after).</summary>
     public string? AdvanceSettingsJson { get; set; }
 
+    /// <summary>
+    /// "Show this scene only when…": the same conditions as a dashboard widget's (WidgetShowConditions
+    /// JSON). A scene whose conditions don't hold is skipped. Null always shows.
+    /// </summary>
+    public string? ConditionsJson { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public virtual List<ShowSceneLayer> Layers { get; set; } = [];

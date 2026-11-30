@@ -171,6 +171,7 @@ public static class ShowStepConverter
             BackgroundFileId = previous.BackgroundFileId,
             BackgroundVolume = previous.BackgroundVolume,
             BackgroundLoop = previous.BackgroundLoop,
+            ConditionsJson = previous.ConditionsJson,
             DurationMilliseconds = hold,
             Layers = previous.Layers
                 .Select(l => new ShowSceneLayer { Id = Guid.NewGuid(), Slot = l.Slot, Kind = l.Kind, SettingsJson = l.SettingsJson, IsActive = l.IsActive })

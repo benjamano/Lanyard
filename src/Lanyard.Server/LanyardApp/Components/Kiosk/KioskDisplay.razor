@@ -89,6 +89,7 @@
     private DotNetObjectReference<KioskDisplay>? _selfRef;
     private ShowEnterPlan? _pendingEnter;
     private bool _refitAfterRender;
+    private bool _clearAfterRender;
     private bool _disposed;
 
     protected override void OnInitialized()
@@ -214,6 +215,17 @@
 
         if (state.CurrentScene is not ShowScene scene)
         {
+            // Nothing in the show can show right now (every scene's conditions are off): blank.
+            if (state.StepSequence > 0)
+            {
+                _appliedSequence = state.StepSequence;
+                _stages[0] = null;
+                _stages[1] = null;
+                _clearAfterRender = true;
+                StateHasChanged();
+                await OnSceneChanged.InvokeAsync(state);
+            }
+
             return;
         }
 
@@ -278,6 +290,12 @@
                 _selfRef = DotNetObjectReference.Create(this);
                 _player = await JS.InvokeAsync<IJSObjectReference>("import", "./js/showPlayer.js");
                 await _player.InvokeVoidAsync("init", _root, _selfRef);
+            }
+
+            if (_clearAfterRender)
+            {
+                _clearAfterRender = false;
+                await _player.InvokeVoidAsync("clear");
             }
 
             if (_pendingEnter is ShowEnterPlan plan)

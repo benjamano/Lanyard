@@ -52,6 +52,43 @@ public sealed record CameraLayerSettings
     public bool EnableAudio { get; init; }
 }
 
+/// <summary>The venue's time, kept up to date on screen by the player (not by the server).</summary>
+public sealed record ClockLayerSettings
+{
+    public SceneClockFormat Format { get; init; } = SceneClockFormat.Time;
+    public string Label { get; init; } = string.Empty;
+    public SceneTextAlign Align { get; init; } = SceneTextAlign.Centre;
+    public string? Colour { get; init; }
+}
+
+/// <summary>
+/// Counts down to a time of day (venue time), such as doors opening. Once it's passed for the day,
+/// shows <see cref="DoneText"/> instead.
+/// </summary>
+public sealed record CountdownLayerSettings
+{
+    public TimeOnly Target { get; init; } = new(12, 0);
+    public string Label { get; init; } = "Starting in";
+    public string DoneText { get; init; } = "Starting now!";
+    public SceneTextAlign Align { get; init; } = SceneTextAlign.Centre;
+    public string? Colour { get; init; }
+}
+
+/// <summary>A QR code for a web address, with an optional line under it.</summary>
+public sealed record QrCodeLayerSettings
+{
+    public string Url { get; init; } = string.Empty;
+    public string Caption { get; init; } = string.Empty;
+}
+
+/// <summary>Pictures that take turns, fading from one to the next.</summary>
+public sealed record SlideshowLayerSettings
+{
+    public List<Guid> FileIds { get; init; } = [];
+    public int SecondsEach { get; init; } = 6;
+    public SceneImageFit Fit { get; init; } = SceneImageFit.Cover;
+}
+
 public static class SceneLayerSettingsJson
 {
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)

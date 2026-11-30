@@ -97,6 +97,10 @@ public sealed class ShowDraft
             SceneLayerKind.Video => SceneLayerSettingsJson.Serialize(new VideoLayerSettings()),
             SceneLayerKind.Dashboard => SceneLayerSettingsJson.Serialize(new DashboardLayerSettings()),
             SceneLayerKind.Camera => SceneLayerSettingsJson.Serialize(new CameraLayerSettings()),
+            SceneLayerKind.Clock => SceneLayerSettingsJson.Serialize(new ClockLayerSettings()),
+            SceneLayerKind.Countdown => SceneLayerSettingsJson.Serialize(new CountdownLayerSettings()),
+            SceneLayerKind.QrCode => SceneLayerSettingsJson.Serialize(new QrCodeLayerSettings { Url = "https://", Caption = "Scan me" }),
+            SceneLayerKind.Slideshow => SceneLayerSettingsJson.Serialize(new SlideshowLayerSettings()),
             _ => "{}",
         },
     };
@@ -219,6 +223,7 @@ public sealed class ShowDraft
         AdvanceKind = source.AdvanceKind,
         DurationMilliseconds = source.DurationMilliseconds,
         AdvanceSettingsJson = source.AdvanceSettingsJson,
+        ConditionsJson = source.ConditionsJson,
         IsActive = true,
         Layers = [.. source.Layers.Where(l => l.IsActive).Select(l => new ShowSceneLayer
         {

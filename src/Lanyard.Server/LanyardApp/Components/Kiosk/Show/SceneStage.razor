@@ -1,4 +1,5 @@
 @using Lanyard.App.Components.Kiosk.Templates
+@using Lanyard.Application.Services.Common
 @using Lanyard.Shared.Projection.Shows
 
 @* One scene, drawn into its layout's slots. Video hosts are left empty for showPlayer.js to fill
@@ -51,6 +52,55 @@
                         {
                             <img class="show-image show-fit-@(picture.Fit == SceneImageFit.Contain ? "contain" : "cover")" src="@ShowPlayerPlan.MediaUrl(ShowId, pictureId)" alt="" />
                         }
+                        break;
+
+                    case SceneLayerKind.Clock:
+                        ClockLayerSettings clock = SceneLayerSettingsJson.Deserialize<ClockLayerSettings>(layer.SettingsJson);
+                        <div class="show-title @SceneText.AlignClass(clock.Align)" style="@ColourStyle(clock.Colour)">
+                            @if (!string.IsNullOrWhiteSpace(clock.Label))
+                            {
+                                <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(clock.Label, BoundValues)</span></div>
+                            }
+                            <div class="show-title-main" data-fit="1"><span class="show-text-inner show-ticker" data-clock="@ClockFormat(clock.Format)">@ShowTime.Clock(clock.Format)</span></div>
+                        </div>
+                        break;
+
+                    case SceneLayerKind.Countdown:
+                        CountdownLayerSettings countdown = SceneLayerSettingsJson.Deserialize<CountdownLayerSettings>(layer.SettingsJson);
+                        <div class="show-title @SceneText.AlignClass(countdown.Align)" style="@ColourStyle(countdown.Colour)">
+                            @if (!string.IsNullOrWhiteSpace(countdown.Label))
+                            {
+                                <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(countdown.Label, BoundValues)</span></div>
+                            }
+                            <div class="show-title-main" data-fit="1">
+                                <span class="show-text-inner show-ticker" data-countdown-to="@ShowTime.TodayAtUnixMs(countdown.Target)" data-countdown-day="@ShowTime.VenueDate()" data-done="@countdown.DoneText">@ShowTime.Countdown(countdown.Target, countdown.DoneText)</span>
+                            </div>
+                        </div>
+                        break;
+
+                    case SceneLayerKind.QrCode:
+                        QrCodeLayerSettings qr = SceneLayerSettingsJson.Deserialize<QrCodeLayerSettings>(layer.SettingsJson);
+                        <div class="show-qr">
+                            @if (Uri.TryCreate(qr.Url?.Trim(), UriKind.Absolute, out Uri? qrUri) && qrUri.Scheme is "https" or "http")
+                            {
+                                <img class="show-qr-code" src="@QrCodeDataUri.Create(qrUri.ToString())" alt="QR code" />
+                            }
+                            @if (!string.IsNullOrWhiteSpace(qr.Caption))
+                            {
+                                <div class="show-qr-caption" data-fit="1"><span class="show-text-inner">@SceneText.Render(qr.Caption, BoundValues)</span></div>
+                            }
+                        </div>
+                        break;
+
+                    case SceneLayerKind.Slideshow:
+                        SlideshowLayerSettings slides = SceneLayerSettingsJson.Deserialize<SlideshowLayerSettings>(layer.SettingsJson);
+                        <div class="show-slideshow" data-seconds="@Math.Clamp(slides.SecondsEach, 2, 600)">
+                            @foreach ((Guid slide, int i) in (slides.FileIds ?? []).Select((id, i) => (id, i)))
+                            {
+                                <img class="show-image show-fit-@(slides.Fit == SceneImageFit.Contain ? "contain" : "cover") @(i == 0 ? "is-current" : null)"
+                                     src="@ShowPlayerPlan.MediaUrl(ShowId, slide)" alt="" />
+                            }
+                        </div>
                         break;
 
                     case SceneLayerKind.Video when Placeholders && !PlayVideos:
@@ -127,6 +177,13 @@
     /// <summary>With <see cref="Placeholders"/>: what to call a dashboard or camera box, such as the dashboard's name.</summary>
     [Parameter]
     public Func<ShowSceneLayer, string?>? PlaceholderLabel { get; set; }
+
+    private static string ClockFormat(SceneClockFormat format) => format switch
+    {
+        SceneClockFormat.TimeWithSeconds => "seconds",
+        SceneClockFormat.DateAndTime => "date",
+        _ => "time",
+    };
 
     public static string LayoutClass(SceneLayout layout) => layout switch
     {

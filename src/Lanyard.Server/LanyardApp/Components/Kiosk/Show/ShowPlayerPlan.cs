@@ -137,6 +137,13 @@ public static class ShowPlayerPlan
                 case SceneLayerKind.Video when SceneLayerSettingsJson.Deserialize<VideoLayerSettings>(layer.SettingsJson).FileId is Guid video:
                     files.Add(new ShowPreload(MediaUrl(showId, video), "video"));
                     break;
+                case SceneLayerKind.Slideshow:
+                    foreach (Guid picture in SceneLayerSettingsJson.Deserialize<SlideshowLayerSettings>(layer.SettingsJson).FileIds ?? [])
+                    {
+                        files.Add(new ShowPreload(MediaUrl(showId, picture), "image"));
+                    }
+
+                    break;
             }
         }
 

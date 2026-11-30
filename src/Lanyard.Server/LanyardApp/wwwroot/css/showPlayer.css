@@ -217,3 +217,56 @@
 .show-placeholder-bg .show-placeholder-icon {
     font-size: 30cqh;
 }
+
+/* Clocks and countdowns keep their width steady as the digits change. */
+.show-ticker {
+    font-variant-numeric: tabular-nums;
+}
+
+/* QR code: as big as fits, with its caption underneath. */
+.show-qr {
+    position: absolute;
+    inset: 5cqh 5cqw;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3cqh;
+}
+
+.show-qr-code {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    padding: 2cqh;
+    border-radius: 12px;
+    background: #fff;
+    image-rendering: pixelated;
+}
+
+.show-qr-caption {
+    flex: 0 0 18cqh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-weight: 600;
+}
+
+/* Slideshow: every picture on top of the others, the current one faded in. */
+.show-slideshow {
+    position: absolute;
+    inset: 0;
+}
+
+.show-slideshow > .show-image {
+    opacity: 0;
+    transition: opacity 900ms ease;
+}
+
+.show-slideshow > .show-image.is-current {
+    opacity: 1;
+}

@@ -17,6 +17,7 @@ public static partial class ShowValidator
     public const int MaxDurationMilliseconds = 24 * 60 * 60 * 1000;
     public const int MaxTransitionMilliseconds = 3000;
     public const int MaxTextLength = 500;
+    public const int MaxSlideshowPictures = 50;
 
     [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
     private static partial Regex HexColour();
@@ -112,6 +113,12 @@ public static partial class ShowValidator
             return "each slot can hold one thing.";
         }
 
+        if (!string.IsNullOrWhiteSpace(scene.ConditionsJson)
+            && AutomationRuleService.ValidateConditions(WidgetShowConditions.Parse(scene.ConditionsJson)) is string conditionError)
+        {
+            return $"\"show only when\": {conditionError}";
+        }
+
         if (scene.AdvanceKind == SceneAdvanceKind.VideoEnds && FindAdvanceVideo(scene) is null)
         {
             return "\"when the video ends\" needs a background video or a video in a slot.";
@@ -157,6 +164,30 @@ public static partial class ShowValidator
 
             case SceneLayerKind.Camera:
                 return string.IsNullOrWhiteSpace(SceneLayerSettingsJson.Deserialize<CameraLayerSettings>(layer.SettingsJson).VideoDevice) ? "choose the camera." : null;
+
+            case SceneLayerKind.Clock:
+                ClockLayerSettings clock = SceneLayerSettingsJson.Deserialize<ClockLayerSettings>(layer.SettingsJson);
+                return !Enum.IsDefined(clock.Format) ? "choose how the clock looks."
+                    : (clock.Label ?? string.Empty).Length > MaxTextLength ? $"text can be at most {MaxTextLength} characters."
+                    : BadColour(clock.Colour);
+
+            case SceneLayerKind.Countdown:
+                CountdownLayerSettings countdown = SceneLayerSettingsJson.Deserialize<CountdownLayerSettings>(layer.SettingsJson);
+                return (countdown.Label ?? string.Empty).Length > MaxTextLength || (countdown.DoneText ?? string.Empty).Length > MaxTextLength
+                    ? $"text can be at most {MaxTextLength} characters."
+                    : BadColour(countdown.Colour);
+
+            case SceneLayerKind.QrCode:
+                QrCodeLayerSettings qr = SceneLayerSettingsJson.Deserialize<QrCodeLayerSettings>(layer.SettingsJson);
+                return !Uri.TryCreate(qr.Url?.Trim(), UriKind.Absolute, out Uri? uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+                    ? "the QR code needs a web address starting https://."
+                    : qr.Url!.Length > MaxTextLength || (qr.Caption ?? string.Empty).Length > MaxTextLength ? $"text can be at most {MaxTextLength} characters." : null;
+
+            case SceneLayerKind.Slideshow:
+                SlideshowLayerSettings slides = SceneLayerSettingsJson.Deserialize<SlideshowLayerSettings>(layer.SettingsJson);
+                return (slides.FileIds ?? []).Count == 0 ? "choose the pictures for the slideshow."
+                    : slides.FileIds!.Count > MaxSlideshowPictures ? $"a slideshow can have at most {MaxSlideshowPictures} pictures."
+                    : slides.SecondsEach is < 2 or > 600 ? "each picture shows for 2 seconds to 10 minutes." : null;
 
             default:
                 return null;
@@ -212,6 +243,13 @@ public static partial class ShowValidator
                         break;
                     case SceneLayerKind.Video when SceneLayerSettingsJson.Deserialize<VideoLayerSettings>(layer.SettingsJson).FileId is Guid video:
                         refs.FileIds.Add(video);
+                        break;
+                    case SceneLayerKind.Slideshow:
+                        foreach (Guid picture in SceneLayerSettingsJson.Deserialize<SlideshowLayerSettings>(layer.SettingsJson).FileIds ?? [])
+                        {
+                            refs.FileIds.Add(picture);
+                        }
+
                         break;
                     case SceneLayerKind.Dashboard when SceneLayerSettingsJson.Deserialize<DashboardLayerSettings>(layer.SettingsJson).DashboardId is Guid dashboard:
                         refs.DashboardIds.Add(dashboard);

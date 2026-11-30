@@ -169,6 +169,7 @@ builder.Services.AddSingleton<IShowPublishEvents, ShowPublishEvents>();
 builder.Services.AddScoped<IShowService, ShowService>();
 builder.Services.AddScoped<IChannelScheduleService, ChannelScheduleService>();
 builder.Services.AddSingleton<IShowConversionService, ShowConversionService>();
+builder.Services.AddSingleton<ISceneConditionService, SceneConditionService>();
 builder.Services.AddHostedService<ShowConversionHostedService>();
 builder.Services.AddScoped<ICourseService, CourseService>();
 builder.Services.AddScoped<ICourseAssignmentService, CourseAssignmentService>();

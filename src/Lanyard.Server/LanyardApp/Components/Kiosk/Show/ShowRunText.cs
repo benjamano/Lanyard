@@ -11,7 +11,7 @@ public static class ShowRunText
     public static string SceneLine(ProjectionRunState run) =>
         run.CurrentScene is ShowScene scene
             ? $"Scene {run.CurrentStepIndex + 1} of {run.Scenes.Count}: {SceneLabel(scene)}"
-            : "Starting…";
+            : run.StepSequence > 0 ? "Nothing to show right now: no scene's conditions hold" : "Starting…";
 
     public static string SceneLabel(ShowScene scene)
     {
@@ -30,6 +30,10 @@ public static class ShowRunText
             SceneLayerKind.Video => "Video",
             SceneLayerKind.Dashboard => "Dashboard",
             SceneLayerKind.Camera => "Live camera",
+            SceneLayerKind.Clock => "Clock",
+            SceneLayerKind.Countdown => "Countdown",
+            SceneLayerKind.QrCode => "QR code",
+            SceneLayerKind.Slideshow => "Slideshow",
             _ => scene.BackgroundKind == SceneBackgroundKind.Video ? "Video" : "Scene",
         };
     }
