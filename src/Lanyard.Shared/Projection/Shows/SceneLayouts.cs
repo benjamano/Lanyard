@@ -27,5 +27,16 @@ public static class SceneLayouts
 
     public static int SlotCount(SceneLayout layout) => Get(layout).SlotCount;
 
+    /// <summary>The player's name for a layout (its CSS class is show-layout-{name}).</summary>
+    public static string CssName(SceneLayout layout) => layout switch
+    {
+        SceneLayout.SplitLeftRight => "split",
+        SceneLayout.LowerThird => "lower-third",
+        SceneLayout.LShape => "l-shape",
+        SceneLayout.PictureInPicture => "pip",
+        SceneLayout.Grid2x2 => "grid",
+        _ => "full",
+    };
+
     public static bool IsValidSlot(SceneLayout layout, int slot) => slot >= 0 && slot < SlotCount(layout);
 }

@@ -3,6 +3,11 @@
 // SceneStage) renders the scenes into two stages; this only fills the empty video hosts it left,
 // so Blazor and this never manage the same elements.
 //
+// The kiosk app bundles this file (and showPlayer.css) for its offline player, which builds the
+// same elements as SceneStage itself (Lanyard.Client/ProjectionPrograms/Offline/Player/player.js).
+// A change here reaches kiosks offline only with the next kiosk release, so keep what player.js
+// calls (init, enter, clear) working for the kiosks already out there.
+//
 // Videos are owned here, per stage, and always paused and emptied before they're dropped: a
 // detached <video> keeps playing its sound until it's garbage collected.
 

@@ -185,15 +185,7 @@
         _ => "time",
     };
 
-    public static string LayoutClass(SceneLayout layout) => layout switch
-    {
-        SceneLayout.SplitLeftRight => "split",
-        SceneLayout.LowerThird => "lower-third",
-        SceneLayout.LShape => "l-shape",
-        SceneLayout.PictureInPicture => "pip",
-        SceneLayout.Grid2x2 => "grid",
-        _ => "full",
-    };
+    public static string LayoutClass(SceneLayout layout) => SceneLayouts.CssName(layout);
 
     private string? BackgroundStyle() =>
         Scene.BackgroundKind != SceneBackgroundKind.None && IsHexColour(Scene.BackgroundColour)

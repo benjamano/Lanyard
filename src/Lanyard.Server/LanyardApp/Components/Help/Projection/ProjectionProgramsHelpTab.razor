@@ -110,6 +110,27 @@
         </ul>
     </HelpSection>
 
+    <HelpSection Title="When a kiosk loses the server">
+        <p>
+            A kiosk with <strong>Keep screens playing when the server can't be reached</strong> turned on (on the kiosk's
+            <strong>Offline</strong> tab) keeps a copy of each screen's show, with its pictures and videos, and plays it
+            when it can't reach the server. Kiosks on version 1.0.52 or later play whole scenes offline: layouts,
+            pictures, slideshows, clocks, countdowns, QR codes and transitions all look as they do online.
+        </p>
+        <ul>
+            <li>Each screen plays its <strong>Default show</strong> offline. Its schedule and any show started on it need
+                the server, so they don't run until it's back.</li>
+            <li>Live venue data shows each text's fallback, the part after the <strong>|</strong>.</li>
+            <li>Dashboards and live cameras need the server, so their slots are left empty. A scene with only those in it
+                is skipped, and so are scenes that wait for a laser game or have <strong>Show only when…</strong>
+                conditions.</li>
+            <li>Pictures and videos that don't fit in the kiosk's cache limit are left out, and a scene that can't play
+                without them is skipped.</li>
+            <li>When the server is back, the screens go back to playing the show from the server.</li>
+            <li>Older kiosks still play the text and videos offline, one scene at a time, as before.</li>
+        </ul>
+    </HelpSection>
+
     <HelpSection Title="Waiting for a laser game">
         <FluentText>
             Set a scene's <strong>Moves on</strong> to <strong>When something happens in a laser game</strong> and it

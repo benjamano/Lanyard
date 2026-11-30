@@ -24,6 +24,9 @@ public partial class ProjectionWindow : Window
     private string? _pendingTheme;
     private string? _pendingContent;
 
+    /// <summary>A message the offline player sent back (a video's length, or that it ended). Raised on the dispatcher thread.</summary>
+    public event Action<JsonElement>? OfflineMessageReceived;
+
     /// <summary>True when this window shows the offline player rather than the server's kiosk page.</summary>
     public bool IsOffline { get; private set; }
 
@@ -124,6 +127,7 @@ public partial class ProjectionWindow : Window
         WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(OfflinePlayerHost, playerFolder, CoreWebView2HostResourceAccessKind.Allow);
         WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(OfflineMediaHost, mediaFolder, CoreWebView2HostResourceAccessKind.Allow);
 
+        WebView.CoreWebView2.WebMessageReceived += OnOfflineMessageReceived;
         WebView.CoreWebView2.NavigationCompleted += OnNavigationCompleted;
         WebView.CoreWebView2.ProcessFailed += OnProcessFailed;
 
@@ -151,6 +155,25 @@ public partial class ProjectionWindow : Window
                 WebView.CoreWebView2?.PostWebMessageAsJson(json);
             }
         });
+    }
+
+    private void OnOfflineMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        // Only the bundled player may talk to the runner.
+        if (!e.Source.StartsWith($"https://{OfflinePlayerHost}/", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(e.WebMessageAsJson);
+            OfflineMessageReceived?.Invoke(document.RootElement.Clone());
+        }
+        catch (JsonException ex)
+        {
+            _logger?.LogDebug(ex, "Offline player sent a message that isn't JSON");
+        }
     }
 
     private void SendPendingOfflineMessages()
