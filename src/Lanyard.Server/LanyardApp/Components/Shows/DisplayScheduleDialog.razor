@@ -13,7 +13,11 @@
 
 <FluentDialogBody>
     <ChildContent>
-        @if (_channel is null)
+        @if (_channel is null && _error is not null)
+        {
+            <div class="schedule-error" role="alert">@_error</div>
+        }
+        else if (_channel is null)
         {
             <FluentSpinner />
         }
@@ -127,7 +131,8 @@
         }
 
         _channel = channelTask.Result.Data!;
-        _showList = showsTask.Result.IsSuccess ? showsTask.Result.Data! : [];
+        // A show that's never been published has nothing for a screen to play.
+        _showList = showsTask.Result.IsSuccess ? [.. showsTask.Result.Data!.Where(s => s.PublishedUtc is not null)] : [];
         _rows = [.. _channel.Slots.Select(s => new Row { ShowId = s.ProjectionProgramId.ToString(), Days = (ShowDays)s.Days, Start = s.StartTime, End = s.EndTime })];
     }
 

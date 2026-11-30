@@ -168,10 +168,19 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     private sealed record SuspendedChannel(Guid SettingsId, Guid ShowId, int RevisionNumber, int SceneIndex, int CompletedPasses, DateTime AtUtc);
 
     /// <summary>What a trigger asked for, waiting for the kiosk to open its window and start it.</summary>
-    private sealed record PendingTrigger(Guid ShowId, ShowTriggerRepeat Repeat, ShowTriggerPriority Priority, DateTime AtUtc);
+    /// <summary>
+    /// What a trigger asked for. Kept (not used up) while the triggered show plays, so a page that
+    /// reloads starts it again the same way; dropped when it finishes, is stopped, or expires.
+    /// </summary>
+    private sealed record PendingTrigger(Guid ShowId, ShowTriggerRepeat Repeat, ShowTriggerPriority Priority, DateTime AtUtc)
+    {
+        public bool Started { get; set; }
+    }
 
     private static readonly TimeSpan ChannelReloadInterval = TimeSpan.FromMinutes(2);
+    // How long a trigger waits for the kiosk to open its show, and how long its options are kept once it has.
     private static readonly TimeSpan PendingTriggerLifetime = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan StartedTriggerLifetime = TimeSpan.FromHours(12);
     private static readonly TimeSpan SuspendedLifetime = TimeSpan.FromHours(2);
     private static readonly TimeZoneInfo Venue = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
 
@@ -179,7 +188,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     public Func<DateTime> VenueNow { get; init; } = () => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Venue);
 
     private readonly Dictionary<(Guid ClientId, int DisplayIndex), SuspendedChannel> _suspended = [];
-    private readonly Dictionary<(Guid ClientId, int DisplayIndex), PendingTrigger> _pendingTriggers = [];
+    private readonly Dictionary<(Guid ClientId, int DisplayIndex, Guid ShowId), PendingTrigger> _pendingTriggers = [];
 
     private readonly Dictionary<(Guid ClientId, int DisplayIndex), RunningProgram> _runningPrograms = [];
     private readonly object _lock = new();
@@ -279,6 +288,14 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             }
 
             Result<LoadedShow> loaded = await LoadPublishedShowAsync(context, playing);
+
+            // A scheduled show that can't play (never published, say) gives way to the usual one.
+            if (!loaded.IsSuccess && playing.Id != program.Id)
+            {
+                _logger.LogWarning("Client {ClientId} display {DisplayIndex}: scheduled show {ShowId} can't play ({Error}), playing its usual show", clientId, displayIndex, playing.Id, loaded.Error);
+                playing = program;
+                loaded = await LoadPublishedShowAsync(context, playing);
+            }
 
             if (!loaded.IsSuccess)
             {
@@ -523,6 +540,8 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 _logger.LogInformation("Client {ClientId} display {DisplayIndex} picks show {ProgramId} up at scene {SceneIndex}", clientId, displayIndex, run.ProgramId, index);
             }
 
+            bool switched = false;
+
             while (!token.IsCancellationRequested)
             {
                 ShowScene scene = show.Scenes[index];
@@ -538,6 +557,15 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     ShowScene? previous = run.StepSequence > 0 && ReferenceEquals(run.Show, show) && run.CurrentStepIndex < show.Scenes.Count
                         ? show.Scenes[run.CurrentStepIndex]
                         : null;
+
+                    // The show, its id and the index into it change together, so nobody reading the
+                    // state sees one show's id with another's scenes.
+                    if (run.ProgramId != show.ShowId)
+                    {
+                        run.ProgramId = show.ShowId;
+                        run.CompletedPasses = 0;
+                        switched = true;
+                    }
 
                     run.Show = show;
                     run.CurrentStepIndex = index;
@@ -555,6 +583,12 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     run.VideoLoadedAt = null;
                     run.VideoDuration = null;
                     run.VideoEnded = false;
+                }
+
+                if (switched)
+                {
+                    switched = false;
+                    Raise(OnProgramStarted, clientId, displayIndex, show.ShowId);
                 }
 
                 Raise(OnProgramStepAdvanced, clientId, displayIndex, index);
@@ -642,6 +676,11 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             if (completedNaturally && run.IsTemporaryTrigger)
             {
+                lock (_lock)
+                {
+                    ForgetTrigger(clientId, displayIndex, run.ProgramId);
+                }
+
                 Raise(OnProgramCompletedNaturally, clientId, displayIndex, run.ProgramId);
             }
         }
@@ -1178,16 +1217,9 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 return null;
             }
 
-            lock (_lock)
-            {
-                run.ProgramId = wanted;
-                run.CompletedPasses = 0;
-            }
-
             _logger.LogInformation("Client {ClientId} display {DisplayIndex}: its schedule moves from show {FromShowId} to {ToShowId}", clientId, displayIndex, current, wanted);
 
-            Raise(OnProgramStarted, clientId, displayIndex, wanted);
-
+            // The run takes the new id when the show's first scene is announced, with its scenes.
             return loaded.Data;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1212,7 +1244,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     {
         lock (_lock)
         {
-            _pendingTriggers[(clientId, displayIndex)] = new PendingTrigger(showId, repeat, priority, DateTime.UtcNow);
+            _pendingTriggers[(clientId, displayIndex, showId)] = new PendingTrigger(showId, repeat, priority, DateTime.UtcNow);
         }
     }
 
@@ -1227,24 +1259,44 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 return Result<bool>.Fail($"\"{run.Show.Name}\" is playing there and can't be cut into.");
             }
 
+            // A higher-priority trigger still on its way (the kiosk hasn't opened it yet) counts too.
+            if (_pendingTriggers.Any(p => p.Key.ClientId == clientId && p.Key.DisplayIndex == displayIndex
+                    && !p.Value.Started && p.Value.Priority > priority
+                    && DateTime.UtcNow - p.Value.AtUtc < PendingTriggerLifetime))
+            {
+                return Result<bool>.Fail("A higher-priority show is about to play there and can't be cut into.");
+            }
+
             return Result<bool>.Ok(true);
         }
     }
 
+    // Caller doesn't hold _lock.
     private PendingTrigger? TakePendingTrigger(Guid clientId, int displayIndex, Guid showId)
     {
         lock (_lock)
         {
-            if (_pendingTriggers.Remove((clientId, displayIndex), out PendingTrigger? pending)
-                && pending.ShowId == showId
-                && DateTime.UtcNow - pending.AtUtc < PendingTriggerLifetime)
+            if (!_pendingTriggers.TryGetValue((clientId, displayIndex, showId), out PendingTrigger? pending))
             {
-                return pending;
+                return null;
             }
 
-            return null;
+            TimeSpan age = DateTime.UtcNow - pending.AtUtc;
+
+            if (age > (pending.Started ? StartedTriggerLifetime : PendingTriggerLifetime))
+            {
+                _pendingTriggers.Remove((clientId, displayIndex, showId));
+                return null;
+            }
+
+            pending.Started = true;
+            return pending;
         }
     }
+
+    // Caller holds _lock. The trigger is done with: its options don't apply to a later start.
+    private void ForgetTrigger(Guid clientId, int displayIndex, Guid showId) =>
+        _pendingTriggers.Remove((clientId, displayIndex, showId));
 
     public Result<bool> Pause(Guid clientId, int displayIndex) => SetPaused(clientId, displayIndex, true);
 
@@ -1353,6 +1405,11 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 if (_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? running)
                     && (runId == null || running.RunId == runId.Value))
                 {
+                    if (running.IsTemporaryTrigger)
+                    {
+                        ForgetTrigger(clientId, displayIndex, running.ProgramId);
+                    }
+
                     running.Cts.Cancel();
                 }
             }

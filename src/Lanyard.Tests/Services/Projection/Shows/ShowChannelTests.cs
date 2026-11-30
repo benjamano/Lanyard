@@ -72,6 +72,15 @@ public class ShowChannelRulesTests
     }
 
     [TestMethod]
+    public void NextChange_ForAWholeDaySlot_IsMidnight()
+    {
+        ShowChannelSlot saturday = new(Party, ShowDays.Saturday, new(10, 0), new(10, 0));
+        DateTime fridayNoon = new(2026, 11, 27, 12, 0, 0);
+
+        Assert.AreEqual((new DateTime(2026, 11, 28, 0, 0, 0), Party), ShowChannel.NextChange(Usual, [saturday], fridayNoon));
+    }
+
+    [TestMethod]
     public void NextChange_FindsWhenAndWhat()
     {
         ShowChannelSlot weekend = new(Party, ShowDays.Weekends, new(10, 0), new(16, 0));
@@ -282,5 +291,54 @@ public class ShowChannelRunnerTests
 
         DisplayChannel channel = (await service.GetChannelAsync(settingsId)).Data!;
         Assert.AreEqual(1, channel.Slots.Count);
+    }
+
+    [TestMethod]
+    public async Task AScheduledShowThatCantPlay_GivesWayToTheUsualShow()
+    {
+        Guid usual = await ShowAsync("Usual", Text("Usual"));
+        Guid draftOnly = (await _shows.CreateShowAsync("Not yet", null)).Data!.Id;
+        Guid clientId = await KioskAsync(usual, new ClientProjectionScheduleSlot { Id = Guid.NewGuid(), ProjectionProgramId = draftOnly, Days = (int)ShowDays.Every, StartTime = new(0, 0), EndTime = new(0, 0), IsActive = true });
+
+        ProjectionProgramRunnerService runner = Runner();
+        Result<Guid> started = await runner.StartAsync(clientId, 0, usual, true, 0, false);
+
+        Assert.IsTrue(started.IsSuccess, started.Error);
+        Assert.IsTrue(await WaitUntilAsync(() => TextOn(runner, clientId) == "Usual"));
+        runner.Stop(clientId, 0);
+    }
+
+    [TestMethod]
+    public async Task AHighTriggerOnItsWay_StopsANormalOneCuttingIn()
+    {
+        Guid safety = await ShowAsync("Safety", Text("Safety"));
+        Guid clientId = await KioskAsync(safety);
+
+        ProjectionProgramRunnerService runner = Runner();
+        runner.ExpectTrigger(clientId, 0, safety, ShowTriggerRepeat.Once, ShowTriggerPriority.High);
+
+        Assert.IsFalse(runner.CanTrigger(clientId, 0, ShowTriggerPriority.Normal).IsSuccess, "the kiosk hasn't opened it yet, but it's coming");
+    }
+
+    [TestMethod]
+    public async Task ATriggeredShowsPageReloading_StartsItAgainWithTheSameOptions()
+    {
+        Guid briefing = await ShowAsync("Briefing", Text("Briefing", 400));
+        Guid clientId = await KioskAsync(briefing);
+
+        ProjectionProgramRunnerService runner = Runner();
+        bool done = false;
+        runner.OnProgramCompletedNaturally += (_, _, _) => done = true;
+
+        runner.ExpectTrigger(clientId, 0, briefing, ShowTriggerRepeat.Once, ShowTriggerPriority.High);
+        Guid first = (await runner.StartAsync(clientId, 0, briefing, true, 0, true)).Data;
+
+        // The page reloads: its run stops, and the new page starts it again as the kiosk asks.
+        runner.Release(clientId, 0, first);
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0) is null));
+        await runner.StartAsync(clientId, 0, briefing, true, 0, true);
+
+        Assert.IsFalse(runner.CanTrigger(clientId, 0, ShowTriggerPriority.Normal).IsSuccess, "still High");
+        Assert.IsTrue(await WaitUntilAsync(() => done, 3000), "still plays once and hands back");
     }
 }

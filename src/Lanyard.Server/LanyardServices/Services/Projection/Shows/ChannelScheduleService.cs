@@ -54,6 +54,7 @@ public sealed class ChannelScheduleService(
         }
         catch (Exception ex)
         {
+            logger.LogError(ex, "Couldn't load the schedule for projection settings {SettingsId}", settingsId);
             return Result<DisplayChannel>.Fail($"Couldn't load the schedule: {ex.Message}");
         }
     }
@@ -83,6 +84,8 @@ public sealed class ChannelScheduleService(
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
             ClientProjectionSettings? settings = await ctx.ClientProjectionSettings
+                .AsNoTracking()
+                .TagWithCallSite()
                 .Include(s => s.Client)
                 .FirstOrDefaultAsync(s => s.Id == settingsId && s.IsActive);
 
@@ -99,6 +102,14 @@ public sealed class ChannelScheduleService(
             if (found != showIds.Count)
             {
                 return Result<bool>.Fail("A show in the schedule doesn't exist any more. Choose another.");
+            }
+
+            int published = await ctx.ProjectionPrograms.AsNoTracking().TagWithCallSite()
+                .CountAsync(p => showIds.Contains(p.Id) && p.Revisions.Any(r => r.IsActive && r.State == ShowRevisionState.Published));
+
+            if (published != showIds.Count)
+            {
+                return Result<bool>.Fail("A show in the schedule hasn't been published yet, so a screen can't play it. Publish it first.");
             }
 
             List<ClientProjectionScheduleSlot> existing = await ctx.ClientProjectionScheduleSlots
@@ -135,6 +146,7 @@ public sealed class ChannelScheduleService(
         }
         catch (Exception ex)
         {
+            logger.LogError(ex, "Couldn't save the schedule for projection settings {SettingsId}", settingsId);
             return Result<bool>.Fail($"Couldn't save the schedule: {ex.Message}");
         }
     }

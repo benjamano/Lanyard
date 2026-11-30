@@ -60,12 +60,15 @@ public static class ShowChannel
     {
         Guid now = Resolve(defaultShowId, slots, local);
 
-        // A change can only happen where some slot starts or ends.
+        // A change can only happen where some slot starts or ends, or at midnight.
         List<DateTime> boundaries = [];
 
         for (int day = 0; day <= 8; day++)
         {
             DateTime date = local.Date.AddDays(day);
+
+            // A whole-day slot (equal start and end) starts and ends at midnight.
+            boundaries.Add(date);
 
             foreach (ShowChannelSlot slot in slots)
             {
