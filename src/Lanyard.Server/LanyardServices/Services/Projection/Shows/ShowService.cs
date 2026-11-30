@@ -15,8 +15,14 @@ public sealed record ShowDetails(ProjectionProgram Show, ShowRevision Draft, Sho
     public bool HasUnpublishedChanges => Published is null || Draft.UpdatedUtc > Published.PublishedUtc;
 }
 
+/// <summary>A row in the Show Studio's list.</summary>
+public sealed record ShowSummary(Guid Id, string Name, string Description, int SceneCount, DateTime? PublishedUtc, bool HasUnpublishedChanges);
+
 public interface IShowService
 {
+    /// <summary>Every show, by name, with what the list shows about each.</summary>
+    Task<Result<List<ShowSummary>>> GetShowSummariesAsync();
+
     /// <summary>The show's draft and published revisions, converting it from its old steps first if it has never been.</summary>
     Task<Result<ShowDetails>> GetShowAsync(Guid showId);
 
@@ -50,6 +56,47 @@ public sealed class ShowService(
 {
     private const string ChangedElsewhere = "Someone else changed this show at the same moment. Reload it and try again.";
 
+    public async Task<Result<List<ShowSummary>>> GetShowSummariesAsync()
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            var rows = await ctx.ProjectionPrograms
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(p => p.IsActive)
+                .OrderBy(p => p.Name)
+                .Select(p => new
+                {
+                    p.Id,
+                    p.Name,
+                    p.Description,
+                    Draft = p.Revisions
+                        .Where(r => r.IsActive && r.State == ShowRevisionState.Draft)
+                        .Select(r => new { r.UpdatedUtc, Scenes = r.Scenes.Count(s => s.IsActive) })
+                        .FirstOrDefault(),
+                    PublishedUtc = p.Revisions
+                        .Where(r => r.IsActive && r.State == ShowRevisionState.Published)
+                        .Select(r => r.PublishedUtc)
+                        .FirstOrDefault(),
+                })
+                .ToListAsync();
+
+            return Result<List<ShowSummary>>.Ok([.. rows.Select(r => new ShowSummary(
+                r.Id,
+                r.Name,
+                r.Description,
+                r.Draft?.Scenes ?? 0,
+                r.PublishedUtc,
+                r.PublishedUtc is null || (r.Draft is not null && r.Draft.UpdatedUtc > r.PublishedUtc)))]);
+        }
+        catch (Exception ex)
+        {
+            return Result<List<ShowSummary>>.Fail($"Couldn't load the shows: {ex.Message}");
+        }
+    }
+
     public async Task<Result<ShowDetails>> GetShowAsync(Guid showId)
     {
         try
@@ -81,6 +128,15 @@ public sealed class ShowService(
             }
 
             ShowRevision? draft = revisions.FirstOrDefault(r => r.State == ShowRevisionState.Draft);
+
+            // A show with only a published revision (its draft was lost somehow) gets a fresh draft
+            // copied from what screens play, rather than being uneditable.
+            if (draft is null && revisions.FirstOrDefault(r => r.State == ShowRevisionState.Published) is ShowRevision published)
+            {
+                await CreateDraftFromAsync(showId, published);
+                revisions = await LoadLiveRevisionsAsync(ctx, showId);
+                draft = revisions.FirstOrDefault(r => r.State == ShowRevisionState.Draft);
+            }
 
             if (draft is null)
             {
@@ -442,6 +498,33 @@ public sealed class ShowService(
         }
     }
 
+    private async Task CreateDraftFromAsync(Guid showId, ShowRevision published)
+    {
+        using IDisposable held = await locks.AcquireAsync(showId);
+        await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+        if (await ctx.ShowRevisions.AsNoTracking().TagWithCallSite().AnyAsync(r => r.ProjectionProgramId == showId && r.IsActive && r.State == ShowRevisionState.Draft))
+        {
+            return;
+        }
+
+        DateTime stamp = published.PublishedUtc ?? published.CreatedUtc;
+
+        ctx.ShowRevisions.Add(new ShowRevision
+        {
+            Id = Guid.NewGuid(),
+            ProjectionProgramId = showId,
+            State = ShowRevisionState.Draft,
+            RevisionNumber = published.RevisionNumber,
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = stamp,
+            Scenes = CloneScenes(published.Scenes),
+        });
+
+        await ctx.SaveChangesAsync();
+        logger.LogInformation("Show {ShowId} had no draft: made one from published revision {RevisionNumber}", showId, published.RevisionNumber);
+    }
+
     private static async Task<List<ShowRevision>> LoadLiveRevisionsAsync(ApplicationDbContext ctx, Guid showId) =>
         await ctx.ShowRevisions
             .AsNoTracking()
@@ -453,12 +536,13 @@ public sealed class ShowService(
             .ToListAsync();
 
     /// <summary>
-    /// Updates the draft's scenes and layers in place by id: changed rows are updated, new ones
-    /// added and missing ones switched off, so ids the editor holds stay valid.
+    /// Updates the draft's scenes and layers in place by id: changed rows are updated, missing ones
+    /// switched off, and new ones added under the id the editor gave them (so its next save finds
+    /// them). A row the editor brings back (undo) is switched back on.
     /// </summary>
     private static void ApplyScenes(ApplicationDbContext ctx, ShowRevision draft, IReadOnlyList<ShowScene> incoming)
     {
-        Dictionary<Guid, ShowScene> existing = draft.Scenes.Where(s => s.IsActive).ToDictionary(s => s.Id);
+        Dictionary<Guid, ShowScene> existing = draft.Scenes.ToDictionary(s => s.Id);
         HashSet<Guid> kept = [];
         List<ShowScene> ordered = incoming.Where(s => s.IsActive).OrderBy(s => s.SortOrder).ToList();
 
@@ -471,17 +555,19 @@ public sealed class ShowService(
                 kept.Add(target.Id);
                 CopySceneFields(source, target);
                 target.SortOrder = i;
+                target.IsActive = true;
                 ApplyLayers(ctx, target, source.Layers);
                 continue;
             }
 
-            ShowScene added = CloneScene(source);
+            ShowScene added = CloneScene(source, keepIds: true);
             added.SortOrder = i;
             added.ShowRevisionId = draft.Id;
+            kept.Add(added.Id);
             ctx.ShowScenes.Add(added);
         }
 
-        foreach (ShowScene removed in existing.Values.Where(s => !kept.Contains(s.Id)))
+        foreach (ShowScene removed in existing.Values.Where(s => s.IsActive && !kept.Contains(s.Id)))
         {
             removed.IsActive = false;
         }
@@ -489,7 +575,7 @@ public sealed class ShowService(
 
     private static void ApplyLayers(ApplicationDbContext ctx, ShowScene target, IEnumerable<ShowSceneLayer> incoming)
     {
-        Dictionary<Guid, ShowSceneLayer> existing = target.Layers.Where(l => l.IsActive).ToDictionary(l => l.Id);
+        Dictionary<Guid, ShowSceneLayer> existing = target.Layers.ToDictionary(l => l.Id);
         HashSet<Guid> kept = [];
 
         foreach (ShowSceneLayer source in incoming.Where(l => l.IsActive))
@@ -500,20 +586,24 @@ public sealed class ShowService(
                 layer.Slot = source.Slot;
                 layer.Kind = source.Kind;
                 layer.SettingsJson = source.SettingsJson;
+                layer.IsActive = true;
                 continue;
             }
 
-            ctx.ShowSceneLayers.Add(new ShowSceneLayer
+            ShowSceneLayer added = new()
             {
-                Id = Guid.NewGuid(),
+                Id = source.Id != Guid.Empty ? source.Id : Guid.NewGuid(),
                 ShowSceneId = target.Id,
                 Slot = source.Slot,
                 Kind = source.Kind,
                 SettingsJson = source.SettingsJson,
-            });
+            };
+
+            kept.Add(added.Id);
+            ctx.ShowSceneLayers.Add(added);
         }
 
-        foreach (ShowSceneLayer removed in existing.Values.Where(l => !kept.Contains(l.Id)))
+        foreach (ShowSceneLayer removed in existing.Values.Where(l => l.IsActive && !kept.Contains(l.Id)))
         {
             removed.IsActive = false;
         }
@@ -540,13 +630,29 @@ public sealed class ShowService(
     public static List<ShowScene> CloneScenes(IEnumerable<ShowScene> scenes) =>
         scenes.Where(s => s.IsActive).OrderBy(s => s.SortOrder).Select(CloneScene).ToList();
 
-    private static ShowScene CloneScene(ShowScene source)
+    private static ShowScene CloneScene(ShowScene source) => CloneScene(source, keepIds: false);
+
+    /// <param name="keepIds">Keep the source's ids (a new scene from the editor) rather than making new ones (a copy).</param>
+    private static ShowScene CloneScene(ShowScene source, bool keepIds)
     {
-        ShowScene copy = new() { Id = Guid.NewGuid(), SortOrder = source.SortOrder, IsActive = true };
+        ShowScene copy = new()
+        {
+            Id = keepIds && source.Id != Guid.Empty ? source.Id : Guid.NewGuid(),
+            SortOrder = source.SortOrder,
+            IsActive = true,
+        };
+
         CopySceneFields(source, copy);
         copy.Layers = source.Layers
             .Where(l => l.IsActive)
-            .Select(l => new ShowSceneLayer { Id = Guid.NewGuid(), Slot = l.Slot, Kind = l.Kind, SettingsJson = l.SettingsJson })
+            .Select(l => new ShowSceneLayer
+            {
+                Id = keepIds && l.Id != Guid.Empty ? l.Id : Guid.NewGuid(),
+                ShowSceneId = copy.Id,
+                Slot = l.Slot,
+                Kind = l.Kind,
+                SettingsJson = l.SettingsJson,
+            })
             .ToList();
         return copy;
     }

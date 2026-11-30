@@ -4,6 +4,7 @@ using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Files;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.Projection.Shows;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -17,7 +18,7 @@ public interface IFileUsageService
 
 /// <summary>
 /// The one place that knows what in Lanyard points at a file. Most references are real foreign
-/// keys; projection program steps keep the file id as a parameter's text value, and training
+/// keys; show scene layers keep file ids in their JSON settings, and training
 /// courses embed /api/files/download/{id} in their section HTML, so those are found by value.
 /// Add a new reference here when a feature starts storing file ids, or a file it uses can be
 /// deleted for good from under it.
@@ -107,17 +108,40 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
             foreach (var printout in printouts)
                 Add(printout.FileId, FileUsageKind.PartyPrintout, $"Party printout artwork ({PrintoutName(printout.Document)})", "/manage/parties/printouts");
 
-            var steps = await db.ProjectionProgramSteps.AsNoTracking().TagWithCallSite()
-                .Where(x => x.IsActive && x.ProjectionProgram != null && x.ProjectionProgram.IsActive)
-                .SelectMany(x => x.ParameterValues
-                    .Where(pv => pv.Value != null && idStrings.Contains(pv.Value.ToLower()))
-                    .Select(pv => new { pv.Value, Program = x.ProjectionProgram!.Name, x.SortOrder }))
+            // Shows: scene backgrounds, and pictures and videos in a scene's parts (held as JSON, so
+            // read whole and matched here). Draft and published revisions both count: deleting a
+            // file the draft uses would break the next publish.
+            var backgrounds = await db.ShowScenes.AsNoTracking().TagWithCallSite()
+                .Where(x => x.IsActive && x.BackgroundFileId != null && ids.Contains(x.BackgroundFileId.Value)
+                    && x.ShowRevision!.IsActive && x.ShowRevision.State != ShowRevisionState.Superseded
+                    && x.ShowRevision.ProjectionProgram!.IsActive)
+                .Select(x => new { FileId = x.BackgroundFileId!.Value, ShowId = x.ShowRevision!.ProjectionProgramId, Show = x.ShowRevision.ProjectionProgram!.Name })
                 .ToListAsync(cancellationToken);
 
-            foreach (var step in steps)
+            var mediaLayers = await db.ShowSceneLayers.AsNoTracking().TagWithCallSite()
+                .Where(x => x.IsActive && (x.Kind == SceneLayerKind.Image || x.Kind == SceneLayerKind.Video)
+                    && x.ShowScene!.IsActive && x.ShowScene.ShowRevision!.IsActive
+                    && x.ShowScene.ShowRevision.State != ShowRevisionState.Superseded
+                    && x.ShowScene.ShowRevision.ProjectionProgram!.IsActive)
+                .Select(x => new { x.SettingsJson, ShowId = x.ShowScene!.ShowRevision!.ProjectionProgramId, Show = x.ShowScene.ShowRevision.ProjectionProgram!.Name })
+                .ToListAsync(cancellationToken);
+
+            HashSet<Guid> wantedFiles = [.. ids];
+            HashSet<(Guid FileId, Guid ShowId)> seenShows = [];
+
+            void AddShow(Guid fileId, Guid showId, string show)
             {
-                if (Guid.TryParse(step.Value, out Guid fileId))
-                    Add(fileId, FileUsageKind.ProjectionProgram, $"Projection program \"{step.Program}\", step {step.SortOrder + 1}", "/manage/projectionprograms");
+                if (wantedFiles.Contains(fileId) && seenShows.Add((fileId, showId)))
+                    Add(fileId, FileUsageKind.ProjectionProgram, $"Show \"{show}\"", $"/manage/shows/{showId}");
+            }
+
+            foreach (var background in backgrounds)
+                AddShow(background.FileId, background.ShowId, background.Show);
+
+            foreach (var layer in mediaLayers)
+            {
+                foreach (Guid fileId in GuidPattern().Matches(layer.SettingsJson).Select(m => Guid.Parse(m.Value)))
+                    AddShow(fileId, layer.ShowId, layer.Show);
             }
 
             // Section HTML is small and there are few sections, so scan it here rather than run

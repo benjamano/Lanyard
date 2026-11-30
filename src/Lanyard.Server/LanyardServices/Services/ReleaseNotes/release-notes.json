@@ -1417,5 +1417,18 @@
       "Stop on the Projection Control page now clears the screen, like the Stop button on dashboards, instead of leaving the last picture frozen.",
       "Existing programs look the same, except that their text now grows to fill the screen."
     ]
+  },
+  {
+    "version": "1.4.66",
+    "releaseDate": "2026-11-29",
+    "summary": "A new Show Studio for building what projection screens play, with a live preview.",
+    "details": [
+      "Projection Programs is now Shows (Kiosks > Shows). Build a show from scenes: pick a layout, then put a title, text, picture, video, dashboard or live camera in each part, over a colour, picture or video background.",
+      "A big preview shows the selected scene as screens will, with today's live data filled in. Scenes sit in a filmstrip underneath: drag to reorder, or copy and delete them from there.",
+      "Choose how each scene moves on (after a set time, when its video ends, when something happens in a laser game, or only when someone presses Next) and how it comes on (cut, fade, slide or zoom).",
+      "Changes save as you go, with Undo. Screens keep playing the last published version until you select Publish, and Discard throws unpublished changes away.",
+      "Shows can be renamed and duplicated, and deleting one asks first.",
+      "The Projection Templates page has gone: shows don't need templates."
+    ]
   }
 ]

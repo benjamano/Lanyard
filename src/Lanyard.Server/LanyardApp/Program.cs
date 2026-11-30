@@ -373,7 +373,6 @@ builder.Services.AddSignalR()
         options.AddFilter<KioskHubFilter>();
     });
 
-builder.Services.AddScoped<DragStateService>();
 
 string? informationalVersion = Assembly
     .GetExecutingAssembly()
