@@ -571,7 +571,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
     public Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex = null) =>
         TriggerProjectionProgramAsync(projectionProgramId, selectedClientId, displayIndex, ShowTriggerRepeat.AsScreenIsSetUp, ShowTriggerPriority.Normal);
 
-    public async Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex, ShowTriggerRepeat repeat, ShowTriggerPriority priority)
+    public async Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex, ShowTriggerRepeat repeat, ShowTriggerPriority priority, bool playDraft = false)
     {
         try
         {
@@ -594,7 +594,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
                     return allowed;
                 }
 
-                _runner.ExpectTrigger(selectedClientId, display, projectionProgramId, repeat, priority);
+                _runner.ExpectTrigger(selectedClientId, display, projectionProgramId, repeat, priority, playDraft);
             }
 
             Result<bool> triggerResult = await _clientService.TriggerProjectionProgramOnClientAsync(selectedClientId, projectionProgramId, displayIndex);

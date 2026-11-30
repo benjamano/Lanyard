@@ -92,7 +92,8 @@ public interface IProjectionProgramRunnerService
     /// A trigger is about to make the kiosk open <paramref name="showId"/> on the display: when its
     /// page starts it, it repeats and holds the screen as asked here.
     /// </summary>
-    void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, ShowTriggerRepeat repeat, ShowTriggerPriority priority);
+    /// <param name="playDraft">Play the show's unpublished draft rather than what's published (Preview on screen).</param>
+    void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, ShowTriggerRepeat repeat, ShowTriggerPriority priority, bool playDraft = false);
 
     /// <summary>Fails when a triggered show of higher priority is playing on the display.</summary>
     Result<bool> CanTrigger(Guid clientId, int displayIndex, ShowTriggerPriority priority);

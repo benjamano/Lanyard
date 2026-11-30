@@ -1449,5 +1449,14 @@
       "Show scenes can now hold a clock, a countdown to a time of day (such as doors opening), a QR code for a web address, or a slideshow of pictures.",
       "A scene can have conditions under When it shows: a time of day, days, a laser game running, opening hours, or a party being on. Screens skip it whenever they don't hold, so a party welcome only appears during parties."
     ]
+  },
+  {
+    "version": "1.4.69",
+    "releaseDate": "2026-11-30",
+    "summary": "Start a show from a ready-made one, and try it on a real screen before publishing.",
+    "details": [
+      "New show now offers ready-made shows to start from: Leaderboard loop, Party welcome, Game in progress, and Opening hours and things to do, as well as Blank.",
+      "Play on a screen (in the Show Studio's … menu) plays a show on a chosen kiosk screen straight away, including the unpublished draft, so you can check it on the real screen before publishing."
+    ]
   }
 ]

@@ -109,6 +109,7 @@
                 @if (_menuOpen)
                 {
                     <div class="studio-menu" role="menu">
+                        <button type="button" role="menuitem" @onclick="PlayOnScreenAsync">Play on a screen…</button>
                         <button type="button" role="menuitem" @onclick="DuplicateShowAsync">Duplicate show</button>
                         <button type="button" role="menuitem" disabled="@(_details.Published is null || !_details.HasUnpublishedChanges)" @onclick="DiscardAsync">Discard unpublished changes</button>
                         <button type="button" role="menuitem" class="is-danger" @onclick="DeleteShowAsync">Delete show</button>
@@ -625,7 +626,20 @@
     {
         await FlushAsync();
 
-        string name = UniqueName("New show");
+        DialogResult result = await _dialogService.ShowDialogAsync<NewShowDialog>(options =>
+        {
+            options.Header.Title = "New show";
+            options.Width = "min(860px, 96vw)";
+            options.Modal = true;
+            options.Parameters.Add(nameof(NewShowDialog.SuggestedName), UniqueName("New show"));
+        });
+
+        if (result.Cancelled || result.Value is not NewShowChoice choice)
+        {
+            return;
+        }
+
+        string name = UniqueName(choice.Name);
         Result<ProjectionProgram> created = await _shows.CreateShowAsync(name, null);
 
         if (!created.IsSuccess)
@@ -634,13 +648,40 @@
             return;
         }
 
-        _summaries.Add(new ShowSummary(created.Data!.Id, name, string.Empty, 0, null, true));
+        List<ShowScene> scenes = (ShowTemplates.Find(choice.TemplateKey) ?? ShowTemplates.All[0]).Scenes();
+        Result<ShowRevision> filled = await _shows.SaveDraftAsync(created.Data!.Id, scenes);
+
+        if (!filled.IsSuccess)
+        {
+            _toastService.ShowWarning($"The show was made, but its starting scenes couldn't be added: {filled.Error}");
+        }
+
+        _summaries.Add(new ShowSummary(created.Data.Id, name, string.Empty, scenes.Count, null, true));
         _summaries = [.. _summaries.OrderBy(s => s.Name)];
         await LoadShowAsync(created.Data.Id);
-
-        // A new show starts with one scene to type over.
-        await AddSceneAsync();
         _navigationManager.NavigateTo($"/manage/shows/{created.Data.Id}", replace: true);
+    }
+
+    private async Task PlayOnScreenAsync()
+    {
+        _menuOpen = false;
+
+        if (_details is null)
+        {
+            return;
+        }
+
+        await FlushAsync();
+
+        await _dialogService.ShowDialogAsync<PlayOnScreenDialog>(options =>
+        {
+            options.Header.Title = $"Play \"{_details.Show.Name}\" on a screen";
+            options.Width = "min(520px, 96vw)";
+            options.Modal = true;
+            options.Parameters.Add(nameof(PlayOnScreenDialog.ShowId), _details.Show.Id);
+            options.Parameters.Add(nameof(PlayOnScreenDialog.HasPublished), _details.Published is not null);
+            options.Parameters.Add(nameof(PlayOnScreenDialog.PreferDraft), _details.HasUnpublishedChanges);
+        });
     }
 
     private async Task DuplicateShowAsync()

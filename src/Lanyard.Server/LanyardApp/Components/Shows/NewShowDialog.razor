@@ -1,0 +1,71 @@
+@* New show: a name, and what to start from. Returns a NewShowChoice. *@
+<FluentDialogBody>
+    <ChildContent>
+        <div class="new-show">
+            <FluentTextInput Label="Name" @bind-Value="_name" @bind-Value:after="StateHasChanged" Immediate="true" MaxLength="100" />
+
+            <div class="studio-label">Start from</div>
+            <div class="template-grid" role="radiogroup" aria-label="Start from">
+                @foreach (ShowTemplate template in ShowTemplates.All)
+                {
+                    bool selected = template.Key == _template;
+                    <button type="button" class="template-card @(selected ? "is-selected" : null)" role="radio"
+                            aria-checked="@(selected ? "true" : "false")" @onclick="@(() => Choose(template))">
+                        <SceneThumb Scene="@Preview(template)" ShowId="Guid.Empty" />
+                        <span class="template-name">@template.Name</span>
+                        <span class="template-description">@template.Description</span>
+                    </button>
+                }
+            </div>
+        </div>
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@string.IsNullOrWhiteSpace(_name)" OnClick="CreateAsync">Create</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [CascadingParameter]
+    public required IDialogInstance Dialog { get; set; }
+
+    /// <summary>A name to suggest (not already taken).</summary>
+    [Parameter]
+    public string SuggestedName { get; set; } = "New show";
+
+    private string? _name;
+    private string _template = "blank";
+    private bool _nameTouched;
+
+    // The first scene of each, built once, for its thumbnail.
+    private readonly Dictionary<string, ShowScene> _previews = [];
+
+    protected override void OnInitialized() => _name = SuggestedName;
+
+    private ShowScene Preview(ShowTemplate template)
+    {
+        if (!_previews.TryGetValue(template.Key, out ShowScene? scene))
+        {
+            _previews[template.Key] = scene = template.Scenes()[0];
+        }
+
+        return scene;
+    }
+
+    private void Choose(ShowTemplate template)
+    {
+        // A name still at its suggestion follows the choice, so "Party welcome" gets that name.
+        if (!_nameTouched || _name == SuggestedName || ShowTemplates.All.Any(t => t.Name == _name))
+        {
+            _name = template.Key == "blank" ? SuggestedName : template.Name;
+        }
+
+        _template = template.Key;
+    }
+
+    private async Task CreateAsync()
+    {
+        _nameTouched = true;
+        await Dialog.CloseAsync(new NewShowChoice(_name!.Trim(), _template));
+    }
+}
