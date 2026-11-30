@@ -108,8 +108,16 @@
                     <div class="studio-row">
                         <div>
                             <label class="studio-label" for="countdown-@Layer.Id">Counts down to (UK time, each day)</label>
-                            <input id="countdown-@Layer.Id" type="time" class="studio-time-input" value="@countdown.Target.ToString("HH:mm")"
-                                   @onchange="@(e => Change<CountdownLayerSettings>(s => s with { Target = TimeOnly.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out TimeOnly t) ? t : s.Target }))" />
+                            @* 24-hour text: a browser's own time box shows AM/PM on an American-set browser. *@
+                            <input id="countdown-@Layer.Id" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"
+                                   class="studio-time-input @(_badCountdownText is null ? null : "is-invalid")"
+                                   aria-invalid="@(_badCountdownText is null ? "false" : "true")"
+                                   value="@(_badCountdownText ?? TimeOfDayText.Format(countdown.Target))"
+                                   @onchange="@(e => SetCountdownTarget(e.Value))" />
+                            @if (_badCountdownText is not null)
+                            {
+                                <div class="studio-field-error" role="alert">Use the 24-hour clock, such as 10:00 or 18:30.</div>
+                            }
                         </div>
                     </div>
                     <FluentTextInput Label="Words above it" Value="@countdown.Label" MaxLength="500"
@@ -177,6 +185,35 @@
 @code {
     [Parameter, EditorRequired]
     public ShowScene Scene { get; set; } = default!;
+
+    // A countdown time typed that isn't one yet: shown as typed and marked, and not saved.
+    // Dropped when the editor moves on to another layer.
+    private string? _badCountdownText;
+    private Guid? _editingLayerId;
+
+    protected override void OnParametersSet()
+    {
+        if (Layer?.Id != _editingLayerId)
+        {
+            _editingLayerId = Layer?.Id;
+            _badCountdownText = null;
+        }
+    }
+
+    private void SetCountdownTarget(object? value)
+    {
+        string text = value?.ToString() ?? string.Empty;
+
+        if (TimeOfDayText.Parse(text) is TimeOnly target)
+        {
+            _badCountdownText = null;
+            Change<CountdownLayerSettings>(s => s with { Target = target });
+        }
+        else
+        {
+            _badCountdownText = text;
+        }
+    }
 
     [Parameter]
     public int Slot { get; set; }

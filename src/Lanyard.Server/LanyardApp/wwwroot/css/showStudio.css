@@ -624,12 +624,27 @@
 
 .studio-time-input {
     display: block;
+    width: 5.5em;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
     margin-top: 4px;
     padding: 6px 8px;
     border: 1px solid var(--colorNeutralStroke1);
     border-radius: 4px;
     background: var(--colorNeutralBackground1);
     color: var(--colorNeutralForeground1);
+}
+
+.studio-time-input.is-invalid {
+    border-color: #c50f1f;
+    outline-color: #c50f1f;
+}
+
+.studio-field-error {
+    margin-top: 4px;
+    color: #c50f1f;
+    font-size: var(--fontSizeBase200);
 }
 
 .slideshow-pictures {
