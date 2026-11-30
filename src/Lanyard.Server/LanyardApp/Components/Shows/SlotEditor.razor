@@ -1,0 +1,252 @@
+@using Lanyard.App.Components.ProjectionPrograms
+@using Lanyard.Infrastructure.DTO.VideoDevices
+@using Lanyard.Shared.Projection.Shows
+@using Lanyard.App.Components.Kiosk.Show
+
+@* What goes in one slot of a scene's layout, and its settings. *@
+<div class="slot-editor">
+    <FluentSelect TOption="string" TValue="string"
+                  Value="@KindValue"
+                  ValueChanged="@SetKindAsync"
+                  Label="@SlotName">
+        <FluentOption Value="@string.Empty">Empty</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.Title)">Title and subtitle</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.Text)">Text</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.Image)">Picture</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.Slideshow)">Picture slideshow</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.Video)">Video</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.Dashboard)">Dashboard</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.Camera)">Live camera</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.Clock)">Clock</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.Countdown)">Countdown</FluentOption>
+        <FluentOption Value="@nameof(SceneLayerKind.QrCode)">QR code</FluentOption>
+    </FluentSelect>
+
+    @if (Layer is not null)
+    {
+        <div class="slot-editor-settings">
+            @switch (Layer.Kind)
+            {
+                case SceneLayerKind.Text:
+                    TextLayerSettings text = Read<TextLayerSettings>();
+                    <TokenTextBox Value="@text.Text" Label="Text"
+                                  ValueChanged="@(v => Change<TextLayerSettings>(s => s with { Text = v }))" />
+                    <div class="studio-row">
+                        <FluentSelect TOption="string" TValue="string" Label="Size"
+                                      Value="@text.Size.ToString()"
+                                      ValueChanged="@(v => Change<TextLayerSettings>(s => s with { Size = Enum.Parse<SceneTextSize>(v!) }))">
+                            <FluentOption Value="@nameof(SceneTextSize.Auto)">Fill the space</FluentOption>
+                            <FluentOption Value="@nameof(SceneTextSize.Small)">Small</FluentOption>
+                            <FluentOption Value="@nameof(SceneTextSize.Medium)">Medium</FluentOption>
+                            <FluentOption Value="@nameof(SceneTextSize.Large)">Large</FluentOption>
+                            <FluentOption Value="@nameof(SceneTextSize.Huge)">Huge</FluentOption>
+                        </FluentSelect>
+                        <AlignSelect Value="text.Align" ValueChanged="@(v => Change<TextLayerSettings>(s => s with { Align = v }))" />
+                    </div>
+                    <ColourField Label="Text colour" Value="@text.Colour" ValueChanged="@(v => Change<TextLayerSettings>(s => s with { Colour = v }))" />
+                    break;
+
+                case SceneLayerKind.Title:
+                    TitleLayerSettings title = Read<TitleLayerSettings>();
+                    <TokenTextBox Value="@title.Title" Label="Title" Rows="2"
+                                  ValueChanged="@(v => Change<TitleLayerSettings>(s => s with { Title = v }))" />
+                    <TokenTextBox Value="@title.Subtitle" Label="Subtitle" Rows="2"
+                                  ValueChanged="@(v => Change<TitleLayerSettings>(s => s with { Subtitle = v }))" />
+                    <AlignSelect Value="title.Align" ValueChanged="@(v => Change<TitleLayerSettings>(s => s with { Align = v }))" />
+                    <ColourField Label="Text colour" Value="@title.Colour" ValueChanged="@(v => Change<TitleLayerSettings>(s => s with { Colour = v }))" />
+                    break;
+
+                case SceneLayerKind.Image:
+                    ImageLayerSettings picture = Read<ImageLayerSettings>();
+                    <FilePicker SelectedFileId="@picture.FileId?.ToString()"
+                                AllowedExtensions="ShowStudioFiles.ImageExtensions"
+                                OnFileSelected="@(id => Change<ImageLayerSettings>(s => s with { FileId = Guid.TryParse(id, out Guid g) ? g : null }, immediate: true))" />
+                    <FitSelect Value="picture.Fit" ValueChanged="@(v => Change<ImageLayerSettings>(s => s with { Fit = v }))" />
+                    break;
+
+                case SceneLayerKind.Video:
+                    VideoLayerSettings video = Read<VideoLayerSettings>();
+                    <FilePicker SelectedFileId="@video.FileId?.ToString()"
+                                AllowedExtensions="ShowStudioFiles.VideoExtensions"
+                                OnFileSelected="@(id => Change<VideoLayerSettings>(s => s with { FileId = Guid.TryParse(id, out Guid g) ? g : null }, immediate: true))" />
+                    <VolumeField Value="video.Volume" ValueChanged="@(v => Change<VideoLayerSettings>(s => s with { Volume = v }))" />
+                    <FluentSwitch Label="Play on a loop" Value="video.Loop"
+                                  ValueChanged="@((bool v) => Change<VideoLayerSettings>(s => s with { Loop = v }))" />
+                    <FitSelect Value="video.Fit" ValueChanged="@(v => Change<VideoLayerSettings>(s => s with { Fit = v }))" />
+                    break;
+
+                case SceneLayerKind.Dashboard:
+                    DashboardLayerSettings dashboard = Read<DashboardLayerSettings>();
+                    <FluentSelect TOption="string" TValue="string" Label="Dashboard"
+                                  Value="@(dashboard.DashboardId?.ToString() ?? string.Empty)"
+                                  ValueChanged="@(v => Change<DashboardLayerSettings>(s => s with { DashboardId = Guid.TryParse(v, out Guid g) ? g : null }, immediate: true))">
+                        <FluentOption Value="@string.Empty">Choose a dashboard…</FluentOption>
+                        @foreach (Dashboard d in Dashboards)
+                        {
+                            <FluentOption Value="@d.Id.ToString()">@d.Name</FluentOption>
+                        }
+                    </FluentSelect>
+                    break;
+
+                case SceneLayerKind.Clock:
+                    ClockLayerSettings clock = Read<ClockLayerSettings>();
+                    <FluentSelect TOption="string" TValue="string" Label="Shows"
+                                  Value="@clock.Format.ToString()"
+                                  ValueChanged="@(v => Change<ClockLayerSettings>(s => s with { Format = Enum.Parse<SceneClockFormat>(v!) }))">
+                        <FluentOption Value="@nameof(SceneClockFormat.Time)">The time (14:05)</FluentOption>
+                        <FluentOption Value="@nameof(SceneClockFormat.TimeWithSeconds)">With seconds (14:05:09)</FluentOption>
+                        <FluentOption Value="@nameof(SceneClockFormat.DateAndTime)">Day, date and time</FluentOption>
+                    </FluentSelect>
+                    <FluentTextInput Label="Words above it (optional)" Value="@clock.Label" MaxLength="500"
+                                     ValueChanged="@((string? v) => Change<ClockLayerSettings>(s => s with { Label = v ?? string.Empty }))" />
+                    <AlignSelect Value="clock.Align" ValueChanged="@(v => Change<ClockLayerSettings>(s => s with { Align = v }))" />
+                    <ColourField Label="Text colour" Value="@clock.Colour" ValueChanged="@(v => Change<ClockLayerSettings>(s => s with { Colour = v }))" />
+                    break;
+
+                case SceneLayerKind.Countdown:
+                    CountdownLayerSettings countdown = Read<CountdownLayerSettings>();
+                    <div class="studio-row">
+                        <div>
+                            <label class="studio-label" for="countdown-@Layer.Id">Counts down to (UK time, each day)</label>
+                            @* 24-hour text: a browser's own time box shows AM/PM on an American-set browser. *@
+                            <input id="countdown-@Layer.Id" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"
+                                   class="studio-time-input @(_badCountdownText is null ? null : "is-invalid")"
+                                   aria-invalid="@(_badCountdownText is null ? "false" : "true")"
+                                   value="@(_badCountdownText ?? TimeOfDayText.Format(countdown.Target))"
+                                   @onchange="@(e => SetCountdownTarget(e.Value))" />
+                            @if (_badCountdownText is not null)
+                            {
+                                <div class="studio-field-error" role="alert">Use the 24-hour clock, such as 10:00 or 18:30.</div>
+                            }
+                        </div>
+                    </div>
+                    <FluentTextInput Label="Words above it" Value="@countdown.Label" MaxLength="500"
+                                     ValueChanged="@((string? v) => Change<CountdownLayerSettings>(s => s with { Label = v ?? string.Empty }))" />
+                    <FluentTextInput Label="When it reaches zero, show" Value="@countdown.DoneText" MaxLength="500"
+                                     ValueChanged="@((string? v) => Change<CountdownLayerSettings>(s => s with { DoneText = v ?? string.Empty }))" />
+                    <AlignSelect Value="countdown.Align" ValueChanged="@(v => Change<CountdownLayerSettings>(s => s with { Align = v }))" />
+                    <ColourField Label="Text colour" Value="@countdown.Colour" ValueChanged="@(v => Change<CountdownLayerSettings>(s => s with { Colour = v }))" />
+                    break;
+
+                case SceneLayerKind.QrCode:
+                    QrCodeLayerSettings qr = Read<QrCodeLayerSettings>();
+                    <FluentTextInput Label="Web address" Value="@qr.Url" MaxLength="500" Placeholder="https://"
+                                     ValueChanged="@((string? v) => Change<QrCodeLayerSettings>(s => s with { Url = v?.Trim() ?? string.Empty }))" />
+                    <FluentTextInput Label="Words under it (optional)" Value="@qr.Caption" MaxLength="500"
+                                     ValueChanged="@((string? v) => Change<QrCodeLayerSettings>(s => s with { Caption = v ?? string.Empty }))" />
+                    break;
+
+                case SceneLayerKind.Slideshow:
+                    SlideshowLayerSettings slides = Read<SlideshowLayerSettings>();
+                    <div class="slideshow-pictures">
+                        @foreach ((Guid slide, int index) in (slides.FileIds ?? []).Select((id, i) => (id, i)))
+                        {
+                            int remove = index;
+                            <div class="slideshow-picture">
+                                <img src="@ShowPlayerPlan.MediaUrl(ShowId, slide)" alt="@($"Picture {index + 1}")" />
+                                <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Dismiss())"
+                                              Title="Take out" aria-label="@($"Take out picture {index + 1}")"
+                                              OnClick="@(() => Change<SlideshowLayerSettings>(s => s with { FileIds = [.. (s.FileIds ?? []).Where((_, i) => i != remove)] }, immediate: true))" />
+                            </div>
+                        }
+                    </div>
+                    <FilePicker @key="@((slides.FileIds ?? []).Count)"
+                                SelectedFileId="@null"
+                                AllowedExtensions="ShowStudioFiles.ImageExtensions"
+                                OnFileSelected="@(id => Guid.TryParse(id, out Guid g) ? Change<SlideshowLayerSettings>(s => s with { FileIds = [.. s.FileIds ?? [], g] }, immediate: true) : Task.CompletedTask)" />
+                    <FluentTextInput Label="Seconds each picture shows" TextInputType="TextInputType.Number" Value="@slides.SecondsEach.ToString()"
+                                     ValueChanged="@((string? v) => int.TryParse(v, out int n) ? Change<SlideshowLayerSettings>(s => s with { SecondsEach = Math.Clamp(n, 2, 600) }) : Task.CompletedTask)" />
+                    <FitSelect Value="slides.Fit" ValueChanged="@(v => Change<SlideshowLayerSettings>(s => s with { Fit = v }))" />
+                    break;
+
+                case SceneLayerKind.Camera:
+                    CameraLayerSettings camera = Read<CameraLayerSettings>();
+                    <FluentSelect TOption="string" TValue="string" Label="Camera"
+                                  Value="@(camera.VideoDevice ?? string.Empty)"
+                                  ValueChanged="@(v => Change<CameraLayerSettings>(s => s with { VideoDevice = string.IsNullOrEmpty(v) ? null : v }))">
+                        <FluentOption Value="@string.Empty">Choose a camera…</FluentOption>
+                        @if (!string.IsNullOrEmpty(camera.VideoDevice) && !VideoDevices.Any(d => VideoDeviceParameterValue.Format(d.ClientId, d.DeviceName) == camera.VideoDevice))
+                        {
+                            <FluentOption Value="@camera.VideoDevice">@camera.VideoDevice (not connected now)</FluentOption>
+                        }
+                        @foreach (ActiveVideoDeviceInfoDTO device in VideoDevices)
+                        {
+                            <FluentOption Value="@VideoDeviceParameterValue.Format(device.ClientId, device.DeviceName)">@($"{device.ClientName}: {device.DeviceName}")</FluentOption>
+                        }
+                    </FluentSelect>
+                    <FluentSwitch Label="Play its sound" Value="camera.EnableAudio"
+                                  ValueChanged="@((bool v) => Change<CameraLayerSettings>(s => s with { EnableAudio = v }))" />
+                    break;
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ShowScene Scene { get; set; } = default!;
+
+    // A countdown time typed that isn't one yet: shown as typed and marked, and not saved.
+    // Dropped when the editor moves on to another layer.
+    private string? _badCountdownText;
+    private Guid? _editingLayerId;
+
+    protected override void OnParametersSet()
+    {
+        if (Layer?.Id != _editingLayerId)
+        {
+            _editingLayerId = Layer?.Id;
+            _badCountdownText = null;
+        }
+    }
+
+    private void SetCountdownTarget(object? value)
+    {
+        string text = value?.ToString() ?? string.Empty;
+
+        if (TimeOfDayText.Parse(text) is TimeOnly target)
+        {
+            _badCountdownText = null;
+            Change<CountdownLayerSettings>(s => s with { Target = target });
+        }
+        else
+        {
+            _badCountdownText = text;
+        }
+    }
+
+    [Parameter]
+    public int Slot { get; set; }
+
+    [Parameter]
+    public string SlotName { get; set; } = "Main";
+
+    [Parameter]
+    public IReadOnlyList<Dashboard> Dashboards { get; set; } = [];
+
+    /// <summary>The show, for the media URLs of the slideshow's pictures.</summary>
+    [Parameter]
+    public Guid ShowId { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<ActiveVideoDeviceInfoDTO> VideoDevices { get; set; } = [];
+
+    /// <summary>Makes a change to the scene: the studio takes an undo point first, then saves.</summary>
+    [Parameter, EditorRequired]
+    public Func<Action, bool, Task> Edit { get; set; } = default!;
+
+    private ShowSceneLayer? Layer => ShowDraft.LayerIn(Scene, Slot);
+
+    private string KindValue => Layer?.Kind.ToString() ?? string.Empty;
+
+    private T Read<T>() where T : new() => SceneLayerSettingsJson.Deserialize<T>(Layer!.SettingsJson);
+
+    private Task SetKindAsync(string? value) =>
+        Edit(() => ShowDraft.SetSlotKind(Scene, Slot, Enum.TryParse(value, out SceneLayerKind kind) ? kind : null), true);
+
+    private Task Change<T>(Func<T, T> change, bool immediate = false) where T : new()
+    {
+        ShowSceneLayer? layer = Layer;
+        return layer is null ? Task.CompletedTask : Edit(() => ShowDraft.Update(layer, change), immediate);
+    }
+}

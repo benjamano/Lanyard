@@ -1,19 +1,21 @@
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Shared.Projection.Shows;
 
 namespace Lanyard.Application.Services;
 
 /// <summary>
-/// Owns the step/timing loop for projection programs, so the server - not a single
+/// Owns the scene/timing loop for shows (projection programs), so the server - not a single
 /// kiosk browser circuit - is the authority on what is playing where. Mirrors
 /// <see cref="IDmxSceneRunnerService"/>; runs are keyed by (clientId, displayIndex)
-/// because one client can project a different program on each display at once.
+/// because one client can project a different show on each display at once. "Step" in the
+/// member names means a scene of the show's published revision.
 /// </summary>
 public interface IProjectionProgramRunnerService
 {
     /// <summary>clientId, displayIndex, programId</summary>
     event Action<Guid, int, Guid>? OnProgramStarted;
 
-    /// <summary>clientId, displayIndex, stepIndex (into the run's snapshotted step list)</summary>
+    /// <summary>clientId, displayIndex, scene index (into <see cref="ProjectionRunState.Scenes"/>)</summary>
     event Action<Guid, int, int>? OnProgramStepAdvanced;
 
     /// <summary>clientId, displayIndex, isPaused</summary>
@@ -31,17 +33,18 @@ public interface IProjectionProgramRunnerService
     event Action<Guid, int, Guid>? OnProgramCompletedNaturally;
 
     /// <summary>
-    /// clientId, displayIndex, stepIndex - raised when a held step's data-bound parameters were
-    /// re-resolved and at least one changed. Read the new values from
-    /// <see cref="ProjectionRunState.BoundValues"/>.
+    /// clientId, displayIndex, scene index - raised when a held scene's live data was re-resolved
+    /// and at least one value changed. Read the new values from <see cref="ProjectionRunState.BoundValues"/>.
     /// </summary>
     event Action<Guid, int, int>? OnProgramStepValuesChanged;
 
     /// <summary>
-    /// Starts (or restarts) a program on a client's display. Fails if the program and the client
-    /// belong to different companies. Returns the run id, which
-    /// <see cref="Stop"/> accepts so a departing kiosk circuit can only ever stop
-    /// its own run and never one started by a page that replaced it.
+    /// Starts a show's published revision on a client's display, replacing whatever it was
+    /// playing. Fails if the show and the client belong to different companies, or the show has
+    /// never been published. If the display is already playing this show in the same way
+    /// (temporary or not), the caller joins that run instead, so a reloaded kiosk page carries on
+    /// where the show was. Returns the run id: a page that calls this must call
+    /// <see cref="Release"/> with it when it goes away.
     /// </summary>
     Task<Result<Guid>> StartAsync(Guid clientId, int displayIndex, Guid programId, bool repeatInfinitely, int repeatCount, bool isTemporaryTrigger);
 
@@ -61,19 +64,39 @@ public interface IProjectionProgramRunnerService
     Result<bool> Stop(Guid clientId, int displayIndex, Guid? runId = null);
 
     /// <summary>
-    /// The kiosk page reports that the current step's video has loaded, with its length in
-    /// seconds (NaN, Infinity or negative when the browser can't tell), for a Wait Until Video
-    /// Ends step. Fails unless <paramref name="runId"/> is the run on that display,
+    /// A kiosk page that started (or joined) <paramref name="runId"/> has gone. When no page is
+    /// left, the run keeps playing for a short grace period in case one comes back (a reload),
+    /// then stops. A no-op if the display has moved on to another run.
+    /// </summary>
+    void Release(Guid clientId, int displayIndex, Guid runId);
+
+    /// <summary>
+    /// The kiosk page reports that the current scene's video has loaded, with its length in
+    /// seconds (NaN, Infinity or negative when the browser can't tell), for a scene that moves on
+    /// when its video ends. Fails unless <paramref name="runId"/> is the run on that display,
     /// <paramref name="stepSequence"/> is its current <see cref="ProjectionRunState.StepSequence"/>,
-    /// and that step waits for its video.
+    /// and that scene waits for its video.
     /// </summary>
     Result<bool> ReportVideoLoaded(Guid clientId, int displayIndex, Guid runId, int stepSequence, double durationSeconds);
 
     /// <summary>
-    /// The kiosk page reports that the current step's video finished (or failed to play), so a
-    /// Wait Until Video Ends step moves on. Fails on the same terms as <see cref="ReportVideoLoaded"/>.
+    /// The kiosk page reports that the current scene's video finished (or failed to play), so a
+    /// scene that waits for its video moves on. Fails on the same terms as <see cref="ReportVideoLoaded"/>.
     /// </summary>
     Result<bool> ReportVideoEnded(Guid clientId, int displayIndex, Guid runId, int stepSequence);
+
+    /// <summary>A display's schedule changed: its run reads it again at its next scene.</summary>
+    void ChannelChanged(Guid clientId, int displayIndex);
+
+    /// <summary>
+    /// A trigger is about to make the kiosk open <paramref name="showId"/> on the display: when its
+    /// page starts it, it repeats and holds the screen as asked here.
+    /// </summary>
+    /// <param name="playDraft">Play the show's unpublished draft rather than what's published (Preview on screen).</param>
+    void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, ShowTriggerRepeat repeat, ShowTriggerPriority priority, bool playDraft = false);
+
+    /// <summary>Fails when a triggered show of higher priority is playing on the display.</summary>
+    Result<bool> CanTrigger(Guid clientId, int displayIndex, ShowTriggerPriority priority);
 
     ProjectionRunState? GetRunningState(Guid clientId, int displayIndex);
 

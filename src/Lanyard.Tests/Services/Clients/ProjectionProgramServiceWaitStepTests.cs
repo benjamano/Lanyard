@@ -1,3 +1,4 @@
+using Lanyard.Tests.Services.Projection.Shows;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Projection;
 using Lanyard.Infrastructure.DataAccess;
@@ -24,7 +25,7 @@ public class ProjectionProgramServiceWaitStepTests
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
-        return new ProjectionProgramService(factoryMock.Object, Mock.Of<IClientService>());
+        return new ProjectionProgramService(factoryMock.Object, Mock.Of<IClientService>(), TestShowConversion.NoOp());
     }
 
     private static async Task<Seeded> SeedAsync(DbContextOptions<ApplicationDbContext> options)

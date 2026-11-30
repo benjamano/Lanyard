@@ -236,7 +236,7 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
         }
     }
 
-    public async Task EnterOfflineModeAsync(KioskOfflineManifestDTO manifest, IReadOnlySet<Guid> cachedVideoIds, string mediaFolder)
+    public async Task EnterOfflineModeAsync(KioskOfflineManifestDTO manifest, IReadOnlySet<Guid> cachedFileIds, string mediaFolder)
     {
         if (_isOffline)
         {
@@ -254,9 +254,11 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
             await HideWindowAsync(displayKey);
         }
 
+        OfflineMedia media = OfflineMedia.From(manifest, cachedFileIds);
+
         foreach (KioskOfflineDisplayDTO display in manifest.Displays)
         {
-            await ShowOfflineDisplayAsync(display, cachedVideoIds, mediaFolder);
+            await ShowOfflineDisplayAsync(display, media, mediaFolder);
         }
     }
 
@@ -290,7 +292,7 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
         await StartProjectionLoopAsync();
     }
 
-    private async Task ShowOfflineDisplayAsync(KioskOfflineDisplayDTO display, IReadOnlySet<Guid> cachedVideoIds, string mediaFolder)
+    private async Task ShowOfflineDisplayAsync(KioskOfflineDisplayDTO display, OfflineMedia media, string mediaFolder)
     {
         Screen screen = ResolveScreen(display.DisplayIndex);
         string displayKey = screen.DeviceName;
@@ -327,7 +329,7 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
 
                             if (_isOffline)
                             {
-                                await ShowOfflineDisplayAsync(display, cachedVideoIds, mediaFolder);
+                                await ShowOfflineDisplayAsync(display, media, mediaFolder);
                             }
                         });
                     }
@@ -343,7 +345,7 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
 
                 await window.InitializeOfflineAsync(environment, mediaFolder, _logger);
 
-                OfflineProjectionRunner offlineRunner = new(window, display, cachedVideoIds, _logger);
+                OfflineProjectionRunner offlineRunner = new(window, display, media, _logger);
                 _offlineRunners[displayKey] = offlineRunner;
                 offlineRunner.Start();
             }

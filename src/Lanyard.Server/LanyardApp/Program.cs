@@ -34,6 +34,7 @@ using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.Time;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Branding;
 using Lanyard.Application.Services.Dmx;
@@ -163,6 +164,13 @@ builder.Services.AddScoped<IKioskClientListService, KioskClientListService>();
 builder.Services.AddScoped<IKioskOfflineManifestService, KioskOfflineManifestService>();
 builder.Services.Configure<KioskHealthOptions>(builder.Configuration.GetSection(KioskHealthOptions.SectionName));
 builder.Services.AddScoped<IProjectionProgramService, ProjectionProgramService>();
+builder.Services.AddSingleton<ShowLocks>();
+builder.Services.AddSingleton<IShowPublishEvents, ShowPublishEvents>();
+builder.Services.AddScoped<IShowService, ShowService>();
+builder.Services.AddScoped<IChannelScheduleService, ChannelScheduleService>();
+builder.Services.AddSingleton<IShowConversionService, ShowConversionService>();
+builder.Services.AddSingleton<ISceneConditionService, SceneConditionService>();
+builder.Services.AddHostedService<ShowConversionHostedService>();
 builder.Services.AddScoped<ICourseService, CourseService>();
 builder.Services.AddScoped<ICourseAssignmentService, CourseAssignmentService>();
 builder.Services.AddScoped<ITrainingAnalyticsService, TrainingAnalyticsService>();
@@ -367,7 +375,6 @@ builder.Services.AddSignalR()
         options.AddFilter<KioskHubFilter>();
     });
 
-builder.Services.AddScoped<DragStateService>();
 
 string? informationalVersion = Assembly
     .GetExecutingAssembly()

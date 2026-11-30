@@ -1,3 +1,4 @@
+@using Lanyard.App.Components.Kiosk.Show
 @implements IDisposable
 @using Lanyard.Infrastructure.DTO
 @using Lanyard.App.Components.ProjectionPrograms
@@ -31,7 +32,7 @@
             </FluentStack>
 
             <FluentText Size="@TextSize.Size300">
-                Step @(_run.CurrentStepIndex + 1) of @_run.Steps.Count: @StepName(_run)
+                @ShowRunText.SceneLine(_run)
             </FluentText>
 
             @if (_run.GameWait is { } gameWait)
@@ -39,7 +40,7 @@
                 <ProjectionGameWaitLine Wait="gameWait" Compact="true" />
             }
 
-            <FluentProgressBar Min="0" Max="100" Value="@Progress(_run)" Width="100%" />
+            <FluentProgressBar Min="0" Max="100" Value="@ShowRunText.Progress(_run)" Width="100%" />
 
             @if (Widget.ShowControls && _canControlProjection)
             {
@@ -47,7 +48,7 @@
                              HorizontalAlignment="@HorizontalAlignment.Center" Width="100%">
                     <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowPrevious())"
                                   Appearance="@ButtonAppearance.Transparent"
-                                  Tooltip="Previous step"
+                                  Tooltip="Previous scene"
                                   OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToPreviousStep(clientId, DisplayIndex)))" />
 
                     <FluentButton IconStart="@(_run.IsPaused ? new Icons.Regular.Size20.Play() : new Icons.Regular.Size20.Pause())"
@@ -59,7 +60,7 @@
 
                     <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowNext())"
                                   Appearance="@ButtonAppearance.Transparent"
-                                  Tooltip="Next step"
+                                  Tooltip="Next scene"
                                   OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToNextStep(clientId, DisplayIndex)))" />
 
                     <FluentButton IconStart="@(new Icons.Filled.Size20.Stop())"
@@ -194,18 +195,7 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    private static string StepName(ProjectionRunState run)
-    {
-        if (run.CurrentStepIndex < 0 || run.CurrentStepIndex >= run.Steps.Count)
-        {
-            return "Unknown";
-        }
 
-        return run.Steps[run.CurrentStepIndex].Template?.Name ?? "Unknown";
-    }
-
-    private static int Progress(ProjectionRunState run) =>
-        run.Steps.Count == 0 ? 0 : (int)Math.Round((run.CurrentStepIndex + 1) / (double)run.Steps.Count * 100);
 
     public void Dispose()
     {

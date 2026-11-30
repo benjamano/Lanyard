@@ -53,21 +53,33 @@ else if (errorMessage is not null)
 }
 else if (projectionProgram is not null && clientProjectionSettings is not null)
 {
-    <KioskDisplay @ref="kioskDisplay"
-                    ProjectionProgram="@projectionProgram"
-                    ClientId="clientGuid"
-                    DisplayIndex="@ResolvedDisplayIndex"
-                    ViewerToken="@Token"
-                    RepeatCount="clientProjectionSettings.RepeatNumberOfTimes"
-                    RepeatInfinitely="clientProjectionSettings.RepeatInfinitely"
-                    IsTemporaryTrigger="@(Temporary == true)"
-                    OnCurrentStepChanged="HandleCurrentStepChanged"
-                    OnPauseChanged="HandlePauseChanged" />
+    <div class="kiosk-show">
+        <KioskDisplay @ref="kioskDisplay"
+                      ShowId="@projectionProgram.Id"
+                      ClientId="clientGuid"
+                      DisplayIndex="@ResolvedDisplayIndex"
+                      ViewerToken="@Token"
+                      RepeatCount="clientProjectionSettings.RepeatNumberOfTimes"
+                      RepeatInfinitely="clientProjectionSettings.RepeatInfinitely"
+                      IsTemporaryTrigger="@(Temporary == true)"
+                      OnSceneChanged="HandleSceneChanged"
+                      OnPauseChanged="HandlePauseChanged"
+                      OnStartFailed="HandleStartFailed" />
+    </div>
 
-    <KioskDebugInfo Hidden="@(clientProjectionSettings.ShowDebugMode)" 
-                    CurrentStep="CurrentStep" 
-                    IsPaused="@isPaused"
-                    StepsCount="projectionProgram.ProjectionProgramSteps.Count()" />
+    @if (startError is not null)
+    {
+        <div class="kiosk-show-error">
+            <FluentIcon Value="@(new Icons.Regular.Size24.ErrorCircle())" Color="@Color.Error" />
+            <FluentText Color="@Color.Error">@startError</FluentText>
+        </div>
+    }
+
+    <div class="kiosk-debug">
+        <KioskDebugInfo Hidden="@(clientProjectionSettings.ShowDebugMode)"
+                        Run="currentRun"
+                        IsPaused="@isPaused" />
+    </div>
 }
 
 
@@ -91,7 +103,9 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
     [SupplyParameterFromQuery(Name = "temporary")]
     public bool? Temporary { get; set; }
 
-    public ProjectionProgramStep? CurrentStep { get; set; } = null;
+    private ProjectionRunState? currentRun;
+
+    private string? startError;
 
     private ClientProjectionSettings? clientProjectionSettings { get; set; } = null;
 
@@ -180,12 +194,17 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
         }
     }
 
-    private void HandleCurrentStepChanged(ProjectionProgramStep? step)
+    private void HandleSceneChanged(ProjectionRunState? run)
     {
         // No explicit StateHasChanged: an EventCallback invoked on a component already
-        // re-renders it once the handler returns, so calling it here rendered the whole
-        // kiosk page (and every widget under it) twice per step.
-        CurrentStep = step;
+        // re-renders it once the handler returns.
+        currentRun = run;
+        startError = null;
+    }
+
+    private void HandleStartFailed(string error)
+    {
+        startError = error;
     }
 
     private void HandlePauseChanged(bool paused)

@@ -389,6 +389,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 .TagWithCallSite()
                 .Where(x=> x.ClientId == clientId)
                 .Where(x => x.IsActive)
+                .Include(x => x.ScheduleSlots.Where(s => s.IsActive))
                 .Include(x=> x.ProjectionProgram)
                     // Soft-deleted steps must not reach kiosks, or a removed step keeps playing.
                     .ThenInclude(x=> x!.ProjectionProgramSteps.Where(s => s.IsActive))

@@ -74,6 +74,10 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<ClientAvailableScreen> ClientAvailableScreens { get; set; }
         public DbSet<ProjectionProgramStepTemplate> ProjectionProgramStepTemplates { get; set; }
         public DbSet<ProjectionProgramStepTemplateParameter> ProjectionProgramStepTemplateParameters { get; set; }
+        public DbSet<ShowRevision> ShowRevisions { get; set; }
+        public DbSet<ShowScene> ShowScenes { get; set; }
+        public DbSet<ShowSceneLayer> ShowSceneLayers { get; set; }
+        public DbSet<ClientProjectionScheduleSlot> ClientProjectionScheduleSlots { get; set; }
         public DbSet<Dashboard> Dashboards { get; set; }
         public DbSet<DashboardWidget> DashboardWidgets { get; set; }
         public DbSet<FileMetadata> FileMetadata { get; set; }
@@ -1591,6 +1595,31 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<PlaylistSongMember>().HasQueryFilter(x => TenantFilterDisabled || x.Playlist!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ProjectionProgramStep>().HasQueryFilter(x => TenantFilterDisabled || x.ProjectionProgram!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ProjectionProgramParameterValue>().HasQueryFilter(x => TenantFilterDisabled || x.ProjectionProgramStep!.ProjectionProgram!.CompanyId == TenantCompanyId);
+            modelBuilder.Entity<ClientProjectionScheduleSlot>(entity =>
+            {
+                entity.HasOne(x => x.ClientProjectionSettings).WithMany(x => x.ScheduleSlots).HasForeignKey(x => x.ClientProjectionSettingsId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.ProjectionProgram).WithMany().HasForeignKey(x => x.ProjectionProgramId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasQueryFilter(x => TenantFilterDisabled || x.ClientProjectionSettings!.Client!.CompanyId == TenantCompanyId);
+            });
+            modelBuilder.Entity<ShowRevision>(entity =>
+            {
+                entity.HasOne(x => x.ProjectionProgram).WithMany(x => x.Revisions).HasForeignKey(x => x.ProjectionProgramId).OnDelete(DeleteBehavior.Cascade);
+                // One live Draft and one live Published revision per show; superseded ones pile up as history.
+                entity.HasIndex(x => new { x.ProjectionProgramId, x.State })
+                    .IsUnique()
+                    .HasFilter("\"IsActive\" AND \"State\" <> 2");
+                entity.HasQueryFilter(x => TenantFilterDisabled || x.ProjectionProgram!.CompanyId == TenantCompanyId);
+            });
+            modelBuilder.Entity<ShowScene>(entity =>
+            {
+                entity.HasOne(x => x.ShowRevision).WithMany(x => x.Scenes).HasForeignKey(x => x.ShowRevisionId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasQueryFilter(x => TenantFilterDisabled || x.ShowRevision!.ProjectionProgram!.CompanyId == TenantCompanyId);
+            });
+            modelBuilder.Entity<ShowSceneLayer>(entity =>
+            {
+                entity.HasOne(x => x.ShowScene).WithMany(x => x.Layers).HasForeignKey(x => x.ShowSceneId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasQueryFilter(x => TenantFilterDisabled || x.ShowScene!.ShowRevision!.ProjectionProgram!.CompanyId == TenantCompanyId);
+            });
             modelBuilder.Entity<DashboardWidget>().HasQueryFilter(x => TenantFilterDisabled || x.Dashboard!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<AutomationRuleAction>().HasQueryFilter(x => TenantFilterDisabled || x.AutomationRule!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<AutomationRuleCondition>().HasQueryFilter(x => TenantFilterDisabled || x.AutomationRule!.CompanyId == TenantCompanyId);

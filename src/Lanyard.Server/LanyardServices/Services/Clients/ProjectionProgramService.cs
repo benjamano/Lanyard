@@ -1,5 +1,7 @@
 ﻿using Lanyard.Application.Services.Projection;
 using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.Projection.Shows;
+using Lanyard.Shared.Projection.Shows;
 using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -9,8 +11,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lanyard.Application.Services;
 
-public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> factory, IClientService clientService) : IProjectionProgramService
+public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> factory, IClientService clientService, IShowConversionService showConversion, IProjectionProgramRunnerService? runner = null) : IProjectionProgramService
 {
+    private readonly IProjectionProgramRunnerService? _runner = runner;
+    private readonly IShowConversionService _showConversion = showConversion;
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IClientService _clientService = clientService;
 
@@ -289,6 +293,12 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
             await ctx.SaveChangesAsync();
 
+            // Until the show editor replaces this one, its saves rebuild the show from the steps,
+            // so what screens play still follows this editor. The steps are saved either way, so a
+            // failed rebuild (logged by the conversion service) doesn't fail the save or stop the
+            // kiosks hearing about it.
+            await _showConversion.EnsureConvertedAsync(programId, replace: true);
+
             await _clientService.SendUpdatedProjectionProgramInfoToClientsAsync(projectionProgramSteps.First().ProjectionProgramId);
 
             return Result<bool>.Ok(true);
@@ -488,6 +498,9 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
             await ctx.SaveChangesAsync();
 
+            // Logged by the conversion service if it fails; the step is deleted either way.
+            await _showConversion.EnsureConvertedAsync(projectionProgramStep.ProjectionProgramId, replace: true);
+
             await _clientService.SendUpdatedProjectionProgramInfoToClientsAsync(projectionProgramStep.ProjectionProgramId);
 
             return Result<bool>.Ok(true);
@@ -555,7 +568,10 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
         }
     }
 
-    public async Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex = null)
+    public Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex = null) =>
+        TriggerProjectionProgramAsync(projectionProgramId, selectedClientId, displayIndex, ShowTriggerRepeat.AsScreenIsSetUp, ShowTriggerPriority.Normal);
+
+    public async Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex, ShowTriggerRepeat repeat, ShowTriggerPriority priority, bool playDraft = false)
     {
         try
         {
@@ -564,6 +580,21 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             if (!programResult.IsSuccess || programResult.Data == null)
             {
                 return Result<bool>.Fail($"Projection program not found: {projectionProgramId}");
+            }
+
+            // The kiosk opens a triggered show on display 0 when none is given.
+            int display = displayIndex ?? 0;
+
+            if (_runner is not null)
+            {
+                Result<bool> allowed = _runner.CanTrigger(selectedClientId, display, priority);
+
+                if (!allowed.IsSuccess)
+                {
+                    return allowed;
+                }
+
+                _runner.ExpectTrigger(selectedClientId, display, projectionProgramId, repeat, priority, playDraft);
             }
 
             Result<bool> triggerResult = await _clientService.TriggerProjectionProgramOnClientAsync(selectedClientId, projectionProgramId, displayIndex);

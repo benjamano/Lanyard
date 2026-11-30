@@ -1,62 +1,146 @@
 ﻿<HelpTab>
     <FluentText>
-        A projection program is a sequence of screens shown on a kiosk's projector or display, such as a welcome
-        message, a video, the scoreboard or a dashboard. Build them on
-        <a href="/manage/projectionprograms">Projection</a>.
+        A show is what a kiosk's projector or screen plays: a run of scenes, such as a welcome, a video, the
+        scoreboard or a party greeting. Build them on <a href="/manage/shows">Shows</a> (in the menu under
+        Kiosks). Programs made before shows were turned into shows automatically and kept playing as they were.
     </FluentText>
 
-    <HelpSection Title="Building a program">
+    <HelpSection Title="Making a show">
         <ol>
-            <li>Select <strong>New</strong>, and give the program a <strong>Program Name</strong> and optional description.</li>
-            <li>Select the program in the list on the left.</li>
-            <li>Drag steps from the toolbox on the right into the flow in the middle, after <strong>START</strong>, or
-                select a step's <strong>Add</strong> button (the plus) in the toolbox to add it at the end without dragging.
-                The built-in steps are <strong>Show Text</strong>, <strong>Play a Video</strong>, <strong>Dashboard</strong>,
-                <strong>Live Capture</strong> (a camera or capture device), <strong>Delay</strong>, which keeps the
-                previous screen up, and <strong>Wait for Game</strong>, which keeps it up until a laser game event.</li>
-            <li>Fill in each step's settings, such as the text, the video file, or the dashboard. For a video,
-                select <strong>Browse</strong>: only videos are shown, and you can open a folder, search, use
-                <strong>Recent</strong>, or upload a new one.</li>
-            <li>Right-click a step for more options, such as deleting it, then save.</li>
+            <li>Select <strong>New show</strong>, give it a name, and choose what to start from: <strong>Blank</strong>, or a
+                ready-made show such as <strong>Leaderboard loop</strong>, <strong>Party welcome</strong>, <strong>Game in
+                progress</strong> or <strong>Opening hours and things to do</strong>. They already use live data, so change
+                the words and colours to suit you.</li>
+            <li>The big picture is a preview of the selected scene, as screens will show it. Under it is the
+                filmstrip: one picture per scene, in the order they play.</li>
+            <li>Select <strong>Add scene</strong> for another. Select a scene to change it on the right. Drag scenes
+                in the filmstrip to reorder them, or use the arrows under the selected one. The copy and bin buttons
+                there duplicate and delete it.</li>
+            <li>When it's ready, select <strong>Publish</strong>.</li>
         </ol>
+        <HelpNote>
+            To see it on a real screen first, select the <strong>…</strong> button, then <strong>Play on a screen…</strong>.
+            Choose the kiosk and screen, and whether to play <strong>The draft, with unpublished changes</strong> or what's
+            published. It plays once and hands the screen back, or until you stop it on Projection Control.
+        </HelpNote>
+        <HelpNote>
+            Every change saves as you go, and <strong>Undo</strong> takes the last one back. Screens keep playing the
+            last <em>published</em> version until you select <strong>Publish</strong>, so you can work on a show
+            that's on screen without anyone seeing it half-done. The line next to the name says whether there are
+            unpublished changes. To throw them away, select the <strong>…</strong> button, then
+            <strong>Discard unpublished changes</strong>.
+        </HelpNote>
     </HelpSection>
 
-    <HelpSection Title="Playing a whole video">
+    <HelpSection Title="What goes in a scene">
+        <ul>
+            <li><strong>Layout</strong> splits the screen: Full screen, Split, Lower third, L-shape, Picture in
+                picture or Grid. Each part has its own box under <strong>What's on it</strong>.</li>
+            <li>Each part holds one thing: <strong>Title and subtitle</strong>, <strong>Text</strong>,
+                <strong>Picture</strong>, <strong>Picture slideshow</strong>, <strong>Video</strong>, a
+                <strong>Dashboard</strong>, a <strong>Live camera</strong>, a <strong>Clock</strong>, a
+                <strong>Countdown</strong> or a <strong>QR code</strong>. In the preview, dashboards and cameras are shown
+                as labelled boxes; screens show the real thing.</li>
+            <li>A <strong>Clock</strong> shows the venue's time (UK time), with or without seconds or the date.</li>
+            <li>A <strong>Countdown</strong> counts down to a time of day, such as doors opening, then shows the words
+                you give it under <strong>When it reaches zero, show</strong> for the rest of the day.</li>
+            <li>A <strong>QR code</strong> takes people's phones to a web address, such as your party booking page.</li>
+            <li>A <strong>Picture slideshow</strong> fades between the pictures you add, for the
+                <strong>Seconds each picture shows</strong>.</li>
+            <li>Text with <strong>Size</strong> set to <strong>Fill the space</strong> grows or shrinks to fit its
+                part of the screen. Text is white on a background unless you turn on <strong>Text colour</strong>.</li>
+            <li><strong>Background</strong> goes behind everything: a colour, a picture or a video. A background
+                video can <strong>Carry on the last scene's video</strong> instead of starting again.</li>
+            <li>Pictures and videos come from Files: select <strong>Browse</strong> to choose or upload one.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="Scenes that only show sometimes">
         <FluentText>
-            A <strong>Play a Video</strong> step normally stays on screen for a set time, which can cut a long video off.
-            Turn on <strong>Wait Until Video Ends</strong> in the step's settings and the program stays on that step until
-            the video has finished, however long it is, then moves on. The step's card then says
-            <strong>Plays until the video ends, then moves on</strong>.
+            Under <strong>When it shows</strong>, select <strong>Show only when…</strong> to give a scene conditions, the
+            same ones automations and dashboard widgets use: a time of day, days of the week, a laser game running, the
+            venue being open, or a party being on. Whenever they don't all hold, screens skip the scene and play the next
+            one. In the filmstrip, a half circle marks a scene with conditions.
+        </FluentText>
+        <HelpNote>
+            If no scene in the show can show right now, the screen waits and checks again every 15 seconds. A kiosk
+            that's lost its connection to Lanyard leaves scenes with conditions out.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="How long a scene stays, and how it comes on">
+        <FluentText>Under <strong>Moves on</strong>:</FluentText>
+        <ul>
+            <li><strong>After a set time</strong>: for the <strong>Seconds on screen</strong> you give.</li>
+            <li><strong>When its video ends</strong>: plays the scene's video once, however long it is. If the
+                video can't play, the show moves on after a minute.</li>
+            <li><strong>When something happens in a laser game</strong>: see below.</li>
+            <li><strong>Only when someone presses Next</strong>: on Projection Control, a dashboard button, or an
+                automation.</li>
+        </ul>
+        <FluentText>
+            <strong>Transition</strong> is how the scene comes on: Cut, Fade, Slide or Zoom, at the
+            <strong>Speed</strong> you choose.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Which show a screen plays, and when">
+        <FluentText>
+            Each kiosk screen has a usual show, set on the kiosk's page under <a href="/manage/clients">Clients</a>, on its
+            projection tab. Select <strong>Set times</strong> beside a screen to give it a schedule: on the days and
+            between the times you choose, it plays another show, such as a party show at weekends or an evening loop.
         </FluentText>
         <ul>
-            <li>The video plays once. <strong>ShouldRepeat</strong> is ignored while Wait Until Video Ends is on, because a
-                repeating video never finishes.</li>
-            <li>Pausing the program pauses the video too, and resuming carries on from the same point.</li>
-            <li>If the video can't be played, or no screen is showing it, the program moves on rather than getting stuck:
-                after a minute if the video never loads, or 30 seconds after the video should have finished.</li>
-            <li><strong>Volume</strong> runs from 0 (silent) to 100 (full volume).</li>
-            <li>A kiosk that has lost its connection to Lanyard plays its saved copy of the program, and there video steps keep
-                their set time.</li>
+            <li>The line at the top says what it's playing right now and when that next changes.</li>
+            <li>If two times overlap, the higher one in the list wins. Use the arrow to move a time up.</li>
+            <li>A time that ends before it starts, such as 22:00 until 02:00, runs past midnight.</li>
+            <li>The screen switches when its current scene finishes.</li>
+            <li>When a button or automation plays another show on the screen, the screen goes back to its schedule
+                afterwards, carrying on from the scene it was on.</li>
         </ul>
-        <HelpNote>
-            For a briefing started from a dashboard button, put the video in its own program with Wait Until Video Ends
-            on. When the video finishes, the program ends and its window closes, so whatever that screen normally shows,
-            such as the scoreboard, comes back.
-        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="How screens play a show">
+        <ul>
+            <li>The next scene's pictures and videos load while the current one is showing, so there's no blank gap.</li>
+            <li>If a screen reloads or loses its connection for a moment, it carries on from the scene it was on.</li>
+            <li>After you publish, screens already playing the show switch to it when their current scene finishes,
+                starting from its first scene.</li>
+            <li><strong>Volume</strong> runs from 0 (silent) to 100. The preview here is always silent.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="When a kiosk loses the server">
+        <p>
+            A kiosk with <strong>Keep screens playing when the server can't be reached</strong> turned on (on the kiosk's
+            <strong>Offline</strong> tab) keeps a copy of each screen's show, with its pictures and videos, and plays it
+            when it can't reach the server. Kiosks on version 1.0.52 or later play whole scenes offline: layouts,
+            pictures, slideshows, clocks, countdowns, QR codes and transitions all look as they do online.
+        </p>
+        <ul>
+            <li>Each screen plays its <strong>Default show</strong> offline. Its schedule and any show started on it need
+                the server, so they don't run until it's back.</li>
+            <li>Live venue data shows each text's fallback, the part after the <strong>|</strong>.</li>
+            <li>Dashboards and live cameras need the server, so their slots are left empty. A scene with only those in it
+                is skipped, and so are scenes that wait for a laser game or have <strong>Show only when…</strong>
+                conditions.</li>
+            <li>Pictures and videos that don't fit in the kiosk's cache limit are left out, and a scene that can't play
+                without them is skipped.</li>
+            <li>When the server is back, the screens go back to playing the show from the server.</li>
+            <li>Older kiosks still play the text and videos offline, one scene at a time, as before.</li>
+        </ul>
     </HelpSection>
 
     <HelpSection Title="Waiting for a laser game">
         <FluentText>
-            A <strong>Wait for Game</strong> step holds the program until something happens in a laser game, instead of
-            moving on after a set time. It shows nothing new, so the step before it stays on screen. That lets one
-            program run the whole cycle, for example:
+            Set a scene's <strong>Moves on</strong> to <strong>When something happens in a laser game</strong> and it
+            stays on screen until that happens, instead of for a set time. That lets one show run the whole cycle,
+            for example:
         </FluentText>
         <ol>
-            <li><strong>Play a Video</strong>: your attract loop.</li>
-            <li><strong>Wait for Game</strong>, <strong>Get ready</strong>: the video stays up until players get ready.</li>
-            <li><strong>Dashboard</strong>: the live scoreboard.</li>
-            <li><strong>Wait for Game</strong>, <strong>Game ends</strong>: the scoreboard stays up until the game finishes.</li>
-            <li><strong>Show Text</strong> with Last game winner: the results, then back to the start.</li>
+            <li>Your attract video, moving on at <strong>Get ready</strong>.</li>
+            <li>The live scoreboard dashboard, moving on at <strong>Game ends</strong>.</li>
+            <li>A title with Last game winner in it, for a set time, then back to the start.</li>
         </ol>
         <FluentText>Its settings:</FluentText>
         <ul>
@@ -72,30 +156,31 @@
                         game. It also moves on if the game stops early.</li>
                 </ul>
             </li>
-            <li><strong>Laser Kiosk</strong>: the kiosk that runs the laser game. It can be a different kiosk from the one
-                showing the program, and you must choose one.</li>
-            <li><strong>Give Up After (minutes)</strong>: moves on anyway after this long, for example when the laser kiosk
+            <li><strong>Laser kiosk</strong>: the kiosk that runs the laser game. It can be a different kiosk from the one
+                showing the show, and you must choose one.</li>
+            <li><strong>Give up after (minutes)</strong>: moves on anyway after this long, for example when the laser kiosk
                 is switched off. Leave it blank or 0 to wait for as long as it takes. Time while the program is paused
                 doesn't count.</li>
         </ul>
         <HelpNote>
-            A kiosk that's lost its connection to Lanyard plays its saved copy of the program, and leaves out Wait for Game
-            steps, along with dashboards.
+            A kiosk that's lost its connection to Lanyard plays its saved copy of the show: its text and video scenes.
+            It leaves out scenes that wait for a game, dashboards and cameras.
         </HelpNote>
     </HelpSection>
 
     <HelpSection Title="Live venue data in text">
         <FluentText>
-            Text steps can show live data instead of fixed words. Change <strong>Text source</strong> from
-            <strong>Fixed text</strong> to Last game winner, Today's top score or Opening hours today. The screen
-            keeps it up to date while it's showing. Set <strong>Fallback text</strong> for when there's no data yet or
-            the kiosk is offline.
+            Any title or text can include live data, such as Last game winner, Today's top score or Opening hours
+            today, in the middle of your own words. Choose it from <strong>Insert live data</strong> under the text.
+            It goes in as words in curly brackets, such as <code>{game.top-score-today|Be the first!}</code>: the part
+            after the bar shows when there's no data yet, and on a kiosk that's offline, so you can change it. The
+            screen keeps the data up to date while it's showing, and the preview shows what it says right now.
         </FluentText>
     </HelpSection>
 
     <HelpSection Title="Party details on screens">
         <FluentText>
-            With Parties switched on, a text step can also show the party that's on now:
+            With Parties switched on, text can also show the party that's on now:
         </FluentText>
         <ul>
             <li><strong>Party welcome</strong>: "Happy 7th birthday, Ava!" (or "Happy birthday, Ava!" with no age).</li>

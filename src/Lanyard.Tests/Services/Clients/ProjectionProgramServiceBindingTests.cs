@@ -1,3 +1,4 @@
+using Lanyard.Tests.Services.Projection.Shows;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Infrastructure.DataAccess;
@@ -26,7 +27,7 @@ public class ProjectionProgramServiceBindingTests
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
-        return new ProjectionProgramService(factoryMock.Object, Mock.Of<IClientService>());
+        return new ProjectionProgramService(factoryMock.Object, Mock.Of<IClientService>(), TestShowConversion.NoOp());
     }
 
     private sealed record Seeded(Guid ProgramId, Guid StepId, Guid TextParameterId, Guid VideoStepId, Guid VolumeParameterId);

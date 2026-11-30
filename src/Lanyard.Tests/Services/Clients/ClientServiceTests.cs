@@ -1,3 +1,4 @@
+using Lanyard.Tests.Services.Projection.Shows;
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -103,7 +104,7 @@ namespace Lanyard.Tests.Services.Clients
 
             var clientServiceMock = new Mock<IClientService>();
 
-            return new ProjectionProgramService(factoryMock.Object, clientServiceMock.Object);
+            return new ProjectionProgramService(factoryMock.Object, clientServiceMock.Object, TestShowConversion.NoOp());
         }
 
         [TestMethod]

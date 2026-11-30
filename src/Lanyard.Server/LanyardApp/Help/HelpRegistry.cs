@@ -251,15 +251,14 @@ public static class HelpRegistry
 
         new(Projection,
             "Projection",
-            "Building projection programs, waiting for laser games, controlling what's on screen, and step templates.",
+            "Building shows for projection screens, waiting for laser games, and controlling what's on screen.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.ProjectionScreenText(),
             [
-                new("programs", "Programs"),
-                new("control", "Projection Control"),
-                new("templates", "Templates")
+                new("programs", "Shows"),
+                new("control", "Projection Control")
             ],
-            ["/manage/projectionprograms", "/manage/projectioncontrol", "/manage/projectiontemplates"],
+            ["/manage/shows", "/manage/projectionprograms", "/manage/projectioncontrol"],
             Roles: "Admin,Manager"),
 
         new(Automation,

@@ -1,0 +1,17 @@
+@* A colour, or "automatic" (null): white on a background, the theme's colour without one. *@
+<div class="studio-colour">
+    <FluentSwitch Label="@Label" Value="@(Value is not null)"
+                  ValueChanged="@((bool on) => ValueChanged.InvokeAsync(on ? Value ?? Default : null))" />
+    @if (Value is not null)
+    {
+        <input type="color" class="studio-colour-input" value="@Value" aria-label="@Label"
+               @onchange="@(e => ValueChanged.InvokeAsync(e.Value?.ToString()))" />
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Colour";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string Default { get; set; } = "#ffd166";
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+}

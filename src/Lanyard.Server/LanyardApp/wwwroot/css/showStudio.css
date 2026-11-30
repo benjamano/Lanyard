@@ -1,0 +1,735 @@
+/* The Show Studio (/manage/shows). Global, as its scene previews are drawn by SceneStage and
+   showPlayer.js (see showPlayer.css), which scoped CSS can't reach. Colours come from the Fluent
+   theme tokens so light and dark both work. */
+
+.show-studio {
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr) 340px;
+    gap: 16px;
+    align-items: start;
+    min-height: calc(100vh - 120px);
+}
+
+.studio-shows,
+.studio-main,
+.studio-inspector {
+    background: var(--colorNeutralBackground1);
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 8px;
+    padding: 12px;
+    min-width: 0;
+}
+
+.studio-shows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: sticky;
+    top: 12px;
+}
+
+.studio-shows-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.studio-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0;
+}
+
+.studio-show-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: calc(100vh - 260px);
+    overflow-y: auto;
+}
+
+.studio-show {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--colorNeutralForeground1);
+    cursor: pointer;
+}
+
+.studio-show:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.studio-show.is-selected {
+    background: var(--colorBrandBackground2);
+    border-color: var(--colorBrandStroke1);
+}
+
+.studio-show-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.studio-show-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--colorNeutralForeground3);
+}
+
+.studio-pill {
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--colorNeutralBackground3);
+    color: var(--colorNeutralForeground2);
+    font-size: 11px;
+    line-height: 18px;
+}
+
+.studio-pill.is-warning {
+    background: #fff4ce;
+    color: #6b4f00;
+}
+
+.studio-empty {
+    padding: 24px 8px;
+    color: var(--colorNeutralForeground3);
+    text-align: center;
+}
+
+.studio-empty-main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.studio-main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.studio-toolbar {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.studio-name {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.studio-status {
+    order: 3;
+    flex: 1 1 100%;
+    font-size: 13px;
+    color: var(--colorNeutralForeground3);
+}
+
+/* Undo, More, Publish and Help stay on one line, centred on the name box. */
+.studio-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+}
+
+.studio-menu {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    min-width: 230px;
+    padding: 4px;
+    background: var(--colorNeutralBackground1);
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / .18);
+}
+
+.studio-menu button {
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--colorNeutralForeground1);
+    text-align: left;
+    cursor: pointer;
+}
+
+.studio-menu button:hover:not(:disabled) {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.studio-menu button:disabled {
+    color: var(--colorNeutralForeground3);
+    cursor: default;
+}
+
+.studio-menu button.is-danger {
+    color: #c50f1f;
+}
+
+.studio-error {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: #fff4ce;
+    color: #4a3700;
+}
+
+/* The big preview: a 16:9 screen. */
+.studio-preview.show-player {
+    min-height: 0;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    background: #000;
+    box-shadow: 0 2px 12px rgb(0 0 0 / .2);
+}
+
+/* The filmstrip of scenes. */
+.studio-filmstrip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 4px 2px 8px;
+}
+
+.filmstrip-item {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 176px;
+    padding: 4px;
+    border: 2px solid transparent;
+    border-radius: 8px;
+}
+
+.filmstrip-item.is-selected {
+    border-color: var(--colorBrandStroke1);
+    background: var(--colorBrandBackground2);
+}
+
+.filmstrip-item.is-drop-target {
+    border-style: dashed;
+    border-color: var(--colorBrandStroke1);
+}
+
+.filmstrip-select {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: grab;
+    border-radius: 4px;
+}
+
+.filmstrip-select:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 2px;
+}
+
+.filmstrip-caption {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    font-size: 12px;
+    color: var(--colorNeutralForeground2);
+    min-width: 0;
+}
+
+.filmstrip-number {
+    font-weight: 700;
+    color: var(--colorNeutralForeground1);
+}
+
+.filmstrip-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.filmstrip-time {
+    color: var(--colorNeutralForeground3);
+}
+
+.filmstrip-tools {
+    display: flex;
+    justify-content: space-between;
+}
+
+.filmstrip-add {
+    flex: 0 0 auto;
+    width: 176px;
+    height: 99px;
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border: 2px dashed var(--colorNeutralStroke1);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--colorNeutralForeground2);
+    cursor: pointer;
+}
+
+.filmstrip-add:hover {
+    border-color: var(--colorBrandStroke1);
+    color: var(--colorBrandForeground1);
+}
+
+/* A scene thumbnail: a 1280x720 stage scaled to 168x94.5. */
+.scene-thumb {
+    position: relative;
+    width: 168px;
+    height: 94.5px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #000;
+}
+
+.scene-thumb-inner.show-player {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1280px;
+    height: 720px;
+    min-height: 0;
+    transform: scale(.13125);
+    transform-origin: top left;
+    pointer-events: none;
+}
+
+/* The inspector. */
+.studio-inspector {
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+}
+
+.scene-inspector {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.inspector-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+
+.inspector-section:last-child {
+    border-bottom: 0;
+}
+
+.inspector-heading {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.inspector-hint,
+.token-text-hint {
+    font-size: 12px;
+    color: var(--colorNeutralForeground3);
+}
+
+.studio-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--colorNeutralForeground2);
+}
+
+.studio-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.studio-row > * {
+    flex: 1 1 130px;
+    min-width: 0;
+}
+
+.studio-colour {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.studio-colour-input {
+    width: 44px;
+    height: 32px;
+    padding: 2px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 4px;
+    background: var(--colorNeutralBackground1);
+}
+
+.slot-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 6px;
+}
+
+.slot-editor-settings,
+.token-text {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* Layout picker: a mini diagram of each preset, drawn with the player's own grid rules. */
+.layout-picker {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.layout-option {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: stretch;
+    padding: 6px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 6px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground2);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.layout-option.is-selected {
+    border-color: var(--colorBrandStroke1);
+    background: var(--colorBrandBackground2);
+    color: var(--colorNeutralForeground1);
+}
+
+.layout-diagram {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    aspect-ratio: 16 / 9;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.layout-diagram > span {
+    background: var(--colorNeutralForeground3);
+    opacity: .55;
+    border-radius: 2px;
+}
+
+.layout-option.is-selected .layout-diagram > span {
+    background: var(--colorBrandBackground);
+    opacity: .85;
+}
+
+.layout-diagram.show-layout-pip .show-slot-1 {
+    position: absolute;
+    right: 6%;
+    bottom: 8%;
+    width: 34%;
+    height: 34%;
+    opacity: 1;
+    outline: 2px solid var(--colorNeutralBackground1);
+}
+
+.layout-diagram.show-layout-lower-third .show-slot-1,
+.layout-diagram.show-layout-l-shape .show-slot-1,
+.layout-diagram.show-layout-l-shape .show-slot-2 {
+    background: var(--colorNeutralForeground2);
+}
+
+/* Narrower: the inspector goes under the preview. */
+@media (max-width: 1180px) {
+    .show-studio {
+        grid-template-columns: 220px minmax(0, 1fr);
+    }
+
+    .studio-inspector {
+        grid-column: 2;
+        position: static;
+        max-height: none;
+    }
+}
+
+/* Phone: one column, the show list first and short. */
+@media (max-width: 760px) {
+    .show-studio {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    .studio-shows,
+    .studio-inspector {
+        position: static;
+        grid-column: auto;
+    }
+
+    .studio-show-list {
+        max-height: 180px;
+    }
+
+    .filmstrip-item,
+    .filmstrip-add {
+        width: 150px;
+    }
+
+    .scene-thumb {
+        width: 142px;
+        height: 79.9px;
+    }
+
+    .scene-thumb-inner.show-player {
+        transform: scale(.1109);
+    }
+}
+
+/* A screen's schedule (DisplayScheduleDialog). */
+.schedule-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.schedule-now {
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--colorBrandBackground2);
+    color: var(--colorNeutralForeground1);
+}
+
+.schedule-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    /* Top-aligned: the Show select and the Days buttons each have a label of the same height, so
+       their boxes start level. (Bottom-aligning drops the buttons below the select's box.) */
+    align-items: start;
+    padding: 10px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 6px;
+}
+
+/* Fluent gives its field a 12px margin (my-3); here it would push the select below the Days. */
+.schedule-row fluent-field {
+    margin-block: 0;
+}
+
+.schedule-days-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+/* Matches Fluent's field label, which sits above the Show select. */
+.schedule-days-label {
+    font-size: var(--fontSizeBase300);
+    line-height: var(--lineHeightBase300);
+    color: var(--colorNeutralForeground1);
+}
+
+.schedule-days {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.schedule-day {
+    width: 36px;
+    height: 34px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 4px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground2);
+    cursor: pointer;
+}
+
+.schedule-day.is-on {
+    background: var(--colorBrandBackground);
+    border-color: var(--colorBrandBackground);
+    color: var(--colorNeutralForegroundOnBrand);
+}
+
+.schedule-times {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    color: var(--colorNeutralForeground2);
+}
+
+.schedule-times input {
+    width: 5.5em;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    margin-left: 4px;
+    padding: 4px 6px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 4px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+}
+
+.schedule-times input.is-invalid {
+    border-color: #c50f1f;
+    outline-color: #c50f1f;
+}
+
+.schedule-row-tools {
+    display: flex;
+    align-self: center;
+    justify-content: flex-end;
+}
+
+.schedule-error {
+    color: #c50f1f;
+}
+
+@media (max-width: 600px) {
+    .schedule-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.studio-time-input {
+    display: block;
+    width: 5.5em;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    margin-top: 4px;
+    padding: 6px 8px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 4px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+}
+
+.studio-time-input.is-invalid {
+    border-color: #c50f1f;
+    outline-color: #c50f1f;
+}
+
+.studio-field-error {
+    margin-top: 4px;
+    color: #c50f1f;
+    font-size: var(--fontSizeBase200);
+}
+
+.slideshow-pictures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.slideshow-picture {
+    position: relative;
+    width: 96px;
+    height: 54px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #000;
+}
+
+.slideshow-picture img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.slideshow-picture fluent-button {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: rgb(0 0 0 / .55);
+    color: #fff;
+}
+
+.inspector-conditions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.filmstrip-flag {
+    color: var(--colorBrandForeground1);
+    font-size: 12px;
+}
+
+/* New show: the starter gallery. */
+.new-show,
+.play-on-screen {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.template-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 10px;
+}
+
+.template-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border: 2px solid var(--colorNeutralStroke2);
+    border-radius: 8px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+    text-align: left;
+    cursor: pointer;
+}
+
+.template-card.is-selected {
+    border-color: var(--colorBrandStroke1);
+    background: var(--colorBrandBackground2);
+}
+
+
+.template-card .scene-thumb {
+    align-self: center;
+}
+
+.template-name {
+    font-weight: 600;
+}
+
+.template-description {
+    font-size: 12px;
+    color: var(--colorNeutralForeground3);
+}

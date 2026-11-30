@@ -8,6 +8,7 @@ using Lanyard.Infrastructure.DTO.Scheduling;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Projection;
+using Lanyard.Shared.Projection.Shows;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -1145,11 +1146,9 @@ public class ChecklistRunService(
     // runner (the server's own record of what each kiosk is playing).
     private bool IsShowingDashboard(Guid clientId, Guid dashboardId) =>
         _projectionRunner.GetRunningStates().Any(run => run.ClientId == clientId
-            && run.CurrentStepIndex >= 0 && run.CurrentStepIndex < run.Steps.Count
-            && run.Steps[run.CurrentStepIndex] is ProjectionProgramStep step
-            && step.Template?.Name == ProjectionTemplateNames.Dashboard
-            && step.ParameterValues.Any(v => v.Parameter?.Name == ProjectionParameterNames.Dashboard
-                && Guid.TryParse(v.Value, out Guid shown) && shown == dashboardId));
+            && run.CurrentScene is ShowScene scene
+            && scene.Layers.Any(l => l.IsActive && l.Kind == SceneLayerKind.Dashboard
+                && SceneLayerSettingsJson.Deserialize<DashboardLayerSettings>(l.SettingsJson).DashboardId == dashboardId));
 
     // The location, if the person may use its checklists: it's active, they belong to it (Admins of its
     // company excepted), and the company has checklists and shift management switched on.

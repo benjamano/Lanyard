@@ -1396,5 +1396,77 @@
     "details": [
       "New Beat pulse dashboard widget: the tempo of the song a kiosk is playing, with a light that pulses (or counts 1 2 3 4) on the beat."
     ]
+  },
+  {
+    "version": "1.4.64",
+    "releaseDate": "2026-11-29",
+    "summary": "Groundwork for rebuilt projection shows: existing projection programs are converted automatically.",
+    "details": [
+      "Projection programs are now stored as shows made of scenes, ready for the new show player and editor. Every existing program is converted automatically when the app starts and keeps its id, so kiosk assignments, automations, buttons and widgets carry on working. Nothing changes on screen yet."
+    ]
+  },
+  {
+    "version": "1.4.65",
+    "releaseDate": "2026-11-29",
+    "summary": "A new show player for projection screens: smooth transitions, layouts, and screens that carry on where they were after a reload.",
+    "details": [
+      "Projection screens now play shows with a new player. Scenes can fade, slide or zoom in, and can be split into layouts (split screen, lower third, L-shape, picture in picture, grid) with text, titles, pictures, videos, dashboards and live cameras in each part.",
+      "Text sizes itself to fit its space, and live data (like today's top score or the birthday child's name) can sit inside any sentence.",
+      "The next scene's pictures and videos load in the background, so scenes change without a blank gap.",
+      "If a kiosk's screen reloads or briefly loses its connection, the show carries on from the scene it was on instead of starting again.",
+      "Stop on the Projection Control page now clears the screen, like the Stop button on dashboards, instead of leaving the last picture frozen.",
+      "Existing programs look the same, except that their text now grows to fill the screen."
+    ]
+  },
+  {
+    "version": "1.4.66",
+    "releaseDate": "2026-11-29",
+    "summary": "A new Show Studio for building what projection screens play, with a live preview.",
+    "details": [
+      "Projection Programs is now Shows (Kiosks > Shows). Build a show from scenes: pick a layout, then put a title, text, picture, video, dashboard or live camera in each part, over a colour, picture or video background.",
+      "A big preview shows the selected scene as screens will, with today's live data filled in. Scenes sit in a filmstrip underneath: drag to reorder, or copy and delete them from there.",
+      "Choose how each scene moves on (after a set time, when its video ends, when something happens in a laser game, or only when someone presses Next) and how it comes on (cut, fade, slide or zoom).",
+      "Changes save as you go, with Undo. Screens keep playing the last published version until you select Publish, and Discard throws unpublished changes away.",
+      "Shows can be renamed and duplicated, and deleting one asks first.",
+      "The Projection Templates page has gone: shows don't need templates."
+    ]
+  },
+  {
+    "version": "1.4.67",
+    "releaseDate": "2026-11-29",
+    "summary": "Schedules for projection screens, and triggered shows that hand the screen back where it was.",
+    "details": [
+      "Each kiosk screen can now have a schedule: select Set times beside it on the kiosk's projection tab to play other shows on chosen days and times, such as a party show at weekends. The screen switches over at the end of its current scene.",
+      "When a button or automation plays a show on a screen, the screen goes back to its usual show afterwards from the scene it was on, instead of starting it again.",
+      "The Start Projection Program automation action can now say whether the show plays once or until it's stopped, and give it a high priority so a normal start can't cut into it. Existing rules carry on as before."
+    ]
+  },
+  {
+    "version": "1.4.68",
+    "releaseDate": "2026-11-30",
+    "summary": "Clocks, countdowns, QR codes, picture slideshows, and scenes that only show at the right time.",
+    "details": [
+      "Show scenes can now hold a clock, a countdown to a time of day (such as doors opening), a QR code for a web address, or a slideshow of pictures.",
+      "A scene can have conditions under When it shows: a time of day, days, a laser game running, opening hours, or a party being on. Screens skip it whenever they don't hold, so a party welcome only appears during parties."
+    ]
+  },
+  {
+    "version": "1.4.69",
+    "releaseDate": "2026-11-30",
+    "summary": "Start a show from a ready-made one, and try it on a real screen before publishing.",
+    "details": [
+      "New show now offers ready-made shows to start from: Leaderboard loop, Party welcome, Game in progress, and Opening hours and things to do, as well as Blank.",
+      "Play on a screen (in the Show Studio's … menu) plays a show on a chosen kiosk screen straight away, including the unpublished draft, so you can check it on the real screen before publishing."
+    ]
+  },
+  {
+    "version": "1.4.70",
+    "releaseDate": "2026-11-30",
+    "summary": "Screens play whole scenes when a kiosk loses the server (kiosk 1.0.52).",
+    "details": [
+      "Kiosks on 1.0.52 or later keep playing a screen's show offline with its layouts, pictures, slideshows, clocks, countdowns, QR codes and transitions, instead of just its text and videos.",
+      "Offline, a scene that moves on when its video ends now waits for the video to finish, as it does online.",
+      "Kiosks now also keep the show's pictures in their offline cache, within the same cache limit as videos."
+    ]
   }
 ]
