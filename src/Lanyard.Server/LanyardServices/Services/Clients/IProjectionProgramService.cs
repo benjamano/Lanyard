@@ -19,4 +19,10 @@ public interface IProjectionProgramService
     Task<Result<ProjectionProgram>> GetProjectionProgramAsync(Guid projectionProgramId);
     Task<Result<bool>> DeleteProjectionProgramAsync(Guid projectionProgramId);
     Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex = null);
+
+    /// <summary>
+    /// Triggers a show, choosing how it repeats and whether it can be cut into. Fails without
+    /// triggering when a higher-priority triggered show is playing on that display.
+    /// </summary>
+    Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex, Lanyard.Shared.Projection.Shows.ShowTriggerRepeat repeat, Lanyard.Shared.Projection.Shows.ShowTriggerPriority priority);
 }

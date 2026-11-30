@@ -1,4 +1,4 @@
-<HelpTab>
+﻿<HelpTab>
     <HelpSection Title="Conditions (Only if)">
         <FluentText>
             Conditions are optional. A rule only runs if every condition is true at the moment it's triggered.
@@ -33,9 +33,13 @@
             <li><strong>Start Projection Program</strong> and <strong>Stop Projection Program</strong>: on a chosen screen,
                 or the client's default. Screens are listed as Screen 1, Screen 2 and so on; the # button beside
                 <strong>Screen</strong> shows each number on the kiosk's screens for 8 seconds, so you can check which is
-                which.</li>
+                which. For Start, <strong>Plays</strong> chooses <strong>Once, then hand back</strong> (the screen goes back
+                to what it was showing, from where it was), <strong>Until it's stopped</strong>, or <strong>As the screen is
+                set up</strong> (how rules made before this choice behave). <strong>Priority</strong> set to
+                <strong>High: nothing cuts in</strong> stops a Normal start replacing it, for something like a safety
+                message.</li>
             <li><strong>Projection Program Control</strong>: Start, Stop, Pause, Resume, Skip to Next Step or Skip to
-                Previous Step on what's already running.</li>
+                Previous Step (the next or previous scene) on what's already running.</li>
             <li><strong>DMX Scene Control</strong>: Start Scene, Stop Scene or Stop All Scenes. <strong>Hold for (ms)</strong>
                 stops it after a while. Leave it blank to run until stopped.</li>
             <li><strong>Play Audio Clip</strong>: play a clip over the music. A clip can be a typed announcement spoken by a

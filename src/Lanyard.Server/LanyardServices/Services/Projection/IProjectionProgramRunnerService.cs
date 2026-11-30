@@ -1,4 +1,5 @@
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Shared.Projection.Shows;
 
 namespace Lanyard.Application.Services;
 
@@ -83,6 +84,18 @@ public interface IProjectionProgramRunnerService
     /// scene that waits for its video moves on. Fails on the same terms as <see cref="ReportVideoLoaded"/>.
     /// </summary>
     Result<bool> ReportVideoEnded(Guid clientId, int displayIndex, Guid runId, int stepSequence);
+
+    /// <summary>A display's schedule changed: its run reads it again at its next scene.</summary>
+    void ChannelChanged(Guid clientId, int displayIndex);
+
+    /// <summary>
+    /// A trigger is about to make the kiosk open <paramref name="showId"/> on the display: when its
+    /// page starts it, it repeats and holds the screen as asked here.
+    /// </summary>
+    void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, ShowTriggerRepeat repeat, ShowTriggerPriority priority);
+
+    /// <summary>Fails when a triggered show of higher priority is playing on the display.</summary>
+    Result<bool> CanTrigger(Guid clientId, int displayIndex, ShowTriggerPriority priority);
 
     ProjectionRunState? GetRunningState(Guid clientId, int displayIndex);
 

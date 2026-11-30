@@ -1430,5 +1430,15 @@
       "Shows can be renamed and duplicated, and deleting one asks first.",
       "The Projection Templates page has gone: shows don't need templates."
     ]
+  },
+  {
+    "version": "1.4.67",
+    "releaseDate": "2026-11-29",
+    "summary": "Schedules for projection screens, and triggered shows that hand the screen back where it was.",
+    "details": [
+      "Each kiosk screen can now have a schedule: select Set times beside it on the kiosk's projection tab to play other shows on chosen days and times, such as a party show at weekends. The screen switches over at the end of its current scene.",
+      "When a button or automation plays a show on a screen, the screen goes back to its usual show afterwards from the scene it was on, instead of starting it again.",
+      "The Start Projection Program automation action can now say whether the show plays once or until it's stopped, and give it a high priority so a normal start can't cut into it. Existing rules carry on as before."
+    ]
   }
 ]

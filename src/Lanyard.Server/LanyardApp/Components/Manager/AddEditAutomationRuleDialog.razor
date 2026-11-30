@@ -253,6 +253,8 @@
                 @for (int i = 0; i < _actionRows.Count; i++)
                 {
                     int index = i;
+                    @* Fields on the left (they wrap), remove on the right, level with the first line's boxes. *@
+                    <div class="automation-action-row">
                     <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8" VerticalGap="8" Wrap="true">
                         <div>
                             <FluentSelect TOption="string"
@@ -314,6 +316,25 @@
                                     Value="@_actionRows[index].ProjectionProgramIdString"
                                     ValueChanged="@((string? id) => _actionRows[index].ProjectionProgramIdString = id ?? string.Empty)"
                                     Style="flex: 1;" />
+                            </div>
+                            <div>
+                                <FluentSelect TOption="string" TValue="string" Label="Plays"
+                                    Value="@_actionRows[index].ShowRepeat"
+                                    ValueChanged="@((string? v) => _actionRows[index].ShowRepeat = v ?? nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp))"
+                                    Style="width: 180px;">
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp)">As the screen is set up</FluentOption>
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.Once)">Once, then hand back</FluentOption>
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped</FluentOption>
+                                </FluentSelect>
+                            </div>
+                            <div>
+                                <FluentSelect TOption="string" TValue="string" Label="Priority"
+                                    Value="@_actionRows[index].ShowPriority"
+                                    ValueChanged="@((string? v) => _actionRows[index].ShowPriority = v ?? nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal))"
+                                    Style="width: 160px;">
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal)">Normal</FluentOption>
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.High)">High: nothing cuts in</FluentOption>
+                                </FluentSelect>
                             </div>
                             <DisplayPickerRow ClientId="@RowClientId(index)" ClientName="@RowClient(index)?.Name" IsConnected="@(RowClient(index)?.IsCurrentlyConnected ?? false)">
                                 <FluentSelect TOption="string"
@@ -505,10 +526,15 @@
                                 }
                             }
                         }
+                    </FluentStack>
+                    <div class="automation-action-remove">
+                        <span class="automation-action-spacer" aria-hidden="true"></span>
                         <FluentButton IconStart="new Icons.Regular.Size20.Dismiss()"
                             Disabled="@(_actionRows.Count <= 1)"
+                            Title="Remove this action" aria-label="Remove this action"
                             OnClick="@(() => RemoveActionRow(index))" />
-                    </FluentStack>
+                    </div>
+                    </div>
                 }
 
                 <div>
@@ -579,6 +605,8 @@
         public string Shuffle { get; set; } = string.Empty;
         public string Repeat { get; set; } = string.Empty;
         public string ProjectionProgramIdString { get; set; } = string.Empty;
+        public string ShowRepeat { get; set; } = nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp);
+        public string ShowPriority { get; set; } = nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal);
         public string DisplayIndexString { get; set; } = "default";
         public List<ClientAvailableScreen> Screens { get; set; } = [];
         public string DmxOperation { get; set; } = DmxSceneControlActionExecutor.StartScene;
@@ -881,6 +909,16 @@
                         displayElement.ValueKind == JsonValueKind.Number)
                     {
                         row.DisplayIndexString = displayElement.GetInt32().ToString();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Repeat", out JsonElement repeatElement) && repeatElement.ValueKind == JsonValueKind.Number)
+                    {
+                        row.ShowRepeat = ((Lanyard.Shared.Projection.Shows.ShowTriggerRepeat)repeatElement.GetInt32()).ToString();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Priority", out JsonElement priorityElement) && priorityElement.ValueKind == JsonValueKind.Number)
+                    {
+                        row.ShowPriority = ((Lanyard.Shared.Projection.Shows.ShowTriggerPriority)priorityElement.GetInt32()).ToString();
                     }
                 }
                 else if (action.ActionType == AutomationActionTypes.DmxSceneControl)
@@ -1189,7 +1227,9 @@
                 {
                     TargetClientId = targetClientId,
                     ProjectionProgramId = Guid.Parse(row.ProjectionProgramIdString),
-                    DisplayIndex = int.TryParse(row.DisplayIndexString, out int displayIndex) ? displayIndex : (int?)null
+                    DisplayIndex = int.TryParse(row.DisplayIndexString, out int displayIndex) ? displayIndex : (int?)null,
+                    Repeat = Enum.TryParse(row.ShowRepeat, out Lanyard.Shared.Projection.Shows.ShowTriggerRepeat repeat) ? repeat : Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp,
+                    Priority = Enum.TryParse(row.ShowPriority, out Lanyard.Shared.Projection.Shows.ShowTriggerPriority priority) ? priority : Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal
                 });
             }
             else if (row.ActionType == AutomationActionTypes.DmxSceneControl)

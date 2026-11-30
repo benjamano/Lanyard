@@ -90,6 +90,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
     /// <summary>A published revision, loaded and checked, ready to play.</summary>
     private sealed record LoadedShow(
+        Guid ShowId,
         string Name,
         int RevisionNumber,
         List<ShowScene> Scenes,
@@ -99,7 +100,16 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     private sealed class RunningProgram
     {
         public required Guid RunId { get; init; }
-        public required Guid ProgramId { get; init; }
+
+        // The show playing: changes (under _lock) when the display's channel moves to another show.
+        public required Guid ProgramId;
+
+        // The display's channel, for a display's own show (not a triggered one): which show to
+        // play at each time of day. Null when the page asked for a show the display isn't set to.
+        public ChannelInfo? Channel;
+        public bool ChannelStale;
+
+        public ShowTriggerPriority Priority;
         public required CancellationTokenSource Cts { get; init; }
         public required bool IsTemporaryTrigger { get; init; }
         public required bool RepeatInfinitely { get; init; }
@@ -111,6 +121,9 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         // What's playing. Replaced whole (under _lock) when a newer publish is swapped in at a
         // scene boundary, never changed in place: pages hold on to the scene list they were given.
         public required LoadedShow Show { get; set; }
+
+        // Where the run starts (a channel picking up after a triggered show).
+        public int StartIndex;
 
         // A newer published revision waiting for the current scene to finish.
         public LoadedShow? PendingShow;
@@ -148,6 +161,35 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         public CancellationTokenSource? OrphanCts;
     }
 
+    /// <summary>A display's channel as the runner keeps it: reloaded every couple of minutes, or when it's changed.</summary>
+    private sealed record ChannelInfo(Guid SettingsId, Guid DefaultShowId, IReadOnlyList<ShowChannelSlot> Slots, DateTime LoadedUtc);
+
+    /// <summary>Where a display's channel was when a triggered show cut in, so it can pick up there afterwards.</summary>
+    private sealed record SuspendedChannel(Guid SettingsId, Guid ShowId, int RevisionNumber, int SceneIndex, int CompletedPasses, DateTime AtUtc);
+
+    /// <summary>What a trigger asked for, waiting for the kiosk to open its window and start it.</summary>
+    /// <summary>
+    /// What a trigger asked for. Kept (not used up) while the triggered show plays, so a page that
+    /// reloads starts it again the same way; dropped when it finishes, is stopped, or expires.
+    /// </summary>
+    private sealed record PendingTrigger(Guid ShowId, ShowTriggerRepeat Repeat, ShowTriggerPriority Priority, DateTime AtUtc)
+    {
+        public bool Started { get; set; }
+    }
+
+    private static readonly TimeSpan ChannelReloadInterval = TimeSpan.FromMinutes(2);
+    // How long a trigger waits for the kiosk to open its show, and how long its options are kept once it has.
+    private static readonly TimeSpan PendingTriggerLifetime = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan StartedTriggerLifetime = TimeSpan.FromHours(12);
+    private static readonly TimeSpan SuspendedLifetime = TimeSpan.FromHours(2);
+    private static readonly TimeZoneInfo Venue = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
+
+    /// <summary>The venue's local time, for channel dayparts. Settable for tests.</summary>
+    public Func<DateTime> VenueNow { get; init; } = () => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Venue);
+
+    private readonly Dictionary<(Guid ClientId, int DisplayIndex), SuspendedChannel> _suspended = [];
+    private readonly Dictionary<(Guid ClientId, int DisplayIndex, Guid ShowId), PendingTrigger> _pendingTriggers = [];
+
     private readonly Dictionary<(Guid ClientId, int DisplayIndex), RunningProgram> _runningPrograms = [];
     private readonly object _lock = new();
 
@@ -184,6 +226,14 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 return Result<Guid>.Fail("Projection program does not belong to this kiosk's company.");
             }
 
+            // The display's own show plays its channel: the show its schedule says for now.
+            ChannelInfo? channel = null;
+
+            if (!isTemporaryTrigger)
+            {
+                channel = await LoadChannelAsync(context, clientId, displayIndex, programId);
+            }
+
             // A page coming back to the show that's still playing here (it reloaded, or lost its
             // connection) joins it rather than starting it again. Only for a display's own show: a
             // triggered show that's triggered again is meant to start again from the top.
@@ -191,24 +241,65 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             {
                 if (!isTemporaryTrigger
                     && _runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? existing)
-                    && existing.ProgramId == programId
                     && !existing.IsTemporaryTrigger
-                    && !existing.Cts.IsCancellationRequested)
+                    && !existing.Cts.IsCancellationRequested
+                    && (channel is not null ? existing.Channel?.SettingsId == channel.SettingsId : existing.ProgramId == programId))
                 {
                     existing.Attachments++;
                     CancelOrphanStop(existing);
 
-                    _logger.LogInformation("Kiosk page rejoined projection program {ProgramId} on client {ClientId} display {DisplayIndex} at scene {SceneIndex}", programId, clientId, displayIndex, existing.CurrentStepIndex);
+                    _logger.LogInformation("Kiosk page rejoined projection program {ProgramId} on client {ClientId} display {DisplayIndex} at scene {SceneIndex}", existing.ProgramId, clientId, displayIndex, existing.CurrentStepIndex);
 
                     return Result<Guid>.Ok(existing.RunId);
                 }
             }
 
-            Result<LoadedShow> loaded = await LoadPublishedShowAsync(context, program);
+            ShowTriggerPriority priority = ShowTriggerPriority.Normal;
+
+            // A trigger that chose how its show repeats overrides the screen's own setting.
+            if (isTemporaryTrigger && TakePendingTrigger(clientId, displayIndex, programId) is PendingTrigger trigger)
+            {
+                priority = trigger.Priority;
+
+                switch (trigger.Repeat)
+                {
+                    case ShowTriggerRepeat.Once:
+                        repeatInfinitely = false;
+                        repeatCount = 0;
+                        break;
+                    case ShowTriggerRepeat.LoopUntilStopped:
+                        repeatInfinitely = true;
+                        break;
+                }
+            }
+
+            Guid playId = channel is null ? programId : ShowChannel.Resolve(channel.DefaultShowId, channel.Slots, VenueNow());
+            ProjectionProgram playing = program;
+
+            if (playId != programId)
+            {
+                ProjectionProgram? scheduled = await context.ProjectionPrograms
+                    .AsNoTracking()
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(p => p.Id == playId && p.IsActive && p.CompanyId == program.CompanyId);
+
+                // A scheduled show that's gone plays the usual one instead.
+                playing = scheduled ?? program;
+            }
+
+            Result<LoadedShow> loaded = await LoadPublishedShowAsync(context, playing);
+
+            // A scheduled show that can't play (never published, say) gives way to the usual one.
+            if (!loaded.IsSuccess && playing.Id != program.Id)
+            {
+                _logger.LogWarning("Client {ClientId} display {DisplayIndex}: scheduled show {ShowId} can't play ({Error}), playing its usual show", clientId, displayIndex, playing.Id, loaded.Error);
+                playing = program;
+                loaded = await LoadPublishedShowAsync(context, playing);
+            }
 
             if (!loaded.IsSuccess)
             {
-                _logger.LogWarning("Refused to start projection program {ProgramId} on client {ClientId}: {Error}", programId, clientId, loaded.Error);
+                _logger.LogWarning("Refused to start projection program {ProgramId} on client {ClientId}: {Error}", playing.Id, clientId, loaded.Error);
                 return Result<Guid>.Fail(loaded.Error!);
             }
 
@@ -218,7 +309,9 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             RunningProgram run = new()
             {
                 RunId = runId,
-                ProgramId = programId,
+                ProgramId = playing.Id,
+                Channel = channel,
+                Priority = priority,
                 Cts = cts,
                 IsTemporaryTrigger = isTemporaryTrigger,
                 RepeatInfinitely = repeatInfinitely,
@@ -230,14 +323,38 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             lock (_lock)
             {
+                // A channel coming back after a triggered show picks up where it was, if it's still
+                // on the same show and revision.
+                if (!isTemporaryTrigger
+                    && _suspended.Remove((clientId, displayIndex), out SuspendedChannel? suspended)
+                    && DateTime.UtcNow - suspended.AtUtc < SuspendedLifetime
+                    && suspended.SettingsId == channel?.SettingsId
+                    && suspended.ShowId == run.ProgramId
+                    && suspended.RevisionNumber == run.Show.RevisionNumber
+                    && suspended.SceneIndex < run.Show.Scenes.Count)
+                {
+                    run.StartIndex = suspended.SceneIndex;
+                    run.CompletedPasses = suspended.CompletedPasses;
+                }
+
                 // Replace whatever this display was playing, so playback follows the latest start.
                 if (_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? existing))
                 {
+                    // A triggered show cutting into the channel: remember where the channel was.
+                    if (isTemporaryTrigger && !existing.IsTemporaryTrigger && existing.Channel is ChannelInfo existingChannel && existing.StepSequence > 0)
+                    {
+                        _suspended[(clientId, displayIndex)] = new SuspendedChannel(
+                            existingChannel.SettingsId, existing.ProgramId, existing.Show.RevisionNumber,
+                            existing.CurrentStepIndex, existing.CompletedPasses, DateTime.UtcNow);
+                    }
+
                     existing.Cts.Cancel();
                 }
 
                 _runningPrograms[(clientId, displayIndex)] = run;
             }
+
+            programId = run.ProgramId;
 
             Raise(OnProgramStarted, clientId, displayIndex, programId);
 
@@ -329,7 +446,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             .Where(x => x.scene.AdvanceKind == SceneAdvanceKind.VideoEnds && ShowValidator.FindAdvanceVideo(x.scene) is not null)
             .Select(x => x.index)];
 
-        return Result<LoadedShow>.Ok(new LoadedShow(program.Name, published.RevisionNumber, scenes, waits, videoEndWaits));
+        return Result<LoadedShow>.Ok(new LoadedShow(program.Id, program.Name, published.RevisionNumber, scenes, waits, videoEndWaits));
     }
 
     private static async Task<ShowRevision?> LoadPublishedRevisionAsync(ApplicationDbContext context, Guid programId) =>
@@ -404,13 +521,26 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
         try
         {
-            int index = 0;
+            int index;
             LoadedShow show;
+
+            lock (_lock)
+            {
+                index = run.StartIndex;
+            }
+
 
             lock (_lock)
             {
                 show = run.Show;
             }
+
+            if (index > 0)
+            {
+                _logger.LogInformation("Client {ClientId} display {DisplayIndex} picks show {ProgramId} up at scene {SceneIndex}", clientId, displayIndex, run.ProgramId, index);
+            }
+
+            bool switched = false;
 
             while (!token.IsCancellationRequested)
             {
@@ -427,6 +557,15 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     ShowScene? previous = run.StepSequence > 0 && ReferenceEquals(run.Show, show) && run.CurrentStepIndex < show.Scenes.Count
                         ? show.Scenes[run.CurrentStepIndex]
                         : null;
+
+                    // The show, its id and the index into it change together, so nobody reading the
+                    // state sees one show's id with another's scenes.
+                    if (run.ProgramId != show.ShowId)
+                    {
+                        run.ProgramId = show.ShowId;
+                        run.CompletedPasses = 0;
+                        switched = true;
+                    }
 
                     run.Show = show;
                     run.CurrentStepIndex = index;
@@ -446,15 +585,31 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     run.VideoEnded = false;
                 }
 
+                if (switched)
+                {
+                    switched = false;
+                    Raise(OnProgramStarted, clientId, displayIndex, show.ShowId);
+                }
+
                 Raise(OnProgramStepAdvanced, clientId, displayIndex, index);
 
                 await HoldSceneAsync(clientId, displayIndex, index, run, show, scene, token);
 
                 ProjectionStepPosition next = ProjectionSequence.Advance(index, show.Scenes.Count, run.CompletedPasses, run.RepeatInfinitely, run.RepeatCount);
 
+                // The channel's schedule moved on to another show: it starts from its first scene.
+                if (await ScheduledSwapAsync(clientId, displayIndex, run, token) is LoadedShow scheduled)
+                {
+                    TakePendingStepIndex(run);
+                    TakePendingShow(run);
+                    show = scheduled;
+                    index = 0;
+                    continue;
+                }
+
                 // A newer publish takes over from its first scene, whatever a skip asked for. A show
                 // that was finishing anyway still finishes: it doesn't play the new one again.
-                if (TakePendingShow(run) is LoadedShow newer)
+                if (TakePendingShow(run) is LoadedShow newer && newer.ShowId == show.ShowId)
                 {
                     TakePendingStepIndex(run);
 
@@ -521,6 +676,11 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             if (completedNaturally && run.IsTemporaryTrigger)
             {
+                lock (_lock)
+                {
+                    ForgetTrigger(clientId, displayIndex, run.ProgramId);
+                }
+
                 Raise(OnProgramCompletedNaturally, clientId, displayIndex, run.ProgramId);
             }
         }
@@ -961,6 +1121,183 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         }
     }
 
+    /// <summary>
+    /// The display's channel, if <paramref name="programId"/> is the show the display is set to play
+    /// (its URL can name another, an old link for example, which then just plays as it is).
+    /// </summary>
+    private static async Task<ChannelInfo?> LoadChannelAsync(ApplicationDbContext context, Guid clientId, int displayIndex, Guid programId)
+    {
+        var settings = await context.ClientProjectionSettings
+            .AsNoTracking()
+            .TagWithCallSite()
+            .Where(s => s.ClientId == clientId && s.DisplayIndex == displayIndex && s.IsActive && s.ProjectionProgramId == programId)
+            .Select(s => new
+            {
+                s.Id,
+                s.ProjectionProgramId,
+                Slots = s.ScheduleSlots
+                    .Where(x => x.IsActive && x.ProjectionProgram != null && x.ProjectionProgram.IsActive)
+                    .OrderBy(x => x.SortOrder)
+                    .Select(x => new { x.ProjectionProgramId, x.Days, x.StartTime, x.EndTime })
+                    .ToList(),
+            })
+            .FirstOrDefaultAsync();
+
+        return settings is null
+            ? null
+            : new ChannelInfo(
+                settings.Id,
+                settings.ProjectionProgramId,
+                [.. settings.Slots.Select(x => new ShowChannelSlot(x.ProjectionProgramId, (ShowDays)x.Days, x.StartTime, x.EndTime))],
+                DateTime.UtcNow);
+    }
+
+    /// <summary>
+    /// At a scene boundary: if the run's channel now wants another show, loads it and makes it the
+    /// run's show. Null when the channel stays on what it's playing (or the run has no channel).
+    /// </summary>
+    private async Task<LoadedShow?> ScheduledSwapAsync(Guid clientId, int displayIndex, RunningProgram run, CancellationToken token)
+    {
+        ChannelInfo? channel;
+        bool reload;
+        Guid current;
+
+        lock (_lock)
+        {
+            channel = run.Channel;
+            reload = run.ChannelStale || (channel is not null && DateTime.UtcNow - channel.LoadedUtc > ChannelReloadInterval);
+            current = run.ProgramId;
+        }
+
+        if (channel is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            await using ApplicationDbContext context = await _factory.CreateDbContextAsync(token);
+
+            if (reload)
+            {
+                ChannelInfo? fresh = await LoadChannelAsync(context, clientId, displayIndex, channel.DefaultShowId);
+
+                lock (_lock)
+                {
+                    // The display was set to another show: its page reloads with that one, so this
+                    // run keeps its schedule until then.
+                    channel = fresh ?? channel with { LoadedUtc = DateTime.UtcNow };
+                    run.Channel = channel;
+                    run.ChannelStale = false;
+                }
+            }
+
+            Guid wanted = ShowChannel.Resolve(channel.DefaultShowId, channel.Slots, VenueNow());
+
+            if (wanted == current)
+            {
+                return null;
+            }
+
+            ProjectionProgram? program = await context.ProjectionPrograms
+                .AsNoTracking()
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(p => p.Id == wanted && p.IsActive && p.CompanyId == run.BindingContext.CompanyId, token);
+
+            if (program is null)
+            {
+                return null;
+            }
+
+            Result<LoadedShow> loaded = await LoadPublishedShowAsync(context, program);
+
+            if (!loaded.IsSuccess)
+            {
+                _logger.LogWarning("Client {ClientId} display {DisplayIndex}: its schedule says show {ShowId}, which can't play ({Error})", clientId, displayIndex, wanted, loaded.Error);
+                return null;
+            }
+
+            _logger.LogInformation("Client {ClientId} display {DisplayIndex}: its schedule moves from show {FromShowId} to {ToShowId}", clientId, displayIndex, current, wanted);
+
+            // The run takes the new id when the show's first scene is announced, with its scenes.
+            return loaded.Data;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Couldn't check the schedule for client {ClientId} display {DisplayIndex}", clientId, displayIndex);
+            return null;
+        }
+    }
+
+    public void ChannelChanged(Guid clientId, int displayIndex)
+    {
+        lock (_lock)
+        {
+            if (_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? run))
+            {
+                run.ChannelStale = true;
+            }
+        }
+    }
+
+    public void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, ShowTriggerRepeat repeat, ShowTriggerPriority priority)
+    {
+        lock (_lock)
+        {
+            _pendingTriggers[(clientId, displayIndex, showId)] = new PendingTrigger(showId, repeat, priority, DateTime.UtcNow);
+        }
+    }
+
+    public Result<bool> CanTrigger(Guid clientId, int displayIndex, ShowTriggerPriority priority)
+    {
+        lock (_lock)
+        {
+            if (_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? run)
+                && run.IsTemporaryTrigger
+                && run.Priority > priority)
+            {
+                return Result<bool>.Fail($"\"{run.Show.Name}\" is playing there and can't be cut into.");
+            }
+
+            // A higher-priority trigger still on its way (the kiosk hasn't opened it yet) counts too.
+            if (_pendingTriggers.Any(p => p.Key.ClientId == clientId && p.Key.DisplayIndex == displayIndex
+                    && !p.Value.Started && p.Value.Priority > priority
+                    && DateTime.UtcNow - p.Value.AtUtc < PendingTriggerLifetime))
+            {
+                return Result<bool>.Fail("A higher-priority show is about to play there and can't be cut into.");
+            }
+
+            return Result<bool>.Ok(true);
+        }
+    }
+
+    // Caller doesn't hold _lock.
+    private PendingTrigger? TakePendingTrigger(Guid clientId, int displayIndex, Guid showId)
+    {
+        lock (_lock)
+        {
+            if (!_pendingTriggers.TryGetValue((clientId, displayIndex, showId), out PendingTrigger? pending))
+            {
+                return null;
+            }
+
+            TimeSpan age = DateTime.UtcNow - pending.AtUtc;
+
+            if (age > (pending.Started ? StartedTriggerLifetime : PendingTriggerLifetime))
+            {
+                _pendingTriggers.Remove((clientId, displayIndex, showId));
+                return null;
+            }
+
+            pending.Started = true;
+            return pending;
+        }
+    }
+
+    // Caller holds _lock. The trigger is done with: its options don't apply to a later start.
+    private void ForgetTrigger(Guid clientId, int displayIndex, Guid showId) =>
+        _pendingTriggers.Remove((clientId, displayIndex, showId));
+
     public Result<bool> Pause(Guid clientId, int displayIndex) => SetPaused(clientId, displayIndex, true);
 
     public Result<bool> Resume(Guid clientId, int displayIndex) => SetPaused(clientId, displayIndex, false);
@@ -1068,6 +1405,11 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 if (_runningPrograms.TryGetValue((clientId, displayIndex), out RunningProgram? running)
                     && (runId == null || running.RunId == runId.Value))
                 {
+                    if (running.IsTemporaryTrigger)
+                    {
+                        ForgetTrigger(clientId, displayIndex, running.ProgramId);
+                    }
+
                     running.Cts.Cancel();
                 }
             }

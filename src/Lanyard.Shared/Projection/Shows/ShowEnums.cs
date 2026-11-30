@@ -86,3 +86,21 @@ public enum SceneImageFit
     Cover = 0,
     Contain = 1,
 }
+
+/// <summary>How a triggered show (a button, an automation) repeats before handing the screen back.</summary>
+public enum ShowTriggerRepeat
+{
+    /// <summary>As before triggers had a choice: the screen's own repeat setting if it has this show, otherwise once.</summary>
+    AsScreenIsSetUp = 0,
+    Once = 1,
+    LoopUntilStopped = 2,
+}
+
+/// <summary>Whether a triggered show can cut into another triggered show that's playing.</summary>
+public enum ShowTriggerPriority
+{
+    Normal = 0,
+
+    /// <summary>Can't be cut into by a Normal trigger.</summary>
+    High = 1,
+}

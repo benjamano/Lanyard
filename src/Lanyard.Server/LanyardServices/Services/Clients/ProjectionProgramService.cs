@@ -1,6 +1,7 @@
 ﻿using Lanyard.Application.Services.Projection;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Application.Services.Projection.Shows;
+using Lanyard.Shared.Projection.Shows;
 using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -10,8 +11,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lanyard.Application.Services;
 
-public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> factory, IClientService clientService, IShowConversionService showConversion) : IProjectionProgramService
+public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> factory, IClientService clientService, IShowConversionService showConversion, IProjectionProgramRunnerService? runner = null) : IProjectionProgramService
 {
+    private readonly IProjectionProgramRunnerService? _runner = runner;
     private readonly IShowConversionService _showConversion = showConversion;
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IClientService _clientService = clientService;
@@ -566,7 +568,10 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
         }
     }
 
-    public async Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex = null)
+    public Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex = null) =>
+        TriggerProjectionProgramAsync(projectionProgramId, selectedClientId, displayIndex, ShowTriggerRepeat.AsScreenIsSetUp, ShowTriggerPriority.Normal);
+
+    public async Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex, ShowTriggerRepeat repeat, ShowTriggerPriority priority)
     {
         try
         {
@@ -575,6 +580,21 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             if (!programResult.IsSuccess || programResult.Data == null)
             {
                 return Result<bool>.Fail($"Projection program not found: {projectionProgramId}");
+            }
+
+            // The kiosk opens a triggered show on display 0 when none is given.
+            int display = displayIndex ?? 0;
+
+            if (_runner is not null)
+            {
+                Result<bool> allowed = _runner.CanTrigger(selectedClientId, display, priority);
+
+                if (!allowed.IsSuccess)
+                {
+                    return allowed;
+                }
+
+                _runner.ExpectTrigger(selectedClientId, display, projectionProgramId, repeat, priority);
             }
 
             Result<bool> triggerResult = await _clientService.TriggerProjectionProgramOnClientAsync(selectedClientId, projectionProgramId, displayIndex);
