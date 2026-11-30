@@ -119,6 +119,9 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         public bool ChannelStale;
 
         public ShowTriggerPriority Priority;
+
+        // Playing the show's unpublished draft (Preview on screen): a publish doesn't swap into it.
+        public bool IsDraftPreview;
         public required CancellationTokenSource Cts { get; init; }
         public required bool IsTemporaryTrigger { get; init; }
         public required bool RepeatInfinitely { get; init; }
@@ -181,7 +184,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     /// What a trigger asked for. Kept (not used up) while the triggered show plays, so a page that
     /// reloads starts it again the same way; dropped when it finishes, is stopped, or expires.
     /// </summary>
-    private sealed record PendingTrigger(Guid ShowId, ShowTriggerRepeat Repeat, ShowTriggerPriority Priority, DateTime AtUtc)
+    private sealed record PendingTrigger(Guid ShowId, ShowTriggerRepeat Repeat, ShowTriggerPriority Priority, DateTime AtUtc, bool PlayDraft = false)
     {
         public bool Started { get; set; }
     }
@@ -264,11 +267,13 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             }
 
             ShowTriggerPriority priority = ShowTriggerPriority.Normal;
+            bool playDraft = false;
 
             // A trigger that chose how its show repeats overrides the screen's own setting.
             if (isTemporaryTrigger && TakePendingTrigger(clientId, displayIndex, programId) is PendingTrigger trigger)
             {
                 priority = trigger.Priority;
+                playDraft = trigger.PlayDraft;
 
                 switch (trigger.Repeat)
                 {
@@ -296,7 +301,20 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 playing = scheduled ?? program;
             }
 
-            Result<LoadedShow> loaded = await LoadPublishedShowAsync(context, playing);
+            Result<LoadedShow> loaded = await LoadPublishedShowAsync(context, playing, playDraft ? ShowRevisionState.Draft : ShowRevisionState.Published);
+
+            // A draft hasn't been through Publish's checks (it may never have been, if it was
+            // converted, and a file or dashboard may have gone since it was saved): run them now.
+            if (playDraft && loaded.IsSuccess)
+            {
+                Result<bool> valid = ShowValidator.Validate(loaded.Data!.Scenes);
+                string? referenceError = valid.IsSuccess ? await ShowService.CheckReferencesAsync(context, program.CompanyId, loaded.Data.Scenes) : null;
+
+                if (!valid.IsSuccess || referenceError is not null)
+                {
+                    return Result<Guid>.Fail($"The draft can't play yet: {valid.Error ?? referenceError}");
+                }
+            }
 
             // A scheduled show that can't play (never published, say) gives way to the usual one.
             if (!loaded.IsSuccess && playing.Id != program.Id)
@@ -321,6 +339,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 ProgramId = playing.Id,
                 Channel = channel,
                 Priority = priority,
+                IsDraftPreview = playDraft,
                 Cts = cts,
                 IsTemporaryTrigger = isTemporaryTrigger,
                 RepeatInfinitely = repeatInfinitely,
@@ -385,19 +404,19 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     /// Every game wait's laser kiosk is checked against the show's company: this context has no
     /// tenant filter, so without it a show could follow another company's games. Fails closed.
     /// </summary>
-    private async Task<Result<LoadedShow>> LoadPublishedShowAsync(ApplicationDbContext context, ProjectionProgram program)
+    private async Task<Result<LoadedShow>> LoadPublishedShowAsync(ApplicationDbContext context, ProjectionProgram program, ShowRevisionState state = ShowRevisionState.Published)
     {
-        ShowRevision? published = await LoadPublishedRevisionAsync(context, program.Id);
+        ShowRevision? published = await LoadPublishedRevisionAsync(context, program.Id, state);
 
         if (published is null)
         {
             await _conversion.EnsureConvertedAsync(program.Id);
-            published = await LoadPublishedRevisionAsync(context, program.Id);
+            published = await LoadPublishedRevisionAsync(context, program.Id, state);
         }
 
         if (published is null)
         {
-            return Result<LoadedShow>.Fail("This show hasn't been published yet.");
+            return Result<LoadedShow>.Fail(state == ShowRevisionState.Draft ? "This show has nothing to preview yet." : "This show hasn't been published yet.");
         }
 
         List<ShowScene> scenes = published.Scenes.OrderBy(s => s.SortOrder).ToList();
@@ -458,13 +477,13 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         return Result<LoadedShow>.Ok(new LoadedShow(program.Id, program.Name, published.RevisionNumber, scenes, waits, videoEndWaits));
     }
 
-    private static async Task<ShowRevision?> LoadPublishedRevisionAsync(ApplicationDbContext context, Guid programId) =>
+    private static async Task<ShowRevision?> LoadPublishedRevisionAsync(ApplicationDbContext context, Guid programId, ShowRevisionState state = ShowRevisionState.Published) =>
         await context.ShowRevisions
             .AsNoTracking()
             .TagWithCallSite()
             .Include(r => r.Scenes.Where(s => s.IsActive))
                 .ThenInclude(s => s.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot))
-            .Where(r => r.ProjectionProgramId == programId && r.IsActive && r.State == ShowRevisionState.Published)
+            .Where(r => r.ProjectionProgramId == programId && r.IsActive && r.State == state)
             .AsSplitQuery()
             .FirstOrDefaultAsync();
 
@@ -474,7 +493,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
         lock (_lock)
         {
-            runs = [.. _runningPrograms.Values.Where(r => r.ProgramId == showId)];
+            runs = [.. _runningPrograms.Values.Where(r => r.ProgramId == showId && !r.IsDraftPreview)];
         }
 
         if (runs.Count == 0)
@@ -1344,11 +1363,11 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         }
     }
 
-    public void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, ShowTriggerRepeat repeat, ShowTriggerPriority priority)
+    public void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, ShowTriggerRepeat repeat, ShowTriggerPriority priority, bool playDraft = false)
     {
         lock (_lock)
         {
-            _pendingTriggers[(clientId, displayIndex, showId)] = new PendingTrigger(showId, repeat, priority, DateTime.UtcNow);
+            _pendingTriggers[(clientId, displayIndex, showId)] = new PendingTrigger(showId, repeat, priority, DateTime.UtcNow, playDraft);
         }
     }
 

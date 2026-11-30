@@ -171,11 +171,20 @@ export function setPaused(isPaused) {
 }
 
 // Fits the auto-sized text inside one element (the editor's scene thumbnails).
-export function fitWithin(element) {
-    if (element) {
-        tick();
-        fitAll(element);
+export function fitWithin(element, attempt = 0) {
+    if (!element) {
+        return;
     }
+
+    // Inside a dialog that's still opening, the thumbnail itself measures nothing for a frame or
+    // two: try again until it has a size.
+    if (!element.clientHeight && attempt < 30) {
+        requestAnimationFrame(() => fitWithin(element, attempt + 1));
+        return;
+    }
+
+    tick();
+    fitAll(element);
 }
 
 // Text changed (new live data): fit it again.

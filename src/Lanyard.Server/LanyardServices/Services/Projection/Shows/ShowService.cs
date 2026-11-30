@@ -659,7 +659,7 @@ public sealed class ShowService(
     }
 
     /// <summary>Files, dashboards and laser kiosks a scene points at must be the show's company's own.</summary>
-    private static async Task<string?> CheckReferencesAsync(ApplicationDbContext ctx, int companyId, IEnumerable<ShowScene> scenes)
+    public static async Task<string?> CheckReferencesAsync(ApplicationDbContext ctx, int companyId, IEnumerable<ShowScene> scenes)
     {
         ShowValidator.ShowReferences refs = ShowValidator.ReferencedIds(scenes);
 

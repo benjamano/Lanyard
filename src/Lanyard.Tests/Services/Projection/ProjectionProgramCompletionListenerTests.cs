@@ -47,7 +47,7 @@ public class ProjectionProgramCompletionListenerTests
         public Result<bool> Stop(Guid clientId, int displayIndex, Guid? runId = null) => Result<bool>.Ok(true);
         public void Release(Guid clientId, int displayIndex, Guid runId) { }
         public void ChannelChanged(Guid clientId, int displayIndex) { }
-        public void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, Lanyard.Shared.Projection.Shows.ShowTriggerRepeat repeat, Lanyard.Shared.Projection.Shows.ShowTriggerPriority priority) { }
+        public void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, Lanyard.Shared.Projection.Shows.ShowTriggerRepeat repeat, Lanyard.Shared.Projection.Shows.ShowTriggerPriority priority, bool playDraft = false) { }
         public Result<bool> CanTrigger(Guid clientId, int displayIndex, Lanyard.Shared.Projection.Shows.ShowTriggerPriority priority) => Result<bool>.Ok(true);
         public Result<bool> ReportVideoLoaded(Guid clientId, int displayIndex, Guid runId, int stepSequence, double durationSeconds) => Result<bool>.Fail("Not running.");
         public Result<bool> ReportVideoEnded(Guid clientId, int displayIndex, Guid runId, int stepSequence) => Result<bool>.Fail("Not running.");

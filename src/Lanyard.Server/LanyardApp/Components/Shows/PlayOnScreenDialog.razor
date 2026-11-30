@@ -1,0 +1,79 @@
+@using Lanyard.App.Components.Dashboards.Designer.Settings
+@using Lanyard.Shared.Projection.Shows
+
+@inject IProjectionProgramService _projectionService
+
+@* Plays the show on one kiosk screen now, then hands the screen back: the published version, or
+   the draft as it stands (to check it on a real screen before publishing). *@
+<FluentDialogBody>
+    <ChildContent>
+        <div class="play-on-screen">
+            <KioskPicker Value="_clientId" ValueChanged="@(id => { _clientId = id; _display = null; })" Label="Kiosk" Required="true" />
+            <ScreenPicker ClientId="_clientId" Value="_display" ValueChanged="@(d => _display = d)" />
+
+            <FluentSelect TOption="string" TValue="string" Label="Play" Value="@(_draft ? "draft" : "published")"
+                          ValueChanged="@((string? v) => _draft = v == "draft")">
+                <FluentOption Value="@("published")" Disabled="@(!HasPublished)">What's published@(HasPublished ? null : " (not published yet)")</FluentOption>
+                <FluentOption Value="@("draft")">The draft, with unpublished changes</FluentOption>
+            </FluentSelect>
+
+            <FluentSelect TOption="string" TValue="string" Label="Plays" Value="@_repeat.ToString()"
+                          ValueChanged="@((string? v) => _repeat = Enum.Parse<ShowTriggerRepeat>(v!))">
+                <FluentOption Value="@nameof(ShowTriggerRepeat.Once)">Once, then hand the screen back</FluentOption>
+                <FluentOption Value="@nameof(ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped (on Projection Control)</FluentOption>
+            </FluentSelect>
+
+            @if (_error is not null)
+            {
+                <div class="schedule-error" role="alert">@_error</div>
+            }
+        </div>
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_clientId is null || _busy)" OnClick="PlayAsync">Play</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Close</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [CascadingParameter]
+    public required IDialogInstance Dialog { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid ShowId { get; set; }
+
+    [Parameter]
+    public bool HasPublished { get; set; }
+
+    /// <summary>Start on the draft (there are unpublished changes, or nothing published).</summary>
+    [Parameter]
+    public bool PreferDraft { get; set; }
+
+    private Guid? _clientId;
+    private int? _display;
+    private bool _draft;
+    private ShowTriggerRepeat _repeat = ShowTriggerRepeat.Once;
+    private string? _error;
+    private bool _busy;
+
+    protected override void OnInitialized() => _draft = PreferDraft || !HasPublished;
+
+    private async Task PlayAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        Result<bool> played = await _projectionService.TriggerProjectionProgramAsync(ShowId, _clientId!.Value, _display, _repeat, ShowTriggerPriority.Normal, _draft);
+
+        _busy = false;
+
+        if (!played.IsSuccess)
+        {
+            _error = played.Error ?? "Couldn't play it there.";
+            return;
+        }
+
+        _toastService.ShowSuccess(_draft ? "Playing the draft on that screen." : "Playing on that screen.");
+        await Dialog.CloseAsync(true);
+    }
+}
