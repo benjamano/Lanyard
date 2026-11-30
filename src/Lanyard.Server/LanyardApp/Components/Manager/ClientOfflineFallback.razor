@@ -1,5 +1,6 @@
 @using Lanyard.Shared.Contracts
 @using Lanyard.Shared.DTO
+@using Lanyard.Shared.Kiosk
 
 @inject IClientService _clientService
 @inject IKioskOfflineManifestService _manifestService
@@ -11,7 +12,7 @@
             <div>
                 <FluentSwitch @bind-Value="_enabled" Label="Keep screens playing when the server can't be reached" />
                 <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
-                    The kiosk keeps a copy of its projection programs and their videos. If it loses the server or the internet, its screens play that copy until the connection comes back.
+                    The kiosk keeps a copy of its shows, with their pictures and videos. If it loses the server or the internet, its screens play that copy until the connection comes back.
                 </FluentText>
             </div>
 
@@ -31,9 +32,9 @@
                                  ValueChanged="@(v => _cacheLimitStr = v)"
                                  TextInputType="TextInputType.Number"
                                  Disabled="!_enabled"
-                                 Label="Video cache limit (MB)" />
+                                 Label="Cache limit (MB)" />
                 <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
-                    At least @KioskOfflineLimits.MinCacheLimitMb MB. Videos that don't fit are skipped while offline.
+                    At least @KioskOfflineLimits.MinCacheLimitMb MB, for the videos and pictures the shows use. Any that don't fit are left out while offline.
                 </FluentText>
             </div>
 
@@ -55,7 +56,7 @@
             }
             else if (_manifest.Displays.Count == 0)
             {
-                <FluentText>No projection programs are assigned to this kiosk, so there's nothing to play offline.</FluentText>
+                <FluentText>No shows are assigned to this kiosk, so there's nothing to play offline.</FluentText>
             }
             else
             {
@@ -64,19 +65,27 @@
                     <div style="margin-bottom: 8px;">
                         <FluentText Weight="TextWeight.Semibold">Screen @(display.DisplayIndex + 1): @display.ProgramName</FluentText>
                         <FluentText Style="display: block;">@DescribeDisplay(display)</FluentText>
-                        @if (display.SkippedStepCount > 0 && display.Steps.Count > 0)
+                        @if (SkippedScenes(display) is > 0 and int skipped && display.Scenes.Count > 0)
                         {
                             <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
-                                @StepCount(display.SkippedStepCount) skipped while offline. Dashboards and live capture need the server, and a video step needs its video.
+                                Skipped while offline: @SceneCount(skipped). A scene is skipped if it waits for a laser game, has "show only when…" conditions, only shows dashboards or live cameras (which need the server), or needs a video that has been deleted.
                             </FluentText>
                         }
                     </div>
                 }
 
-                @if (_videoBytes > (long)_savedCacheLimitMb * 1024 * 1024)
+                @if (_mediaBytes > (long)_savedCacheLimitMb * 1024 * 1024)
                 {
                     <FluentText Style="display: block; color: var(--colorPaletteRedForeground1);">
-                        These videos need @FormatMb(_videoBytes), more than the @_savedCacheLimitMb MB cache limit, so some won't play offline.
+                        These videos and pictures need @FormatMb(_mediaBytes), more than the @_savedCacheLimitMb MB cache limit, so some won't play offline.
+                    </FluentText>
+                }
+
+                @if (IsOlderKiosk)
+                {
+                    <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
+                        This kiosk runs @client.ReportedClientVersion, which plays only the text and videos offline, one at a time. Kiosk
+                        @KioskOfflineFormats.MinimumClientVersion or later plays whole scenes. Use Restart, then Restart Lanyard Client, to update it.
                     </FluentText>
                 }
             }
@@ -97,7 +106,11 @@
 
     private KioskOfflineManifestDTO? _manifest;
     private string? _manifestError;
-    private long _videoBytes;
+    private long _mediaBytes;
+
+    private bool IsOlderKiosk =>
+        client?.ReportedClientVersion is string version
+        && ClientVersionFormat.Compare(version, KioskOfflineFormats.MinimumClientVersion) < 0;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -140,12 +153,8 @@
         _manifest = manifest.Data!;
         _manifestError = null;
 
-        // A video used by several steps or screens is only downloaded once.
-        _videoBytes = _manifest.Displays
-            .SelectMany(x => x.Steps)
-            .Where(x => x.VideoFileId != null)
-            .DistinctBy(x => x.VideoFileId)
-            .Sum(x => x.VideoSizeBytes ?? 0);
+        // A file used by several scenes or screens is only downloaded once.
+        _mediaBytes = OfflineCachePlanner.MediaFiles(_manifest).Sum(x => x.SizeBytes);
     }
 
     private async Task SaveAsync()
@@ -176,26 +185,49 @@
         await LoadManifestAsync();
     }
 
-    private static string DescribeDisplay(KioskOfflineDisplayDTO display)
+    private string DescribeDisplay(KioskOfflineDisplayDTO display)
     {
-        if (display.Steps.Count == 0)
+        if (display.Scenes.Count == 0)
         {
-            return "Nothing on this screen can play offline (dashboards and live capture need the server), so it shows a \"back shortly\" screen instead.";
+            return "Nothing on this screen can play offline (dashboards and live cameras need the server), so it shows a \"back shortly\" screen instead.";
         }
 
-        List<KioskOfflineStepDTO> videos = [.. display.Steps.Where(x => x.VideoFileId != null).DistinctBy(x => x.VideoFileId)];
+        HashSet<Guid> used = [.. display.Scenes.SelectMany(FileIds)];
+        List<KioskOfflineMediaDTO> files = [.. _manifest!.Media.Where(m => used.Contains(m.FileId))];
 
-        if (videos.Count == 0)
+        if (files.Count == 0)
         {
-            return $"{StepCount(display.Steps.Count)} play offline.";
+            return $"{SceneCount(display.Scenes.Count)} play offline.";
         }
 
-        return $"{StepCount(display.Steps.Count)} play offline, including {videos.Count} {(videos.Count == 1 ? "video" : "videos")} ({FormatMb(videos.Sum(x => x.VideoSizeBytes ?? 0))}).";
+        int videos = files.Count(f => f.FileName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase));
+        int pictures = files.Count - videos;
+
+        List<string> parts = [];
+
+        if (videos > 0)
+        {
+            parts.Add(videos == 1 ? "1 video" : $"{videos} videos");
+        }
+
+        if (pictures > 0)
+        {
+            parts.Add(pictures == 1 ? "1 picture" : $"{pictures} pictures");
+        }
+
+        return $"{SceneCount(display.Scenes.Count)} play offline, with {string.Join(" and ", parts)} ({FormatMb(files.Sum(f => f.SizeBytes))}).";
     }
 
-    private static string StepCount(int count)
+    private static IEnumerable<Guid> FileIds(KioskOfflineSceneDTO scene) =>
+        new[] { scene.BackgroundVideoId, scene.BackgroundImageId }.OfType<Guid>().Concat(scene.Layers.SelectMany(l => l.FileIds));
+
+    // Every scene of the show, less the ones that play offline.
+    private static int SkippedScenes(KioskOfflineDisplayDTO display) =>
+        display.SkippedStepCount + display.Steps.Count - display.Scenes.Count;
+
+    private static string SceneCount(int count)
     {
-        return count == 1 ? "1 step" : $"{count} steps";
+        return count == 1 ? "1 scene" : $"{count} scenes";
     }
 
     private static string FormatMb(long bytes)

@@ -1458,5 +1458,15 @@
       "New show now offers ready-made shows to start from: Leaderboard loop, Party welcome, Game in progress, and Opening hours and things to do, as well as Blank.",
       "Play on a screen (in the Show Studio's … menu) plays a show on a chosen kiosk screen straight away, including the unpublished draft, so you can check it on the real screen before publishing."
     ]
+  },
+  {
+    "version": "1.4.70",
+    "releaseDate": "2026-11-30",
+    "summary": "Screens play whole scenes when a kiosk loses the server (kiosk 1.0.52).",
+    "details": [
+      "Kiosks on 1.0.52 or later keep playing a screen's show offline with its layouts, pictures, slideshows, clocks, countdowns, QR codes and transitions, instead of just its text and videos.",
+      "Offline, a scene that moves on when its video ends now waits for the video to finish, as it does online.",
+      "Kiosks now also keep the show's pictures in their offline cache, within the same cache limit as videos."
+    ]
   }
 ]

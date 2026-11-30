@@ -21,7 +21,7 @@ public interface IProjectionProgramsService
     /// Replaces every projection window with the offline player, one per screen in the manifest.
     /// Server pushes received while offline are remembered and used when handing back.
     /// </summary>
-    Task EnterOfflineModeAsync(KioskOfflineManifestDTO manifest, IReadOnlySet<Guid> cachedVideoIds, string mediaFolder);
+    Task EnterOfflineModeAsync(KioskOfflineManifestDTO manifest, IReadOnlySet<Guid> cachedFileIds, string mediaFolder);
 
     /// <summary>Stops offline playback and reopens the server's pages from the last programs it sent.</summary>
     Task ExitOfflineModeAsync();

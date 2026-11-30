@@ -3,18 +3,26 @@
 <head>
     <meta charset="utf-8" />
     <title>Lanyard offline player</title>
+    <!-- showPlayer.css and showPlayer.js are the server's own (src/Lanyard.Server/LanyardApp/wwwroot),
+         copied in at build time, so offline scenes look and move exactly as they do online. -->
+    <link rel="stylesheet" href="showPlayer.css" />
     <link rel="stylesheet" href="player.css" />
 </head>
 <body class="dark">
-    <!-- The kiosk's offline runner owns the timing and posts one message per step; this page only
-         shows whatever it was last told to. A Delay step sends nothing, so the last frame stays. -->
+    <!-- The kiosk's offline runner owns the timing and posts one message per scene (or, from an
+         older server, per step); this page only shows whatever it was last told to. A held scene
+         or a Delay step sends nothing, so the last frame stays. -->
     <main id="stage">
+        <div class="show-player" id="shows" hidden>
+            <div class="show-stage" id="show-stage-0" data-front="0"></div>
+            <div class="show-stage" id="show-stage-1" data-front="0"></div>
+        </div>
         <div id="text" hidden></div>
         <video id="video" hidden playsinline></video>
         <div id="idle" hidden>
             <div class="idle-title">We'll be back shortly</div>
         </div>
     </main>
-    <script src="player.js"></script>
+    <script type="module" src="player.js"></script>
 </body>
 </html>
