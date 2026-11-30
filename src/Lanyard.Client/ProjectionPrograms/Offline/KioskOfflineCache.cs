@@ -121,6 +121,8 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
 
             Directory.CreateDirectory(_root);
 
+            RemoveMisnamedCopies(manifest);
+
             OfflineCachePlanner.CachePlan plan = OfflineCachePlanner.Plan(manifest, ReadCachedFiles(), (long)manifest.CacheLimitMb * 1024 * 1024);
 
             if (!manifest.OfflineFallbackEnabled)
@@ -279,17 +281,35 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
 
     private void ApplyManifest(KioskOfflineManifestDTO manifest)
     {
-        Dictionary<Guid, long> onDisk = ReadCachedFiles();
+        Dictionary<Guid, string> paths = CachedPaths();
+        Dictionary<Guid, long> onDisk = paths.ToDictionary(x => x.Key, x => new FileInfo(x.Value).Length);
         IReadOnlyList<KioskOfflineMediaDTO> needed = OfflineCachePlanner.MediaFiles(manifest);
 
+        // Only under the name the player will ask for.
         HashSet<Guid> cached = [.. needed
-            .Where(x => onDisk.TryGetValue(x.FileId, out long size) && (x.SizeBytes == 0 || size == x.SizeBytes))
+            .Where(x => onDisk.TryGetValue(x.FileId, out long size) && (x.SizeBytes == 0 || size == x.SizeBytes)
+                && string.Equals(Path.GetFileName(paths[x.FileId]), x.FileName, StringComparison.OrdinalIgnoreCase))
             .Select(x => x.FileId)];
 
         Manifest = manifest;
         CachedFileIds = cached;
         CachedBytes = cached.Sum(id => onDisk[id]);
         VideosThatDoNotFit = needed.Count - cached.Count;
+    }
+
+    // A file the manifest needs, on disk under another name (its type has changed since): the
+    // player looks for it by the manifest's name, so that copy is no use. It's fetched again.
+    private void RemoveMisnamedCopies(KioskOfflineManifestDTO manifest)
+    {
+        Dictionary<Guid, string> expected = OfflineCachePlanner.MediaFiles(manifest).ToDictionary(m => m.FileId, m => m.FileName);
+
+        foreach ((Guid id, string path) in CachedPaths())
+        {
+            if (expected.TryGetValue(id, out string? name) && !string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDelete(path);
+            }
+        }
     }
 
     private Dictionary<Guid, long> ReadCachedFiles() =>

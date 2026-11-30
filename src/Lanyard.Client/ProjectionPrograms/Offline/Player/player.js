@@ -114,7 +114,10 @@ function todayAt(hhmm) {
     const [year, month, date] = day.split('-').map(Number);
     const [hours, minutes] = (hhmm ?? '12:00').split(':').map(Number);
     const wall = Date.UTC(year, month - 1, date, hours || 0, minutes || 0);
-    return { at: wall - venueOffset(wall), day };
+    // The offset at the target itself (found in two passes, so a target near the clocks changing
+    // gets that day's offset). A time skipped when the clocks go forward lands an hour later.
+    const guess = wall - venueOffset(wall);
+    return { at: wall - venueOffset(guess), day };
 }
 
 function layerContent(layer, stage, files) {

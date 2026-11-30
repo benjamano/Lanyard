@@ -65,7 +65,7 @@
                     <div style="margin-bottom: 8px;">
                         <FluentText Weight="TextWeight.Semibold">Screen @(display.DisplayIndex + 1): @display.ProgramName</FluentText>
                         <FluentText Style="display: block;">@DescribeDisplay(display)</FluentText>
-                        @if (SkippedScenes(display) is > 0 and int skipped && display.Scenes.Count > 0)
+                        @if (SkippedScenes(display, IsOlderKiosk) is > 0 and int skipped && (IsOlderKiosk ? display.Steps.Count : display.Scenes.Count) > 0)
                         {
                             <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
                                 Skipped while offline: @SceneCount(skipped). A scene is skipped if it waits for a laser game, has "show only when…" conditions, only shows dashboards or live cameras (which need the server), or needs a video that has been deleted.
@@ -153,8 +153,11 @@
         _manifest = manifest.Data!;
         _manifestError = null;
 
-        // A file used by several scenes or screens is only downloaded once.
-        _mediaBytes = OfflineCachePlanner.MediaFiles(_manifest).Sum(x => x.SizeBytes);
+        // A file used by several scenes or screens is only downloaded once. An older kiosk only
+        // keeps the videos its steps play.
+        _mediaBytes = IsOlderKiosk
+            ? OfflineCachePlanner.MediaFiles(new KioskOfflineManifestDTO { Displays = _manifest.Displays }).Sum(x => x.SizeBytes)
+            : OfflineCachePlanner.MediaFiles(_manifest).Sum(x => x.SizeBytes);
     }
 
     private async Task SaveAsync()
@@ -185,7 +188,26 @@
         await LoadManifestAsync();
     }
 
-    private string DescribeDisplay(KioskOfflineDisplayDTO display)
+    private string DescribeDisplay(KioskOfflineDisplayDTO display) =>
+        IsOlderKiosk ? DescribeSteps(display) : DescribeScenes(display);
+
+    // What a kiosk before 1.0.52 plays: one text or video at a time.
+    private static string DescribeSteps(KioskOfflineDisplayDTO display)
+    {
+        if (display.Steps.Count == 0)
+        {
+            return "Nothing on this screen can play offline on this kiosk's version, so it shows a \"back shortly\" screen instead.";
+        }
+
+        List<KioskOfflineStepDTO> videos = [.. display.Steps.Where(x => x.VideoFileId != null).DistinctBy(x => x.VideoFileId)];
+        string scenes = SceneCount(display.Steps.Count);
+
+        return videos.Count == 0
+            ? $"{scenes} play offline, as text."
+            : $"{scenes} play offline, as text or video, with {videos.Count} {(videos.Count == 1 ? "video" : "videos")} ({FormatMb(videos.Sum(x => x.VideoSizeBytes ?? 0))}).";
+    }
+
+    private string DescribeScenes(KioskOfflineDisplayDTO display)
     {
         if (display.Scenes.Count == 0)
         {
@@ -222,8 +244,8 @@
         new[] { scene.BackgroundVideoId, scene.BackgroundImageId }.OfType<Guid>().Concat(scene.Layers.SelectMany(l => l.FileIds));
 
     // Every scene of the show, less the ones that play offline.
-    private static int SkippedScenes(KioskOfflineDisplayDTO display) =>
-        display.SkippedStepCount + display.Steps.Count - display.Scenes.Count;
+    private static int SkippedScenes(KioskOfflineDisplayDTO display, bool olderKiosk) =>
+        olderKiosk ? display.SkippedStepCount : display.SkippedStepCount + display.Steps.Count - display.Scenes.Count;
 
     private static string SceneCount(int count)
     {

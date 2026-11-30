@@ -11,6 +11,7 @@ using Lanyard.Shared.Kiosk;
 using Lanyard.Shared.Projection;
 using Lanyard.Shared.Projection.Shows;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace Lanyard.Application.Services;
@@ -24,8 +25,13 @@ public class KioskOfflineManifestService(
     IDbContextFactory<ApplicationDbContext> factory,
     TimeProvider timeProvider,
     IShowConversionService showConversion,
-    ILogger<KioskOfflineManifestService> logger) : IKioskOfflineManifestService
+    ILogger<KioskOfflineManifestService> logger,
+    IMemoryCache? cache = null) : IKioskOfflineManifestService
 {
+    // A kiosk syncing asks for each of its files in turn (a slideshow can be dozens): the manifest
+    // each request is checked against is built once and reused for a moment.
+    private static readonly TimeSpan FileCheckCacheFor = TimeSpan.FromSeconds(30);
+
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<KioskOfflineManifestService> _logger = logger;
@@ -117,12 +123,24 @@ public class KioskOfflineManifestService(
 
     public async Task<Result<bool>> IsFileInManifestAsync(Guid clientId, Guid fileId, CancellationToken cancellationToken = default)
     {
+        string cacheKey = $"kiosk-offline-files:{clientId:N}";
+
+        if (cache?.TryGetValue(cacheKey, out HashSet<Guid>? files) == true && files is not null && files.Contains(fileId))
+        {
+            return Result<bool>.Ok(true);
+        }
+
         Result<KioskOfflineManifestDTO> manifest = await BuildManifestAsync(clientId, cancellationToken);
 
         if (!manifest.IsSuccess)
         {
             return Result<bool>.Fail(manifest.Error ?? "Failed to build offline manifest.");
         }
+
+        // Only what's allowed is cached, so a file just added to a show is still found by a fresh build.
+        cache?.Set(cacheKey, new HashSet<Guid>([
+            .. manifest.Data!.Displays.SelectMany(x => x.Steps).Select(x => x.VideoFileId).OfType<Guid>(),
+            .. manifest.Data.Media.Select(x => x.FileId)]), FileCheckCacheFor);
 
         bool referenced = manifest.Data!.Displays.SelectMany(x => x.Steps).Any(x => x.VideoFileId == fileId)
             || manifest.Data.Media.Any(x => x.FileId == fileId);
@@ -576,6 +594,8 @@ public class KioskOfflineManifestService(
             manifest.OfflineAfterSeconds,
             manifest.CacheLimitMb,
             manifest.Displays,
+            manifest.Format,
+            manifest.Media,
         };
 
         byte[] hash = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content));

@@ -93,7 +93,8 @@ public static class OfflineCachePlanner
     /// The scenes a screen can actually play from this cache. A scene with a video that isn't
     /// cached is dropped (it may be waiting for that video to end), and so is one whose pictures
     /// were all it had. A missing picture in a scene with other things in it just leaves its slot
-    /// empty. A scene that holds or carries on from a dropped scene goes with it.
+    /// empty. A held copy of a dropped scene goes with it (a scene that carries on a dropped
+    /// scene's video just starts it afresh).
     /// </summary>
     public static List<KioskOfflineSceneDTO> PlayableScenes(KioskOfflineDisplayDTO display, IReadOnlySet<Guid> cachedFileIds)
     {
@@ -102,7 +103,7 @@ public static class OfflineCachePlanner
 
         foreach (KioskOfflineSceneDTO scene in display.Scenes)
         {
-            bool dropped = (previousDropped && (scene.Hold || scene.ContinueBackground)) || !CanPlay(scene, cachedFileIds);
+            bool dropped = (previousDropped && scene.Hold) || !CanPlay(scene, cachedFileIds);
 
             if (!dropped)
             {

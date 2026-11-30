@@ -25,6 +25,8 @@ public sealed class OfflineProjectionRunner(ProjectionWindow window, KioskOfflin
 
     private sealed record PlayerReport(string Type, int Sequence, double Value);
 
+    private static readonly TimeSpan MinimumVideoScene = TimeSpan.FromSeconds(2);
+
     public void Start()
     {
         window.OfflineMessageReceived += OnPlayerMessage;
@@ -90,8 +92,10 @@ public sealed class OfflineProjectionRunner(ProjectionWindow window, KioskOfflin
             KioskOfflineSceneDTO scene = scenes[index];
             ProjectionStepPosition next = ProjectionSequence.Advance(index, scenes.Count, completedPasses, display.RepeatInfinitely, display.RepeatNumberOfTimes);
 
-            // A held copy sends nothing, so what's on screen stays, as online.
-            if (!scene.Hold || sequence == 0)
+            // A held copy sends nothing, so what's on screen stays, as online. One that moves on when
+            // its video ends is sent all the same: it draws the same thing, and the player keeps the
+            // video playing and watches it for this scene.
+            if (!scene.Hold || scene.UntilVideoEnds || sequence == 0)
             {
                 sequence++;
 
@@ -105,9 +109,19 @@ public sealed class OfflineProjectionRunner(ProjectionWindow window, KioskOfflin
                 });
             }
 
-            if (scene.UntilVideoEnds && !scene.Hold)
+            if (scene.UntilVideoEnds)
             {
+                DateTime started = DateTime.UtcNow;
+
                 await WaitForVideoEndAsync(sequence, token);
+
+                // A video that fails straight away reports its end at once: don't spin through the show.
+                TimeSpan shown = DateTime.UtcNow - started;
+
+                if (shown < MinimumVideoScene)
+                {
+                    await Task.Delay(MinimumVideoScene - shown, token);
+                }
             }
             else
             {
@@ -130,6 +144,11 @@ public sealed class OfflineProjectionRunner(ProjectionWindow window, KioskOfflin
     private async Task WaitForVideoEndAsync(int sequence, CancellationToken token)
     {
         DateTime deadline = DateTime.UtcNow + OfflineVideoEndWait.LoadTimeout;
+
+        // The player reports the length again whenever it changes; the limit is set from the
+        // first known length (or the first report that it isn't known), not moved on each time.
+        bool loaded = false;
+        bool lengthKnown = false;
 
         while (true)
         {
@@ -164,7 +183,15 @@ public sealed class OfflineProjectionRunner(ProjectionWindow window, KioskOfflin
             switch (report.Type)
             {
                 case "VideoLoaded":
-                    deadline = DateTime.UtcNow + OfflineVideoEndWait.AfterLoaded(report.Value);
+                    bool known = double.IsFinite(report.Value) && report.Value > 0;
+
+                    if (!loaded || (known && !lengthKnown))
+                    {
+                        deadline = DateTime.UtcNow + OfflineVideoEndWait.AfterLoaded(report.Value);
+                        loaded = true;
+                        lengthKnown = known;
+                    }
+
                     break;
 
                 case "VideoEnded":

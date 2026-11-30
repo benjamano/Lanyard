@@ -55,6 +55,22 @@ public class OfflineScenePlannerTests
     }
 
     [TestMethod]
+    public void PlayableScenes_KeepsASceneThatCarriesOnADroppedScenesVideo_WhenItsOwnFilesAreCached()
+    {
+        Guid other = Guid.NewGuid();
+        KioskOfflineDisplayDTO display = new()
+        {
+            Scenes =
+            [
+                new() { Name = "Two videos", BackgroundVideoId = Video, Layers = [new() { Kind = "video", FileIds = [other] }] },
+                new() { Name = "Carries on", BackgroundVideoId = Video, ContinueBackground = true, Layers = [new() { Kind = "text", Text = "Hi" }] },
+            ],
+        };
+
+        CollectionAssert.AreEqual(new[] { "Carries on" }, OfflineCachePlanner.PlayableScenes(display, new HashSet<Guid> { Video }).Select(s => s.Name).ToArray());
+    }
+
+    [TestMethod]
     public void PlayableScenes_KeepsASceneWithAMissingPicture_UnlessThePictureWasAllItHad()
     {
         KioskOfflineDisplayDTO display = new()
