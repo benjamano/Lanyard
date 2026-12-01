@@ -23,7 +23,9 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
   },
   ios: {
-    contentInset: 'never',
+    // The site doesn't draw under the notch or home indicator (no viewport-fit=cover), so iOS keeps
+    // it inside the safe area.
+    contentInset: 'automatic',
     // Swipe from the edge to go back, like Safari.
     allowsBackForwardNavigationGestures: true,
   },

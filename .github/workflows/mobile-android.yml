@@ -42,7 +42,8 @@ permissions:
 
 concurrency:
   group: mobile-android-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces a PR build; a release that's already running is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

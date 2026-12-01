@@ -1,0 +1,125 @@
+name: Mobile app (iPhone)
+
+# Builds the Lanyard iPhone app (src/Lanyard.Mobile/ios) on GitHub's Macs, so no Mac is needed.
+# - Pull requests that touch the app: a simulator build without signing, to prove it still builds.
+# - Run by hand (Actions > Mobile app (iPhone) > Run workflow): a signed App Store build, uploaded
+#   to App Store Connect, where it appears in TestFlight after Apple's processing (10-30 minutes).
+#   Every run gets a higher build number (the run number), which App Store Connect requires.
+#
+# Signing is Xcode's automatic signing with an App Store Connect API key and Apple's cloud-managed
+# distribution certificate, so there are no certificates or profiles to store here. The key needs
+# the Admin role (App Store Connect > Users and Access > Integrations > App Store Connect API).
+#
+# Repository secrets the release needs:
+#   APPLE_TEAM_ID                       the 10-character team ID (developer.apple.com > Membership)
+#   APP_STORE_CONNECT_KEY_ID            the API key's Key ID
+#   APP_STORE_CONNECT_ISSUER_ID         the Issuer ID shown above the keys list
+#   APP_STORE_CONNECT_KEY_P8            the contents of the downloaded AuthKey_XXXX.p8
+
+on:
+  pull_request:
+    paths:
+      - 'src/Lanyard.Mobile/ios/**'
+      - 'src/Lanyard.Mobile/web/**'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/js/lanyardMobile.js'
+      - 'src/Lanyard.Mobile/capacitor.config.ts'
+      - 'src/Lanyard.Mobile/package*.json'
+      - '.github/workflows/mobile-ios.yml'
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Build number (leave blank to use the run number; must be higher than any uploaded before)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-${{ github.ref }}
+  # A newer push replaces a PR build; a release that's already running is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: src/Lanyard.Mobile
+    env:
+      IS_RELEASE: ${{ github.event_name == 'workflow_dispatch' }}
+      PROJECT: ios/App/App.xcodeproj
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: src/Lanyard.Mobile/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Prepare the app (offline page, config)
+        run: npm run copy-web && npx cap sync ios
+
+      - name: Xcode
+        run: xcodebuild -version
+
+      - name: Simulator build
+        if: env.IS_RELEASE != 'true'
+        run: |
+          xcodebuild -project "$PROJECT" -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: App Store build and upload
+        if: env.IS_RELEASE == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
+        run: |
+          for name in APPLE_TEAM_ID KEY_ID ISSUER_ID KEY_P8; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name isn't set. See the top of this workflow for the secrets it needs."
+              exit 1
+            fi
+          done
+
+          KEY_PATH="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s' "$KEY_P8" > "$KEY_PATH"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          VERSION="$(node -p "require('./package.json').version")"
+
+          xcodebuild -project "$PROJECT" -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Lanyard.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            "${AUTH[@]}" archive
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Lanyard.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            "${AUTH[@]}"
+
+          rm -f "$KEY_PATH"
+          echo "Uploaded $VERSION ($BUILD_NUMBER). It shows in TestFlight once Apple has processed it."
