@@ -36,3 +36,7 @@
         grid-template-columns: 0px 1.2fr 0px 1fr !important;
     }
 }
+
+.users-deletion-requests {
+    margin-bottom: 12px;
+}

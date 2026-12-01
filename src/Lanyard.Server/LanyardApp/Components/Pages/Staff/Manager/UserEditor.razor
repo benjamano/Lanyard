@@ -8,8 +8,10 @@
 @using Lanyard.Application.Services.Locations
 @using Lanyard.App.Components.Manager
 @using Lanyard.App.Components.Rota
+@using Lanyard.Infrastructure.DTO.Scheduling
 
 @inject IGdprService _gdprService
+@inject IAccountDeletionService _accountDeletion
 @inject INotificationService ToastService
 @inject IStaffDocumentService _staffDocumentService
 @inject IStaffDocumentTypeService _staffDocumentTypeService
@@ -55,6 +57,42 @@ else
                 @(user.Email ?? "No email set") &bull; @StatusText
             </FluentText>
         </FluentStack>
+
+        @if (user.AccountDeletionRequestedUtc is DateTime deletionRequested)
+        {
+            @* Asked for from their Account Management page (AccountDeletionService). *@
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false" Class="mb-3">
+                <div class="user-editor-deletion">
+                    <span>@user.GetName() asked for their account to be deleted on @RotaFormat.DayAndTime(deletionRequested).</span>
+                    <AuthorizeView Roles="Admin" Context="deletionAuth">
+                        <Authorized>
+                            @if (isOwnAccount)
+                            {
+                                <span>Another administrator has to approve or decline your own request.</span>
+                            }
+                            else
+                            {
+                            <span>
+                                Approving erases their personal details and deletes the account. Their shifts, hours and
+                                training records are kept without their name.
+                            </span>
+                            <div class="user-editor-deletion-actions">
+                                <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isErasing" OnClick="@ApproveDeletionAsync">
+                                    @(isErasing ? "Erasing..." : "Approve and erase")
+                                </FluentButton>
+                                <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isErasing" OnClick="@DeclineDeletionAsync">
+                                    Decline
+                                </FluentButton>
+                            </div>
+                            }
+                        </Authorized>
+                        <NotAuthorized>
+                            <span>An administrator needs to approve or decline it.</span>
+                        </NotAuthorized>
+                    </AuthorizeView>
+                </div>
+            </FluentMessageBar>
+        }
 
         <FluentTabs @bind-ActiveTabId="activeTabId">
             <FluentTab Id="user-details" Header="Details" IconStart="new Icons.Regular.Size20.Edit()">
@@ -316,6 +354,7 @@ else
         }
 
         user = result.Data;
+        isOwnAccount = (await _securityService.GetCurrentUserIdAsync()).Data == user?.Id;
 
         detailsModel.FirstName = user.FirstName ?? string.Empty;
         detailsModel.LastName = user.LastName ?? string.Empty;
@@ -546,6 +585,67 @@ else
         await _securityService.DeleteUserAsync(user.Id);
 
         _navigationManager.NavigateTo("/manage/users");
+    }
+
+    // Viewing your own page: your own deletion request needs another Admin.
+    private bool isOwnAccount;
+
+    // The person's own request, from Account Management. Approving is the GDPR erase.
+    private async Task ApproveDeletionAsync()
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
+        {
+            options.Header.Title = "Approve account deletion";
+            options.Width = "500px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Content), user);
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
+                $"{user.GetName()} asked for their account to be deleted. This permanently removes their personal data and " +
+                "deletes their account. Their shifts, hours and training records are kept without their name. This cannot be undone.");
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Approve and erase");
+        });
+
+        if (result.Cancelled)
+        {
+            return;
+        }
+
+        isErasing = true;
+        Result<bool> approved = await _accountDeletion.ApproveAsync(user.Id);
+
+        if (!approved.IsSuccess)
+        {
+            ToastService.ShowError(approved.Error ?? "Couldn't delete the account.");
+            isErasing = false;
+            return;
+        }
+
+        ToastService.ShowSuccess("The account has been deleted.");
+        _navigationManager.NavigateTo("/manage/users");
+    }
+
+    private async Task DeclineDeletionAsync()
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        Result<bool> declined = await _accountDeletion.DeclineAsync(user.Id);
+
+        if (!declined.IsSuccess)
+        {
+            ToastService.ShowError(declined.Error ?? "Couldn't decline the request.");
+            return;
+        }
+
+        user.AccountDeletionRequestedUtc = null;
+        ToastService.ShowSuccess("Request declined. Let them know why.");
     }
 
     private async Task ConfirmGdprEraseAsync()

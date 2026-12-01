@@ -29,7 +29,12 @@ public enum OperationsAlertType
     // A party was booked, moved, changed or cancelled after its day's rota was built, so that day's
     // party staffing no longer matches. One per location and day, raised by PartyStaffingWatch and
     // cleared once Auto-build or a rota edit brings the day back into line.
-    PartyStaffingOutOfDate = 14
+    PartyStaffingOutOfDate = 14,
+
+    // Someone asked to have their account deleted (Account Management), raised by
+    // AccountDeletionService company-wide, so only Admins see it. Resolved when an Admin approves
+    // (GDPR erase) or declines, or the person cancels.
+    AccountDeletionRequested = 15
 }
 
 // Higher is more urgent, so "at least Warning" is a plain comparison. Always shown with its text

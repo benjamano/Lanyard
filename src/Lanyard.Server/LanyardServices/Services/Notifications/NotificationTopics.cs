@@ -117,7 +117,12 @@ public static class NotificationTopics
         // one per day, so a season of imported bookings is a single push. Push only: it's about the
         // coming fortnight's rota, and the alert stays on the Alerts page until it's sorted.
         new(NotificationTopic.PartyStaffingOutOfDate, NotificationTopicGroup.Operations,
-            "Party staffing out of date", "A party was booked, moved or cancelled after the rota for its day was built.", DefaultPush: true, DefaultEmail: false, ManagerOnly: true)
+            "Party staffing out of date", "A party was booked, moved or cancelled after the rota for its day was built.", DefaultPush: true, DefaultEmail: false, ManagerOnly: true),
+
+        // Rare and time-bound (the stores and GDPR expect an answer), so push and email. Admins only:
+        // the alert is company-wide, and only an Admin can approve or decline.
+        new(NotificationTopic.AccountDeletionRequested, NotificationTopicGroup.Operations,
+            "Account deletion requests", "Someone in your company asked for their account to be deleted.", DefaultPush: true, DefaultEmail: true, ManagerOnly: true)
     ];
 
     public static NotificationTopicInfo Get(NotificationTopic topic) =>

@@ -28,6 +28,22 @@
         </FluentStack>
     </div>
 
+    @if (deletionRequests.Count > 0)
+    {
+        @* Asked for from Account Management; an Admin approves or declines on the person's page. *@
+        <div class="users-deletion-requests">
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+            @(deletionRequests.Count == 1 ? "1 person has" : $"{deletionRequests.Count} people have") asked for their
+            account to be deleted:
+            @for (int i = 0; i < deletionRequests.Count; i++)
+            {
+                UserProfile requester = deletionRequests[i];
+                <a href="@($"/manage/users/{requester.Id}")">@requester.GetName()</a>@(i < deletionRequests.Count - 1 ? ", " : ".")
+            }
+        </FluentMessageBar>
+        </div>
+    }
+
     <div class="users-grid-wrapper">
         <FluentDataGrid Pagination="@pagination" ShowHover="true" TGridItem="UserProfile"
                         Items="@filteredUsers.AsQueryable()" GridTemplateColumns="1fr 1.2fr 1.2fr 1fr"
@@ -55,6 +71,10 @@
 @code {
     private IEnumerable<UserProfile> users = Enumerable.Empty<UserProfile>();
     private IEnumerable<UserProfile> filteredUsers = Enumerable.Empty<UserProfile>();
+
+    // Everyone in the company who asked for their account to be deleted, not just at this location,
+    // so a request is never hidden by which venue the Admin signed in to.
+    private List<UserProfile> deletionRequests = [];
     private string? searchValue = string.Empty;
 
     // Held as a field rather than constructed inline in the markup - the search box re-renders the
@@ -80,6 +100,11 @@
         {
             users = await _securityService.GetActiveUsersInLocationAsync(scopeResult.Data.LocationId.Value);
         }
+
+        deletionRequests = (await _securityService.GetActiveUsersAsync())
+            .Where(x => x.AccountDeletionRequestedUtc != null)
+            .OrderBy(x => x.AccountDeletionRequestedUtc)
+            .ToList();
 
         ApplyFilter();
     }

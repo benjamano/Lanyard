@@ -20,4 +20,12 @@ public class MobileAppOptions
     public List<string> AndroidCertFingerprints { get; set; } = [];
 
     public string? AppleTeamId { get; set; }
+
+    // The store pages, once the apps are published. Where set, the install steps (install popup,
+    // Account Management, Get Started) send that platform's phones to the store instead of
+    // walking them through Add to Home Screen.
+    //   MobileApp__AppStoreUrl    https://apps.apple.com/app/id<number>
+    //   MobileApp__PlayStoreUrl   https://play.google.com/store/apps/details?id=uk.co.benjaminmercer.lanyard
+    public string? AppStoreUrl { get; set; }
+    public string? PlayStoreUrl { get; set; }
 }
