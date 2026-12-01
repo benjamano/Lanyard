@@ -61,6 +61,14 @@ namespace Lanyard.API.Controllers
         // doesn't load lanyardMobile.js, so this talks to Capacitor directly. Harmless in a browser.
         internal const string SavedShiftsKey = "lanyard.savedShifts";
 
+        // Where lanyardPush.js keeps the app's own push endpoint ("fcm:"/"apns:" + token).
+        internal const string NativeEndpointKey = "lanyard.nativePushEndpoint";
+
+        private static string NativeUnsubscribe => $$"""
+                        try { localStorage.removeItem('{{NativeEndpointKey}}'); } catch (e) { }
+                        Promise.resolve(nativePush.unregister()).then(go, go);
+            """;
+
         private static string ClearSavedShifts => $$"""
                 try {
                     var prefs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
@@ -78,6 +86,15 @@ namespace Lanyard.API.Controllers
                 function go() { if (!sent) { sent = true; form.submit(); } }
                 setTimeout(go, 1500);
                 try {
+                    // The iPhone/Android app: its device is the phone's token (lanyardPush.js).
+                    var nativePush = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications;
+                    var nativeEndpoint = null;
+                    try { nativeEndpoint = localStorage.getItem('{{NativeEndpointKey}}'); } catch (e) { }
+                    if (nativePush && nativeEndpoint) {
+                        form.elements['{{EndpointField}}'].value = nativeEndpoint;
+                        {{(unsubscribe ? NativeUnsubscribe : "go();")}}
+                        return;
+                    }
                     if (!('serviceWorker' in navigator)) { go(); return; }
                     navigator.serviceWorker.getRegistration()
                         .then(function (reg) { return reg && reg.pushManager ? reg.pushManager.getSubscription() : null; })

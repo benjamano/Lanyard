@@ -49,7 +49,15 @@
                     break;
 
                 case DeviceState.Unsupported:
-                    <FluentText Style="color: var(--colorNeutralForeground3);">This browser can't show notifications. Emails still arrive as set below.</FluentText>
+                    <FluentText Style="color: var(--colorNeutralForeground3);">
+                        @(InApp ? "This version of the app can't show notifications." : "This browser can't show notifications.") Emails still arrive as set below.
+                    </FluentText>
+                    break;
+
+                case DeviceState.Blocked when InApp:
+                    <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                        Notifications are turned off for Lanyard. Turn them on in your phone's Settings, under Lanyard, then come back here.
+                    </FluentMessageBar>
                     break;
 
                 case DeviceState.Blocked:
@@ -191,6 +199,9 @@
     private DeviceState state = DeviceState.Loading;
     private DeviceDescription? device;
     private BrowserDevice? browser;
+
+    // The iPhone or Android store app, where notifications are the phone's own, not the browser's.
+    private bool InApp => browser?.Report.IsLanyardApp == true;
     private string? browserEndpoint;
     private string? userId;
     private bool isManager;

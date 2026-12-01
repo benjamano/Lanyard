@@ -23,12 +23,18 @@ namespace Lanyard.Application.Services.Notifications;
 //   429           rate limited; the library waits for Retry-After and retries
 //   5xx / network retried with back-off, then counted as a failure
 // Five failures in a row and the subscription is deleted.
+//
+// The iPhone and Android apps' devices are kept alongside as "fcm:"/"apns:" endpoints
+// (NativePushEndpoint) and go through INativePushClient instead, under the same rules: gone is
+// deleted, rejected is kept and logged, other failures count towards the five. A device on a
+// platform whose keys aren't set is left alone.
 public class WebPushSender(
     IDbContextFactory<ApplicationDbContext> factory,
     IHttpClientFactory httpClientFactory,
     VapidKeys vapidKeys,
     TimeProvider timeProvider,
-    ILogger<WebPushSender> logger) : IPushSender
+    ILogger<WebPushSender> logger,
+    INativePushClient? nativePush = null) : IPushSender
 {
     public const string HttpClientName = "WebPush";
     public const int MaxConsecutiveFailures = 5;
@@ -44,11 +50,13 @@ public class WebPushSender(
     private readonly VapidKeys _vapidKeys = vapidKeys;
     private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<WebPushSender> _logger = logger;
+    private readonly INativePushClient? _nativePush = nativePush;
 
     // Waits between retries of a 5xx or network failure. Settable so tests don't sleep.
     public IReadOnlyList<TimeSpan> RetryDelays { get; set; } = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4)];
 
-    public bool IsConfigured => _vapidKeys.IsConfigured;
+    // Browser push needs the VAPID keys; the apps need their own (NativePushOptions).
+    public bool IsConfigured => _vapidKeys.IsConfigured || (_nativePush?.IsAnyConfigured ?? false);
 
     public string? PublicKey => _vapidKeys.PublicKey;
 
@@ -73,12 +81,14 @@ public class WebPushSender(
                 return new PushSendSummary(0, 0, 0);
             }
 
-            PushServiceClient client = new(_httpClientFactory.CreateClient(HttpClientName))
-            {
-                DefaultAuthentication = new VapidAuthentication(_vapidKeys.PublicKey!, _vapidKeys.PrivateKey!) { Subject = _vapidKeys.Subject },
-                AutoRetryAfter = true,
-                MaxRetriesAfter = 2
-            };
+            PushServiceClient? client = _vapidKeys.IsConfigured
+                ? new(_httpClientFactory.CreateClient(HttpClientName))
+                {
+                    DefaultAuthentication = new VapidAuthentication(_vapidKeys.PublicKey!, _vapidKeys.PrivateKey!) { Subject = _vapidKeys.Subject },
+                    AutoRetryAfter = true,
+                    MaxRetriesAfter = 2
+                }
+                : null;
 
             int delivered = 0;
             int removed = 0;
@@ -88,7 +98,11 @@ public class WebPushSender(
             // stop the others.
             foreach (UserPushSubscription subscription in subscriptions)
             {
-                SendOutcome outcome = await SendOneAsync(client, subscription, content, cancellationToken);
+                SendOutcome outcome = NativePushEndpoint.TryParse(subscription.Endpoint, out NativePushPlatform platform, out string token)
+                    ? await SendNativeAsync(platform, token, subscription, content, cancellationToken)
+                    : client is not null
+                        ? await SendOneAsync(client, subscription, content, cancellationToken)
+                        : SendOutcome.Skipped;
 
                 switch (outcome)
                 {
@@ -104,6 +118,7 @@ public class WebPushSender(
                         break;
 
                     case SendOutcome.Rejected:
+                    case SendOutcome.Skipped:
                         break;
 
                     default:
@@ -152,7 +167,33 @@ public class WebPushSender(
         Delivered,
         Gone,
         Rejected,
-        Failed
+        Failed,
+
+        // Nothing sent: that kind of device has no keys on this server.
+        Skipped
+    }
+
+    private async Task<SendOutcome> SendNativeAsync(NativePushPlatform platform, string token, UserPushSubscription subscription, PushContent content, CancellationToken cancellationToken)
+    {
+        if (_nativePush is null || !_nativePush.IsConfigured(platform))
+        {
+            return SendOutcome.Skipped;
+        }
+
+        NativePushResult result = await _nativePush.SendAsync(platform, token, content, cancellationToken);
+
+        if (result == NativePushResult.Gone)
+        {
+            _logger.LogInformation("App device {DeviceLabel} for {UserId} has gone; removing it", subscription.DeviceLabel, subscription.UserId);
+        }
+
+        return result switch
+        {
+            NativePushResult.Delivered => SendOutcome.Delivered,
+            NativePushResult.Gone => SendOutcome.Gone,
+            NativePushResult.Rejected => SendOutcome.Rejected,
+            _ => SendOutcome.Failed
+        };
     }
 
     private async Task<SendOutcome> SendOneAsync(PushServiceClient client, UserPushSubscription subscription, PushContent content, CancellationToken cancellationToken)
