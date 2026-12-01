@@ -23,6 +23,7 @@ public static class OperationsAlertFormat
         OperationsAlertType.PartyBookingImportFailed => "Booking import failed",
         OperationsAlertType.ChecklistReadingOutOfRange => "Checklist reading",
         OperationsAlertType.PartyStaffingOutOfDate => "Party staffing out of date",
+        OperationsAlertType.AccountDeletionRequested => "Account deletion requested",
         _ => type.ToString()
     };
 

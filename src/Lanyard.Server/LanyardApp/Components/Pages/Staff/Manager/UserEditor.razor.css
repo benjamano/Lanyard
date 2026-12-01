@@ -90,3 +90,17 @@
     flex-shrink: 0;
     margin-top: 2px;
 }
+
+/* The "asked to delete their account" banner: text, then the Admin's buttons on their own row. */
+.user-editor-deletion {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.user-editor-deletion-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+}

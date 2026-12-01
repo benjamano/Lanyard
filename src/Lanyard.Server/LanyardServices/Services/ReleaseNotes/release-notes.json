@@ -1468,5 +1468,17 @@
       "Offline, a scene that moves on when its video ends now waits for the video to finish, as it does online.",
       "Kiosks now also keep the show's pictures in their offline cache, within the same cache limit as videos."
     ]
+  },
+  {
+    "version": "1.4.71",
+    "releaseDate": "2026-12-01",
+    "summary": "The Lanyard phone app keeps your shifts so you can see them with no signal.",
+    "details": [
+      "In the Lanyard app for iPhone and Android, your published shifts for the next six weeks are saved on your phone each time you open it. With no signal, the app shows them laid out as on My Shifts, with when they were last updated, instead of a connection error, and goes back to the full app when the signal returns.",
+      "Only your own shifts are saved, never their notes, and signing out removes them from the phone. Nothing can be changed or requested while offline.",
+      "In the app, notifications are the phone's own: turn them on from Account Management as usual, and tapping one opens the page it's about. The phone appears under Your devices as the Lanyard app.",
+      "Account Management has a new Delete Your Account section: you can ask for your account to be deleted, and an administrator approves (erasing your personal details) or declines it. Admins are notified, and see waiting requests on Users, on the person's page and as an operations alert where those are on.",
+      "Once the Lanyard app is in the App Store and Google Play, the install steps on iPhones and Android phones link straight to it."
+    ]
   }
 ]

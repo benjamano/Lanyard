@@ -28,6 +28,11 @@ namespace Lanyard.Infrastructure.Models
         // Personal opt-out from the company's seasonal decorations (snow, pumpkins).
         public bool ShowSeasonalThemes { get; set; } = true;
 
+        // When the person asked, from Account Management, for their account to be deleted (the
+        // app stores require apps to offer this). An Admin approves it, which runs the GDPR erase,
+        // or declines it, which clears this. See AccountDeletionService.
+        public DateTime? AccountDeletionRequestedUtc { get; set; }
+
         public DateTime? InvitedDate { get; set; }
         public DateTime? PasswordSetDate { get; set; }
 

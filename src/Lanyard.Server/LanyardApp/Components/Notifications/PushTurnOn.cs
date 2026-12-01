@@ -47,7 +47,9 @@ internal static class PushTurnOn
                 return false;
 
             case "denied":
-                toast.ShowWarning("Notifications are blocked. You can allow them later in your browser's site settings.");
+                toast.ShowWarning(device.IsLanyardApp
+                    ? "Notifications are turned off for Lanyard. You can turn them on in your phone's Settings, under Lanyard."
+                    : "Notifications are blocked. You can allow them later in your browser's site settings.");
                 return false;
 
             case "default":

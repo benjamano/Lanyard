@@ -1,0 +1,112 @@
+@using Lanyard.Application.Services.Gdpr
+@using Lanyard.Infrastructure.Models
+@using Lanyard.App.Components.Dialogs
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@inject IAccountDeletionService AccountDeletion
+
+@* "Delete my account" (the app stores require it). The person asks; an Admin at their company
+   confirms, which erases their personal data (AccountDeletionService). *@
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
+    @if (!loaded)
+    {
+        <FluentText>Loading...</FluentText>
+    }
+    else if (requestedUtc is DateTime requested)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+            You asked for your account to be deleted on @RotaFormat.DayAndTime(requested). An administrator at your
+            company will confirm it. Until then you can keep using Lanyard as normal.
+        </FluentMessageBar>
+        <div>
+            <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@busy" OnClick="CancelAsync">
+                Cancel request
+            </FluentButton>
+        </div>
+    }
+    else
+    {
+        <FluentText>
+            Ask for your Lanyard account and personal details to be deleted. An administrator at your company
+            confirms it first, because your shifts, hours and training records belong to your employer; they're
+            kept without your name.
+        </FluentText>
+        <div>
+            <FluentButton Appearance="ButtonAppearance.Outline"
+                          IconStart="@(new Icons.Regular.Size20.Delete())"
+                          Disabled="@busy"
+                          OnClick="RequestAsync">
+                Delete my account
+            </FluentButton>
+        </div>
+    }
+</FluentStack>
+
+@code {
+    private bool loaded;
+    private bool busy;
+    private DateTime? requestedUtc;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Result<string> userId = await _securityService.GetCurrentUserIdAsync();
+
+        if (userId.IsSuccess && !string.IsNullOrEmpty(userId.Data))
+        {
+            Result<UserProfile> user = await _securityService.GetUserByIdAsync(userId.Data);
+            requestedUtc = user.Data?.AccountDeletionRequestedUtc;
+        }
+
+        loaded = true;
+    }
+
+    private async Task RequestAsync()
+    {
+        DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = "Delete your account?";
+            options.Width = "min(460px, 95vw)";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message),
+                "An administrator at your company will be asked to confirm. Once they do, your personal details are "
+                + "erased and you can't sign in again. This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Ask to delete my account");
+        });
+
+        if (confirm.Cancelled)
+        {
+            return;
+        }
+
+        busy = true;
+        Result<DateTime> result = await AccountDeletion.RequestAsync();
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            requestedUtc = result.Data;
+            _toastService.ShowSuccess("Request sent. An administrator will confirm it.");
+        }
+        else
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't send your request.");
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        busy = true;
+        Result<bool> result = await AccountDeletion.CancelAsync();
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            requestedUtc = null;
+            _toastService.ShowSuccess("Your request has been cancelled.");
+        }
+        else
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't cancel your request.");
+        }
+    }
+}

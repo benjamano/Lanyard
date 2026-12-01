@@ -40,9 +40,10 @@ public class PushSubscriptionService(
                 return Result<bool>.Fail("Notifications aren't available in the demo.");
             }
 
+            // A browser's push service address, or the iPhone/Android app's token (NativePushEndpoint).
             if (input.Endpoint.Length > MaxEndpointLength
-                || !Uri.TryCreate(input.Endpoint, UriKind.Absolute, out Uri? endpointUri)
-                || endpointUri.Scheme != Uri.UriSchemeHttps)
+                || (!NativePushEndpoint.IsNative(input.Endpoint)
+                    && (!Uri.TryCreate(input.Endpoint, UriKind.Absolute, out Uri? endpointUri) || endpointUri.Scheme != Uri.UriSchemeHttps)))
             {
                 return Result<bool>.Fail("That isn't a push service address.");
             }
@@ -99,6 +100,16 @@ public class PushSubscriptionService(
                 existing.Auth = input.Auth;
                 existing.DeviceLabel = label;
                 existing.LastSeenUtc = now;
+            }
+
+            // The app's previous token on this phone, now replaced by this one. Only ever the
+            // person's own row, and only an app token.
+            if (input.Replaces is string replaced && replaced != input.Endpoint && NativePushEndpoint.IsNative(replaced))
+            {
+                ctx.PushSubscriptions.RemoveRange(await ctx.PushSubscriptions
+                    .TagWithCallSite()
+                    .Where(x => x.UserId == userId && x.Endpoint == replaced)
+                    .ToListAsync());
             }
 
             await ctx.SaveChangesAsync();
