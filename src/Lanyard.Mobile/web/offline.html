@@ -15,8 +15,7 @@
          phone, drawn by the same lanyardMobile.js the site uses. Read-only. -->
     <div id="saved"></div>
     <script>window.lanyardMobileOfflinePage = true;</script>
-    <!-- Filled in by scripts/copy-web.mjs. Inline, because on Android this page is served from the
-         app under the site's address and any other file it asked for would go to the network. -->
+    <!-- Filled in by scripts/copy-web.mjs. Inline, so the page needs nothing else to load. -->
     <script>/* app-config */</script>
     <script>/* lanyardMobile.js */</script>
     <script>
@@ -30,7 +29,8 @@
                 }
                 var controller = new AbortController();
                 var timer = setTimeout(function () { controller.abort(); }, 6000);
-                // no-cors: from inside the app (iPhone) the site is another origin; any answer at all
+                // no-cors: this page runs at the app's own address (https://localhost on Android,
+                // capacitor://localhost on iPhone), so the site is another origin; any answer at all
                 // means it can be reached.
                 return fetch(site.replace(/\/$/, '') + '/robots.txt', { mode: 'no-cors', cache: 'no-store', signal: controller.signal })
                     .then(function () { return true; }, function () { return false; })

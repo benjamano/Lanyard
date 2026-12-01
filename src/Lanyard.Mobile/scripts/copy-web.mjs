@@ -1,8 +1,9 @@
 // Prepares www/ for `cap sync` (run by `npm run sync`): builds www/offline.html from web/offline.html
 // with its scripts inline - the site's own lanyardMobile.js, so the app's offline start page draws
 // exactly the same saved-shifts screen as the site, and the address of the site the app is built for.
-// Inline because on Android that page is served from the app under the site's address, and any other
-// file it asked for would be fetched from the network (which is exactly what isn't there).
+// Inline because on Android only the page itself is served from inside the app (at
+// https://localhost/offline.html, without plugins - MainActivity hands it the saved shifts); a
+// separate script file isn't guaranteed to be, and the network is exactly what isn't there.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

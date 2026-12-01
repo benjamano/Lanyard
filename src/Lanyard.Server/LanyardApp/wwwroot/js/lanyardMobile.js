@@ -32,37 +32,49 @@ window.lanyardMobile = (() => {
     };
     const preferences = () => capacitor()?.Plugins?.Preferences;
 
-    // ---- storage. Saved in two places, because the offline start page (offline.html) can reach
-    // different ones on each platform:
-    // - iPhone: offline.html loads from inside the app (capacitor://localhost) with plugins, so it
-    //   reads Capacitor Preferences; the site's localStorage belongs to another origin.
-    // - Android: offline.html is served under the site's own address but without plugins, so it
-    //   reads the site's localStorage.
-    // Every call copes with failure; a missing copy just means nothing to show.
+    // ---- storage: Capacitor Preferences in the app (native storage, which outlives the web view's
+    // own), localStorage otherwise (offline.html opened in a browser). The app's offline start page
+    // reads it back on iPhone through the same plugin; on Android that page runs without plugins
+    // and asks the app for it instead (nativeSavedCopy). Every call copes with failure; a missing copy
+    // just means nothing to show.
 
     async function save(snapshot) {
         const value = JSON.stringify(snapshot);
         try {
-            await preferences()?.set({ key: STORAGE_KEY, value });
+            const prefs = preferences();
+            if (prefs) {
+                await prefs.set({ key: STORAGE_KEY, value });
+            } else {
+                localStorage.setItem(STORAGE_KEY, value);
+            }
         } catch {
-            // Fall through to localStorage.
-        }
-        try {
-            localStorage.setItem(STORAGE_KEY, value);
-        } catch {
-            // Storage full or blocked: Preferences (if any) still has it.
+            // Not saved this time; the previous copy (if any) stays.
         }
     }
 
-    async function load() {
-        let value = null;
-        try {
-            value = (await preferences()?.get({ key: STORAGE_KEY }))?.value ?? null;
-        } catch {
-            // Try localStorage.
+    // Android's offline page: MainActivity answers a message on window.lanyardSavedShifts with the
+    // saved copy (or "" for none). Only that page has the channel.
+    function nativeSavedCopy() {
+        const channel = window.lanyardSavedShifts;
+        if (!channel?.postMessage) {
+            return Promise.resolve(null);
         }
+        return new Promise(resolve => {
+            const timer = setTimeout(() => resolve(null), 3000);
+            channel.onmessage = event => {
+                clearTimeout(timer);
+                resolve(typeof event.data === 'string' && event.data ? event.data : null);
+            };
+            channel.postMessage('get');
+        });
+    }
+
+    async function load() {
         try {
-            value = value || localStorage.getItem(STORAGE_KEY);
+            const prefs = preferences();
+            const value = prefs
+                ? (await prefs.get({ key: STORAGE_KEY }))?.value
+                : (await nativeSavedCopy()) ?? localStorage.getItem(STORAGE_KEY);
             if (!value) {
                 return null;
             }

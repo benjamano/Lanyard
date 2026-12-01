@@ -5,8 +5,10 @@ site, so pages and fixes ship with the website and only native changes need a st
 
 - `capacitor.config.ts` / `app-url.mjs`: the app id and the site it opens (`LANYARD_APP_URL` points a
   build at a dev server, e.g. `LANYARD_APP_URL=http://192.168.0.10:5197 npm run sync`).
-- `www/offline.html`: shown when the site can't be reached at start-up. It draws the shifts saved on the
-  phone with the site's own `lanyardMobile.js` (copied in by `scripts/copy-web.mjs`).
+- `web/offline.html`: shown when the site can't be reached at start-up. `scripts/copy-web.mjs` builds
+  `www/offline.html` from it with the site's own `lanyardMobile.js` inline, so it draws the shifts saved
+  on the phone exactly as the site does. On Android that page has no plugins, so `MainActivity` hands
+  it the saved copy over a message channel only that page can use.
 - `android/`: the Android project. `ios/` arrives with the iPhone build pipeline.
 - `assets/`: icon and splash sources, made by `scripts/make-assets.mjs` from the site's λ icons.
 
