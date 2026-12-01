@@ -56,9 +56,23 @@ namespace Lanyard.API.Controllers
             </html>
             """;
 
+        // Signing out in the iPhone/Android app also wipes the shifts it saved for offline viewing
+        // (lanyardMobile.js), so the next person on a shared phone can't see them. The form page
+        // doesn't load lanyardMobile.js, so this talks to Capacitor directly. Harmless in a browser.
+        internal const string SavedShiftsKey = "lanyard.savedShifts";
+
+        private static string ClearSavedShifts => $$"""
+                try {
+                    var prefs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
+                    if (prefs) { prefs.remove({ key: '{{SavedShiftsKey}}' }); }
+                    localStorage.removeItem('{{SavedShiftsKey}}');
+                } catch (e) { }
+            """;
+
         private static string Script(string formId, bool unsubscribe) => $$"""
             <script>
             (function () {
+                {{(unsubscribe ? ClearSavedShifts : "")}}
                 var form = document.getElementById('{{formId}}');
                 var sent = false;
                 function go() { if (!sent) { sent = true; form.submit(); } }

@@ -899,6 +899,56 @@ public class RotaService(
         }
     }
 
+    public async Task<Result<List<PublishedShift>>> GetPublishedShiftsForUserAsync(string userId, DateTime fromUtc, DateTime toUtc)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            // A row with no snapshot (published before the columns existed and missed the
+            // back-fill) falls back to its live values, as in CalendarFeedService.
+            var rows = await ctx.Shifts
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId && x.PublishedDateUtc != null && (x.IsActive || x.RemovalPending)
+                    && (x.PublishedEndUtc ?? x.EndUtc) > fromUtc
+                    && (x.PublishedStartUtc ?? x.StartUtc) < toUtc)
+                .Select(x => new
+                {
+                    x.Id,
+                    StartUtc = x.PublishedEndUtc != null ? x.PublishedStartUtc ?? x.StartUtc : x.StartUtc,
+                    EndUtc = x.PublishedEndUtc ?? x.EndUtc,
+                    BreakMinutes = x.PublishedEndUtc != null ? x.PublishedBreakMinutes ?? 0 : x.BreakMinutes,
+                    PositionId = x.PublishedEndUtc != null ? x.PublishedStaffPositionId : x.StaffPositionId,
+                    LocationName = x.Location!.Name,
+                })
+                .ToListAsync();
+
+            List<Guid> positionIds = rows.Select(x => x.PositionId).OfType<Guid>().Distinct().ToList();
+
+            Dictionary<Guid, StaffPosition> positions = await ctx.StaffPositions
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(x => positionIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id);
+
+            List<PublishedShift> shifts = rows
+                .Select(x =>
+                {
+                    StaffPosition? position = x.PositionId is Guid id ? positions.GetValueOrDefault(id) : null;
+                    return new PublishedShift(x.Id, x.StartUtc, x.EndUtc, x.BreakMinutes, position?.Name, position?.ColorIndex, x.LocationName);
+                })
+                .OrderBy(x => x.StartUtc)
+                .ToList();
+
+            return Result<List<PublishedShift>>.Ok(shifts);
+        }
+        catch (Exception ex)
+        {
+            return Result<List<PublishedShift>>.Fail($"Failed to load published shifts: {ex.Message}");
+        }
+    }
+
     // After saving a shift change: tells the people whose requests it withdrew, and refreshes open
     // Up for grabs and Shift Requests pages. The change is already saved, so a failure here is
     // logged, never reported as the save failing.

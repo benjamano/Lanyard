@@ -680,6 +680,67 @@ public class RotaServiceTests
         Assert.AreEqual(location.Name, result.Data[0].Location!.Name);
     }
 
+    // --- GetPublishedShiftsForUserAsync (the phone app's offline copy) ---
+
+    [TestMethod]
+    public async Task GetPublishedShiftsForUserAsync_UsesThePublishedSnapshot_NotUnpublishedEdits()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        UserProfile ben = await SchedulingTestHelpers.SeedUserAsync(options, location);
+        StaffPosition bar = await SchedulingTestHelpers.SeedPositionAsync(options, company, "Bar");
+        StaffPosition laser = await SchedulingTestHelpers.SeedPositionAsync(options, company, "Laser host");
+
+        Shift shift = ShiftFor(location, ben, Monday, 9, 17, breakMinutes: 30, positionId: bar.Id);
+        shift.MarkPublished(DateTime.UtcNow.AddDays(-2), Manager);
+        // A manager's draft edit after publishing: staff still have the published 09:00-17:00 at Bar.
+        shift.StartUtc = RotaTime.ToUtc(Monday, new TimeOnly(12, 0));
+        shift.EndUtc = RotaTime.ToUtc(Monday, new TimeOnly(20, 0));
+        shift.StaffPositionId = laser.Id;
+        shift.BreakMinutes = 0;
+        await SeedShiftAsync(options, shift, publishedUtc: shift.PublishedDateUtc);
+
+        Result<List<PublishedShift>> result = await GetService(options).GetPublishedShiftsForUserAsync(
+            ben.Id, RotaTime.StartOfDayUtc(Monday), RotaTime.StartOfDayUtc(Monday.AddDays(7)));
+
+        PublishedShift saved = result.Data!.Single();
+        Assert.AreEqual(RotaTime.ToUtc(Monday, new TimeOnly(9, 0)), saved.StartUtc);
+        Assert.AreEqual(RotaTime.ToUtc(Monday, new TimeOnly(17, 0)), saved.EndUtc);
+        Assert.AreEqual(30, saved.BreakMinutes);
+        Assert.AreEqual("Bar", saved.PositionName);
+        Assert.AreEqual(location.Name, saved.LocationName);
+    }
+
+    [TestMethod]
+    public async Task GetPublishedShiftsForUserAsync_KeepsRemovalsUntilRepublished_SkipsDraftsAndOthers()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        UserProfile ben = await SchedulingTestHelpers.SeedUserAsync(options, location);
+        UserProfile someoneElse = await SchedulingTestHelpers.SeedUserAsync(options, location, "someone-else");
+
+        Shift pendingRemoval = ShiftFor(location, ben, Monday, 9, 17);
+        pendingRemoval.MarkPublished(DateTime.UtcNow.AddDays(-2), Manager);
+        pendingRemoval = await SeedShiftAsync(options, pendingRemoval, publishedUtc: pendingRemoval.PublishedDateUtc);
+        await SeedShiftAsync(options, ShiftFor(location, ben, Monday.AddDays(1), 9, 17)); // draft
+        Shift theirs = ShiftFor(location, someoneElse, Monday, 9, 17);
+        theirs.MarkPublished(DateTime.UtcNow.AddDays(-2), Manager);
+        await SeedShiftAsync(options, theirs, publishedUtc: theirs.PublishedDateUtc);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            Shift row = await ctx.Shifts.SingleAsync(x => x.Id == pendingRemoval.Id);
+            row.IsActive = false;
+            row.RemovalPending = true;
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<List<PublishedShift>> result = await GetService(options).GetPublishedShiftsForUserAsync(
+            ben.Id, RotaTime.StartOfDayUtc(Monday), RotaTime.StartOfDayUtc(Monday.AddDays(7)));
+
+        Assert.AreEqual(pendingRemoval.Id, result.Data!.Single().Id);
+    }
+
     // --- Review fixes ---
 
     [TestMethod]
