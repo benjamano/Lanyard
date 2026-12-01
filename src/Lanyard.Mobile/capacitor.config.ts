@@ -1,0 +1,40 @@
+import type { CapacitorConfig } from '@capacitor/cli';
+// The Lanyard app for iPhone and Android. It shows the live site (server.url), so every page and
+// fix ships with the website and only native changes need a store release. The site's
+// lanyardMobile.js adds the app-only parts (saving your shifts for offline viewing).
+// app-url.mjs says which site (LANYARD_APP_URL overrides it for a dev server).
+import { serverUrl } from './app-url.mjs';
+
+const config: CapacitorConfig = {
+  appId: 'uk.co.benjaminmercer.lanyard',
+  appName: 'Lanyard',
+  webDir: 'www',
+  // Lets the server and logs tell app traffic from a browser's.
+  appendUserAgent: 'LanyardApp',
+  backgroundColor: '#ffffff',
+  server: {
+    url: serverUrl,
+    // Shown when the site can't be reached (no signal at start-up): the shifts saved on the phone.
+    errorPath: 'offline.html',
+    cleartext: serverUrl.startsWith('http://'),
+  },
+  android: {
+    // Plain-HTTP dev servers only; production is HTTPS.
+    allowMixedContent: false,
+  },
+  ios: {
+    contentInset: 'never',
+    // Swipe from the edge to go back, like Safari.
+    allowsBackForwardNavigationGestures: true,
+  },
+  plugins: {
+    SplashScreen: {
+      launchShowDuration: 1500,
+      launchAutoHide: true,
+      backgroundColor: '#ffffff',
+      showSpinner: false,
+    },
+  },
+};
+
+export default config;

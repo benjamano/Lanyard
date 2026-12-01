@@ -1,0 +1,25 @@
+{
+  "name": "lanyard-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The Lanyard app for iPhone and Android: a Capacitor shell around the live site, plus an offline start page that shows the shifts saved on the phone.",
+  "scripts": {
+    "copy-web": "node scripts/copy-web.mjs",
+    "sync": "npm run copy-web && cap sync",
+    "assets": "node scripts/make-assets.mjs && capacitor-assets generate --android --ios --iconBackgroundColor '#171717' --iconBackgroundColorDark '#171717' --splashBackgroundColor '#ffffff' --splashBackgroundColorDark '#292929'"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.0.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.0.0",
+    "@capacitor/ios": "9.0.0",
+    "@capacitor/preferences": "9.0.2",
+    "@capacitor/splash-screen": "9.0.2",
+    "@capacitor/status-bar": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.0.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Lanyard</title>
+    <style>
+        html, body { margin: 0; background: #ffffff; }
+        @media (prefers-color-scheme: dark) { html, body { background: #292929; } }
+    </style>
+</head>
+<body>
+    <!-- Shown by the app when the site can't be reached (server.errorPath): the shifts saved on this
+         phone, drawn by the same lanyardMobile.js the site uses. Read-only. -->
+    <div id="saved"></div>
+    <script>window.lanyardMobileOfflinePage = true;</script>
+    <script src="app-config.js"></script>
+    <script src="lanyardMobile.js"></script>
+    <script>
+        (function () {
+            // The live site the app was built for (app-config.js, from app-url.mjs).
+            var site = window.lanyardAppUrl || location.origin;
+
+            function reachable() {
+                if (navigator.onLine === false) {
+                    return Promise.resolve(false);
+                }
+                var controller = new AbortController();
+                var timer = setTimeout(function () { controller.abort(); }, 6000);
+                // no-cors: from inside the app (iPhone) the site is another origin; any answer at all
+                // means it can be reached.
+                return fetch(site.replace(/\/$/, '') + '/robots.txt', { mode: 'no-cors', cache: 'no-store', signal: controller.signal })
+                    .then(function () { return true; }, function () { return false; })
+                    .finally(function () { clearTimeout(timer); });
+            }
+
+            function goToSite() {
+                location.replace(site);
+            }
+
+            window.lanyardMobile.renderSaved(document.getElementById('saved'), function (setStatus) {
+                return reachable().then(function (ok) {
+                    if (ok) {
+                        setStatus('Connecting…');
+                        goToSite();
+                    } else {
+                        setStatus(navigator.onLine === false ? 'Still no signal.' : "Still can't reach Lanyard.");
+                    }
+                });
+            });
+
+            // Signal back: go straight to the live site.
+            window.addEventListener('online', function () {
+                reachable().then(function (ok) { if (ok) { goToSite(); } });
+            });
+        })();
+    </script>
+</body>
+</html>

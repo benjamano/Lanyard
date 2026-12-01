@@ -32,27 +32,37 @@ window.lanyardMobile = (() => {
     };
     const preferences = () => capacitor()?.Plugins?.Preferences;
 
-    // ---- storage: Capacitor Preferences in the app, localStorage otherwise (offline.html opened in
-    // a desktop browser). Every call copes with failure; a missing copy just means nothing to show.
+    // ---- storage. Saved in two places, because the offline start page (offline.html) can reach
+    // different ones on each platform:
+    // - iPhone: offline.html loads from inside the app (capacitor://localhost) with plugins, so it
+    //   reads Capacitor Preferences; the site's localStorage belongs to another origin.
+    // - Android: offline.html is served under the site's own address but without plugins, so it
+    //   reads the site's localStorage.
+    // Every call copes with failure; a missing copy just means nothing to show.
 
     async function save(snapshot) {
         const value = JSON.stringify(snapshot);
         try {
-            const prefs = preferences();
-            if (prefs) {
-                await prefs.set({ key: STORAGE_KEY, value });
-            } else {
-                localStorage.setItem(STORAGE_KEY, value);
-            }
+            await preferences()?.set({ key: STORAGE_KEY, value });
         } catch {
-            // Not saved this time; the previous copy (if any) stays.
+            // Fall through to localStorage.
+        }
+        try {
+            localStorage.setItem(STORAGE_KEY, value);
+        } catch {
+            // Storage full or blocked: Preferences (if any) still has it.
         }
     }
 
     async function load() {
+        let value = null;
         try {
-            const prefs = preferences();
-            const value = prefs ? (await prefs.get({ key: STORAGE_KEY }))?.value : localStorage.getItem(STORAGE_KEY);
+            value = (await preferences()?.get({ key: STORAGE_KEY }))?.value ?? null;
+        } catch {
+            // Try localStorage.
+        }
+        try {
+            value = value || localStorage.getItem(STORAGE_KEY);
             if (!value) {
                 return null;
             }
@@ -388,11 +398,48 @@ window.lanyardMobile = (() => {
         }
     }
 
+    // ---- Lanyard links (emails, chat, notifications) opened from outside the app. The app opens on
+    // the site's home page, so go to the page the link was for. Only links to this site.
+    function openLink(url) {
+        try {
+            const target = new URL(url);
+            if (target.origin === location.origin && target.href !== location.href) {
+                location.assign(target.href);
+            }
+        } catch {
+            // Not a URL we can open.
+        }
+    }
+
+    async function followLaunchLink() {
+        const app = capacitor()?.Plugins?.App;
+        if (!app) {
+            return;
+        }
+        app.addListener?.('appUrlOpen', event => openLink(event?.url));
+
+        // A link that started the app: once per launch, not on every page after it.
+        try {
+            if (sessionStorage.getItem('lanyard.launchLinkFollowed')) {
+                return;
+            }
+            sessionStorage.setItem('lanyard.launchLinkFollowed', '1');
+            const launch = await app.getLaunchUrl?.();
+            if (launch?.url) {
+                openLink(launch.url);
+            }
+        } catch {
+            // Nothing to follow.
+        }
+    }
+
     function start() {
-        if (!isNative()) {
+        // offline.html drives the screen itself; the live-site behaviour below is for the site.
+        if (!isNative() || window.lanyardMobileOfflinePage) {
             return;
         }
 
+        followLaunchLink();
         refresh();
         window.addEventListener('load', () => setTimeout(saveLook, 2000));
 

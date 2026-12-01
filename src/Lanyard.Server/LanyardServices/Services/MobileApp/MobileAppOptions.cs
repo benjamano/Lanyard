@@ -1,0 +1,23 @@
+namespace Lanyard.Application.Services.MobileApp;
+
+// The iPhone and Android apps (src/Lanyard.Mobile), for the files phones fetch from the site to trust
+// them: /.well-known/assetlinks.json (Android) and /.well-known/apple-app-site-association (iPhone).
+// With them, Lanyard links open in the app instead of the browser, and the app can use the site's
+// saved sign-ins and passkeys. Each file is a 404 until its values are set, so nothing claims an app
+// that isn't published yet.
+//
+//   MobileApp__AndroidCertFingerprints__0   SHA-256 of the Google Play app signing key
+//                                          (Play Console > Test and release > App integrity), as
+//                                          AA:BB:...; add the upload key's as __1 to test local builds.
+//   MobileApp__AppleTeamId                  the 10-character team ID from the Apple Developer account.
+public class MobileAppOptions
+{
+    public const string SectionName = "MobileApp";
+
+    // Must match appId in src/Lanyard.Mobile/capacitor.config.ts.
+    public string AppId { get; set; } = "uk.co.benjaminmercer.lanyard";
+
+    public List<string> AndroidCertFingerprints { get; set; } = [];
+
+    public string? AppleTeamId { get; set; }
+}
