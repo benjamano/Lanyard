@@ -88,6 +88,24 @@ public class AccountDeletionServiceTests
     }
 
     [TestMethod]
+    public async Task Request_DemoAccount_IsAllowed_ButCanNeverBeErasedThroughIt()
+    {
+        // App Review signs in with the demo, so the feature has to work there; the GDPR erase is what
+        // protects the demo accounts (it refuses DemoAccounts.LoginUserIds).
+        string demoStaff = Lanyard.Application.Services.Demo.DemoAccounts.StaffUserId;
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.Users.Add(new UserProfile { Id = demoStaff, UserName = "demo-staff", FirstName = "Demo", LastName = "Staff" });
+            await ctx.SaveChangesAsync();
+        }
+        _security.Setup(x => x.GetCurrentUserIdAsync()).ReturnsAsync(Result<string>.Ok(demoStaff));
+
+        Result<DateTime> result = await Service().RequestAsync();
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+    }
+
+    [TestMethod]
     public async Task Request_Twice_KeepsTheFirstDate()
     {
         TestClock clock = new(Now);

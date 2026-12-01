@@ -62,13 +62,18 @@ shifts, Chat, Training, notifications.
 
 ## 4. App Review notes (Apple) / app access (Google)
 
-Reviewers need a working sign-in. Create a staff account in a company that only exists for review (or turn
-the public demo on with `Demo__Enabled`) with a few published shifts, and give:
+Reviewers use the public demo, so no account of yours is shared. Before submitting, check that
+`Demo__Enabled` is on in production and that the demo staff member has published shifts in the next week or
+two (the demo reseeds nightly). Then give:
 
 > Lanyard is for staff of companies that use it; accounts are created by the employer, so there's no sign-up.
-> Sign in with the account below. My Shifts shows the rota; turn on airplane mode and reopen the app to see
-> the shifts saved for offline use. Account Management > Delete Your Account sends a deletion request, which an
-> administrator at the employer confirms (the account holds employment records).
+> No login is needed for review: on the first screen, tap **Explore as staff**. My Shifts shows the rota; turn
+> on airplane mode and reopen the app to see the shifts saved for offline use. Account Management > Delete
+> Your Account sends a deletion request, which an administrator at the employer confirms (the account holds
+> employment records). Notifications are switched off for the shared demo accounts.
+
+For Google's "App access", choose *All or some functionality is restricted* and give the same instructions with
+"no credentials needed".
 
 ## 5. Privacy answers (App Store Connect / Play Data safety)
 

@@ -1,5 +1,4 @@
 using Lanyard.Application.Services.Authentication;
-using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.Tenancy;
 using Lanyard.Application.Services.OperationsAlerts;
 using Lanyard.Infrastructure.DataAccess;
@@ -40,8 +39,7 @@ public class AccountDeletionService(
     IGdprService gdprService,
     IOperationsAlertWriter alertWriter,
     TimeProvider timeProvider,
-    ILogger<AccountDeletionService> logger,
-    IDemoDirectory? demoDirectory = null) : IAccountDeletionService
+    ILogger<AccountDeletionService> logger) : IAccountDeletionService
 {
     public static string AlertKey(string userId) => $"account-deletion:{userId}";
 
@@ -58,10 +56,8 @@ public class AccountDeletionService(
 
             string userId = current.Data;
 
-            if (DemoAccounts.LoginUserIds.Contains(userId) || (demoDirectory is not null && await demoDirectory.IsDemoUserAsync(userId)))
-            {
-                return Result<DateTime>.Fail("Demo accounts can't be deleted.");
-            }
+            // Demo accounts may ask too, so App Review can see the feature work. Nothing can come of
+            // it: the GDPR erase refuses the demo sign-in accounts, and the demo resets every night.
 
             // The signed-in session's company (an Admin signed in without a location still has one).
             if (tenant.CompanyId is not int companyId)
