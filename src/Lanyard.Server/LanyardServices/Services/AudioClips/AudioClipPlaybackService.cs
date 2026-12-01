@@ -1,4 +1,6 @@
 using Lanyard.Application.Services.Features;
+using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.Speech;
 using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
@@ -21,8 +23,15 @@ public class AudioClipPlaybackService(
     ISystemDbContextFactory contextFactory,
     IHubContext<SignalRControlHub> hubContext,
     TimeProvider timeProvider,
-    ILogger<AudioClipPlaybackService> logger) : IAudioClipPlaybackService
+    ILogger<AudioClipPlaybackService> logger,
+    IProjectionBindingResolver? bindings = null,
+    ISpeechRenderService? speech = null,
+    ILiveSpeechStore? liveSpeech = null) : IAudioClipPlaybackService
 {
+    // A live announcement taking longer than this to fill in and speak plays its fallback instead:
+    // an automation moment ("2 minutes left") won't wait.
+    private static readonly TimeSpan LiveRenderTimeout = TimeSpan.FromSeconds(10);
+
     private const int ErrorMaxLength = 500;
 
     private readonly ConcurrentDictionary<Guid, AudioClipNowPlaying> _nowPlaying = new();
@@ -57,6 +66,7 @@ public class AudioClipPlaybackService(
                 .TagWithCallSite()
                 .Include(x => x.FileMetadata)
                 .Include(x => x.Location)
+                .Include(x => x.VoicePreset)
                 .FirstOrDefaultAsync(x => x.Id == request.ClipId && x.CompanyId == request.CompanyId && x.DeleteDate == null, ct);
 
             if (clip is null)
@@ -75,12 +85,15 @@ public class AudioClipPlaybackService(
                 .AsNoTracking()
                 .TagWithCallSite()
                 .Where(x => clientIds.Contains(x.Id) && x.CompanyId == request.CompanyId)
-                .Select(x => new { x.Id, x.Name, x.LocationId, x.MostRecentConnectionId, x.ReportedClientVersion })
+                .Select(x => new { x.Id, x.Name, x.LocationId, x.MostRecentConnectionId, x.ReportedClientVersion, x.PartyRoom })
                 .ToListAsync(ct);
+
+            // Switches are per location: a kiosk at a location without audio clips is refused.
+            HashSet<int> clipLocationIds = await CompanyFeatureQueries.GetEnabledLocationIdsAsync(ctx, CompanyFeature.AudioClips, ct);
 
             DateTime utcNow = UtcNow;
             List<AudioClipKioskOutcome> outcomes = [];
-            List<(AudioClipPlay Play, string ConnectionId, string ClientName)> toSend = [];
+            List<(AudioClipPlay Play, string ConnectionId, string ClientName, string? Version, int? LocationId, string? PartyRoom)> toSend = [];
 
             foreach (Guid clientId in clientIds.Where(id => kiosks.All(k => k.Id != id)))
             {
@@ -106,6 +119,11 @@ public class AudioClipPlaybackService(
                     play.Status = AudioClipPlayStatus.Failed;
                     play.Error = $"This clip only plays at {clip.Location?.Name ?? "its own location"}.";
                 }
+                else if (kiosk.LocationId is int kioskLocationId && !clipLocationIds.Contains(kioskLocationId))
+                {
+                    play.Status = AudioClipPlayStatus.Failed;
+                    play.Error = "Audio clips aren't switched on for this kiosk's location.";
+                }
                 else if (!IsRecentEnough(kiosk.ReportedClientVersion))
                 {
                     play.Status = AudioClipPlayStatus.OutdatedKiosk;
@@ -119,7 +137,7 @@ public class AudioClipPlaybackService(
                 else
                 {
                     play.Status = AudioClipPlayStatus.Sent;
-                    toSend.Add((play, kiosk.MostRecentConnectionId!, kiosk.Name));
+                    toSend.Add((play, kiosk.MostRecentConnectionId!, kiosk.Name, kiosk.ReportedClientVersion, kiosk.LocationId, kiosk.PartyRoom));
                 }
 
                 if (play.Status != AudioClipPlayStatus.Sent)
@@ -134,9 +152,42 @@ public class AudioClipPlaybackService(
             // Saved before sending, so a kiosk that reports back straight away finds its play.
             await ctx.SaveChangesAsync(ct);
 
-            foreach ((AudioClipPlay play, string connectionId, string clientName) in toSend)
+            bool isLive = clip.Kind == AudioClipKind.Speech && SpeechTemplate.HasParts(clip.SpeechText);
+
+            // Filled in for each kiosk's room and game, all at once before anything is sent, so the
+            // kiosks speak together rather than one render after another. A kiosk without one (too
+            // old, a part with nothing to say, a slow render) plays the stored fallback.
+            Dictionary<Guid, (string Id, double Seconds)> liveRenders = [];
+
+            if (isLive)
+            {
+                var renders = await Task.WhenAll(toSend
+                    .Where(x => SupportsLive(x.Version))
+                    .Select(async x => (x.Play.ClientId, Render: await RenderLiveAsync(clip, x.Play.ClientId, x.LocationId, x.PartyRoom, request.GameClientId, ct))));
+
+                foreach ((Guid clientId, (string Id, double Seconds)? render) in renders)
+                {
+                    if (render is (string id, double seconds))
+                    {
+                        liveRenders[clientId] = (id, seconds);
+                    }
+                }
+            }
+
+            foreach ((AudioClipPlay play, string connectionId, string clientName, string? version, int? locationId, string? partyRoom) in toSend)
             {
                 AudioClipPlayCommand command = ToCommand(clip, play.Id, extension);
+
+                if (liveRenders.TryGetValue(play.ClientId, out (string Id, double Seconds) live))
+                {
+                    command.FallbackContentVersion = command.ContentVersion;
+                    command.FallbackFileExtension = command.FileExtension;
+                    command.ContentVersion = live.Id;
+                    command.FileExtension = ".wav";
+                    command.DurationSeconds = live.Seconds;
+                    command.DoNotCache = true;
+                    command.StreamPath = $"audioclips/{clip.Id}/live/{live.Id}";
+                }
 
                 // Replaces whatever the kiosk was playing: a new clip cuts the old one off, and the
                 // kiosk reports that play as stopped.
@@ -178,6 +229,156 @@ public class AudioClipPlaybackService(
         {
             logger.LogError(ex, "Failed to play audio clip {ClipId}", request.ClipId);
             return Result<List<AudioClipKioskOutcome>>.Fail($"Failed to play the clip: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<List<AudioClipKioskOutcome>>> PlayLiveAsync(LiveAnnouncementRequest request, CancellationToken ct = default)
+    {
+        try
+        {
+            List<Guid> clientIds = request.ClientIds.Distinct().ToList();
+
+            if (clientIds.Count == 0)
+            {
+                return Result<List<AudioClipKioskOutcome>>.Fail("Choose at least one kiosk.");
+            }
+
+            if (liveSpeech is null)
+            {
+                return Result<List<AudioClipKioskOutcome>>.Fail("Live announcements aren't available on this server.");
+            }
+
+            await using ApplicationDbContext ctx = await contextFactory.CreateDbContextAsync(ct);
+
+            if (!await CompanyFeatureQueries.IsEnabledForCompanyAsync(ctx, request.CompanyId, CompanyFeature.AudioClips, ct))
+            {
+                return Result<List<AudioClipKioskOutcome>>.Fail("Audio clips aren't switched on for this company.");
+            }
+
+            var kiosks = await ctx.Clients
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(x => clientIds.Contains(x.Id) && x.CompanyId == request.CompanyId)
+                .Select(x => new { x.Id, x.Name, x.LocationId, x.MostRecentConnectionId, x.ReportedClientVersion })
+                .ToListAsync(ct);
+
+            HashSet<int> enabledLocationIds = await CompanyFeatureQueries.GetEnabledLocationIdsAsync(ctx, CompanyFeature.AudioClips, ct);
+
+            // One copy in memory for every kiosk this time; it's gone in ten minutes at most.
+            string liveId = liveSpeech.Add(Guid.Empty, request.CompanyId, request.Speech);
+            string words = request.Text.Length <= AudioClipPlay.AnnouncementTextMaxLength ? request.Text : request.Text[..AudioClipPlay.AnnouncementTextMaxLength];
+
+            DateTime utcNow = UtcNow;
+            List<AudioClipKioskOutcome> outcomes = [];
+            List<(AudioClipPlay Play, string ConnectionId, string ClientName)> toSend = [];
+
+            foreach (Guid clientId in clientIds.Where(id => kiosks.All(k => k.Id != id)))
+            {
+                outcomes.Add(new AudioClipKioskOutcome(clientId, "Unknown kiosk", AudioClipPlayStatus.Failed, "Kiosk not found.", null));
+            }
+
+            foreach (var kiosk in kiosks)
+            {
+                AudioClipPlay play = new()
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = request.CompanyId,
+                    AudioClipId = null,
+                    ClientId = kiosk.Id,
+                    Source = AudioClipPlaySource.Live,
+                    TriggeredByUserId = request.TriggeredByUserId,
+                    AnnouncementText = words,
+                    RequestedAtUtc = utcNow
+                };
+
+                if (kiosk.LocationId is int kioskLocationId && !enabledLocationIds.Contains(kioskLocationId))
+                {
+                    play.Status = AudioClipPlayStatus.Failed;
+                    play.Error = "Audio clips aren't switched on for this kiosk's location.";
+                }
+                else if (!SupportsLive(kiosk.ReportedClientVersion))
+                {
+                    play.Status = AudioClipPlayStatus.OutdatedKiosk;
+                    play.Error = $"Needs kiosk version {SpeechAnnouncementRules.MinimumLiveClientVersion} or later.";
+                }
+                else if (!IsConnected(kiosk.MostRecentConnectionId))
+                {
+                    play.Status = AudioClipPlayStatus.Offline;
+                    play.Error = "Kiosk isn't connected.";
+                }
+                else
+                {
+                    play.Status = AudioClipPlayStatus.Sent;
+                    toSend.Add((play, kiosk.MostRecentConnectionId!, kiosk.Name));
+                }
+
+                if (play.Status != AudioClipPlayStatus.Sent)
+                {
+                    play.FinishedAtUtc = utcNow;
+                    outcomes.Add(new AudioClipKioskOutcome(kiosk.Id, kiosk.Name, play.Status, play.Error, play.Id));
+                }
+
+                ctx.AudioClipPlays.Add(play);
+            }
+
+            await ctx.SaveChangesAsync(ct);
+
+            foreach ((AudioClipPlay play, string connectionId, string clientName) in toSend)
+            {
+                AudioClipPlayCommand command = new()
+                {
+                    PlayId = play.Id,
+                    ClipId = Guid.Empty,
+                    ContentVersion = liveId,
+                    FileExtension = ".wav",
+                    Name = "Announcement",
+                    DurationSeconds = request.Speech.DurationSeconds,
+                    Volume = 100,
+                    DuckToPercent = AudioClipDefaults.DuckToPercent,
+                    FadeDownMs = AudioClipDefaults.FadeDownMs,
+                    FadeUpMs = AudioClipDefaults.FadeUpMs,
+                    DoNotCache = true,
+                    StreamPath = $"audioclips/live/{liveId}"
+                };
+
+                AudioClipNowPlaying nowPlaying = new(play.Id, Guid.Empty, "Live announcement", AudioClipPlayStatus.Sent, utcNow);
+                _nowPlaying[play.ClientId] = nowPlaying;
+
+                try
+                {
+                    logger.LogInformation("Dispatching {Method} for a live announcement to client {ClientId} (connection {ConnectionId}), play {PlayId}",
+                        ClientHubMethods.PlayAudioClip, play.ClientId, connectionId, play.Id);
+
+                    await hubContext.Clients.Client(connectionId).SendAsync(ClientHubMethods.PlayAudioClip, command, ct);
+
+                    outcomes.Add(new AudioClipKioskOutcome(play.ClientId, clientName, AudioClipPlayStatus.Sent, null, play.Id));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "Failed to send a live announcement to client {ClientId}", play.ClientId);
+
+                    _nowPlaying.TryRemove(new KeyValuePair<Guid, AudioClipNowPlaying>(play.ClientId, nowPlaying));
+
+                    play.Status = AudioClipPlayStatus.Failed;
+                    play.Error = Truncate($"Couldn't reach the kiosk: {ex.Message}");
+                    play.FinishedAtUtc = UtcNow;
+                    await ctx.SaveChangesAsync(CancellationToken.None);
+
+                    outcomes.Add(new AudioClipKioskOutcome(play.ClientId, clientName, AudioClipPlayStatus.Failed, play.Error, play.Id));
+                }
+
+                OnClipPlaybackChanged?.Invoke(play.ClientId);
+            }
+
+            logger.LogInformation("Live announcement by {UserId} played on {Sent} of {Requested} kiosks",
+                request.TriggeredByUserId, outcomes.Count(x => x.Status == AudioClipPlayStatus.Sent), clientIds.Count);
+
+            return Result<List<AudioClipKioskOutcome>>.Ok(outcomes);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to play a live announcement");
+            return Result<List<AudioClipKioskOutcome>>.Fail($"Failed to make the announcement: {ex.Message}");
         }
     }
 
@@ -297,12 +498,12 @@ public class AudioClipPlaybackService(
                 return;
             }
 
-            if (!await CompanyFeatureQueries.IsEnabledForCompanyAsync(ctx, kiosk.CompanyId, CompanyFeature.AudioClips))
+            if (!await CompanyFeatureQueries.IsEnabledForLocationAsync(ctx, locationId, CompanyFeature.AudioClips))
             {
                 return;
             }
 
-            List<AudioClipPlayCommand> commands = await ScheduledClipCommandsAsync(ctx, locationId, kiosk.CompanyId);
+            List<AudioClipPlayCommand> commands = await PrefetchCommandsAsync(ctx, clientId, locationId, kiosk.CompanyId);
 
             if (commands.Count == 0)
             {
@@ -344,14 +545,65 @@ public class AudioClipPlaybackService(
         }
     }
 
-    private static async Task<List<AudioClipPlayCommand>> ScheduledClipCommandsAsync(ApplicationDbContext ctx, int locationId, int companyId)
+    public async Task PrefetchClipsForKioskAsync(Guid clientId)
     {
+        try
+        {
+            await using ApplicationDbContext ctx = await contextFactory.CreateDbContextAsync();
+
+            string? connectionId = await ctx.Clients
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(x => x.Id == clientId)
+                .Select(x => x.MostRecentConnectionId)
+                .FirstOrDefaultAsync();
+
+            if (IsConnected(connectionId))
+            {
+                await PrefetchScheduledClipsAsync(clientId, connectionId!);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to send clips to client {ClientId} to download ahead", clientId);
+        }
+    }
+
+    // The clips a kiosk should already have when it's asked to play them: those scheduled at its
+    // location, and those an enabled automation rule plays on it. A rule fires on a moment in a
+    // game ("2 minutes left"), so its clip mustn't wait for a download.
+    private static async Task<List<AudioClipPlayCommand>> PrefetchCommandsAsync(ApplicationDbContext ctx, Guid clientId, int locationId, int companyId)
+    {
+        // The parameters are JSON, so they're read here; there are only a handful of rules.
+        List<(string ActionType, string ParametersJson)> actions = (await ctx.AutomationRuleActions
+            .AsNoTracking()
+            .TagWithCallSite()
+            .Where(a => a.IsActive && a.ActionType == AutomationActionTypes.PlayAudioClip
+                && a.AutomationRule!.IsActive && a.AutomationRule.IsEnabled && a.AutomationRule.CompanyId == companyId)
+            .Select(a => new { a.ActionType, a.ParametersJson })
+            .ToListAsync())
+            .Select(a => (a.ActionType, a.ParametersJson))
+            .ToList();
+
+        HashSet<Guid> automated = [];
+
+        foreach ((string actionType, string parametersJson) in actions)
+        {
+            if (AutomationActionTargets.TryRead(actionType, parametersJson, out AutomationActionTarget target) && target.ClientId == clientId)
+            {
+                automated.UnionWith(target.References.Where(r => r.Kind == AutomationActionTargetKind.AudioClip).Select(r => r.Id));
+            }
+        }
+
+        // The company check stays on the clips too: a rule's parameters are only text.
         List<AudioClip> clips = await ctx.AudioClips
             .AsNoTracking()
             .TagWithCallSite()
             .Include(x => x.FileMetadata)
             .Where(x => x.CompanyId == companyId && x.DeleteDate == null && x.FileMetadata!.IsActive
-                && ctx.AudioClipSchedules.Any(s => s.AudioClipId == x.Id && s.LocationId == locationId && s.IsEnabled && s.DeleteDate == null))
+                && (x.LocationId == null || x.LocationId == locationId)
+                && (automated.Contains(x.Id)
+                    || ctx.AudioClipSchedules.Any(s => s.AudioClipId == x.Id && s.LocationId == locationId && s.IsEnabled && s.DeleteDate == null)))
             .ToListAsync();
 
         return clips
@@ -359,6 +611,75 @@ public class AudioClipPlaybackService(
             .Select(x => ToCommand(x, Guid.Empty, AudioClipFormats.ExtensionOf(x.FileMetadata!.FileName)!))
             .ToList();
     }
+
+    private async Task<(string Id, double Seconds)?> RenderLiveAsync(AudioClip clip, Guid clientId, int? locationId, string? partyRoom, Guid? gameClientId, CancellationToken ct)
+    {
+        if (bindings is null || speech is null || liveSpeech is null || clip.SpeechText is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(LiveRenderTimeout);
+
+            ProjectionBindingContext context = new(clip.CompanyId, locationId, clientId, UtcNow, partyRoom, BindingPurpose.Speech, gameClientId);
+
+            string? text = await SpeechTemplate.FillAsync(clip.SpeechText, key => bindings.ResolveTextAsync(key, context, timeout.Token));
+
+            if (text is null)
+            {
+                logger.LogInformation("Live announcement {ClipId} has a part with nothing to say for client {ClientId}; playing its fallback", clip.Id, clientId);
+                return null;
+            }
+
+            // A long part ("Happy 7th birthday, Ava!") can push the words past the limit; cut at a
+            // word rather than refuse and always say the fallback.
+            text = TrimToLimit(text);
+
+            // The preset's settings, as for the stored audio, so live and fallback sound the same;
+            // checked to be the clip's company, since this context sees every company.
+            SpeechVoiceSettings voice = clip.VoicePreset is { } preset && preset.CompanyId == clip.CompanyId
+                ? new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson))
+                : new SpeechVoiceSettings(clip.SpeechVoiceId ?? SpeechVoiceCatalogue.DefaultVoiceId, clip.SpeechRate ?? 1.0, clip.SpeechPitch ?? 0);
+
+            Result<RenderedSpeech> rendered = await speech.RenderAsync(text, voice, timeout.Token).WaitAsync(LiveRenderTimeout, ct);
+
+            if (!rendered.IsSuccess || rendered.Data is null)
+            {
+                logger.LogWarning("Couldn't speak live announcement {ClipId} for client {ClientId}; playing its fallback: {Error}", clip.Id, clientId, rendered.Error);
+                return null;
+            }
+
+            return (liveSpeech.Add(clip.Id, clip.CompanyId, rendered.Data), rendered.Data.DurationSeconds);
+        }
+        catch (Exception ex) when (ex is TimeoutException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("Live announcement {ClipId} took too long for client {ClientId}; playing its fallback", clip.Id, clientId);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Live announcement {ClipId} failed for client {ClientId}; playing its fallback", clip.Id, clientId);
+            return null;
+        }
+    }
+
+    private static string TrimToLimit(string text)
+    {
+        if (text.Length <= SpeechRules.MaxTextLength)
+        {
+            return text;
+        }
+
+        int cut = text.LastIndexOf(' ', SpeechRules.MaxTextLength - 1);
+        return text[..(cut > 0 ? cut : SpeechRules.MaxTextLength)];
+    }
+
+    private static bool SupportsLive(string? reportedVersion) =>
+        ClientVersionFormat.TryNormalize(reportedVersion, out string version)
+        && ClientVersionFormat.Compare(version, SpeechAnnouncementRules.MinimumLiveClientVersion) >= 0;
 
     private static AudioClipPlayCommand ToCommand(AudioClip clip, Guid playId, string extension) => new()
     {

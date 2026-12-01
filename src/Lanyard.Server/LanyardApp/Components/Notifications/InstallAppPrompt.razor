@@ -1,3 +1,5 @@
+@using Lanyard.Application.Services.MobileApp
+@using Microsoft.Extensions.Options
 @using Lanyard.Application.Services.Notifications
 @using Microsoft.Extensions.Logging
 
@@ -26,7 +28,8 @@
                           Title="Close" aria-label="Close" OnClick="NotNowAsync" />
         </div>
 
-        @if (kind is InstallPromptKind.InstallIos or InstallPromptKind.InstallAndroidSteps)
+        @if (kind is InstallPromptKind.InstallIos or InstallPromptKind.InstallAndroidSteps
+             || (kind == InstallPromptKind.InstallNative && HasStoreApp))
         {
             <InstallSteps Device="@device" AppName="@AppName" IconHref="@IconHref" />
         }
@@ -34,7 +37,7 @@
         <div class="install-prompt-actions">
             @switch (kind)
             {
-                case InstallPromptKind.InstallNative:
+                case InstallPromptKind.InstallNative when !HasStoreApp:
                     <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowDownload())" OnClick="InstallAsync">Install</FluentButton>
                     break;
 
@@ -58,7 +61,7 @@
     // Pages where a popup would get in the way: signing in, and the QR clock-in page mid clock-in.
     // (The clock-in terminal and kiosks use EmptyLayout, so this component isn't on them at all.)
     // The account page carries the full Notifications card instead.
-    private static readonly string[] ExcludedPrefixes = ["/login", "/rota/scan", "/account/manage", "/logout", "/handlelogout"];
+    private static readonly string[] ExcludedPrefixes = ["/login", "/rota/scan", "/account/manage", "/get-started", "/logout", "/handlelogout"];
 
     // What the installed app will be called and look like - the company's, when it's known.
     [Parameter] public string AppName { get; set; } = AppInstallLinks.DefaultAppName;
@@ -75,13 +78,20 @@
 
     private string SnoozeKey => kind == InstallPromptKind.EnableNotifications ? "notify" : "install";
 
+    [Inject] private IOptions<MobileAppOptions> MobileApp { get; set; } = default!;
+
+    // This phone's Lanyard app is in the store: the popup offers that instead of Add to Home Screen.
+    private bool HasStoreApp => MobileStoreLinks.For(device, MobileApp.Value) is not null;
+
     private string Title => kind == InstallPromptKind.EnableNotifications
         ? "Turn on notifications"
+        : HasStoreApp ? $"Get the {MobileStoreLinks.AppName} app"
         : device?.IsApple == true ? $"Add {AppName} to your Home Screen" : $"Get {AppName} on your home screen";
 
     private string Subtitle => kind switch
     {
         InstallPromptKind.EnableNotifications => "Get shift reminders and rota changes on this device.",
+        _ when HasStoreApp => "Shift alerts, chat and your next six weeks of shifts, even with no signal.",
         InstallPromptKind.InstallIos when device?.IosSupportsPush == false => "Opens full screen, one tap from your Home Screen.",
         InstallPromptKind.InstallIos => $"The best way to use {AppName} on iPhone, and the only way to get shift alerts on it.",
         _ => "Shift alerts on your phone and a full-screen app, one tap away."
@@ -100,11 +110,11 @@
             return;
         }
 
-        if (kind == InstallPromptKind.EnableNotifications && !bound && PushSender.PublicKey is not null)
+        if (kind == InstallPromptKind.EnableNotifications && !bound && deviceReport is not null && PushSender.IsAvailableFor(deviceReport))
         {
             bound = true;
             dotNetRef ??= DotNetObjectReference.Create(this);
-            await PushTurnOn.BindAsync(JS, enableButton, dotNetRef, PushSender.PublicKey);
+            await PushTurnOn.BindAsync(JS, enableButton, dotNetRef, PushSender.PublicKey ?? string.Empty);
         }
     }
 
@@ -136,7 +146,7 @@
             InstallPromptState promptState = state.ToPromptState();
 
             // Without server keys there's nothing to turn on.
-            if (!PushSender.IsConfigured)
+            if (!PushSender.IsAvailableFor(new DeviceReport(state.UserAgent, state.MaxTouchPoints, state.IsStandalone)))
             {
                 promptState = promptState with { PushSupported = false };
             }

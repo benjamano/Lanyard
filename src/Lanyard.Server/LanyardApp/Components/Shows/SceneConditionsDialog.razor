@@ -1,0 +1,77 @@
+@using Lanyard.App.Components.Conditions
+@using Lanyard.Infrastructure.DTO
+
+@inject IClientService _clientService
+
+@* "Show this scene only when…": the same conditions as an automation's "Only if" and a dashboard
+   widget's "Show only when". Returns the conditions as JSON (null for none) when Done is pressed. *@
+<FluentDialogBody>
+    <ChildContent>
+        @if (_loaded)
+        {
+            <ConditionListEditor Rows="@_rows"
+                                 Clients="@_clients"
+                                 Locations="@_locations"
+                                 Label="Show this scene only when"
+                                 Intro="Screens skip this scene whenever any of these isn't true, and play the next one instead. Times and days are UK venue time. A kiosk that's lost its connection to Lanyard leaves the scene out."
+                                 EmptyText="No conditions, so the scene always shows."
+                                 Error="@_error"
+                                 OnChanged="@Validate" />
+        }
+        else
+        {
+            <FluentSpinner />
+        }
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(!_loaded || _error is not null)" OnClick="@DoneAsync">Done</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [CascadingParameter]
+    public required IDialogInstance Dialog { get; set; }
+
+    [Parameter]
+    public string? ConditionsJson { get; set; }
+
+    /// <summary>The show's company, whose locations can be chosen.</summary>
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    private List<ConditionRow> _rows = [];
+    private IEnumerable<ClientConnectedDTO> _clients = [];
+    private IEnumerable<Location> _locations = [];
+    private string? _error;
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _rows = ConditionRows.From(WidgetShowConditions.Parse(ConditionsJson));
+
+        Result<IEnumerable<ClientConnectedDTO>> clients = await _clientService.GetClientsAsync();
+        _clients = clients.Data ?? [];
+
+        Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync(CompanyId);
+        _locations = locations.Data ?? [];
+
+        Validate();
+        _loaded = true;
+    }
+
+    private void Validate() =>
+        _error = AutomationRuleService.ValidateConditions(ConditionRows.ToConditions(_rows));
+
+    private async Task DoneAsync()
+    {
+        Validate();
+
+        if (_error is not null)
+        {
+            return;
+        }
+
+        await Dialog.CloseAsync(WidgetShowConditions.Serialize(ConditionRows.ToConditions(_rows)) ?? string.Empty);
+    }
+}

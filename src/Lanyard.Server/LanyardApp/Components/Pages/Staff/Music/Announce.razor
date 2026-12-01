@@ -1,0 +1,298 @@
+@page "/announce"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = AudioClipRoles.Play)]
+@attribute [RequiresFeature(CompanyFeature.AudioClips)]
+
+@using Lanyard.Application.Services.AudioClips
+@using Lanyard.Application.Services.Speech
+@using Lanyard.Shared.AudioClips
+@using Lanyard.Shared.Contracts
+
+@inject IAudioClipService _audioClipService
+@inject IVoicePresetService _voicePresetService
+@inject ILiveAnnouncementService _announcementService
+
+<PageTitle>Announce</PageTitle>
+
+<div class="announce">
+    <div class="announce-heading">
+        <div>
+            <FluentText As="@TextTag.H1" Weight="TextWeight.Semibold" Size="TextSize.Size600">Announce</FluentText>
+            <FluentText Class="announce-muted">Type something and it's spoken over the kiosk speakers straight away. The music dips while it plays.</FluentText>
+        </div>
+        <HelpButton AreaKey="@HelpRegistry.Music" Topic="announce" />
+    </div>
+
+    @if (loadError is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+    }
+    else if (kiosks is null)
+    {
+        <FluentStack HorizontalGap="8" VerticalAlignment="VerticalAlignment.Center">
+            <FluentSpinner />
+            <FluentText>Loading...</FluentText>
+        </FluentStack>
+    }
+    else
+    {
+        <FluentCard Height="auto">
+            <div class="announce-form">
+                <FluentTextArea @bind-Value="words" Immediate="true" Label="What to say" Rows="4" Width="100%" Required="true"
+                                Maxlength="@LiveAnnouncementService.MaxLength"
+                                Placeholder="e.g. The blue car in the car park has its lights on." />
+                <FluentText Class="announce-muted">
+                    @(words?.Length ?? 0) of @LiveAnnouncementService.MaxLength characters. What you type is kept for 30 days, with your name,
+                    so managers can see who announced what.
+                </FluentText>
+
+                <FluentSelect TOption="string" TValue="string" @bind-Value="voiceValue" Label="Voice" Width="100%">
+                    @foreach (VoicePresetSummary preset in presets)
+                    {
+                        <FluentOption Value="@(PresetPrefix + preset.Preset.Id.ToString("N"))">Preset: @preset.Preset.Name</FluentOption>
+                    }
+                    @foreach (SpeechVoiceOption voice in voices)
+                    {
+                        <FluentOption Value="@voice.Id" Disabled="@(!voice.IsInstalled)">
+                            @voice.Name: @voice.Description@(voice.IsInstalled ? "" : " (not installed)")
+                        </FluentOption>
+                    }
+                </FluentSelect>
+
+                <div class="announce-kiosks">
+                    <FluentText Weight="TextWeight.Semibold">Kiosks</FluentText>
+                    @if (kiosks.Count == 0)
+                    {
+                        <FluentText Class="announce-muted">There are no kiosks at your location.</FluentText>
+                    }
+                    @foreach (AudioClipKiosk kiosk in kiosks)
+                    {
+                        AudioClipKiosk captured = kiosk;
+                        <div class="announce-kiosk">
+                            <FluentCheckbox Value="@chosen.Contains(kiosk.Id)" ValueChanged="@((bool on) => Toggle(captured.Id, on))"
+                                            Disabled="@(KioskProblem(kiosk) is not null)" Label="@kiosk.Name" />
+                            <FluentText Class="announce-muted">
+                                @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName} · ready"))
+                            </FluentText>
+                        </div>
+                    }
+                </div>
+
+                @if (errorMessage is not null)
+                {
+                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+                }
+
+                <div class="announce-actions">
+                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Megaphone())"
+                                  OnClick="@SpeakAsync" Disabled="@(isSpeaking || chosen.Count == 0 || string.IsNullOrWhiteSpace(words))">
+                        @(isSpeaking ? "Speaking..." : "Speak now")
+                    </FluentButton>
+                    @if (canPreview)
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Speaker2())"
+                                      OnClick="@PreviewAsync" Disabled="@(isPreviewing || string.IsNullOrWhiteSpace(words))">
+                            @(isPreviewing ? "Speaking..." : "Preview")
+                        </FluentButton>
+                    }
+                </div>
+
+                @if (previewUrl is not null)
+                {
+                    <audio @key="previewUrl" class="announce-preview" controls autoplay src="@previewUrl"></audio>
+                }
+
+                @if (outcomes is not null)
+                {
+                    <div class="announce-outcomes">
+                        @foreach (AudioClipKioskOutcome outcome in outcomes)
+                        {
+                            <FluentText>
+                                @outcome.ClientName: @(outcome.Status == AudioClipPlayStatus.Sent ? "speaking now" : outcome.Error ?? outcome.Status.ToString())
+                            </FluentText>
+                        }
+                    </div>
+                }
+            </div>
+        </FluentCard>
+    }
+</div>
+
+@code {
+    private const string PresetPrefix = "preset:";
+
+    private LocationScope? scope;
+    private List<AudioClipKiosk>? kiosks;
+    private List<VoicePresetSummary> presets = [];
+    private IReadOnlyList<SpeechVoiceOption> voices = [];
+    private readonly HashSet<Guid> chosen = [];
+    private string? words;
+    private string voiceValue = SpeechVoiceCatalogue.DefaultVoiceId;
+    private string? previewUrl;
+    private string? errorMessage;
+    private string? loadError;
+    private List<AudioClipKioskOutcome>? outcomes;
+    private bool isSpeaking;
+    private bool isPreviewing;
+    private bool canPreview;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
+
+        if (!scopeResult.IsSuccess || scopeResult.Data is null)
+        {
+            loadError = "Couldn't work out your location. Refresh the page and sign in again.";
+            return;
+        }
+
+        scope = scopeResult.Data;
+        canPreview = scope.IsAdmin || scope.IsManager;
+        voices = _audioClipService.ListVoices();
+
+        if (voices.FirstOrDefault(v => v.IsInstalled) is { } firstInstalled && !voices.Any(v => v.Id == voiceValue && v.IsInstalled))
+        {
+            voiceValue = firstInstalled.Id;
+        }
+
+        Result<List<AudioClipKiosk>> kioskResult = await _audioClipService.ListKiosksAsync(scope);
+        if (!kioskResult.IsSuccess)
+        {
+            loadError = $"Couldn't load the kiosks: {kioskResult.Error}";
+            return;
+        }
+
+        kiosks = kioskResult.Data ?? [];
+
+        Result<List<VoicePresetSummary>> presetResult = await _voicePresetService.ListAsync(scope);
+        presets = presetResult.IsSuccess ? presetResult.Data ?? [] : [];
+
+        // Every ready kiosk is ticked to start with: most venues announce everywhere at once.
+        foreach (AudioClipKiosk kiosk in kiosks.Where(k => KioskProblem(k) is null))
+        {
+            chosen.Add(kiosk.Id);
+        }
+    }
+
+    private static string? KioskProblem(AudioClipKiosk kiosk)
+    {
+        if (!kiosk.AudioClipsOn)
+        {
+            return "Audio clips are off at its location";
+        }
+
+        if (!kiosk.IsOnline)
+        {
+            return "Offline";
+        }
+
+        bool recentEnough = ClientVersionFormat.TryNormalize(kiosk.Version, out string version)
+            && ClientVersionFormat.Compare(version, SpeechAnnouncementRules.MinimumLiveClientVersion) >= 0;
+
+        return recentEnough ? null : $"Needs kiosk version {SpeechAnnouncementRules.MinimumLiveClientVersion}";
+    }
+
+    private void Toggle(Guid kioskId, bool on)
+    {
+        if (on)
+        {
+            chosen.Add(kioskId);
+        }
+        else
+        {
+            chosen.Remove(kioskId);
+        }
+    }
+
+    private (SpeechVoiceSettings Voice, Guid? PresetId) CurrentVoice()
+    {
+        if (voiceValue.StartsWith(PresetPrefix, StringComparison.Ordinal) && Guid.TryParse(voiceValue[PresetPrefix.Length..], out Guid presetId)
+            && presets.FirstOrDefault(p => p.Preset.Id == presetId)?.Preset is VoicePreset preset)
+        {
+            return (new SpeechVoiceSettings(preset.VoiceId, preset.Rate, preset.Pitch, SpeechEffectCatalogue.Parse(preset.EffectsJson)), preset.Id);
+        }
+
+        return (new SpeechVoiceSettings(voiceValue), null);
+    }
+
+    private async Task SpeakAsync()
+    {
+        if (scope is null)
+        {
+            return;
+        }
+
+        if (isSpeaking)
+        {
+            return;
+        }
+
+        // Before anything is awaited, so a double tap is ignored.
+        isSpeaking = true;
+        errorMessage = null;
+        outcomes = null;
+
+        Result<string> user = await _securityService.GetCurrentUserIdAsync();
+        if (!user.IsSuccess || user.Data is null)
+        {
+            isSpeaking = false;
+            errorMessage = "Couldn't work out who you are. Refresh the page and sign in again.";
+            return;
+        }
+
+        (SpeechVoiceSettings voice, Guid? presetId) = CurrentVoice();
+
+        Result<List<AudioClipKioskOutcome>> result = await _announcementService.SpeakNowAsync(scope, new LiveAnnouncement(words ?? string.Empty, voice, presetId, chosen.ToList()), user.Data);
+        isSpeaking = false;
+
+        if (!result.IsSuccess)
+        {
+            errorMessage = result.Error;
+            return;
+        }
+
+        outcomes = result.Data;
+
+        if (outcomes?.Any(o => o.Status == AudioClipPlayStatus.Sent) == true)
+        {
+            _toastService.ShowSuccess("Announcement sent.");
+            words = null;
+        }
+    }
+
+    private async Task PreviewAsync()
+    {
+        if (scope is null)
+        {
+            return;
+        }
+
+        errorMessage = null;
+
+        if (SpeechTemplate.HasParts(words))
+        {
+            errorMessage = "Live parts like {party.child-name} only work in saved announcements on Audio Clips.";
+            return;
+        }
+
+        Result<string> user = await _securityService.GetCurrentUserIdAsync();
+        if (!user.IsSuccess || user.Data is null)
+        {
+            errorMessage = "Couldn't work out who you are. Refresh the page and sign in again.";
+            return;
+        }
+
+        (SpeechVoiceSettings voice, Guid? presetId) = CurrentVoice();
+
+        isPreviewing = true;
+        Result<Guid> preview = await _audioClipService.PreviewSpeechAsync(scope, new AudioClipSpeech(words ?? string.Empty, voice, presetId), user.Data);
+        isPreviewing = false;
+
+        if (!preview.IsSuccess)
+        {
+            errorMessage = preview.Error;
+            return;
+        }
+
+        previewUrl = $"/api/speech/preview/{preview.Data:N}";
+    }
+}

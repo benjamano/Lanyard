@@ -43,6 +43,9 @@ public class MusicPlayerService : IMusicPlayerService
 
     private const int UpNextCount = 5;
 
+    /// <summary>How many songs can be added by hand to one kiosk's queue at once.</summary>
+    public const int MaxAddedSongs = 50;
+
     private readonly IHubContext<SignalRControlHub> _hubContext;
     private readonly ISystemDbContextFactory _contextFactory;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -98,6 +101,11 @@ public class MusicPlayerService : IMusicPlayerService
         public int OrderPosition { get; set; }
 
         public bool IsShuffleEnabled { get; set; }
+
+        // False from when the kiosk (re)connects until it next reports its playback state. A
+        // kiosk that restarted has nothing loaded even though the state above still remembers
+        // its old queue, so "carry on where it left off" mustn't trust that queue until then.
+        public bool HasReportedSinceConnect { get; set; }
         // Defaults to looping the queue so unattended playback keeps going without someone
         // having to arm repeat on every client.
         public RepeatMode RepeatMode { get; set; } = RepeatMode.All;
@@ -111,6 +119,16 @@ public class MusicPlayerService : IMusicPlayerService
         // A playlist waiting to take over when the current song ends (see SetPendingPlaylist).
         public Guid? PendingPlaylistId { get; set; }
         public DateTime PendingSinceUtc { get; set; }
+
+        // Songs someone added by hand ("Play next" / "Add to queue"). They play, front first,
+        // before the playlist carries on. While one plays, OrderPosition stays on the playlist
+        // song that played before it, so the playlist picks up where it left off.
+        public List<Song> AddedSongs { get; set; } = [];
+        public bool IsPlayingAddedSong { get; set; }
+
+        // The last few added songs sent to the kiosk, so a late "now playing" report for one the
+        // server has already moved past (Next pressed twice quickly) is recognised and ignored.
+        public List<Guid> RecentAddedSongIds { get; set; } = [];
 
         public int? CurrentQueueIndex =>
             OrderPosition >= 0 && OrderPosition < PlayOrder.Count ? PlayOrder[OrderPosition] : null;
@@ -211,15 +229,34 @@ public class MusicPlayerService : IMusicPlayerService
         return snapshots;
     }
 
-    private static MusicNowPlayingSnapshot BuildSnapshotLocked(Guid clientId, ClientMusicState state, DateTime nowUtc)
+    public IReadOnlyList<MusicUpNextItem> GetUpNext(Guid clientId, int playlistCount)
     {
-        List<MusicTrackInfo> upNext = [];
+        lock (_lock)
+        {
+            return _stateByClientId.TryGetValue(clientId, out ClientMusicState? state)
+                ? BuildUpNextLocked(state, int.MaxValue, Math.Clamp(playlistCount, 0, 100))
+                : [];
+        }
+    }
+
+    // What plays after the current song: the added songs first (up to count in all), then up to
+    // playlistCount songs of the playlist from where it is.
+    private static List<MusicUpNextItem> BuildUpNextLocked(ClientMusicState state, int count, int playlistCount)
+    {
+        List<MusicUpNextItem> upNext = [];
+
+        for (int i = 0; i < state.AddedSongs.Count && upNext.Count < count; i++)
+        {
+            upNext.Add(new MusicUpNextItem(ToTrack(state.AddedSongs[i]), AddedIndex: i));
+        }
+
+        count = Math.Min(count, upNext.Count + playlistCount);
 
         if (state.PlayOrder.Count > 1)
         {
             bool wraps = state.RepeatMode != RepeatMode.Off;
 
-            for (int step = 1; step < state.PlayOrder.Count && upNext.Count < UpNextCount; step++)
+            for (int step = 1; step < state.PlayOrder.Count && upNext.Count < count; step++)
             {
                 int position = state.OrderPosition + step;
 
@@ -233,9 +270,16 @@ public class MusicPlayerService : IMusicPlayerService
                     position -= state.PlayOrder.Count;
                 }
 
-                upNext.Add(ToTrack(state.Queue[state.PlayOrder[position]]));
+                upNext.Add(new MusicUpNextItem(ToTrack(state.Queue[state.PlayOrder[position]]), AddedIndex: null));
             }
         }
+
+        return upNext;
+    }
+
+    private static MusicNowPlayingSnapshot BuildSnapshotLocked(Guid clientId, ClientMusicState state, DateTime nowUtc)
+    {
+        List<MusicTrackInfo> upNext = BuildUpNextLocked(state, UpNextCount, UpNextCount).Select(x => x.Song).ToList();
 
         return new MusicNowPlayingSnapshot(
             clientId,
@@ -251,7 +295,8 @@ public class MusicPlayerService : IMusicPlayerService
             state.IsShuffleEnabled,
             state.RepeatMode,
             upNext,
-            state.PendingPlaylistId);
+            state.PendingPlaylistId,
+            state.AddedSongs.Count);
     }
 
     private static MusicTrackInfo ToTrack(Song song) => new(song.Id, song.Name, song.AlbumName, song.DurationSeconds);
@@ -317,6 +362,11 @@ public class MusicPlayerService : IMusicPlayerService
             ClientMusicState state = GetOrCreateStateLocked(clientId);
             changed = isNew || !state.IsConnected;
             state.IsConnected = true;
+
+            if (changed)
+            {
+                state.HasReportedSinceConnect = false;
+            }
         }
 
         if (changed)
@@ -358,6 +408,14 @@ public class MusicPlayerService : IMusicPlayerService
         lock (_lock)
         {
             ClientMusicState state = GetOrCreateStateLocked(clientId);
+
+            // An added song is sent without a playlist, so a kiosk reconnecting while one plays
+            // reports none. The playlist it came from still carries on afterwards.
+            if (playlist is null && state.IsPlayingAddedSong)
+            {
+                return Result<bool>.Ok(true);
+            }
+
             changed = state.CurrentPlaylist?.Id != playlist?.Id;
             state.CurrentPlaylist = playlist;
         }
@@ -388,6 +446,7 @@ public class MusicPlayerService : IMusicPlayerService
 
             clientState.CurrentState = state;
             clientState.LastPositionUpdateUtc = nowUtc;
+            clientState.HasReportedSinceConnect = true;
 
             if (state == PlaybackState.Stopped)
             {
@@ -441,7 +500,25 @@ public class MusicPlayerService : IMusicPlayerService
         lock (_lock)
         {
             ClientMusicState state = GetOrCreateStateLocked(clientId);
-            inQueue = TrySetCurrentFromQueueLocked(state, songId) || songId == Guid.Empty;
+
+            if (songId != Guid.Empty && songId != state.CurrentSong?.Id && state.RecentAddedSongIds.Contains(songId))
+            {
+                // A late report for an added song the server has already moved past. Taking it
+                // would lose the added song playing now, or move the playlist's place.
+                _logger.LogInformation("Client {ClientId} reported song {SongId} after moving past it; ignoring", clientId, songId);
+                return;
+            }
+
+            // The kiosk confirming an added song it was told to load. That song may be in the
+            // playlist too, but the playlist's place has to stay where it was.
+            bool isAddedSong = state.IsPlayingAddedSong && state.CurrentSong?.Id == songId;
+
+            if (!isAddedSong)
+            {
+                state.IsPlayingAddedSong = false;
+            }
+
+            inQueue = isAddedSong || TrySetCurrentFromQueueLocked(state, songId) || songId == Guid.Empty;
 
             if (songId == Guid.Empty)
             {
@@ -492,6 +569,27 @@ public class MusicPlayerService : IMusicPlayerService
         return true;
     }
 
+    // The playlist song the queue carries on from: the current song, or while an added song
+    // plays, the playlist song that played before it.
+    private static Song? PlaylistAnchorLocked(ClientMusicState state)
+    {
+        if (!state.IsPlayingAddedSong)
+        {
+            return state.CurrentSong;
+        }
+
+        return state.CurrentQueueIndex is int i && i < state.Queue.Count ? state.Queue[i] : null;
+    }
+
+    private static void NoteAddedSongSentLocked(ClientMusicState state, Guid songId)
+    {
+        state.RecentAddedSongIds.Add(songId);
+        if (state.RecentAddedSongIds.Count > 5)
+        {
+            state.RecentAddedSongIds.RemoveAt(0);
+        }
+    }
+
     /// <summary>
     /// The kiosk telling the server what it has queued - it does this when it reconnects. If the
     /// server already has those songs queued nothing changes: its order, place and shuffle stand.
@@ -528,13 +626,15 @@ public class MusicPlayerService : IMusicPlayerService
         lock (_lock)
         {
             ClientMusicState state = GetOrCreateStateLocked(clientId);
-            int currentIndex = state.CurrentSong is null ? -1 : songs.FindIndex(x => x.Id == state.CurrentSong.Id);
+            Song? anchor = PlaylistAnchorLocked(state);
+            int currentIndex = anchor is null ? -1 : songs.FindIndex(x => x.Id == anchor.Id);
 
             state.Queue = songs;
             state.CurrentPlaylist = playlist ?? state.CurrentPlaylist;
             BuildPlayOrderLocked(state, Math.Max(0, currentIndex));
 
-            if (currentIndex >= 0)
+            // While an added song plays it stays the current song; the anchor only sets the place.
+            if (currentIndex >= 0 && !state.IsPlayingAddedSong)
             {
                 state.CurrentSong = songs[currentIndex];
             }
@@ -802,6 +902,16 @@ public class MusicPlayerService : IMusicPlayerService
 
             shuffleOn = state.IsShuffleEnabled;
             state.PendingPlaylistId = null;
+
+            // Picking new music by hand replaces what was added by hand. The schedule switching
+            // playlists doesn't: songs people asked for still play, after the new first song.
+            if (source == MusicCommandSource.Manual)
+            {
+                state.AddedSongs = [];
+            }
+
+            state.IsPlayingAddedSong = false;
+            state.RecentAddedSongIds = [];
             state.Queue = songs;
             state.CurrentPlaylist = playlist;
             BuildPlayOrderLocked(state, startQueueIndex);
@@ -836,35 +946,101 @@ public class MusicPlayerService : IMusicPlayerService
     {
         Song? song;
         Guid playlistId;
+        Song? dequeued = null;
+        Song? previousSong;
+        bool previousWasAdded;
 
         lock (_lock)
         {
-            if (!_stateByClientId.TryGetValue(clientId, out ClientMusicState? state) || state.PlayOrder.Count == 0)
+            if (!_stateByClientId.TryGetValue(clientId, out ClientMusicState? state)
+                || (state.PlayOrder.Count == 0 && state.AddedSongs.Count == 0))
             {
                 return Result<bool>.Fail("Nothing is queued on this kiosk.");
             }
 
-            // Repeat-one needs a song to repeat; if the playing song was taken out of the playlist
-            // there isn't one in the queue, so move on instead.
-            bool replay = isAutomaticAdvance && state.CurrentQueueIndex is not null;
+            bool repeatOne = isAutomaticAdvance && state.RepeatMode == RepeatMode.One;
+            previousSong = state.CurrentSong;
+            previousWasAdded = state.IsPlayingAddedSong;
 
-            if (!TryMoveNextLocked(state, replay))
+            if (repeatOne && state.IsPlayingAddedSong && state.CurrentSong is not null)
             {
-                return Result<bool>.Fail("That was the end of the queue.");
+                // Repeat-one replays an added song too.
+                song = state.CurrentSong;
+            }
+            else if (state.AddedSongs.Count > 0
+                     && !(repeatOne && state.CurrentQueueIndex is not null && !state.IsPlayingAddedSong))
+            {
+                song = state.AddedSongs[0];
+                state.AddedSongs.RemoveAt(0);
+                state.IsPlayingAddedSong = true;
+                dequeued = song;
+            }
+            else
+            {
+                if (state.PlayOrder.Count == 0)
+                {
+                    return Result<bool>.Fail("That was the end of the queue.");
+                }
+
+                // Repeat-one needs a song to repeat; if the playing song was taken out of the
+                // playlist (or was an added song) there isn't one in the queue, so move on instead.
+                bool replay = isAutomaticAdvance && state.CurrentQueueIndex is not null && !state.IsPlayingAddedSong;
+
+                if (!TryMoveNextLocked(state, replay))
+                {
+                    return Result<bool>.Fail("That was the end of the queue.");
+                }
+
+                song = state.Queue[state.CurrentQueueIndex!.Value];
+                state.IsPlayingAddedSong = false;
             }
 
-            song = state.Queue[state.CurrentQueueIndex!.Value];
             state.CurrentSong = song;
             state.LastKnownPositionSeconds = 0;
             state.LastPositionUpdateUtc = UtcNow;
-            playlistId = state.CurrentPlaylist?.Id ?? Guid.Empty;
+
+            // An added song goes without a playlist: the kiosk keeps any song sent with one in
+            // the queue it reports back on reconnect, which would make it part of the playlist.
+            playlistId = state.IsPlayingAddedSong ? Guid.Empty : state.CurrentPlaylist?.Id ?? Guid.Empty;
+
+            if (state.IsPlayingAddedSong)
+            {
+                NoteAddedSongSentLocked(state, song.Id);
+            }
         }
 
         _logger.LogInformation("Client {ClientId} moving to song {SongId}", clientId, song.Id);
 
         RaiseSongChanged(clientId, song.Id);
 
-        return await SendToClientAsync(clientId, ("Load", [song.Id, playlistId]), ("Play", []));
+        Result<bool> sent = await SendToClientAsync(clientId, ("Load", [song.Id, playlistId]), ("Play", []));
+
+        if (!sent.IsSuccess && dequeued is not null)
+        {
+            // The kiosk never got it: put the added song back rather than lose it.
+            bool restored = false;
+
+            lock (_lock)
+            {
+                if (_stateByClientId.TryGetValue(clientId, out ClientMusicState? state)
+                    && state.IsPlayingAddedSong
+                    && ReferenceEquals(state.CurrentSong, dequeued))
+                {
+                    state.AddedSongs.Insert(0, dequeued);
+                    state.CurrentSong = previousSong;
+                    state.IsPlayingAddedSong = previousWasAdded;
+                    state.RecentAddedSongIds.Remove(dequeued.Id);
+                    restored = true;
+                }
+            }
+
+            if (restored)
+            {
+                RaiseSongChanged(clientId, previousSong?.Id);
+            }
+        }
+
+        return sent;
     }
 
     #endregion
@@ -914,7 +1090,10 @@ public class MusicPlayerService : IMusicPlayerService
                     }
 
                     int oldIndex = state.CurrentQueueIndex ?? 0;
-                    int currentIndex = state.CurrentSong is null ? -1 : songs.FindIndex(x => x.Id == state.CurrentSong.Id);
+
+                    // While an added song plays, the playlist's place is the song before it.
+                    Song? anchor = PlaylistAnchorLocked(state);
+                    int currentIndex = anchor is null ? -1 : songs.FindIndex(x => x.Id == anchor.Id);
 
                     state.Queue = songs;
 
@@ -1067,6 +1246,11 @@ public class MusicPlayerService : IMusicPlayerService
                 state.PendingPlaylistId = null;
                 state.LastKnownPositionSeconds = 0;
                 state.LastPositionUpdateUtc = UtcNow;
+
+                if (source == MusicCommandSource.Manual)
+                {
+                    state.AddedSongs = [];
+                }
             }
         }
 
@@ -1088,11 +1272,17 @@ public class MusicPlayerService : IMusicPlayerService
                 return Result<bool>.Fail("Nothing is queued on this kiosk.");
             }
 
-            if (!TryMovePreviousLocked(state))
+            if (state.IsPlayingAddedSong && state.CurrentQueueIndex is not null)
+            {
+                // Back from an added song is the playlist song that played before it.
+                state.IsPlayingAddedSong = false;
+            }
+            else if (!TryMovePreviousLocked(state))
             {
                 return Result<bool>.Fail("That was the start of the queue.");
             }
 
+            state.IsPlayingAddedSong = false;
             song = state.Queue[state.CurrentQueueIndex!.Value];
             state.CurrentSong = song;
             state.LastKnownPositionSeconds = 0;
@@ -1118,7 +1308,7 @@ public class MusicPlayerService : IMusicPlayerService
             }
 
             songId = state.CurrentSong.Id;
-            playlistId = state.CurrentPlaylist?.Id ?? Guid.Empty;
+            playlistId = state.IsPlayingAddedSong ? Guid.Empty : state.CurrentPlaylist?.Id ?? Guid.Empty;
             state.LastKnownPositionSeconds = 0;
             state.LastPositionUpdateUtc = UtcNow;
         }
@@ -1141,15 +1331,27 @@ public class MusicPlayerService : IMusicPlayerService
     /// Turning shuffle on shuffles everything after the current song; turning it off goes back to
     /// playlist order from the current song. Either way the song playing carries on.
     /// </summary>
-    public Task<bool> ToggleShuffle(Guid clientId)
+    public Task<bool> ToggleShuffle(Guid clientId) => ChangeShuffle(clientId, enabled: null);
+
+    public Task<bool> SetShuffle(Guid clientId, bool enabled) => ChangeShuffle(clientId, enabled);
+
+    // enabled null = flip it. Setting it to what it already is changes nothing, so the play
+    // order (and what plays next) stays put.
+    private Task<bool> ChangeShuffle(Guid clientId, bool? enabled)
     {
         bool isEnabled;
 
         lock (_lock)
         {
             ClientMusicState state = GetOrCreateStateLocked(clientId);
-            state.IsShuffleEnabled = !state.IsShuffleEnabled;
-            isEnabled = state.IsShuffleEnabled;
+            bool target = enabled ?? !state.IsShuffleEnabled;
+            if (state.IsShuffleEnabled == target)
+            {
+                return Task.FromResult(target);
+            }
+
+            state.IsShuffleEnabled = target;
+            isEnabled = target;
 
             if (state.CurrentQueueIndex is int current)
             {
@@ -1192,6 +1394,34 @@ public class MusicPlayerService : IMusicPlayerService
         return Task.FromResult(mode);
     }
 
+    public Task<RepeatMode> SetRepeatMode(Guid clientId, RepeatMode mode)
+    {
+        bool changed;
+
+        lock (_lock)
+        {
+            ClientMusicState state = GetOrCreateStateLocked(clientId);
+            changed = state.RepeatMode != mode;
+            state.RepeatMode = mode;
+        }
+
+        if (changed)
+        {
+            RaiseNowPlaying(clientId);
+        }
+
+        return Task.FromResult(mode);
+    }
+
+    public bool IsPlaylistLoaded(Guid clientId, Guid playlistId) => Read(clientId,
+        s => s.IsConnected
+            && s.HasReportedSinceConnect
+            && s.CurrentState != PlaybackState.Stopped
+            && s.CurrentSong is not null
+            && s.Queue.Count > 0
+            && s.CurrentPlaylist?.Id == playlistId,
+        false);
+
     public async Task<Result<bool>> Seek(Guid clientId, double positionSeconds)
     {
         double normalizedSeconds;
@@ -1229,6 +1459,206 @@ public class MusicPlayerService : IMusicPlayerService
         RaiseNowPlaying(clientId);
 
         return await SendCommandAsync(clientId, "SetVolume", [normalizedVolume], source);
+    }
+
+    #endregion
+
+    #region Added songs
+
+    public async Task<Result<int>> AddToQueue(Guid clientId, Guid songId, bool playNext)
+    {
+        Song? song;
+
+        try
+        {
+            song = await LoadSongForClientAsync(clientId, songId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to look up song {SongId} to add to client {ClientId}'s queue", songId, clientId);
+            return Result<int>.Fail($"Couldn't add that song: {ex.Message}");
+        }
+
+        if (song is null)
+        {
+            return Result<int>.Fail("That song is no longer available.");
+        }
+
+        bool playNow;
+        int position;
+
+        lock (_lock)
+        {
+            ClientMusicState state = GetOrCreateStateLocked(clientId);
+
+            // Nothing to queue behind: play it straight away rather than leave it waiting for a
+            // Play that has nothing loaded.
+            playNow = state.CurrentSong is null;
+
+            if (playNow)
+            {
+                state.CurrentSong = song;
+                state.IsPlayingAddedSong = true;
+                state.LastKnownPositionSeconds = 0;
+                state.LastPositionUpdateUtc = UtcNow;
+                NoteAddedSongSentLocked(state, song.Id);
+                position = 0;
+            }
+            else
+            {
+                if (state.AddedSongs.Count >= MaxAddedSongs)
+                {
+                    return Result<int>.Fail($"The queue is full - it holds {MaxAddedSongs} added songs.");
+                }
+
+                if (playNext)
+                {
+                    state.AddedSongs.Insert(0, song);
+                    position = 1;
+                }
+                else
+                {
+                    state.AddedSongs.Add(song);
+                    position = state.AddedSongs.Count;
+                }
+            }
+        }
+
+        _logger.LogInformation("Song {SongId} added to client {ClientId}'s queue (play next: {PlayNext}, playing now: {PlayNow})",
+            songId, clientId, playNext, playNow);
+
+        if (!playNow)
+        {
+            RaiseNowPlaying(clientId);
+            return Result<int>.Ok(position);
+        }
+
+        RaiseSongChanged(clientId, song.Id);
+
+        Result<bool> sent = await SendToClientAsync(clientId, ("Load", [song.Id, Guid.Empty]), ("Play", []));
+        if (!sent.IsSuccess)
+        {
+            // The kiosk never got it, so it isn't playing: don't leave screens saying it is.
+            bool undone = false;
+
+            lock (_lock)
+            {
+                if (_stateByClientId.TryGetValue(clientId, out ClientMusicState? state) && ReferenceEquals(state.CurrentSong, song))
+                {
+                    state.CurrentSong = null;
+                    state.IsPlayingAddedSong = false;
+                    state.RecentAddedSongIds.Remove(song.Id);
+                    undone = true;
+                }
+            }
+
+            if (undone)
+            {
+                RaiseSongChanged(clientId, null);
+            }
+
+            return Result<int>.Fail(sent.Error ?? "Couldn't reach the kiosk.");
+        }
+
+        NoteSource(clientId, MusicCommandSource.Manual);
+        return Result<int>.Ok(0);
+    }
+
+    public Result<bool> RemoveFromQueue(Guid clientId, int addedIndex, Guid songId)
+    {
+        lock (_lock)
+        {
+            if (!TryGetAddedLocked(clientId, addedIndex, songId, out ClientMusicState? state))
+            {
+                return Result<bool>.Fail("The queue has changed - that song isn't there any more.");
+            }
+
+            state.AddedSongs.RemoveAt(addedIndex);
+        }
+
+        RaiseNowPlaying(clientId);
+        return Result<bool>.Ok(true);
+    }
+
+    public Result<bool> MoveInQueue(Guid clientId, int fromIndex, int toIndex, Guid songId)
+    {
+        lock (_lock)
+        {
+            if (!TryGetAddedLocked(clientId, fromIndex, songId, out ClientMusicState? state))
+            {
+                return Result<bool>.Fail("The queue has changed - that song isn't there any more.");
+            }
+
+            int target = Math.Clamp(toIndex, 0, state.AddedSongs.Count - 1);
+            if (target == fromIndex)
+            {
+                return Result<bool>.Ok(true);
+            }
+
+            Song song = state.AddedSongs[fromIndex];
+            state.AddedSongs.RemoveAt(fromIndex);
+            state.AddedSongs.Insert(target, song);
+        }
+
+        RaiseNowPlaying(clientId);
+        return Result<bool>.Ok(true);
+    }
+
+    // The index and song id together, so a screen acting on a list that's just changed under it
+    // (someone else removed a song) can't remove or move the wrong one.
+    private bool TryGetAddedLocked(Guid clientId, int index, Guid songId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ClientMusicState? state)
+    {
+        return _stateByClientId.TryGetValue(clientId, out state)
+            && index >= 0
+            && index < state.AddedSongs.Count
+            && state.AddedSongs[index].Id == songId;
+    }
+
+    public async Task<string?> GetPlaylistNameAsync(Guid clientId, Guid playlistId)
+    {
+        try
+        {
+            await using ApplicationDbContext context = await _contextFactory.CreateDbContextAsync();
+
+            return await context.Playlists
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(x => x.Id == playlistId
+                    && x.DeleteDate == null
+                    && context.Clients.Any(c => c.Id == clientId && c.CompanyId == x.CompanyId))
+                .Select(x => x.Name)
+                .FirstOrDefaultAsync();
+        }
+        catch (Exception ex)
+        {
+            // Only a label; the screen falls back to "the scheduled playlist".
+            _logger.LogWarning(ex, "Failed to look up the name of playlist {PlaylistId}", playlistId);
+            return null;
+        }
+    }
+
+    // An active song from the same company as the kiosk. The player itself is unfiltered, so this
+    // is what stops a screen queueing another company's song.
+    private async Task<Song?> LoadSongForClientAsync(Guid clientId, Guid songId)
+    {
+        await using ApplicationDbContext context = await _contextFactory.CreateDbContextAsync();
+
+        int? companyId = await context.Clients
+            .AsNoTracking()
+            .TagWithCallSite()
+            .Where(x => x.Id == clientId)
+            .Select(x => (int?)x.CompanyId)
+            .FirstOrDefaultAsync();
+
+        if (companyId is null)
+        {
+            return null;
+        }
+
+        return await context.Songs
+            .AsNoTracking()
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.Id == songId && x.IsActive && x.CompanyId == companyId);
     }
 
     #endregion

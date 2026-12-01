@@ -211,9 +211,19 @@ public class GdprServiceTests
         Guid courseId = Guid.NewGuid();
         Guid assignmentId = Guid.NewGuid();
         Guid announcementId = Guid.NewGuid();
+        Guid voicePresetId = Guid.NewGuid();
 
         await using (ApplicationDbContext ctx = new(options))
         {
+            ctx.VoicePresets.Add(new VoicePreset
+            {
+                Id = voicePresetId,
+                Name = "Arena announcer",
+                VoiceId = "piper-vctk-p254",
+                CreatedByUserId = target.Id,
+                CreateDate = DateTime.UtcNow
+            });
+
             ctx.Playlists.Add(new Playlist
             {
                 Id = playlistId,
@@ -274,6 +284,10 @@ public class GdprServiceTests
         Assert.IsNotNull(announcement);
         Assert.IsNull(announcement.CreatedByUserId);
         Assert.AreEqual("Fire drill", announcement.Title);
+
+        VoicePreset? voicePreset = await verifyCtx.VoicePresets.FindAsync(voicePresetId);
+        Assert.IsNotNull(voicePreset);
+        Assert.IsNull(voicePreset.CreatedByUserId);
     }
 
     [TestMethod]
@@ -654,6 +668,42 @@ public class GdprServiceTests
 
         Assert.IsFalse(await verifyCtx.StaffAvailabilities.IgnoreQueryFilters().AnyAsync(x => x.UserId == target.Id));
         Assert.IsNull((await verifyCtx.StaffAvailabilities.SingleAsync(x => x.Id == setForAdmin)).UpdatedByUserId);
+    }
+
+    [TestMethod]
+    public async Task EraseUserDataAsync_RemovesTheirDateOfBirthAndClearsTheirNameFromOthers()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        UserManager<UserProfile> userManager = BuildUserManager(options);
+
+        UserProfile admin = await SeedUserAsync(userManager, "Ada", "Min", "admin@example.com");
+        UserProfile target = await SeedUserAsync(userManager);
+
+        Guid setByTarget = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Users.Add(new UserProfile { Id = ApplicationDbContext.SystemDeletedUserPlaceholderId, UserName = "deleted-user" });
+            ctx.YoungWorkerStatuses.Add(new YoungWorkerStatus { Id = Guid.NewGuid(), CompanyId = 1, UserId = target.Id, DateOfBirth = new DateOnly(2010, 3, 1), UpdatedByUserId = admin.Id });
+            ctx.YoungWorkerStatuses.Add(new YoungWorkerStatus { Id = Guid.NewGuid(), CompanyId = 2, UserId = target.Id, DateOfBirth = new DateOnly(2010, 3, 1) });
+            ctx.YoungWorkerStatuses.Add(new YoungWorkerStatus { Id = setByTarget, CompanyId = 1, UserId = admin.Id, DateOfBirth = new DateOnly(2010, 3, 1), UpdatedByUserId = target.Id });
+
+            await ctx.SaveChangesAsync();
+        }
+
+        Mock<ISecurityService> securityServiceMock = BuildSecurityServiceMock(isAdmin: true, admin);
+        GdprService service = BuildService(options, userManager, securityServiceMock);
+
+        Result<bool> result = await service.EraseUserDataAsync(target.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using ApplicationDbContext verifyCtx = new(options);
+
+        Assert.IsFalse(await verifyCtx.YoungWorkerStatuses.IgnoreQueryFilters().AnyAsync(x => x.UserId == target.Id));
+        YoungWorkerStatus kept = await verifyCtx.YoungWorkerStatuses.IgnoreQueryFilters().SingleAsync(x => x.Id == setByTarget);
+        Assert.IsNull(kept.UpdatedByUserId);
+        Assert.AreEqual(new DateOnly(2010, 3, 1), kept.DateOfBirth);
     }
 
     [TestMethod]

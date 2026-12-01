@@ -71,4 +71,67 @@ public class MusicServiceTests
         Assert.AreEqual(MusicService.MaxPageSize, page.Items.Count);
         Assert.AreEqual(MusicService.MaxPageSize + 10, page.Total);
     }
+
+    [TestMethod]
+    public async Task Search_CanBeKeptToOnePlaylistAndOneCompany()
+    {
+        DbContextOptions<ApplicationDbContext> options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+        Guid playlistId = Guid.NewGuid();
+        Guid inPlaylist = Guid.NewGuid();
+        Guid removedFromPlaylist = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Songs.Add(new Song { Id = inPlaylist, Name = "Song in playlist", AlbumName = "A", FilePath = "x.mp3", IsActive = true, CreateDate = DateTime.UtcNow, CompanyId = 1 });
+            ctx.Songs.Add(new Song { Id = removedFromPlaylist, Name = "Song taken out", AlbumName = "A", FilePath = "x.mp3", IsActive = true, CreateDate = DateTime.UtcNow, CompanyId = 1 });
+            ctx.Songs.Add(new Song { Id = Guid.NewGuid(), Name = "Song elsewhere", AlbumName = "A", FilePath = "x.mp3", IsActive = true, CreateDate = DateTime.UtcNow, CompanyId = 1 });
+            ctx.Songs.Add(new Song { Id = Guid.NewGuid(), Name = "Song another company", AlbumName = "A", FilePath = "x.mp3", IsActive = true, CreateDate = DateTime.UtcNow, CompanyId = 2 });
+            ctx.Playlists.Add(new Playlist { Id = playlistId, Name = "Lobby", CreateDate = DateTime.UtcNow, CompanyId = 1 });
+            ctx.PlaylistSongMembers.Add(new PlaylistSongMember { SongId = inPlaylist, PlaylistId = playlistId, CreateDate = DateTime.UtcNow });
+            ctx.PlaylistSongMembers.Add(new PlaylistSongMember { SongId = removedFromPlaylist, PlaylistId = playlistId, CreateDate = DateTime.UtcNow, DeleteDate = DateTime.UtcNow });
+            await ctx.SaveChangesAsync();
+        }
+
+        Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
+        factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(options));
+        MusicService service = new(factory.Object);
+
+        PagedResult<LibrarySong> playlistOnly = (await service.SearchSongsAsync(new MusicSongQuery("song", 0, 50, PlaylistId: playlistId))).Data!;
+        PagedResult<LibrarySong> companyOnly = (await service.SearchSongsAsync(new MusicSongQuery(null, 0, 50, CompanyId: 1))).Data!;
+
+        CollectionAssert.AreEqual(new[] { "Song in playlist" }, playlistOnly.Items.Select(x => x.Name).ToList());
+        Assert.AreEqual(3, companyOnly.Total, "Another company's songs are never listed.");
+    }
+
+    [TestMethod]
+    public async Task GetKiosks_CanBeKeptToOneCompanyAndLocation()
+    {
+        DbContextOptions<ApplicationDbContext> options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Clients.Add(new Client { Id = Guid.NewGuid(), Name = "Ipswich lobby", CompanyId = 1, LocationId = 1 });
+            ctx.Clients.Add(new Client { Id = Guid.NewGuid(), Name = "Ipswich bar", CompanyId = 1, LocationId = 1 });
+            ctx.Clients.Add(new Client { Id = Guid.NewGuid(), Name = "Wisbech lobby", CompanyId = 1, LocationId = 2 });
+            ctx.Clients.Add(new Client { Id = Guid.NewGuid(), Name = "Another company", CompanyId = 2, LocationId = 1 });
+            await ctx.SaveChangesAsync();
+        }
+
+        Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
+        factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(options));
+        MusicService service = new(factory.Object);
+
+        IReadOnlyList<MusicKiosk> company = (await service.GetKiosksAsync(1, null)).Data!;
+        IReadOnlyList<MusicKiosk> ipswich = (await service.GetKiosksAsync(1, 1)).Data!;
+
+        Assert.AreEqual(3, company.Count);
+        CollectionAssert.AreEqual(new[] { "Ipswich bar", "Ipswich lobby" }, ipswich.Select(x => x.Name).ToList());
+        Assert.IsTrue(ipswich.All(x => x.LocationId == 1));
+    }
 }
+

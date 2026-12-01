@@ -163,6 +163,13 @@ public class RotaService(
                 .GroupBy(x => x.UserId)
                 .ToDictionary(g => g.Key, g => g.First());
 
+            // Young workers' limits are judged on every shift they work, at every location, with the
+            // weeks either side for rest at the edges.
+            Dictionary<string, YoungWorkerProfile> youngWorkers =
+                await ShiftClaimRules.LoadYoungWorkerProfilesAsync(ctx, rowIds, firstWeek.AddDays(-1));
+            ILookup<string, WorkBlock> youngShifts = await ShiftClaimRules.LoadWorkBlocksAsync(ctx, youngWorkers.Keys.ToList(),
+                windowStartUtc - YoungWorkerRules.LookAround, windowEndUtc + YoungWorkerRules.LookAround);
+
             HashSet<string> memberSet = memberIds.ToHashSet();
             List<DateOnly> weekStarts = [];
 
@@ -205,6 +212,12 @@ public class RotaService(
 
                         warnings.AddRange(weekWarnings);
                         warnings.AddRange(ContractCompliance.ShiftsDuringTimeOff(user.Id, week, inWeek, approvedTimeOff));
+
+                        if (youngWorkers.TryGetValue(user.Id, out YoungWorkerProfile? young))
+                        {
+                            warnings.AddRange(YoungWorkerRules.EvaluateWeek(young, week, youngShifts[user.Id])
+                                .Select(x => new ContractWarning(user.Id, week, ContractWarningKind.YoungWorkerLimit, x.Message)));
+                        }
                     }
                 }
 
@@ -217,7 +230,9 @@ public class RotaService(
                     isMember)
                 {
                     TimeOff = userTimeOff,
-                    Availability = availabilityByUser[user.Id].ToList()
+                    Availability = availabilityByUser[user.Id].ToList(),
+                    IsYoungWorker = youngWorkers.TryGetValue(user.Id, out YoungWorkerProfile? youngProfile)
+                        && (youngProfile.IsUnder18On(from) || youngProfile.IsUnder18On(to))
                 });
             }
 
@@ -394,6 +409,13 @@ public class RotaService(
                 {
                     warnings.Add($"This person has said they can't work {StaffAvailabilityRules.Describe(unavailable)}.");
                 }
+            }
+
+            // Young worker limits: staff can't take a shift that breaks one, but a manager giving it
+            // to them directly is making that call (cover in an emergency), so only a warning.
+            if (shift.UserId is string youngId)
+            {
+                warnings.AddRange((await ShiftClaimRules.YoungWorkerBreachesAsync(ctx, youngId, shift)).Select(x => x.Message));
             }
 
             DateTime now = DateTime.UtcNow;
@@ -874,6 +896,56 @@ public class RotaService(
         catch (Exception ex)
         {
             return Result<List<Shift>>.Fail($"Failed to load shifts: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<List<PublishedShift>>> GetPublishedShiftsForUserAsync(string userId, DateTime fromUtc, DateTime toUtc)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            // A row with no snapshot (published before the columns existed and missed the
+            // back-fill) falls back to its live values, as in CalendarFeedService.
+            var rows = await ctx.Shifts
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId && x.PublishedDateUtc != null && (x.IsActive || x.RemovalPending)
+                    && (x.PublishedEndUtc ?? x.EndUtc) > fromUtc
+                    && (x.PublishedStartUtc ?? x.StartUtc) < toUtc)
+                .Select(x => new
+                {
+                    x.Id,
+                    StartUtc = x.PublishedEndUtc != null ? x.PublishedStartUtc ?? x.StartUtc : x.StartUtc,
+                    EndUtc = x.PublishedEndUtc ?? x.EndUtc,
+                    BreakMinutes = x.PublishedEndUtc != null ? x.PublishedBreakMinutes ?? 0 : x.BreakMinutes,
+                    PositionId = x.PublishedEndUtc != null ? x.PublishedStaffPositionId : x.StaffPositionId,
+                    LocationName = x.Location!.Name,
+                })
+                .ToListAsync();
+
+            List<Guid> positionIds = rows.Select(x => x.PositionId).OfType<Guid>().Distinct().ToList();
+
+            Dictionary<Guid, StaffPosition> positions = await ctx.StaffPositions
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(x => positionIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id);
+
+            List<PublishedShift> shifts = rows
+                .Select(x =>
+                {
+                    StaffPosition? position = x.PositionId is Guid id ? positions.GetValueOrDefault(id) : null;
+                    return new PublishedShift(x.Id, x.StartUtc, x.EndUtc, x.BreakMinutes, position?.Name, position?.ColorIndex, x.LocationName);
+                })
+                .OrderBy(x => x.StartUtc)
+                .ToList();
+
+            return Result<List<PublishedShift>>.Ok(shifts);
+        }
+        catch (Exception ex)
+        {
+            return Result<List<PublishedShift>>.Fail($"Failed to load published shifts: {ex.Message}");
         }
     }
 

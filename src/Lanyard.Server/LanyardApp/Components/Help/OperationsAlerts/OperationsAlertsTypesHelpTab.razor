@@ -23,6 +23,47 @@
         </FluentText>
     </HelpSection>
 
+    <HelpSection Title="Checklist missed (Warning)">
+        <FluentText>
+            A checklist under Rota &gt; Checklists went past its due time with tasks still to tick. A checklist with no set time
+            counts as missed once its day is over. There's one alert per checklist per day, and the location's Managers get a
+            push. It clears itself if the checklist is finished late. Open Checklists Today to see what was and wasn't done.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Party staffing out of date (Warning)">
+        <FluentText>
+            A party or private hire was booked, moved, changed or cancelled - by hand or by the Just Step booking import - after
+            the rota for its day was built, so the party staff on the rota no longer match the bookings. It's only raised for
+            today and the next 14 days, and only for days that already have shifts on the rota. There's one alert per location
+            per day, and the company's Admins and the location's Managers get one push for each change or import, however many
+            days it affected (not the person who made the change). Press
+            <strong>Rerun Auto-build for that day</strong> to open the rota with Auto-build ready for just that day. It adds
+            the missing party staff and takes off draft shifts for cancelled parties. A <em>published</em> shift for a cancelled
+            or moved party is never changed for you: the alert says whose it is, so you can change or remove it on the rota and
+            publish. The alert clears itself once the day matches the bookings again (within 15 minutes of a change on the rota).
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Booking import failed (Warning)">
+        <FluentText>
+            The Just Step Online booking import couldn't run for a location: the sign-in was refused, the stored password
+            couldn't be read, or Just Step didn't answer. Admins get a push. It clears the next time the import runs
+            successfully, or when the import (or Parties) is switched off at that location. Open Booking Import to check the
+            sign-in details and see each run.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Checklist reading (Warning)">
+        <FluentText>
+            Someone recorded a checklist reading, such as a fridge temperature, outside the task's acceptable range. It's
+            raised the moment the task is ticked, on a phone, the clock-in terminal or a kiosk, and shows the reading, the
+            range, who ticked it and any note they added. The task decides whether the location's Managers also get a push.
+            There's one alert per task per day; another reading outside the range updates it. It clears itself when someone
+            records a reading inside the range for that task the same day. Taking the tick back doesn't clear it.
+        </FluentText>
+    </HelpSection>
+
     <HelpSection Title="Training overdue (Warning)">
         <FluentText>
             Someone's training is past its due date. It clears when they complete it, or the course is no longer assigned to

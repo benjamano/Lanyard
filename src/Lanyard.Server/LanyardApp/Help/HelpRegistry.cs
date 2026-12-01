@@ -65,6 +65,7 @@ public static class HelpRegistry
     public const string MyTraining = "my-training";
     public const string Rota = "rota";
     public const string MyShifts = "my-shifts";
+    public const string GetStarted = "get-started";
     public const string Users = "users";
     public const string Compliance = "compliance";
     public const string Onboarding = "onboarding";
@@ -80,6 +81,8 @@ public static class HelpRegistry
     public const string Dmx = "dmx";
     public const string Kiosks = "kiosks";
     public const string OperationsAlerts = "operations-alerts";
+    public const string ManageChecklists = "manage-checklists";
+    public const string Checklists = "checklists";
     public const string Insights = "insights";
     public const string WhatsOn = "whats-on";
     public const string Parties = "parties";
@@ -88,6 +91,18 @@ public static class HelpRegistry
 
     public static IReadOnlyList<HelpArea> Areas { get; } =
     [
+        new(GetStarted,
+            "Getting Set Up",
+            "Putting the app on your phone, turning on notifications and Face ID or fingerprint sign-in.",
+            HelpAudience.Everyone,
+            () => new Icons.Regular.Size20.PhoneCheckmark(),
+            [
+                new("phone", "Setting Up Your Phone"),
+                new("troubleshooting", "Notifications Not Arriving"),
+                new("team", "Setting Up Your Team")
+            ],
+            ["/get-started"]),
+
         new(MyTraining,
             "My Training",
             "Taking the courses assigned to you, quizzes, retakes and certificates.",
@@ -100,6 +115,17 @@ public static class HelpRegistry
             ],
             ["/training"],
             Feature: CompanyFeature.Training),
+
+        new(Checklists,
+            "Checklists",
+            "Ticking off today's opening, closing and other checklists on your phone.",
+            HelpAudience.Everyone,
+            () => new Icons.Regular.Size20.TaskListLtr(),
+            [
+                new("overview", "Ticking Tasks")
+            ],
+            ["/checklists"],
+            Feature: CompanyFeature.Checklists),
 
         new(MyShifts,
             "My Shifts",
@@ -166,6 +192,7 @@ public static class HelpRegistry
             [
                 new("overview", "Overview"),
                 new("editing", "Editing a Dashboard"),
+                new("devices", "Phones & TVs"),
                 new("widgets", "Widgets")
             ],
             ["/manage/dashboards"]),
@@ -216,22 +243,22 @@ public static class HelpRegistry
             [
                 new("player", "Music"),
                 new("schedule", "Music Schedule"),
-                new("clips", "Audio Clips")
+                new("clips", "Audio Clips"),
+                new("announce", "Announce")
             ],
-            ["/music", "/manage/music-schedule", "/manage/audio-clips"],
+            ["/music", "/manage/music-schedule", "/manage/audio-clips", "/announce"],
             Roles: "Admin,Manager,CanControlMusic,CanManagePlaylists,CanPlayAudioClips"),
 
         new(Projection,
             "Projection",
-            "Building projection programs, controlling what's on screen, and step templates.",
+            "Building shows for projection screens, waiting for laser games, and controlling what's on screen.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.ProjectionScreenText(),
             [
-                new("programs", "Programs"),
-                new("control", "Projection Control"),
-                new("templates", "Templates")
+                new("programs", "Shows"),
+                new("control", "Projection Control")
             ],
-            ["/manage/projectionprograms", "/manage/projectioncontrol", "/manage/projectiontemplates"],
+            ["/manage/shows", "/manage/projectionprograms", "/manage/projectioncontrol"],
             Roles: "Admin,Manager"),
 
         new(Automation,
@@ -262,12 +289,13 @@ public static class HelpRegistry
 
         new(Kiosks,
             "Kiosks",
-            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, and software updates.",
+            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, recording and replaying laser games, and software updates.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Laptop(),
             [
                 new("overview", "Kiosks & Health"),
                 new("settings", "Kiosk Settings"),
+                new("recording", "Recording & Replay"),
                 new("updates", "Updates & Releases")
             ],
             ["/manage/clients", "/manage/client-releases"],
@@ -326,7 +354,8 @@ public static class HelpRegistry
                 new("runs", "Import Runs & Alerts")
             ],
             ["/manage/booking-import"],
-            Roles: "Admin"),
+            Roles: "Admin",
+            Feature: CompanyFeature.Parties),
 
         new(Feedback,
             "Lanyard Feedback",
@@ -341,7 +370,7 @@ public static class HelpRegistry
 
         new(Users,
             "Users & Roles",
-            "Adding staff, their profiles, roles and permissions, locations, company features and sign-in security.",
+            "Adding staff, their profiles, roles and permissions, locations, company features, sign-in security and who has set up their phone.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.PeopleTeam(),
             [
@@ -349,10 +378,26 @@ public static class HelpRegistry
                 new("profile", "A Person's Profile"),
                 new("roles", "Roles & Permissions"),
                 new("locations", "Companies & Locations"),
-                new("security", "Sign-in & Security")
+                new("security", "Sign-in & Security"),
+                new("staff-setup", "Staff Set-up")
             ],
-            ["/manage/users", "/manage/roles", "/manage/companies-locations"],
+            ["/manage/users", "/manage/roles", "/manage/companies-locations", "/manage/staff-setup"],
             Roles: "Admin,Manager"),
+
+        new(ManageChecklists,
+            "Checklists",
+            "Setting up a location's opening, closing and other checklists, and when they're due.",
+            HelpAudience.Managers,
+            () => new Icons.Regular.Size20.TaskListLtr(),
+            [
+                new("overview", "Overview"),
+                new("setup", "Setting Up"),
+                new("today", "Today & History"),
+                new("readings", "Readings History")
+            ],
+            ["/manage/checklists"],
+            Roles: "Admin,Manager",
+            Feature: CompanyFeature.Checklists),
 
         new(OperationsAlerts,
             "Operations Alerts",

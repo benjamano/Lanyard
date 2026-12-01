@@ -1,5 +1,6 @@
 ﻿@using Lanyard.Shared.Kiosk
 @using Lanyard.App.Components.ProjectionPrograms
+@using Lanyard.App.Components.Conditions
 @using Lanyard.Application.Services
 @using Lanyard.Infrastructure.Models
 @using Lanyard.Infrastructure.Enum
@@ -15,6 +16,7 @@
 @inject IProjectionProgramService _projectionProgramService
 @inject IDmxSceneService _dmxSceneService
 @inject Lanyard.Application.Services.AudioClips.IAudioClipService _audioClipService
+@inject Lanyard.Application.Services.Speech.IVoicePresetService _voicePresetService
 @inject ILogger<AddEditAutomationRuleDialog> _logger
 @inject Lanyard.Application.Services.Tenancy.ITenantContext _tenant
 @inject ICompanyFeatureService _companyFeatures
@@ -235,163 +237,15 @@
         }
         else if (_currentStepIndex == 1)
         {
-            <div class="conditions-step">
-                <FluentText>
-                    Optional. The rule only runs if every condition is true at the moment it's triggered. Times and days are UK venue time.
-                </FluentText>
-
-                @if (_conditionRows.Count == 0)
-                {
-                    <div class="conditions-empty">No conditions, so the rule runs every time it's triggered.</div>
-                }
-
-                @for (int i = 0; i < _conditionRows.Count; i++)
-                {
-                    int index = i;
-                    ConditionRow row = _conditionRows[index];
-
-                    <div class="condition-row">
-                        <div class="condition-row-header">
-                            <div class="condition-type">
-                                <FluentSelect TOption="string"
-                                              TValue="string"
-                                              Label="Only if"
-                                              Width="100%"
-                                              Value="@row.ConditionType.ToString()"
-                                              ValueChanged="@((string? type) => row.ConditionType = Enum.TryParse(type, out AutomationConditionType parsed) ? parsed : AutomationConditionType.TimeWindow)">
-                                    <FluentOption Value="@AutomationConditionType.TimeWindow.ToString()">Time of day is between</FluentOption>
-                                    <FluentOption Value="@AutomationConditionType.DaysOfWeek.ToString()">Day of week is</FluentOption>
-                                    <FluentOption Value="@AutomationConditionType.ClientGameStatus.ToString()">A kiosk is or isn't in a game</FluentOption>
-                                    <FluentOption Value="@AutomationConditionType.DuringOpeningHours.ToString()">A location is open or closed</FluentOption>
-                                    @if (_partiesEnabled || row.ConditionType == AutomationConditionType.PartyInProgress)
-                                    {
-                                        <FluentOption Value="@AutomationConditionType.PartyInProgress.ToString()">A party is or isn't on</FluentOption>
-                                    }
-                                </FluentSelect>
-                            </div>
-                            <div class="condition-remove">
-                                <FluentButton IconStart="new Icons.Regular.Size20.Dismiss()"
-                                              Title="Remove condition"
-                                              OnClick="@(() => _conditionRows.RemoveAt(index))" />
-                            </div>
-                        </div>
-
-                        @if (row.ConditionType == AutomationConditionType.TimeWindow)
-                        {
-                            <div class="condition-fields">
-                                <AnyTimePicker TValue="TimeOnly" @bind-Value="row.Start" Label="From" />
-                                <AnyTimePicker TValue="TimeOnly" @bind-Value="row.End" Label="Until" />
-                            </div>
-                            @if (row.End < row.Start)
-                            {
-                                <div class="condition-hint">Runs past midnight, until @row.End.ToString("HH:mm") the next morning.</div>
-                            }
-                        }
-                        else if (row.ConditionType == AutomationConditionType.DaysOfWeek)
-                        {
-                            <div class="condition-days">
-                                @foreach (DayOfWeek day in _allDaysOfWeek)
-                                {
-                                    DayOfWeek capturedDay = day;
-                                    <FluentCheckbox Value="@row.Days.Contains(capturedDay)"
-                                                    ValueChanged="@((bool ticked) => OnConditionDayToggled(row, capturedDay, ticked))"
-                                                    Label="@(capturedDay.ToString()[..3])" />
-                                }
-                            </div>
-                        }
-                        else if (row.ConditionType == AutomationConditionType.DuringOpeningHours)
-                        {
-                            <div class="condition-fields">
-                                <FluentSelect TOption="Location"
-                                              TValue="string"
-                                              Label="Location"
-                                              Placeholder="Select location"
-                                              Width="100%"
-                                              Items="@_locations"
-                                              OptionText="@(l => l?.Name ?? string.Empty)"
-                                              OptionValue="@(l => l?.Id.ToString())"
-                                              @bind-Value="row.LocationIdString" />
-                                <FluentSelect TOption="string"
-                                              TValue="string"
-                                              Label="State"
-                                              Width="100%"
-                                              Value="@(row.Open ? "open" : "closed")"
-                                              ValueChanged="@((string? state) => row.Open = state != "closed")">
-                                    <FluentOption Value="@("open")">is open</FluentOption>
-                                    <FluentOption Value="@("closed")">is closed</FluentOption>
-                                </FluentSelect>
-                            </div>
-                            <div class="condition-hint">Uses the location's opening hours, set under Admin &gt; Companies &amp; Locations. A location with no hours set counts as closed.</div>
-                        }
-                        else if (row.ConditionType == AutomationConditionType.PartyInProgress)
-                        {
-                            <div class="condition-fields">
-                                <FluentSelect TOption="Location"
-                                              TValue="string"
-                                              Label="Location"
-                                              Placeholder="Select location"
-                                              Width="100%"
-                                              Items="@_locations"
-                                              OptionText="@(l => l?.Name ?? string.Empty)"
-                                              OptionValue="@(l => l?.Id.ToString())"
-                                              @bind-Value="row.LocationIdString" />
-                                <FluentSelect TOption="string"
-                                              TValue="string"
-                                              Label="State"
-                                              Width="100%"
-                                              Value="@(row.PartyInProgress ? "on" : "off")"
-                                              ValueChanged="@((string? state) => row.PartyInProgress = state != "off")">
-                                    <FluentOption Value="@("on")">a party is on</FluentOption>
-                                    <FluentOption Value="@("off")">no party is on</FluentOption>
-                                </FluentSelect>
-                            </div>
-                            <FluentTextInput Label="Room (optional)"
-                                             Placeholder="Any room"
-                                             Maxlength="100"
-                                             Appearance="TextInputAppearance.Outline"
-                                             Style="width: 100%;"
-                                             @bind-Value="row.Room" />
-                            <div class="condition-hint">A party is on from its start time until its finish time. Cancelled parties, provisional bookings and private hires don't count.</div>
-                        }
-                        else
-                        {
-                            <div class="condition-fields">
-                                <FluentSelect TOption="ClientConnectedDTO"
-                                              TValue="string"
-                                              Label="Kiosk"
-                                              Placeholder="Select kiosk"
-                                              Width="100%"
-                                              Items="@_clients"
-                                              OptionText="@(c => c?.Name ?? string.Empty)"
-                                              OptionValue="@(c => c?.Id.ToString())"
-                                              @bind-Value="row.ClientIdString" />
-                                <FluentSelect TOption="string"
-                                              TValue="string"
-                                              Label="State"
-                                              Width="100%"
-                                              Value="@(row.InGame ? "in" : "out")"
-                                              ValueChanged="@((string? state) => row.InGame = state == "in")">
-                                    <FluentOption Value="@("in")">is in a game</FluentOption>
-                                    <FluentOption Value="@("out")">isn't in a game</FluentOption>
-                                </FluentSelect>
-                            </div>
-                        }
-                    </div>
-                }
-
-                <div>
-                    <FluentButton Appearance="ButtonAppearance.Outline"
-                                  IconStart="new Icons.Regular.Size20.Add()"
-                                  OnClick="AddConditionRow">
-                        Add condition
-                    </FluentButton>
-                </div>
-
-                @if (ConditionsError is string conditionsError)
-                {
-                    <FluentText Color="Color.Error">@conditionsError</FluentText>
-                }
-            </div>
+            <ConditionListEditor Rows="@_conditionRows"
+                                 Clients="@_clients"
+                                 Locations="@_locations"
+                                 PartiesEnabled="@_partiesEnabled"
+                                 Label="Only if"
+                                 Intro="Optional. The rule only runs if every condition is true at the moment it's triggered. Times and days are UK venue time."
+                                 EmptyText="No conditions, so the rule runs every time it's triggered."
+                                 Error="@ConditionsError"
+                                 OnChanged="@StateHasChanged" />
         }
         else if (_currentStepIndex == 2)
         {
@@ -399,6 +253,8 @@
                 @for (int i = 0; i < _actionRows.Count; i++)
                 {
                     int index = i;
+                    @* Fields on the left (they wrap), remove on the right, level with the first line's boxes. *@
+                    <div class="automation-action-row">
                     <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8" VerticalGap="8" Wrap="true">
                         <div>
                             <FluentSelect TOption="string"
@@ -460,6 +316,25 @@
                                     Value="@_actionRows[index].ProjectionProgramIdString"
                                     ValueChanged="@((string? id) => _actionRows[index].ProjectionProgramIdString = id ?? string.Empty)"
                                     Style="flex: 1;" />
+                            </div>
+                            <div>
+                                <FluentSelect TOption="string" TValue="string" Label="Plays"
+                                    Value="@_actionRows[index].ShowRepeat"
+                                    ValueChanged="@((string? v) => _actionRows[index].ShowRepeat = v ?? nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp))"
+                                    Style="width: 180px;">
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp)">As the screen is set up</FluentOption>
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.Once)">Once, then hand back</FluentOption>
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped</FluentOption>
+                                </FluentSelect>
+                            </div>
+                            <div>
+                                <FluentSelect TOption="string" TValue="string" Label="Priority"
+                                    Value="@_actionRows[index].ShowPriority"
+                                    ValueChanged="@((string? v) => _actionRows[index].ShowPriority = v ?? nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal))"
+                                    Style="width: 160px;">
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal)">Normal</FluentOption>
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.High)">High: nothing cuts in</FluentOption>
+                                </FluentSelect>
                             </div>
                             <DisplayPickerRow ClientId="@RowClientId(index)" ClientName="@RowClient(index)?.Name" IsConnected="@(RowClient(index)?.IsCurrentlyConnected ?? false)">
                                 <FluentSelect TOption="string"
@@ -579,6 +454,14 @@
                                     OptionValue="@(c => c?.Id.ToString())"
                                     Value="@_actionRows[index].AudioClipIdString"
                                     ValueChanged="@((string? id) => _actionRows[index].AudioClipIdString = id ?? string.Empty)" />
+                                @if (_canAddClips)
+                                {
+                                    int rowIndex = index;
+                                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Megaphone())"
+                                                  OnClick="@(() => NewAnnouncementAsync(rowIndex))">
+                                        New announcement…
+                                    </FluentButton>
+                                }
                             </div>
                         }
                         else
@@ -589,28 +472,69 @@
                                     Label="Operation"
                                     Value="@_actionRows[index].Operation"
                                     ValueChanged="@((string? op) => _actionRows[index].Operation = op ?? "Play")"
-                                    Style="width: 120px;">
+                                    Style="width: 160px;">
                                     <FluentOption Value="@("Play")">Play</FluentOption>
                                     <FluentOption Value="@("Pause")">Pause</FluentOption>
                                 </FluentSelect>
                             </div>
-                            <div>
-                                <FluentSelect TOption="Playlist"
-                                    TValue="string"
-                                    Label="Playlist"
-                                    Placeholder="Select Playlist"
-                                    Items="@_playlists"
-                                    OptionText="@(p => p?.Name ?? string.Empty)"
-                                    OptionValue="@(p => p?.Id.ToString())"
-                                    Value="@(_actionRows[index].PlaylistId?.ToString() ?? string.Empty)"
-                                    ValueChanged="@((string? id) => _actionRows[index].PlaylistId = Guid.TryParse(id, out Guid playlistId) ? playlistId : (Guid?)null)"
-                                    Style="flex: 1;" />
-                            </div>
+                            @if (_actionRows[index].Operation == "Play")
+                            {
+                                <div>
+                                    <FluentSelect TOption="Playlist"
+                                        TValue="string"
+                                        Label="Playlist"
+                                        Placeholder="Select Playlist"
+                                        Items="@_playlists"
+                                        OptionText="@(p => p?.Name ?? string.Empty)"
+                                        OptionValue="@(p => p?.Id.ToString())"
+                                        Value="@(_actionRows[index].PlaylistId?.ToString() ?? string.Empty)"
+                                        ValueChanged="@((string? id) => _actionRows[index].PlaylistId = Guid.TryParse(id, out Guid playlistId) ? playlistId : (Guid?)null)"
+                                        Style="flex: 1;" />
+                                </div>
+                                <div>
+                                    <FluentSelect TOption="string"
+                                        TValue="string"
+                                        Label="Shuffle"
+                                        Value="@_actionRows[index].Shuffle"
+                                        ValueChanged="@((string? value) => _actionRows[index].Shuffle = value ?? string.Empty)"
+                                        Style="width: 160px;">
+                                        <FluentOption TValue="string" Value="@string.Empty">Leave as it is</FluentOption>
+                                        <FluentOption TValue="string" Value="@MusicControlActionExecutor.On">On</FluentOption>
+                                        <FluentOption TValue="string" Value="@MusicControlActionExecutor.Off">Off</FluentOption>
+                                    </FluentSelect>
+                                </div>
+                                <div>
+                                    <FluentSelect TOption="string"
+                                        TValue="string"
+                                        Label="Repeat"
+                                        Value="@_actionRows[index].Repeat"
+                                        ValueChanged="@((string? value) => _actionRows[index].Repeat = value ?? string.Empty)"
+                                        Style="width: 160px;">
+                                        <FluentOption TValue="string" Value="@string.Empty">Leave as it is</FluentOption>
+                                        <FluentOption TValue="string" Value="@nameof(RepeatMode.Off)">Off</FluentOption>
+                                        <FluentOption TValue="string" Value="@nameof(RepeatMode.All)">Repeat playlist</FluentOption>
+                                        <FluentOption TValue="string" Value="@nameof(RepeatMode.One)">Repeat song</FluentOption>
+                                    </FluentSelect>
+                                </div>
+                                @if (_actionRows[index].PlaylistId is not null)
+                                {
+                                    <div class="automation-music-resume">
+                                        <FluentCheckbox Value="@_actionRows[index].ResumeIfLoaded"
+                                                        ValueChanged="@((bool ticked) => _actionRows[index].ResumeIfLoaded = ticked)"
+                                                        Label="If this playlist is already playing or paused, carry on where it left off" />
+                                    </div>
+                                }
+                            }
                         }
+                    </FluentStack>
+                    <div class="automation-action-remove">
+                        <span class="automation-action-spacer" aria-hidden="true"></span>
                         <FluentButton IconStart="new Icons.Regular.Size20.Dismiss()"
                             Disabled="@(_actionRows.Count <= 1)"
+                            Title="Remove this action" aria-label="Remove this action"
                             OnClick="@(() => RemoveActionRow(index))" />
-                    </FluentStack>
+                    </div>
+                    </div>
                 }
 
                 <div>
@@ -676,7 +600,13 @@
         public string TargetClientIdString { get; set; } = string.Empty;
         public string Operation { get; set; } = "Play";
         public Guid? PlaylistId { get; set; }
+        public bool ResumeIfLoaded { get; set; }
+        // Empty = leave the kiosk's current setting alone.
+        public string Shuffle { get; set; } = string.Empty;
+        public string Repeat { get; set; } = string.Empty;
         public string ProjectionProgramIdString { get; set; } = string.Empty;
+        public string ShowRepeat { get; set; } = nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp);
+        public string ShowPriority { get; set; } = nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal);
         public string DisplayIndexString { get; set; } = "default";
         public List<ClientAvailableScreen> Screens { get; set; } = [];
         public string DmxOperation { get; set; } = DmxSceneControlActionExecutor.StartScene;
@@ -712,123 +642,13 @@
     private int _currentStepIndex = 0;
     private List<string> _steps = ["Rule Details", "Conditions", "Actions"];
 
-    private sealed class ConditionRow
-    {
-        public Guid? ExistingConditionId { get; set; }
-        public AutomationConditionType ConditionType { get; set; } = AutomationConditionType.TimeWindow;
-        public TimeOnly Start { get; set; } = new(18, 0);
-        public TimeOnly End { get; set; } = new(22, 0);
-        public HashSet<DayOfWeek> Days { get; set; } = [];
-        public string ClientIdString { get; set; } = string.Empty;
-        public bool InGame { get; set; }
-        public string LocationIdString { get; set; } = string.Empty;
-        public bool Open { get; set; } = true;
-        public bool PartyInProgress { get; set; } = true;
-        public string? Room { get; set; }
-    }
-
     private IEnumerable<Location> _locations = [];
 
     private List<ConditionRow> _conditionRows = [];
 
     // Same validation CreateRuleAsync/UpdateRuleAsync apply, so a condition the service would
     // reject can't be carried through to the actions step.
-    private string? ConditionsError => AutomationRuleService.ValidateConditions(BuildConditions());
-
-    private void AddConditionRow()
-    {
-        _conditionRows.Add(new ConditionRow());
-    }
-
-    private static void OnConditionDayToggled(ConditionRow row, DayOfWeek day, bool ticked)
-    {
-        if (ticked)
-        {
-            row.Days.Add(day);
-        }
-        else
-        {
-            row.Days.Remove(day);
-        }
-    }
-
-    private List<AutomationRuleCondition> BuildConditions()
-    {
-        List<AutomationRuleCondition> conditions = [];
-
-        for (int i = 0; i < _conditionRows.Count; i++)
-        {
-            ConditionRow row = _conditionRows[i];
-
-            string parametersJson = row.ConditionType switch
-            {
-                AutomationConditionType.TimeWindow => AutomationConditionParameters.Serialize(new TimeWindowConditionParameters(row.Start, row.End)),
-                AutomationConditionType.DaysOfWeek => AutomationConditionParameters.Serialize(new DaysOfWeekConditionParameters(AutomationScheduleDays.Serialize(row.Days))),
-                AutomationConditionType.PartyInProgress => AutomationConditionParameters.Serialize(new PartyInProgressConditionParameters(
-                    int.TryParse(row.LocationIdString, out int partyLocationId) ? partyLocationId : 0,
-                    string.IsNullOrWhiteSpace(row.Room) ? null : row.Room.Trim(),
-                    row.PartyInProgress)),
-                AutomationConditionType.DuringOpeningHours => AutomationConditionParameters.Serialize(new OpeningHoursConditionParameters(
-                    int.TryParse(row.LocationIdString, out int locationId) ? locationId : 0,
-                    row.Open)),
-                _ => AutomationConditionParameters.Serialize(new ClientGameStatusConditionParameters(
-                    Guid.TryParse(row.ClientIdString, out Guid clientId) ? clientId : Guid.Empty,
-                    row.InGame))
-            };
-
-            conditions.Add(new AutomationRuleCondition
-            {
-                Id = row.ExistingConditionId ?? Guid.NewGuid(),
-                ConditionType = row.ConditionType,
-                ParametersJson = parametersJson,
-                SortOrder = i,
-                IsActive = true
-            });
-        }
-
-        return conditions;
-    }
-
-    private static ConditionRow ToConditionRow(AutomationRuleCondition condition)
-    {
-        ConditionRow row = new()
-        {
-            ExistingConditionId = condition.Id,
-            ConditionType = condition.ConditionType
-        };
-
-        switch (condition.ConditionType)
-        {
-            case AutomationConditionType.TimeWindow when AutomationConditionParameters.TryParse(condition.ParametersJson, out TimeWindowConditionParameters? window):
-                row.Start = window.Start;
-                row.End = window.End;
-                break;
-
-            case AutomationConditionType.DaysOfWeek when AutomationConditionParameters.TryParse(condition.ParametersJson, out DaysOfWeekConditionParameters? days)
-                && !string.IsNullOrWhiteSpace(days.Days)
-                && AutomationScheduleDays.TryParse(days.Days, out List<DayOfWeek> parsedDays):
-                row.Days = [.. parsedDays];
-                break;
-
-            case AutomationConditionType.ClientGameStatus when AutomationConditionParameters.TryParse(condition.ParametersJson, out ClientGameStatusConditionParameters? kiosk):
-                row.ClientIdString = kiosk.ClientId == Guid.Empty ? string.Empty : kiosk.ClientId.ToString();
-                row.InGame = kiosk.InGame;
-                break;
-
-            case AutomationConditionType.PartyInProgress when AutomationConditionParameters.TryParse(condition.ParametersJson, out PartyInProgressConditionParameters? party):
-                row.LocationIdString = party.LocationId > 0 ? party.LocationId.ToString() : string.Empty;
-                row.Room = party.Room;
-                row.PartyInProgress = party.InProgress;
-                break;
-
-            case AutomationConditionType.DuringOpeningHours when AutomationConditionParameters.TryParse(condition.ParametersJson, out OpeningHoursConditionParameters? hours):
-                row.LocationIdString = hours.LocationId > 0 ? hours.LocationId.ToString() : string.Empty;
-                row.Open = hours.Open;
-                break;
-        }
-
-        return row;
-    }
+    private string? ConditionsError => AutomationRuleService.ValidateConditions(ConditionRows.ToConditions(_conditionRows));
 
     private string _ruleName = string.Empty;
     private string _triggerClientIdString = string.Empty;
@@ -921,6 +741,58 @@
     private IEnumerable<Playlist> _playlists { get; set; } = [];
     private IEnumerable<ProjectionProgram> _programs { get; set; } = [];
     private List<AudioClip> _audioClips = [];
+    private LocationScope? _clipScope;
+    private bool _canAddClips;
+
+    // Types an announcement without leaving the rule, then picks it for this action. Uses the
+    // Audio Clips dialog, so it has the same voices, presets, live parts and checks.
+    private async Task NewAnnouncementAsync(int rowIndex)
+    {
+        if (_clipScope is null)
+        {
+            return;
+        }
+
+        List<Location> locations = [];
+        if (_clipScope.IsAdmin && _clipScope.CompanyId is int companyId)
+        {
+            Result<List<Location>> all = await _companyLocationService.GetLocationsAsync(companyId);
+            locations = all.IsSuccess ? (all.Data ?? []).Where(x => x.IsActive).OrderBy(x => x.Name).ToList() : [];
+        }
+        else if (_clipScope.LocationId is int own)
+        {
+            locations = [new Location { Id = own, CompanyId = _clipScope.CompanyId ?? 0, Name = _clipScope.LocationDisplayName ?? "Your location" }];
+        }
+
+        Result<List<Lanyard.Application.Services.Speech.VoicePresetSummary>> presetResult = await _voicePresetService.ListAsync(_clipScope);
+        HashSet<Guid> before = _audioClips.Select(c => c.Id).ToHashSet();
+
+        DialogResult result = await _dialogService.ShowDialogAsync<Lanyard.App.Components.AudioClips.AddEditAudioClipDialog>(options =>
+        {
+            options.Width = "520px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Scope), _clipScope);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Locations), locations);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.CanChooseEveryLocation), _clipScope.IsAdmin);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.StartWithSpeech), true);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Presets),
+                (presetResult.Data ?? []).Select(x => x.Preset).ToList());
+        });
+
+        if (result.Value is not true)
+        {
+            return;
+        }
+
+        Result<List<AudioClip>> clipResult = await _audioClipService.ListAsync(_clipScope);
+        _audioClips = clipResult.Data ?? [];
+
+        if (_audioClips.Where(c => !before.Contains(c.Id)).OrderByDescending(c => c.CreateDate).FirstOrDefault() is AudioClip added
+            && rowIndex < _actionRows.Count)
+        {
+            _actionRows[rowIndex].AudioClipIdString = added.Id.ToString();
+        }
+    }
 
     // Off when the company doesn't have audio clips. A rule that already plays one keeps the
     // option so it still shows what it does (the play is refused when the rule runs).
@@ -959,7 +831,7 @@
         _partyLeadMinutes = saved.PartyLeadMinutes ?? 0;
         _partyRoom = saved.PartyRoom;
 
-        _conditionRows = [.. saved.Conditions.Where(c => c.IsActive).OrderBy(c => c.SortOrder).Select(ToConditionRow)];
+        _conditionRows = ConditionRows.From(saved.Conditions);
     }
 
     protected override async Task OnInitializedAsync()
@@ -990,8 +862,11 @@
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
         if (_audioClipsEnabled && scopeResult.IsSuccess && scopeResult.Data is not null)
         {
+            _clipScope = scopeResult.Data;
             Result<List<AudioClip>> clipResult = await _audioClipService.ListAsync(scopeResult.Data);
             _audioClips = clipResult.Data ?? [];
+            // A Manager adds clips at their own location, so they need one.
+            _canAddClips = _clipScope.IsAdmin || (_clipScope.IsManager && _clipScope.LocationId is not null);
         }
 
         if (Content != null)
@@ -1034,6 +909,16 @@
                         displayElement.ValueKind == JsonValueKind.Number)
                     {
                         row.DisplayIndexString = displayElement.GetInt32().ToString();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Repeat", out JsonElement repeatElement) && repeatElement.ValueKind == JsonValueKind.Number)
+                    {
+                        row.ShowRepeat = ((Lanyard.Shared.Projection.Shows.ShowTriggerRepeat)repeatElement.GetInt32()).ToString();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Priority", out JsonElement priorityElement) && priorityElement.ValueKind == JsonValueKind.Number)
+                    {
+                        row.ShowPriority = ((Lanyard.Shared.Projection.Shows.ShowTriggerPriority)priorityElement.GetInt32()).ToString();
                     }
                 }
                 else if (action.ActionType == AutomationActionTypes.DmxSceneControl)
@@ -1099,6 +984,24 @@
                         playlistElement.TryGetGuid(out Guid playlistId))
                     {
                         row.PlaylistId = playlistId;
+                    }
+
+                    if (doc.RootElement.TryGetProperty("ResumeIfLoaded", out JsonElement resumeElement) &&
+                        resumeElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        row.ResumeIfLoaded = resumeElement.GetBoolean();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Shuffle", out JsonElement shuffleElement) &&
+                        shuffleElement.ValueKind == JsonValueKind.String)
+                    {
+                        row.Shuffle = shuffleElement.GetString() ?? string.Empty;
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Repeat", out JsonElement repeatElement) &&
+                        repeatElement.ValueKind == JsonValueKind.String)
+                    {
+                        row.Repeat = repeatElement.GetString() ?? string.Empty;
                     }
                 }
 
@@ -1324,7 +1227,9 @@
                 {
                     TargetClientId = targetClientId,
                     ProjectionProgramId = Guid.Parse(row.ProjectionProgramIdString),
-                    DisplayIndex = int.TryParse(row.DisplayIndexString, out int displayIndex) ? displayIndex : (int?)null
+                    DisplayIndex = int.TryParse(row.DisplayIndexString, out int displayIndex) ? displayIndex : (int?)null,
+                    Repeat = Enum.TryParse(row.ShowRepeat, out Lanyard.Shared.Projection.Shows.ShowTriggerRepeat repeat) ? repeat : Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp,
+                    Priority = Enum.TryParse(row.ShowPriority, out Lanyard.Shared.Projection.Shows.ShowTriggerPriority priority) ? priority : Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal
                 });
             }
             else if (row.ActionType == AutomationActionTypes.DmxSceneControl)
@@ -1362,11 +1267,16 @@
             }
             else
             {
+                bool isPlay = row.Operation == "Play";
                 parametersJson = JsonSerializer.Serialize(new
                 {
                     TargetClientId = targetClientId,
                     Operation = row.Operation,
-                    PlaylistId = row.PlaylistId
+                    // Pause has no playlist; dropping a stale one keeps the step's summary honest.
+                    PlaylistId = isPlay ? row.PlaylistId : null,
+                    ResumeIfLoaded = isPlay && row.PlaylistId is not null && row.ResumeIfLoaded,
+                    Shuffle = isPlay && !string.IsNullOrEmpty(row.Shuffle) ? row.Shuffle : null,
+                    Repeat = isPlay && !string.IsNullOrEmpty(row.Repeat) ? row.Repeat : null
                 });
             }
 
@@ -1382,7 +1292,7 @@
 
         Result<AutomationRule> saveResult;
 
-        List<AutomationRuleCondition> newConditions = BuildConditions();
+        List<AutomationRuleCondition> newConditions = ConditionRows.ToConditions(_conditionRows);
 
         if (Content != null)
         {

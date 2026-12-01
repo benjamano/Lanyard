@@ -23,5 +23,14 @@ public enum WidgetType
     ComplianceSummary = 18,
     DemandStaffing = 19,
     OperationsAlerts = 20,
-    WhatsOnToday = 21
+    WhatsOnToday = 21,
+    ChecklistsToday = 22,
+    Checklist = 23,
+    LiveCapture = 24,
+    MusicUpNext = 25,
+    MusicSongSearch = 26,
+    AudioClipSoundboard = 27,
+    MusicKiosksOverview = 28,
+    MusicScheduleToday = 29,
+    MusicBeatPulse = 30
 }

@@ -74,6 +74,10 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<ClientAvailableScreen> ClientAvailableScreens { get; set; }
         public DbSet<ProjectionProgramStepTemplate> ProjectionProgramStepTemplates { get; set; }
         public DbSet<ProjectionProgramStepTemplateParameter> ProjectionProgramStepTemplateParameters { get; set; }
+        public DbSet<ShowRevision> ShowRevisions { get; set; }
+        public DbSet<ShowScene> ShowScenes { get; set; }
+        public DbSet<ShowSceneLayer> ShowSceneLayers { get; set; }
+        public DbSet<ClientProjectionScheduleSlot> ClientProjectionScheduleSlots { get; set; }
         public DbSet<Dashboard> Dashboards { get; set; }
         public DbSet<DashboardWidget> DashboardWidgets { get; set; }
         public DbSet<FileMetadata> FileMetadata { get; set; }
@@ -113,11 +117,12 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<UserErasureRecord> UserErasureRecords { get; set; }
         public DbSet<GameResult> GameResults { get; set; }
         public DbSet<GameResultPlayerScore> GameResultPlayerScores { get; set; }
+        public DbSet<PacketRecording> PacketRecordings { get; set; }
         public DbSet<Announcement> Announcements { get; set; }
         public DbSet<StaffDocumentType> StaffDocumentTypes { get; set; }
         public DbSet<StaffDocument> StaffDocuments { get; set; }
         public DbSet<CompanyOnboardingSettings> CompanyOnboardingSettings { get; set; }
-        public DbSet<CompanyFeatureSetting> CompanyFeatureSettings { get; set; }
+        public DbSet<LocationFeatureSetting> LocationFeatureSettings { get; set; }
         public DbSet<CompanyOnboardingStandingAttachment> CompanyOnboardingStandingAttachments { get; set; }
         public DbSet<StaffPosition> StaffPositions { get; set; }
         public DbSet<UserPosition> UserPositions { get; set; }
@@ -126,6 +131,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<UserClockInPin> UserClockInPins { get; set; }
         public DbSet<StaffAvailability> StaffAvailabilities { get; set; }
         public DbSet<StaffWorkPreference> StaffWorkPreferences { get; set; }
+        public DbSet<YoungWorkerStatus> YoungWorkerStatuses { get; set; }
         public DbSet<ShiftTemplate> ShiftTemplates { get; set; }
         public DbSet<PartyStaffingRule> PartyStaffingRules { get; set; }
         public DbSet<ShiftTemplateSlot> ShiftTemplateSlots { get; set; }
@@ -133,6 +139,11 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<TemplateSuggestionRun> TemplateSuggestionRuns { get; set; }
         public DbSet<RotaHoliday> RotaHolidays { get; set; }
         public DbSet<OperationsAlert> OperationsAlerts { get; set; }
+        public DbSet<Checklist> Checklists { get; set; }
+        public DbSet<ChecklistTask> ChecklistTasks { get; set; }
+        public DbSet<ChecklistRun> ChecklistRuns { get; set; }
+        public DbSet<ChecklistRunItem> ChecklistRunItems { get; set; }
+        public DbSet<ChecklistCompletion> ChecklistCompletions { get; set; }
         public DbSet<CompanySchedulingSettings> CompanySchedulingSettings { get; set; }
         public DbSet<Shift> Shifts { get; set; }
         public DbSet<ClockInTerminal> ClockInTerminals { get; set; }
@@ -152,6 +163,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<AudioClip> AudioClips { get; set; }
         public DbSet<AudioClipPlay> AudioClipPlays { get; set; }
         public DbSet<AudioClipSchedule> AudioClipSchedules { get; set; }
+        public DbSet<VoicePreset> VoicePresets { get; set; }
         public DbSet<PartyBooking> PartyBookings { get; set; }
         public DbSet<PartyLocationSettings> PartyLocationSettings { get; set; }
         public DbSet<PartyMenuItem> PartyMenuItems { get; set; }
@@ -301,6 +313,8 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasValue<AutomationRuleStatusWidget>(WidgetType.AutomationRuleStatus)
                 .HasValue<KioskHealthWidget>(WidgetType.KioskHealth)
                 .HasValue<OperationsAlertsWidget>(WidgetType.OperationsAlerts)
+                .HasValue<ChecklistsTodayWidget>(WidgetType.ChecklistsToday)
+                .HasValue<ChecklistCardWidget>(WidgetType.Checklist)
                 .HasValue<HallOfFameWidget>(WidgetType.HallOfFame)
                 .HasValue<MyTrainingWidget>(WidgetType.MyTraining)
                 .HasValue<GreetingWidget>(WidgetType.Greeting)
@@ -311,7 +325,14 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasValue<PendingTimeOffWidget>(WidgetType.PendingTimeOff)
                 .HasValue<ComplianceSummaryWidget>(WidgetType.ComplianceSummary)
                 .HasValue<DemandStaffingWidget>(WidgetType.DemandStaffing)
-                .HasValue<WhatsOnTodayWidget>(WidgetType.WhatsOnToday);
+                .HasValue<WhatsOnTodayWidget>(WidgetType.WhatsOnToday)
+                .HasValue<LiveCaptureWidget>(WidgetType.LiveCapture)
+                .HasValue<MusicUpNextWidget>(WidgetType.MusicUpNext)
+                .HasValue<MusicSongSearchWidget>(WidgetType.MusicSongSearch)
+                .HasValue<AudioClipSoundboardWidget>(WidgetType.AudioClipSoundboard)
+                .HasValue<MusicKiosksOverviewWidget>(WidgetType.MusicKiosksOverview)
+                .HasValue<MusicScheduleTodayWidget>(WidgetType.MusicScheduleToday)
+                .HasValue<MusicBeatPulseWidget>(WidgetType.MusicBeatPulse);
 
             // Sibling widget types share a ClientId property in the TPH table; pin the
             // column names so EF's automatic uniquification cannot rename existing columns.
@@ -386,6 +407,90 @@ namespace Lanyard.Infrastructure.DataAccess
                 .Property(x => x.RangeDays)
                 .HasColumnName("DemandStaffingWidget_RangeDays");
 
+            modelBuilder.Entity<LiveCaptureWidget>()
+                .Property(x => x.ClientId)
+                .HasColumnName("LiveCaptureWidget_ClientId");
+
+            modelBuilder.Entity<LiveCaptureWidget>()
+                .Property(x => x.DeviceName)
+                .HasColumnName("LiveCaptureWidget_DeviceName");
+
+            modelBuilder.Entity<LiveCaptureWidget>()
+                .Property(x => x.EnableAudio)
+                .HasColumnName("LiveCaptureWidget_EnableAudio");
+
+            modelBuilder.Entity<LiveCaptureWidget>()
+                .Property(x => x.FillTile)
+                .HasColumnName("LiveCaptureWidget_FillTile");
+
+            modelBuilder.Entity<MusicUpNextWidget>()
+                .Property(x => x.ClientId)
+                .HasColumnName("MusicUpNextWidget_ClientId");
+
+            modelBuilder.Entity<MusicUpNextWidget>()
+                .Property(x => x.MaxItems)
+                .HasColumnName("MusicUpNextWidget_MaxItems");
+
+            modelBuilder.Entity<MusicUpNextWidget>()
+                .Property(x => x.ShowPendingPlaylist)
+                .HasColumnName("MusicUpNextWidget_ShowPendingPlaylist");
+
+            modelBuilder.Entity<MusicSongSearchWidget>()
+                .Property(x => x.ClientId)
+                .HasColumnName("MusicSongSearchWidget_ClientId");
+
+            modelBuilder.Entity<MusicSongSearchWidget>()
+                .Property(x => x.PlaylistId)
+                .HasColumnName("MusicSongSearchWidget_PlaylistId");
+
+            modelBuilder.Entity<MusicSongSearchWidget>()
+                .Property(x => x.AllowOnKioskScreens)
+                .HasColumnName("MusicSongSearchWidget_AllowOnKioskScreens");
+
+            modelBuilder.Entity<AudioClipSoundboardWidget>()
+                .Property(x => x.ClientId)
+                .HasColumnName("AudioClipSoundboardWidget_ClientId");
+
+            modelBuilder.Entity<AudioClipSoundboardWidget>()
+                .Property(x => x.PlayOnScreenKiosk)
+                .HasColumnName("AudioClipSoundboardWidget_PlayOnScreenKiosk");
+
+            modelBuilder.Entity<AudioClipSoundboardWidget>()
+                .Property(x => x.ClipIds)
+                .HasColumnName("AudioClipSoundboardWidget_ClipIds");
+
+            modelBuilder.Entity<AudioClipSoundboardWidget>()
+                .Property(x => x.Columns)
+                .HasColumnName("AudioClipSoundboardWidget_Columns");
+
+            modelBuilder.Entity<MusicKiosksOverviewWidget>()
+                .Property(x => x.LocationId)
+                .HasColumnName("MusicKiosksOverviewWidget_LocationId");
+
+            modelBuilder.Entity<MusicKiosksOverviewWidget>()
+                .Property(x => x.ShowMasterButtons)
+                .HasColumnName("MusicKiosksOverviewWidget_ShowMasterButtons");
+
+            modelBuilder.Entity<MusicKiosksOverviewWidget>()
+                .Property(x => x.ShowVolume)
+                .HasColumnName("MusicKiosksOverviewWidget_ShowVolume");
+
+            modelBuilder.Entity<MusicScheduleTodayWidget>()
+                .Property(x => x.LocationId)
+                .HasColumnName("MusicScheduleTodayWidget_LocationId");
+
+            modelBuilder.Entity<MusicBeatPulseWidget>()
+                .Property(x => x.ClientId)
+                .HasColumnName("MusicBeatPulseWidget_ClientId");
+
+            modelBuilder.Entity<MusicBeatPulseWidget>()
+                .Property(x => x.Style)
+                .HasColumnName("MusicBeatPulseWidget_Style");
+
+            modelBuilder.Entity<MusicBeatPulseWidget>()
+                .Property(x => x.ShowBpm)
+                .HasColumnName("MusicBeatPulseWidget_ShowBpm");
+
             modelBuilder.Entity<WhatsOnTodayWidget>()
                 .Property(x => x.LocationId)
                 .HasColumnName("WhatsOnTodayWidget_LocationId");
@@ -443,6 +548,17 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<GameResult>()
                 .HasIndex(x => new { x.ClientId, x.PlayedAtUtc });
 
+            // The Clients page lists a company's recordings newest first.
+            modelBuilder.Entity<PacketRecording>()
+                .HasIndex(x => new { x.CompanyId, x.RecordedAtUtc });
+
+            // Emptying File Manager's recycle bin deletes the file for good; the recording goes with it.
+            modelBuilder.Entity<PacketRecording>()
+                .HasOne(x => x.File)
+                .WithMany()
+                .HasForeignKey(x => x.FileId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             // Mirrors Location's (CompanyId, Name) uniqueness below - a company shouldn't end up
             // with two document types of the same name via a race in the admin catalog UI.
             modelBuilder.Entity<StaffDocumentType>()
@@ -493,6 +609,21 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasForeignKey(x => x.FileMetadataId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            // A preset in use can't be deleted (VoicePresetService checks first), and presets are
+            // only ever soft-deleted, so this never cascades.
+            modelBuilder.Entity<AudioClip>()
+                .HasOne(x => x.VoicePreset)
+                .WithMany()
+                .HasForeignKey(x => x.VoicePresetId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<VoicePreset>(entity =>
+            {
+                entity.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.CreatedByUser).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+                entity.Property(x => x.EffectsJson).HasDefaultValue("[]");
+            });
+
             modelBuilder.Entity<AudioClipPlay>(entity =>
             {
                 entity.HasOne(x => x.AudioClip)
@@ -527,16 +658,16 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasForeignKey(x => x.FileMetadataId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // At most one switch per feature per company. Cascade: a company's switches mean
+            // At most one switch per feature per location. Cascade: a location's switches mean
             // nothing without it.
-            modelBuilder.Entity<CompanyFeatureSetting>()
-                .HasIndex(x => new { x.CompanyId, x.Feature })
+            modelBuilder.Entity<LocationFeatureSetting>()
+                .HasIndex(x => new { x.LocationId, x.Feature })
                 .IsUnique();
 
-            modelBuilder.Entity<CompanyFeatureSetting>()
-                .HasOne(x => x.Company)
+            modelBuilder.Entity<LocationFeatureSetting>()
+                .HasOne(x => x.Location)
                 .WithMany()
-                .HasForeignKey(x => x.CompanyId)
+                .HasForeignKey(x => x.LocationId)
                 .OnDelete(DeleteBehavior.Cascade);
 
             // Staff scheduling. Same (CompanyId, Name) uniqueness as StaffDocumentType.
@@ -619,6 +750,16 @@ namespace Lanyard.Infrastructure.DataAccess
                 .Property(x => x.MaxHoursPerWeek)
                 .HasPrecision(5, 2);
 
+            modelBuilder.Entity<YoungWorkerStatus>()
+                .HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<YoungWorkerStatus>()
+                .HasIndex(x => new { x.CompanyId, x.UserId })
+                .IsUnique();
+
             // A location's weekly shift templates, read for one location at a time. Slots are part
             // of their template (replaced whenever it's saved); a position in use can only be
             // deactivated, never deleted, so Restrict never actually blocks anything.
@@ -676,6 +817,75 @@ namespace Lanyard.Infrastructure.DataAccess
                 .WithMany()
                 .HasForeignKey(x => x.LocationId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Location checklists. A checklist and its tasks are configuration, archived rather than
+            // deleted. A run is one checklist on one venue day (made once, so the unique index makes
+            // two people opening it at the same moment share a run); its items are the tasks copied
+            // as they were, and its completions are the ticks, at most one live tick per item.
+            modelBuilder.Entity<Checklist>(entity =>
+            {
+                entity.HasIndex(x => new { x.LocationId, x.IsActive });
+                entity.Property(x => x.Name).HasMaxLength(ChecklistRules.MaxNameLength);
+                entity.Property(x => x.Description).HasMaxLength(ChecklistRules.MaxDescriptionLength);
+                entity.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
+
+                // A position in use can only be archived, never deleted, so Restrict never blocks.
+                entity.HasOne(x => x.StaffPosition).WithMany().HasForeignKey(x => x.StaffPositionId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasMany(x => x.Tasks).WithOne(x => x.Checklist).HasForeignKey(x => x.ChecklistId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ChecklistTask>(entity =>
+            {
+                entity.HasIndex(x => new { x.ChecklistId, x.SortOrder });
+                entity.Property(x => x.Title).HasMaxLength(ChecklistRules.MaxTaskTitleLength);
+                entity.Property(x => x.Detail).HasMaxLength(ChecklistRules.MaxTaskDetailLength);
+                entity.Property(x => x.Unit).HasMaxLength(ChecklistRules.MaxUnitLength);
+                entity.Property(x => x.MinReading).HasPrecision(9, 2);
+                entity.Property(x => x.MaxReading).HasPrecision(9, 2);
+            });
+
+            modelBuilder.Entity<ChecklistRun>(entity =>
+            {
+                entity.HasIndex(x => new { x.ChecklistId, x.VenueDate }).IsUnique();
+
+                // Today's board and the history read a location's runs by date.
+                entity.HasIndex(x => new { x.LocationId, x.VenueDate });
+                entity.Property(x => x.Name).HasMaxLength(ChecklistRules.MaxNameLength);
+                entity.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Checklist).WithMany().HasForeignKey(x => x.ChecklistId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasMany(x => x.Items).WithOne(x => x.Run).HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ChecklistRunItem>(entity =>
+            {
+                entity.Property(x => x.Title).HasMaxLength(ChecklistRules.MaxTaskTitleLength);
+                entity.Property(x => x.Detail).HasMaxLength(ChecklistRules.MaxTaskDetailLength);
+                entity.Property(x => x.Unit).HasMaxLength(ChecklistRules.MaxUnitLength);
+                entity.Property(x => x.MinReading).HasPrecision(9, 2);
+                entity.Property(x => x.MaxReading).HasPrecision(9, 2);
+                entity.HasOne(x => x.Task).WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.SetNull);
+                // Restrict, not Cascade: today's untouched run is rebuilt when its checklist changes
+                // (ChecklistRunStore.EnsureRunsAsync), and a tick saved in the moment between "untouched"
+                // and the rebuild must make the rebuild fail rather than be deleted along with its item.
+                entity.HasMany(x => x.Completions).WithOne(x => x.RunItem).HasForeignKey(x => x.RunItemId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<ChecklistCompletion>(entity =>
+            {
+                // One live tick per task: two people ticking at once can't both win.
+                entity.HasIndex(x => x.RunItemId)
+                    .IsUnique()
+                    .HasFilter("\"IsActive\"");
+                entity.Property(x => x.Note).HasMaxLength(ChecklistRules.MaxNoteLength);
+                entity.Property(x => x.Reading).HasPrecision(9, 2);
+
+                // ScheduleRetention moves ticks to the deleted-user placeholder before an account
+                // goes, so Restrict never actually blocks a deletion.
+                entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.UndoneByUser).WithMany().HasForeignKey(x => x.UndoneByUserId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.ClockInTerminal).WithMany().HasForeignKey(x => x.ClockInTerminalId).OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.SetNull);
+            });
 
             // The latest run for a location is what the banner reads.
             modelBuilder.Entity<TemplateSuggestionRun>()
@@ -1385,6 +1595,31 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<PlaylistSongMember>().HasQueryFilter(x => TenantFilterDisabled || x.Playlist!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ProjectionProgramStep>().HasQueryFilter(x => TenantFilterDisabled || x.ProjectionProgram!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ProjectionProgramParameterValue>().HasQueryFilter(x => TenantFilterDisabled || x.ProjectionProgramStep!.ProjectionProgram!.CompanyId == TenantCompanyId);
+            modelBuilder.Entity<ClientProjectionScheduleSlot>(entity =>
+            {
+                entity.HasOne(x => x.ClientProjectionSettings).WithMany(x => x.ScheduleSlots).HasForeignKey(x => x.ClientProjectionSettingsId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.ProjectionProgram).WithMany().HasForeignKey(x => x.ProjectionProgramId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasQueryFilter(x => TenantFilterDisabled || x.ClientProjectionSettings!.Client!.CompanyId == TenantCompanyId);
+            });
+            modelBuilder.Entity<ShowRevision>(entity =>
+            {
+                entity.HasOne(x => x.ProjectionProgram).WithMany(x => x.Revisions).HasForeignKey(x => x.ProjectionProgramId).OnDelete(DeleteBehavior.Cascade);
+                // One live Draft and one live Published revision per show; superseded ones pile up as history.
+                entity.HasIndex(x => new { x.ProjectionProgramId, x.State })
+                    .IsUnique()
+                    .HasFilter("\"IsActive\" AND \"State\" <> 2");
+                entity.HasQueryFilter(x => TenantFilterDisabled || x.ProjectionProgram!.CompanyId == TenantCompanyId);
+            });
+            modelBuilder.Entity<ShowScene>(entity =>
+            {
+                entity.HasOne(x => x.ShowRevision).WithMany(x => x.Scenes).HasForeignKey(x => x.ShowRevisionId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasQueryFilter(x => TenantFilterDisabled || x.ShowRevision!.ProjectionProgram!.CompanyId == TenantCompanyId);
+            });
+            modelBuilder.Entity<ShowSceneLayer>(entity =>
+            {
+                entity.HasOne(x => x.ShowScene).WithMany(x => x.Layers).HasForeignKey(x => x.ShowSceneId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasQueryFilter(x => TenantFilterDisabled || x.ShowScene!.ShowRevision!.ProjectionProgram!.CompanyId == TenantCompanyId);
+            });
             modelBuilder.Entity<DashboardWidget>().HasQueryFilter(x => TenantFilterDisabled || x.Dashboard!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<AutomationRuleAction>().HasQueryFilter(x => TenantFilterDisabled || x.AutomationRule!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<AutomationRuleCondition>().HasQueryFilter(x => TenantFilterDisabled || x.AutomationRule!.CompanyId == TenantCompanyId);
@@ -1433,6 +1668,9 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<UserPosition>().HasQueryFilter(x => TenantFilterDisabled || x.StaffPosition!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<StaffPositionRequiredCourse>().HasQueryFilter(x => TenantFilterDisabled || x.StaffPosition!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ShiftTemplateSlot>().HasQueryFilter(x => TenantFilterDisabled || x.ShiftTemplate!.CompanyId == TenantCompanyId);
+            modelBuilder.Entity<ChecklistTask>().HasQueryFilter(x => TenantFilterDisabled || x.Checklist!.CompanyId == TenantCompanyId);
+            modelBuilder.Entity<ChecklistRunItem>().HasQueryFilter(x => TenantFilterDisabled || x.Run!.CompanyId == TenantCompanyId);
+            modelBuilder.Entity<ChecklistCompletion>().HasQueryFilter(x => TenantFilterDisabled || x.RunItem!.Run!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ShiftTemplateSlotRegular>().HasQueryFilter(x => TenantFilterDisabled || x.ShiftTemplateSlot!.ShiftTemplate!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ChatMember>().HasQueryFilter(x => TenantFilterDisabled || x.Conversation!.CompanyId == TenantCompanyId);
             modelBuilder.Entity<ChatMessage>().HasQueryFilter(x => TenantFilterDisabled || x.Conversation!.CompanyId == TenantCompanyId);

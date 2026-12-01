@@ -1,0 +1,12 @@
+.capture-button {
+    display: inline-flex;
+}
+
+/* The button is a Fluent component root, so it's styled through this wrapper. */
+.capture-button-recording ::deep fluent-button {
+    color: var(--colorPaletteRedForeground1);
+}
+
+.capture-button-replaying ::deep fluent-button {
+    color: var(--colorBrandForeground1);
+}

@@ -1,0 +1,10 @@
+@inherits WidgetSettingsBase<MusicScheduleTodayWidget>
+
+<div class="widget-settings">
+    <LocationPicker Value="@W.LocationId" ValueChanged="@(v => SetAsync(() => W.LocationId = v, "Changed the location"))"
+                    NoneText="The viewer's location" ManagersPickTheirOwn="true" />
+    <div class="widget-settings-note">
+        Signed-out kiosk screens have no location of their own, so choose one for a kiosk dashboard. Change the schedule
+        itself on the Music Schedule page.
+    </div>
+</div>

@@ -1,4 +1,4 @@
-using Lanyard.Infrastructure.Enum;
+﻿using Lanyard.Infrastructure.Enum;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.Enum;
 using System.ComponentModel.DataAnnotations;
@@ -31,6 +31,11 @@ public class Client : ICompanyOwned
     // Admin assigns one. Only ClientService.SetClientLocationAsync writes it.
     public int? LocationId { get; set; }
     public Location? Location { get; set; }
+
+    // The party room this kiosk's screen is in (matched to PartyBooking.Room, ignoring case and
+    // extra spaces), so its party live text shows that room's party. Null = the whole location.
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string? PartyRoom { get; set; }
 
     // Set when someone changes the music by hand while the location's schedule is on: the
     // schedule leaves this kiosk alone until then (the start of its next part of the day). Kept in
@@ -312,6 +317,35 @@ public class ClientProjectionSettings
     public int? Height { get; set; }
 
     public bool IsActive { get; set; }
+
+    // The display's channel: ProjectionProgramId is the show it plays when no slot covers the time.
+    public virtual List<ClientProjectionScheduleSlot> ScheduleSlots { get; set; } = [];
+}
+
+/// <summary>
+/// A daypart on a display's channel: on these days, between these times (venue time), the display
+/// plays this show instead of its usual one. The first matching slot by SortOrder wins. An end
+/// before the start runs past midnight into the next morning.
+/// </summary>
+public class ClientProjectionScheduleSlot
+{
+    public Guid Id { get; set; }
+
+    public Guid ClientProjectionSettingsId { get; set; }
+    public ClientProjectionSettings? ClientProjectionSettings { get; set; }
+
+    public Guid ProjectionProgramId { get; set; }
+    public ProjectionProgram? ProjectionProgram { get; set; }
+
+    /// <summary>Lanyard.Shared.Projection.Shows.ShowDays flags.</summary>
+    public int Days { get; set; }
+
+    public TimeOnly StartTime { get; set; }
+    public TimeOnly EndTime { get; set; }
+
+    public int SortOrder { get; set; }
+
+    public bool IsActive { get; set; } = true;
 }
 
 public class ClientAvailableScreen

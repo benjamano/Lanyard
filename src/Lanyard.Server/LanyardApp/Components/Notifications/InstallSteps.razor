@@ -1,8 +1,23 @@
 @using Lanyard.Application.Services.Notifications
+@using Lanyard.Application.Services.MobileApp
 @using Lanyard.Infrastructure.Enum
+@using Microsoft.Extensions.Options
 
 @* How to put the app on this device's home screen, in that device's own words. Shared by the
-   install popup and the Notifications card. *@
+   install popup and the Notifications card. Once the store apps are published (MobileAppOptions),
+   iPhones and Android phones are sent to the store instead. *@
+@if (StoreUrl is string storeUrl)
+{
+    <div class="install-store">
+        <FluentAnchorButton Href="@storeUrl" Appearance="ButtonAppearance.Primary"
+                            IconStart="@(new Icons.Regular.Size20.ArrowDownload())">
+            @MobileStoreLinks.ButtonLabel(Device)
+        </FluentAnchorButton>
+        <span>Then open Lanyard and sign in.</span>
+    </div>
+}
+else
+{
 <ol class="install-steps">
     @if (Device.IsApple)
     {
@@ -49,8 +64,14 @@
         </li>
     }
 </ol>
+}
 
 @code {
+    [Inject] private IOptions<MobileAppOptions> MobileApp { get; set; } = default!;
+
+    // The store page for this phone, when that app is published.
+    private string? StoreUrl => MobileStoreLinks.For(Device, MobileApp.Value);
+
     [Parameter, EditorRequired]
     public required DeviceDescription Device { get; set; }
 

@@ -61,7 +61,10 @@ public class AudioClipActionExecutor(
             }
 
             Result<List<AudioClipKioskOutcome>> result = await playback.PlayAsync(
-                new AudioClipPlayRequest(parameters.AudioClipId, [parameters.TargetClientId], company, AudioClipPlaySource.Automation, null));
+                // The rule's trigger kiosk is the one whose game a live announcement talks about
+                // ("{game.live-time-left} to go"); the target is just the one with the speakers.
+                new AudioClipPlayRequest(parameters.AudioClipId, [parameters.TargetClientId], company, AudioClipPlaySource.Automation, null,
+                    GameClientId: triggerClientId == Guid.Empty ? null : triggerClientId));
 
             if (!result.IsSuccess)
             {

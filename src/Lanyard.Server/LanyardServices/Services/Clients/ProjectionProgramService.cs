@@ -1,4 +1,7 @@
-﻿using Lanyard.Application.Services.Projection.Bindings;
+﻿using Lanyard.Application.Services.Projection;
+using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.Projection.Shows;
+using Lanyard.Shared.Projection.Shows;
 using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -8,8 +11,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lanyard.Application.Services;
 
-public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> factory, IClientService clientService) : IProjectionProgramService
+public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> factory, IClientService clientService, IShowConversionService showConversion, IProjectionProgramRunnerService? runner = null) : IProjectionProgramService
 {
+    private readonly IProjectionProgramRunnerService? _runner = runner;
+    private readonly IShowConversionService _showConversion = showConversion;
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IClientService _clientService = clientService;
 
@@ -248,6 +253,13 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
                 return Result<bool>.Fail(bindingError);
             }
 
+            string? gameWaitError = await ValidateGameWaitStepsAsync(ctx, programId, stepsList);
+
+            if (gameWaitError is not null)
+            {
+                return Result<bool>.Fail(gameWaitError);
+            }
+
             List<ProjectionProgramStep> existingSteps = await ctx.ProjectionProgramSteps
                 .Include(x => x.ParameterValues)
                 .Where(x => x.ProjectionProgramId == programId && x.IsActive)
@@ -261,7 +273,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
                 existingStep.SortOrder = step.SortOrder;
                 existingStep.TemplateId = step.TemplateId;
 
-                await UpdateParameterValues(existingStep, step.ParameterValues);
+                UpdateParameterValues(ctx, existingStep, step.ParameterValues);
             }
 
             foreach (ProjectionProgramStep newStep in stepsList.Where(x => !existingStepsDict.ContainsKey(x.Id)))
@@ -280,6 +292,12 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             }
 
             await ctx.SaveChangesAsync();
+
+            // Until the show editor replaces this one, its saves rebuild the show from the steps,
+            // so what screens play still follows this editor. The steps are saved either way, so a
+            // failed rebuild (logged by the conversion service) doesn't fail the save or stop the
+            // kiosks hearing about it.
+            await _showConversion.EnsureConvertedAsync(programId, replace: true);
 
             await _clientService.SendUpdatedProjectionProgramInfoToClientsAsync(projectionProgramSteps.First().ProjectionProgramId);
 
@@ -342,10 +360,14 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
         return null;
     }
 
-    private async Task UpdateParameterValues(ProjectionProgramStep existingStep, List<ProjectionProgramParameterValue> newParameterValues)
+    /// <summary>
+    /// Brings an existing step's values in line with the editor's. Adds and removes go on the
+    /// caller's context, which saves them with the rest of the steps: they used to go on a
+    /// context of their own that was never saved, so a value added to a step that already existed
+    /// (or one taken away) was silently lost.
+    /// </summary>
+    private static void UpdateParameterValues(ApplicationDbContext ctx, ProjectionProgramStep existingStep, List<ProjectionProgramParameterValue> newParameterValues)
     {
-        await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-
         Dictionary<Guid, ProjectionProgramParameterValue> existingValuesDict = existingStep.ParameterValues.ToDictionary(x => x.ParameterId);
 
         foreach (ProjectionProgramParameterValue newValue in newParameterValues)
@@ -373,8 +395,88 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
         {
             ctx.Remove(valueToRemove);
         }
+    }
 
-        //await _clientService.SendUpdatedProjectionProgramInfoToClientsAsync(existingStep.ProjectionProgramId);
+    /// <summary>
+    /// A "Wait for Game" step needs a game event it knows, a laser kiosk in this program's
+    /// company, and sensible numbers - the same rules the runner applies when the program starts,
+    /// so a program that saves can always play. Returns the error to show, or null.
+    /// </summary>
+    private static async Task<string?> ValidateGameWaitStepsAsync(ApplicationDbContext ctx, Guid programId, List<ProjectionProgramStep> steps)
+    {
+        HashSet<Guid> templateIds = [.. steps.Select(s => s.TemplateId)];
+
+        List<Guid> waitTemplateIds = await ctx.ProjectionProgramStepTemplates
+            .AsNoTracking()
+            .TagWithCallSite()
+            .Where(t => templateIds.Contains(t.Id) && t.Name == GameWaitStepNames.Template)
+            .Select(t => t.Id)
+            .ToListAsync();
+
+        if (waitTemplateIds.Count == 0)
+        {
+            return null;
+        }
+
+        Dictionary<Guid, string> parameterNames = await ctx.ProjectionProgramStepTemplateParameters
+            .AsNoTracking()
+            .TagWithCallSite()
+            .Where(p => waitTemplateIds.Contains(p.TemplateId) && p.IsActive)
+            .ToDictionaryAsync(p => p.Id, p => p.Name);
+
+        Dictionary<ProjectionProgramStep, GameWaitSettings> waits = [];
+
+        foreach (ProjectionProgramStep step in steps.Where(s => waitTemplateIds.Contains(s.TemplateId)).OrderBy(s => s.SortOrder))
+        {
+            Dictionary<string, string?> values = new(StringComparer.Ordinal);
+
+            foreach (ProjectionProgramParameterValue value in step.ParameterValues)
+            {
+                if (parameterNames.TryGetValue(value.ParameterId, out string? name))
+                {
+                    values[name] = value.Value;
+                }
+            }
+
+            Result<GameWaitSettings> parsed = GameWaitSettings.Parse(values);
+
+            if (!parsed.IsSuccess)
+            {
+                return $"Step {step.SortOrder + 1} ({GameWaitStepNames.Template}): {parsed.Error}";
+            }
+
+            waits[step] = parsed.Data!;
+        }
+
+        // The editor's context is tenant-filtered, but the company is compared explicitly too, so
+        // the check still holds if this ever runs on an unfiltered context.
+        int? companyId = await ctx.ProjectionPrograms
+            .AsNoTracking()
+            .TagWithCallSite()
+            .Where(p => p.Id == programId)
+            .Select(p => (int?)p.CompanyId)
+            .FirstOrDefaultAsync();
+
+        List<Guid> kioskIds = [.. waits.Values.Select(w => w.KioskClientId).Distinct()];
+
+        HashSet<Guid> companyKiosks = companyId is null
+            ? []
+            : [.. await ctx.Clients
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(c => kioskIds.Contains(c.Id) && c.CompanyId == companyId.Value)
+                .Select(c => c.Id)
+                .ToListAsync()];
+
+        foreach ((ProjectionProgramStep step, GameWaitSettings settings) in waits.OrderBy(w => w.Key.SortOrder))
+        {
+            if (!companyKiosks.Contains(settings.KioskClientId))
+            {
+                return $"Step {step.SortOrder + 1} ({GameWaitStepNames.Template}): that laser kiosk isn't available. Choose another.";
+            }
+        }
+
+        return null;
     }
 
     public async Task<Result<bool>> DeleteProjectionProgramStepAsync(Guid id)
@@ -395,6 +497,9 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             projectionProgramStep.IsActive = false;
 
             await ctx.SaveChangesAsync();
+
+            // Logged by the conversion service if it fails; the step is deleted either way.
+            await _showConversion.EnsureConvertedAsync(projectionProgramStep.ProjectionProgramId, replace: true);
 
             await _clientService.SendUpdatedProjectionProgramInfoToClientsAsync(projectionProgramStep.ProjectionProgramId);
 
@@ -463,7 +568,10 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
         }
     }
 
-    public async Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex = null)
+    public Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex = null) =>
+        TriggerProjectionProgramAsync(projectionProgramId, selectedClientId, displayIndex, ShowTriggerRepeat.AsScreenIsSetUp, ShowTriggerPriority.Normal);
+
+    public async Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex, ShowTriggerRepeat repeat, ShowTriggerPriority priority, bool playDraft = false)
     {
         try
         {
@@ -472,6 +580,21 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             if (!programResult.IsSuccess || programResult.Data == null)
             {
                 return Result<bool>.Fail($"Projection program not found: {projectionProgramId}");
+            }
+
+            // The kiosk opens a triggered show on display 0 when none is given.
+            int display = displayIndex ?? 0;
+
+            if (_runner is not null)
+            {
+                Result<bool> allowed = _runner.CanTrigger(selectedClientId, display, priority);
+
+                if (!allowed.IsSuccess)
+                {
+                    return allowed;
+                }
+
+                _runner.ExpectTrigger(selectedClientId, display, projectionProgramId, repeat, priority, playDraft);
             }
 
             Result<bool> triggerResult = await _clientService.TriggerProjectionProgramOnClientAsync(selectedClientId, projectionProgramId, displayIndex);

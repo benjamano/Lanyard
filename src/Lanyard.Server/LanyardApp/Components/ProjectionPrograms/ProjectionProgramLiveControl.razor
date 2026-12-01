@@ -1,5 +1,7 @@
-﻿@implements IDisposable
+@using Lanyard.App.Components.Kiosk.Show
+@implements IDisposable
 @using Lanyard.App.Components.Kiosk
+@using Lanyard.Application.Services.Projection
 
 @inject IProjectionProgramRunnerService _programRunner
 @inject IClientService _clientService
@@ -55,17 +57,26 @@
                             </FluentText>
 
                             <FluentText Size="@TextSize.Size300">
-                                Step @(run.CurrentStepIndex + 1) of @run.Steps.Count: @StepName(run)
+                                @ShowRunText.SceneLine(run)
                             </FluentText>
 
-                            <FluentProgressBar Min="0" Max="100" Value="@Progress(run)" Width="240px" />
+                            @if (run.GameWait is { } gameWait)
+                            {
+                                <ProjectionGameWaitLine Wait="gameWait" />
+                            }
+                            else if (ShowRunText.AdvanceNote(run) is string note)
+                            {
+                                <FluentText Size="@TextSize.Size200">@note</FluentText>
+                            }
+
+                            <FluentProgressBar Min="0" Max="100" Value="@ShowRunText.Progress(run)" Width="240px" />
                         </FluentStack>
 
                         <FluentStack Orientation="@Orientation.Horizontal" HorizontalGap="4"
                                      VerticalAlignment="@VerticalAlignment.Center" Width="auto">
                             <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowPrevious())"
                                           Appearance="@ButtonAppearance.Transparent"
-                                          Tooltip="Previous step"
+                                          Tooltip="Previous scene"
                                           OnClick="@(() => Handle(_programRunner.SkipToPreviousStep(run.ClientId, run.DisplayIndex)))" />
 
                             <FluentButton IconStart="@(run.IsPaused ? new Icons.Regular.Size20.Play() : new Icons.Regular.Size20.Pause())"
@@ -77,13 +88,13 @@
 
                             <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowNext())"
                                           Appearance="@ButtonAppearance.Transparent"
-                                          Tooltip="Next step"
+                                          Tooltip="Next scene"
                                           OnClick="@(() => Handle(_programRunner.SkipToNextStep(run.ClientId, run.DisplayIndex)))" />
 
                             <FluentButton IconStart="@(new Icons.Filled.Size20.Stop())"
                                           Appearance="@ButtonAppearance.Transparent"
                                           Tooltip="Stop"
-                                          OnClick="@(() => Handle(_programRunner.Stop(run.ClientId, run.DisplayIndex)))" />
+                                          OnClick="@(() => StopAsync(run.ClientId, run.DisplayIndex))" />
                         </FluentStack>
                     </FluentStack>
                 </FluentCard>
@@ -148,6 +159,23 @@
     private List<ProjectionRunState> GetOwnRuns() =>
         _programRunner.GetRunningStates().Where(x => clientNames.ContainsKey(x.ClientId)).ToList();
 
+    // Stop alone only ends the run: the kiosk window would keep its last frame frozen on screen,
+    // as only a natural finish closes it. Closes it too, like the status widget's and the button
+    // widget's Stop and the Stop automation action.
+    private async Task StopAsync(Guid clientId, int displayIndex)
+    {
+        _programRunner.Stop(clientId, displayIndex);
+
+        Result<bool> closeResult = await _clientService.CloseTemporaryProjectionWindowOnClientAsync(clientId, displayIndex);
+
+        if (!closeResult.IsSuccess)
+        {
+            _toastService.ShowError(closeResult.Error ?? "Failed to close the projection window.");
+        }
+
+        Reload();
+    }
+
     private void Handle(Result<bool> result)
     {
         if (!result.IsSuccess)
@@ -163,18 +191,7 @@
     private string ClientName(Guid clientId) =>
         clientNames.TryGetValue(clientId, out string? name) ? name : clientId.ToString();
 
-    private static string StepName(ProjectionRunState run)
-    {
-        if (run.CurrentStepIndex < 0 || run.CurrentStepIndex >= run.Steps.Count)
-        {
-            return "Unknown";
-        }
 
-        return run.Steps[run.CurrentStepIndex].Template?.Name ?? "Unknown";
-    }
-
-    private static int Progress(ProjectionRunState run) =>
-        run.Steps.Count == 0 ? 0 : (int)Math.Round((run.CurrentStepIndex + 1) / (double)run.Steps.Count * 100);
 
     public void Dispose()
     {

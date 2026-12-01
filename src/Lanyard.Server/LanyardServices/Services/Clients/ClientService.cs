@@ -28,13 +28,15 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
     IHubContext<SignalRControlHub> hubContext, 
     ILogger<ClientService> logger, 
     IMemoryCache cache,
-    IKioskFleetEventBus fleetEvents) : IClientService
+    IKioskFleetEventBus fleetEvents,
+    IClientEqualiserEventBus equaliserEvents) : IClientService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IHubContext<SignalRControlHub> _hubContext = hubContext;
     private readonly ILogger<ClientService> _logger = logger;
     private readonly IMemoryCache _cache = cache;
     private readonly IKioskFleetEventBus _fleetEvents = fleetEvents;
+    private readonly IClientEqualiserEventBus _equaliserEvents = equaliserEvents;
 
     public async Task<Result<Client?>> GetClientFromIdAsync(Guid clientId)
     {
@@ -167,6 +169,9 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             // owned by MusicScheduleEngine.
             entry.Property(x => x.LocationId).IsModified = false;
             entry.Property(x => x.MusicScheduleOverrideUntilUtc).IsModified = false;
+
+            // And the party room, owned by SetClientPartyRoomAsync.
+            entry.Property(x => x.PartyRoom).IsModified = false;
 
             // And the equaliser, owned by SetClientEqualiserAsync: the Music page changes it live
             // while a settings dialog may be holding an older copy of the client.
@@ -354,6 +359,9 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                         .AsNoTracking()
                         .Where(y => y.IsActive && x.Id == y.ClientId)
                         .Any(),
+                    VideoDeviceCount = ctx.ClientAvailableVideoDevices
+                        .AsNoTracking()
+                        .Count(y => y.IsActive && x.Id == y.ClientId),
                     ZoneScoreboardVersion = ctx.ZoneScoreboardSettings
                         .AsNoTracking()
                         .Where(y => y.IsActive && x.Id == y.ClientId)
@@ -381,6 +389,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 .TagWithCallSite()
                 .Where(x=> x.ClientId == clientId)
                 .Where(x => x.IsActive)
+                .Include(x => x.ScheduleSlots.Where(s => s.IsActive))
                 .Include(x=> x.ProjectionProgram)
                     // Soft-deleted steps must not reach kiosks, or a removed step keeps playing.
                     .ThenInclude(x=> x!.ProjectionProgramSteps.Where(s => s.IsActive))
@@ -815,6 +824,41 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error setting the location of client {ClientId}", clientId);
+            return Result<bool>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<Result<bool>> SetClientPartyRoomAsync(Guid clientId, string? partyRoom)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            Client? client = await ctx.Clients.FirstOrDefaultAsync(x => x.Id == clientId);
+
+            if (client == null)
+            {
+                return Result<bool>.Fail("Client not found.");
+            }
+
+            string? room = Lanyard.Application.Services.Parties.PartyRooms.Normalise(partyRoom);
+
+            if (partyRoom is not null && partyRoom.Trim().Length > Lanyard.Application.Services.Parties.PartyRooms.MaxLength)
+            {
+                return Result<bool>.Fail("The party room can be at most 100 characters.");
+            }
+
+            client.PartyRoom = room;
+
+            await ctx.SaveChangesAsync();
+
+            _logger.LogInformation("Set party room of client {ClientId} to {PartyRoom}", clientId, room);
+
+            return Result<bool>.Ok(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error setting the party room of client {ClientId}", clientId);
             return Result<bool>.Fail(ex.Message);
         }
     }
@@ -1273,6 +1317,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             await ctx.SaveChangesAsync();
 
             _logger.LogInformation("Set music equaliser for client {ClientId}: bass {BassDb} dB, mid {MidDb} dB, treble {TrebleDb} dB", clientId, clamped.BassDb, clamped.MidDb, clamped.TrebleDb);
+
+            _equaliserEvents.Publish(clientId);
 
             Result<bool> connectedResult = await IsClientConnectedAsync(clientId);
             bool connected = connectedResult.IsSuccess && connectedResult.Data && !string.IsNullOrEmpty(client.MostRecentConnectionId);

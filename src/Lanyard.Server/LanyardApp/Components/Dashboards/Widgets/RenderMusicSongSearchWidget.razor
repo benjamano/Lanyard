@@ -1,0 +1,321 @@
+@using Lanyard.App.Components.Music
+
+@implements IDisposable
+
+@inject IMusicPlayerService _player
+@inject IMusicService _musicService
+@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
+
+@* Find a song and play it now, next, or after the other added songs. The result shows in the
+   widget itself rather than a toast: a kiosk screen has no toast host. *@
+<FluentCard Height="100%">
+    <div class="music-song-search-widget">
+        @if (Widget.ClientId is not Guid clientId || clientId == Guid.Empty)
+        {
+            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a Client to control</FluentBadge>
+        }
+        else if (Kiosk is not null && !Widget.AllowOnKioskScreens)
+        {
+            <div class="music-song-search-widget-blocked">
+                <FluentIcon Value="@(new Icons.Regular.Size24.LockClosed())" Color="Color.Default" />
+                <span>Search is staff-only</span>
+            </div>
+        }
+        else
+        {
+            <label class="music-song-search-widget-box">
+                <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Default" />
+                <input type="search" placeholder="@(Widget.PlaylistId is null ? "Search for a song" : "Search this playlist")"
+                       aria-label="Search for a song" value="@_search" @oninput="OnSearchInput" />
+            </label>
+
+            @if (!IsConnected)
+            {
+                <div class="music-song-search-widget-note is-warning">The kiosk is offline, so songs can't be played right now.</div>
+            }
+            else if (_message is { } message)
+            {
+                <div class="music-song-search-widget-note @(_messageIsError ? "is-warning" : "is-success")" role="status">@message</div>
+            }
+
+            @if (_error is { } error)
+            {
+                <div class="music-song-search-widget-note is-warning">@error</div>
+            }
+            else if (_loaded && _results.Count == 0)
+            {
+                <div class="music-song-search-widget-empty">
+                    @if (!string.IsNullOrWhiteSpace(_appliedSearch))
+                    {
+                        @($"No songs match \"{_appliedSearch}\".")
+                    }
+                    else if (Widget.PlaylistId is not null)
+                    {
+                        @("The playlist this searches has no songs, or has been deleted. Choose another under Search in, in the widget's settings.")
+                    }
+                    else
+                    {
+                        @("No songs yet.")
+                    }
+                </div>
+            }
+            else
+            {
+                <ul class="music-song-search-widget-list">
+                    @foreach (LibrarySong song in _results)
+                    {
+                        <li @key="song.Id" class="music-song-search-widget-row">
+                            <span class="music-song-search-widget-text">
+                                <span class="music-song-search-widget-name">@song.Name</span>
+                                <span class="music-song-search-widget-meta">@song.AlbumName · @MusicProgress.FormatTime(song.DurationSeconds)</span>
+                            </span>
+                            <span class="music-song-search-widget-actions">
+                                <button type="button" class="widget-small-button" title="Play now" aria-label="Play @song.Name now"
+                                        disabled="@(!CanPlay || _busy)" @onclick="() => PlayNow(song)">
+                                    <FluentIcon Value="@(new Icons.Regular.Size20.Play())" Color="Color.Default" />
+                                    <span class="widget-button-label">Play now</span>
+                                </button>
+                                <button type="button" class="widget-small-button" title="Play next" aria-label="Play @song.Name next"
+                                        disabled="@(!CanPlay || _busy)" @onclick="() => Queue(song, playNext: true)">
+                                    <FluentIcon Value="@(new Icons.Regular.Size20.TextBulletListAdd())" Color="Color.Default" />
+                                    <span class="widget-button-label">Play next</span>
+                                </button>
+                                <button type="button" class="widget-small-button" title="Add to queue" aria-label="Add @song.Name to the queue"
+                                        disabled="@(!CanPlay || _busy)" @onclick="() => Queue(song, playNext: false)">
+                                    <FluentIcon Value="@(new Icons.Regular.Size20.AppsListDetail())" Color="Color.Default" />
+                                    <span class="widget-button-label">Add to queue</span>
+                                </button>
+                            </span>
+                        </li>
+                    }
+                </ul>
+
+                @if (_total > _results.Count)
+                {
+                    <div class="music-song-search-widget-more">Showing @_results.Count of @_total. Type more to narrow it down.</div>
+                }
+            }
+        }
+    </div>
+</FluentCard>
+
+@code {
+    private const int PageSize = 20;
+    private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan MessageFor = TimeSpan.FromSeconds(5);
+
+    [Parameter]
+    public required MusicSongSearchWidget Widget { get; set; }
+
+    [Parameter]
+    public bool AllowTrigger { get; set; } = true;
+
+    // The dashboard's company: a kiosk screen runs signed out, with no company filter of its own.
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
+    private string _search = "";
+    private string _appliedSearch = "";
+    private List<LibrarySong> _results = [];
+    private int _total;
+    private bool _loaded;
+    private string? _error;
+
+    private string? _message;
+    private bool _messageIsError;
+
+    // One play or queue at a time, so a double tap can't add a song twice.
+    private bool _busy;
+
+    private CancellationTokenSource? _searchDelay;
+    private CancellationTokenSource? _messageTimer;
+    private (Guid? Playlist, int? Company)? _loadedFor;
+    private bool _disposed;
+
+    private bool IsConnected => Widget.ClientId is Guid id && _player.GetSnapshot(id).IsConnected;
+    // A kiosk screen is signed out, so it has to be the real kiosk (its viewer token), not just
+    // anyone who opened the kiosk page's address in a browser.
+    private bool CanPlay => AllowTrigger && IsConnected
+        && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+
+    protected override void OnInitialized()
+    {
+        _player.OnNowPlayingChanged += HandleNowPlayingChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Search again when the settings it depends on change (the designer, or a reload).
+        (Guid? Playlist, int? Company) wanted = (Widget.PlaylistId, CompanyId);
+        if (_loadedFor != wanted && !(Kiosk is not null && !Widget.AllowOnKioskScreens))
+        {
+            _loadedFor = wanted;
+
+            // Replace any typed search still waiting, so only the newest results can show.
+            _searchDelay?.Cancel();
+            _searchDelay = new CancellationTokenSource();
+            await SearchAsync(_searchDelay.Token);
+        }
+    }
+
+    private async Task OnSearchInput(ChangeEventArgs e)
+    {
+        _search = e.Value?.ToString() ?? "";
+
+        _searchDelay?.Cancel();
+        _searchDelay = new CancellationTokenSource();
+        CancellationToken token = _searchDelay.Token;
+
+        try
+        {
+            await Task.Delay(SearchDelay, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        await SearchAsync(token);
+    }
+
+    private async Task SearchAsync(CancellationToken token)
+    {
+        string term = _search.Trim();
+
+        // An unsaved dashboard in the editor has no company yet (0); the editor is signed in, so
+        // the tenant filter already scopes it.
+        int? companyId = CompanyId is > 0 ? CompanyId : null;
+
+        Result<PagedResult<LibrarySong>> result;
+        try
+        {
+            result = await _musicService.SearchSongsAsync(new MusicSongQuery(term, 0, PageSize, Widget.PlaylistId, companyId), token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested || _disposed)
+        {
+            return;
+        }
+
+        _appliedSearch = term;
+        _loaded = true;
+
+        if (result.IsSuccess && result.Data is { } page)
+        {
+            _results = page.Items.ToList();
+            _total = page.Total;
+            _error = null;
+        }
+        else
+        {
+            _results = [];
+            _total = 0;
+            _error = "Couldn't search the songs just now.";
+        }
+
+        StateHasChanged();
+    }
+
+    // Play it now without losing anything: it goes to the front of the added songs and the kiosk
+    // skips to it, so the playlist and the other added songs carry on after it.
+    private Task PlayNow(LibrarySong song) => RunAsync(async clientId =>
+    {
+        Result<int> added = await _player.AddToQueue(clientId, song.Id, playNext: true);
+        if (!added.IsSuccess)
+        {
+            ShowMessage(added.Error ?? "Couldn't play that song.", isError: true);
+            return;
+        }
+
+        // 0: nothing was loaded, so it's already playing.
+        Result<bool> skipped = added.Data == 0 ? Result<bool>.Ok(true) : await _player.Next(clientId);
+        ShowMessage(skipped.IsSuccess ? $"Playing {song.Name}." : skipped.Error ?? "Couldn't play that song.", !skipped.IsSuccess);
+    });
+
+    private Task Queue(LibrarySong song, bool playNext) => RunAsync(async clientId =>
+    {
+        Result<int> result = await _player.AddToQueue(clientId, song.Id, playNext);
+        ShowMessage(result.IsSuccess ? $"{song.Name}: {MusicQueueText.Added(result.Data)}" : result.Error ?? "Couldn't add that song.", !result.IsSuccess);
+    });
+
+    private async Task RunAsync(Func<Guid, Task> action)
+    {
+        if (_busy || !CanPlay || Widget.ClientId is not Guid clientId)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await action(clientId);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ShowMessage(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+
+        _messageTimer?.Cancel();
+        _messageTimer?.Dispose();
+        _messageTimer = new CancellationTokenSource();
+        CancellationToken token = _messageTimer.Token;
+
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await Task.Delay(MessageFor, token);
+            }
+            catch (TaskCanceledException)
+            {
+                return;
+            }
+
+            if (!_disposed)
+            {
+                _message = null;
+                StateHasChanged();
+            }
+        });
+    }
+
+    // Only to enable or disable the buttons as the kiosk comes and goes.
+    private void HandleNowPlayingChanged(Guid clientId)
+    {
+        if (Widget.ClientId != clientId)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(() =>
+        {
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _player.OnNowPlayingChanged -= HandleNowPlayingChanged;
+        _searchDelay?.Cancel();
+        _searchDelay?.Dispose();
+        _messageTimer?.Cancel();
+        _messageTimer?.Dispose();
+    }
+}

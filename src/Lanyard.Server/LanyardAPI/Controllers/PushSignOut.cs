@@ -56,14 +56,45 @@ namespace Lanyard.API.Controllers
             </html>
             """;
 
+        // Signing out in the iPhone/Android app also wipes the shifts it saved for offline viewing
+        // (lanyardMobile.js), so the next person on a shared phone can't see them. The form page
+        // doesn't load lanyardMobile.js, so this talks to Capacitor directly. Harmless in a browser.
+        internal const string SavedShiftsKey = "lanyard.savedShifts";
+
+        // Where lanyardPush.js keeps the app's own push endpoint ("fcm:"/"apns:" + token).
+        internal const string NativeEndpointKey = "lanyard.nativePushEndpoint";
+
+        private static string NativeUnsubscribe => $$"""
+                        try { localStorage.removeItem('{{NativeEndpointKey}}'); } catch (e) { }
+                        Promise.resolve(nativePush.unregister()).then(go, go);
+            """;
+
+        private static string ClearSavedShifts => $$"""
+                try {
+                    var prefs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
+                    if (prefs) { prefs.remove({ key: '{{SavedShiftsKey}}' }); }
+                    localStorage.removeItem('{{SavedShiftsKey}}');
+                } catch (e) { }
+            """;
+
         private static string Script(string formId, bool unsubscribe) => $$"""
             <script>
             (function () {
+                {{(unsubscribe ? ClearSavedShifts : "")}}
                 var form = document.getElementById('{{formId}}');
                 var sent = false;
                 function go() { if (!sent) { sent = true; form.submit(); } }
                 setTimeout(go, 1500);
                 try {
+                    // The iPhone/Android app: its device is the phone's token (lanyardPush.js).
+                    var nativePush = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications;
+                    var nativeEndpoint = null;
+                    try { nativeEndpoint = localStorage.getItem('{{NativeEndpointKey}}'); } catch (e) { }
+                    if (nativePush && nativeEndpoint) {
+                        form.elements['{{EndpointField}}'].value = nativeEndpoint;
+                        {{(unsubscribe ? NativeUnsubscribe : "go();")}}
+                        return;
+                    }
                     if (!('serviceWorker' in navigator)) { go(); return; }
                     navigator.serviceWorker.getRegistration()
                         .then(function (reg) { return reg && reg.pushManager ? reg.pushManager.getSubscription() : null; })

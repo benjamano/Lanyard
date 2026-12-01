@@ -1,0 +1,60 @@
+@using Lanyard.Application.Services.Projection.Bindings
+@using Lanyard.Shared.Projection.Shows
+
+@* Text that can hold live data. "Insert live data" adds a {token} at the end, with the source's
+   own fallback, which shows when there's no data (and on an offline kiosk). *@
+<div class="token-text">
+    <FluentTextArea Value="@Value"
+                    ValueChanged="@((string? v) => ValueChanged.InvokeAsync(v ?? string.Empty))"
+                    Label="@Label"
+                    Rows="@Rows"
+                    MaxLength="500"
+                    Style="width: 100%;" />
+
+    <div class="token-text-actions">
+        <FluentSelect TOption="string" TValue="string"
+                      Value="@string.Empty"
+                      ValueChanged="@InsertAsync"
+                      Label="Insert live data"
+                      Style="min-width: 0;">
+            <FluentOption Value="@string.Empty">Choose a data source…</FluentOption>
+            @foreach (ProjectionBindingDescriptor source in ProjectionBindingCatalogue.All)
+            {
+                <FluentOption Value="@source.Key">@source.DisplayName</FluentOption>
+            }
+        </FluentSelect>
+    </div>
+
+    @if (ShowTokens.Find(Value).Count > 0)
+    {
+        <div class="token-text-hint">
+            Live data is in curly brackets. The words after the bar show when there's no data, such as
+            <code>{game.last-winner|No winner yet}</code>.
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter]
+    public string Label { get; set; } = "Text";
+
+    [Parameter]
+    public int Rows { get; set; } = 3;
+
+    private async Task InsertAsync(string? key)
+    {
+        if (string.IsNullOrEmpty(key) || ProjectionBindingCatalogue.Find(key) is not ProjectionBindingDescriptor source)
+        {
+            return;
+        }
+
+        string text = Value.Length == 0 || Value.EndsWith(' ') ? Value : Value + " ";
+        await ValueChanged.InvokeAsync(text + ShowTokens.Token(source.Key, source.DefaultFallback));
+    }
+}

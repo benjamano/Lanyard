@@ -1,0 +1,263 @@
+@page "/manage/checklists/tasks/{TaskId:guid}/readings"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.Checklists)]
+
+@using Lanyard.App.Components.Charts
+@using Lanyard.App.Components.Checklists
+@using Lanyard.Application.Services.Checklists
+@using Lanyard.Infrastructure.DTO.Checklists
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@inject IChecklistRunService _runService
+@inject TimeProvider _timeProvider
+@inject IJSRuntime JS
+
+<PageTitle>@(history?.TaskTitle ?? "Readings")</PageTitle>
+
+<div class="checklist-readings">
+    <div class="readings-header">
+        <div class="readings-heading">
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">@(history?.TaskTitle ?? "Readings")</FluentText>
+            @if (history is not null)
+            {
+                <FluentText Class="readings-intro">
+                    @history.ChecklistName at @history.LocationName. <a href="@($"/manage/checklists/{history.ChecklistId}")">Edit the checklist</a>.
+                </FluentText>
+            }
+        </div>
+        <div class="readings-actions">
+            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
+                          Disabled="@(history is null || history.Points.Count == 0 || isExporting)" OnClick="@ExportAsync">
+                Export CSV
+            </FluentButton>
+            <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="readings" />
+        </div>
+    </div>
+
+    <div class="readings-toolbar">
+        <FluentDatePicker TValue="DateTime?" Value="@from.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnFromChanged"
+                          Label="From" Culture="@RotaFormat.Uk" />
+        <FluentDatePicker TValue="DateTime?" Value="@to.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnToChanged"
+                          Label="To" Culture="@RotaFormat.Uk" />
+        <FluentStack HorizontalGap="4" VerticalAlignment="VerticalAlignment.Center" Class="readings-quick">
+            <FluentButton OnClick="@(() => ShowDaysAsync(7))">7 days</FluentButton>
+            <FluentButton OnClick="@(() => ShowDaysAsync(30))">30 days</FluentButton>
+            <FluentButton OnClick="@(() => ShowDaysAsync(ChecklistRunService.MaxReadingHistoryDays))">3 months</FluentButton>
+        </FluentStack>
+    </div>
+
+    @if (loadError is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+    }
+    else if (history is null)
+    {
+        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
+            <FluentSpinner />
+            <FluentText>Loading...</FluentText>
+        </FluentStack>
+    }
+    else
+    {
+        @if (exportError is not null)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@exportError</FluentMessageBar>
+        }
+
+        <p class="readings-summary">@Summary</p>
+
+        @if (history.Points.Count == 0)
+        {
+            <FluentText Class="readings-empty">No readings in these dates.</FluentText>
+        }
+        else
+        {
+            <section class="readings-chart" aria-label="Readings chart">
+                <ReadingsAreaChart Points="@history.Points" Unit="@history.Unit" Legend="@history.TaskTitle" />
+            </section>
+
+            <section class="readings-list-section" aria-labelledby="readings-list-heading">
+                <h2 id="readings-list-heading" class="readings-list-title">Readings</h2>
+                <ol class="readings-list">
+                    @foreach (ChecklistReadingPoint point in history.Points.Reverse())
+                    {
+                        bool outOfRange = ChecklistRules.IsOutOfRange(point.Status);
+                        <li class="reading @(outOfRange ? "is-out" : "")">
+                            <div class="reading-main">
+                                <span class="reading-value">@ChecklistRules.ReadingText(point.Reading, point.Unit)</span>
+                                @if (point.Status != ChecklistReadingStatus.NoRange)
+                                {
+                                    <span class="reading-status">
+                                        @if (outOfRange)
+                                        {
+                                            <FluentIcon Value="@(new Icons.Filled.Size16.Warning())" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+                                        }
+                                        else
+                                        {
+                                            <FluentIcon Value="@(new Icons.Filled.Size16.CheckmarkCircle())" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+                                        }
+                                        <span>@ChecklistDisplay.ReadingStatusLabel(point.Status)</span>
+                                    </span>
+                                }
+                            </div>
+                            <span class="reading-meta">@When(point) · @point.TickedBy@(point.Status != ChecklistReadingStatus.NoRange ? $" · acceptable {ChecklistRules.RangeText(point.MinReading, point.MaxReading, point.Unit)}" : "")</span>
+                            @if (!string.IsNullOrEmpty(point.Note))
+                            {
+                                <span class="reading-note">"@point.Note"</span>
+                            }
+                        </li>
+                    }
+                </ol>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid TaskId { get; set; }
+
+    private const int DefaultDays = 30;
+
+    private LocationScope? scope;
+    private DateOnly today;
+    private DateOnly from;
+    private DateOnly to;
+    private ChecklistReadingHistory? history;
+    private string? loadError;
+    private string? exportError;
+    private bool isExporting;
+
+    // Bumped by every load; a slower, older load that finishes later is ignored.
+    private int loadVersion;
+
+    private string Summary
+    {
+        get
+        {
+            if (history is null)
+            {
+                return string.Empty;
+            }
+
+            string dates = $"{from.ToString("d MMM yyyy", RotaFormat.Uk)} to {to.ToString("d MMM yyyy", RotaFormat.Uk)}";
+            string count = history.Points.Count == 1 ? "1 reading" : $"{history.Points.Count} readings";
+            string range = ChecklistRules.RangeText(history.MinReading, history.MaxReading, history.Unit) is string r
+                ? $" Acceptable now: {r}."
+                : " This task has no acceptable range.";
+
+            return history.Points.Count == 0
+                ? $"{dates}.{range}"
+                : $"{dates}: {count}, {history.OutOfRangeCount} outside the range.{range}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        today = RotaTime.Today(_timeProvider.GetUtcNow().UtcDateTime);
+        to = today;
+        from = today.AddDays(-(DefaultDays - 1));
+
+        Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
+
+        if (!scopeResult.IsSuccess || scopeResult.Data is null)
+        {
+            loadError = "Couldn't work out who you are - try signing in again.";
+            return;
+        }
+
+        scope = scopeResult.Data;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (scope is null)
+        {
+            return;
+        }
+
+        exportError = null;
+        int version = ++loadVersion;
+        Result<ChecklistReadingHistory> result = await _runService.GetReadingHistoryAsync(scope, TaskId, from, to);
+
+        if (version != loadVersion)
+        {
+            return;
+        }
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            loadError = result.Error ?? "Couldn't load the readings.";
+            history = null;
+            return;
+        }
+
+        loadError = null;
+        history = result.Data;
+        to = history.To;
+    }
+
+    private async Task ShowDaysAsync(int days)
+    {
+        to = today;
+        from = today.AddDays(-(days - 1));
+        await LoadAsync();
+    }
+
+    private async Task OnFromChanged(DateTime? value)
+    {
+        if (value is DateTime picked)
+        {
+            from = DateOnly.FromDateTime(picked);
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnToChanged(DateTime? value)
+    {
+        if (value is DateTime picked)
+        {
+            to = DateOnly.FromDateTime(picked);
+            await LoadAsync();
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        if (scope is null || history is null)
+        {
+            return;
+        }
+
+        isExporting = true;
+        exportError = null;
+
+        try
+        {
+            Result<ChecklistExportFile> result = await _runService.ExportReadingsCsvAsync(scope, TaskId, from, to);
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                exportError = result.Error ?? "Couldn't export the readings.";
+                return;
+            }
+
+            using MemoryStream stream = new(result.Data.Content);
+            using DotNetStreamReference streamRef = new(stream);
+            await JS.InvokeVoidAsync("lanyardDownload.fromStream", result.Data.FileName, result.Data.ContentType, streamRef);
+        }
+        catch (JSException)
+        {
+            exportError = "Your browser couldn't save the file. Try again, or use a different browser.";
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+
+    // "Thu 26 Nov, 09:14", in venue time.
+    private static string When(ChecklistReadingPoint point) =>
+        $"{point.VenueDate.ToString("ddd d MMM", RotaFormat.Uk)}, {RotaTime.ToVenueLocal(point.CompletedUtc).ToString("HH:mm", RotaFormat.Uk)}";
+}

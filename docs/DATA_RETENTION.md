@@ -11,6 +11,8 @@
 |---|---|---|
 | Staff accounts (`UserProfile`) | Duration of employment + `12 months` | Access management; short tail for rehire/disputes |
 | Clock-in / shift / rota records | `6 years` | Employment/payroll record-keeping obligations |
+| Dates of birth of staff under 18 (`YoungWorkerStatus`) | Until their 18th birthday, then deleted automatically | Only needed while the young worker limits apply |
+| Location checklist ticks (who ticked which task, when, any note or reading) | `6 years` | Evidence that opening, closing and safety checks were done; same period as clock-in records |
 | Client device records (IP/MAC) | While the device is in service + `6 months` | Operations & troubleshooting |
 | Application/security logs | `90 days` | Security monitoring; data minimisation |
 | Kiosk hardware self-test results | `90 days` | Diagnosing venue hardware; links to the Admin who ran it |
@@ -53,6 +55,12 @@ deleted or erased, because of the 6-year payroll retention above. Both delete pa
 - scrubs their user id from "created / updated / published / approved by" attribution fields;
 - on a **GDPR erasure** only, also clears the free-text notes on their time entries (the hours
   themselves stay, anonymised, for payroll).
+
+Location checklist ticks (`ChecklistCompletion`) are treated the same way: the same
+`DetachUserAsync` step re-points each tick to the placeholder account and drops the person from
+"undone by" and from checklist/task "created / updated by"; a **GDPR erasure** also clears the
+notes typed when ticking (number readings such as a fridge temperature are kept, as they say
+nothing about the person). It covers every company's ticks, not only the erasing Admin's.
 
 Clock-in terminals store only a SHA-256 hash of each device's token; clock-in PINs are stored as
 salted hashes and deleted with the account. There is still no automated purge once the 6 years
@@ -151,6 +159,15 @@ manager who set someone else's has their name cleared from it on erasure. A remo
 inactive rather than deleted, so it's still covered by the above. The note is free text; it should
 say when, not why (no medical or family detail).
 
+### Young workers
+
+For staff under 18, a Manager or Admin records their date of birth (`YoungWorkerStatus`); the 18th
+birthday and school leaving date are worked out from it. It can't be saved for anyone 18 or over.
+Staff can't see or change it, and nobody can change their own. `YoungWorkerCleanupHostedService`
+deletes it on their 18th birthday (checked twice a day). It is also **deleted with the account** (cascading foreign key;
+removed explicitly by GDPR erasure, at every company), and a manager who set someone else's has
+their name cleared from it on erasure.
+
 ### Kiosk diagnostics
 
 An Admin can fetch the last 500 lines a kiosk has logged (Manage > Clients > Diagnostics). Those
@@ -199,6 +216,32 @@ GDPR erasure doesn't touch them. Cancelling a party keeps the row (it can be rei
 **no retention period or automatic deletion yet**. A period for customer party data still needs
 deciding, and a customer erasure request currently means deleting or blanking their bookings by
 hand. If a party's host leaves and their account is deleted, the party just loses its host.
+
+### Typed announcements (audio clips)
+
+A typed announcement (`AudioClip` with `Kind = Speech`) keeps its words (`SpeechText`) and the
+spoken audio rendered from them, stored as a hidden file. The speech is made on the Lanyard server
+by Piper voices (`Services/Speech`); the text is never sent to another company. The words and
+audio last as long as the clip: changing the words deletes the old audio file straight away, and
+deleting the clip deletes its audio file and blanks its words (the soft-deleted row keeps only
+its name, for the play history). Previews are held in server memory for 10 minutes, only for the person who asked, and
+sent with `Cache-Control: no-store`. The editor asks people not to type a child's name; a name
+typed anyway is personal data in the clip until it's edited or deleted. A GDPR erasure clears
+`CreatedByUserId` on clips, as for uploaded ones. Voice presets hold only a name and voice
+settings; erasure clears their `CreatedByUserId` too.
+
+Live announcements (words with parts such as `{party.child-name}`) are filled in each time they
+play. The filled-in words and audio exist only in server memory (`LiveSpeechStore`, at most 10
+minutes, size-capped) until the kiosk fetches them with `Cache-Control: no-store`; the kiosk plays
+them from a temporary file it deletes when the play ends (and empties at start-up), never its clip
+cache. Play logs store only the clip id. A child's name is only spoken when an Admin has turned on
+`Company.SpeakPartyNamesAloud`, a separate switch from screens.
+
+Announcements typed on the Announce page (`/announce`) aren't saved as clips. Their words are kept
+on the play (`AudioClipPlay.AnnouncementText`, with `TriggeredByUserId`) for **30 days**, so
+managers can see who announced what, then blanked by `LiveAnnouncementRetentionHostedService`
+(every 12 hours). The audio is held only in server memory until the kiosk fetches it and is
+deleted by the kiosk after playing. A GDPR erasure clears `TriggeredByUserId` on plays, as before.
 
 ## Required follow-up work (tracked separately)
 

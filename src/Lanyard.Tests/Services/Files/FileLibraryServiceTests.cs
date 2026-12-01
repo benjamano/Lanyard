@@ -466,15 +466,24 @@ public class FileLibraryServiceTests
         await using (ApplicationDbContext db = new(_options))
         {
             Guid programId = Guid.NewGuid();
-            Guid stepId = Guid.NewGuid();
             db.ProjectionPrograms.Add(new ProjectionProgram { Id = programId, Name = "Birthday intro", IsActive = true });
-            db.ProjectionProgramSteps.Add(new ProjectionProgramStep
+            db.ShowRevisions.Add(new ShowRevision
             {
-                Id = stepId,
+                Id = Guid.NewGuid(),
                 ProjectionProgramId = programId,
-                TemplateId = Guid.NewGuid(),
+                State = Lanyard.Shared.Projection.Shows.ShowRevisionState.Published,
                 IsActive = true,
-                ParameterValues = [new ProjectionProgramParameterValue { Id = Guid.NewGuid(), ProjectionProgramStepId = stepId, ParameterId = Guid.NewGuid(), Value = inUse.ToString() }]
+                Scenes =
+                [
+                    new ShowScene
+                    {
+                        Id = Guid.NewGuid(),
+                        BackgroundKind = Lanyard.Shared.Projection.Shows.SceneBackgroundKind.Video,
+                        BackgroundFileId = inUse,
+                        DurationMilliseconds = 5000,
+                        IsActive = true,
+                    }
+                ]
             });
             await db.SaveChangesAsync();
         }

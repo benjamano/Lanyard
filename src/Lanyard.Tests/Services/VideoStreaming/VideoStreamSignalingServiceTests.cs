@@ -304,6 +304,54 @@ namespace Lanyard.Tests.Services.VideoStreaming
         }
 
         [TestMethod]
+        public async Task CreateSessionAsync_PublisherFailsDuringStart_ReturnsThePublishersError()
+        {
+            // The publisher page reports a camera that won't open before StartSessionAsync
+            // returns, so the viewer doesn't know the session id yet. The error must come back
+            // from CreateSession instead of being lost while the viewer waits for an offer.
+            Guid clientId = Guid.NewGuid();
+            Guid viewingClientId = Guid.NewGuid();
+
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+            publisherMock
+                .Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns((Guid sessionId, string _, bool _, int _, int _) =>
+                    _service.PublisherReportSessionErrorAsync(sessionId, "Could not start video source"));
+
+            RegisterPublisherWithToken(publisherMock.Object);
+
+            Result<Guid> result = await CreateSessionAsync(clientId, viewingClientId, new Mock<IVideoViewerHandle>().Object);
+
+            Assert.IsFalse(result.Success);
+            // The browser's raw wording is swapped for one that says what to check.
+            StringAssert.Contains(result.Error, "capture card");
+            Assert.AreEqual(0, _service.GetActiveSessionCount(clientId));
+        }
+
+        [TestMethod]
+        public async Task CreateSessionAsync_PublisherDisconnectsDuringStart_Fails()
+        {
+            Guid clientId = Guid.NewGuid();
+            Guid viewingClientId = Guid.NewGuid();
+
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+            publisherMock
+                .Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns(() =>
+                {
+                    _service.UnregisterPublisher(publisherMock.Object);
+                    return Task.CompletedTask;
+                });
+
+            RegisterPublisherWithToken(publisherMock.Object);
+
+            Result<Guid> result = await CreateSessionAsync(clientId, viewingClientId, new Mock<IVideoViewerHandle>().Object);
+
+            Assert.IsFalse(result.Success);
+            Assert.AreEqual("Video source disconnected.", result.Error);
+        }
+
+        [TestMethod]
         public async Task ThrowingViewer_EndsItsSessionWithoutBreakingOthers()
         {
             Guid clientId = Guid.NewGuid();
@@ -328,6 +376,71 @@ namespace Lanyard.Tests.Services.VideoStreaming
 
             healthyViewerMock.Verify(v => v.ReceiveOfferAsync(healthySession.Data, "offer-2"), Times.Once);
             Assert.AreEqual(1, _service.GetActiveSessionCount(clientId), "Only the healthy session should remain.");
+        }
+
+        [TestMethod]
+        public async Task CreateStaffSessionAsync_WithRegisteredPublisher_StartsSessionWithoutToken()
+        {
+            Guid clientId = Guid.NewGuid();
+
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+            RegisterPublisherWithToken(publisherMock.Object);
+
+            Result<Guid> result = await _service.CreateStaffSessionAsync(clientId, "Webcam 1", false, 1280, 720, new Mock<IVideoViewerHandle>().Object, CancellationToken.None);
+
+            Assert.IsTrue(result.Success, result.Error);
+            publisherMock.Verify(p => p.StartSessionAsync(result.Data, "Webcam 1", false, 1280, 720), Times.Once);
+            Assert.AreEqual(1, _service.GetActiveSessionCount(clientId));
+        }
+
+        [TestMethod]
+        public async Task CreateStaffSessionAsync_NoPublisherYet_LaunchesPublisherOnClient()
+        {
+            Guid clientId = Guid.NewGuid();
+
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+
+            _clientServiceMock
+                .Setup(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()))
+                .Callback<Guid, string>((_, token) => _service.RegisterPublisher(publisherMock.Object, token))
+                .ReturnsAsync(Result<bool>.Ok(true));
+
+            Result<Guid> result = await _service.CreateStaffSessionAsync(clientId, "Webcam 1", false, 1280, 720, new Mock<IVideoViewerHandle>().Object, CancellationToken.None);
+
+            Assert.IsTrue(result.Success, result.Error);
+            _clientServiceMock.Verify(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()), Times.Once);
+        }
+
+        [TestMethod]
+        public async Task StaffAndKioskSessions_OnSameSource_AreRoutedSeparately_AndEndIndependently()
+        {
+            Guid clientId = Guid.NewGuid();
+            Guid kioskClientId = Guid.NewGuid();
+
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+            RegisterPublisherWithToken(publisherMock.Object);
+
+            Mock<IVideoViewerHandle> kioskViewerMock = new();
+            Mock<IVideoViewerHandle> staffViewerMock = new();
+
+            Result<Guid> kioskSession = await CreateSessionAsync(clientId, kioskClientId, kioskViewerMock.Object);
+            Result<Guid> staffSession = await _service.CreateStaffSessionAsync(clientId, "Webcam 1", false, 1280, 720, staffViewerMock.Object, CancellationToken.None);
+
+            Assert.IsTrue(kioskSession.Success, kioskSession.Error);
+            Assert.IsTrue(staffSession.Success, staffSession.Error);
+            Assert.AreEqual(2, _service.GetActiveSessionCount(clientId));
+
+            await _service.PublisherSendOfferAsync(staffSession.Data, "staff-offer");
+            staffViewerMock.Verify(v => v.ReceiveOfferAsync(staffSession.Data, "staff-offer"), Times.Once);
+            kioskViewerMock.Verify(v => v.ReceiveOfferAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+
+            // Closing the staff preview must leave the kiosk's picture running.
+            await _service.EndSessionAsync(staffSession.Data);
+
+            Assert.AreEqual(1, _service.GetActiveSessionCount(clientId));
+            publisherMock.Verify(p => p.EndSessionAsync(staffSession.Data), Times.Once);
+            publisherMock.Verify(p => p.EndSessionAsync(kioskSession.Data), Times.Never);
+            kioskViewerMock.Verify(v => v.SessionEndedAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
         }
     }
 }

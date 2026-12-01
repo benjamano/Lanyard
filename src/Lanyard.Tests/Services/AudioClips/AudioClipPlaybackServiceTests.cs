@@ -1,3 +1,4 @@
+using Lanyard.Tests.TestUtilities;
 using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
@@ -24,8 +25,11 @@ public class AudioClipPlaybackServiceTests
     private static readonly DateTime Now = new(2026, 10, 16, 21, 45, 0, DateTimeKind.Utc);
 
     // SignalRControlHub's connection set is process-static; the service exposes a seam instead.
-    private sealed class TestService(ISystemDbContextFactory factory, IHubContext<SignalRControlHub> hub, TimeProvider clock)
-        : AudioClipPlaybackService(factory, hub, clock, NullLogger<AudioClipPlaybackService>.Instance)
+    private sealed class TestService(ISystemDbContextFactory factory, IHubContext<SignalRControlHub> hub, TimeProvider clock,
+        Lanyard.Application.Services.Projection.Bindings.IProjectionBindingResolver? bindings = null,
+        Lanyard.Application.Services.Speech.ISpeechRenderService? speech = null,
+        Lanyard.Application.Services.Speech.ILiveSpeechStore? live = null)
+        : AudioClipPlaybackService(factory, hub, clock, NullLogger<AudioClipPlaybackService>.Instance, bindings, speech, live)
     {
         public HashSet<string> Connected { get; } = [];
 
@@ -44,7 +48,7 @@ public class AudioClipPlaybackServiceTests
         public required Mock<IHubClients> HubClients { get; init; }
     }
 
-    private static async Task<Setup> SeedAsync(int? clipLocation = null)
+    private static async Task<Setup> SeedAsync(int? clipLocation = null, Mock<Lanyard.Application.Services.Projection.Bindings.IProjectionBindingResolver>? bindings = null, string? speechText = null)
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
         (Company company, Location ipswich) = await SchedulingTestHelpers.SeedCompanyAsync(options);
@@ -57,6 +61,7 @@ public class AudioClipPlaybackServiceTests
             norwich = new Location { CompanyId = company.Id, Name = "Norwich", IsActive = true };
             ctx.Locations.Add(norwich);
             await ctx.SaveChangesAsync();
+            await TestFeatures.SwitchOnEverywhereAsync(ctx);
 
             FileMetadata file = new() { Id = Guid.NewGuid(), CompanyId = company.Id, FileName = "closing.mp3", FilePath = "closing.mp3", IsActive = true };
             ctx.FileMetadata.Add(file);
@@ -69,7 +74,11 @@ public class AudioClipPlaybackServiceTests
                 DurationSeconds = 12,
                 Volume = 90,
                 LocationId = clipLocation == 1 ? ipswich.Id : clipLocation == 2 ? norwich.Id : null,
-                CreateDate = Now
+                CreateDate = Now,
+                Kind = speechText is null ? AudioClipKind.File : AudioClipKind.Speech,
+                SpeechText = speechText,
+                SpeechFallbackText = speechText is null ? null : "Can the birthday party please come to the arena.",
+                SpeechVoiceId = speechText is null ? null : "piper-cori"
             });
             await ctx.SaveChangesAsync();
         }
@@ -97,7 +106,11 @@ public class AudioClipPlaybackServiceTests
         Mock<IHubContext<SignalRControlHub>> hub = new();
         hub.Setup(h => h.Clients).Returns(hubClients.Object);
 
-        TestService service = new(SchedulingTestHelpers.GetFactory(options), hub.Object, new TestClock(Now));
+        TestService service = bindings is null
+            ? new(SchedulingTestHelpers.GetFactory(options), hub.Object, new TestClock(Now))
+            : new(SchedulingTestHelpers.GetFactory(options), hub.Object, new TestClock(Now), bindings.Object,
+                new Lanyard.Application.Services.Speech.SpeechRenderService([new Lanyard.Tests.Services.Speech.FakeSpeechEngine()], NullLogger<Lanyard.Application.Services.Speech.SpeechRenderService>.Instance),
+                new Lanyard.Application.Services.Speech.LiveSpeechStore());
 
         return new Setup
         {
@@ -314,7 +327,7 @@ public class AudioClipPlaybackServiceTests
     private static async Task SwitchOffAudioClipsAsync(Setup s)
     {
         await using ApplicationDbContext ctx = new(s.Options);
-        ctx.CompanyFeatureSettings.Add(new CompanyFeatureSetting { CompanyId = s.Company.Id, Feature = CompanyFeature.AudioClips, IsEnabled = false, UpdateDate = Now });
+        await TestFeatures.SwitchOffForCompanyAsync(ctx, s.Company.Id, CompanyFeature.AudioClips);
         await ctx.SaveChangesAsync();
     }
 
@@ -333,6 +346,28 @@ public class AudioClipPlaybackServiceTests
 
         await using ApplicationDbContext ctx = new(s.Options);
         Assert.AreEqual(0, await ctx.AudioClipPlays.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task Play_RefusesAKioskAtALocationWithAudioClipsOff_ButStillPlaysElsewhere()
+    {
+        Setup s = await SeedAsync();
+        Guid lobby = await AddKioskAsync(s, "Lobby", s.Ipswich);
+        Guid cafe = await AddKioskAsync(s, "Cafe", s.Norwich);
+
+        await using (ApplicationDbContext ctx = new(s.Options))
+        {
+            ctx.LocationFeatureSettings.RemoveRange(ctx.LocationFeatureSettings.Where(x => x.LocationId == s.Norwich.Id && x.Feature == CompanyFeature.AudioClips));
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<List<AudioClipKioskOutcome>> result = await s.Service.PlayAsync(Request(s, lobby, cafe));
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual(AudioClipPlayStatus.Sent, result.Data!.Single(x => x.ClientId == lobby).Status);
+        AudioClipKioskOutcome refused = result.Data!.Single(x => x.ClientId == cafe);
+        Assert.AreEqual(AudioClipPlayStatus.Failed, refused.Status);
+        StringAssert.Contains(refused.Error, "switched on for this kiosk's location");
     }
 
     [TestMethod]
@@ -509,4 +544,201 @@ public class AudioClipPlaybackServiceTests
 
         Assert.AreEqual(0, s.Sent.Count);
     }
+
+    private static async Task AddPlayClipRuleAsync(Setup s, Guid targetKiosk, Guid clipId, bool enabled = true, int? companyId = null)
+    {
+        await using ApplicationDbContext ctx = new(s.Options);
+        Guid ruleId = Guid.NewGuid();
+        ctx.AutomationRules.Add(new AutomationRule
+        {
+            Id = ruleId,
+            CompanyId = companyId ?? s.Company.Id,
+            Name = "Two minute warning",
+            TriggerClientId = targetKiosk,
+            TriggerType = AutomationTriggerType.TimeRemainingBelow,
+            TriggerThreshold = 120,
+            IsActive = true,
+            IsEnabled = enabled,
+            CreateDate = Now,
+            Actions =
+            [
+                new AutomationRuleAction
+                {
+                    Id = Guid.NewGuid(),
+                    AutomationRuleId = ruleId,
+                    ActionType = Lanyard.Application.Services.AutomationActionTypes.PlayAudioClip,
+                    ParametersJson = $$"""{"TargetClientId":"{{targetKiosk}}","AudioClipId":"{{clipId}}"}""",
+                    IsActive = true
+                }
+            ]
+        });
+        await ctx.SaveChangesAsync();
+    }
+
+    [TestMethod]
+    public async Task Prefetch_IncludesAClipAnEnabledAutomationRulePlaysOnTheKiosk()
+    {
+        Setup s = await SeedAsync();
+        Guid arena = await AddKioskAsync(s, "Arena", s.Ipswich);
+        await AddPlayClipRuleAsync(s, arena, s.ClipId);
+
+        await s.Service.PrefetchScheduledClipsAsync(arena, "conn-Arena");
+
+        (string method, object?[] args) = s.Sent["conn-Arena"].Single();
+        Assert.AreEqual(ClientHubMethods.PrefetchAudioClips, method);
+        Assert.AreEqual(s.ClipId, ((List<AudioClipPlayCommand>)args.Single()!).Single().ClipId);
+    }
+
+    [TestMethod]
+    public async Task Prefetch_LeavesOutRulesThatAreOff_TargetAnotherKiosk_OrBelongToAnotherCompany()
+    {
+        Setup s = await SeedAsync();
+        Guid arena = await AddKioskAsync(s, "Arena", s.Ipswich);
+        Guid lobby = await AddKioskAsync(s, "Lobby", s.Ipswich);
+        await AddPlayClipRuleAsync(s, arena, s.ClipId, enabled: false);
+        await AddPlayClipRuleAsync(s, lobby, s.ClipId);
+        await AddPlayClipRuleAsync(s, arena, s.ClipId, companyId: s.Company.Id + 1000);
+
+        await s.Service.PrefetchScheduledClipsAsync(arena, "conn-Arena");
+
+        Assert.IsFalse(s.Sent.ContainsKey("conn-Arena"));
+    }
+
+    [TestMethod]
+    public async Task PrefetchForKiosk_SendsOnlyWhenTheKioskIsConnected()
+    {
+        Setup s = await SeedAsync();
+        Guid arena = await AddKioskAsync(s, "Arena", s.Ipswich);
+        Guid offline = await AddKioskAsync(s, "Offline", s.Ipswich, connected: false);
+        await AddPlayClipRuleAsync(s, arena, s.ClipId);
+        await AddPlayClipRuleAsync(s, offline, s.ClipId);
+
+        await s.Service.PrefetchClipsForKioskAsync(arena);
+        await s.Service.PrefetchClipsForKioskAsync(offline);
+
+        Assert.AreEqual(1, s.Sent["conn-Arena"].Count);
+        Assert.IsFalse(s.Sent.ContainsKey("conn-Offline"));
+    }
+
+    private static Mock<Lanyard.Application.Services.Projection.Bindings.IProjectionBindingResolver> Bindings(string? childName,
+        List<Lanyard.Application.Services.Projection.Bindings.ProjectionBindingContext>? seen = null)
+    {
+        Mock<Lanyard.Application.Services.Projection.Bindings.IProjectionBindingResolver> bindings = new();
+        bindings.Setup(b => b.ResolveTextAsync(It.IsAny<string>(), It.IsAny<Lanyard.Application.Services.Projection.Bindings.ProjectionBindingContext>(), It.IsAny<CancellationToken>()))
+            .Callback<string, Lanyard.Application.Services.Projection.Bindings.ProjectionBindingContext, CancellationToken>((_, context, _) => seen?.Add(context))
+            .ReturnsAsync(childName);
+        return bindings;
+    }
+
+    private static AudioClipPlayCommand SentCommand(Setup s, string connectionId) =>
+        (AudioClipPlayCommand)s.Sent[connectionId].Single(x => x.Method == ClientHubMethods.PlayAudioClip).Args.Single()!;
+
+    [TestMethod]
+    public async Task LiveAnnouncement_IsFilledInForANewKiosk_AndSentToBeFetchedWithoutCaching()
+    {
+        List<Lanyard.Application.Services.Projection.Bindings.ProjectionBindingContext> seen = [];
+        Setup s = await SeedAsync(bindings: Bindings("Ava", seen), speechText: "{party.child-name}'s party, please come to the arena.");
+        Guid arena = await AddKioskAsync(s, "Arena", s.Ipswich, version: LiveVersions.Minimum);
+        Guid trigger = Guid.NewGuid();
+
+        Result<List<AudioClipKioskOutcome>> result = await s.Service.PlayAsync(new AudioClipPlayRequest(s.ClipId, [arena], s.Company.Id, AudioClipPlaySource.Automation, null, GameClientId: trigger));
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        AudioClipPlayCommand command = SentCommand(s, "conn-Arena");
+        Assert.IsTrue(command.DoNotCache);
+        Assert.AreEqual($"audioclips/{s.ClipId}/live/{command.ContentVersion}", command.StreamPath);
+        Assert.AreEqual(".wav", command.FileExtension);
+        Assert.AreEqual(".mp3", command.FallbackFileExtension, "The stored audio, in case the live one can't be fetched.");
+        Assert.IsFalse(string.IsNullOrEmpty(command.FallbackContentVersion));
+
+        Lanyard.Application.Services.Projection.Bindings.ProjectionBindingContext context = seen.Single();
+        Assert.AreEqual(Lanyard.Application.Services.Projection.Bindings.BindingPurpose.Speech, context.Purpose);
+        Assert.AreEqual(trigger, context.GameClientId);
+        Assert.AreEqual(arena, context.ClientId);
+    }
+
+    [TestMethod]
+    public async Task LiveAnnouncement_PlaysItsStoredFallback_WhenAPartHasNothingToSay_OrTheKioskIsTooOld()
+    {
+        Setup s = await SeedAsync(bindings: Bindings(childName: null), speechText: "{party.child-name}'s party, please come to the arena.");
+        Guid arena = await AddKioskAsync(s, "Arena", s.Ipswich, version: LiveVersions.Minimum);
+        Guid old = await AddKioskAsync(s, "Old", s.Ipswich, version: AudioClipFormats.MinimumClientVersion);
+
+        await s.Service.PlayAsync(new AudioClipPlayRequest(s.ClipId, [arena, old], s.Company.Id, AudioClipPlaySource.Manual, null));
+
+        Assert.IsFalse(SentCommand(s, "conn-Arena").DoNotCache);
+        Assert.IsFalse(SentCommand(s, "conn-Old").DoNotCache);
+        Assert.IsNull(SentCommand(s, "conn-Old").StreamPath);
+    }
+
+    [TestMethod]
+    public async Task OldKiosk_IsNeverAskedToFillIn_EvenWhenThereIsSomethingToSay()
+    {
+        Mock<Lanyard.Application.Services.Projection.Bindings.IProjectionBindingResolver> bindings = Bindings("Ava");
+        Setup s = await SeedAsync(bindings: bindings, speechText: "{party.child-name}'s party, please come to the arena.");
+        Guid old = await AddKioskAsync(s, "Old", s.Ipswich, version: AudioClipFormats.MinimumClientVersion);
+
+        await s.Service.PlayAsync(new AudioClipPlayRequest(s.ClipId, [old], s.Company.Id, AudioClipPlaySource.Manual, null));
+
+        Assert.IsFalse(SentCommand(s, "conn-Old").DoNotCache);
+        bindings.Verify(b => b.ResolveTextAsync(It.IsAny<string>(), It.IsAny<Lanyard.Application.Services.Projection.Bindings.ProjectionBindingContext>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [TestMethod]
+    public async Task LiveAnnouncement_IsSentToNewKiosks_RecordedWithItsWords_AndRefusedForOldOnes()
+    {
+        Setup s = await SeedAsync(bindings: Bindings("unused"));
+        Guid arena = await AddKioskAsync(s, "Arena", s.Ipswich, version: LiveVersions.Minimum);
+        Guid old = await AddKioskAsync(s, "Old", s.Ipswich, version: AudioClipFormats.MinimumClientVersion);
+        Lanyard.Application.Services.Speech.RenderedSpeech speech = new([1, 2, 3, 4], 2.5, new string('b', 64));
+
+        Result<List<AudioClipKioskOutcome>> result = await s.Service.PlayLiveAsync(
+            new LiveAnnouncementRequest([arena, old], s.Company.Id, "user-1", "The blue car has its lights on.", speech));
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual(AudioClipPlayStatus.Sent, result.Data!.Single(o => o.ClientId == arena).Status);
+        Assert.AreEqual(AudioClipPlayStatus.OutdatedKiosk, result.Data!.Single(o => o.ClientId == old).Status);
+
+        AudioClipPlayCommand command = SentCommand(s, "conn-Arena");
+        Assert.IsTrue(command.DoNotCache);
+        Assert.AreEqual($"audioclips/live/{command.ContentVersion}", command.StreamPath);
+        Assert.IsFalse(s.Sent.ContainsKey("conn-Old"));
+
+        await using ApplicationDbContext ctx = new(s.Options);
+        List<AudioClipPlay> plays = await ctx.AudioClipPlays.ToListAsync();
+        Assert.IsTrue(plays.All(p => p.AudioClipId == null && p.Source == AudioClipPlaySource.Live && p.TriggeredByUserId == "user-1"));
+        Assert.IsTrue(plays.All(p => p.AnnouncementText == "The blue car has its lights on."));
+    }
+
+    [TestMethod]
+    public async Task LiveAnnouncementWords_AreBlankedAfter30Days_ButThePlayStays()
+    {
+        Setup s = await SeedAsync();
+        Guid arena = await AddKioskAsync(s, "Arena", s.Ipswich);
+
+        await using (ApplicationDbContext ctx = new(s.Options))
+        {
+            ctx.AudioClipPlays.AddRange(
+                new AudioClipPlay { Id = Guid.NewGuid(), CompanyId = s.Company.Id, ClientId = arena, Source = AudioClipPlaySource.Live, AnnouncementText = "Old words", RequestedAtUtc = Now.AddDays(-31), Status = AudioClipPlayStatus.Finished },
+                new AudioClipPlay { Id = Guid.NewGuid(), CompanyId = s.Company.Id, ClientId = arena, Source = AudioClipPlaySource.Live, AnnouncementText = "Recent words", RequestedAtUtc = Now.AddDays(-2), Status = AudioClipPlayStatus.Finished });
+            await ctx.SaveChangesAsync();
+        }
+
+        Lanyard.Application.Services.Speech.LiveAnnouncementRetentionHostedService retention = new(
+            SchedulingTestHelpers.GetFactory(s.Options), new TestClock(Now), NullLogger<Lanyard.Application.Services.Speech.LiveAnnouncementRetentionHostedService>.Instance);
+
+        Assert.AreEqual(1, await retention.BlankOldWordsAsync(CancellationToken.None));
+
+        await using ApplicationDbContext check = new(s.Options);
+        List<AudioClipPlay> plays = await check.AudioClipPlays.OrderBy(p => p.RequestedAtUtc).ToListAsync();
+        Assert.AreEqual(2, plays.Count);
+        Assert.IsNull(plays[0].AnnouncementText);
+        Assert.AreEqual("Recent words", plays[1].AnnouncementText);
+    }
 }
+
+internal static class LiveVersions
+{
+    public const string Minimum = Lanyard.Shared.AudioClips.SpeechAnnouncementRules.MinimumLiveClientVersion;
+}
+

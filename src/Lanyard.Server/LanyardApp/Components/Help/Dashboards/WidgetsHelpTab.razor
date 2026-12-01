@@ -1,11 +1,16 @@
 <HelpTab>
-    <FluentText>Right-click a widget while editing to change its settings.</FluentText>
+    <FluentText>Select a widget in the dashboard designer to change its settings on the right.</FluentText>
 
     <HelpSection Title="For everyone">
         <ul>
             <li><strong>Greeting</strong>: says hello to whoever is signed in.</li>
-            <li><strong>Digital Clock</strong>: 24-hour, date and milliseconds options.</li>
-            <li><strong>Text Area</strong>: your own formatted text.</li>
+            <li><strong>Clock</strong>: 24-hour, date and milliseconds options.</li>
+            <li><strong>Text</strong>: your own formatted text, typed in the widget's settings. It's read-only on home
+                screens and kiosks, unless you turn on <strong>Can be edited on the kiosk screen</strong>: then a kiosk
+                showing it gets an <strong>Edit</strong> button, so staff can update a notice board at the screen itself
+                and press <strong>Save</strong>. Turn on <strong>Save automatically as people type</strong> as well, and the
+                kiosk shows the text ready to type into, saving a moment after typing stops, with no Edit or Save button.
+                While kiosk editing is on, the words belong to the kiosk and are shown read-only in the designer.</li>
             <li><strong>Announcements</strong>: live announcements for the viewer's location, pinned first.</li>
             <li><strong>My Training</strong>: the viewer's own courses.</li>
             <li><strong>My Shifts</strong>: the viewer's upcoming shifts, and optionally time off.</li>
@@ -20,29 +25,143 @@
             <li><strong>Demand and Staffing</strong>: labour hours per game, and the hours most out of line with staffing.
                 If your company uses Parties, it also shows the parties, children and party games in the range, and
                 hours with a party on are never listed as out of line.</li>
-            <li><strong>What's On Today</strong>: today's parties, children and staff on, and the parties still to come. Click
-                one to open it, or <strong>View the day</strong> to open <a href="/manage/whats-on">What's On</a>. Right-click
-                it to set how many to list and, for Admins, which location.</li>
+            <li><strong>What's On Today</strong>: today's parties, children and staff on, and the parties still to come. The list
+                scrolls to the party that started most recently (scroll up for earlier ones still running, marked
+                <strong>On now</strong>). Click
+                one to open it, or <strong>View the day</strong> to open <a href="/manage/whats-on">What's On</a>. Select it in the designer
+                to set how many to list from the party on now (earlier parties still running are listed above it as well) and, for Admins, which location. Everyone who can see the dashboard sees it, kiosk
+                screens included; only Admins and that location's Managers can click through.</li>
         </ul>
     </HelpSection>
 
     <HelpSection Title="Venue technology">
         <ul>
-            <li><strong>Laser Game Status</strong> and <strong>Laser Scoreboard</strong>: the current game for a client.</li>
+            <li><strong>Laser Game Status</strong> and <strong>Laser Scoreboard</strong>: the current game for a client.
+                The scoreboard shows a <strong>Red Team</strong> and a <strong>Green Team</strong> list for team games,
+                and switches to a single blue <strong>Solo</strong> list, ranked by score, when the game is a solo mode.
+                Turn on <strong>Show past games</strong> in Laser Game Status's settings to list that kiosk's last few
+                games under the live status, newest first, and set <strong>How many games</strong> (1 to 20). Each game
+                shows when it started, who won, both teams' scores (the winner's in bold) and how many players there
+                were. A new game appears as soon as it finishes. The team with the highest total wins, and equal totals
+                show <strong>Draw</strong>. In a solo game, or if nobody was on a team, the gun with the top score wins
+                and the row shows <strong>Solo</strong> with that score instead of team totals. A start time with
+                ≈ in front of it is worked out from the game's length, for games played before start times were saved.
+                Make the card taller to fit more games; if it's too short, the list scrolls.</li>
             <li><strong>Hall of Fame</strong>: top scores, best accuracy and team totals for a period.</li>
-            <li><strong>Music Playlist Selector</strong> and <strong>Music Timeline</strong>: choose a playlist, see what's
-                playing, and skip.</li>
+            <li><strong>Playlist picker</strong>, <strong>Now playing</strong>, <strong>Up next</strong>,
+                <strong>Song search</strong>, <strong>Soundboard</strong>, <strong>All kiosks' music</strong>,
+                <strong>Music schedule today</strong> and <strong>Beat pulse</strong>: the music widgets. See <strong>Music widgets</strong> below.</li>
             <li><strong>Projection Status</strong>: what's showing on a screen, with optional pause, skip and stop. When
                 you set it up (and a projection <strong>Button</strong>), the # button beside <strong>Screen</strong> shows
                 each screen's number on the kiosk for 8 seconds, so you can pick the right one.</li>
+            <li><strong>Live capture</strong>: a kiosk's camera or capture card, live. See <strong>Live capture</strong>
+                below.</li>
             <li><strong>Button</strong>: runs a projection program action, such as start, pause or next step. Only
-                Admins and Managers can press it.</li>
+                Admins and Managers can press it. Choose an <strong>Icon</strong> in its settings to show one with the
+                label (or on its own, if you clear the label), or <strong>None</strong> for text only. On a short button
+                the icon sits beside the label; on a taller one it sits above it.</li>
             <li><strong>Automation Rule Status</strong>: whether a rule is on and when it last ran. Admins can turn it on
                 or off.</li>
             <li><strong>Kiosk Health</strong>: which kiosks are online, struggling or offline.</li>
             <li><strong>Operations Alerts</strong>: the open alerts for the locations you manage, with Acknowledge and
-                Resolve. Right-click it in the editor to show only warnings and critical alerts, or hide ones someone has
+                Resolve. Select it in the designer to show only warnings and critical alerts, or hide ones someone has
                 acknowledged. On a kiosk dashboard nobody is signed in, so it shows no alerts.</li>
+            <li><strong>Checklist Card</strong>: one checklist with its tasks, for a wall screen such as a kiosk. Right-click it
+                in the editor to choose the checklist and whether it can be ticked on a kiosk, where ticks are recorded as the
+                kiosk. It can hide itself once every task is ticked.</li>
+            <li><strong>Checklists Today</strong>: today's checklists where the viewer is working, with how many tasks are done
+                and whether each is overdue. Select it in the designer and choose <strong>Widget settings…</strong> to hide
+                checklists that are already done. On a kiosk dashboard nobody is signed in, so it asks you to sign in.</li>
         </ul>
+    </HelpSection>
+
+    <HelpSection Title="Music widgets">
+        <FluentText>
+            These are in the <strong>Music</strong> group. Select one in the designer and pick the kiosk it controls
+            under <strong>Kiosk playing the music</strong>. Anyone who can see the dashboard can use the controls,
+            kiosk screens included. While you're editing, or while the kiosk is offline, they're greyed out (Up next hides its buttons instead).
+        </FluentText>
+        <ul>
+            <li><strong>Playlist picker</strong>: switch the playlist the kiosk is playing.</li>
+            <li><strong>Now playing</strong>: the song playing, with previous, play/pause and next. Turn on
+                <strong>Show volume and EQ</strong> to add the kiosk's volume slider and <strong>EQ</strong> button, which
+                work the same as on the Music page.</li>
+            <li><strong>Up next</strong>: the songs the kiosk plays after this one. Songs someone added with
+                <strong>Play next</strong> or <strong>Add to queue</strong> are listed first, under <strong>Added</strong>.
+                Drag one by its handle to change the order, or use the up and down arrows (easier on a phone), and select
+                the cross to take it out. The songs listed under the playlist's name come after, in the order the playlist
+                will play them. Every added song is listed; set <strong>Playlist songs to list</strong> (3 to 25) in its settings
+                for how many of the playlist's to show after them, and turn off
+                <strong>Show when a playlist will take over</strong> to hide the line that says the schedule is about
+                to change playlist.</li>
+            <li><strong>Song search</strong>: type part of a song's name or album to find it. Each song has three
+                buttons: <strong>Play now</strong>, <strong>Play next</strong> and <strong>Add to queue</strong> (after any
+                other added songs). On a narrow tile they show as icons only. Play now skips to the song straight away;
+                the playlist and any other added songs carry on after it. A line under the search box says what happened. Choose <strong>Search in</strong> to search only one playlist instead of the
+                whole library. Search is off on kiosk screens, which customers can often reach, and says
+                <strong>Search is staff-only</strong> there; turn on <strong>Allow on kiosk screens</strong> to allow it.</li>
+            <li><strong>Soundboard</strong> (only if your company uses audio clips): a big button for each audio clip you
+                choose, such as "Party room ready" or "Last orders". Pressing one plays the clip on the kiosk with the clip's
+                own volume and ducking, the same as <strong>Play</strong> on the Audio Clips page. While it plays, the clip's
+                button is highlighted and a <strong>Stop</strong> button appears. In its settings, add clips under
+                <strong>Add a clip</strong>, put them in order with the arrows, and set <strong>Buttons per row</strong>
+                (1 to 4; fewer fit on a narrow tile). On a kiosk dashboard, turn on <strong>On a kiosk screen, play on
+                that kiosk</strong> to play on whichever kiosk is showing it. A clip set to one location is greyed out on
+                a kiosk somewhere else.</li>
+            <li><strong>All kiosks' music</strong>: every kiosk at one location (choose it under <strong>Location</strong>),
+                or all of them, with what each is playing, its playlist, where it is in the music schedule, and a play or pause
+                button. The dot is green when playing, amber when paused, grey when nothing's playing and hollow when
+                offline. <strong>Pause all</strong> and <strong>Resume all</strong> ask you to confirm first, then say how
+                many kiosks they changed and how many were offline. Pausing by hand holds the music schedule off until its
+                next change, the same as on the Music page; <strong>Resume schedule</strong> on a kiosk puts it back.
+                Turn off <strong>Show Pause all and Resume all</strong> to hide them, or turn on <strong>Show each kiosk's
+                volume</strong>.</li>
+            <li><strong>Music schedule today</strong>: today's parts of the day at a location, from the Music Schedule page,
+                with their times (a part running past midnight says <strong>until tomorrow</strong>), playlist (or <strong>Music off</strong>) and volume. The one running now is marked
+                <strong>Now</strong>. On a wide tile a 24-hour bar above the list shows the day at a glance, with a red line at
+                the time now. Below, each kiosk at the location shows where it is in the schedule, and
+                <strong>Resume schedule</strong> if someone changed its music by hand (not on kiosk screens). Choose the
+                <strong>Location</strong> in its settings; left as <strong>The viewer's location</strong>, it shows wherever
+                the viewer signed in. A kiosk dashboard needs a location chosen.</li>
+            <li><strong>Beat pulse</strong>: the tempo of the song a kiosk is playing, in BPM, with a light that pulses on every
+                beat. Choose the <strong>Style</strong>: <strong>Pulse</strong> (a circle that swells on the beat) or
+                <strong>Count 1 2 3 4</strong> (four dots lit in turn), and turn off <strong>Show the BPM</strong> for just the
+                light. The tempo comes from Lanyard's analysis of each song; a song still being analysed says
+                <strong>Working out the tempo of this song</strong>, and one with no clear beat says so. When only the tempo
+                is known (from the file's tags) it says <strong>Timing approximate</strong>: the speed is right but the
+                light may not land exactly on the beat. Screens set to reduce motion show the BPM without the pulse.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="Live capture">
+        <FluentText>
+            Shows a camera or capture card plugged into one of your kiosks, the same picture a projection Live Capture
+            step shows, in a tile on any dashboard.
+        </FluentText>
+        <ol>
+            <li>Add <strong>Live capture</strong> from <strong>Kiosks &amp; projection</strong> and select it.</li>
+            <li>Pick the camera from <strong>Camera</strong>. Each one is listed as the kiosk's name and then the camera's.</li>
+            <li>Turn on <strong>Play the camera's sound</strong> if you want sound as well as the picture.</li>
+            <li>Turn on <strong>Fill the tile (crops the edges)</strong> to fill the tile instead of showing the whole picture
+                with bars at the sides.</li>
+        </ol>
+        <FluentText>
+            While you're editing, the tile shows the camera's name instead of the picture, so the camera only switches
+            on when you select <strong>Preview</strong> or view the dashboard. The picture appears a few seconds after the dashboard opens, while the
+            kiosk starts its camera.
+        </FluentText>
+        <ul>
+            <li><strong>On a kiosk screen</strong>, it plays straight away, with sound if you turned it on. If the camera
+                drops out, it keeps trying on its own.</li>
+            <li><strong>On a signed-in dashboard</strong>, only Admins and Managers see the picture. Everyone else sees
+                "Live capture is for Admins and Managers". Sound starts muted: select the speaker button in the corner
+                to hear it. If the picture doesn't start, select <strong>Try again</strong>.</li>
+        </ul>
+        <HelpNote>
+            Nothing is recorded. The camera's kiosk has to be switched on and connected. If the tile says the kiosk
+            couldn't start the camera and it's a capture card, check the device plugged into the card is switched on
+            and sending a picture. Otherwise check nothing else on the kiosk is using the camera. Watching from outside the venue's
+            network may not connect unless your server has a relay (TURN) server set up.
+        </HelpNote>
     </HelpSection>
 </HelpTab>

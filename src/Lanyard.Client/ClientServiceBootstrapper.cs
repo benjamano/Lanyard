@@ -1,8 +1,9 @@
-using Lanyard.Client.Identify;
+﻿using Lanyard.Client.Identify;
 using Lanyard.Client.AudioDevices;
 using Lanyard.Client.Controllers;
 using Lanyard.Client.Diagnostics;
 using Lanyard.Client.Health;
+using Lanyard.Client.GameRecordings;
 using Lanyard.Client.PacketSniffing;
 using Lanyard.Client.ProjectionPrograms;
 using Lanyard.Client.ProjectionPrograms.Offline;
@@ -17,6 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Resources;
+using Lanyard.Shared.LaserGame.Pipeline;
 
 public static class ClientServiceBootstrapper
 {
@@ -64,7 +66,8 @@ public static class ClientServiceBootstrapper
         services.AddHttpClient();
 
         services.AddSingleton<IPacketSniffer, PacketSniffer>();
-        services.AddSingleton<IActionFunctions, Actions>();
+        services.AddSingleton<ILaserGameActions, LaserGameActions>();
+        services.AddSingleton<ILaserPacketPipeline, LaserPacketPipeline>();
         services.AddSingleton<IGameStateService, GameStateService>();
         services.AddSingleton<ILaserGameStatePublisher, LaserGameStatePublisher>();
         services.AddSingleton<IProjectionProgramsService, ProjectionProgramsService>();
@@ -109,6 +112,8 @@ public static class ClientServiceBootstrapper
         services.AddSingleton<KioskSelfTestController>();
         services.AddSingleton<IDisplayIdentifyService, DisplayIdentifyService>();
         services.AddSingleton<DisplayIdentifyController>();
+        services.AddSingleton<IPacketCaptureCoordinator, PacketCaptureCoordinator>();
+        services.AddSingleton<PacketCaptureController>();
 
         return services.BuildServiceProvider();
     }
@@ -131,7 +136,8 @@ public static class ClientServiceBootstrapper
             provider.GetRequiredService<EqualiserController>().Register,
             provider.GetRequiredService<ClientDiagnosticsController>().Register,
             provider.GetRequiredService<KioskSelfTestController>().Register,
-            provider.GetRequiredService<DisplayIdentifyController>().Register
+            provider.GetRequiredService<DisplayIdentifyController>().Register,
+            provider.GetRequiredService<PacketCaptureController>().Register
         ];
     }
 }
