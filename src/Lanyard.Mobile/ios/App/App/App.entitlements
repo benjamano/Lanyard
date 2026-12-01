@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Lanyard links open in the app, and it can use the site's saved passwords and passkeys. Both are
+     checked against /.well-known/apple-app-site-association on the site (MobileAppLinksController),
+     which needs MobileApp__AppleTeamId set. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:lanyard.benjaminmercer.co.uk</string>
+		<string>webcredentials:lanyard.benjaminmercer.co.uk</string>
+	</array>
+</dict>
+</plist>
