@@ -22,12 +22,14 @@
             </intent-filter>
 
             <!-- Lanyard links (emails, chat, notifications) open in the app. Verified against
-                 /.well-known/assetlinks.json on the site (MobileAppLinksController). -->
+                 /.well-known/assetlinks.json on the site (MobileAppLinksController). Android can't
+                 leave out /api/ links here (calendar feeds, downloads); lanyardMobile.js passes
+                 those on to the browser. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="lanyard.benjaminmercer.co.uk" />
+                <data android:scheme="https" android:host="${appLinkHost}" />
             </intent-filter>
         </activity>
 

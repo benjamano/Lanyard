@@ -399,13 +399,20 @@ window.lanyardMobile = (() => {
     }
 
     // ---- Lanyard links (emails, chat, notifications) opened from outside the app. The app opens on
-    // the site's home page, so go to the page the link was for. Only links to this site.
+    // the site's home page, so go to the page the link was for. Only links to this site. API links
+    // (calendar feeds, file downloads) aren't pages: Android sends them here too, as it can't leave
+    // them out of the app's links, so they go on to the browser, which knows what to do with them.
     function openLink(url) {
         try {
             const target = new URL(url);
-            if (target.origin === location.origin && target.href !== location.href) {
-                location.assign(target.href);
+            if (target.origin !== location.origin || target.href === location.href) {
+                return;
             }
+            if (target.pathname.startsWith('/api/')) {
+                capacitor()?.Plugins?.Browser?.open({ url: target.href });
+                return;
+            }
+            location.assign(target.href);
         } catch {
             // Not a URL we can open.
         }

@@ -17,6 +17,9 @@ android {
         // Play needs a higher versionCode than the last.
         versionCode((System.getenv("LANYARD_VERSION_CODE") ?: "1") as Integer)
         versionName(System.getenv("LANYARD_VERSION_NAME") ?: "1.0.0")
+        // The site whose links open in the app (AndroidManifest.xml), the same one the app shows
+        // (app-url.mjs; LANYARD_APP_URL for a dev build).
+        manifestPlaceholders = [appLinkHost: new URI(System.getenv("LANYARD_APP_URL") ?: "https://lanyard.benjaminmercer.co.uk").host]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

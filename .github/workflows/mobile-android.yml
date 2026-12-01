@@ -3,8 +3,9 @@ name: Mobile app (Android)
 # Builds the Lanyard Android app (src/Lanyard.Mobile).
 # - Pull requests that touch the app: an unsigned debug build, to prove it still builds.
 # - Run by hand (Actions > Mobile app (Android) > Run workflow): a signed release bundle, uploaded to
-#   the chosen Google Play track. Every run gets a higher versionCode (the run number), which Play
-#   requires.
+#   the chosen Google Play track. Play needs every upload's versionCode to be higher than any before
+#   it, and by default it's this workflow's run number. That count restarts if the workflow is renamed
+#   or replaced, so then give a version code above the last one in Play Console when running it.
 #
 # Repository secrets the release needs:
 #   ANDROID_KEYSTORE_BASE64     the upload keystore (.jks), base64-encoded
@@ -26,6 +27,10 @@ on:
         type: choice
         options: [internal, alpha, beta, production]
         default: internal
+      version_code:
+        description: 'Version code (leave blank to use the run number)'
+        type: string
+        required: false
       status:
         description: 'Release status (a brand-new app only accepts draft until its first release is rolled out in Play Console)'
         type: choice
@@ -82,7 +87,7 @@ jobs:
           LANYARD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           LANYARD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           LANYARD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          LANYARD_VERSION_CODE: ${{ github.run_number }}
+          LANYARD_VERSION_CODE: ${{ inputs.version_code || github.run_number }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::error::ANDROID_KEYSTORE_BASE64 isn't set, so the bundle can't be signed. See the top of this workflow."

@@ -11,15 +11,17 @@
     </style>
 </head>
 <body>
-    <!-- Shown by the app when the site can't be reached (server.errorPath): the shifts saved on this
+    <!-- Template for www/offline.html (scripts/copy-web.mjs). Shown by the app when the site can't be reached (server.errorPath): the shifts saved on this
          phone, drawn by the same lanyardMobile.js the site uses. Read-only. -->
     <div id="saved"></div>
     <script>window.lanyardMobileOfflinePage = true;</script>
-    <script src="app-config.js"></script>
-    <script src="lanyardMobile.js"></script>
+    <!-- Filled in by scripts/copy-web.mjs. Inline, because on Android this page is served from the
+         app under the site's address and any other file it asked for would go to the network. -->
+    <script>/* app-config */</script>
+    <script>/* lanyardMobile.js */</script>
     <script>
         (function () {
-            // The live site the app was built for (app-config.js, from app-url.mjs).
+            // The live site the app was built for (app-url.mjs, filled in above).
             var site = window.lanyardAppUrl || location.origin;
 
             function reachable() {
