@@ -100,11 +100,11 @@
             return;
         }
 
-        if (kind == InstallPromptKind.EnableNotifications && !bound && PushSender.PublicKey is not null)
+        if (kind == InstallPromptKind.EnableNotifications && !bound && deviceReport is not null && PushSender.IsAvailableFor(deviceReport))
         {
             bound = true;
             dotNetRef ??= DotNetObjectReference.Create(this);
-            await PushTurnOn.BindAsync(JS, enableButton, dotNetRef, PushSender.PublicKey);
+            await PushTurnOn.BindAsync(JS, enableButton, dotNetRef, PushSender.PublicKey ?? string.Empty);
         }
     }
 
@@ -136,7 +136,7 @@
             InstallPromptState promptState = state.ToPromptState();
 
             // Without server keys there's nothing to turn on.
-            if (!PushSender.IsConfigured)
+            if (!PushSender.IsAvailableFor(new DeviceReport(state.UserAgent, state.MaxTouchPoints, state.IsStandalone)))
             {
                 promptState = promptState with { PushSupported = false };
             }

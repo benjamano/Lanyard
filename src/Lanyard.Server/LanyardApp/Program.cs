@@ -278,6 +278,11 @@ builder.Services.AddSingleton(sp => VapidKeys.Create(
     builder.Environment.IsDevelopment(),
     sp.GetRequiredService<ILogger<VapidKeys>>()));
 builder.Services.AddHttpClient(WebPushSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+// The iPhone and Android apps' notifications (Firebase / Apple); off until Push__Native__* is set.
+builder.Services.Configure<NativePushOptions>(builder.Configuration.GetSection(NativePushOptions.SectionName));
+builder.Services.AddHttpClient(NativePushClient.FcmHttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient(NativePushClient.ApnsHttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<INativePushClient, NativePushClient>();
 builder.Services.AddScoped<IPushSender, WebPushSender>();
 builder.Services.AddScoped<IPushSubscriptionService, PushSubscriptionService>();
 builder.Services.AddScoped<INotificationPreferenceService, NotificationPreferenceService>();

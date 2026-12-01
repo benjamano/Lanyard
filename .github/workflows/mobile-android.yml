@@ -13,6 +13,9 @@ name: Mobile app (Android)
 #   ANDROID_KEY_ALIAS           the key's alias inside it
 #   ANDROID_KEY_PASSWORD        the key's password
 #   PLAY_SERVICE_ACCOUNT_JSON   a Google Cloud service account with release access in Play Console
+#   GOOGLE_SERVICES_JSON        the Firebase project's google-services.json for this app id (Firebase
+#                               console > Project settings > Your apps > Android), for notifications.
+#                               Without it the app works but can't turn notifications on.
 
 on:
   pull_request:
@@ -79,6 +82,17 @@ jobs:
         if: env.IS_RELEASE != 'true'
         working-directory: src/Lanyard.Mobile/android
         run: ./gradlew --no-daemon assembleDebug
+
+      - name: Firebase config (notifications)
+        if: env.IS_RELEASE == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::warning::GOOGLE_SERVICES_JSON isn't set: this build can't turn notifications on."
+          else
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          fi
 
       - name: Release bundle
         if: env.IS_RELEASE == 'true'

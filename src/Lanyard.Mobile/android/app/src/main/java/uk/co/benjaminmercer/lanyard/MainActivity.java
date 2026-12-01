@@ -1,5 +1,7 @@
 package uk.co.benjaminmercer.lanyard;
 
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
@@ -17,9 +19,24 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Before the bridge starts, so the site can ask it from its first page.
+        registerPlugin(LanyardAppPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        createNotificationChannel();
         shareSavedShiftsWithOfflinePage();
+    }
+
+    // The one channel Lanyard's notifications arrive on, so phone settings name it properly
+    // instead of "Miscellaneous". Creating it again is a no-op.
+    private void createNotificationChannel() {
+        NotificationChannel channel = new NotificationChannel(
+            getString(R.string.notification_channel_id),
+            getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_HIGH
+        );
+        channel.setDescription(getString(R.string.notification_channel_description));
+        getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
 
     // The offline start page (server.errorPath, offline.html) runs on Android at the app's own

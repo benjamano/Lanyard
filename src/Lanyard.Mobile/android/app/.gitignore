@@ -1,2 +1,5 @@
 /build/*
 !/build/.npmkeep
+
+# Firebase config: comes from the GOOGLE_SERVICES_JSON secret in the release workflow
+google-services.json

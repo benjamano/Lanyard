@@ -49,7 +49,15 @@
                     break;
 
                 case DeviceState.Unsupported:
-                    <FluentText Style="color: var(--colorNeutralForeground3);">This browser can't show notifications. Emails still arrive as set below.</FluentText>
+                    <FluentText Style="color: var(--colorNeutralForeground3);">
+                        @(InApp ? "This version of the app can't show notifications." : "This browser can't show notifications.") Emails still arrive as set below.
+                    </FluentText>
+                    break;
+
+                case DeviceState.Blocked when InApp:
+                    <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                        Notifications are turned off for Lanyard. Turn them on in your phone's Settings, under Lanyard, then come back here.
+                    </FluentMessageBar>
                     break;
 
                 case DeviceState.Blocked:
@@ -191,6 +199,9 @@
     private DeviceState state = DeviceState.Loading;
     private DeviceDescription? device;
     private BrowserDevice? browser;
+
+    // The iPhone or Android store app, where notifications are the phone's own, not the browser's.
+    private bool InApp => browser?.Report.IsLanyardApp == true;
     private string? browserEndpoint;
     private string? userId;
     private bool isManager;
@@ -214,11 +225,12 @@
             return;
         }
 
-        if (state == DeviceState.Off && !bound && PushSender.PublicKey is not null)
+        if (state == DeviceState.Off && !bound && browser is not null && PushSender.IsAvailableFor(browser.Report))
         {
             bound = true;
             dotNetRef ??= DotNetObjectReference.Create(this);
-            await PushTurnOn.BindAsync(JS, enableButton, dotNetRef, PushSender.PublicKey);
+            // The app's own notifications don't use the browser key (lanyardPush.js ignores it there).
+            await PushTurnOn.BindAsync(JS, enableButton, dotNetRef, PushSender.PublicKey ?? string.Empty);
         }
     }
 
@@ -277,7 +289,7 @@
         BrowserPushState push = await JS.InvokeAsync<BrowserPushState>("lanyardPush.getState");
         browserEndpoint = push.Endpoint;
 
-        state = !PushSender.IsConfigured ? DeviceState.ServerOff
+        state = !PushSender.IsAvailableFor(browser!.Report) ? DeviceState.ServerOff
             : !push.Supported && device!.IsApple && !browser!.IsStandalone ? DeviceState.IosNeedsInstall
             : !push.Supported ? DeviceState.Unsupported
             : push.Permission == "denied" ? DeviceState.Blocked

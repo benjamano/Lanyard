@@ -30,6 +30,10 @@ const config: CapacitorConfig = {
     allowsBackForwardNavigationGestures: true,
   },
   plugins: {
+    // Show Lanyard's notifications even while the app is open, as the web version does.
+    PushNotifications: {
+      presentationOptions: ['banner', 'list', 'sound'],
+    },
     SplashScreen: {
       launchShowDuration: 1500,
       launchAutoHide: true,
