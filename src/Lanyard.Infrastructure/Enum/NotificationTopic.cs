@@ -40,5 +40,9 @@ public enum NotificationTopic
     ChecklistReadingOutOfRange = 25,
 
     // A party change left a day's built rota with the wrong party staffing. Raised as an operations alert.
-    PartyStaffingOutOfDate = 26
+    PartyStaffingOutOfDate = 26,
+
+    // Someone asked for their account to be deleted (AccountDeletionService). Admins only, as the
+    // alert is company-wide.
+    AccountDeletionRequested = 27
 }

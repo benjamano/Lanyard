@@ -66,6 +66,12 @@ else
                     <span>@user.GetName() asked for their account to be deleted on @RotaFormat.DayAndTime(deletionRequested).</span>
                     <AuthorizeView Roles="Admin" Context="deletionAuth">
                         <Authorized>
+                            @if (isOwnAccount)
+                            {
+                                <span>Another administrator has to approve or decline your own request.</span>
+                            }
+                            else
+                            {
                             <span>
                                 Approving erases their personal details and deletes the account. Their shifts, hours and
                                 training records are kept without their name.
@@ -78,6 +84,7 @@ else
                                     Decline
                                 </FluentButton>
                             </div>
+                            }
                         </Authorized>
                         <NotAuthorized>
                             <span>An administrator needs to approve or decline it.</span>
@@ -347,6 +354,7 @@ else
         }
 
         user = result.Data;
+        isOwnAccount = (await _securityService.GetCurrentUserIdAsync()).Data == user?.Id;
 
         detailsModel.FirstName = user.FirstName ?? string.Empty;
         detailsModel.LastName = user.LastName ?? string.Empty;
@@ -578,6 +586,9 @@ else
 
         _navigationManager.NavigateTo("/manage/users");
     }
+
+    // Viewing your own page: your own deletion request needs another Admin.
+    private bool isOwnAccount;
 
     // The person's own request, from Account Management. Approving is the GDPR erase.
     private async Task ApproveDeletionAsync()

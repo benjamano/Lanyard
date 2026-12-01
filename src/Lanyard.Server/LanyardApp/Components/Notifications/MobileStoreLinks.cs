@@ -13,7 +13,9 @@ public static class MobileStoreLinks
 
     public static string? For(DeviceDescription? device, MobileAppOptions options) => device switch
     {
-        { IsApple: true } when !string.IsNullOrWhiteSpace(options.AppStoreUrl) => options.AppStoreUrl,
+        // iPhone only: the app is built for iPhone, and an iPad gets the full-size site from its
+        // Home Screen instead.
+        { Platform: DevicePlatform.IPhone } when !string.IsNullOrWhiteSpace(options.AppStoreUrl) => options.AppStoreUrl,
         { Platform: DevicePlatform.Android } when !string.IsNullOrWhiteSpace(options.PlayStoreUrl) => options.PlayStoreUrl,
         _ => null
     };

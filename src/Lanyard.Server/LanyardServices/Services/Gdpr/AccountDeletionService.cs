@@ -90,7 +90,8 @@ public class AccountDeletionService(
                 $"{user.GetName()} has asked for their account to be deleted",
                 "Approve it on their account page to erase their personal data and delete the account, or decline it.",
                 $"/manage/users/{userId}",
-                SubjectUserId: userId));
+                SubjectUserId: userId,
+                NotifyTopic: NotificationTopic.AccountDeletionRequested));
 
             if (!raised.IsSuccess)
             {
@@ -150,6 +151,13 @@ public class AccountDeletionService(
             if (!allowed.IsSuccess)
             {
                 return allowed;
+            }
+
+            // Another Admin has to approve: an Admin erasing themselves could leave the company with
+            // nobody to manage it.
+            if ((await securityService.GetCurrentUserIdAsync()).Data == userId)
+            {
+                return Result<bool>.Fail("Another administrator has to approve your own request.");
             }
 
             int? companyId = tenant.CompanyId;

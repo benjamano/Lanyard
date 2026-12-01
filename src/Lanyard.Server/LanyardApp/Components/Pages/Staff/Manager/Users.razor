@@ -28,10 +28,6 @@
         </FluentStack>
     </div>
 
-    @{
-        List<UserProfile> deletionRequests = users.Where(x => x.AccountDeletionRequestedUtc != null)
-            .OrderBy(x => x.AccountDeletionRequestedUtc).ToList();
-    }
     @if (deletionRequests.Count > 0)
     {
         @* Asked for from Account Management; an Admin approves or declines on the person's page. *@
@@ -75,6 +71,10 @@
 @code {
     private IEnumerable<UserProfile> users = Enumerable.Empty<UserProfile>();
     private IEnumerable<UserProfile> filteredUsers = Enumerable.Empty<UserProfile>();
+
+    // Everyone in the company who asked for their account to be deleted, not just at this location,
+    // so a request is never hidden by which venue the Admin signed in to.
+    private List<UserProfile> deletionRequests = [];
     private string? searchValue = string.Empty;
 
     // Held as a field rather than constructed inline in the markup - the search box re-renders the
@@ -100,6 +100,11 @@
         {
             users = await _securityService.GetActiveUsersInLocationAsync(scopeResult.Data.LocationId.Value);
         }
+
+        deletionRequests = (await _securityService.GetActiveUsersAsync())
+            .Where(x => x.AccountDeletionRequestedUtc != null)
+            .OrderBy(x => x.AccountDeletionRequestedUtc)
+            .ToList();
 
         ApplyFilter();
     }

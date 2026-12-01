@@ -67,6 +67,9 @@ public class AccountDeletionServiceTests
 
     private void AsAdmin() => _security.Setup(x => x.IsCurrentUserInRoleAsync("Admin")).ReturnsAsync(true);
 
+    // Another person signed in (an Admin acting on Amy's request).
+    private void SignedInAs(string userId) => _security.Setup(x => x.GetCurrentUserIdAsync()).ReturnsAsync(Result<string>.Ok(userId));
+
     [TestMethod]
     public async Task Request_SavesTheDate_AndRaisesACompanyWideAlertForAdmins()
     {
@@ -150,6 +153,7 @@ public class AccountDeletionServiceTests
     {
         await Service().RequestAsync();
         AsAdmin();
+        SignedInAs("boss");
 
         Result<bool> result = await Service().ApproveAsync("amy");
 
@@ -163,6 +167,7 @@ public class AccountDeletionServiceTests
     {
         await Service().RequestAsync();
         AsAdmin();
+        SignedInAs("boss");
         _gdpr.Setup(x => x.EraseUserDataAsync("amy")).ReturnsAsync(Result<bool>.Fail("database down"));
 
         Result<bool> result = await Service().ApproveAsync("amy");
@@ -172,9 +177,31 @@ public class AccountDeletionServiceTests
     }
 
     [TestMethod]
+    public async Task Request_NotifiesAdmins_ThroughTheAlert()
+    {
+        await Service().RequestAsync();
+
+        _alerts.Verify(x => x.RaiseAsync(It.Is<OperationsAlertRaise>(r => r.NotifyTopic == NotificationTopic.AccountDeletionRequested),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task Approve_YourOwnRequest_NeedsAnotherAdmin()
+    {
+        await Service().RequestAsync();
+        AsAdmin();
+
+        Result<bool> result = await Service().ApproveAsync("amy");
+
+        Assert.IsFalse(result.IsSuccess);
+        _gdpr.Verify(x => x.EraseUserDataAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [TestMethod]
     public async Task Approve_SomeoneOutsideTheCompany_IsRefused()
     {
         AsAdmin();
+        SignedInAs("boss");
         _security.Setup(x => x.GetUserByIdAsync("amy")).ReturnsAsync(Result<UserProfile>.Fail("User not found"));
 
         Result<bool> result = await Service().ApproveAsync("amy");
