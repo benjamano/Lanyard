@@ -32,8 +32,11 @@ window.lanyardMobile = (() => {
     };
     const preferences = () => capacitor()?.Plugins?.Preferences;
 
-    // ---- storage: Capacitor Preferences in the app, localStorage otherwise (offline.html opened in
-    // a desktop browser). Every call copes with failure; a missing copy just means nothing to show.
+    // ---- storage: Capacitor Preferences in the app (native storage, which outlives the web view's
+    // own), localStorage otherwise (offline.html opened in a browser). The app's offline start page
+    // reads it back on iPhone through the same plugin; on Android that page runs without plugins
+    // and asks the app for it instead (nativeSavedCopy). Every call copes with failure; a missing copy
+    // just means nothing to show.
 
     async function save(snapshot) {
         const value = JSON.stringify(snapshot);
@@ -49,10 +52,29 @@ window.lanyardMobile = (() => {
         }
     }
 
+    // Android's offline page: MainActivity answers a message on window.lanyardSavedShifts with the
+    // saved copy (or "" for none). Only that page has the channel.
+    function nativeSavedCopy() {
+        const channel = window.lanyardSavedShifts;
+        if (!channel?.postMessage) {
+            return Promise.resolve(null);
+        }
+        return new Promise(resolve => {
+            const timer = setTimeout(() => resolve(null), 3000);
+            channel.onmessage = event => {
+                clearTimeout(timer);
+                resolve(typeof event.data === 'string' && event.data ? event.data : null);
+            };
+            channel.postMessage('get');
+        });
+    }
+
     async function load() {
         try {
             const prefs = preferences();
-            const value = prefs ? (await prefs.get({ key: STORAGE_KEY }))?.value : localStorage.getItem(STORAGE_KEY);
+            const value = prefs
+                ? (await prefs.get({ key: STORAGE_KEY }))?.value
+                : (await nativeSavedCopy()) ?? localStorage.getItem(STORAGE_KEY);
             if (!value) {
                 return null;
             }
@@ -388,11 +410,55 @@ window.lanyardMobile = (() => {
         }
     }
 
+    // ---- Lanyard links (emails, chat, notifications) opened from outside the app. The app opens on
+    // the site's home page, so go to the page the link was for. Only links to this site. API links
+    // (calendar feeds, file downloads) aren't pages: Android sends them here too, as it can't leave
+    // them out of the app's links, so they go on to the browser, which knows what to do with them.
+    function openLink(url) {
+        try {
+            const target = new URL(url);
+            if (target.origin !== location.origin || target.href === location.href) {
+                return;
+            }
+            if (target.pathname.startsWith('/api/')) {
+                capacitor()?.Plugins?.Browser?.open({ url: target.href });
+                return;
+            }
+            location.assign(target.href);
+        } catch {
+            // Not a URL we can open.
+        }
+    }
+
+    async function followLaunchLink() {
+        const app = capacitor()?.Plugins?.App;
+        if (!app) {
+            return;
+        }
+        app.addListener?.('appUrlOpen', event => openLink(event?.url));
+
+        // A link that started the app: once per launch, not on every page after it.
+        try {
+            if (sessionStorage.getItem('lanyard.launchLinkFollowed')) {
+                return;
+            }
+            sessionStorage.setItem('lanyard.launchLinkFollowed', '1');
+            const launch = await app.getLaunchUrl?.();
+            if (launch?.url) {
+                openLink(launch.url);
+            }
+        } catch {
+            // Nothing to follow.
+        }
+    }
+
     function start() {
-        if (!isNative()) {
+        // offline.html drives the screen itself; the live-site behaviour below is for the site.
+        if (!isNative() || window.lanyardMobileOfflinePage) {
             return;
         }
 
+        followLaunchLink();
         refresh();
         window.addEventListener('load', () => setTimeout(saveLook, 2000));
 

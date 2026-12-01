@@ -271,6 +271,7 @@ builder.Services.AddSingleton<NotificationDispatcher>();
 builder.Services.AddSingleton<INotificationDispatcher>(sp => sp.GetRequiredService<NotificationDispatcher>());
 builder.Services.AddScoped<INotificationDeliverer, NotificationDeliverer>();
 builder.Services.Configure<PushOptions>(builder.Configuration.GetSection("Push"));
+builder.Services.Configure<Lanyard.Application.Services.MobileApp.MobileAppOptions>(builder.Configuration.GetSection(Lanyard.Application.Services.MobileApp.MobileAppOptions.SectionName));
 builder.Services.AddSingleton(sp => VapidKeys.Create(
     sp.GetRequiredService<IOptions<PushOptions>>().Value,
     sp.GetRequiredService<IOptions<EmailOptions>>().Value.PublicBaseUrl,
