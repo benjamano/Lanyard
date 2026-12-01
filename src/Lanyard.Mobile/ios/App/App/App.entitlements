@@ -2,13 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Lanyard links open in the app, and it can use the site's saved passwords and passkeys. Both are
      checked against /.well-known/apple-app-site-association on the site (MobileAppLinksController),
-     which needs MobileApp__AppleTeamId set. -->
+     which needs MobileApp__AppleTeamId set. APP_LINK_HOST is a build setting in the Xcode
+     project (the production site); override it on the xcodebuild line for a build pointed at
+     another server (LANYARD_APP_URL). -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:lanyard.benjaminmercer.co.uk</string>
-		<string>webcredentials:lanyard.benjaminmercer.co.uk</string>
+		<string>applinks:$(APP_LINK_HOST)</string>
+		<string>webcredentials:$(APP_LINK_HOST)</string>
 	</array>
 </dict>
 </plist>
