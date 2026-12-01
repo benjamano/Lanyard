@@ -225,11 +225,12 @@
             return;
         }
 
-        if (state == DeviceState.Off && !bound && PushSender.PublicKey is not null)
+        if (state == DeviceState.Off && !bound && browser is not null && PushSender.IsAvailableFor(browser.Report))
         {
             bound = true;
             dotNetRef ??= DotNetObjectReference.Create(this);
-            await PushTurnOn.BindAsync(JS, enableButton, dotNetRef, PushSender.PublicKey);
+            // The app's own notifications don't use the browser key (lanyardPush.js ignores it there).
+            await PushTurnOn.BindAsync(JS, enableButton, dotNetRef, PushSender.PublicKey ?? string.Empty);
         }
     }
 
@@ -288,7 +289,7 @@
         BrowserPushState push = await JS.InvokeAsync<BrowserPushState>("lanyardPush.getState");
         browserEndpoint = push.Endpoint;
 
-        state = !PushSender.IsConfigured ? DeviceState.ServerOff
+        state = !PushSender.IsAvailableFor(browser!.Report) ? DeviceState.ServerOff
             : !push.Supported && device!.IsApple && !browser!.IsStandalone ? DeviceState.IosNeedsInstall
             : !push.Supported ? DeviceState.Unsupported
             : push.Permission == "denied" ? DeviceState.Blocked

@@ -60,6 +60,10 @@ public class WebPushSender(
 
     public string? PublicKey => _vapidKeys.PublicKey;
 
+    public bool IsAvailableFor(DeviceReport device) => device.IsLanyardApp
+        ? _nativePush?.IsConfigured(DeviceDescriptor.Describe(device).IsApple ? NativePushPlatform.Apns : NativePushPlatform.Fcm) ?? false
+        : _vapidKeys.IsConfigured;
+
     public async Task<PushSendSummary> SendToUserAsync(string userId, PushContent content, string? onlyEndpoint = null, CancellationToken cancellationToken = default)
     {
         if (!IsConfigured)

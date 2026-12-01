@@ -310,10 +310,17 @@ function nativePush() {
         },
 
         // Every app load while signed in: reports the phone's current token (they change now and
-        // then). Like the browser version, never asks for permission itself.
+        // then), and which one it replaces so the old device row goes. Like the browser version, it
+        // never signs anyone up: only a phone someone turned notifications on for (and hasn't signed
+        // out of since) has a saved endpoint, even though the phone's permission stays granted.
         async sync() {
             try {
-                return (await ready()) && (await permission()) === 'granted' ? asSubscription(await register()) : null;
+                const previous = savedEndpoint();
+                if (!previous || !(await ready()) || (await permission()) !== 'granted') {
+                    return null;
+                }
+                const endpoint = await register();
+                return { ...asSubscription(endpoint), replaces: endpoint !== previous ? previous : null };
             } catch (error) {
                 console.warn('Push sync failed', error);
                 return null;

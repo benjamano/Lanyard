@@ -64,6 +64,40 @@ public class NativePushTests
         Assert.AreEqual("Lanyard app on Android", (await ctx.PushSubscriptions.SingleAsync()).DeviceLabel);
     }
 
+    [TestMethod]
+    public async Task Subscription_NewAppToken_ReplacesTheOldRow_OnlyTheirOwn()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        PushSubscriptionService service = new(SchedulingTestHelpers.GetFactory(options), new TestClock(Now), NullLogger<PushSubscriptionService>.Instance);
+        DeviceReport app = new("Mozilla/5.0 (Linux; Android 16) LanyardApp", 5, true);
+        string oldEndpoint = "fcm:" + FcmToken;
+        string newEndpoint = "fcm:" + FcmToken.Replace('x', 'y');
+
+        await service.SaveAsync("amy", new PushSubscriptionInput(oldEndpoint, "native", "native"), app);
+        await service.SaveAsync("sam", new PushSubscriptionInput("fcm:" + FcmToken.Replace('x', 'z'), "native", "native"), app);
+        await service.SaveAsync("amy", new PushSubscriptionInput(newEndpoint, "native", "native", Replaces: oldEndpoint), app);
+        // Someone else's endpoint named as "replaced" is ignored.
+        await service.SaveAsync("amy", new PushSubscriptionInput(newEndpoint, "native", "native", Replaces: "fcm:" + FcmToken.Replace('x', 'z')), app);
+
+        await using ApplicationDbContext ctx = new(options);
+        List<string> endpoints = await ctx.PushSubscriptions.OrderBy(x => x.UserId).Select(x => x.UserId + " " + x.Endpoint).ToListAsync();
+        CollectionAssert.AreEqual(new[] { "amy " + newEndpoint, "sam fcm:" + FcmToken.Replace('x', 'z') }, endpoints);
+    }
+
+    [TestMethod]
+    public void AvailableFor_UsesTheAppsPlatformKeys_OrTheBrowsersVapidKeys()
+    {
+        Mock<INativePushClient> native = new();
+        native.Setup(x => x.IsConfigured(NativePushPlatform.Fcm)).Returns(true);
+        native.Setup(x => x.IsConfigured(NativePushPlatform.Apns)).Returns(false);
+        WebPushSender sender = new(SchedulingTestHelpers.GetFactory(SchedulingTestHelpers.GetInMemoryOptions()), Mock.Of<IHttpClientFactory>(),
+            VapidKeys.Create(new PushOptions(), null, false, NullLogger.Instance), new TestClock(Now), NullLogger<WebPushSender>.Instance, native.Object);
+
+        Assert.IsTrue(sender.IsAvailableFor(new DeviceReport("Mozilla/5.0 (Linux; Android 16) LanyardApp", 5, true)));
+        Assert.IsFalse(sender.IsAvailableFor(new DeviceReport("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) LanyardApp", 5, true)));
+        Assert.IsFalse(sender.IsAvailableFor(new DeviceReport("Mozilla/5.0 (Windows NT 10.0) Chrome/140.0", 0, false)), "no VAPID keys");
+    }
+
     // ---- the sender's routing and bookkeeping
 
     private static async Task SeedAsync(DbContextOptions<ApplicationDbContext> options, string endpoint, int failures = 0)

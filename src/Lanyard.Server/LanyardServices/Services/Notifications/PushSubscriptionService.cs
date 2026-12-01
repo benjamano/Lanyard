@@ -102,6 +102,16 @@ public class PushSubscriptionService(
                 existing.LastSeenUtc = now;
             }
 
+            // The app's previous token on this phone, now replaced by this one. Only ever the
+            // person's own row, and only an app token.
+            if (input.Replaces is string replaced && replaced != input.Endpoint && NativePushEndpoint.IsNative(replaced))
+            {
+                ctx.PushSubscriptions.RemoveRange(await ctx.PushSubscriptions
+                    .TagWithCallSite()
+                    .Where(x => x.UserId == userId && x.Endpoint == replaced)
+                    .ToListAsync());
+            }
+
             await ctx.SaveChangesAsync();
 
             return Result<bool>.Ok(true);
