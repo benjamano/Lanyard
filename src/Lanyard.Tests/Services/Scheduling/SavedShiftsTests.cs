@@ -3,6 +3,7 @@ using Lanyard.API.Controllers;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
+using Lanyard.Infrastructure.Branding;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
@@ -26,21 +27,8 @@ public class SavedShiftsTests
 
     private static readonly DateTime Now = new(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
 
-    private static Shift MakeShift(Guid id, DateTime startUtc, double hours, string? notes = null) => new()
-    {
-        Id = id,
-        UserId = "u1",
-        CreateByUserId = "manager",
-        LocationId = 1,
-        Location = new Location { Id = 1, CompanyId = 1, Name = "Play2Day" },
-        StaffPosition = new StaffPosition { CompanyId = 1, Name = "Bar" },
-        StartUtc = startUtc,
-        EndUtc = startUtc.AddHours(hours),
-        BreakMinutes = 30,
-        Notes = notes,
-        IsActive = true,
-        PublishedDateUtc = Now.AddDays(-3),
-    };
+    private static PublishedShift MakeShift(Guid id, DateTime startUtc, double hours, string? position = "Bar", int? colorIndex = 2) =>
+        new(id, startUtc, startUtc.AddHours(hours), 30, position, colorIndex, "Play2Day");
 
     [TestMethod]
     public void Window_StartsAtTheStartOfTodayAndRunsSixWeeks()
@@ -61,34 +49,48 @@ public class SavedShiftsTests
     }
 
     [TestMethod]
-    public void Build_OrdersByStartAndFormatsInVenueTime()
+    public void Build_OrdersByStartAndLaysOutLikeMyShifts()
     {
-        Shift later = MakeShift(LaterId, new DateTime(2026, 12, 5, 17, 0, 0, DateTimeKind.Utc), 5);
-        Shift sooner = MakeShift(SoonerId, new DateTime(2026, 12, 2, 9, 0, 0, DateTimeKind.Utc), 8);
+        PublishedShift later = MakeShift(LaterId, new DateTime(2026, 12, 8, 17, 0, 0, DateTimeKind.Utc), 5);
+        PublishedShift sooner = MakeShift(SoonerId, new DateTime(2026, 12, 2, 9, 0, 0, DateTimeKind.Utc), 8);
 
         SavedShiftsSnapshot snapshot = SavedShifts.Build([later, sooner], Now);
 
         CollectionAssert.AreEqual(new[] { SoonerId, LaterId }, snapshot.Shifts.Select(s => s.Id).ToArray());
         SavedShift first = snapshot.Shifts[0];
         Assert.AreEqual("2026-12-02", first.Date);
-        Assert.AreEqual("Wednesday 2 December", first.DayLabel);
+        Assert.AreEqual("2026-11-30", first.WeekStart);
+        Assert.AreEqual("Week of 30 November", first.WeekOfLabel);
+        Assert.AreEqual("Wed", first.Weekday);
+        Assert.AreEqual(2, first.Day);
+        Assert.AreEqual("Dec", first.Month);
         Assert.AreEqual("Bar", first.Position);
         Assert.AreEqual("Play2Day", first.Location);
         Assert.AreEqual(30, first.BreakMinutes);
+        Assert.AreEqual(7.5m, first.PaidHours);
+        StringAssert.Contains(first.TimeRange, "09:00");
+        Assert.AreEqual("2026-12-07", snapshot.Shifts[1].WeekStart);
         Assert.AreEqual(SavedShifts.WeeksAhead, snapshot.WeeksAhead);
         Assert.AreEqual(Now, snapshot.FetchedUtc);
-        StringAssert.Contains(first.TimeRange, "09:00");
     }
 
     [TestMethod]
-    public void Build_NeverIncludesNotes()
+    public void Build_UsesThePositionsPaletteColours_AndGreyWithoutAPosition()
     {
-        Shift shift = MakeShift(Guid.NewGuid(), Now.AddDays(1), 4, notes: "Private note about a medical appointment");
+        SavedShiftsSnapshot snapshot = SavedShifts.Build(
+            [MakeShift(SoonerId, Now.AddHours(2), 4), MakeShift(LaterId, Now.AddDays(1), 4, position: null, colorIndex: null)], Now);
 
-        SavedShiftsSnapshot snapshot = SavedShifts.Build([shift], Now);
+        Assert.AreEqual(BrandConstants.ChartCategoricalLight[2], snapshot.Shifts[0].ColourLight);
+        Assert.AreEqual(BrandConstants.ChartCategoricalDark[2], snapshot.Shifts[0].ColourDark);
+        Assert.AreEqual("Shift", snapshot.Shifts[1].Position);
+        Assert.AreEqual("#8a8886", snapshot.Shifts[1].ColourLight);
+    }
 
-        string json = System.Text.Json.JsonSerializer.Serialize(snapshot);
-        Assert.IsFalse(json.Contains("medical", StringComparison.OrdinalIgnoreCase));
+    [TestMethod]
+    public void Build_HasNoNotesField()
+    {
+        // Notes can be personal and this copy sits on the phone; the record has nowhere to put them.
+        Assert.IsNull(typeof(SavedShift).GetProperty("Notes"));
     }
 
     // ---- the endpoint
@@ -102,8 +104,8 @@ public class SavedShiftsTests
     public void Setup()
     {
         _rota = new Mock<IRotaService>();
-        _rota.Setup(x => x.GetShiftsForUserAsync(It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()))
-            .ReturnsAsync(Result<List<Shift>>.Ok([MakeShift(Guid.NewGuid(), Now.AddDays(1), 4)]));
+        _rota.Setup(x => x.GetPublishedShiftsForUserAsync(It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()))
+            .ReturnsAsync(Result<List<PublishedShift>>.Ok([MakeShift(Guid.NewGuid(), Now.AddDays(1), 4)]));
 
         _location = new Mock<ICurrentLocationContext>();
         _location.Setup(x => x.GetScopeAsync(It.IsAny<ClaimsPrincipal>()))
@@ -132,7 +134,7 @@ public class SavedShiftsTests
         SavedShiftsSnapshot snapshot = (SavedShiftsSnapshot)((OkObjectResult)result).Value!;
         Assert.AreEqual(1, snapshot.Shifts.Count);
         (DateTime from, DateTime to) = SavedShifts.Window(Now);
-        _rota.Verify(x => x.GetShiftsForUserAsync("u1", from, to), Times.Once);
+        _rota.Verify(x => x.GetPublishedShiftsForUserAsync("u1", from, to), Times.Once);
         Assert.AreEqual("no-store", controller.Response.Headers.CacheControl.ToString());
     }
 
@@ -144,7 +146,19 @@ public class SavedShiftsTests
         IActionResult result = await Controller().GetMyShifts();
 
         Assert.IsInstanceOfType<NotFoundResult>(result);
-        _rota.Verify(x => x.GetShiftsForUserAsync(It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()), Times.Never);
+        _rota.Verify(x => x.GetPublishedShiftsForUserAsync(It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()), Times.Never);
+    }
+
+    [TestMethod]
+    public async Task MyShifts_ScopeLookupFails_IsAServerError_NotNotFound()
+    {
+        // The app wipes its saved copy on 404, so a database blip must not look like "rota off".
+        _location.Setup(x => x.GetScopeAsync(It.IsAny<ClaimsPrincipal>()))
+            .ReturnsAsync(Result<LocationScope>.Fail("Failed to resolve location scope: timeout"));
+
+        IActionResult result = await Controller().GetMyShifts();
+
+        Assert.AreEqual(StatusCodes.Status500InternalServerError, ((StatusCodeResult)result).StatusCode);
     }
 
     [TestMethod]

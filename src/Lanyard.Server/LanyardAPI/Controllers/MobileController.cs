@@ -17,8 +17,8 @@ namespace Lanyard.API.Controllers
     // this is only for what has to work outside a Blazor circuit.
     //
     // Cookie [Authorize], as the app's web view is signed in like any browser. Called by
-    // lanyardMobile.js with redirect: 'manual', so a signed-out session gets the login redirect back
-    // as an opaque response and the saved copy on the phone is wiped rather than kept.
+    // lanyardMobile.js; a signed-out session gets a 401 or the login redirect, and the app keeps
+    // its saved copy (only signing out wipes it - see lanyardMobile.js for why).
     [ApiController]
     [Route("api/mobile")]
     [Authorize]
@@ -37,8 +37,9 @@ namespace Lanyard.API.Controllers
         private readonly TimeProvider _timeProvider = timeProvider;
         private readonly ILogger<MobileController> _logger = logger;
 
-        // The caller's own published shifts for the next six weeks (the same list as My Shifts),
-        // which the app keeps on the phone to show when there's no signal. Only ever the signed-in
+        // The caller's own shifts for the next six weeks as last published to them (the published
+        // snapshot, so unpublished edits never reach the phone), which the app keeps to show when
+        // there's no signal. Only ever the signed-in
         // person's shifts: the user id comes from the session, never the request. 404 when the
         // rota module is off where they work, so the app clears its copy.
         [HttpGet("my-shifts")]
@@ -54,9 +55,17 @@ namespace Lanyard.API.Controllers
                 return Unauthorized();
             }
 
+            // A failed lookup is a 500, never a 404: the app wipes its saved copy on 404 ("the rota
+            // is off here"), and a database blip mustn't do that.
             Result<LocationScope> scope = await _locationContext.GetScopeAsync(User);
 
-            if (!scope.IsSuccess || scope.Data is null || !await HasSchedulingAsync(scope.Data))
+            if (!scope.IsSuccess || scope.Data is null)
+            {
+                _logger.LogWarning("Couldn't work out the location for saved shifts for {UserId}: {Error}", userId, scope.Error);
+                return StatusCode(StatusCodes.Status500InternalServerError);
+            }
+
+            if (!await HasSchedulingAsync(scope.Data))
             {
                 return NotFound();
             }
@@ -64,7 +73,7 @@ namespace Lanyard.API.Controllers
             DateTime nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
             (DateTime fromUtc, DateTime toUtc) = SavedShifts.Window(nowUtc);
 
-            Result<List<Shift>> shifts = await _rotaService.GetShiftsForUserAsync(userId, fromUtc, toUtc);
+            Result<List<PublishedShift>> shifts = await _rotaService.GetPublishedShiftsForUserAsync(userId, fromUtc, toUtc);
 
             if (!shifts.IsSuccess)
             {

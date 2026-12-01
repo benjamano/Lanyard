@@ -37,6 +37,11 @@ public interface IRotaService
     // Published, active shifts for one person across all locations, for My Shifts.
     Task<Result<List<Shift>>> GetShiftsForUserAsync(string userId, DateTime fromUtc, DateTime toUtc);
 
+    // One person's shifts exactly as last published (the published snapshot, so a manager's
+    // unpublished edits never show), including shifts removed but not yet re-published, for the
+    // copy the phone app keeps offline (SavedShifts). Same window rule as GetShiftsForUserAsync.
+    Task<Result<List<PublishedShift>>> GetPublishedShiftsForUserAsync(string userId, DateTime fromUtc, DateTime toUtc);
+
     // Published, active shifts whose reminder is due at nowUtc under their company's settings
     // (reminders switched on, start within the lead time, not yet reminded for this start time).
     // SendEmail is false for a shift that was published inside its own reminder window: the rota
