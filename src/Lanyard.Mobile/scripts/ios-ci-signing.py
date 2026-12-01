@@ -85,7 +85,13 @@ def create() -> None:
     with open(os.path.join(out, "distribution.p12"), "wb") as f:
         f.write(pkcs12.serialize_key_and_certificates(
             b"lanyard-ci", key, certificate, None,
-            serialization.BestAvailableEncryption(os.environ["P12_PASSWORD"].encode())))
+            # The legacy algorithms: macOS's `security import` rejects the modern defaults
+            # ("MAC verification failed").
+            serialization.PrivateFormat.PKCS12.encryption_builder()
+            .kdf_rounds(50000)
+            .key_cert_algorithm(pkcs12.PBES.PBESv1SHA1And3KeyTripleDESCBC)
+            .hmac_hash(hashes.SHA1())
+            .build(os.environ["P12_PASSWORD"].encode())))
 
     # Replace the last run's profile (names must be unique), then make one with this certificate.
     existing = call("GET", "/profiles?" + urllib.parse.urlencode({"filter[name]": PROFILE_NAME, "limit": 50}))["data"]
