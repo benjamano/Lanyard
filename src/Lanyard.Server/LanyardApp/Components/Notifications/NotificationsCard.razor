@@ -1,3 +1,5 @@
+@using Lanyard.Application.Services.MobileApp
+@using Microsoft.Extensions.Options
 @using Lanyard.Application.Services.Notifications
 @using Lanyard.Infrastructure.DTO.Scheduling
 @using Lanyard.Infrastructure.Enum
@@ -36,7 +38,11 @@
 
                 case DeviceState.IosNeedsInstall:
                     <FluentText Style="color: var(--colorNeutralForeground3);">
-                        @if (device!.IosSupportsPush)
+                        @if (HasStoreApp)
+                        {
+                            <text>On iPhone and iPad, notifications come through the Lanyard app:</text>
+                        }
+                        else if (device!.IosSupportsPush)
                         {
                             <text>On iPhone and iPad, notifications only work once @installLinks.AppName is on your Home Screen:</text>
                         }
@@ -94,7 +100,7 @@
             @if (showInstallSteps)
             {
                 <details class="notifications-install">
-                    <summary>Add @installLinks.AppName to your home screen</summary>
+                    <summary>@(HasStoreApp ? $"Get the {MobileStoreLinks.AppName} app" : $"Add {installLinks.AppName} to your home screen")</summary>
                     <InstallSteps Device="@(device!)" AppName="@installLinks.AppName" IconHref="@installLinks.AppleTouchIconHref" />
                 </details>
             }
@@ -199,6 +205,11 @@
     private DeviceState state = DeviceState.Loading;
     private DeviceDescription? device;
     private BrowserDevice? browser;
+
+    [Inject] private IOptions<MobileAppOptions> MobileApp { get; set; } = default!;
+
+    // This phone's Lanyard app is in the store, so install means "get the app", not Add to Home Screen.
+    private bool HasStoreApp => MobileStoreLinks.For(device, MobileApp.Value) is not null;
 
     // The iPhone or Android store app, where notifications are the phone's own, not the browser's.
     private bool InApp => browser?.Report.IsLanyardApp == true;

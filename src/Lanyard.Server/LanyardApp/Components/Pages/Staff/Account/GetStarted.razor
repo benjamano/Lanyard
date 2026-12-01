@@ -1,3 +1,5 @@
+@using Lanyard.Application.Services.MobileApp
+@using Microsoft.Extensions.Options
 @page "/get-started"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 
@@ -78,7 +80,7 @@
                 <li class="get-started-step @(status.Install == GetStartedInstall.Done ? "is-done" : "")">
                     <GetStartedStepMarker Number="1" Done="@(status.Install == GetStartedInstall.Done)" />
                     <div class="get-started-step-body">
-                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500" role="heading" aria-level="2">Put @installLinks.AppName on your Home Screen</FluentText>
+                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500" role="heading" aria-level="2">@(HasStoreApp ? $"Get the {MobileStoreLinks.AppName} app" : $"Put {installLinks.AppName} on your Home Screen")</FluentText>
 
                         @if (status.Install == GetStartedInstall.Done)
                         {
@@ -91,12 +93,14 @@
                         else
                         {
                             <FluentText>
-                                @(device!.IsApple
+                                @(HasStoreApp
+                                    ? "Shift alerts, chat and your next six weeks of shifts, even with no signal."
+                                    : device!.IsApple
                                     ? "It opens like any other app, full screen, and it's the only way to get notifications on an iPhone or iPad."
                                     : "It opens full screen from your home screen, like any other app.")
                             </FluentText>
 
-                            @if (canPromptNatively)
+                            @if (canPromptNatively && !HasStoreApp)
                             {
                                 <div>
                                     <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
@@ -108,7 +112,14 @@
                                 <InstallSteps Device="@(device!)" AppName="@installLinks.AppName" IconHref="@installLinks.AppleTouchIconHref" />
                             }
 
-                            @if (device!.IsApple)
+                            @if (HasStoreApp)
+                            {
+                                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+                                    Once it's installed, open @MobileStoreLinks.AppName and sign in, then scan the code again
+                                    (or open your account › <strong>Set up this device</strong>) to turn on notifications.
+                                </FluentMessageBar>
+                            }
+                            else if (device!.IsApple)
                             {
                                 <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
                                     Once it's added, open @installLinks.AppName from your Home Screen, then scan the code again
@@ -292,6 +303,11 @@
     private bool disposed;
     private DeviceDescription? device;
     private BrowserDevice? browser;
+
+    [Inject] private IOptions<MobileAppOptions> MobileApp { get; set; } = default!;
+
+    // This phone's Lanyard app is in the store: step 1 is getting it, not Add to Home Screen.
+    private bool HasStoreApp => MobileStoreLinks.For(device, MobileApp.Value) is not null;
     private string? browserEndpoint;
     private string? userId;
     private string? firstName;
