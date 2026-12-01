@@ -38,8 +38,9 @@ Things to check on the first real phones (they couldn't be tested here):
 ## 3. Store listing
 
 **Name:** Lanyard
-**Subtitle / short description (≤30 / ≤80):** Shifts, training and team chat / Your shifts, training,
-team chat and venue tools, for staff of companies that use Lanyard.
+**App Store subtitle (≤30):** Shifts, training and team chat
+**App Store promotional text (≤170):** The jack of all trades for your staff and customer management needs.
+**Google Play short description (≤80):** The jack of all trades for your staff and customer management needs.
 **Category:** Business
 **Support URL:** https://lanyard.benjaminmercer.co.uk  **Privacy policy:** https://lanyard.benjaminmercer.co.uk/privacy
 
@@ -47,8 +48,7 @@ team chat and venue tools, for staff of companies that use Lanyard.
 
 > Lanyard is the staff app for venues that run on Lanyard. Sign in with the account your employer gave you to:
 >
-> - see your rota and get a reminder before each shift, even with no signal: your next six weeks of shifts
->   are saved on your phone
+> - see your rota and get a reminder before each shift
 > - ask for time off, swap shifts or pick up open ones
 > - get notified about rota changes, shift reminders and messages
 > - chat with your team
@@ -57,8 +57,9 @@ team chat and venue tools, for staff of companies that use Lanyard.
 > Accounts are created by your employer. If your workplace doesn't use Lanyard yet, the app won't be any use
 > to you.
 
-**Screenshots:** iPhone 6.9" (1320×2868) and Android phone, taken from the app: My Shifts, the offline saved
-shifts, Chat, Training, notifications.
+**Screenshots and graphics:** made from the demo company (no real staff), in `~/lanyard-builds/store/` on the
+dev server: iPhone 6.9" (1320×2868) and Android (1080×1920) shots of Home, My Shifts, the saved shifts, Chat and
+Training; Google Play's 1024×500 feature graphic with the motto; the 1024×1024 icon.
 
 ## 4. App Review notes (Apple) / app access (Google)
 
