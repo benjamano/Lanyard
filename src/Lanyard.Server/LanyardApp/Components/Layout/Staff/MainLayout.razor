@@ -393,7 +393,7 @@
         {
             try
             {
-                // Leaving the layout (e.g. into a kiosk page) must not leave snow behind.
+                // Leaving the layout (e.g. into a kiosk page) must not leave decorations behind.
                 await _seasonModule.InvokeVoidAsync("apply", "none");
                 await _seasonModule.DisposeAsync();
             }
