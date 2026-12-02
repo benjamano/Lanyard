@@ -19,8 +19,8 @@ account later without users reinstalling.
 
 ## 2. First builds
 
-1. Create the app in App Store Connect (bundle id `uk.co.benjaminmercer.lanyard`, name **Lanyard**; if taken,
-   *Lanyard Staff*) and in Play Console (package `uk.co.benjaminmercer.lanyard`).
+1. Create the app in App Store Connect (bundle id `uk.co.benjaminmercer.lanyard`; it's called **LanyardCRM** there)
+   and in Play Console (package `uk.co.benjaminmercer.lanyard`).
 2. GitHub > Actions > **Mobile app (iPhone)** > Run workflow. The build appears in TestFlight after Apple
    processes it (10-30 minutes). Install TestFlight on your iPhone and try it.
 3. GitHub > Actions > **Mobile app (Android)** > Run workflow with status **draft**. The very first bundle
@@ -37,7 +37,8 @@ Things to check on the first real phones (they couldn't be tested here):
 
 ## 3. Store listing
 
-**Name:** Lanyard
+**Name:** LanyardCRM in App Store Connect ("Lanyard" was taken); the app still shows **Lanyard** on the home
+screen (CFBundleDisplayName / appName). Google Play: Lanyard.
 **App Store subtitle (≤30):** Shifts, training and team chat
 **App Store promotional text (≤170):** The jack of all trades for your staff and customer management needs.
 **Google Play short description (≤80):** The jack of all trades for your staff and customer management needs.
