@@ -346,8 +346,10 @@ window.lanyardMobile = (() => {
     // clock and battery sit on whatever is at the top of the page: white text on the site's brand
     // header, dark text on the light saved-shifts screen. ('DARK' is Capacitor's name for the style
     // meant for dark backgrounds, i.e. light text.)
+    // Only for app builds the site draws edge to edge (App.razor's lanyard-ios-app class): older
+    // builds keep iOS's white margin at the top, where white text would vanish.
     function statusBarText(light) {
-        if (platform() !== 'ios') {
+        if (platform() !== 'ios' || !document.documentElement.classList.contains('lanyard-ios-app')) {
             return;
         }
         try {
@@ -477,6 +479,23 @@ window.lanyardMobile = (() => {
         }
     }
 
+    // White text once the page is showing: until bootCloak.js reveals it, the light theme's
+    // white splash screen (#app-splash) covers the top of the screen.
+    function whiteClockOnceShowing() {
+        const root = document.documentElement;
+        if (!root.hasAttribute('data-app-booting')) {
+            statusBarText(true);
+            return;
+        }
+        const watch = new MutationObserver(() => {
+            if (!root.hasAttribute('data-app-booting')) {
+                watch.disconnect();
+                statusBarText(!overlay());
+            }
+        });
+        watch.observe(root, { attributes: true, attributeFilter: ['data-app-booting'] });
+    }
+
     function start() {
         // offline.html drives the screen itself; the live-site behaviour below is for the site.
         if (!isNative() || window.lanyardMobileOfflinePage) {
@@ -484,7 +503,7 @@ window.lanyardMobile = (() => {
         }
 
         followLaunchLink();
-        statusBarText(true);
+        whiteClockOnceShowing();
         refresh();
         window.addEventListener('load', () => setTimeout(saveLook, 2000));
 
