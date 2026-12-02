@@ -322,7 +322,8 @@ public sealed class BookingImportService : IBookingImportService
 
             if (!fetch.IsSuccess)
             {
-                bool badLogin = fetch.Error!.Contains("sign-in", StringComparison.OrdinalIgnoreCase) || fetch.Error.Contains("rejected", StringComparison.OrdinalIgnoreCase);
+                _logger.LogWarning("Just Step booking import failed for location {LocationId}: {Error}", locationId, fetch.Error);
+                bool badLogin = string.Equals(fetch.Error, JustStepClient.RejectedSignInMessage, StringComparison.Ordinal);
                 run.Status = badLogin ? BookingImportRunStatus.LoginFailed : BookingImportRunStatus.Failed;
                 run.Error = Truncate(fetch.Error);
                 await RaiseAlertAsync(companyId, locationId, fetch.Error, cancellationToken);
