@@ -5,6 +5,7 @@ using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Gdpr;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Infrastructure.Models.Dmx;
@@ -65,8 +66,18 @@ public class GdprServiceTests
         UserManager<UserProfile> userManager,
         Mock<ISecurityService> securityServiceMock)
     {
+        // The admin's contexts are company 1's, as in the app (the cross-company write guard is
+        // on); the whole-account steps get unfiltered system contexts.
+        Mock<ITenantProvider> adminsCompany = new();
+        adminsCompany.SetupGet(x => x.IsSystem).Returns(false);
+        adminsCompany.SetupGet(x => x.CompanyId).Returns(1);
+
         Mock<IDbContextFactory<ApplicationDbContext>> factoryMock = new();
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new ApplicationDbContext(options, adminsCompany.Object));
+
+        Mock<ISystemDbContextFactory> systemFactory = new();
+        systemFactory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
         // A real FileService on the Development (local disk) path, so erasure can be checked
@@ -75,7 +86,7 @@ public class GdprServiceTests
         environment.SetupGet(x => x.EnvironmentName).Returns(Environments.Development);
         FileService fileService = new(factoryMock.Object, Mock.Of<ICurrentUserAccessor>(), Mock.Of<ISongAnalysisQueue>(), environment.Object);
 
-        return new GdprService(factoryMock.Object, userManager, securityServiceMock.Object, fileService, NullLogger<GdprService>.Instance);
+        return new GdprService(factoryMock.Object, systemFactory.Object, userManager, securityServiceMock.Object, fileService, NullLogger<GdprService>.Instance);
     }
 
     private static async Task<UserProfile> SeedUserAsync(
@@ -185,7 +196,7 @@ public class GdprServiceTests
             .ReturnsAsync(() => new ApplicationDbContext(options))
             .ThrowsAsync(new InvalidOperationException("simulated downstream failure"));
 
-        GdprService service = new(factoryMock.Object, userManager, securityServiceMock.Object, Mock.Of<IFileService>(), NullLogger<GdprService>.Instance);
+        GdprService service = new(factoryMock.Object, Mock.Of<ISystemDbContextFactory>(), userManager, securityServiceMock.Object, Mock.Of<IFileService>(), NullLogger<GdprService>.Instance);
 
         Result<bool> result = await service.EraseUserDataAsync(target.Id);
 
