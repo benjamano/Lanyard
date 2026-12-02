@@ -1488,7 +1488,7 @@
     "details": [
       "In the Lanyard app for Android, Face ID & Fingerprint Sign-in can now be set up from Account Management and used on the sign-in page, as in Chrome. Passkeys already set up in Chrome on the same phone work in the app too.",
       "If the phone's Android System WebView is too old for it, the app now says to update it, instead of telling you to open Lanyard on your phone.",
-      "The Android app's home-screen icon and the icon on its notifications are now the Lanyard λ instead of a placeholder."
+      "The Android app's icon, on the home screen and beside its notifications, is now the Lanyard λ instead of a placeholder."
     ]
   }
 ]

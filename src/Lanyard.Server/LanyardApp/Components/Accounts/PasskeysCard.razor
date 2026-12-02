@@ -49,7 +49,7 @@
         {
             <FluentSpinner />
         }
-        else if (!isSupported && inApp)
+        else if (!isSupported && inAndroidApp)
         {
             <FluentText Size="TextSize.Size200" Color="Color.Disabled">
                 This phone can't use Face ID or fingerprint sign-in in the Lanyard app yet. Update Android System WebView
@@ -91,7 +91,7 @@
     private List<PasskeySummaryDto>? passkeys;
     private bool supportChecked;
     private bool isSupported;
-    private bool inApp;
+    private bool inAndroidApp;
     private bool hasBiometrics;
     private bool busy;
 
@@ -112,7 +112,8 @@
         }
 
         isSupported = await JSRuntime.InvokeAsync<bool>("lanyardPasskeys.isSupported");
-        inApp = !isSupported && await JSRuntime.InvokeAsync<bool>("lanyardMobile.isNative");
+        // The iPhone app always has passkeys (its web view supports them); only Android's can be too old.
+        inAndroidApp = !isSupported && await JSRuntime.InvokeAsync<string?>("lanyardMobile.platform") == "android";
         hasBiometrics = isSupported && await JSRuntime.InvokeAsync<bool>("lanyardPasskeys.hasPlatformAuthenticator");
         supportChecked = true;
         StateHasChanged();
