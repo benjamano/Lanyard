@@ -1,4 +1,5 @@
-﻿using Lanyard.Application.Services.Projection.Shows;
+using Lanyard.Application.Services;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Projection.Shows;
 
@@ -51,17 +52,28 @@ public static class ShowPlayerPlan
     public static string MediaUrl(Guid showId, Guid fileId) => $"/api/kiosk/shows/{showId:D}/media/{fileId:D}";
 
     /// <summary>
-    /// Whether <paramref name="scene"/> is the scene already on screen coming round again: a show
-    /// with one scene on repeat, or a skip back to the same scene. The kiosk leaves it where it is
-    /// rather than drawing it afresh, which would restart its cameras, reload its dashboards and
-    /// lose anything typed into a notes box every time the scene's duration ran out. A scene that
-    /// moves on when its video ends is still drawn afresh, so the video plays again from the start.
+    /// Whether <paramref name="scene"/> is the scene already on screen coming round again by
+    /// itself (a one-scene show on repeat). The kiosk leaves it where it is rather than drawing it
+    /// afresh, which would restart its cameras, reload its dashboards and lose anything typed into
+    /// a notes box every time the scene's duration ran out. A skip to it (<paramref name="redraw"/>)
+    /// still draws it afresh, which is how staff clear a stuck screen.
     /// </summary>
-    public static bool RepeatsScene(Guid previousShowId, ShowScene? previous, Guid showId, ShowScene scene) =>
-        previous is not null
+    public static bool RepeatsScene(Guid previousShowId, ShowScene? previous, Guid showId, ShowScene scene, bool redraw) =>
+        !redraw
         && previousShowId == showId
-        && previous.Id == scene.Id
-        && scene.AdvanceKind != SceneAdvanceKind.VideoEnds;
+        && ProjectionProgramRunnerService.RepeatsScene(previous, scene);
+
+    /// <summary>
+    /// Marks the videos that carry on from the stage's previous scene: the same video in the same
+    /// place. On a repeat only looping ones carry on; a video that plays once starts again, as it
+    /// did each time round before.
+    /// </summary>
+    public static List<ShowVideoMount> KeepPlaying(IEnumerable<ShowVideoMount> videos, IEnumerable<ShowVideoMount> playing, bool repeats)
+    {
+        HashSet<(string, string)> onScreen = [.. playing.Select(v => (v.HostId, v.Url))];
+
+        return [.. videos.Select(v => onScreen.Contains((v.HostId, v.Url)) && (!repeats || v.Loop) ? v with { Keep = true } : v)];
+    }
 
     public static string TransitionName(SceneTransition transition) => transition switch
     {

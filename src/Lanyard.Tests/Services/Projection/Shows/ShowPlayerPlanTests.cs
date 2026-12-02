@@ -1,4 +1,4 @@
-﻿using Lanyard.App.Components.Kiosk.Show;
+using Lanyard.App.Components.Kiosk.Show;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Projection.Shows;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -102,7 +102,7 @@ public class ShowPlayerPlanTests
     {
         ShowScene scene = new() { Id = Guid.NewGuid(), AdvanceKind = SceneAdvanceKind.AfterTime };
 
-        Assert.IsTrue(ShowPlayerPlan.RepeatsScene(ShowId, scene, ShowId, scene));
+        Assert.IsTrue(ShowPlayerPlan.RepeatsScene(ShowId, scene, ShowId, scene, redraw: false));
     }
 
     [TestMethod]
@@ -111,9 +111,9 @@ public class ShowPlayerPlanTests
         ShowScene scene = new() { Id = Guid.NewGuid() };
         ShowScene other = new() { Id = Guid.NewGuid() };
 
-        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, other, ShowId, scene));
-        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(Guid.NewGuid(), scene, ShowId, scene));
-        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, null, ShowId, scene));
+        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, other, ShowId, scene, redraw: false));
+        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(Guid.NewGuid(), scene, ShowId, scene, redraw: false));
+        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, null, ShowId, scene, redraw: false));
     }
 
     [TestMethod]
@@ -121,6 +121,40 @@ public class ShowPlayerPlanTests
     {
         ShowScene scene = new() { Id = Guid.NewGuid(), AdvanceKind = SceneAdvanceKind.VideoEnds };
 
-        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, scene, ShowId, scene));
+        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, scene, ShowId, scene, redraw: false));
+    }
+
+    [TestMethod]
+    public void DoesntRepeatScene_WhenSomeoneSkippedToIt()
+    {
+        ShowScene scene = new() { Id = Guid.NewGuid() };
+
+        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, scene, ShowId, scene, redraw: true));
+    }
+
+    private static ShowVideoMount Mount(string host, string url, bool loop) => new(host, url, 1, loop, "cover", false, 0);
+
+    [TestMethod]
+    public void KeepPlaying_OnARepeat_KeepsLoopingVideos_AndRestartsPlayOnceOnes()
+    {
+        List<ShowVideoMount> videos = [Mount("a", "/a", loop: true), Mount("b", "/b", loop: false)];
+
+        List<ShowVideoMount> kept = ShowPlayerPlan.KeepPlaying(videos, videos, repeats: true);
+
+        Assert.IsTrue(kept[0].Keep);
+        Assert.IsFalse(kept[1].Keep);
+    }
+
+    [TestMethod]
+    public void KeepPlaying_ForAHeldCopy_KeepsOnlyTheSameVideoInTheSamePlace()
+    {
+        List<ShowVideoMount> playing = [Mount("a", "/a", loop: false), Mount("b", "/b", loop: true)];
+        List<ShowVideoMount> videos = [Mount("a", "/a", loop: false), Mount("b", "/other", loop: true), Mount("c", "/a", loop: true)];
+
+        List<ShowVideoMount> kept = ShowPlayerPlan.KeepPlaying(videos, playing, repeats: false);
+
+        Assert.IsTrue(kept[0].Keep);
+        Assert.IsFalse(kept[1].Keep);
+        Assert.IsFalse(kept[2].Keep);
     }
 }
