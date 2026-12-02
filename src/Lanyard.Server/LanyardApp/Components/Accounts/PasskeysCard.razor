@@ -49,6 +49,13 @@
         {
             <FluentSpinner />
         }
+        else if (!isSupported && inApp)
+        {
+            <FluentText Size="TextSize.Size200" Color="Color.Disabled">
+                This phone can't use Face ID or fingerprint sign-in in the Lanyard app yet. Update Android System WebView
+                and Google Play services from the Play Store, then close and reopen Lanyard.
+            </FluentText>
+        }
         else if (!isSupported)
         {
             <FluentText Size="TextSize.Size200" Color="Color.Disabled">
@@ -84,6 +91,7 @@
     private List<PasskeySummaryDto>? passkeys;
     private bool supportChecked;
     private bool isSupported;
+    private bool inApp;
     private bool hasBiometrics;
     private bool busy;
 
@@ -104,6 +112,7 @@
         }
 
         isSupported = await JSRuntime.InvokeAsync<bool>("lanyardPasskeys.isSupported");
+        inApp = !isSupported && await JSRuntime.InvokeAsync<bool>("lanyardMobile.isNative");
         hasBiometrics = isSupported && await JSRuntime.InvokeAsync<bool>("lanyardPasskeys.hasPlatformAuthenticator");
         supportChecked = true;
         StateHasChanged();

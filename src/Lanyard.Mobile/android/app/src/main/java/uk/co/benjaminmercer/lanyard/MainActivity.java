@@ -6,6 +6,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
+import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
@@ -24,7 +25,21 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         createNotificationChannel();
+        allowPasskeys();
         shareSavedShiftsWithOfflinePage();
+    }
+
+    // Face ID / fingerprint sign-in (passkeys). Android's WebView has WebAuthn switched off unless
+    // the app asks for it. "For app" signs in as this app, which the site vouches for in its
+    // /.well-known/assetlinks.json (get_login_creds), so the passkeys are the same ones Chrome uses.
+    // Older WebViews without the feature keep password sign-in.
+    private void allowPasskeys() {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            WebSettingsCompat.setWebAuthenticationSupport(
+                getBridge().getWebView().getSettings(),
+                WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP
+            );
+        }
     }
 
     // The one channel Lanyard's notifications arrive on, so phone settings name it properly
