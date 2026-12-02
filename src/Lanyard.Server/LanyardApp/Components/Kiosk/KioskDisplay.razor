@@ -233,9 +233,11 @@
 
         StageContent? front = _stages[_front];
 
-        // A held copy of the scene (from an old Delay or Wait for Game step) keeps its video going
-        // on the same stage instead of starting it again.
-        bool continues = ProjectionProgramRunnerService.ContinuesBackground(front?.Scene, scene);
+        // The same scene coming round again (a one-scene show on repeat) stays as it is: its
+        // dashboards, cameras and looping videos carry on. A held copy of the scene (from an old
+        // Delay or Wait for Game step) likewise keeps its video going on the same stage.
+        bool repeats = ShowPlayerPlan.RepeatsScene(front?.ShowId ?? Guid.Empty, front?.Scene, state.ProgramId, scene);
+        bool continues = repeats || ProjectionProgramRunnerService.ContinuesBackground(front?.Scene, scene);
 
         int target = front is null || continues ? _front : 1 - _front;
         int? previous = front is null || continues ? null : _front;
@@ -254,8 +256,9 @@
         {
             // Videos already playing in the same place on this stage keep playing; they only take
             // this scene's loop, volume and end reporting.
+            // On a repeat, a video that plays once starts again, as it did each time round before.
             HashSet<(string, string)> playing = [.. ShowPlayerPlan.Videos(front!.ShowId, front.Scene, target, TimeSpan.Zero).Select(v => (v.HostId, v.Url))];
-            videos = [.. videos.Select(v => playing.Contains((v.HostId, v.Url)) ? v with { Keep = true } : v)];
+            videos = [.. videos.Select(v => playing.Contains((v.HostId, v.Url)) && (!repeats || v.Loop) ? v with { Keep = true } : v)];
         }
 
         ShowScene? next = state.NextStepIndex is int nextIndex && nextIndex < state.Scenes.Count ? state.Scenes[nextIndex] : null;

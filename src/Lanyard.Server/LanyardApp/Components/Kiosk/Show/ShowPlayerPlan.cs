@@ -1,4 +1,4 @@
-using Lanyard.Application.Services.Projection.Shows;
+﻿using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Projection.Shows;
 
@@ -49,6 +49,19 @@ public static class ShowPlayerPlan
 
     /// <summary>The anonymous kiosk media URL for a file the show uses (KioskMediaController).</summary>
     public static string MediaUrl(Guid showId, Guid fileId) => $"/api/kiosk/shows/{showId:D}/media/{fileId:D}";
+
+    /// <summary>
+    /// Whether <paramref name="scene"/> is the scene already on screen coming round again: a show
+    /// with one scene on repeat, or a skip back to the same scene. The kiosk leaves it where it is
+    /// rather than drawing it afresh, which would restart its cameras, reload its dashboards and
+    /// lose anything typed into a notes box every time the scene's duration ran out. A scene that
+    /// moves on when its video ends is still drawn afresh, so the video plays again from the start.
+    /// </summary>
+    public static bool RepeatsScene(Guid previousShowId, ShowScene? previous, Guid showId, ShowScene scene) =>
+        previous is not null
+        && previousShowId == showId
+        && previous.Id == scene.Id
+        && scene.AdvanceKind != SceneAdvanceKind.VideoEnds;
 
     public static string TransitionName(SceneTransition transition) => transition switch
     {

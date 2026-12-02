@@ -1490,5 +1490,13 @@
       "If the phone's Android System WebView is too old for it, the app now says to update it, instead of telling you to open Lanyard on your phone.",
       "The Android app's icon, on the home screen and beside its notifications, is now the Lanyard λ instead of a placeholder."
     ]
+  },
+  {
+    "version": "1.4.73",
+    "releaseDate": "2026-12-02",
+    "summary": "Kiosk screens showing a single scene on repeat no longer reload every few seconds.",
+    "details": [
+      "A kiosk show with one scene used to redraw that scene each time its duration ran out (every 10 seconds by default), restarting live cameras and reloading dashboards, notes included. The scene now stays on screen as it is, and only changes when the show moves to a different scene."
+    ]
   }
 ]

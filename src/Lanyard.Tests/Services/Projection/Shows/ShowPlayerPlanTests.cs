@@ -1,4 +1,4 @@
-using Lanyard.App.Components.Kiosk.Show;
+﻿using Lanyard.App.Components.Kiosk.Show;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Projection.Shows;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -95,5 +95,32 @@ public class ShowPlayerPlanTests
 
         Assert.AreEqual(ShowPlayerPlan.SlotKey(1, original), ShowPlayerPlan.SlotKey(1, copy));
         Assert.AreNotEqual(ShowPlayerPlan.SlotKey(1, original), ShowPlayerPlan.SlotKey(1, VideoLayer(1, Guid.NewGuid())));
+    }
+
+    [TestMethod]
+    public void RepeatsScene_WhenTheSameSceneComesRoundAgain()
+    {
+        ShowScene scene = new() { Id = Guid.NewGuid(), AdvanceKind = SceneAdvanceKind.AfterTime };
+
+        Assert.IsTrue(ShowPlayerPlan.RepeatsScene(ShowId, scene, ShowId, scene));
+    }
+
+    [TestMethod]
+    public void DoesntRepeatScene_ForAnotherScene_AnotherShow_OrNothingOnScreen()
+    {
+        ShowScene scene = new() { Id = Guid.NewGuid() };
+        ShowScene other = new() { Id = Guid.NewGuid() };
+
+        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, other, ShowId, scene));
+        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(Guid.NewGuid(), scene, ShowId, scene));
+        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, null, ShowId, scene));
+    }
+
+    [TestMethod]
+    public void DoesntRepeatScene_ThatMovesOnWhenItsVideoEnds()
+    {
+        ShowScene scene = new() { Id = Guid.NewGuid(), AdvanceKind = SceneAdvanceKind.VideoEnds };
+
+        Assert.IsFalse(ShowPlayerPlan.RepeatsScene(ShowId, scene, ShowId, scene));
     }
 }

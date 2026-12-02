@@ -137,9 +137,10 @@ export function enter(plan) {
     // A scene that arrives before the last transition finished: the stage that was leaving goes now.
     finishLeaving(plan.stageId);
 
-    // Blazor made this stage's elements fresh (unless it's a held copy), so whatever this stage
-    // had before is gone from the page: stop it. A held copy keeps the videos still in place.
-    releaseStage(plan.stageId, plan.continueBackground ? keptHosts(plan.stageId) : null);
+    // Blazor made this stage's elements fresh (unless it's a held copy or a repeat of the same
+    // scene), so whatever this stage had before is gone from the page: stop it. A held copy keeps
+    // the videos the plan says to keep and that are still in place; the rest start again.
+    releaseStage(plan.stageId, plan.continueBackground ? keptHosts(plan.stageId, plan.videos) : null);
 
     for (const mount of plan.videos) {
         mountVideo(plan.stageId, mount, plan.sequence);
@@ -216,16 +217,18 @@ export function dispose() {
     dotnet = null;
 }
 
-// The hosts on a stage whose elements Blazor kept (a held copy): their videos keep playing.
-function keptHosts(stageId) {
+// The hosts on a stage whose elements Blazor kept (a held copy) and whose video the plan keeps:
+// their videos keep playing.
+function keptHosts(stageId, mounts) {
     const kept = new Set();
     const videos = stageVideos.get(stageId);
+    const keep = new Set(mounts.filter(m => m.keep).map(m => m.hostId));
 
     for (const hostId of videos?.keys() ?? []) {
         const host = document.getElementById(hostId);
         const entry = videos.get(hostId);
 
-        if (host && entry && host.contains(entry.video)) {
+        if (keep.has(hostId) && host && entry && host.contains(entry.video)) {
             kept.add(hostId);
         }
     }
