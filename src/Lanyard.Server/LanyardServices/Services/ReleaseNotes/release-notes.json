@@ -1490,5 +1490,14 @@
       "If the phone's Android System WebView is too old for it, the app now says to update it, instead of telling you to open Lanyard on your phone.",
       "The Android app's icon, on the home screen and beside its notifications, is now the Lanyard λ instead of a placeholder."
     ]
+  },
+  {
+    "version": "1.4.73",
+    "releaseDate": "2026-12-02",
+    "summary": "The privacy policy now covers the Lanyard app and how to delete your account.",
+    "details": [
+      "The privacy policy lists everything Lanyard keeps (including chat messages, uploads, training, bookings and notification devices), what the iPhone and Android apps store on your phone, and the services that handle data for Lanyard.",
+      "It has a new Deleting your account section explaining how to ask for your account to be deleted and what is erased."
+    ]
   }
 ]
