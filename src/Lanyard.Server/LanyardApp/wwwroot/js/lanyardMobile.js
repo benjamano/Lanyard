@@ -30,6 +30,14 @@ window.lanyardMobile = (() => {
             return false;
         }
     };
+    // 'android' or 'ios' in the app, null in a browser.
+    const platform = () => {
+        try {
+            return isNative() ? capacitor().getPlatform?.() ?? null : null;
+        } catch {
+            return null;
+        }
+    };
     const preferences = () => capacitor()?.Plugins?.Preferences;
 
     // ---- storage: Capacitor Preferences in the app (native storage, which outlives the web view's
@@ -511,5 +519,5 @@ window.lanyardMobile = (() => {
         start();
     }
 
-    return { isNative, refresh, load, clear, renderSaved, showOffline, hideOffline, storageKey: STORAGE_KEY };
+    return { isNative, platform, refresh, load, clear, renderSaved, showOffline, hideOffline, storageKey: STORAGE_KEY };
 })();
