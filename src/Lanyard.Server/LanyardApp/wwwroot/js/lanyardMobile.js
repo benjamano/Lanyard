@@ -342,9 +342,25 @@ window.lanyardMobile = (() => {
             </div>`;
     }
 
+    // The iPhone app draws under the status bar (see App.razor's lanyard-ios-app styles), so the
+    // clock and battery sit on whatever is at the top of the page: white text on the site's brand
+    // header, dark text on the light saved-shifts screen. ('DARK' is Capacitor's name for the style
+    // meant for dark backgrounds, i.e. light text.)
+    function statusBarText(light) {
+        if (platform() !== 'ios') {
+            return;
+        }
+        try {
+            capacitor().Plugins?.StatusBar?.setStyle?.({ style: light ? 'DARK' : 'LIGHT' })?.catch?.(() => {});
+        } catch {
+            // An app build without the plugin keeps the system's choice.
+        }
+    }
+
     function applyLook(container, look) {
         const dark = look?.theme ? look.theme === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches;
         container.classList.toggle('lsm-dark', !!dark);
+        statusBarText(!!dark);
         if (isColour(look?.brand)) {
             container.style.setProperty('--lsm-brand', look.brand);
         }
@@ -411,6 +427,7 @@ window.lanyardMobile = (() => {
     }
 
     function hideOffline() {
+        statusBarText(true);
         const dialog = overlay();
         if (dialog) {
             dialog.close();
@@ -467,6 +484,7 @@ window.lanyardMobile = (() => {
         }
 
         followLaunchLink();
+        statusBarText(true);
         refresh();
         window.addEventListener('load', () => setTimeout(saveLook, 2000));
 
