@@ -421,6 +421,46 @@ public class GdprServiceTests
         Assert.AreEqual(ApplicationDbContext.SystemDeletedUserPlaceholderId, role.CreatedByUserId);
     }
 
+    // A venue's lighting rig outlives whoever set it up: the keys would otherwise delete the
+    // fixtures they created (cascade), or refuse the delete for ones they last edited. Every
+    // company's, since the whole account goes.
+    [TestMethod]
+    public async Task EraseUserDataAsync_KeepsDmxFixtures_WithoutTheirName_InEveryCompany()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        UserManager<UserProfile> userManager = BuildUserManager(options);
+
+        UserProfile admin = await SeedUserAsync(userManager, "Ada", "Min", "admin@example.com");
+        UserProfile target = await SeedUserAsync(userManager);
+
+        Guid created = Guid.NewGuid();
+        Guid edited = Guid.NewGuid();
+        Guid untouched = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Users.Add(new UserProfile { Id = ApplicationDbContext.SystemDeletedUserPlaceholderId, UserName = "deleted-user" });
+            ctx.DmxFixtures.AddRange(
+                new DmxFixture { Id = created, CompanyId = 1, ClientId = Guid.NewGuid(), Name = "Moving head", CreateByUserId = target.Id, CreateDate = DateTime.UtcNow },
+                new DmxFixture { Id = edited, CompanyId = 2, ClientId = Guid.NewGuid(), Name = "Wash", CreateByUserId = admin.Id, UpdateByUserId = target.Id, CreateDate = DateTime.UtcNow },
+                new DmxFixture { Id = untouched, CompanyId = 1, ClientId = Guid.NewGuid(), Name = "Strobe", CreateByUserId = admin.Id, UpdateByUserId = admin.Id, CreateDate = DateTime.UtcNow });
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<bool> result = await BuildService(options, userManager, BuildSecurityServiceMock(isAdmin: true, admin)).EraseUserDataAsync(target.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using ApplicationDbContext verifyCtx = new(options);
+        Dictionary<Guid, DmxFixture> fixtures = await verifyCtx.DmxFixtures.IgnoreQueryFilters().ToDictionaryAsync(x => x.Id);
+
+        Assert.AreEqual(3, fixtures.Count);
+        Assert.AreEqual(ApplicationDbContext.SystemDeletedUserPlaceholderId, fixtures[created].CreateByUserId);
+        Assert.AreEqual(admin.Id, fixtures[edited].CreateByUserId);
+        Assert.IsNull(fixtures[edited].UpdateByUserId);
+        Assert.AreEqual(admin.Id, fixtures[untouched].UpdateByUserId);
+    }
+
     [TestMethod]
     public async Task EraseUserDataAsync_RemovesOwnedRecords()
     {

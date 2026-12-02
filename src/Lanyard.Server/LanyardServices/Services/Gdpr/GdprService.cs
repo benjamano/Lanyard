@@ -276,6 +276,27 @@ public class GdprService : IGdprService
                 }
             }
 
+            // The venue's lighting rig. Every company's - the whole account is going, and the keys
+            // would otherwise delete the fixtures they created (cascade) or block the delete
+            // altogether for ones they last edited.
+            List<DmxFixture> fixtures = await ctx.DmxFixtures
+                .IgnoreQueryFilters()
+                .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
+                .ToListAsync();
+
+            foreach (DmxFixture fixture in fixtures)
+            {
+                if (fixture.CreateByUserId == userId)
+                {
+                    fixture.CreateByUserId = ApplicationDbContext.SystemDeletedUserPlaceholderId;
+                }
+
+                if (fixture.UpdateByUserId == userId)
+                {
+                    fixture.UpdateByUserId = null;
+                }
+            }
+
             List<ApplicationRole> roles = await ctx.Roles
                 .Where(x => x.CreatedByUserId == userId)
                 .ToListAsync();

@@ -1497,7 +1497,8 @@
     "summary": "The privacy policy now covers the Lanyard app and how to delete your account.",
     "details": [
       "The privacy policy lists everything Lanyard keeps (including chat messages, uploads, training, bookings and notification devices), what the iPhone and Android apps store on your phone, and the services that handle data for Lanyard.",
-      "It has a new Deleting your account section explaining how to ask for your account to be deleted, what is erased and what stays without your name."
+      "It has a new Deleting your account section explaining how to ask for your account to be deleted, what is erased and what stays without your name.",
+      "Approving someone's account deletion no longer fails, or deletes the venue's lighting fixtures, when that person had set up or edited DMX fixtures; the fixtures stay without their name."
     ]
   }
 ]
