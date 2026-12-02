@@ -74,15 +74,17 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
 
             // The report page carries the CSRF token the AJAX endpoint checks.
             (string reportPage, _, string? reportRedirect) = await SendAsync(client, HttpMethod.Get, ReportPagePath, cookies, null, null, timeout.Token);
+
+            // Checked before the token: the verify page has its own forms, so it carries a token too.
+            if (IsEmailVerificationGate(reportRedirect, reportPage))
+            {
+                return Result<IReadOnlyList<ExternalBookingDto>>.Fail(EmailVerificationMessage);
+            }
+
             string? csrf = ExtractCsrfToken(reportPage);
 
             if (csrf is null)
             {
-                if (IsEmailVerificationGate(reportRedirect, reportPage))
-                {
-                    return Result<IReadOnlyList<ExternalBookingDto>>.Fail(EmailVerificationMessage);
-                }
-
                 return Result<IReadOnlyList<ExternalBookingDto>>.Fail("Signed in, but Just Step Online's report page looked different than expected.");
             }
 
@@ -103,13 +105,13 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
 
             (string reportHtml, HttpStatusCode status, string? reportDataRedirect) = await SendAsync(client, HttpMethod.Post, ReportDataPath, cookies, form, headers, timeout.Token);
 
+            if (IsEmailVerificationGate(reportDataRedirect, reportHtml))
+            {
+                return Result<IReadOnlyList<ExternalBookingDto>>.Fail(EmailVerificationMessage);
+            }
+
             if (status != HttpStatusCode.OK || string.IsNullOrWhiteSpace(reportHtml))
             {
-                if (IsEmailVerificationGate(reportDataRedirect, reportHtml))
-                {
-                    return Result<IReadOnlyList<ExternalBookingDto>>.Fail(EmailVerificationMessage);
-                }
-
                 return Result<IReadOnlyList<ExternalBookingDto>>.Fail($"Just Step Online's booking report returned {(int)status}.");
             }
 
@@ -161,13 +163,13 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
 
             // Laravel bounces a failed login back to the login page; success goes to the dashboard,
             // or to the verify-email page when Just Step wants the address confirmed first.
-            if (location.Contains("/login", StringComparison.OrdinalIgnoreCase))
+            if (IsEmailVerificationGate(location, string.Empty))
             {
-                return Result<bool>.Fail(RejectedSignInMessage);
+                return Result<bool>.Fail(EmailVerificationMessage);
             }
 
-            return IsEmailVerificationGate(location, string.Empty)
-                ? Result<bool>.Fail(EmailVerificationMessage)
+            return location.Contains("/login", StringComparison.OrdinalIgnoreCase)
+                ? Result<bool>.Fail(RejectedSignInMessage)
                 : Result<bool>.Ok(true);
         }
 
@@ -255,16 +257,20 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
     }
 
     // True when Just Step has sent us to its "Verify your email address" page instead of the page we
-    // asked for: either a redirect to a verify URL, or that page's wording in the body.
+    // asked for: either a redirect to an email-verify URL, or that page's wording in the body. Other
+    // "verify" pages (e.g. a two-step code) deliberately don't match, so they aren't mislabelled.
     public static bool IsEmailVerificationGate(string? redirect, string body)
     {
-        if (!string.IsNullOrEmpty(redirect) && redirect.Contains("verif", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(redirect) && EmailVerifyPath().IsMatch(redirect))
         {
             return true;
         }
 
         return body.Contains("verify your email", StringComparison.OrdinalIgnoreCase);
     }
+
+    [GeneratedRegex(@"verify[-_/]?email|email[-_/]?verif", RegexOptions.IgnoreCase)]
+    private static partial Regex EmailVerifyPath();
 
     private static string? ExtractFormToken(string html)
     {

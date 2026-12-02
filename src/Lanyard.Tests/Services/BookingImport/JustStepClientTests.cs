@@ -46,6 +46,8 @@ public class JustStepClientTests
         Assert.IsTrue(JustStepClient.IsEmailVerificationGate(null, "<h1>Verify your email address</h1>"));
         Assert.IsFalse(JustStepClient.IsEmailVerificationGate("https://juststeponline.com/admin", "<h1>Dashboard</h1>"));
         Assert.IsFalse(JustStepClient.IsEmailVerificationGate(null, string.Empty));
+        Assert.IsTrue(JustStepClient.IsEmailVerificationGate("https://juststeponline.com/email/verify", string.Empty));
+        Assert.IsFalse(JustStepClient.IsEmailVerificationGate("https://juststeponline.com/admin/verify-code", "<h1>Enter your code</h1>"));
     }
 
     [TestMethod]
@@ -72,7 +74,11 @@ public class JustStepClientTests
         {
             "/admin/login" when request.Method == HttpMethod.Get => Html(LoginPage),
             "/admin/login" => Redirect("https://juststeponline.com/admin"),
-            "/admin/booking-reports" => Html("<div>Please verify your email to carry on using JustStepOnline.</div><h1>Verify your email address</h1>"),
+            "/admin/booking-reports" => Html("""
+                <meta name="csrf-token" content="page-token">
+                <div>Please verify your email to carry on using JustStepOnline.</div><h1>Verify your email address</h1>
+                <form><input type="hidden" name="_token" value="page-token"><button>Send me a confirmation link</button></form>
+                """),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
 
@@ -91,6 +97,22 @@ public class JustStepClientTests
         var result = await client.TestLoginAsync("user@example.com", "pw");
 
         Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual(JustStepClient.EmailVerificationMessage, result.Error);
+    }
+
+    [TestMethod]
+    public async Task Fetch_ReportDataReturnsVerifyPageWith200_ReturnsVerificationMessage()
+    {
+        JustStepClient client = GetClient(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/admin/login" when request.Method == HttpMethod.Get => Html(LoginPage),
+            "/admin/login" => Redirect("https://juststeponline.com/admin"),
+            "/admin/booking-reports" => Html("<script>var TOKEN = 'report-token';</script>"),
+            _ => Html("<h1>Verify your email address</h1>")
+        });
+
+        var result = await Fetch(client);
+
         Assert.AreEqual(JustStepClient.EmailVerificationMessage, result.Error);
     }
 

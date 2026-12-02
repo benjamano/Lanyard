@@ -310,6 +310,7 @@ public sealed class BookingImportService : IBookingImportService
             {
                 run.Status = BookingImportRunStatus.Failed;
                 run.Error = "The stored password couldn't be read. Re-enter it on the booking import page.";
+                _logger.LogWarning("Booking import for location {LocationId} couldn't read its stored password", locationId);
                 await RaiseAlertAsync(companyId, locationId, run.Error, cancellationToken);
                 return await SaveRunAsync(ctx, run, cancellationToken);
             }
