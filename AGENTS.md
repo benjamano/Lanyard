@@ -206,6 +206,14 @@ If troubleshooting local auth, inspect `src/Lanyard.Server/LanyardApp/Data/Devel
 2. Use Arrange-Act-Assert structure.
 3. Cover success and failure paths for new service methods.
 4. For data logic tests, prefer EF InMemory patterns already used by existing tests — see the `service-testing-patterns` skill for the exact convention.
+5. EF InMemory doesn't translate queries to SQL, enforce constraints or run raw-SQL migrations. When correctness depends on one of those (a GroupBy/subquery-heavy LINQ query, a unique index or exclusion constraint the code catches, the tenant filter, a migration), add a test under `src/Lanyard.Tests/Postgres/` with `[TestCategory("Postgres")]` and `PostgresTestDatabase`. These run in CI's `postgres-tests` job and are skipped (inconclusive) wherever `LANYARD_TEST_POSTGRES` isn't set. To run them locally against the docker-compose Postgres:
+
+   ```bash
+   LANYARD_TEST_POSTGRES="Host=localhost;Port=5432;Username=lanyard_dev;Password=lanyard_dev_password;Database=postgres" \
+     dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj --filter "TestCategory=Postgres"
+   ```
+
+   Each test gets its own throwaway database copied from a migrated template; nothing touches `lanyarddb`. See the `service-testing-patterns` skill.
 
 ### When a service-level unit test isn't enough
 

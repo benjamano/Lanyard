@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Infrastructure.Models.Dmx;
@@ -17,6 +18,12 @@ namespace Lanyard.Application.Services.Gdpr;
 public class GdprService : IGdprService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _factory;
+
+    // For the steps that clear the whole account: the person's rows in every company, not just
+    // the erasing admin's (whose tenant-aware contexts refuse to change another company's rows).
+    // Every query on it is keyed to the one user being erased, and EraseUserDataAsync has
+    // already checked this admin may erase them.
+    private readonly ISystemDbContextFactory _wholeAccount;
     private readonly UserManager<UserProfile> _userManager;
     private readonly ISecurityService _securityService;
     private readonly IFileService _fileService;
@@ -24,12 +31,14 @@ public class GdprService : IGdprService
 
     public GdprService(
         IDbContextFactory<ApplicationDbContext> factory,
+        ISystemDbContextFactory wholeAccount,
         UserManager<UserProfile> userManager,
         ISecurityService securityService,
         IFileService fileService,
         ILogger<GdprService> logger)
     {
         _factory = factory;
+        _wholeAccount = wholeAccount;
         _userManager = userManager;
         _securityService = securityService;
         _fileService = fileService;
@@ -223,7 +232,7 @@ public class GdprService : IGdprService
     {
         try
         {
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+            await using ApplicationDbContext ctx = await _wholeAccount.CreateDbContextAsync();
 
             List<DmxScene> scenes = await ctx.DmxScenes
                 .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
@@ -273,6 +282,25 @@ public class GdprService : IGdprService
                 if (channelValue.UpdateByUserId == userId)
                 {
                     channelValue.UpdateByUserId = null;
+                }
+            }
+
+            // The venue's lighting rig. The keys would otherwise delete the fixtures they created
+            // (cascade) or block the delete altogether for ones they last edited.
+            List<DmxFixture> fixtures = await ctx.DmxFixtures
+                .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
+                .ToListAsync();
+
+            foreach (DmxFixture fixture in fixtures)
+            {
+                if (fixture.CreateByUserId == userId)
+                {
+                    fixture.CreateByUserId = ApplicationDbContext.SystemDeletedUserPlaceholderId;
+                }
+
+                if (fixture.UpdateByUserId == userId)
+                {
+                    fixture.UpdateByUserId = null;
                 }
             }
 
@@ -586,7 +614,7 @@ public class GdprService : IGdprService
     {
         try
         {
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+            await using ApplicationDbContext ctx = await _wholeAccount.CreateDbContextAsync();
 
             List<CourseAssignment> ownedAssignments = await ctx.CourseAssignments
                 .Where(x => x.UserId == userId)
