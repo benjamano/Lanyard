@@ -1500,5 +1500,15 @@
       "It has a new Deleting your account section explaining how to ask for your account to be deleted, what is erased and what stays without your name.",
       "Approving someone's account deletion no longer fails, or deletes the venue's lighting fixtures, when that person had set up or edited DMX fixtures; the fixtures stay without their name."
     ]
+  },
+  {
+    "version": "1.4.74",
+    "releaseDate": "2026-12-02",
+    "summary": "The iPhone app fills the screen properly, and Chat fits on phones.",
+    "details": [
+      "In the Lanyard iPhone app, the white strips above and below the page are gone: the header's colour runs up behind the clock and battery, the bottom bar runs down behind the home indicator, and Chat and Logout no longer sit in the screen's rounded corners. Needs the app update that comes with it.",
+      "The scroll bar no longer flashes down the right-hand side of pages in the iPhone app, and the side menu's close button stays clear of the clock.",
+      "On phones, Chat no longer runs off the right-hand side of the screen, so the New button and the end of each message preview are visible again."
+    ]
   }
 ]
