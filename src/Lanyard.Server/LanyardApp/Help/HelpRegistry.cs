@@ -93,13 +93,14 @@ public static class HelpRegistry
     [
         new(GetStarted,
             "Getting Set Up",
-            "Putting the app on your phone, turning on notifications and Face ID or fingerprint sign-in.",
+            "Putting the app on your phone, turning on notifications, Face ID or fingerprint sign-in, and trying the preview experience.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.PhoneCheckmark(),
             [
                 new("phone", "Setting Up Your Phone"),
                 new("troubleshooting", "Notifications Not Arriving"),
-                new("team", "Setting Up Your Team")
+                new("team", "Setting Up Your Team"),
+                new("new-look", "Preview Experience")
             ],
             ["/get-started"]),
 

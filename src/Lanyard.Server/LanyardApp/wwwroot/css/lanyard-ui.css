@@ -1,0 +1,1990 @@
+/* ==========================================================================================
+   Lanyard UI
+   ------------------------------------------------------------------------------------------
+   Lanyard's own design system: tokens, base styles and the component classes the Ly*
+   components in Components/UI render. Loaded on every page from App.razor, after Bootstrap and
+   Fluent, so it wins ties with both.
+
+   1. Typeface             5. Components
+   2. Tokens (light/dark)  6. App shell
+   3. Base                 7. Command palette
+   4. Fluent bridge        8. Utilities
+
+   Colour rules: neutrals carry the interface; the accent (the company's brand colour, set at
+   runtime on <html> as --ly-accent by statusBarColor.js) is used for one thing at a time - the
+   primary action, the current page, focus. Status colours are only ever used for status.
+   ========================================================================================== */
+
+/* 1. Typeface ---------------------------------------------------------------------------- */
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-opsz-normal.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-ext-opsz-normal.woff2') format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* 2. Tokens ------------------------------------------------------------------------------ */
+
+/* Light is the default. Dark is chosen by bootCloak.js on <html> before first paint
+   (data-app-theme) and kept up to date on <body> by the theme service (data-theme), so both are
+   honoured - body's value wins for everything inside it. */
+:root,
+body[data-theme="light"] {
+    --ly-canvas: #f6f6f7;
+    --ly-surface: #ffffff;
+    --ly-surface-2: #fafafa;
+    --ly-surface-sunken: #f1f1f3;
+    --ly-hover: rgba(18, 18, 23, 0.045);
+    --ly-pressed: rgba(18, 18, 23, 0.08);
+    --ly-selected: rgba(18, 18, 23, 0.06);
+
+    --ly-border: #e6e6e9;
+    --ly-border-strong: #d2d2d7;
+    --ly-border-subtle: #efeff1;
+
+    --ly-text: #16161a;
+    --ly-text-2: #4a4a52;
+    --ly-text-3: #5f5f67;
+    --ly-text-disabled: #8c8c94;
+
+    --ly-success: #13804b;
+    --ly-warning: #b25e09;
+    --ly-danger: #c9302c;
+    --ly-info: #2a62d6;
+
+    --ly-accent-text: var(--ly-accent-on-light, color-mix(in oklab, var(--ly-accent) 92%, black));
+    --ly-accent-hover: color-mix(in oklab, var(--ly-accent) 88%, black);
+    --ly-accent-pressed: color-mix(in oklab, var(--ly-accent) 78%, black);
+    --ly-accent-soft: color-mix(in oklab, var(--ly-accent) 9%, var(--ly-surface));
+    --ly-accent-soft-2: color-mix(in oklab, var(--ly-accent) 16%, var(--ly-surface));
+    --ly-accent-ring: color-mix(in oklab, var(--ly-accent) 38%, transparent);
+
+    --ly-shadow-xs: 0 1px 1px rgba(16, 16, 22, 0.04);
+    --ly-shadow-sm: 0 1px 2px rgba(16, 16, 22, 0.06), 0 0 0 1px rgba(16, 16, 22, 0.02);
+    --ly-shadow-md: 0 6px 16px -4px rgba(16, 16, 22, 0.10), 0 2px 4px -1px rgba(16, 16, 22, 0.05);
+    --ly-shadow-lg: 0 24px 56px -12px rgba(16, 16, 22, 0.24), 0 4px 12px -2px rgba(16, 16, 22, 0.08);
+    --ly-overlay: rgba(14, 14, 18, 0.32);
+}
+
+:root[data-app-theme="dark"],
+body[data-theme="dark"] {
+    --ly-canvas: #0b0b0d;
+    --ly-surface: #131316;
+    --ly-surface-2: #17171b;
+    --ly-surface-sunken: #0f0f12;
+    --ly-hover: rgba(255, 255, 255, 0.05);
+    --ly-pressed: rgba(255, 255, 255, 0.09);
+    --ly-selected: rgba(255, 255, 255, 0.07);
+
+    --ly-border: #25252b;
+    --ly-border-strong: #34343c;
+    --ly-border-subtle: #1d1d22;
+
+    --ly-text: #ececef;
+    --ly-text-2: #a3a3ab;
+    --ly-text-3: #8f8f98;
+    --ly-text-disabled: #74747d;
+
+    --ly-success: #3fbf7f;
+    --ly-warning: #e7a23b;
+    --ly-danger: #f0605b;
+    --ly-info: #6b9bff;
+
+    --ly-accent-text: var(--ly-accent-on-dark, color-mix(in oklab, var(--ly-accent) 55%, white));
+    --ly-accent-hover: color-mix(in oklab, var(--ly-accent) 88%, black);
+    --ly-accent-pressed: color-mix(in oklab, var(--ly-accent) 78%, black);
+    --ly-accent-soft: color-mix(in oklab, var(--ly-accent) 16%, var(--ly-surface));
+    --ly-accent-soft-2: color-mix(in oklab, var(--ly-accent) 26%, var(--ly-surface));
+    --ly-accent-ring: color-mix(in oklab, var(--ly-accent) 55%, transparent);
+
+    --ly-shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
+    --ly-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --ly-shadow-md: 0 8px 20px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03);
+    --ly-shadow-lg: 0 28px 64px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    --ly-overlay: rgba(0, 0, 0, 0.6);
+}
+
+:root {
+    /* The company's colour. statusBarColor.js writes the real one inline on <html>, which beats
+       this default; nothing below <html> may redeclare it. */
+    --ly-accent: #167a47;
+    --ly-on-accent: #ffffff;
+
+    --ly-font: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --ly-font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+
+    --ly-text-xs: 0.75rem;     /* 12 */
+    --ly-text-sm: 0.8125rem;   /* 13 */
+    --ly-text-md: 0.875rem;    /* 14 - body */
+    --ly-text-lg: 1rem;        /* 16 */
+    --ly-text-xl: 1.25rem;     /* 20 */
+    --ly-text-2xl: 1.5rem;     /* 24 */
+    --ly-text-3xl: 1.875rem;   /* 30 */
+    --ly-text-4xl: 2.375rem;   /* 38 */
+
+    --ly-r-xs: 4px;
+    --ly-r-sm: 6px;
+    --ly-r-md: 8px;
+    --ly-r-lg: 12px;
+    --ly-r-xl: 16px;
+    --ly-r-full: 999px;
+
+    --ly-ease: cubic-bezier(0.2, 0, 0, 1);
+    --ly-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ly-fast: 120ms;
+    --ly-base: 180ms;
+    --ly-slow: 280ms;
+
+    --ly-sidebar-w: 256px;
+    --ly-topbar-h: 56px;
+    --ly-tabbar-h: 58px;
+
+    /* Set by App.razor in the iPhone app, which draws under the clock and home indicator. */
+    --ly-safe-top: var(--lanyard-safe-top, 0px);
+    --ly-safe-bottom: var(--lanyard-safe-bottom, 0px);
+    --ly-safe-left: var(--lanyard-safe-left, 0px);
+    --ly-safe-right: var(--lanyard-safe-right, 0px);
+    --ly-content-max: 1200px;
+
+    --ly-focus: 0 0 0 2px var(--ly-surface), 0 0 0 4px var(--ly-accent-ring);
+}
+
+/* 3. Base -------------------------------------------------------------------------------- */
+
+/* Everything here is for pages in the app's own frame. Kiosk, projection and clock-in screens load
+   this file too, and must look exactly as they would without it. */
+html:has(.ly-shell) { color-scheme: light; }
+html:has(body[data-theme="dark"] .ly-shell) { color-scheme: dark; }
+
+html:has(.ly-shell) {
+    background: var(--ly-canvas);
+    -webkit-text-size-adjust: 100%;
+}
+
+body:has(.ly-shell) {
+    margin: 0;
+    font-family: var(--ly-font);
+    font-size: var(--ly-text-md);
+    line-height: 1.5;
+    font-feature-settings: 'cv11', 'calt';
+    font-optical-sizing: auto;
+    color: var(--ly-text);
+    background: var(--ly-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+}
+
+.ly-shell ::selection {
+    background: var(--ly-accent-soft-2);
+    color: var(--ly-text);
+}
+
+/* :where() keeps these off kiosk and clock-in screens without adding specificity. */
+:where(body:has(.ly-shell)) a {
+    color: var(--ly-accent-text);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+}
+
+:where(body:has(.ly-shell)) a:hover {
+    color: color-mix(in oklab, var(--ly-accent-text), var(--ly-text) 35%);
+}
+
+:where(body:has(.ly-shell)) :focus-visible {
+    outline: none;
+    box-shadow: var(--ly-focus);
+}
+
+:where(body:has(.ly-shell)) :is(h1, h2, h3, h4) {
+    font-weight: 600;
+    letter-spacing: -0.018em;
+}
+
+:where(body:has(.ly-shell)) code {
+    color: var(--ly-text-2);
+}
+
+:where(body:has(.ly-shell)) hr {
+    border: 0;
+    border-top: 1px solid var(--ly-border);
+    opacity: 1;
+}
+
+@media (pointer: fine) {
+    :where(.ly-shell) * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--ly-border-strong) transparent;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :where([class^="ly-"], [class*=" ly-"]),
+    :where([class^="ly-"], [class*=" ly-"])::before,
+    :where([class^="ly-"], [class*=" ly-"])::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* 4. Fluent bridge -------------------------------------------------------------------------
+   Pages that haven't moved to Ly components yet still render Fluent ones. Fluent paints itself
+   entirely from design tokens, which it writes inline on <html>; redeclaring them on <body>
+   overrides them for everything on the page, so those pages pick up Lanyard's palette, type and
+   radii without being touched. Delete a line here once nothing renders the component behind it.
+   Scoped to pages in the staff shell: kiosk and clock-in screens (EmptyLayout) keep Fluent's own
+   look, since nothing there sets the company accent. */
+
+body:has(.ly-shell) {
+    --fontFamilyBase: var(--ly-font);
+    --fontFamilyNumeric: var(--ly-font);
+    --fontFamilyMonospace: var(--ly-font-mono);
+
+    --colorNeutralBackground1: var(--ly-surface);
+    --colorNeutralBackground1Hover: color-mix(in oklab, var(--ly-surface), var(--ly-text) 4%);
+    --colorNeutralBackground1Pressed: color-mix(in oklab, var(--ly-surface), var(--ly-text) 7%);
+    --colorNeutralBackground1Selected: color-mix(in oklab, var(--ly-surface), var(--ly-text) 6%);
+    --colorNeutralBackground2: var(--ly-surface-2);
+    --colorNeutralBackground3: var(--ly-surface-sunken);
+    --colorNeutralBackground4: var(--ly-surface-sunken);
+    --colorNeutralBackground4Hover: color-mix(in oklab, var(--ly-surface-sunken), var(--ly-text) 4%);
+    --colorNeutralBackground5: var(--ly-canvas);
+    --colorNeutralBackground6: var(--ly-border-subtle);
+
+    --colorSubtleBackground: transparent;
+    --colorSubtleBackgroundHover: var(--ly-hover);
+    --colorSubtleBackgroundPressed: var(--ly-pressed);
+    --colorSubtleBackgroundSelected: var(--ly-selected);
+    --colorTransparentBackgroundHover: var(--ly-hover);
+    --colorTransparentBackgroundPressed: var(--ly-pressed);
+    --colorTransparentBackgroundSelected: var(--ly-selected);
+
+    --colorNeutralForeground1: var(--ly-text);
+    --colorNeutralForeground1Hover: var(--ly-text);
+    --colorNeutralForeground1Pressed: var(--ly-text);
+    --colorNeutralForeground2: var(--ly-text-2);
+    --colorNeutralForeground2Hover: var(--ly-text);
+    --colorNeutralForeground3: var(--ly-text-3);
+    --colorNeutralForeground4: var(--ly-text-3);
+    --colorNeutralForegroundDisabled: var(--ly-text-disabled);
+    --colorNeutralForegroundOnBrand: var(--ly-on-accent);
+
+    --colorNeutralStroke1: var(--ly-border-strong);
+    --colorNeutralStroke1Hover: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 18%);
+    --colorNeutralStroke1Pressed: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 26%);
+    --colorNeutralStroke2: var(--ly-border);
+    --colorNeutralStroke3: var(--ly-border-subtle);
+    --colorNeutralStrokeAccessible: var(--ly-text-3);
+
+    --colorBrandBackground: var(--ly-accent);
+    --colorBrandBackgroundHover: var(--ly-accent-hover);
+    --colorBrandBackgroundPressed: var(--ly-accent-pressed);
+    --colorBrandBackground2: var(--ly-accent-soft);
+    --colorBrandBackground2Hover: var(--ly-accent-soft-2);
+    --colorBrandForeground1: var(--ly-accent-text);
+    --colorBrandForeground2: var(--ly-accent-text);
+    --colorBrandForegroundLink: var(--ly-accent-text);
+    --colorBrandForegroundLinkHover: color-mix(in oklab, var(--ly-accent-text), var(--ly-text) 35%);
+    --colorBrandStroke1: var(--ly-accent-text);
+    --colorBrandStroke2: var(--ly-accent-soft-2);
+    --colorCompoundBrandBackground: var(--ly-accent);
+    --colorCompoundBrandBackgroundHover: var(--ly-accent-hover);
+    --colorCompoundBrandBackgroundPressed: var(--ly-accent-pressed);
+    --colorCompoundBrandForeground1: var(--ly-accent-text);
+    --colorCompoundBrandStroke: var(--ly-accent);
+    --colorStrokeFocus2: var(--ly-accent);
+
+    --borderRadiusSmall: var(--ly-r-xs);
+    --borderRadiusMedium: var(--ly-r-sm);
+    --borderRadiusLarge: var(--ly-r-md);
+    --borderRadiusXLarge: var(--ly-r-lg);
+
+    --shadow2: var(--ly-shadow-xs);
+    --shadow4: var(--ly-shadow-sm);
+    --shadow8: var(--ly-shadow-md);
+    --shadow16: var(--ly-shadow-md);
+    --shadow28: var(--ly-shadow-lg);
+    --shadow64: var(--ly-shadow-lg);
+
+    --colorBackgroundOverlay: var(--ly-overlay);
+}
+
+/* A badge's label is clipped if it wraps. */
+body:has(.ly-shell) fluent-badge {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* Some pages use the disabled colour for hints, which are there to be read. Controls keep it. */
+body:has(.ly-shell) fluent-text {
+    --colorNeutralForegroundDisabled: var(--ly-text-3);
+}
+
+/* Fluent cards: hairline border, no drop shadow, Lanyard radius. */
+body:has(.ly-shell) .fluent-card,
+body:has(.ly-shell) fluent-card {
+    border-radius: var(--ly-r-lg);
+    box-shadow: none;
+    border: 1px solid var(--ly-border);
+}
+
+/* Dialogs keep Fluent's behaviour but get Lanyard's elevation. */
+body:has(.ly-shell) fluent-dialog::part(dialog),
+body:has(.ly-shell) fluent-dialog [part="dialog"] {
+    border-radius: var(--ly-r-xl);
+    box-shadow: var(--ly-shadow-lg);
+    border: 1px solid var(--ly-border);
+}
+
+/* FluentDataGrid: quiet header, hairline rows. */
+body:has(.ly-shell) .fluent-data-grid th,
+body:has(.ly-shell) .fluent-data-grid .column-header {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-xs);
+    font-weight: 550;
+    letter-spacing: 0.01em;
+}
+
+body:has(.ly-shell) .fluent-data-grid td {
+    border-bottom: 1px solid var(--ly-border-subtle);
+}
+
+/* 5. Components ---------------------------------------------------------------------------- */
+
+/* Icon ------------------------------------------------------------------------------------ */
+
+.ly-icon {
+    flex: none;
+    display: inline-block;
+    vertical-align: middle;
+    stroke: currentColor;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Button ---------------------------------------------------------------------------------- */
+
+.ly-btn {
+    --_h: 34px;
+    --_px: 14px;
+    --_fs: var(--ly-text-md);
+    --_bg: var(--ly-surface);
+    --_fg: var(--ly-text);
+    --_bd: var(--ly-border-strong);
+    --_bg-hover: color-mix(in oklab, var(--ly-surface), var(--ly-text) 4%);
+    --_bg-press: color-mix(in oklab, var(--ly-surface), var(--ly-text) 8%);
+
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: var(--_h);
+    padding: 0 var(--_px);
+    border: 1px solid var(--_bd);
+    border-radius: var(--ly-r-md);
+    background: var(--_bg);
+    color: var(--_fg);
+    font: inherit;
+    font-size: var(--_fs);
+    font-weight: 520;
+    line-height: 1;
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    box-shadow: var(--ly-shadow-xs);
+    transition: background-color var(--ly-fast) var(--ly-ease), border-color var(--ly-fast) var(--ly-ease),
+                color var(--ly-fast) var(--ly-ease), box-shadow var(--ly-fast) var(--ly-ease), transform var(--ly-fast) var(--ly-ease);
+}
+
+.ly-btn:hover {
+    background: var(--_bg-hover);
+    color: var(--_fg);
+}
+
+.ly-btn:active {
+    background: var(--_bg-press);
+    transform: translateY(0.5px);
+}
+
+.ly-btn:focus-visible {
+    box-shadow: var(--ly-focus);
+}
+
+.ly-btn[disabled],
+.ly-btn[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.ly-btn--primary {
+    --_bg: var(--ly-accent);
+    --_fg: var(--ly-on-accent);
+    --_bd: transparent;
+    --_bg-hover: var(--ly-accent-hover);
+    --_bg-press: var(--ly-accent-pressed);
+    box-shadow: var(--ly-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.ly-btn--ghost {
+    --_bg: transparent;
+    --_bd: transparent;
+    --_fg: var(--ly-text-2);
+    --_bg-hover: var(--ly-hover);
+    --_bg-press: var(--ly-pressed);
+    box-shadow: none;
+}
+
+.ly-btn--ghost:hover {
+    color: var(--ly-text);
+}
+
+.ly-btn--danger {
+    --_bg: var(--ly-danger);
+    --_fg: #fff;
+    --_bd: transparent;
+    --_bg-hover: color-mix(in oklab, var(--ly-danger) 88%, black);
+    --_bg-press: color-mix(in oklab, var(--ly-danger) 78%, black);
+}
+
+.ly-btn--sm { --_h: 28px; --_px: 10px; --_fs: var(--ly-text-sm); gap: 6px; border-radius: var(--ly-r-sm); }
+.ly-btn--lg { --_h: 42px; --_px: 18px; --_fs: var(--ly-text-lg); border-radius: var(--ly-r-md); }
+.ly-btn--block { width: 100%; }
+
+.ly-btn--icon { --_px: 0; width: var(--_h); }
+
+.ly-btn .ly-btn-label {
+    /* Taller than the button's own line so the overflow clip leaves descenders alone. */
+    line-height: 1.5;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Clear rather than hidden, so the button keeps its name for screen readers. */
+.ly-btn--loading .ly-btn-label,
+.ly-btn--loading > .ly-icon {
+    opacity: 0;
+}
+
+.ly-btn--loading .ly-spinner {
+    position: absolute;
+}
+
+/* Spinner --------------------------------------------------------------------------------- */
+
+.ly-spinner {
+    width: var(--_s, 16px);
+    height: var(--_s, 16px);
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    opacity: 0.7;
+    animation: ly-spin 0.7s linear infinite;
+}
+
+@keyframes ly-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Card ------------------------------------------------------------------------------------ */
+
+.ly-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    box-shadow: var(--ly-shadow-xs);
+}
+
+.ly-card--flush { overflow: hidden; }
+
+.ly-card--interactive {
+    color: inherit;
+    text-decoration: none;
+    transition: border-color var(--ly-base) var(--ly-ease), box-shadow var(--ly-base) var(--ly-ease), transform var(--ly-base) var(--ly-ease);
+}
+
+.ly-card--interactive:hover {
+    color: inherit;
+    border-color: var(--ly-border-strong);
+    box-shadow: var(--ly-shadow-md);
+}
+
+.ly-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px 0;
+}
+
+.ly-card-heading {
+    min-width: 0;
+}
+
+.ly-card-title {
+    margin: 0;
+    line-height: 1.45;
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+.ly-card-description {
+    margin: 2px 0 0;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.ly-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: -4px -8px -4px 0;
+}
+
+.ly-card-body {
+    padding: 16px 20px 20px;
+    flex: 1;
+    min-width: 0;
+}
+
+.ly-card-footer {
+    padding: 12px 20px;
+    border-top: 1px solid var(--ly-border-subtle);
+    background: var(--ly-surface-2);
+    border-radius: 0 0 var(--ly-r-lg) var(--ly-r-lg);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+/* Badge ----------------------------------------------------------------------------------- */
+
+.ly-badge {
+    --_c: var(--ly-text-2);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--ly-r-full);
+    font-size: var(--ly-text-xs);
+    font-weight: 540;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--_c);
+    background: color-mix(in oklab, var(--_c) 10%, var(--ly-surface));
+    border: 1px solid color-mix(in oklab, var(--_c) 18%, var(--ly-surface));
+}
+
+.ly-badge--neutral { --_c: var(--ly-text-2); }
+.ly-badge--accent { --_c: var(--ly-accent-text); }
+.ly-badge--success { --_c: var(--ly-success); }
+.ly-badge--warning { --_c: var(--ly-warning); }
+.ly-badge--danger { --_c: var(--ly-danger); }
+.ly-badge--info { --_c: var(--ly-info); }
+
+.ly-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+/* Count pill used in navigation and tabs. */
+.ly-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    font-size: 11px;
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+/* Avatar ---------------------------------------------------------------------------------- */
+
+.ly-avatar {
+    --_s: 32px;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: var(--_s);
+    height: var(--_s);
+    border-radius: 50%;
+    overflow: hidden;
+    font-size: calc(var(--_s) * 0.38);
+    font-weight: 600;
+    letter-spacing: 0;
+    color: hsl(var(--_hue, 150) 45% 28%);
+    background: hsl(var(--_hue, 150) 55% 90%);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+body[data-theme="dark"] .ly-avatar {
+    color: hsl(var(--_hue, 150) 60% 82%);
+    background: hsl(var(--_hue, 150) 25% 22%);
+}
+
+.ly-avatar--square { border-radius: var(--ly-r-md); }
+
+.ly-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Kbd ------------------------------------------------------------------------------------- */
+
+.ly-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: var(--ly-r-xs);
+    border: 1px solid var(--ly-border);
+    border-bottom-width: 2px;
+    background: var(--ly-surface);
+    color: var(--ly-text-3);
+    font-family: var(--ly-font);
+    font-size: 11px;
+    font-weight: 550;
+    line-height: 1;
+}
+
+/* Alert ----------------------------------------------------------------------------------- */
+
+.ly-alert {
+    --_c: var(--ly-info);
+    display: flex;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: var(--ly-r-md);
+    border: 1px solid color-mix(in oklab, var(--_c) 24%, var(--ly-surface));
+    background: color-mix(in oklab, var(--_c) 6%, var(--ly-surface));
+    color: var(--ly-text);
+    font-size: var(--ly-text-sm);
+}
+
+.ly-alert > .ly-icon { color: var(--_c); margin-top: 1px; }
+.ly-alert--success { --_c: var(--ly-success); }
+.ly-alert--warning { --_c: var(--ly-warning); }
+.ly-alert--danger { --_c: var(--ly-danger); }
+.ly-alert--neutral { --_c: var(--ly-text-3); }
+
+.ly-alert-title {
+    font-weight: 600;
+    margin-bottom: 2px;
+}
+
+.ly-alert-body { min-width: 0; flex: 1; color: var(--ly-text-2); }
+.ly-alert-body a { font-weight: 550; }
+
+/* Form fields ----------------------------------------------------------------------------- */
+
+.ly-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ly-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+    color: var(--ly-text);
+}
+
+.ly-label-aside {
+    font-weight: 450;
+    color: var(--ly-text-3);
+}
+
+.ly-hint {
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.ly-field--invalid .ly-hint { color: var(--ly-danger); }
+
+.ly-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.ly-control > .ly-icon {
+    position: absolute;
+    left: 11px;
+    color: var(--ly-text-3);
+    pointer-events: none;
+}
+
+.ly-input,
+.ly-select {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    box-shadow: var(--ly-shadow-xs);
+    transition: border-color var(--ly-fast) var(--ly-ease), box-shadow var(--ly-fast) var(--ly-ease);
+    appearance: none;
+}
+
+.ly-control > .ly-icon + .ly-input,
+.ly-control > .ly-icon + .ly-select {
+    padding-left: 36px;
+}
+
+.ly-input::placeholder { color: var(--ly-text-3); }
+
+.ly-input:hover,
+.ly-select:hover { border-color: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 15%); }
+
+.ly-input:focus,
+.ly-select:focus {
+    outline: none;
+    border-color: var(--ly-accent);
+    box-shadow: 0 0 0 3px var(--ly-accent-ring);
+}
+
+.ly-field--invalid .ly-input { border-color: var(--ly-danger); }
+
+.ly-select {
+    padding-right: 36px;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23696971' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+}
+
+.ly-select:invalid { color: var(--ly-text-3); }
+.ly-select option { color: var(--ly-text); }
+
+/* Checkbox and switch are native inputs, restyled, so they post with forms unchanged. */
+.ly-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+    cursor: pointer;
+    user-select: none;
+}
+
+.ly-check input[type="checkbox"] {
+    appearance: none;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-xs);
+    background: var(--ly-surface) no-repeat center / 12px;
+    cursor: pointer;
+    transition: background-color var(--ly-fast) var(--ly-ease), border-color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-check input[type="checkbox"]:checked {
+    border-color: var(--ly-accent);
+    background-color: var(--ly-accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+.ly-check input[type="checkbox"]:focus-visible { box-shadow: var(--ly-focus); }
+
+.ly-switch input[type="checkbox"] {
+    width: 32px;
+    height: 18px;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-border-strong);
+    border: 0;
+    position: relative;
+}
+
+.ly-switch input[type="checkbox"]::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform var(--ly-base) var(--ly-ease-out);
+}
+
+.ly-switch input[type="checkbox"]:checked {
+    background-color: var(--ly-accent);
+    background-image: none;
+}
+
+.ly-switch input[type="checkbox"]:checked::after { transform: translateX(14px); }
+
+/* Segmented control / tabs ---------------------------------------------------------------- */
+
+.ly-segmented {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 3px;
+    gap: 2px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    border: 1px solid var(--ly-border-subtle);
+}
+
+.ly-segmented button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ly-r-sm);
+    background: transparent;
+    color: var(--ly-text-2);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    font-weight: 520;
+    cursor: pointer;
+    transition: background-color var(--ly-fast) var(--ly-ease), color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-segmented button:hover { color: var(--ly-text); }
+
+.ly-segmented button[aria-pressed="true"],
+.ly-segmented button[aria-selected="true"] {
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    box-shadow: var(--ly-shadow-sm);
+}
+
+.ly-tabs {
+    display: flex;
+    gap: 20px;
+    border-bottom: 1px solid var(--ly-border);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.ly-tabs button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 0 12px;
+    border: 0;
+    background: none;
+    color: var(--ly-text-3);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ly-tabs button:hover { color: var(--ly-text); }
+
+.ly-tabs button[aria-selected="true"] { color: var(--ly-text); }
+
+.ly-tabs button[aria-selected="true"]::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--ly-text);
+}
+
+/* Page header ------------------------------------------------------------------------------ */
+
+.ly-page-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px 24px;
+    margin-bottom: 28px;
+}
+
+.ly-page-header-text { min-width: 0; }
+
+.ly-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    color: var(--ly-text-3);
+}
+
+.ly-page-title {
+    margin: 0;
+    font-size: var(--ly-text-3xl);
+    line-height: 1.15;
+    font-weight: 620;
+    letter-spacing: -0.026em;
+    color: var(--ly-text);
+}
+
+.ly-page-description {
+    margin: 8px 0 0;
+    max-width: 62ch;
+    font-size: var(--ly-text-md);
+    color: var(--ly-text-2);
+}
+
+.ly-page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (max-width: 767.98px) {
+    .ly-page-title { font-size: var(--ly-text-2xl); }
+    .ly-page-header { margin-bottom: 20px; }
+}
+
+.ly-section-title {
+    line-height: 1.45;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 12px;
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+.ly-section-title a {
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    text-decoration: none;
+}
+
+/* Stat -------------------------------------------------------------------------------------- */
+
+.ly-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 18px;
+    min-width: 0;
+}
+
+.ly-stat-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    color: var(--ly-text-2);
+}
+
+.ly-stat-label .ly-icon { color: var(--ly-text-3); }
+
+.ly-stat-value {
+    font-size: var(--ly-text-2xl);
+    font-weight: 620;
+    line-height: 1.1;
+    letter-spacing: -0.024em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ly-text);
+}
+
+.ly-stat-hint {
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Empty state ------------------------------------------------------------------------------- */
+
+.ly-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+    padding: 36px 20px;
+}
+
+.ly-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 8px;
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    color: var(--ly-text-2);
+    box-shadow: var(--ly-shadow-sm);
+}
+
+.ly-empty-title {
+    margin: 0;
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+.ly-empty-description {
+    margin: 0;
+    max-width: 40ch;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.ly-empty-actions { margin-top: 12px; display: flex; gap: 8px; }
+
+/* List rows --------------------------------------------------------------------------------- */
+
+.ly-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ly-list-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 10px 20px;
+    color: inherit;
+    text-decoration: none;
+    border-top: 1px solid var(--ly-border-subtle);
+    transition: background-color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-list > :first-child .ly-list-row,
+.ly-list > .ly-list-row:first-child { border-top: 0; }
+
+a.ly-list-row:hover,
+button.ly-list-row:hover {
+    background: var(--ly-hover);
+    color: inherit;
+}
+
+button.ly-list-row {
+    width: 100%;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ly-list-main { flex: 1; min-width: 0; }
+
+.ly-list-title {
+    font-weight: 540;
+    color: var(--ly-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-list-meta {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-list-row > .ly-icon:last-child { color: var(--ly-text-3); }
+
+/* Table ------------------------------------------------------------------------------------- */
+
+.ly-table-wrap {
+    overflow-x: auto;
+}
+
+.ly-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--ly-text-md);
+}
+
+.ly-table th {
+    padding: 10px 16px;
+    text-align: left;
+    font-size: var(--ly-text-xs);
+    font-weight: 550;
+    letter-spacing: 0.01em;
+    color: var(--ly-text-3);
+    background: var(--ly-surface-2);
+    border-bottom: 1px solid var(--ly-border);
+    white-space: nowrap;
+}
+
+.ly-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ly-border-subtle);
+    color: var(--ly-text);
+    vertical-align: middle;
+}
+
+.ly-table tr:last-child td { border-bottom: 0; }
+.ly-table tbody tr:hover td { background: var(--ly-hover); }
+.ly-table .ly-num { text-align: right; }
+
+/* Skeleton / divider ------------------------------------------------------------------------ */
+
+.ly-skeleton {
+    display: block;
+    height: 12px;
+    border-radius: var(--ly-r-xs);
+    background: linear-gradient(90deg, var(--ly-surface-sunken) 0%, var(--ly-hover) 50%, var(--ly-surface-sunken) 100%);
+    background-size: 200% 100%;
+    animation: ly-shimmer 1.4s var(--ly-ease) infinite;
+}
+
+@keyframes ly-shimmer {
+    from { background-position: 100% 0; }
+    to { background-position: -100% 0; }
+}
+
+.ly-divider {
+    height: 1px;
+    margin: 0;
+    border: 0;
+    background: var(--ly-border);
+}
+
+/* Progress ------------------------------------------------------------------------------------ */
+
+.ly-progress {
+    height: 6px;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-surface-sunken);
+    overflow: hidden;
+}
+
+.ly-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ly-accent);
+    transition: width var(--ly-slow) var(--ly-ease-out);
+}
+
+/* 6. App shell -------------------------------------------------------------------------------- */
+
+.ly-shell {
+    display: grid;
+    grid-template-columns: var(--ly-sidebar-w) minmax(0, 1fr);
+    height: 100dvh;
+    background: var(--ly-canvas);
+}
+
+.ly-shell--bare {
+    display: block;
+    height: auto;
+    min-height: 100dvh;
+}
+
+.ly-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    margin: 8px 8px 8px 0;
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    box-shadow: var(--ly-shadow-xs);
+    overflow: hidden;
+}
+
+.ly-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 24px 28px 32px;
+}
+
+.ly-shell--bare .ly-content { overflow: visible; padding: 0; }
+
+.ly-container {
+    max-width: var(--ly-content-max);
+    margin: 0 auto;
+}
+
+/* Sidebar */
+
+.ly-sidebar {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100dvh;
+    padding: 12px 10px 10px;
+    background: var(--ly-canvas);
+}
+
+.ly-sidebar-scrim { display: none; }
+
+.ly-workspace {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px 10px;
+    min-width: 0;
+}
+
+.ly-workspace-mark {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    font-weight: 650;
+    font-size: 15px;
+    box-shadow: var(--ly-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+}
+
+.ly-workspace-mark--logo {
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    padding: 3px;
+}
+
+.ly-workspace-mark img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.ly-workspace-text { min-width: 0; line-height: 1.25; }
+
+.ly-workspace-name {
+    font-weight: 600;
+    font-size: var(--ly-text-md);
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-workspace-location {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-search-trigger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    margin: 2px 0 14px;
+    padding: 0 6px 0 10px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text-3);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    text-align: left;
+    cursor: pointer;
+    box-shadow: var(--ly-shadow-xs);
+    transition: border-color var(--ly-fast) var(--ly-ease), color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-search-trigger:hover {
+    border-color: var(--ly-border-strong);
+    color: var(--ly-text-2);
+}
+
+.ly-search-trigger span { flex: 1; }
+
+.ly-nav {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0 -4px;
+    padding: 0 4px 12px;
+    scrollbar-width: none;
+}
+
+.ly-nav:hover { scrollbar-width: thin; }
+
+/* Fades the list out at the bottom edge so a clipped item reads as "more below". */
+.ly-nav {
+    -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+}
+
+.ly-nav-section + .ly-nav-section { margin-top: 18px; }
+
+.ly-nav-section-title {
+    padding: 0 10px 6px;
+    font-size: var(--ly-text-xs);
+    font-weight: 550;
+    color: var(--ly-text-3);
+}
+
+.ly-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ly-nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ly-r-sm);
+    background: transparent;
+    color: var(--ly-text-2);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    font-weight: 480;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color var(--ly-fast) var(--ly-ease), color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-nav-link:hover {
+    background: var(--ly-hover);
+    color: var(--ly-text);
+}
+
+.ly-nav-link > .ly-icon { color: var(--ly-text-3); transition: color var(--ly-fast) var(--ly-ease); }
+.ly-nav-link:hover > .ly-icon { color: var(--ly-text-2); }
+
+.ly-nav-link.active,
+.ly-nav-link[aria-current="page"] {
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-weight: 550;
+    box-shadow: var(--ly-shadow-sm);
+}
+
+.ly-nav-link.active > .ly-icon { color: var(--ly-accent-text); }
+
+.ly-nav-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-nav-chevron {
+    color: var(--ly-text-3);
+    transition: transform var(--ly-base) var(--ly-ease);
+}
+
+.ly-nav-group[data-open="true"] .ly-nav-chevron { transform: rotate(90deg); }
+
+.ly-nav-children {
+    display: none;
+    position: relative;
+    margin: 2px 0 6px 19px;
+    padding-left: 10px;
+    border-left: 1px solid var(--ly-border);
+}
+
+.ly-nav-group[data-open="true"] .ly-nav-children { display: flex; }
+
+.ly-nav-children .ly-nav-link {
+    height: 30px;
+    padding: 0 8px;
+    font-size: var(--ly-text-sm);
+}
+
+.ly-nav-children .ly-nav-link.active {
+    background: transparent;
+    box-shadow: none;
+    color: var(--ly-text);
+}
+
+.ly-nav-children .ly-nav-link.active::before {
+    content: '';
+    position: absolute;
+    left: -11px;
+    top: 7px;
+    bottom: 7px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--ly-accent);
+}
+
+.ly-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ly-border);
+}
+
+.ly-user {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    min-width: 0;
+}
+
+.ly-user-link {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 5px 6px;
+    border-radius: var(--ly-r-md);
+    color: inherit;
+    text-decoration: none;
+    transition: background-color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-user-link:hover {
+    background: var(--ly-hover);
+    color: inherit;
+}
+
+.ly-user-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.3; }
+
+.ly-sidebar-legal {
+    display: flex;
+    gap: 12px;
+    padding: 6px 8px 0;
+    font-size: 11px;
+}
+
+.ly-sidebar-legal a {
+    color: var(--ly-text-3);
+    text-decoration: none;
+}
+
+.ly-sidebar-legal a:hover {
+    color: var(--ly-text-2);
+}
+
+.ly-user-name {
+    font-size: var(--ly-text-sm);
+    font-weight: 560;
+    color: var(--ly-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-user-meta {
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+
+/* Top bar */
+
+.ly-topbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: var(--ly-topbar-h);
+    padding: 0 16px 0 12px;
+    border-bottom: 1px solid var(--ly-border-subtle);
+    background: var(--ly-surface);
+}
+
+
+
+.ly-crumbs {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.ly-crumbs .ly-icon { color: var(--ly-border-strong); }
+
+.ly-crumbs-current {
+    color: var(--ly-text);
+    font-weight: 550;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ly-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+/* The What's new and feedback panels hang from the top bar. */
+.ly-topbar .whats-new-panel,
+.ly-topbar .feedback-panel {
+    top: calc(var(--ly-topbar-h) + var(--ly-safe-top) + 14px);
+    right: 20px;
+    border-radius: var(--ly-r-lg);
+    box-shadow: var(--ly-shadow-lg);
+}
+
+.ly-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 24px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+    background: var(--ly-accent-soft);
+    border-bottom: 1px solid var(--ly-border-subtle);
+}
+
+.ly-banner > .ly-icon { color: var(--ly-accent-text); }
+.ly-banner span { flex: 1; min-width: 200px; }
+.ly-banner a { font-weight: 550; white-space: nowrap; }
+
+/* Mobile tab bar */
+
+.ly-tabbar { display: none; }
+.ly-sidebar-close { display: none; }
+
+/* Below desktop width the sidebar is a drawer. The page keeps the same shape as on a desktop: a bar,
+   then one content area that scrolls inside itself. Chat, Shows and the dashboard designer size
+   themselves to that area, so it must always have a real height. */
+@media (max-width: 1199.98px) {
+    .ly-shell {
+        display: block;
+        background: var(--ly-surface);
+    }
+
+    .ly-main {
+        height: 100%;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .ly-content { padding: 16px 12px 32px; }
+
+    .ly-topbar {
+        height: calc(var(--ly-topbar-h) + var(--ly-safe-top));
+        padding: var(--ly-safe-top) max(8px, var(--ly-safe-right)) 0 max(4px, var(--ly-safe-left));
+    }
+
+    .ly-crumbs-parent,
+    .ly-crumbs > .ly-icon { display: none; }
+
+    .ly-sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 1100;
+        width: min(300px, 86vw);
+        padding-top: calc(12px + var(--ly-safe-top));
+        padding-bottom: calc(10px + var(--ly-safe-bottom));
+        border-right: 1px solid var(--ly-border);
+        box-shadow: var(--ly-shadow-lg);
+        transform: translateX(-104%);
+        visibility: hidden;
+        transition: transform var(--ly-slow) var(--ly-ease-out), visibility 0s linear var(--ly-slow);
+    }
+
+    .ly-sidebar-close { display: inline-flex; margin-left: auto; }
+
+    /* Finger-sized rows. */
+    .ly-sidebar .ly-nav-link { height: 40px; }
+    .ly-sidebar .ly-nav-children .ly-nav-link { height: 38px; }
+
+    .ly-shell[data-drawer="open"] .ly-sidebar {
+        transform: none;
+        visibility: visible;
+        transition: transform var(--ly-slow) var(--ly-ease-out), visibility 0s;
+    }
+
+    .ly-shell[data-drawer="open"] .ly-sidebar-scrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 1099;
+        background: var(--ly-overlay);
+        animation: ly-fade var(--ly-base) var(--ly-ease);
+    }
+}
+
+/* Phones get the tab bar. Its 58px is relied on by things that sit just above it: the Music mini
+   player, a course's Next button and the install prompt. The 80px under the content is relied on by
+   Chat, which grows into it. */
+@media (max-width: 767.98px) {
+    .ly-main { padding-bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom)); }
+    .ly-content { padding-bottom: 80px; }
+
+    .ly-tabbar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 10;
+        display: flex;
+        align-items: stretch;
+        justify-content: space-around;
+        height: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom));
+        padding: 0 max(6px, var(--ly-safe-right)) var(--ly-safe-bottom) max(6px, var(--ly-safe-left));
+        border-top: 1px solid var(--ly-border);
+        background: var(--ly-surface);
+    }
+
+    .ly-tab {
+        position: relative;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        border: 0;
+        background: none;
+        color: var(--ly-text-2);
+        font: inherit;
+        font-size: 11px;
+        font-weight: 520;
+        text-decoration: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .ly-tab.active { color: var(--ly-text); }
+    .ly-tab.active .ly-icon { color: var(--ly-accent-text); }
+
+    .ly-tab .ly-count {
+        position: absolute;
+        top: 4px;
+        left: calc(50% + 6px);
+        box-shadow: 0 0 0 2px var(--ly-surface);
+    }
+}
+
+/* Search is at the top of the sidebar when that's on screen. */
+@media (min-width: 1200px) {
+    html:not([data-nav-hidden]) .ly-topbar-search { display: none; }
+
+    html[data-nav-hidden] .ly-shell:not(.ly-shell--bare) { grid-template-columns: minmax(0, 1fr); }
+    html[data-nav-hidden] .ly-sidebar { display: none; }
+    html[data-nav-hidden] .ly-main { margin-left: 8px; }
+}
+
+/* The iPhone app shows a scroll indicator that reads as a stray bar. */
+html.lanyard-ios-app .ly-content { scrollbar-width: none; }
+html.lanyard-ios-app .ly-content::-webkit-scrollbar { display: none; }
+
+@keyframes ly-fade {
+    from { opacity: 0; }
+}
+
+@keyframes ly-rise {
+    from { opacity: 0; transform: translateY(6px) scale(0.985); }
+}
+
+/* 7. Command palette ------------------------------------------------------------------------ */
+
+.ly-palette-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 12vh 16px 16px;
+    background: var(--ly-overlay);
+    animation: ly-fade var(--ly-base) var(--ly-ease);
+}
+
+.ly-palette {
+    display: flex;
+    flex-direction: column;
+    width: min(620px, 100%);
+    max-height: min(560px, 76vh);
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    box-shadow: var(--ly-shadow-lg);
+    overflow: hidden;
+    animation: ly-rise var(--ly-base) var(--ly-ease-out);
+}
+
+.ly-palette-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--ly-border);
+}
+
+.ly-palette-search .ly-icon { color: var(--ly-text-3); }
+
+.ly-palette-search input {
+    flex: 1;
+    height: 54px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ly-text);
+    font: inherit;
+    font-size: var(--ly-text-lg);
+}
+
+.ly-palette-search input::placeholder { color: var(--ly-text-3); }
+.ly-palette-search input:focus-visible { box-shadow: none; }
+
+.ly-palette-results {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+}
+
+.ly-palette-group {
+    padding: 10px 10px 4px;
+    font-size: var(--ly-text-xs);
+    font-weight: 550;
+    color: var(--ly-text-3);
+}
+
+.ly-palette-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: 40px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ly-palette-item > .ly-icon { color: var(--ly-text-3); }
+.ly-palette-item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ly-palette-item-meta { font-size: var(--ly-text-xs); color: var(--ly-text-3); }
+
+.ly-palette-item[aria-selected="true"] {
+    background: var(--ly-selected);
+}
+
+.ly-palette-item[aria-selected="true"] > .ly-icon { color: var(--ly-accent-text); }
+
+.ly-palette-footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--ly-border);
+    background: var(--ly-surface-2);
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.ly-palette-footer span { display: inline-flex; align-items: center; gap: 6px; }
+
+.ly-palette-empty {
+    padding: 40px 16px;
+    text-align: center;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+@media (max-width: 767.98px) {
+    .ly-palette-scrim { padding: calc(8px + var(--ly-safe-top)) 8px 8px; }
+    .ly-palette { max-height: 80dvh; }
+    .ly-palette-footer { display: none; }
+}
+
+/* 8. Utilities -------------------------------------------------------------------------------- */
+
+.ly-num { font-variant-numeric: tabular-nums; }
+.ly-muted { color: var(--ly-text-3); }
+.ly-text-2 { color: var(--ly-text-2); }
+.ly-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.ly-stack { display: flex; flex-direction: column; gap: var(--_gap, 16px); min-width: 0; }
+.ly-row { display: flex; align-items: center; gap: var(--_gap, 8px); min-width: 0; }
+.ly-grid { display: grid; gap: 16px; }
+.ly-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ly-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ly-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+@media (max-width: 1199.98px) {
+    .ly-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 991.98px) {
+    .ly-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 767.98px) {
+    .ly-grid--2,
+    .ly-grid--3 { grid-template-columns: minmax(0, 1fr); }
+    .ly-grid { gap: 12px; }
+}
+
+/* Theme-aware icon swap used by the theme toggle. */
+body[data-theme="dark"] .ly-only-light,
+body:not([data-theme="dark"]) .ly-only-dark { display: none; }
+
+.ly-stat .ly-stat-skeleton { width: 56px; height: 26px; }
+
+/* Signed-out pages (public homepage, privacy): a slim bar with the way in. */
+.ly-public-bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: calc(60px + var(--ly-safe-top));
+    padding: var(--ly-safe-top) max(20px, calc((100vw - 1200px) / 2)) 0;
+    border-bottom: 1px solid var(--ly-border-subtle);
+    background: color-mix(in oklab, var(--ly-surface) 86%, transparent);
+    backdrop-filter: saturate(1.6) blur(14px);
+    -webkit-backdrop-filter: saturate(1.6) blur(14px);
+}
+
+.ly-public-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 620;
+    font-size: var(--ly-text-lg);
+    letter-spacing: -0.02em;
+    color: var(--ly-text);
+    text-decoration: none;
+}
+
+.ly-public-brand:hover { color: var(--ly-text); }
+
+@media (max-width: 767.98px) {
+    .ly-stat { padding: 14px; gap: 8px; }
+    .ly-stat-value { font-size: var(--ly-text-xl); }
+    .ly-card-header { padding: 16px 16px 0; }
+    .ly-card-body { padding: 14px 16px 16px; }
+    .ly-list-row { padding: 10px 16px; }
+}
+
+/* Keyboard hints mean nothing on a touch screen. */
+@media (max-width: 1199.98px), (pointer: coarse) {
+    .ly-search-trigger .ly-kbd { display: none; }
+}
+
+/* On a phone the sidebar (and the location in it) is hidden, so the top bar says where you are. */
+.ly-topbar-location { display: none; }
+
+@media (max-width: 1199.98px) {
+    .ly-crumbs { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
+    .ly-crumbs-current { max-width: 100%; }
+    .ly-topbar-location {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        max-width: 100%;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--ly-text-3);
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+/* Cards that clip their rows to the corners would clip the Christmas snow on top of them too. */
+body[data-season="christmas"] .ly-content .ly-card--flush { overflow: visible; }
+
+/* The loading screen, in the new look's colours. */
+html #app-splash { background-color: #f6f6f7; }
+html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }

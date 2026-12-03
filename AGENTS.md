@@ -121,6 +121,13 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - **JavaScript**: everything in `App.razor` downloads on every page, so keep it for what most pages need. A script one component (or a couple) uses belongs in a module that component imports: `export` its functions, then `_module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/x.js")` and dispose it in `DisposeAsync` (see `ContactForm.razor`). A genuinely global script goes in `App.razor` with `defer`, above `blazorStart.js`, which must stay the last script the app calls into; only `bootCloak.js` and `statusBarColor.js` may block rendering. Third-party libraries are vendored under `wwwroot/lib/<name>/<version>/` (see its README), never loaded from a CDN: the CSP only allows `'self'`. `FirstLoadAssetsIntegrationTests` checks all of this.
 - **Mobile-first for new UI**: actively design new pages/components for phone-sized viewports rather than shrinking a desktop layout after the fact — be willing to propose a different flow (e.g. sequential drill-down instead of side-by-side master/detail) for narrow screens. Not a mandate to retroactively rework shipped pages.
 
+### 5a) The new look (Lanyard UI, in preview)
+
+- Lanyard has two looks: the classic Fluent one (default) and the new one, which each browser opts into. Read `src/Lanyard.Server/LanyardApp/Components/UI/README.md` before changing menus, layouts, the home page or sign-in.
+- **A new page or menu item goes in both menus**: `Layout/Staff/NavMenu.razor` and `Layout/Staff/Shell/AppSidebar.razor`.
+- Pages shared by both looks keep using Fluent. `Ly*` components only work inside the new look, as their styles aren't loaded in the classic one.
+- To see the new look in a browser test, set the cookie `lanyard.look=new`.
+
 ### 6) SignalR patterns
 
 - Keep server/client hub event names consistent.

@@ -1,0 +1,27 @@
+@inject IJSRuntime JS
+
+@* In the header of both looks: turns the new one on or off for this browser (see UiPreference). A plain
+   checkbox, styled here, because the two looks share no component styles. *@
+
+<label class="preview-switch">
+    <span class="preview-switch-long">Try the preview experience</span>
+    <span class="preview-switch-short" aria-hidden="true">Preview</span>
+    <input type="checkbox" role="switch" aria-label="Try the preview experience" checked="@Look.IsNew" @onchange="SwitchAsync" />
+</label>
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
+    private async Task SwitchAsync(ChangeEventArgs e)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("lanyardSetLook", e.Value is true ? UiPreference.NewValue : "classic");
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+        {
+            // The page is already reloading.
+        }
+    }
+}

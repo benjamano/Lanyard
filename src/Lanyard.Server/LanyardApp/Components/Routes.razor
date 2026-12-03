@@ -6,6 +6,7 @@
 @inject NavigationManager Navigation
 
 <CascadingAuthenticationState>
+<CascadingValue Value="_look" IsFixed="true">
     <LayoutView Layout="@GetLayout()">
         <Router AppAssembly="@typeof(Program).Assembly" NotFoundPage="typeof(StaffNotFound)">
             <Found Context="routeData">
@@ -13,19 +14,30 @@
             </Found>
         </Router>
     </LayoutView>
+</CascadingValue>
 </CascadingAuthenticationState>
 
 @code {
+    [Parameter]
+    public bool UsesNewLook { get; set; }
+
+    private UiPreference _look = new(false);
+
+    // Set once: changing looks reloads the page.
+    protected override void OnInitialized() => _look = new UiPreference(UsesNewLook);
+
     private Type GetLayout()
     {
-        // The clock-in terminal is a full-screen device page with no staff chrome, like a kiosk.
-        // Matched on the exact path - a substring match would also catch the managers' own
-        // /manage/rota/terminals page and strip its layout (and with it the dialog host).
-        bool isClockInTerminal = string.Equals(new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/'), "/rota/terminal", StringComparison.OrdinalIgnoreCase);
+        // Full-screen device pages with no staff chrome. Matched on whole path segments - a substring
+        // match would also catch staff pages such as /help/kiosks and /manage/rota/terminals, and
+        // strip their layout (and with it the dialog host).
+        string path = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+        bool IsUnder(string root) => path.Equals(root, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase);
 
-        return Navigation.Uri.Contains("/kiosk") || Navigation.Uri.Contains("/video-publisher") || isClockInTerminal
+        return IsUnder("/kiosk") || IsUnder("/video-publisher") || path.Equals("/rota/terminal", StringComparison.OrdinalIgnoreCase)
             ? typeof(EmptyLayout)
-            : typeof(MainLayout);
+            : UsesNewLook ? typeof(MainLayout) : typeof(ClassicLayout);
     }
 
     private void OnNavigateHandler(NavigationContext context)

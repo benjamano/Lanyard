@@ -20,6 +20,7 @@
     display: flex;
     align-items: flex-end;
     gap: 12px;
+    max-width: 100%;
 }
 
 /* The FluentSelect's field wrapper carries default top/bottom margins that push the Help button
@@ -27,6 +28,19 @@
 .booking-import-tools ::deep fluent-field {
     margin-top: 0;
     margin-bottom: 0;
+    flex: 0 1 260px;
+    min-width: 0;
+}
+
+/* Gives way on a phone so the Help button keeps its place beside it. */
+.booking-import-tools ::deep fluent-dropdown {
+    max-width: 100%;
+    min-width: 0;
+}
+
+/* The field's own spacing under the dropdown would leave the button sitting 5px low. */
+.booking-import-tools ::deep fluent-button {
+    margin-bottom: 5px;
 }
 
 .booking-import-intro {

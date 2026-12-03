@@ -1,0 +1,215 @@
+@using Lanyard.App.Components.UI
+
+@inject NavigationManager NavigationManager
+@inject ShellNavState Shell
+
+@* Search-to-navigate: every page in the navigation plus a few actions, filtered as you type.
+   Opened with Ctrl+K / Cmd+K, "/", or the search buttons in the sidebar and top bar. *@
+
+@if (Open)
+{
+    <div class="ly-palette-scrim" @onclick="CloseAsync">
+        <div class="ly-palette" role="dialog" aria-modal="true" aria-label="Search Lanyard" @onclick:stopPropagation="true">
+            <div class="ly-palette-search">
+                <LyIcon Name="search" Size="18" />
+                <input @ref="_input" type="text" @bind="_query" @bind:event="oninput" @bind:after="OnQueryChanged" placeholder="Search pages and actions…" autocomplete="off" spellcheck="false"
+                       role="combobox" aria-expanded="true" aria-controls="ly-palette-results" aria-autocomplete="list"
+                       aria-activedescendant="@(Results.Count > 0 ? ItemId(_selected) : null)"
+                       @onkeydown="OnKeyDownAsync" />
+                <LyKbd>Esc</LyKbd>
+            </div>
+
+            <div class="ly-palette-results" id="ly-palette-results" role="listbox" aria-label="Results">
+                @if (Results.Count == 0)
+                {
+                    <div class="ly-palette-empty">Nothing matches “@_query”.</div>
+                }
+                else
+                {
+                    string? group = null;
+                    @for (int i = 0; i < Results.Count; i++)
+                    {
+                        int index = i;
+                        PaletteEntry entry = Results[i];
+                        @if (entry.Group != group)
+                        {
+                            group = entry.Group;
+                            <div class="ly-palette-group" role="presentation">@group</div>
+                        }
+                        <button type="button" id="@ItemId(index)" class="ly-palette-item" role="option" tabindex="-1"
+                                aria-selected="@(index == _selected ? "true" : "false")"
+                                @onclick="() => RunAsync(entry)" @onmousemove="() => Hover(index)">
+                            <LyIcon Name="@entry.Icon" Size="16" />
+                            <span class="ly-palette-item-label">@entry.Label</span>
+                            @if (entry.Meta is not null)
+                            {
+                                <span class="ly-palette-item-meta">@entry.Meta</span>
+                            }
+                            @if (index == _selected)
+                            {
+                                <LyIcon Name="corner-down-left" Size="14" />
+                            }
+                        </button>
+                    }
+                }
+            </div>
+
+            <div class="ly-palette-footer" aria-hidden="true">
+                <span><LyKbd>↑</LyKbd><LyKbd>↓</LyKbd> to move</span>
+                <span><LyKbd>↵</LyKbd> to open</span>
+                <span><LyKbd>Esc</LyKbd> to close</span>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public IJSObjectReference? Module { get; set; }
+    [Parameter] public EventCallback OnToggleTheme { get; set; }
+
+    private ElementReference _input;
+    private string _query = string.Empty;
+    private int _selected;
+    private bool _wasOpen;
+    private bool _revealSelected;
+
+    private sealed record PaletteEntry(string Label, string? Meta, string Icon, string Group, Func<Task> Run, string Search, string? Href = null);
+
+    private List<PaletteEntry> Results { get; set; } = [];
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !_wasOpen)
+        {
+            _query = string.Empty;
+            _selected = 0;
+            Results = Filter();
+        }
+
+        _wasOpen = Open;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Open || Module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_revealSelected)
+            {
+                _revealSelected = false;
+                await Module.InvokeVoidAsync("reveal", ItemId(_selected));
+            }
+            else
+            {
+                await Module.InvokeVoidAsync("focusPalette", _input);
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private static string ItemId(int index) => $"ly-palette-item-{index}";
+
+    private IEnumerable<PaletteEntry> AllEntries()
+    {
+        foreach ((NavSection section, NavItem? group, NavItem item) in Shell.AllLinks())
+        {
+            string where = group?.Label ?? section.Title ?? "Go to";
+            string icon = group?.Icon ?? item.Icon;
+            yield return new PaletteEntry(item.Label, group?.Label ?? section.Title, icon, "Pages",
+                () => Go(item.Href), $"{item.Label} {where} {item.Keywords}", item.Href);
+        }
+
+        yield return new PaletteEntry("Help", null, "circle-question-mark", "Pages", () => Go("/help"), "help guide how");
+        yield return new PaletteEntry("Account settings", null, "circle-user", "Pages", () => Go("/account/manage"), "account profile password passkey home screen");
+        yield return new PaletteEntry("What's new", null, "sparkles", "Pages", () => Go("/whats-new"), "release notes changes");
+
+        yield return new PaletteEntry("Switch light or dark theme", null, "moon", "Actions",
+            () => OnToggleTheme.InvokeAsync(), "theme dark light mode appearance");
+        yield return new PaletteEntry("Sign out", null, "log-out", "Actions",
+            () => { NavigationManager.NavigateTo("/api/auth/logout", forceLoad: true); return Task.CompletedTask; }, "sign out log out logout");
+    }
+
+    private Task Go(string href)
+    {
+        NavigationManager.NavigateTo(href);
+        return Task.CompletedTask;
+    }
+
+    // Matches every word typed, anywhere in the label, area or keywords. Labels that start with
+    // the query come first, then labels containing it, then the rest.
+    private List<PaletteEntry> Filter()
+    {
+        List<PaletteEntry> all = AllEntries().ToList();
+        string query = _query.Trim();
+
+        if (query.Length == 0)
+        {
+            // A short starting list: the top-level pages, then actions.
+            HashSet<string> suggested = Shell.Sections.Take(2).SelectMany(s => s.Items).Where(i => !i.IsGroup).Select(i => i.Href).ToHashSet();
+
+            return all.Where(x => x.Group == "Actions" || (x.Href is not null && suggested.Contains(x.Href)))
+                .ToList();
+        }
+
+        string[] words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        return all
+            .Where(x => words.All(w => x.Search.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(x => x.Label.StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 0
+                : x.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+            .ThenBy(x => x.Group == "Actions" ? 1 : 0)
+            .Take(40)
+            // Grouped for display, keeping the ranking within each group.
+            .GroupBy(x => x.Group)
+            .SelectMany(g => g)
+            .ToList();
+    }
+
+    private void OnQueryChanged()
+    {
+        _selected = 0;
+        Results = Filter();
+    }
+
+    private void Hover(int index) => _selected = index;
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown" when Results.Count > 0:
+                _selected = (_selected + 1) % Results.Count;
+                _revealSelected = true;
+                break;
+            case "ArrowUp" when Results.Count > 0:
+                _selected = (_selected - 1 + Results.Count) % Results.Count;
+                _revealSelected = true;
+                break;
+            case "Enter" when Results.Count > 0:
+                await RunAsync(Results[Math.Clamp(_selected, 0, Results.Count - 1)]);
+                break;
+            case "Escape":
+                await CloseAsync();
+                break;
+        }
+    }
+
+    private async Task RunAsync(PaletteEntry entry)
+    {
+        await CloseAsync();
+        await entry.Run();
+    }
+
+    private async Task CloseAsync()
+    {
+        Open = false;
+        _wasOpen = false;
+        await OpenChanged.InvokeAsync(false);
+    }
+}

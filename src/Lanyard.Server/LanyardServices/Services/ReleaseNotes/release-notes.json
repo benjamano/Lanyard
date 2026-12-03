@@ -1545,5 +1545,17 @@
     "details": [
       "Music on kiosks is less likely to skip when the PC is busy with video or projection (needs kiosk client 1.0.53)"
     ]
+  },
+  {
+    "version": "1.5.0",
+    "releaseDate": "2026-12-03",
+    "summary": "Try the preview experience: a new design with a new menu, home page and search.",
+    "details": [
+      "Turn on Try the preview experience at the top of the page. It only changes the device you're using, and turning it off puts the old look back.",
+      "The preview has a cleaner design in light and dark, a reorganised menu, and search: press Ctrl+K (⌘K on a Mac) to jump to any page.",
+      "Its home page shows your next shift, your hours this week, your training and unread messages, plus anything waiting for your approval.",
+      "In both looks: the Kiosks help page has its menu back, File manager's buttons no longer have oversized icons, and the Music mini player no longer covers the bar along the bottom of a phone.",
+      "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list."
+    ]
   }
 ]

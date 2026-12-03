@@ -39,7 +39,7 @@ for (const shot of shots) {
   const page = await ctx.newPage();
   await page.goto(`${base}/api/auth/demo-login?role=${shot.role}`, { waitUntil: 'networkidle' });
   await page.goto(base + shot.path, { waitUntil: 'networkidle' });
-  await page.addStyleTag({ content: '.demo-banner { display: none !important; }' });
+  await page.addStyleTag({ content: '.demo-banner, .ly-banner { display: none !important; }' });
   await page.waitForTimeout(2000);
   await shot.prepare?.(page);
   // Let any "loaded" toast go before the picture is taken.

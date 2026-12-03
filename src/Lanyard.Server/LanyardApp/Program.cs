@@ -257,6 +257,8 @@ builder.Services.AddHostedService<ChatRetentionHostedService>();
 builder.Services.AddHostedService<TemplateSuggestionHostedService>();
 builder.Services.AddHostedService<YoungWorkerCleanupHostedService>();
 builder.Services.AddScoped<ChatUnreadTracker>();
+// What the staff app shell (sidebar, top bar, search, tab bar) shows - one per circuit.
+builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.Shell.ShellNavState>();
 builder.Services.AddScoped<IClockInTerminalService, ClockInTerminalService>();
 builder.Services.AddScoped<ICalendarFeedService, CalendarFeedService>();
 builder.Services.AddScoped<ITimeEntryService, TimeEntryService>();

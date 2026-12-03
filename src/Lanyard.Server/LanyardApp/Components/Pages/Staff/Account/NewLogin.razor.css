@@ -1,0 +1,126 @@
+/* Company picker ---------------------------------------------------------------------------- */
+
+.company-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.company-picker-button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: var(--ly-shadow-xs);
+    transition: border-color var(--ly-fast) var(--ly-ease), box-shadow var(--ly-base) var(--ly-ease), transform var(--ly-fast) var(--ly-ease);
+}
+
+.company-picker-button:hover {
+    border-color: var(--ly-border-strong);
+    box-shadow: var(--ly-shadow-md);
+}
+
+.company-picker-button:active {
+    transform: translateY(0.5px);
+}
+
+.company-picker-logo {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 4px;
+    border-radius: var(--ly-r-md);
+    border: 1px solid var(--ly-border);
+    background: #fff;
+}
+
+.company-picker-logo img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.company-picker-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 560;
+}
+
+.company-picker ::deep .company-picker-chevron {
+    color: var(--ly-text-3);
+    transition: transform var(--ly-base) var(--ly-ease-out), color var(--ly-fast) var(--ly-ease);
+}
+
+.company-picker-button:hover ::deep .company-picker-chevron {
+    color: var(--ly-text);
+    transform: translateX(2px);
+}
+
+/* Sign-in form ---------------------------------------------------------------------------------- */
+
+.login-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    margin-bottom: 20px;
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    color: var(--ly-text-3);
+    text-decoration: none;
+}
+
+.login-back-link:hover {
+    color: var(--ly-text);
+}
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+::deep .login-alert {
+    margin-bottom: 20px;
+}
+
+.login-skeleton {
+    height: 56px;
+    border-radius: var(--ly-r-lg);
+}
+
+.login-form ::deep .login-submit {
+    margin-top: 6px;
+}
+
+.login-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.login-divider::before,
+.login-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--ly-border);
+}
+
+.login-passkey-message {
+    margin: 0;
+    text-align: center;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}

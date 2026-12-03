@@ -1,0 +1,98 @@
+@using Lanyard.App.Components.UI
+@implements IDisposable
+
+@inject NavigationManager NavigationManager
+@inject ShellNavState Shell
+@inject IThemeService ThemeService
+
+@* The bar across the top of the content: where you are on the left, the few global actions on the
+   right. On a phone it also carries the menu button that opens the sidebar. *@
+
+<header class="ly-topbar">
+    <LyButton Variant="LyVariant.Ghost" Icon="menu" Class="ly-topbar-menu" AriaLabel="Menu" Title="Show or hide the menu"
+              aria-controls="ly-sidebar" OnClick="OnMenu" />
+
+    <nav class="ly-crumbs" aria-label="Breadcrumb">
+        @if (Shell.Locate(CurrentPath) is NavLocation location)
+        {
+            string? parent = location.Group?.Label ?? location.Section.Title;
+            @if (parent is not null)
+            {
+                <span class="ly-crumbs-parent">@parent</span>
+                <LyIcon Name="chevron-right" Size="14" />
+            }
+            <span class="ly-crumbs-current" aria-current="page">@location.Item.Label</span>
+        }
+        else if (OtherPages.FirstOrDefault(x => CurrentPath.StartsWith(x.Path, StringComparison.OrdinalIgnoreCase)).Label is string label)
+        {
+            <span class="ly-crumbs-current" aria-current="page">@label</span>
+        }
+        @if (Shell.LocationName is not null)
+        {
+            <span class="ly-topbar-location" title="@($"You are signed in to {Shell.LocationName}")">
+                <LyIcon Name="map-pin" Size="11" StrokeWidth="2" />
+                @Shell.LocationName
+            </span>
+        }
+    </nav>
+
+    <div class="ly-topbar-actions">
+        <PreviewSwitch />
+        <LyButton Variant="LyVariant.Ghost" Icon="search" Class="ly-topbar-search" AriaLabel="Search" Title="Search" OnClick="OnSearch" />
+        <WhatsNewButton />
+        @if (ShowFeedback)
+        {
+            <FeedbackButton />
+        }
+        <LyButton Variant="LyVariant.Ghost" AriaLabel="Switch between light and dark" Title="Switch theme" OnClick="ToggleThemeAsync" Class="ly-btn--icon">
+            <LyIcon Name="moon" Size="16" Class="ly-only-light" />
+            <LyIcon Name="sun" Size="16" Class="ly-only-dark" />
+        </LyButton>
+    </div>
+</header>
+
+@code {
+    [Parameter] public EventCallback OnMenu { get; set; }
+    [Parameter] public EventCallback OnSearch { get; set; }
+    [Parameter] public EventCallback OnThemeChanged { get; set; }
+
+    // Not for demo visitors: they share accounts, and the feedback goes to Lanyard's own team.
+    [Parameter] public bool ShowFeedback { get; set; } = true;
+
+    // Pages that aren't in the menu.
+    private static readonly (string Path, string Label)[] OtherPages =
+    [
+        ("/help", "Help"),
+        ("/account", "Account"),
+        ("/get-started", "Get started"),
+        ("/whats-new", "What's new"),
+        ("/privacy", "Privacy"),
+        ("/design", "Design system"),
+        ("/manage/projectionprograms", "Shows"),
+        ("/rota/scan", "Clock in")
+    ];
+
+    private string CurrentPath => "/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+
+    protected override void OnInitialized()
+    {
+        NavigationManager.LocationChanged += OnLocationChanged;
+        Shell.Changed += OnShellChanged;
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        await ThemeService.SwitchThemeAsync();
+        await OnThemeChanged.InvokeAsync();
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private void OnShellChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        Shell.Changed -= OnShellChanged;
+    }
+}

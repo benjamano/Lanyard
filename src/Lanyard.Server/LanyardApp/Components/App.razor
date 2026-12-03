@@ -3,7 +3,7 @@
 @inject NavigationManager NavigationManager
 
 <!DOCTYPE html>
-<html lang="en" class="@(IsIosApp ? "lanyard-ios-app" : null)">
+<html lang="en" class="@(IsIosApp ? "lanyard-ios-app" : null)" data-look="@(UsesNewLook ? UiPreference.NewValue : null)">
 
 <head>
     <meta charset="utf-8" />
@@ -46,9 +46,17 @@
     <script src="@Assets["js/lanyardMobile.js"]" defer></script>
     <script src="@Assets["js/lanyardPasskeys.js"]" defer></script>
     <script src="@Assets["js/fileDownload.js"]" defer></script>
+    <script src="@Assets["js/controlNames.js"]" defer></script>
     <script src="@Assets["js/newTabLinks.js"]" defer></script>
     <link rel="stylesheet" href="@Assets["Lanyard.App.styles.css"]" />
     <link rel="stylesheet" href="@Assets["css/files.css"]" />
+    @* The new look (Lanyard UI), for browsers that have chosen it - see UiPreference. Last of the
+       app's stylesheets so it wins ties. *@
+    @if (UsesNewLook)
+    {
+        <link rel="preload" href="@Assets["lib/inter/5.3.0/inter-latin-opsz-normal.woff2"]" as="font" type="font/woff2" crossorigin />
+        <link rel="stylesheet" href="@Assets["css/lanyard-ui.css"]" />
+    }
     @* Quill's content styles (lists, alignment, indents) for saved rich text shown read-only in .ql-editor
        (dashboard text widgets, course sections, chat). The editor itself and its toolbar theme load on
        demand - see Components/Editor/QuillGate.razor. *@
@@ -288,7 +296,7 @@
         <div class="app-splash-spinner"></div>
     </div>
 
-    <Routes @rendermode="PageRenderMode" />
+    <Routes @rendermode="PageRenderMode" UsesNewLook="@UsesNewLook" />
     @* Not unused: FluentNumberInput and Fluent's masked date/time inputs need window.IMask. Without
        it they fetch it from unpkg.com, which the CSP blocks, and the page fails to render. *@
     <script src="@Assets["lib/imask/7.6.1/imask.min.js"]" defer></script>
@@ -322,6 +330,8 @@
     // The Lanyard iPhone app, from the build that draws edge to edge (capacitor.config.ts puts
     // "LanyardEdgeToEdge" in its user agent; earlier builds have iOS's own margins and mustn't get
     // these as well). Android's app keeps its system bars separate and doesn't send it.
+    private bool UsesNewLook => HttpContext.Request.Cookies[UiPreference.CookieName] == UiPreference.NewValue;
+
     private bool IsIosApp => HttpContext.Request.Headers.UserAgent.ToString().Contains("LanyardEdgeToEdge", StringComparison.Ordinal);
 
     private IComponentRenderMode? PageRenderMode =>

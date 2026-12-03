@@ -6,12 +6,20 @@
 
 @* Always in the header for signed-in staff: a quick thumbs up/down about Lanyard, with an
    optional comment, emailed to Lanyard's platform admins. *@
-<FluentButton Id="@ButtonId" Appearance="ButtonAppearance.Transparent" IconOnly="true" Class="fluent-header-hover"
-              BackgroundColor="transparent" Title="Send feedback" aria-label="Send feedback"
-              aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="Toggle">
-    <FluentIcon Class="hidden-if-light" Color="@Color.Default" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
-    <FluentIcon Class="hidden-if-dark" Color="@Color.Lightweight" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
-</FluentButton>
+@if (Look.IsNew)
+{
+    <LyButton id="@ButtonId" Variant="LyVariant.Ghost" Icon="message-square-heart" Title="Send feedback" AriaLabel="Send feedback"
+              aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="Toggle" />
+}
+else
+{
+    <FluentButton Id="@ButtonId" Appearance="ButtonAppearance.Transparent" IconOnly="true" Class="fluent-header-hover"
+                  BackgroundColor="transparent" Title="Send feedback" aria-label="Send feedback"
+                  aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="Toggle">
+        <FluentIcon Class="hidden-if-light" Color="@Color.Default" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
+        <FluentIcon Class="hidden-if-dark" Color="@Color.Lightweight" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
+    </FluentButton>
+}
 
 @if (_open)
 {
@@ -56,6 +64,9 @@
 }
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
     private const string ButtonId = "header-feedback-button";
 
     private bool _open;

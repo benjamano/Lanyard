@@ -1,0 +1,75 @@
+@* Lanyard's button. Renders an <a> when Href is set (so it opens in a new tab, can be
+   middle-clicked, etc.) and a <button> otherwise. *@
+
+@if (Href is not null && !Disabled)
+{
+    <a href="@Href" class="@CssClass" title="@Title" aria-label="@AriaLabel" @attributes="AdditionalAttributes">
+        @Inner
+    </a>
+}
+else
+{
+    <button type="@Type" class="@CssClass" disabled="@(Disabled || Loading)" title="@Title" aria-label="@AriaLabel"
+            aria-busy="@(Loading ? "true" : null)" @onclick="OnClick" @attributes="AdditionalAttributes">
+        @Inner
+    </button>
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public LyVariant Variant { get; set; } = LyVariant.Secondary;
+    [Parameter] public LySize Size { get; set; } = LySize.Medium;
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? IconEnd { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public string Type { get; set; } = "button";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public bool Block { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool IconOnly => ChildContent is null && Icon is not null;
+
+    private int IconSize => Size switch { LySize.Small => 14, LySize.Large => 18, _ => 16 };
+
+    private string CssClass => string.Join(' ', new[]
+    {
+        "ly-btn",
+        Variant switch
+        {
+            LyVariant.Primary => "ly-btn--primary",
+            LyVariant.Ghost => "ly-btn--ghost",
+            LyVariant.Danger => "ly-btn--danger",
+            _ => null
+        },
+        Size switch { LySize.Small => "ly-btn--sm", LySize.Large => "ly-btn--lg", _ => null },
+        IconOnly ? "ly-btn--icon" : null,
+        Block ? "ly-btn--block" : null,
+        Loading ? "ly-btn--loading" : null,
+        Class
+    }.Where(x => x is not null));
+
+    private RenderFragment Inner => __builder =>
+    {
+        @if (Loading)
+        {
+            <span class="ly-spinner" aria-hidden="true"></span>
+        }
+        @if (Icon is not null)
+        {
+            <LyIcon Name="@Icon" Size="IconSize" />
+        }
+        @if (ChildContent is not null)
+        {
+            <span class="ly-btn-label">@ChildContent</span>
+        }
+        @if (IconEnd is not null)
+        {
+            <LyIcon Name="@IconEnd" Size="IconSize" />
+        }
+    };
+}
