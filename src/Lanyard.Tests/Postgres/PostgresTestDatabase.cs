@@ -1,3 +1,4 @@
+using System.Globalization;
 using Lanyard.Infrastructure.DataAccess;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -23,12 +24,23 @@ internal sealed class PostgresTestDatabase : IAsyncDisposable
     public const string Category = "Postgres";
     public const string EnvironmentVariable = "LANYARD_TEST_POSTGRES";
 
-    // Every database this run creates starts with this, so a crashed run's leftovers are easy to
-    // spot (and PostgresTestRun drops the template at the end of a normal run).
-    private static readonly string RunPrefix = $"lanyard_test_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N")[..6]}";
+    // Every database this run creates starts with this. The timestamp lets a later run recognise
+    // and drop what a cancelled or crashed run left behind (see DropAbandonedAsync).
+    private const string NamePrefix = "lanyard_test_";
+    private const string TimestampFormat = "yyyyMMddHHmmss";
+    private static readonly TimeSpan AbandonedAfter = TimeSpan.FromHours(6);
+    private static readonly string RunPrefix = $"{NamePrefix}{DateTime.UtcNow.ToString(TimestampFormat)}_{Guid.NewGuid().ToString("N")[..6]}";
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static string? _templateName;
+
+    // Set when building the template failed, so later tests fail at once with the same error
+    // instead of each retrying a migration that can take minutes.
+    private static Exception? _templateError;
+
+    // Set when the model has changes no migration covers. The template then lacks columns the
+    // model expects, so other tests would fail with confusing SQL errors; they stop with this instead.
+    private static bool _templateHasPendingModelChanges;
 
     private readonly string _serverConnectionString;
 
@@ -47,7 +59,8 @@ internal sealed class PostgresTestDatabase : IAsyncDisposable
     public static string? ServerConnectionString =>
         Environment.GetEnvironmentVariable(EnvironmentVariable) is { Length: > 0 } value ? value : null;
 
-    public static async Task<PostgresTestDatabase> CreateAsync()
+    // allowPendingModelChanges: only for PostgresMigrationTests, which reports those changes itself.
+    public static async Task<PostgresTestDatabase> CreateAsync(bool allowPendingModelChanges = false)
     {
         if (ServerConnectionString is not string server)
         {
@@ -59,7 +72,30 @@ internal sealed class PostgresTestDatabase : IAsyncDisposable
 
         try
         {
-            _templateName ??= await CreateTemplateAsync(server);
+            if (_templateError is not null)
+            {
+                throw new InvalidOperationException("Building the migrated template database failed earlier in this run.", _templateError);
+            }
+
+            if (_templateName is null)
+            {
+                try
+                {
+                    await DropAbandonedAsync(server);
+                    _templateName = await CreateTemplateAsync(server);
+                }
+                catch (Exception ex)
+                {
+                    _templateError = ex;
+                    throw;
+                }
+            }
+
+            if (_templateHasPendingModelChanges && !allowPendingModelChanges)
+            {
+                Assert.Fail("The model has changes no migration covers, so the test database doesn't match it. "
+                    + "PostgresMigrationTests.Model_MatchesTheMigrations_NoChangesWaitingForAMigration lists them.");
+            }
 
             string name = $"{RunPrefix}_{Guid.NewGuid().ToString("N")[..8]}";
             await ExecuteAsync(server, $"""CREATE DATABASE "{name}" TEMPLATE "{_templateName}";""");
@@ -130,6 +166,7 @@ internal sealed class PostgresTestDatabase : IAsyncDisposable
             await using ApplicationDbContext ctx = new(BuildOptions(connectionString, ignorePendingModelChanges: true));
             ctx.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
             await ctx.Database.MigrateAsync();
+            _templateHasPendingModelChanges = ctx.Database.HasPendingModelChanges();
         }
         catch
         {
@@ -138,6 +175,41 @@ internal sealed class PostgresTestDatabase : IAsyncDisposable
         }
 
         return name;
+    }
+
+    // Databases from runs that never reached cleanup (cancelled, crashed, killed by a timeout).
+    // Only ones well past any run's length, so a run going on alongside keeps its own.
+    private static async Task DropAbandonedAsync(string server)
+    {
+        List<string> abandoned = [];
+
+        await using (NpgsqlConnection connection = new(new NpgsqlConnectionStringBuilder(server) { Pooling = false }.ConnectionString))
+        {
+            await connection.OpenAsync();
+
+            await using NpgsqlCommand command = new($"SELECT datname FROM pg_database WHERE starts_with(datname, '{NamePrefix}')", connection);
+            await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+
+            while (await reader.ReadAsync())
+            {
+                string name = reader.GetString(0);
+                string stamp = name.Length >= NamePrefix.Length + TimestampFormat.Length
+                    ? name.Substring(NamePrefix.Length, TimestampFormat.Length)
+                    : "";
+
+                if (DateTime.TryParseExact(stamp, TimestampFormat, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime createdUtc)
+                    && DateTime.UtcNow - createdUtc > AbandonedAfter)
+                {
+                    abandoned.Add(name);
+                }
+            }
+        }
+
+        foreach (string name in abandoned)
+        {
+            await DropAsync(server, name, connectionString: null);
+        }
     }
 
     private static async Task DropAsync(string server, string name, string? connectionString)

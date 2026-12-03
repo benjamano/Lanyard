@@ -18,7 +18,7 @@ public class PostgresMigrationTests
     [TestMethod]
     public async Task EveryMigration_AppliesToAnEmptyDatabase()
     {
-        await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
+        await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync(allowPendingModelChanges: true);
         await using ApplicationDbContext ctx = db.CreateContext();
 
         List<string> all = [.. ctx.Database.GetMigrations()];
@@ -31,7 +31,7 @@ public class PostgresMigrationTests
     [TestMethod]
     public async Task Model_MatchesTheMigrations_NoChangesWaitingForAMigration()
     {
-        await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
+        await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync(allowPendingModelChanges: true);
         await using ApplicationDbContext ctx = db.CreateContext();
 
         // Not empty when a model change was made without `dotnet ef migrations add`, or the

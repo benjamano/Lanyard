@@ -96,7 +96,8 @@ public class PostgresGameResultQueryTests
         Result<IReadOnlyList<HallOfFameTeamTotalDTO>> result = await GetService(db).GetTopTeamTotalsAsync(HallOfFamePeriod.AllTime, null, s.CompanyA);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
-        Assert.HasCount(2, result.Data!);
+        Assert.IsNotNull(result.Data);
+        Assert.HasCount(2, result.Data);
 
         Assert.AreEqual(Team.Green, result.Data[0].Team);
         Assert.AreEqual(380, result.Data[0].TotalScore);
@@ -114,8 +115,11 @@ public class PostgresGameResultQueryTests
         Seeded s = await SeedCompaniesAsync(db);
         DateTime now = DateTime.UtcNow;
 
+        // Just inside this month, so the test can't straddle a month boundary.
+        DateTime thisMonth = HallOfFamePeriod.ThisMonth.ToUtcLowerBound(DateTime.Now)!.Value.AddMinutes(1);
+
         await AddGamesAsync(db,
-            Game(s.CompanyA, s.KioskA, now.AddSeconds(-5), GameMode.StandardTeam,
+            Game(s.CompanyA, s.KioskA, thisMonth, GameMode.StandardTeam,
                 Player(1, 200, Team.Red, accuracy: 40), Player(2, 200, Team.Green, accuracy: 70), Player(3, 150, Team.Green, accuracy: 90)),
             // Far outside "this month", so only All time sees it.
             Game(s.CompanyA, s.KioskA, now.AddYears(-1), GameMode.StandardTeam, Player(9, 10_000, Team.Red, accuracy: 100), Player(8, 1, Team.Green)));
@@ -132,6 +136,7 @@ public class PostgresGameResultQueryTests
         CollectionAssert.AreEqual(new[] { 3, 2 }, accuracy.Data!.Select(x => x.GunId).ToArray());
 
         Result<IReadOnlyList<HallOfFameEntryDTO>> allTime = await service.GetTopScoresAsync(HallOfFamePeriod.AllTime, 1, null, s.CompanyA);
+        Assert.IsTrue(allTime.IsSuccess, allTime.Error);
         Assert.AreEqual(9, allTime.Data!.Single().GunId);
     }
 
@@ -151,7 +156,8 @@ public class PostgresGameResultQueryTests
         Result<IReadOnlyList<RecentGameDTO>> result = await GetService(db).GetRecentGamesAsync(s.KioskA, 2, s.CompanyA);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
-        Assert.HasCount(2, result.Data!);
+        Assert.IsNotNull(result.Data);
+        Assert.HasCount(2, result.Data);
         Assert.AreEqual(Team.Red, result.Data[0].WinningTeam);
         Assert.AreEqual(Team.Green, result.Data[1].WinningTeam);
     }
