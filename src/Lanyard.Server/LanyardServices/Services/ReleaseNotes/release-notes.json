@@ -1519,5 +1519,14 @@
       "If Just Step Online holds the import's account on its \"Verify your email address\" page, the failed import run and its alert now say so and explain how to clear it, instead of a general error.",
       "Imports that fail because Just Step is busy or its pages changed are no longer shown as Login failed; that label is now only used when the email or password is rejected."
     ]
+  },
+  {
+    "version": "1.4.76",
+    "releaseDate": "2026-12-02",
+    "summary": "Kiosk screens showing a single scene on repeat no longer reload every few seconds.",
+    "details": [
+      "A kiosk show with one scene used to redraw that scene each time its duration ran out (every 10 seconds by default), restarting live cameras and reloading dashboards, notes included. The scene now stays on screen as it is until the show moves to a different scene. Pressing Skip still redraws it, if a screen needs a refresh.",
+      "This applies while a kiosk is connected to Lanyard. A kiosk playing its offline copy of a show still redraws the scene each time, until a later kiosk update."
+    ]
   }
 ]
