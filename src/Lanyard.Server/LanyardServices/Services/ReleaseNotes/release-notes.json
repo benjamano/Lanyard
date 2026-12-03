@@ -1537,5 +1537,13 @@
       "The string of twinkling Christmas lights on the top card of each page has gone, and so has the falling snow. Cards still get a layer of snow on top.",
       "Fixed the Halloween theme's pumpkins, bats and cobwebs not showing, caused by a mistake in the theme's stylesheet."
     ]
+  },
+  {
+    "version": "1.4.78",
+    "releaseDate": "2026-12-03",
+    "summary": "Kiosk music copes better with a busy PC.",
+    "details": [
+      "Music on kiosks is less likely to skip when the PC is busy with video or projection (needs kiosk client 1.0.53)"
+    ]
   }
 ]
