@@ -35,6 +35,13 @@
         {
             <span class="ly-crumbs-current">Account</span>
         }
+        @if (Shell.LocationName is not null)
+        {
+            <span class="ly-topbar-location" title="@($"You are signed in to {Shell.LocationName}")">
+                <LyIcon Name="map-pin" Size="11" StrokeWidth="2" />
+                @Shell.LocationName
+            </span>
+        }
     </nav>
 
     <div class="ly-topbar-actions">

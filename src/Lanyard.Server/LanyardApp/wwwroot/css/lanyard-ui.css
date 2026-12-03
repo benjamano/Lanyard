@@ -166,7 +166,7 @@ html {
     -webkit-text-size-adjust: 100%;
 }
 
-body {
+body:has(.ly-shell) {
     margin: 0;
     font-family: var(--ly-font);
     font-size: var(--ly-text-md);
@@ -230,9 +230,11 @@ hr {
    Pages that haven't moved to Ly components yet still render Fluent ones. Fluent paints itself
    entirely from design tokens, which it writes inline on <html>; redeclaring them on <body>
    overrides them for everything on the page, so those pages pick up Lanyard's palette, type and
-   radii without being touched. Delete a line here once nothing renders the component behind it. */
+   radii without being touched. Delete a line here once nothing renders the component behind it.
+   Scoped to pages in the staff shell: kiosk and clock-in screens (EmptyLayout) keep Fluent's own
+   look, since nothing there sets the company accent. */
 
-body {
+body:has(.ly-shell) {
     --fontFamilyBase: var(--ly-font);
     --fontFamilyNumeric: var(--ly-font);
     --fontFamilyMonospace: var(--ly-font-mono);
@@ -307,31 +309,31 @@ body {
 }
 
 /* Fluent cards: hairline border, no drop shadow, Lanyard radius. */
-.fluent-card,
-fluent-card {
+body:has(.ly-shell) .fluent-card,
+body:has(.ly-shell) fluent-card {
     border-radius: var(--ly-r-lg);
     box-shadow: none;
     border: 1px solid var(--ly-border);
 }
 
 /* Dialogs keep Fluent's behaviour but get Lanyard's elevation. */
-fluent-dialog::part(dialog),
-fluent-dialog [part="dialog"] {
+body:has(.ly-shell) fluent-dialog::part(dialog),
+body:has(.ly-shell) fluent-dialog [part="dialog"] {
     border-radius: var(--ly-r-xl);
     box-shadow: var(--ly-shadow-lg);
     border: 1px solid var(--ly-border);
 }
 
 /* FluentDataGrid: quiet header, hairline rows. */
-.fluent-data-grid th,
-.fluent-data-grid .column-header {
+body:has(.ly-shell) .fluent-data-grid th,
+body:has(.ly-shell) .fluent-data-grid .column-header {
     color: var(--ly-text-3);
     font-size: var(--ly-text-xs);
     font-weight: 550;
     letter-spacing: 0.01em;
 }
 
-.fluent-data-grid td {
+body:has(.ly-shell) .fluent-data-grid td {
     border-bottom: 1px solid var(--ly-border-subtle);
 }
 
@@ -1925,4 +1927,22 @@ body:not([data-theme="dark"]) .ly-only-dark { display: none; }
 /* Keyboard hints mean nothing on a touch screen. */
 @media (max-width: 991.98px), (pointer: coarse) {
     .ly-search-trigger .ly-kbd { display: none; }
+}
+
+/* On a phone the sidebar (and the location in it) is hidden, so the top bar says where you are. */
+.ly-topbar-location { display: none; }
+
+@media (max-width: 991.98px) {
+    .ly-crumbs { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
+    .ly-topbar-location {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        max-width: 100%;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--ly-text-3);
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
 }

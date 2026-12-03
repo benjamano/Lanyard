@@ -5,18 +5,25 @@
 
 let shell = null;
 
+// Fluent's inputs keep the real <input> in shadow DOM, so at the document the event's target is
+// the fluent-* host. composedPath()[0] is the element that actually has focus.
+const typingTarget = event => event.composedPath?.()[0] ?? event.target;
+
 const isTyping = target =>
     target instanceof HTMLElement &&
-    (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+    (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || /^FLUENT-/.test(target.tagName));
 
 const onKeyDown = event => {
     if (!shell) {
         return;
     }
 
-    // Ctrl+K / Cmd+K opens search from anywhere; "/" does too when you aren't typing.
-    const isShortcut = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k';
-    const isSlash = event.key === '/' && !event.ctrlKey && !event.metaKey && !isTyping(event.target);
+    // Ctrl+K / Cmd+K opens search from anywhere except a rich-text editor (where it adds a link);
+    // "/" does too when you aren't typing.
+    const target = typingTarget(event);
+    const inRichText = target instanceof HTMLElement && target.isContentEditable;
+    const isShortcut = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k' && !inRichText;
+    const isSlash = event.key === '/' && !event.ctrlKey && !event.metaKey && !isTyping(target);
 
     if (isShortcut || isSlash) {
         event.preventDefault();

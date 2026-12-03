@@ -97,10 +97,10 @@ public static class HelpRegistry
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.PhoneCheckmark(),
             [
-                new("finding-your-way", "Finding Your Way"),
                 new("phone", "Setting Up Your Phone"),
                 new("troubleshooting", "Notifications Not Arriving"),
-                new("team", "Setting Up Your Team")
+                new("team", "Setting Up Your Team"),
+                new("finding-your-way", "Finding Your Way")
             ],
             ["/get-started"]),
 

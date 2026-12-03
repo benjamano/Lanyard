@@ -117,7 +117,7 @@ else
     };
 
     [JSInvokable]
-    public Task TogglePalette() => InvokeAsync(() =>
+    public Task TogglePalette() => InvokeAsync(async () =>
     {
         if (IsBare)
         {
@@ -125,7 +125,12 @@ else
         }
 
         _paletteOpen = !_paletteOpen;
-        _drawerOpen = false;
+
+        if (_drawerOpen)
+        {
+            await CloseDrawerAsync();
+        }
+
         StateHasChanged();
     });
 
