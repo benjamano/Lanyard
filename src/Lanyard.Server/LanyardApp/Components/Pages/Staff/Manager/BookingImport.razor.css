@@ -38,6 +38,11 @@
     min-width: 0;
 }
 
+/* The field's own spacing under the dropdown would leave the button sitting 5px low. */
+.booking-import-tools ::deep fluent-button {
+    margin-bottom: 5px;
+}
+
 .booking-import-intro {
     color: var(--neutral-foreground-hint);
     max-width: 70ch;
