@@ -283,7 +283,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
             return Result<bool>.Ok(true);
         }
-        catch(Exception ex)
+        catch (Exception ex)
         {
             return Result<bool>.Fail(ex.Message);
         }
@@ -314,7 +314,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
             return Result<bool>.Ok(true);
         }
-        catch(Exception ex)
+        catch (Exception ex)
         {
             return Result<bool>.Fail(ex.Message);
         }
@@ -329,7 +329,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             if (_player == null)
             {
                 state = PlaybackState.Stopped;
-                
+
                 return Result<PlaybackState>.Fail("Player not initialised");
             }
 
@@ -461,7 +461,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         PlaybackState state = GetPlaybackStatus().IsSuccess ? GetPlaybackStatus().Data! : PlaybackState.Stopped;
 
         PlaybackStateChanged?.Invoke(state);
-        
+
         return Task.CompletedTask;
     }
 

@@ -53,7 +53,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             List<ProjectionProgramStepTemplate> templates = await ctx.ProjectionProgramStepTemplates
                 .AsNoTracking()
                 .Include(x => x.Parameters
-                    .Where(x=> x.IsActive))
+                    .Where(x => x.IsActive))
                 .Where(x => x.IsActive)
                 .OrderBy(x => x.Name)
                 .ToListAsync();
@@ -519,11 +519,11 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
             ProjectionProgram? projectionProgram = await ctx.ProjectionPrograms
                 .Where(x => x.Id == projectionProgramId)
-                .Include(x=> x.ProjectionProgramSteps.Where(x=> x.IsActive))
-                    .ThenInclude(x=> x.ParameterValues)
-                .Include(x=> x.ProjectionProgramSteps.Where(x=> x.IsActive))
-                    .ThenInclude(x=> x.Template)
-                        .ThenInclude(x=> x!.Parameters.Where(p => p.IsActive))
+                .Include(x => x.ProjectionProgramSteps.Where(x => x.IsActive))
+                    .ThenInclude(x => x.ParameterValues)
+                .Include(x => x.ProjectionProgramSteps.Where(x => x.IsActive))
+                    .ThenInclude(x => x.Template)
+                        .ThenInclude(x => x!.Parameters.Where(p => p.IsActive))
                 .FirstOrDefaultAsync();
 
             if (projectionProgram == null)

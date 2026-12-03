@@ -310,6 +310,7 @@ public sealed class BookingImportService : IBookingImportService
             {
                 run.Status = BookingImportRunStatus.Failed;
                 run.Error = "The stored password couldn't be read. Re-enter it on the booking import page.";
+                _logger.LogWarning("Booking import for location {LocationId} couldn't read its stored password", locationId);
                 await RaiseAlertAsync(companyId, locationId, run.Error, cancellationToken);
                 return await SaveRunAsync(ctx, run, cancellationToken);
             }
@@ -322,7 +323,8 @@ public sealed class BookingImportService : IBookingImportService
 
             if (!fetch.IsSuccess)
             {
-                bool badLogin = fetch.Error!.Contains("sign-in", StringComparison.OrdinalIgnoreCase) || fetch.Error.Contains("rejected", StringComparison.OrdinalIgnoreCase);
+                _logger.LogWarning("Just Step booking import failed for location {LocationId}: {Error}", locationId, fetch.Error);
+                bool badLogin = string.Equals(fetch.Error, JustStepClient.RejectedSignInMessage, StringComparison.Ordinal);
                 run.Status = badLogin ? BookingImportRunStatus.LoginFailed : BookingImportRunStatus.Failed;
                 run.Error = Truncate(fetch.Error);
                 await RaiseAlertAsync(companyId, locationId, fetch.Error, cancellationToken);

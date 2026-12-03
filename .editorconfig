@@ -1,0 +1,23 @@
+root = true
+
+[*]
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+
+[*.{cs,razor}]
+indent_size = 4
+
+[*.{csproj,props,targets,xml,json,yml,yaml}]
+indent_size = 2
+
+[*.cs]
+# Braces of a `case X: { ... }` block sit level with `case`, as the code already does.
+csharp_indent_case_contents_when_block = false
+# Short object initialisers may stay on one line (`new X { A = 1, B = 2 }`).
+csharp_new_line_before_members_in_object_initializers = false
+csharp_new_line_before_members_in_anonymous_types = false
+
+[*.md]
+# Two trailing spaces are a line break in Markdown.
+trim_trailing_whitespace = false

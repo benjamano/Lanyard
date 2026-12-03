@@ -23,9 +23,13 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
   },
   ios: {
-    // The site doesn't draw under the notch or home indicator (no viewport-fit=cover), so iOS keeps
-    // it inside the safe area.
-    contentInset: 'automatic',
+    // Edge to edge: the site draws under the status bar and home indicator itself (App.razor's
+    // lanyard-ios-app styles, with viewport-fit=cover), so iOS mustn't add its own white margins.
+    // The site's change is live at once; this one needs a new app build.
+    contentInset: 'never',
+    // Tells the site this build draws edge to edge (App.razor's IsIosApp), so an older build,
+    // which still has iOS's margins, never gets the site's as well. Keeps "LanyardApp" too.
+    appendUserAgent: 'LanyardApp LanyardEdgeToEdge',
     // Swipe from the edge to go back, like Safari.
     allowsBackForwardNavigationGestures: true,
   },

@@ -26,7 +26,7 @@ public class ZoneScoreboardSignalRController(ILogger<ZoneScoreboardSignalRContro
         _connection.On<ZoneScoreboardSettingsDTO>(ClientHubMethods.ReceiveZoneScoreboardSettings, (settings) =>
         {
             _logger.LogInformation("Received ZoneScoreboardSettingsUpdated event from server.");
-            
+
             _packetSniffer.StartSniffingAsync(settings);
         });
     }

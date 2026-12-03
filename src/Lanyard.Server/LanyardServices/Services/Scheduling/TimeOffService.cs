@@ -761,7 +761,9 @@ public class TimeOffService(
             }
             // Staff are warned against everything they've asked for, pending included. A manager
             // recording time off approves it outright, so only what's already approved counts.
-            else if ((recordedByManager ? balance?.RemainingHours : balance?.RemainingAfterPendingHours) is decimal left && left - draft.Hours < 0)
+            else if (balance is not null
+                && (recordedByManager ? balance.RemainingHours : balance.RemainingAfterPendingHours) is decimal left
+                && left - draft.Hours < 0)
             {
                 decimal over = draft.Hours - left;
                 string pendingNote = balance.PendingHours > 0 ? ", counting your other pending requests" : string.Empty;

@@ -98,6 +98,7 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - Prefer explicit types over `var` (except anonymous type scenarios).
 - Use `Result<T>.Ok(...)` and `Result<T>.Fail(...)` in service methods.
 - Return user-meaningful error text for failure paths.
+- Nullable warnings are build errors (`Directory.Build.props`). Fix the cause with a null check, a nullable type or `[NotNullWhen(true)]` on a `Try*` out parameter. Don't add `#nullable disable` or `NoWarn`, and only use `!` where null genuinely can't happen.
 
 ### 4) Data access patterns
 
@@ -183,6 +184,8 @@ dotnet build LanyardApp.sln
 dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj
 ```
 
+Formatting follows `.editorconfig`, and CI's `format` job fails a PR whose C# files aren't formatted. Fix it locally with `dotnet format whitespace --folder --exclude .claude`, which needs no build and takes a few seconds. Keep `--exclude .claude`: `--folder` ignores `.gitignore`, so without it the command also reformats every session's worktree under `.claude/worktrees/`.
+
 App runtime defaults:
 - Web app URL from launch settings: `https://localhost:7175` (plus HTTP port).
 - WPF client expected env vars:
@@ -203,6 +206,14 @@ If troubleshooting local auth, inspect `src/Lanyard.Server/LanyardApp/Data/Devel
 2. Use Arrange-Act-Assert structure.
 3. Cover success and failure paths for new service methods.
 4. For data logic tests, prefer EF InMemory patterns already used by existing tests — see the `service-testing-patterns` skill for the exact convention.
+5. EF InMemory doesn't translate queries to SQL, enforce constraints or run raw-SQL migrations. When correctness depends on one of those (a GroupBy/subquery-heavy LINQ query, a unique index or exclusion constraint the code catches, the tenant filter, a migration), add a test under `src/Lanyard.Tests/Postgres/` with `[TestCategory("Postgres")]` and `PostgresTestDatabase`. These run in CI's `postgres-tests` job and are skipped (inconclusive) wherever `LANYARD_TEST_POSTGRES` isn't set. To run them locally against the docker-compose Postgres:
+
+   ```bash
+   LANYARD_TEST_POSTGRES="Host=localhost;Port=5432;Username=lanyard_dev;Password=lanyard_dev_password;Database=postgres" \
+     dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj --filter "TestCategory=Postgres"
+   ```
+
+   Each test gets its own throwaway database copied from a migrated template; nothing touches `lanyarddb`. See the `service-testing-patterns` skill.
 
 ### When a service-level unit test isn't enough
 
@@ -226,7 +237,7 @@ When you do need one, reuse `src/Lanyard.Tests/Integration/CustomWebApplicationF
 6. Add migrations if schema changed.
 7. Add or update tests.
 8. Add or update the area's help page and `HelpRegistry` entry if users will notice the change (enforced by `HelpCoverageTests`; see the `help-pages` skill).
-9. Build and run tests before completion.
+9. Build (no nullable errors), run `dotnet format whitespace --folder --exclude .claude`, and run tests before completion.
 
 ## Deep-Dive Skills
 
