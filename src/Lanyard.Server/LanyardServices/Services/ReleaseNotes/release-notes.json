@@ -1539,6 +1539,14 @@
     ]
   },
   {
+    "version": "1.4.78",
+    "releaseDate": "2026-12-03",
+    "summary": "Kiosk music copes better with a busy PC.",
+    "details": [
+      "Music on kiosks is less likely to skip when the PC is busy with video or projection (needs kiosk client 1.0.53)"
+    ]
+  },
+  {
     "version": "1.5.0",
     "releaseDate": "2026-12-03",
     "summary": "A new look for Lanyard: a cleaner layout, a new home page, and search to jump to any page.",
