@@ -13,7 +13,7 @@ public class ZoneScoreboardSettings
     public required string PreferredDeviceMacAddress { get; set; }
 
     public ZoneScoreboardVersion ZoneScoreboardVersion { get; set; }
-    
+
     // OPTIONAL: THIS IS THE IP ADDRESS THAT THE PACKETS ARE BEING SENT TO
     public string? DestinationIp { get; set; }
 

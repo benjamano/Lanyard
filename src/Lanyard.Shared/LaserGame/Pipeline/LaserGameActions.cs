@@ -66,13 +66,13 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
 
             return;
         }
-        
+
         if (int.TryParse(packetData[3], out int Score) == false)
         {
             _logger.LogWarning("Invalid data parsed for the Score figure! Value: {scoreValue}", packetData[3]);
             return;
         }
-        
+
         if (int.TryParse(packetData[7], out int Accuracy) == false)
         {
             _logger.LogWarning("Invalid data parsed for the Accuracy figure! Value: {accuracyValue}", packetData[7]);
@@ -95,7 +95,7 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
             case 2:
                 team = Team.Green;
                 break;
-                
+
         }
 
         _gameStateService.UpdatePlayerScore(new PlayerScoreDTO { GunId = GunId, Score = Score, Accuracy = Accuracy, Team = team });

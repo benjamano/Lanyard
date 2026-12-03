@@ -162,3 +162,21 @@ jobs:
         env:
           LANYARD_TEST_POSTGRES: Host=localhost;Port=5432;Username=lanyard_test;Password=lanyard_test_password;Database=postgres
         run: dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj -c Release -p:EnableWindowsTargeting=true --filter "TestCategory=Postgres"
+
+  # Whitespace formatting, by the repo's .editorconfig. Runs on Linux because the Windows checkout
+  # converts line endings to CRLF. Not a required check until it's added to the branch ruleset.
+  # To fix a failure locally (--exclude .claude, because --folder ignores .gitignore and would
+  # otherwise reformat other sessions' worktrees under .claude/worktrees):
+  #   dotnet format whitespace --folder --exclude .claude
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Check formatting
+        run: dotnet format whitespace --folder --exclude .claude --verify-no-changes --verbosity minimal
