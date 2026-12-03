@@ -1545,5 +1545,13 @@
     "details": [
       "Music on kiosks is less likely to skip when the PC is busy with video or projection (needs kiosk client 1.0.53)"
     ]
+  },
+  {
+    "version": "1.4.79",
+    "releaseDate": "2026-12-03",
+    "summary": "The Christmas theme is now just falling snow.",
+    "details": [
+      "Falling snow is back in the Christmas theme, and cards no longer have a layer of snow on top."
+    ]
   }
 ]
