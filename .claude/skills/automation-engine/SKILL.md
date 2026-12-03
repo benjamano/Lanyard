@@ -13,6 +13,8 @@ description: How AutomationEngineService actually works — why adding a new aut
 2. Add a new `IActionExecutor` implementation, registered `AddSingleton` in `Program.cs` (alongside the existing ones, e.g. `DmxSceneControlActionExecutor`).
 3. Wire it into the UI in `AddEditAutomationRuleDialog.razor` so a user can actually select it when building a rule.
 
+Safety net: `AutomationActionDispatchCoverageTests` fails if a constant has no registered executor, no `AutomationActionTargets` entry, no plain-words `AutomationActionDescriptions` text or no dialog option. `AutomationConditionAndTriggerCoverageTests` does the same for condition types (`ConditionRows`, `Validate`, the evaluator, the editor) and trigger types (the dialog, and named in `AutomationEngineService`).
+
 **`AutomationEngineService.ExecuteRuleAsync` does not throw or log an error if an action type has no matching executor — it silently records "Action type not supported" and moves on.** This is a classic silent-miss failure mode: a rule can be created and saved successfully (the constant/type exists), but if step 2 or step 3 was skipped, the rule appears to work from the UI while doing nothing at runtime. If a rule "isn't firing" and there's no exception anywhere, check first whether every action type it references actually has a registered `IActionExecutor` — don't assume the bug is in the rule's trigger/condition logic.
 
 ## Lazy init and the rule cache
