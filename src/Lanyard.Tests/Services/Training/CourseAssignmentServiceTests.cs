@@ -276,7 +276,7 @@ public class CourseAssignmentServiceTests
 
     // The three tests below cover the manager-facing "By Person" training tab, which passes a
     // LocationScope so one location's manager cannot read another location's training records.
-    // The null-scope case guards the opposite path - MyTraining and the home page call this
+    // The null-scope case guards the opposite path - MyTraining/OutstandingTrainingCard call this
     // for the signed-in user's own record, where every location's assignments must still show.
     private static async Task<(string userId, Location ipswich, Location wisbech)> SeedUserWithAssignmentsInTwoLocationsAsync(
         DbContextOptions<ApplicationDbContext> options)

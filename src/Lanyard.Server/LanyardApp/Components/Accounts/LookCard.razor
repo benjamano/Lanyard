@@ -1,0 +1,26 @@
+@inject IJSRuntime JS
+
+@* Which look this browser uses. Per device rather than per account, so trying it on a phone doesn't
+   change the computer at the front desk. *@
+
+<FluentSwitch Value="Look.IsNew" ValueChanged="SwitchAsync" Label="Use the new look (preview)" />
+<FluentText Size="TextSize.Size200">
+    A new menu, home page and search, and a cleaner design. It applies to this device only, and you can switch back at any time.
+</FluentText>
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
+    private async Task SwitchAsync(bool useNew)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("lanyardSetLook", useNew ? UiPreference.NewValue : "classic");
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+        {
+            // The page is already reloading.
+        }
+    }
+}

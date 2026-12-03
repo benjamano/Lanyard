@@ -4,6 +4,22 @@ Lanyard's own design system. Pages built from it don't use Fluent UI at all; pag
 yet still render Fluent components, which a bridge layer dresses in the same palette, type and radii.
 See every token and component live at **`/design`** in the running app.
 
+## Preview: two looks side by side
+
+The new look is opt-in, per browser, until it replaces the classic one. `UiPreference` (cookie
+`lanyard.look`) decides which layout `Routes.razor` uses and whether `lanyard-ui.css` is loaded at all, so
+the classic look never sees any of this. Pages are shared; only these differ:
+
+| | New look | Classic |
+|---|---|---|
+| Layout | `MainLayout` + `Shell/` | `ClassicLayout`, `NavMenu`, `MobileNavMenu`, `Footer` |
+| Home | `StaffHome` | `ClassicStaffHome` |
+| Sign in | `NewLogin`, `AuthPageShell` | `ClassicLogin`, `ClassicAuthPageShell` |
+
+**A new page or menu item needs adding to both menus** (`Shell/AppSidebar.razor` and `NavMenu.razor`).
+Until the classic look goes, shared pages must not use `Ly*` components: their styles aren't loaded there.
+To retire it, delete the Classic column, `UiPreference` and the `Look.IsNew` branches.
+
 ## Principles
 
 - **Neutral first.** Surfaces, borders and text are neutrals. The accent - the company's brand colour -

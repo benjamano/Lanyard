@@ -8,6 +8,12 @@
 
 <PageTitle>Lanyard UI</PageTitle>
 
+@if (!Look.IsNew)
+{
+    <p>This page shows the new look. Turn it on under <a href="/account/manage#look">Account Management</a> to see it.</p>
+    return;
+}
+
 <div class="ly-container design">
     <LyPageHeader>
         <Eyebrow><LyIcon Name="palette" Size="14" /> Design system</Eyebrow>
@@ -191,6 +197,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
     private string _view = "week";
     private bool _check = true;
     private bool _switch;

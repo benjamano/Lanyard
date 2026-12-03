@@ -1,0 +1,390 @@
+@inject NavigationManager Navigation
+@inject IThemeService ThemeService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Login</PageTitle>
+
+@if (CompanyId is null)
+{
+    <AuthPageShell Title="Sign in" Subtitle="Choose your company to continue.">
+        <ChildContent>
+            @if (!string.IsNullOrEmpty(ErrorMessage))
+            {
+                <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
+            }
+
+            <div class="company-picker" role="list">
+                @if (!CompanyOptions.Any())
+                {
+                    <span class="ly-skeleton login-skeleton"></span>
+                    <span class="ly-skeleton login-skeleton"></span>
+                }
+                else
+                {
+                    @foreach (LoginCompanyOption company in CompanyOptions)
+                    {
+                        <button type="button" role="listitem" class="company-picker-button" @onclick="@(() => SelectCompany(company.CompanyId))">
+                            @if (company.LogoFileId is Guid companyLogoFileId)
+                            {
+                                <span class="company-picker-logo">
+                                    <img src="@($"/api/companies/{company.CompanyId}/logo?v={companyLogoFileId:N}")" alt="" onerror="this.style.display='none'" />
+                                </span>
+                            }
+                            else
+                            {
+                                <LyAvatar Name="@company.Name" Size="36" Square="true" />
+                            }
+                            <span class="company-picker-name">@company.Name</span>
+                            <LyIcon Name="chevron-right" Size="16" Class="company-picker-chevron" />
+                        </button>
+                    }
+                }
+            </div>
+        </ChildContent>
+    </AuthPageShell>
+}
+else
+{
+    <AuthPageShell Title="Welcome back" Subtitle="@($"Sign in to {SelectedBranding?.Name ?? "your account"}.")"
+                   BackgroundImageUrl="@BackgroundImageUrl" LogoUrl="@SelectedLogoUrl" BrandName="@SelectedBranding?.Name">
+        <HeaderContent>
+            <a href="@BackLinkHref" class="login-back-link">
+                <LyIcon Name="arrow-left" Size="14" />
+                All companies
+            </a>
+        </HeaderContent>
+        <ChildContent>
+            @if (!string.IsNullOrEmpty(ErrorMessage))
+            {
+                <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
+            }
+
+            @* A plain HTML form with native inputs: it posts straight to the auth endpoint, works
+               before the circuit connects, and password managers fill it. *@
+            <form method="post" action="/api/auth/login-form" class="login-form" @ref="_loginForm">
+                <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                <input type="hidden" name="company" value="@CompanyId" />
+
+                <LyTextField Name="username" Label="Username or email" Icon="user" Required="true"
+                             Placeholder="you@example.com" Autocomplete="username" autocapitalize="none" spellcheck="false" />
+
+                <LyTextField Name="password" Type="password" Label="Password" Icon="key-round" Required="true"
+                             Placeholder="Your password" Autocomplete="current-password" />
+
+                @if (LocationOptions.Any())
+                {
+                    <LySelect TItem="LoginLocationOption" Id="locationId" Name="locationId" Label="Location" Icon="map-pin" Required="true"
+                              Placeholder="Select your location" Items="LocationOptions"
+                              OptionValue="@(o => o.LocationId.ToString())" OptionText="@(o => o.DisplayName)"
+                              SelectedValue="@_selectedLocationId?.ToString()"
+                              SelectedValueChanged="@(v => OnLocationChangedAsync(v))" />
+                }
+                else
+                {
+                    <span class="ly-skeleton login-skeleton"></span>
+                }
+
+                @* The checkbox has no Name, so it isn't posted itself - the hidden input carries its
+                   state. It's ticked from the first render, so a submit before the circuit connects
+                   still keeps the user signed in. *@
+                <LyCheckbox @bind-Value="_rememberMe" Label="Keep me signed in on this device" />
+                <input type="hidden" name="rememberMe" value="@(_rememberMe ? "true" : "false")" />
+
+                <LyButton Type="submit" Variant="LyVariant.Primary" Size="LySize.Large" Block="true" Class="login-submit">
+                    Sign in
+                </LyButton>
+
+                @* Only once the circuit has checked the browser can do passkeys - it needs JS,
+                   so the prerendered page never shows a button that can't work yet. *@
+                @if (_passkeysSupported)
+                {
+                    <div class="login-divider"><span>or</span></div>
+                    <LyButton Icon="scan-face" Size="LySize.Large" Block="true" Loading="@_passkeyBusy"
+                              OnClick="SignInWithPasskey" Class="login-passkey-button">
+                        Use Face ID or fingerprint
+                    </LyButton>
+                    @if (!string.IsNullOrEmpty(_passkeyMessage))
+                    {
+                        <p class="login-passkey-message" role="status">@_passkeyMessage</p>
+                    }
+                }
+            </form>
+        </ChildContent>
+    </AuthPageShell>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorMessage { get; set; }
+
+    [SupplyParameterFromQuery(Name = "company")]
+    public int? CompanyId { get; set; }
+
+    // This page prerenders, then initialises again on the interactive circuit. The company picker
+    // list, or the chosen company's branding and locations, are carried across from the prerender
+    // pass so the interactive pass renders the same data without re-querying it (and without the
+    // picker briefly collapsing back to "Loading companies..."). It is all public, pre-login data.
+    // LoadedForCompanyId is the guard: the skip only applies while the company in the query string
+    // still matches what the state was loaded for, so switching company in-circuit reloads as normal.
+    // StateLoaded is only set once a load fully succeeded, so a failed prerender-time lookup is
+    // retried on the interactive pass instead of being persisted as "done".
+    // SkipLastSnapshot: after a circuit pause/resume the page reloads fresh rather than reusing the
+    // last snapshot - only the prerender -> interactive hand-off is worth bridging.
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public bool StateLoaded { get; set; }
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public int? LoadedForCompanyId { get; set; }
+
+    // Set when the company in the query string was rejected (stale/deactivated id) and the page
+    // fell back to the picker. CompanyId is re-bound from the URL on every parameter set, so the
+    // skip path needs this to reproduce the fallback without re-querying.
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public bool RequestedCompanyRejected { get; set; }
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public List<LoginLocationOption> LocationOptions { get; set; } = [];
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public List<LoginCompanyOption> CompanyOptions { get; set; } = [];
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? SelectedAccentColor { get; set; }
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? SelectedLogoUrl { get; set; }
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? BackgroundImageUrl { get; set; }
+
+    // Which name and logo the installed app should use - see OnAfterRenderAsync.
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public CompanyBrandingInfo? SelectedBranding { get; set; }
+
+    // On by default: staff mostly log in from their own phone, where the installed app should
+    // stay signed in. Untick on a shared computer so closing the browser signs you out.
+    private bool _rememberMe = true;
+
+    // Chosen in OnParametersSetAsync, applied in OnAfterRenderAsync - see the comment there.
+    private string? _pendingThemeColor;
+    private string? _appliedThemeColor;
+    private int? _appliedAppCompanyId;
+
+    private ElementReference _loginForm;
+    private int? _selectedLocationId;
+    private bool _passkeysSupported;
+    private bool _passkeysChecked;
+    private bool _passkeyBusy;
+    private string? _passkeyMessage;
+
+    private string BackLinkHref => BuildLoginUrl(null);
+
+    // OnParametersSetAsync, not OnInitializedAsync: both login steps are the same routed
+    // component, so moving between them only changes the "company" query string - Blazor
+    // reuses this instance and re-invokes parameter binding rather than recreating it.
+    protected override async Task OnParametersSetAsync()
+    {
+        // The [PersistentState] binder supplies null on the first parameter set when there is
+        // nothing to restore (the prerender pass), overriding the field initialisers.
+        CompanyOptions ??= [];
+        LocationOptions ??= [];
+
+        if (StateLoaded && LoadedForCompanyId == CompanyId)
+        {
+            // Data already in hand for this company (restored from the prerender pass, or loaded
+            // earlier in this circuit). Only the theme still needs applying - see OnAfterRenderAsync.
+            if (RequestedCompanyRejected)
+            {
+                CompanyId = null;
+            }
+
+            _pendingThemeColor = CompanyId is null
+                ? BrandConstants.PrimaryColorHex
+                : BrandConstants.ResolveAccentColor(SelectedAccentColor);
+            return;
+        }
+
+        int? requestedCompanyId = CompanyId;
+
+        // Reset per-company state before the first await so a switch never shows (or submits) the
+        // previous company's locations or branding while the new company's are still loading.
+        StateLoaded = false;
+        RequestedCompanyRejected = false;
+        LocationOptions = [];
+        SelectedAccentColor = null;
+        SelectedLogoUrl = null;
+        SelectedBranding = null;
+        BackgroundImageUrl = null;
+
+        if (CompanyId is null)
+        {
+            StateLoaded = await LoadCompanyOptionsAsync();
+            LoadedForCompanyId = null;
+            _pendingThemeColor = BrandConstants.PrimaryColorHex;
+            return;
+        }
+
+        Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(CompanyId.Value);
+
+        if (!branding.IsSuccess)
+        {
+            // Stale/invalid company id in the URL - fall back to the company picker.
+            CompanyId = null;
+            RequestedCompanyRejected = true;
+            StateLoaded = await LoadCompanyOptionsAsync();
+            LoadedForCompanyId = requestedCompanyId;
+            _pendingThemeColor = BrandConstants.PrimaryColorHex;
+            return;
+        }
+
+        SelectedAccentColor = branding.Data!.ThemeColorHex;
+        // ?v= is the file id, so the browser can keep these for good and still pick up a new upload.
+        SelectedLogoUrl = branding.Data!.LogoFileId is Guid logoFileId ? $"/api/companies/{CompanyId}/logo?v={logoFileId:N}" : null;
+        SelectedBranding = branding.Data;
+        BackgroundImageUrl = branding.Data!.BackgroundImageFileId is Guid backgroundFileId
+            ? $"/api/companies/{CompanyId}/background?v={backgroundFileId:N}"
+            : null;
+
+        // Reflects the chosen company's brand color in the page's overall Fluent theme (not
+        // just the accent bar/submit button), using whatever light/dark mode is already active.
+        _pendingThemeColor = BrandConstants.ResolveAccentColor(SelectedAccentColor);
+
+        Result<List<LoginLocationOption>> result = await _companyLocationService.GetLoginLocationOptionsAsync(CompanyId);
+
+        if (result.IsSuccess)
+        {
+            LocationOptions = result.Data!;
+            LoadedForCompanyId = requestedCompanyId;
+            StateLoaded = true;
+        }
+    }
+
+    // ThemeService.SetThemeAsync goes through JS interop, and this page is statically prerendered
+    // before the interactive circuit exists. Calling it from OnParametersSetAsync threw
+    // "JavaScript interop calls cannot be issued at this time" on every single render of /login;
+    // MainLayout's ErrorBoundary caught that and rendered its error content, so the prerendered
+    // HTML shipped "Something went wrong" and only got replaced by the real page a beat later when
+    // the circuit connected and the component re-ran successfully. That was the error flash people
+    // saw after logging out.
+    //
+    // So the colour is chosen during parameter binding and applied here, where interop is legal.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_passkeysChecked)
+        {
+            _passkeysChecked = true;
+            _passkeysSupported = await JSRuntime.InvokeAsync<bool>("lanyardPasskeys.isSupported");
+
+            if (_passkeysSupported)
+            {
+                StateHasChanged();
+            }
+        }
+
+        // Picking a company only changes the query string in-circuit, so App.razor's <head> still
+        // links whatever manifest the page first loaded with. Swap it to this company's name and icons,
+        // so "Install app"/"Add to Home Screen" from here uses them.
+        if (CompanyId is int appCompanyId && StateLoaded && SelectedBranding is CompanyBrandingInfo selectedBranding
+            && appCompanyId != _appliedAppCompanyId)
+        {
+            _appliedAppCompanyId = appCompanyId;
+            AppInstallLinks installLinks = AppInstallLinks.For(selectedBranding);
+            await JSRuntime.InvokeVoidAsync("lanyardSetAppCompany", appCompanyId, installLinks.ManifestHref, installLinks.AppleTouchIconHref, installLinks.AppName);
+        }
+
+        if (_pendingThemeColor is null || _pendingThemeColor == _appliedThemeColor)
+        {
+            return;
+        }
+
+        _appliedThemeColor = _pendingThemeColor;
+
+        await ThemeService.SetThemeAsync(_pendingThemeColor);
+        await JSRuntime.InvokeVoidAsync("lanyardSetStatusBarColor", _pendingThemeColor);
+    }
+
+    private async Task<bool> LoadCompanyOptionsAsync()
+    {
+        Result<List<LoginCompanyOption>> result = await _companyLocationService.GetLoginCompanyOptionsAsync();
+
+        if (!result.IsSuccess)
+        {
+            return false;
+        }
+
+        CompanyOptions = result.Data!;
+        return true;
+    }
+
+    private void SelectCompany(int companyId)
+    {
+        Navigation.NavigateTo(BuildLoginUrl(companyId));
+    }
+
+    // A location can carry its own colour, so picking one re-colours the page to match.
+    private async Task OnLocationChangedAsync(string? value)
+    {
+        if (!int.TryParse(value, out int locationId))
+        {
+            return;
+        }
+
+        OnLocationChanged(locationId);
+
+        string accent = BrandConstants.ResolveAccentColor(SelectedAccentColor);
+
+        if (accent != _appliedThemeColor)
+        {
+            _appliedThemeColor = accent;
+            await ThemeService.SetThemeAsync(accent);
+            await JSRuntime.InvokeVoidAsync("lanyardSetStatusBarColor", accent);
+        }
+    }
+
+    private void OnLocationChanged(int locationId)
+    {
+        _selectedLocationId = locationId;
+        _passkeyMessage = null;
+        LoginLocationOption? option = LocationOptions.FirstOrDefault(x => x.LocationId == locationId);
+
+        SelectedAccentColor = option?.ThemeColorHex;
+        SelectedLogoUrl = option?.LogoFileId is Guid logoFileId ? $"/api/companies/{option.CompanyId}/logo?v={logoFileId:N}" : null;
+    }
+
+    private async Task SignInWithPasskey()
+    {
+        // Checked before the Face ID / fingerprint prompt rather than after, so nobody scans their
+        // face only to be told they missed a field.
+        if (LocationOptions.Any() && _selectedLocationId is null)
+        {
+            _passkeyMessage = "Choose your location first.";
+            return;
+        }
+
+        _passkeyBusy = true;
+        _passkeyMessage = null;
+
+        PasskeyResult result = await JSRuntime.InvokeAsync<PasskeyResult>("lanyardPasskeys.signIn", _loginForm);
+
+        // On success the form has been submitted and the browser is leaving this page.
+        if (!result.Ok)
+        {
+            _passkeyBusy = false;
+            _passkeyMessage = result.Message;
+        }
+    }
+
+    private sealed record PasskeyResult(bool Ok, bool Cancelled, string? Message);
+
+    private string BuildLoginUrl(int? companyId)
+    {
+        return Navigation.GetUriWithQueryParameters("/login", new Dictionary<string, object?>
+        {
+            ["company"] = companyId,
+            ["returnUrl"] = string.IsNullOrEmpty(ReturnUrl) ? null : ReturnUrl
+        });
+    }
+}

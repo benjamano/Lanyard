@@ -6,6 +6,7 @@
 @inject NavigationManager Navigation
 
 <CascadingAuthenticationState>
+<CascadingValue Value="_look" IsFixed="true">
     <LayoutView Layout="@GetLayout()">
         <Router AppAssembly="@typeof(Program).Assembly" NotFoundPage="typeof(StaffNotFound)">
             <Found Context="routeData">
@@ -13,9 +14,18 @@
             </Found>
         </Router>
     </LayoutView>
+</CascadingValue>
 </CascadingAuthenticationState>
 
 @code {
+    [Parameter]
+    public bool UsesNewLook { get; set; }
+
+    private UiPreference _look = new(false);
+
+    // Set once: changing looks reloads the page.
+    protected override void OnInitialized() => _look = new UiPreference(UsesNewLook);
+
     private Type GetLayout()
     {
         // Full-screen device pages with no staff chrome. Matched on whole path segments - a substring
@@ -27,7 +37,7 @@
 
         return IsUnder("/kiosk") || IsUnder("/video-publisher") || path.Equals("/rota/terminal", StringComparison.OrdinalIgnoreCase)
             ? typeof(EmptyLayout)
-            : typeof(MainLayout);
+            : UsesNewLook ? typeof(MainLayout) : typeof(ClassicLayout);
     }
 
     private void OnNavigateHandler(NavigationContext context)

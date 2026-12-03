@@ -19,6 +19,7 @@
 @inject Lanyard.Application.Services.OperationsAlerts.IOperationsAlertEventBus OperationsAlertEvents
 @inject ShellNavState Shell
 @inject AppInfo AppInfo
+@inject IJSRuntime JS
 
 @* The staff navigation. On a desktop it's the column down the left; on a phone the same element
    slides in as a drawer from the top bar's menu button (see .ly-sidebar in lanyard-ui.css). *@
@@ -97,6 +98,12 @@
 
     <div class="ly-sidebar-footer">
         <ul class="ly-nav-list">
+            <li>
+                <button type="button" class="ly-nav-link" @onclick="UseClassicLookAsync">
+                    <LyIcon Name="rotate-ccw-clock" Size="16" />
+                    <span class="ly-nav-label">Back to the old look</span>
+                </button>
+            </li>
             <li>@Link(new NavItem("Help", "/help", "circle-question-mark"), icon: true)</li>
         </ul>
 
@@ -667,6 +674,18 @@
         ShiftClaimEventBus.OnChanged -= OnShiftClaimsChanged;
         ChatUnread.Changed -= OnChatUnreadChanged;
         OperationsAlertEvents.OnChanged -= OnOperationsAlertChanged;
+    }
+
+    private async Task UseClassicLookAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("lanyardSetLook", "classic");
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+        {
+            // The page is already reloading.
+        }
     }
 
     // /api/auth/logout is a controller endpoint, not an @page, so it must not be reached through

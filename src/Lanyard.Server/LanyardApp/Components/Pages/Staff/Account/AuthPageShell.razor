@@ -1,6 +1,8 @@
 @* The frame for the sign-in pages: the form on one side, the company's picture (or Lanyard's own
    pattern) on the other. On a phone the picture panel goes and the form has the screen. *@
 
+@if (Look.IsNew)
+{
 <div class="auth">
     <div class="auth-panel">
         <header class="auth-brand">
@@ -44,8 +46,16 @@
         </div>
     </aside>
 </div>
+}
+else
+{
+    <ClassicAuthPageShell Title="@Title" HeaderContent="HeaderContent" BackgroundImageUrl="@BackgroundImageUrl">@ChildContent</ClassicAuthPageShell>
+}
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
     [Parameter]
     public string Title { get; set; } = string.Empty;
 

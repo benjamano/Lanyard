@@ -166,7 +166,7 @@ public class TerminalPairingIntegrationTests
         string html = await response.Content.ReadAsStringAsync();
 
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
-        StringAssert.Contains(html, "Rota builder");
+        StringAssert.Contains(html, "Rota Builder");
         StringAssert.Contains(html, "Pair this device as a terminal");
     }
 }

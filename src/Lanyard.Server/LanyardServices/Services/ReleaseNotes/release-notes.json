@@ -1549,16 +1549,13 @@
   {
     "version": "1.5.0",
     "releaseDate": "2026-12-03",
-    "summary": "A new look for Lanyard: a cleaner layout, a new home page, and search to jump to any page.",
+    "summary": "Try Lanyard's new look: a new menu, home page and search, whenever you like.",
     "details": [
-      "Lanyard has its own design: a new typeface, calmer colours, and your company's colour used for the main action and where you are, in light and dark.",
-      "The menu down the left is reorganised into Home, My work, Management, Venue and Admin. Groups such as Rota and Parties open in place, and counts of things waiting for you show beside them.",
-      "Press Ctrl+K (⌘K on a Mac), or / , or the Search button, to jump to any page or switch theme by typing its name.",
-      "The home page shows your next shift, your hours this week, your training and unread messages, plus anything waiting for your approval.",
-      "The sign-in page is redesigned, with your company's picture or colour beside the form.",
-      "On a phone, the bar along the bottom has Home, Shifts, Training, Chat and a Menu button that opens the full menu. Logout is at the bottom of that menu.",
-      "The help page for kiosks now has the menu and page layout, as the others do.",
-      "On Account Management, Face ID and two-factor settings no longer occasionally fail to load."
+      "Select Try the new look near the bottom of the menu to switch. It only changes the device you're using, and Back to the old look puts it back. You can also switch under New Look on Account Management.",
+      "The new look has a cleaner design in light and dark, a reorganised menu, and search: press Ctrl+K (⌘K on a Mac) to jump to any page.",
+      "Its home page shows your next shift, your hours this week, your training and unread messages, plus anything waiting for your approval.",
+      "In both looks: the Kiosks help page has its menu back, File manager's buttons no longer have oversized icons, and the Music mini player no longer covers the bar along the bottom of a phone.",
+      "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list."
     ]
   }
 ]

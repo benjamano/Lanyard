@@ -1980,3 +1980,10 @@ body:not([data-theme="dark"]) .ly-only-dark { display: none; }
         text-overflow: ellipsis;
     }
 }
+
+/* Cards that clip their rows to the corners would clip the Christmas snow on top of them too. */
+body[data-season="christmas"] .ly-content .ly-card--flush { overflow: visible; }
+
+/* The loading screen, in the new look's colours. */
+html #app-splash { background-color: #f6f6f7; }
+html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }

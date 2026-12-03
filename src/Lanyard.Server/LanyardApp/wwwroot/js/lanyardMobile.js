@@ -359,9 +359,11 @@ window.lanyardMobile = (() => {
         }
     }
 
-    // The page's own top bar is light or dark with the theme, so the clock over it is too.
+    // The classic header is always the brand colour, so its clock is white. The new look's top bar is
+    // light or dark with the theme, so the clock over it is too.
     function statusBarForPage() {
-        statusBarText(document.body?.getAttribute('data-theme') === 'dark');
+        const newLook = document.documentElement.dataset.look === 'new';
+        statusBarText(!newLook || document.body?.getAttribute('data-theme') === 'dark');
     }
 
     function applyLook(container, look) {
