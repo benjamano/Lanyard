@@ -480,6 +480,16 @@ builder.Services.Configure<IdentityPasskeyOptions>(options =>
     // so the host header alone shouldn't decide it. Changing it later strands every existing passkey.
     string? serverDomain = builder.Configuration["Passkeys:ServerDomain"];
     options.ServerDomain = string.IsNullOrWhiteSpace(serverDomain) ? null : serverDomain.Trim();
+
+    // The site's own origin as usual, plus the Android app's (its WebView makes passkeys as the app).
+    options.ValidateOrigin = context =>
+    {
+        Lanyard.Application.Services.MobileApp.MobileAppOptions app = context.HttpContext.RequestServices
+            .GetRequiredService<IOptions<Lanyard.Application.Services.MobileApp.MobileAppOptions>>().Value;
+        string? requestOrigin = context.HttpContext.Request.Headers.Origin is [string single] ? single : null;
+        return ValueTask.FromResult(Lanyard.Application.Services.MobileApp.PasskeyOrigins.IsValid(
+            context.Origin, context.CrossOrigin, requestOrigin, app));
+    };
 });
 
 builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>

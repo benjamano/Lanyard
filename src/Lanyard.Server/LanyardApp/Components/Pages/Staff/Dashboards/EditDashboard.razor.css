@@ -5,7 +5,8 @@
     --designer-chrome: 132px;
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - var(--designer-chrome));
+    /* The safe areas are 0 except in the iPhone app, whose header and bottom bar grow by them. */
+    height: calc(100dvh - var(--designer-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     min-height: 520px;
     border: 1px solid var(--colorNeutralStroke2);
     border-radius: var(--borderRadiusXLarge);
@@ -172,7 +173,7 @@
         z-index: 20;
         left: 12px;
         right: 12px;
-        bottom: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
         max-height: 70dvh;
         border: 1px solid var(--colorNeutralStroke2);
         border-radius: var(--borderRadiusXLarge);
