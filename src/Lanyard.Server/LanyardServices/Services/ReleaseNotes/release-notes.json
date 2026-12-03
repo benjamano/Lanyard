@@ -1528,5 +1528,14 @@
       "A kiosk show with one scene used to redraw that scene each time its duration ran out (every 10 seconds by default), restarting live cameras and reloading dashboards, notes included. The scene now stays on screen as it is until the show moves to a different scene. Pressing Skip still redraws it, if a screen needs a refresh.",
       "This applies while a kiosk is connected to Lanyard. A kiosk playing its offline copy of a show still redraws the scene each time, until a later kiosk update."
     ]
+  },
+  {
+    "version": "1.4.77",
+    "releaseDate": "2026-12-02",
+    "summary": "The Christmas theme no longer has Christmas lights or falling snow.",
+    "details": [
+      "The string of twinkling Christmas lights on the top card of each page has gone, and so has the falling snow. Cards still get a layer of snow on top.",
+      "Fixed the Halloween theme's pumpkins, bats and cobwebs not showing, caused by a mistake in the theme's stylesheet."
+    ]
   }
 ]
