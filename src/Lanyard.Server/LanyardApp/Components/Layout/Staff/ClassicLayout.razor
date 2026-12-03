@@ -24,6 +24,7 @@
                 </Authorized>
             </AuthorizeView>
 
+            <div class="header-brand">
             <FluentLink Href="/" Class="nav-brand">
                 <FluentText Weight="TextWeight.Bold" Size="TextSize.Size500" Style="color:white;">
                     <span>
@@ -31,6 +32,16 @@
                     </span>
                 </FluentText>
             </FluentLink>
+                @* On a phone the preview switch takes the location's place beside the buttons, so it sits here. *@
+                @if (_locationDisplayName is not null)
+                {
+                    <AuthorizeView>
+                        <Authorized>
+                            <span class="header-brand-location" title="@($"You are signed in to {_locationDisplayName}")">@DemoBranding.RebrandLocationName(_locationDisplayName)</span>
+                        </Authorized>
+                    </AuthorizeView>
+                }
+            </div>
 
             <FluentSpacer />
 
@@ -73,6 +84,9 @@
 
                 <AuthorizeView>
                     <Authorized>
+                        <div class="header-preview">
+                            <PreviewSwitch />
+                        </div>
                         <WhatsNewButton />
                     </Authorized>
                 </AuthorizeView>

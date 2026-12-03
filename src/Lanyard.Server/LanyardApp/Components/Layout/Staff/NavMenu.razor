@@ -4,7 +4,6 @@
 @implements IDisposable
 
 @inject NavigationManager NavigationManager
-@inject IJSRuntime JS
 @inject ISecurityService SecurityService
 @inject AuthenticationStateProvider AuthStateProvider
 @inject Lanyard.Application.Services.Feedback.IFeedbackService Feedback
@@ -361,10 +360,6 @@
         <FluentNav Margin="Margin.Top2" Density="NavDensity.Medium" Padding="@Padding.All3">
             @if (_isAuthenticated)
             {
-                <FluentNavItem OnClick="UseNewLookAsync" IconRest="@(new Icons.Regular.Size20.Sparkle())"
-                               IconActive="@(new Icons.Filled.Size20.Sparkle())">
-                    Try the new look
-                </FluentNavItem>
                 <FluentNavItem Href="/help" IconRest="@(new Icons.Regular.Size20.QuestionCircle())"
                                IconActive="@(new Icons.Filled.Size20.QuestionCircle())">
                     Help
@@ -623,17 +618,5 @@
     // finds no matching route, and only then falls back to a forced browser navigation - leaving
     // the still-authenticated layout rendered at a URL that has no route for the duration of the
     // round trip. forceLoad bypasses the router so the browser hits the endpoint in one hop.
-    private async Task UseNewLookAsync()
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("lanyardSetLook", UiPreference.NewValue);
-        }
-        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
-        {
-            // The page is already reloading.
-        }
-    }
-
     private void Logout() => NavigationManager.NavigateTo("/api/auth/logout", forceLoad: true);
 }
