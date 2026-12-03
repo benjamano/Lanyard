@@ -400,7 +400,7 @@ public class WidgetDispatchCoverageTests
             Type clr = Nullable.GetUnderlyingType(info.PropertyType) ?? info.PropertyType;
             object? next;
 
-            if (ValidSamples.TryGetValue($"{widget.GetType().Name}.{property.Name}", out Func<object> sample))
+            if (ValidSamples.TryGetValue($"{widget.GetType().Name}.{property.Name}", out Func<object>? sample))
             {
                 next = sample();
             }
