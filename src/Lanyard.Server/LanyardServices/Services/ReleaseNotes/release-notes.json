@@ -1510,5 +1510,14 @@
       "The scroll bar no longer flashes down the right-hand side of pages in the iPhone app, and the side menu's close button stays clear of the clock.",
       "On phones, Chat no longer runs off the right-hand side of the screen, so the New button and the end of each message preview are visible again."
     ]
+  },
+  {
+    "version": "1.4.75",
+    "releaseDate": "2026-12-02",
+    "summary": "The Just Step booking import now says when Just Step wants the account's email verified.",
+    "details": [
+      "If Just Step Online holds the import's account on its \"Verify your email address\" page, the failed import run and its alert now say so and explain how to clear it, instead of a general error.",
+      "Imports that fail because Just Step is busy or its pages changed are no longer shown as Login failed; that label is now only used when the email or password is rejected."
+    ]
   }
 ]
