@@ -1,48 +1,188 @@
-.auth-page-shell {
-    position: relative;
-    overflow: hidden;
-    /* .fluent-layout-item[area="content"] (this element's direct parent) is a genuine,
-       definitely-sized box - Fluent's grid already stretches it to exactly "the viewport minus
-       header/footer" - so height:100% resolves correctly here. A viewport-unit height
-       (100vh/100dvh) would instead match the FULL viewport, overshooting that box by roughly
-       the header+footer height and creating an unwanted extra scroll range within Fluent's own
-       internally-scrolling content pane (confirmed via computed styles: that pane is
-       overflow:auto, not the page itself). */
-    height: 100%;
-    min-height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
+.auth {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    min-height: 100dvh;
+    background: var(--ly-surface);
 }
 
-.auth-page-shell-backdrop {
-    /* Fixed to the actual browser viewport, not sized off .auth-page-shell's own box - on
-       mobile, dvh recalculates live as the address bar collapses/expands during scroll, so an
-       absolutely-positioned backdrop sized off a dvh-tall parent could shrink out from under
-       itself mid-scroll and expose blank page background. position:fixed sidesteps that
-       entirely: it always covers exactly the current viewport, independent of scroll position
-       or document height, so it also can't add any extra scrollable height of its own. */
-    position: fixed;
+/* Form side ------------------------------------------------------------------------------- */
+
+.auth-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 28px 40px;
+}
+
+.auth-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+}
+
+.auth-brand-mark {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    font-weight: 650;
+    font-size: 16px;
+    box-shadow: var(--ly-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.auth-brand-name {
+    font-weight: 620;
+    font-size: var(--ly-text-lg);
+    letter-spacing: -0.02em;
+    color: var(--ly-text);
+}
+
+.auth-brand-logo {
+    max-height: 36px;
+    max-width: 180px;
+    object-fit: contain;
+}
+
+.auth-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    max-width: 380px;
+    margin: 0 auto;
+    padding: 48px 0;
+}
+
+.auth-title {
+    margin: 0;
+    font-size: var(--ly-text-3xl);
+    font-weight: 620;
+    letter-spacing: -0.028em;
+    line-height: 1.15;
+}
+
+.auth-subtitle {
+    margin: 8px 0 0;
+    color: var(--ly-text-2);
+}
+
+.auth-content {
+    margin-top: 28px;
+}
+
+.auth-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.auth-footer a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.auth-footer a:hover {
+    color: var(--ly-text);
+    text-decoration: underline;
+}
+
+/* Picture side ------------------------------------------------------------------------------- */
+
+.auth-aside {
+    position: relative;
+    margin: 12px;
+    border-radius: var(--ly-r-xl);
+    overflow: hidden;
+    background: #0d1310;
+    color: #fff;
+    isolation: isolate;
+}
+
+.auth-aside-image {
+    position: absolute;
     inset: 0;
     background-size: cover;
     background-position: center;
-    filter: blur(4px);
-    transform: scale(1.1); /* hides blurred edge artifacts */
-    z-index: 0;
+    z-index: -2;
 }
 
-.auth-page-shell-backdrop::after {
-    content: "";
+/* No picture uploaded: the company colour, deepened, with a fine grid and a soft light. */
+.auth-aside--pattern {
+    background:
+        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--ly-accent) 70%, white 8%) 0%, transparent 55%),
+        linear-gradient(160deg, color-mix(in oklab, var(--ly-accent) 78%, black) 0%, color-mix(in oklab, var(--ly-accent) 28%, #050806) 100%);
+}
+
+.auth-aside--pattern::before {
+    content: '';
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.25);
+    z-index: -1;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(ellipse 90% 70% at 70% 20%, black 20%, transparent 75%);
+    mask-image: radial-gradient(ellipse 90% 70% at 70% 20%, black 20%, transparent 75%);
 }
 
-.auth-page-shell ::deep .auth-page-shell-card {
-    position: relative;
-    z-index: 1;
-    width: 340px;
-    max-width: 90vw;
-    padding: 32px;
+/* Keeps the caption readable over any photo. */
+.auth-aside::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.12) 45%, transparent 70%);
+}
+
+.auth-aside-caption {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    bottom: 40px;
+}
+
+.auth-aside-title {
+    max-width: 18ch;
+    font-size: var(--ly-text-3xl);
+    font-weight: 600;
+    letter-spacing: -0.028em;
+    line-height: 1.15;
+}
+
+.auth-aside-text {
+    margin-top: 12px;
+    max-width: 44ch;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: var(--ly-text-md);
+}
+
+@media (max-width: 991.98px) {
+    .auth {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .auth-aside {
+        display: none;
+    }
+
+    .auth-panel {
+        padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+    }
+
+    .auth-body {
+        justify-content: flex-start;
+        padding: 40px 0 32px;
+    }
+
+    .auth-title {
+        font-size: var(--ly-text-2xl);
+    }
 }

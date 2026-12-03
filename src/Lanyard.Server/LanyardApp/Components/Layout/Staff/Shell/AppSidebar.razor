@@ -1,0 +1,657 @@
+@using Lanyard.App.Components.UI
+@using Lanyard.Shared.DTO
+@using Lanyard.Application.Services.Scheduling
+@implements IDisposable
+
+@inject NavigationManager NavigationManager
+@inject ISecurityService SecurityService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject Lanyard.Application.Services.Feedback.IFeedbackService Feedback
+@inject ITimeOffService TimeOffService
+@inject ITimeOffEventBus TimeOffEventBus
+@inject IShiftClaimService ShiftClaimService
+@inject IShiftClaimEventBus ShiftClaimEventBus
+@inject Lanyard.App.Services.ChatUnreadTracker ChatUnread
+@inject Lanyard.Application.Services.Chat.IChatModerationService ChatModeration
+@inject ICompanyFeatureService CompanyFeatures
+@inject IFileLibraryService FileLibrary
+@inject Lanyard.Application.Services.OperationsAlerts.IOperationsAlertService OperationsAlerts
+@inject Lanyard.Application.Services.OperationsAlerts.IOperationsAlertEventBus OperationsAlertEvents
+@inject ShellNavState Shell
+@inject AppInfo AppInfo
+
+@* The staff navigation. On a desktop it's the column down the left; on a phone the same element
+   slides in as a drawer from the top bar's menu button (see .ly-sidebar in lanyard-ui.css). *@
+
+<aside class="ly-sidebar" id="ly-sidebar" aria-label="Main navigation">
+    <div class="ly-workspace">
+        @if (Shell.LogoUrl is not null)
+        {
+            <span class="ly-workspace-mark ly-workspace-mark--logo"><img src="@Shell.LogoUrl" alt="" /></span>
+        }
+        else
+        {
+            <span class="ly-workspace-mark" aria-hidden="true">@(Shell.CompanyName is { Length: > 0 } name ? char.ToUpperInvariant(name[0]) : 'λ')</span>
+        }
+        <div class="ly-workspace-text">
+            <div class="ly-workspace-name">@(Shell.CompanyName ?? "Lanyard")</div>
+            @if (Shell.LocationName is not null)
+            {
+                <div class="ly-workspace-location" title="@($"You are signed in to {Shell.LocationName}")">
+                    <LyIcon Name="map-pin" Size="12" StrokeWidth="2" />
+                    @Shell.LocationName
+                </div>
+            }
+        </div>
+    </div>
+
+    <button type="button" class="ly-search-trigger" @onclick="OnSearch" aria-keyshortcuts="Control+K Meta+K">
+        <LyIcon Name="search" Size="15" />
+        <span>Search</span>
+        <LyKbd>@ShortcutLabel</LyKbd>
+    </button>
+
+    <nav class="ly-nav" aria-label="Pages">
+        @foreach (NavSection section in Shell.Sections)
+        {
+            <div class="ly-nav-section">
+                @if (section.Title is not null)
+                {
+                    <div class="ly-nav-section-title">@section.Title</div>
+                }
+                <ul class="ly-nav-list">
+                    @foreach (NavItem item in section.Items)
+                    {
+                        @if (item.IsGroup)
+                        {
+                            bool open = IsGroupOpen(item);
+                            <li class="ly-nav-group" data-open="@(open ? "true" : "false")">
+                                <button type="button" class="ly-nav-link" aria-expanded="@(open ? "true" : "false")"
+                                        title="@item.CountLabel" @onclick="() => ToggleGroup(item)">
+                                    <LyIcon Name="@item.Icon" Size="16" />
+                                    <span class="ly-nav-label">@item.Label</span>
+                                    @if (!open && item.TotalCount > 0)
+                                    {
+                                        <span class="ly-count" aria-label="@item.CountLabel">@CountText(item.TotalCount)</span>
+                                    }
+                                    <LyIcon Name="chevron-right" Size="14" Class="ly-nav-chevron" />
+                                </button>
+                                <ul class="ly-nav-list ly-nav-children">
+                                    @foreach (NavItem child in item.Children!)
+                                    {
+                                        <li>@Link(child, icon: false)</li>
+                                    }
+                                </ul>
+                            </li>
+                        }
+                        else
+                        {
+                            <li>@Link(item, icon: true)</li>
+                        }
+                    }
+                </ul>
+            </div>
+        }
+    </nav>
+
+    <div class="ly-sidebar-footer">
+        <ul class="ly-nav-list">
+            <li>@Link(new NavItem("Help", "/help", "circle-question-mark"), icon: true)</li>
+        </ul>
+
+        <div class="ly-user">
+            <a href="/account/manage" class="ly-user-link" title="Account settings">
+                <LyAvatar Name="@Shell.UserName" Size="30" />
+                <span class="ly-user-text">
+                    <span class="ly-user-name">@Shell.UserName</span>
+                    <span class="ly-user-meta">@Shell.RoleLabel</span>
+                </span>
+            </a>
+            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="log-out" Title="Sign out" AriaLabel="Sign out" OnClick="Logout" />
+        </div>
+        <div class="ly-sidebar-legal">
+            <a href="/privacy">Privacy</a>
+            <a href="/whats-new">v@(AppInfo.Version)</a>
+        </div>
+    </div>
+</aside>
+
+@code {
+    [Parameter] public EventCallback OnSearch { get; set; }
+
+    // "Ctrl K", or "⌘K" on a Mac - MainLayout learns which from the browser.
+    [Parameter] public string ShortcutLabel { get; set; } = "Ctrl K";
+
+    private bool _isAuthenticated;
+    private bool _isAdmin;
+    private bool _isPlatformAdmin;
+    private bool _isManager;
+    private bool _canControlMusic;
+    private bool _canManageDmx;
+    private bool _canManageFiles;
+    private bool _hasSharedFiles;
+    private bool _canPostAnnouncements;
+    private bool _canPlayAudioClips;
+    private string? _displayName;
+    private int _pendingTimeOff;
+    private int _pendingShiftRequests;
+    private int? _shiftRequestsLocationId;
+    private int _openChatReports;
+    private int _unreviewedFeedback;
+    private int _openAlerts;
+    private Lanyard.Application.Services.OperationsAlerts.OperationsAlertViewer? _alertViewer;
+
+    // Groups the person opened or closed by hand. A group holding the current page is open unless
+    // they closed it.
+    private readonly HashSet<string> _openedGroups = [];
+    private readonly HashSet<string> _closedGroups = [];
+
+    // Modules this user's location doesn't have (CompanyFeatureService). Read once per circuit, like
+    // the roles above, so a switch flipped mid-session shows here after a reload; the route gate
+    // blocks the pages straight away regardless.
+    private IReadOnlySet<CompanyFeature> _hiddenFeatures = new HashSet<CompanyFeature>();
+
+    private bool Has(CompanyFeature feature) => !_hiddenFeatures.Contains(feature);
+
+    private MusicNavLinks MusicLinks =>
+        MusicNavLinks.For(_canControlMusic, _canPlayAudioClips, Has(CompanyFeature.AudioClips), _isManager);
+
+    // People who can post announcements see the link under My work, unless they're a manager, in
+    // which case it sits with the rest of Communication.
+    private bool CanSeeAnnouncements => _canPostAnnouncements && Has(CompanyFeature.Announcements);
+    private bool ShowOwnAnnouncementsLink => CanSeeAnnouncements && !_isManager;
+    private bool ShowManagerAnnouncementsLink => CanSeeAnnouncements && _isManager;
+
+    private string? ShiftRequestsTooltip => _pendingShiftRequests switch
+    {
+        0 => null,
+        1 => "1 pick-up, call-off or swap waiting for you",
+        _ => $"{_pendingShiftRequests} pick-ups, call-offs or swaps waiting for you"
+    };
+
+    private string? RotaTooltip => string.Join(" · ", new[] { PendingTooltip, ShiftRequestsTooltip }.Where(x => x is not null)) is { Length: > 0 } text ? text : null;
+
+    private string? PendingTooltip => _pendingTimeOff switch
+    {
+        0 => null,
+        1 => "1 time-off request waiting for approval",
+        _ => $"{_pendingTimeOff} time-off requests waiting for approval"
+    };
+
+    private static string CountText(int count) => count > 99 ? "99+" : count.ToString();
+
+    protected override async Task OnInitializedAsync()
+    {
+        NavigationManager.LocationChanged += OnLocationChanged;
+        Shell.Changed += OnShellChanged;
+
+        AuthenticationState state = await AuthStateProvider.GetAuthenticationStateAsync();
+        System.Security.Claims.ClaimsPrincipal user = state.User;
+
+        _isAuthenticated = user.Identity?.IsAuthenticated == true;
+        _isAdmin = user.IsInRole("Admin");
+        _isPlatformAdmin = user.IsInRole(LanyardRoles.PlatformAdmin);
+        _isManager = _isAdmin || user.IsInRole("Manager");
+        // Everyone /music lets in (MusicRoles.Use).
+        _canControlMusic = _isManager || user.IsInRole(MusicRoles.CanControlMusic) || user.IsInRole(MusicRoles.CanManagePlaylists);
+        _canManageDmx = _isAdmin || user.IsInRole("CanManageDmxSystems");
+        _canManageFiles = _isAdmin || user.IsInRole("CanManageFiles");
+        _canPostAnnouncements = _isAdmin || user.IsInRole("CanPostAnnouncements");
+        _canPlayAudioClips = _isManager || user.IsInRole("CanPlayAudioClips");
+
+        if (_isAuthenticated)
+        {
+            _hiddenFeatures = await CompanyFeatures.GetHiddenFeaturesForCurrentUserAsync();
+
+            if (Has(CompanyFeature.Chat))
+            {
+                ChatUnread.Changed += OnChatUnreadChanged;
+                await ChatUnread.StartAsync();
+            }
+
+            if (!_canManageFiles)
+            {
+                Result<IReadOnlyList<Lanyard.Infrastructure.DTO.Files.FolderNode>> shared = await FileLibrary.GetTreeAsync(sharedOnly: true, CancellationToken.None);
+                _hasSharedFiles = shared.Data?.Count > 0;
+            }
+
+            _displayName = await SecurityService.GetCurrentUserName();
+
+            if (_isManager)
+            {
+                if (Has(CompanyFeature.StaffScheduling))
+                {
+                    await RefreshPendingTimeOffAsync();
+                    await RefreshPendingShiftRequestsAsync();
+
+                    // Live: a request made on someone's phone, or decided on the requests page,
+                    // updates the count here without a reload.
+                    TimeOffEventBus.OnChanged += OnTimeOffChanged;
+                    ShiftClaimEventBus.OnChanged += OnShiftClaimsChanged;
+                }
+
+                if (Has(CompanyFeature.OperationsAlerts))
+                {
+                    Result<Lanyard.Application.Services.OperationsAlerts.OperationsAlertViewer> viewer = await OperationsAlerts.GetViewerAsync();
+
+                    if (viewer.IsSuccess && viewer.Data is not null)
+                    {
+                        _alertViewer = viewer.Data;
+                        await RefreshOpenAlertsAsync();
+                        OperationsAlertEvents.OnChanged += OnOperationsAlertChanged;
+                    }
+                }
+
+                if (Has(CompanyFeature.Chat))
+                {
+                    Result<LocationScope> reportScope = await _currentLocationContext.GetScopeAsync();
+                    Result<string> reportViewer = await SecurityService.GetCurrentUserIdAsync();
+                    _openChatReports = reportScope.Data is null ? 0 : (await ChatModeration.CountOpenForNavAsync(reportScope.Data, reportViewer.Data)).Data;
+                }
+            }
+
+            if (_isPlatformAdmin)
+            {
+                Result<int> unreviewed = await Feedback.CountUnreviewedAsync();
+                _unreviewedFeedback = unreviewed.IsSuccess ? unreviewed.Data : 0;
+            }
+        }
+
+        Publish();
+    }
+
+    // Rebuilds the navigation from the current roles, features and counts and hands it to the rest
+    // of the shell. Called whenever any of those change.
+    private void Publish()
+    {
+        Shell.SetNavigation(_isAuthenticated ? BuildSections() : [], _displayName, RoleLabel);
+    }
+
+    private string RoleLabel => _isPlatformAdmin ? "Platform admin" : _isAdmin ? "Admin" : _isManager ? "Manager" : "Staff";
+
+    private List<NavSection> BuildSections()
+    {
+        List<NavSection> sections = [];
+
+        // Everyday places everyone uses, with no heading.
+        List<NavItem> everyday = [new("Home", "/", "house", NavLinkMatch.All, Keywords: "dashboard start")];
+
+        if (Has(CompanyFeature.Chat))
+        {
+            everyday.Add(new("Chat", "/chat", "messages-square", Count: ChatUnread.Count,
+                CountLabel: ChatUnread.Count > 0 ? $"{ChatUnread.Count} unread messages" : null, Keywords: "messages"));
+        }
+
+        everyday.Add(new("Dashboards", "/manage/dashboards", "layout-dashboard", Keywords: "widgets screens"));
+
+        if (_hasSharedFiles || (_canManageFiles && !_isManager))
+        {
+            everyday.Add(new(_canManageFiles ? "Files" : "Shared files", "/files", "folder", Keywords: "documents uploads"));
+        }
+
+        sections.Add(new(null, everyday));
+
+        // Me: the person's own work.
+        List<NavItem> mine = [];
+
+        if (Has(CompanyFeature.StaffScheduling))
+        {
+            mine.Add(new("My shifts", "/rota", "calendar", NavLinkMatch.All, Keywords: "rota schedule"));
+            mine.Add(new("Time off", "/rota/time-off", "calendar-off", Keywords: "holiday leave"));
+        }
+
+        if (Has(CompanyFeature.Training))
+        {
+            mine.Add(new("My training", "/training", "graduation-cap", Keywords: "courses learning"));
+        }
+
+        if (Has(CompanyFeature.Checklists) && Has(CompanyFeature.StaffScheduling))
+        {
+            mine.Add(new("Checklists", "/checklists", "list-checks", NavLinkMatch.All, Keywords: "tasks opening closing"));
+        }
+
+        // Managers find Announcements under Communication; this is for people who can post
+        // without being a manager.
+        if (ShowOwnAnnouncementsLink)
+        {
+            mine.Add(new("Announcements", "/manage/announcements", "megaphone"));
+        }
+
+        if (MusicLinks.Any)
+        {
+            List<NavItem> music = [];
+
+            if (MusicLinks.Player)
+            {
+                music.Add(new("Music player", "/music", "eighth-notes", NavLinkMatch.All, Keywords: "songs playlists"));
+            }
+
+            if (MusicLinks.AudioClips)
+            {
+                music.Add(new("Audio clips", "/manage/audio-clips", "speaker"));
+                music.Add(new("Announce", "/announce", "megaphone", Keywords: "tannoy speak"));
+            }
+
+            if (MusicLinks.Schedule)
+            {
+                music.Add(new("Music schedule", "/manage/music-schedule", "calendar-clock"));
+            }
+
+            mine.Add(new("Music", "group:music", "eighth-notes", Children: music));
+        }
+
+        if (mine.Count > 0)
+        {
+            sections.Add(new("My work", mine));
+        }
+
+        if (_isManager)
+        {
+            List<NavItem> management = [];
+
+            if (Has(CompanyFeature.Parties))
+            {
+                management.Add(new("What's on", "/manage/whats-on", "calendar-days", Keywords: "today bookings"));
+            }
+
+            if (Has(CompanyFeature.OperationsAlerts))
+            {
+                management.Add(new("Operations alerts", "/manage/alerts", "bell", NavLinkMatch.All, Count: _openAlerts,
+                    CountLabel: _openAlerts > 0 ? $"{_openAlerts} open {(_openAlerts == 1 ? "alert" : "alerts")}" : null, Keywords: "operations problems"));
+            }
+
+            if (Has(CompanyFeature.Insights))
+            {
+                management.Add(new("Insights", "/manage/insights", "chart-area", Keywords: "reports analytics demand"));
+            }
+
+            if (_canManageFiles)
+            {
+                management.Add(new("File manager", "/files", "folder", Keywords: "documents uploads"));
+            }
+
+            if (Has(CompanyFeature.StaffScheduling))
+            {
+                // Day-to-day pages first, then the set-up pages.
+                List<NavItem> rota =
+                [
+                    new("Rota builder", "/manage/rota", "calendar", NavLinkMatch.All, Keywords: "schedule shifts"),
+                    new("Shift requests", "/manage/rota/requests", "calendar", NavLinkMatch.All, Count: _pendingShiftRequests, CountLabel: ShiftRequestsTooltip, Keywords: "swaps pick-ups"),
+                    new("Time off requests", "/manage/rota/time-off", "calendar", NavLinkMatch.All, Count: _pendingTimeOff, CountLabel: PendingTooltip, Keywords: "holiday approve"),
+                    new("Timesheets", "/manage/rota/timesheets", "calendar", Keywords: "hours payroll"),
+                    new("Staff", "/manage/rota/staff", "calendar"),
+                    new("Positions", "/manage/rota/positions", "calendar"),
+                    new("Shift templates", "/manage/rota/templates", "calendar")
+                ];
+
+                if (Has(CompanyFeature.Checklists))
+                {
+                    rota.Add(new("Checklists today", "/manage/checklists/today", "calendar"));
+                    rota.Add(new("Checklists", "/manage/checklists", "calendar", NavLinkMatch.All));
+                }
+
+                rota.Add(new("Holidays", "/manage/rota/holidays", "calendar", Keywords: "bank holidays closed"));
+                rota.Add(new("Time off types", "/manage/rota/time-off/types", "calendar"));
+                rota.Add(new("Clock-in terminals", "/manage/rota/terminals", "calendar"));
+                rota.Add(new("Rota settings", "/manage/rota/settings", "calendar"));
+
+                management.Add(new("Rota", "group:rota", "calendar-clock", Children: rota, CountLabel: RotaTooltip));
+            }
+
+            if (Has(CompanyFeature.Parties))
+            {
+                List<NavItem> parties =
+                [
+                    new("Parties", "/manage/parties", "party-popper", NavLinkMatch.All, Keywords: "bookings"),
+                    new("Book a party", "/manage/parties/new", "party-popper"),
+                    new("Printouts", "/manage/parties/printouts", "party-popper", Keywords: "print cards")
+                ];
+
+                if (_isAdmin)
+                {
+                    parties.Add(new("Booking import", "/manage/booking-import", "party-popper", Keywords: "just step"));
+                }
+
+                parties.Add(new("Party settings", "/manage/parties/settings", "party-popper"));
+
+                management.Add(new("Parties", "group:parties", "party-popper", Children: parties));
+            }
+
+            List<NavItem> people =
+            [
+                new("Users", "/manage/users", "users", Keywords: "accounts staff"),
+                new("Roles", "/manage/roles", "users", Keywords: "permissions"),
+                new("Staff set-up", "/manage/staff-setup", "users")
+            ];
+
+            if (Has(CompanyFeature.Onboarding))
+            {
+                people.Add(new("Onboarding", "/manage/onboarding", "users"));
+                people.Add(new("Staff document types", "/manage/staff-documents/types", "users"));
+            }
+
+            if (Has(CompanyFeature.Training) || Has(CompanyFeature.Onboarding))
+            {
+                people.Add(new("Compliance", "/manage/compliance", "users"));
+            }
+
+            management.Add(new("People", "group:people", "users", Children: people));
+
+            if (Has(CompanyFeature.Training))
+            {
+                management.Add(new("Training", "group:training", "book-open", Children:
+                [
+                    new("Training dashboard", "/manage/training", "book-open", NavLinkMatch.All),
+                    new("Courses", "/manage/training/courses", "book-open")
+                ]));
+            }
+
+            if (ShowManagerAnnouncementsLink || Has(CompanyFeature.Chat))
+            {
+                List<NavItem> communication = [];
+
+                if (ShowManagerAnnouncementsLink)
+                {
+                    communication.Add(new("Announcements", "/manage/announcements", "megaphone"));
+                }
+
+                if (Has(CompanyFeature.Chat))
+                {
+                    communication.Add(new("Chat channels", "/manage/chat/channels", "megaphone", NavLinkMatch.All));
+                    communication.Add(new("Chat reports", "/manage/chat/reports", "megaphone", NavLinkMatch.All, Count: _openChatReports,
+                        CountLabel: _openChatReports > 0 ? $"{_openChatReports} reported messages to review" : null));
+                }
+
+                management.Add(new("Communication", "group:communication", "megaphone", Children: communication));
+            }
+
+            sections.Add(new("Management", management));
+        }
+
+        // Kiosks and the venue kit they drive. DMX has its own role, so someone with just that
+        // role still gets this section with the one link.
+        if (_isAdmin || _canManageDmx)
+        {
+            List<NavItem> venue = [];
+
+            if (_isAdmin)
+            {
+                List<NavItem> kiosks =
+                [
+                    new("Clients", "/manage/clients", "monitor", Keywords: "kiosks screens"),
+                    new("Shows", "/manage/shows", "monitor", Keywords: "projection"),
+                    new("Projection control", "/manage/projectioncontrol", "monitor")
+                ];
+
+                if (_isPlatformAdmin)
+                {
+                    kiosks.Add(new("Kiosk releases", "/manage/client-releases", "monitor"));
+                }
+
+                venue.Add(new("Kiosks", "group:kiosks", "monitor", Children: kiosks));
+                venue.Add(new("Automation", "/automation", "workflow", Keywords: "rules triggers"));
+            }
+
+            if (_canManageDmx)
+            {
+                venue.Add(new("DMX control", "/dmx", "lightbulb", Keywords: "lighting scenes"));
+            }
+
+            sections.Add(new("Venue", venue));
+        }
+
+        if (_isAdmin)
+        {
+            List<NavItem> admin = [new("Companies & locations", "/manage/companies-locations", "building", Keywords: "branding sites")];
+
+            if (_isPlatformAdmin)
+            {
+                admin.Add(new("Lanyard feedback", "/manage/feedback", "message-square-heart", NavLinkMatch.All, Count: _unreviewedFeedback,
+                    CountLabel: _unreviewedFeedback > 0 ? $"{_unreviewedFeedback} feedback to review" : null));
+            }
+
+            sections.Add(new("Admin", admin));
+        }
+
+        return sections;
+    }
+
+    private RenderFragment Link(NavItem item, bool icon) => __builder =>
+    {
+        bool active = IsActive(item);
+        <a href="@item.Href" class="ly-nav-link @(active ? "active" : null)" aria-current="@(active ? "page" : null)" title="@item.CountLabel">
+            @if (icon)
+            {
+                <LyIcon Name="@item.Icon" Size="16" />
+            }
+            <span class="ly-nav-label">@item.Label</span>
+            @if (item.Count > 0)
+            {
+                <span class="ly-count" aria-label="@item.CountLabel">@CountText(item.Count)</span>
+            }
+        </a>
+    };
+
+    private string CurrentPath => "/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+
+    private bool IsActive(NavItem item) => Shell.Locate(CurrentPath)?.Item.Href == item.Href;
+
+    private bool ContainsActive(NavItem group) => Shell.Locate(CurrentPath)?.Group?.Href == group.Href;
+
+    private bool IsGroupOpen(NavItem group) =>
+        _openedGroups.Contains(group.Href) || (ContainsActive(group) && !_closedGroups.Contains(group.Href));
+
+    private void ToggleGroup(NavItem group)
+    {
+        if (IsGroupOpen(group))
+        {
+            _openedGroups.Remove(group.Href);
+            _closedGroups.Add(group.Href);
+        }
+        else
+        {
+            _closedGroups.Remove(group.Href);
+            _openedGroups.Add(group.Href);
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private void OnShellChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task RefreshPendingTimeOffAsync()
+    {
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+
+        if (!scope.IsSuccess || scope.Data is null)
+        {
+            return;
+        }
+
+        Result<string> me = await SecurityService.GetCurrentUserIdAsync();
+        Result<int> count = await TimeOffService.CountPendingForNavAsync(scope.Data, me.IsSuccess ? me.Data : null);
+        _pendingTimeOff = count.IsSuccess ? count.Data : 0;
+    }
+
+    // Raised on whichever circuit made the change; recounting is one small query, so every open
+    // manager nav simply recounts rather than working out whether the location is theirs.
+    private void OnTimeOffChanged(int locationId)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await RefreshPendingTimeOffAsync();
+            Publish();
+        });
+    }
+
+    private async Task RefreshPendingShiftRequestsAsync()
+    {
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+
+        if (!scope.IsSuccess || scope.Data is null)
+        {
+            return;
+        }
+
+        Result<string> me = await SecurityService.GetCurrentUserIdAsync();
+        Result<int> count = await ShiftClaimService.CountPendingForNavAsync(scope.Data, me.IsSuccess ? me.Data : null);
+        _pendingShiftRequests = count.IsSuccess ? count.Data : 0;
+        _shiftRequestsLocationId = scope.Data.LocationId;
+    }
+
+    // The count is for the manager's signed-in location, so changes elsewhere don't need a recount.
+    private void OnShiftClaimsChanged(int locationId)
+    {
+        if (_shiftRequestsLocationId is int mine && mine != locationId)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(async () =>
+        {
+            await RefreshPendingShiftRequestsAsync();
+            Publish();
+        });
+    }
+
+    private void OnChatUnreadChanged() => _ = InvokeAsync(Publish);
+
+    // Alerts not yet acknowledged, for the locations this person sees.
+    private async Task RefreshOpenAlertsAsync()
+    {
+        Result<Lanyard.Infrastructure.DTO.OperationsAlerts.OperationsAlertCounts> counts = await OperationsAlerts.GetCountsAsync();
+        _openAlerts = counts.IsSuccess && counts.Data is not null ? counts.Data.Open : 0;
+    }
+
+    private void OnOperationsAlertChanged(Lanyard.Application.Services.OperationsAlerts.OperationsAlertChanged change)
+    {
+        // Refreshes (the same problem seen again) don't change the count.
+        if (_alertViewer is null || !_alertViewer.CanSee(change) || change.Kind == Lanyard.Application.Services.OperationsAlerts.OperationsAlertChangeKind.Refreshed)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(async () =>
+        {
+            await RefreshOpenAlertsAsync();
+            Publish();
+        });
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        Shell.Changed -= OnShellChanged;
+        TimeOffEventBus.OnChanged -= OnTimeOffChanged;
+        ShiftClaimEventBus.OnChanged -= OnShiftClaimsChanged;
+        ChatUnread.Changed -= OnChatUnreadChanged;
+        OperationsAlertEvents.OnChanged -= OnOperationsAlertChanged;
+    }
+
+    // /api/auth/logout is a controller endpoint, not an @page, so it must not be reached through
+    // Href: Blazor's interactive router intercepts the anchor click, pushes the URL into history,
+    // finds no matching route, and only then falls back to a forced browser navigation - leaving
+    // the still-authenticated layout rendered at a URL that has no route for the duration of the
+    // round trip. forceLoad bypasses the router so the browser hits the endpoint in one hop.
+    private void Logout() => NavigationManager.NavigateTo("/api/auth/logout", forceLoad: true);
+}

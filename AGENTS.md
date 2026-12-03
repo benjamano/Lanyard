@@ -120,7 +120,14 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - **JavaScript**: everything in `App.razor` downloads on every page, so keep it for what most pages need. A script one component (or a couple) uses belongs in a module that component imports: `export` its functions, then `_module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/x.js")` and dispose it in `DisposeAsync` (see `ContactForm.razor`). A genuinely global script goes in `App.razor` with `defer`, above `blazorStart.js`, which must stay the last script the app calls into; only `bootCloak.js` and `statusBarColor.js` may block rendering. Third-party libraries are vendored under `wwwroot/lib/<name>/<version>/` (see its README), never loaded from a CDN: the CSP only allows `'self'`. `FirstLoadAssetsIntegrationTests` checks all of this.
 - **Mobile-first for new UI**: actively design new pages/components for phone-sized viewports rather than shrinking a desktop layout after the fact — be willing to propose a different flow (e.g. sequential drill-down instead of side-by-side master/detail) for narrow screens. Not a mandate to retroactively rework shipped pages.
 
-### 6) SignalR patterns
+### 5a) Lanyard UI (the design system)
+
+- New UI is built from **Lanyard UI**: the `Ly*` components in `src/Lanyard.Server/LanyardApp/Components/UI` and the classes in `wwwroot/css/lanyard-ui.css`. Read `Components/UI/README.md` first, and see `/design` in the running app.
+- Don't add new Fluent layout or display components (`FluentCard`, `FluentStack`, `FluentText`, `FluentButton`, `FluentBadge`, `FluentMessageBar`) to new pages. Dialogs, toasts, the data grid and date pickers still come from Fluent until Lanyard UI has its own.
+- Colours, radii, shadows and type come from `--ly-*` tokens - never hard-coded hex values - so light/dark and company branding work without extra rules.
+- The rules above about Bootstrap utilities and Fluent spacing apply to pages that still use Fluent.
+
+
 
 - Keep server/client hub event names consistent.
 - Log meaningful connection and command events.

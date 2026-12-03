@@ -10,144 +10,109 @@
 
 @if (CompanyId is null)
 {
-    <AuthPageShell Title="Please select your company">
+    <AuthPageShell Title="Sign in" Subtitle="Choose your company to continue.">
         <ChildContent>
             @if (!string.IsNullOrEmpty(ErrorMessage))
             {
-                <FluentMessageBar Intent="MessageBarIntent.Error">
-                    @ErrorMessage
-                </FluentMessageBar>
+                <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
             }
 
-            <FluentStack Orientation="Orientation.Vertical" VerticalGap="10"
-                         HorizontalAlignment="HorizontalAlignment.Stretch" Class="company-picker">
+            <div class="company-picker" role="list">
                 @if (!CompanyOptions.Any())
                 {
-                    <FluentText>Loading companies...</FluentText>
+                    <span class="ly-skeleton login-skeleton"></span>
+                    <span class="ly-skeleton login-skeleton"></span>
                 }
                 else
                 {
                     @foreach (LoginCompanyOption company in CompanyOptions)
                     {
-                        <FluentButton Appearance="ButtonAppearance.Outline" Class="company-picker-button"
-                                      OnClick="@(() => SelectCompany(company.CompanyId))">
-                            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8"
-                                         VerticalAlignment="VerticalAlignment.Center">
-                                @if (company.LogoFileId is Guid companyLogoFileId)
-                                {
-                                    <img src="@($"/api/companies/{company.CompanyId}/logo?v={companyLogoFileId:N}")" alt="@($"{company.Name} logo")"
-                                         class="company-picker-logo" onerror="this.style.display='none'" />
-                                }
-                                <FluentText>@company.Name</FluentText>
-                            </FluentStack>
-                        </FluentButton>
+                        <button type="button" role="listitem" class="company-picker-button" @onclick="@(() => SelectCompany(company.CompanyId))">
+                            @if (company.LogoFileId is Guid companyLogoFileId)
+                            {
+                                <span class="company-picker-logo">
+                                    <img src="@($"/api/companies/{company.CompanyId}/logo?v={companyLogoFileId:N}")" alt="" onerror="this.style.display='none'" />
+                                </span>
+                            }
+                            else
+                            {
+                                <LyAvatar Name="@company.Name" Size="36" Square="true" />
+                            }
+                            <span class="company-picker-name">@company.Name</span>
+                            <LyIcon Name="chevron-right" Size="16" Class="company-picker-chevron" />
+                        </button>
                     }
                 }
-            </FluentStack>
+            </div>
         </ChildContent>
     </AuthPageShell>
 }
 else
 {
-    <AuthPageShell Title="Please Login" BackgroundImageUrl="@BackgroundImageUrl">
+    <AuthPageShell Title="Welcome back" Subtitle="@($"Sign in to {SelectedBranding?.Name ?? "your account"}.")"
+                   BackgroundImageUrl="@BackgroundImageUrl" LogoUrl="@SelectedLogoUrl" BrandName="@SelectedBranding?.Name">
         <HeaderContent>
-            <a href="@BackLinkHref" class="login-back-link" title="Choose a different company"
-               aria-label="Choose a different company">
-                <FluentIcon Value="@(new Icons.Regular.Size16.ArrowLeft())" />
+            <a href="@BackLinkHref" class="login-back-link">
+                <LyIcon Name="arrow-left" Size="14" />
+                All companies
             </a>
-
-            @if (SelectedAccentColor is not null)
-            {
-                <div class="login-accent-bar" style="@AccentBarStyle"></div>
-            }
-
-            @if (SelectedLogoUrl is not null)
-            {
-                <img src="@SelectedLogoUrl" alt="Company logo" class="login-company-logo" onerror="this.style.display='none'" />
-            }
         </HeaderContent>
         <ChildContent>
-            <div class="login-fields">
-                @if (!string.IsNullOrEmpty(ErrorMessage))
+            @if (!string.IsNullOrEmpty(ErrorMessage))
+            {
+                <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
+            }
+
+            @* A plain HTML form with native inputs: it posts straight to the auth endpoint, works
+               before the circuit connects, and password managers fill it. *@
+            <form method="post" action="/api/auth/login-form" class="login-form" @ref="_loginForm">
+                <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                <input type="hidden" name="company" value="@CompanyId" />
+
+                <LyTextField Name="username" Label="Username or email" Icon="user" Required="true"
+                             Placeholder="you@example.com" Autocomplete="username" autocapitalize="none" spellcheck="false" />
+
+                <LyTextField Name="password" Type="password" Label="Password" Icon="key-round" Required="true"
+                             Placeholder="Your password" Autocomplete="current-password" />
+
+                @if (LocationOptions.Any())
                 {
-                    <FluentMessageBar Intent="MessageBarIntent.Error">
-                        @ErrorMessage
-                    </FluentMessageBar>
+                    <LySelect TItem="LoginLocationOption" Id="locationId" Name="locationId" Label="Location" Icon="map-pin" Required="true"
+                              Placeholder="Select your location" Items="LocationOptions"
+                              OptionValue="@(o => o.LocationId.ToString())" OptionText="@(o => o.DisplayName)"
+                              SelectedValue="@_selectedLocationId?.ToString()"
+                              SelectedValueChanged="@(v => OnLocationChangedAsync(v))" />
+                }
+                else
+                {
+                    <span class="ly-skeleton login-skeleton"></span>
                 }
 
-                <form method="post" class="col-12" action="/api/auth/login-form" @ref="_loginForm">
-                    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
-                    <input type="hidden" name="company" value="@CompanyId" />
+                @* The checkbox has no Name, so it isn't posted itself - the hidden input carries its
+                   state. It's ticked from the first render, so a submit before the circuit connects
+                   still keeps the user signed in. *@
+                <LyCheckbox @bind-Value="_rememberMe" Label="Keep me signed in on this device" />
+                <input type="hidden" name="rememberMe" value="@(_rememberMe ? "true" : "false")" />
 
-                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="6"
-                                 HorizontalAlignment="HorizontalAlignment.Center">
-                        <FluentTextInput Name="username" Label="Username or Email" Required="true"
-                                         Placeholder="Enter your username or email" Class="login-full-width">
-                            <FluentIcon Value="@(new Icons.Regular.Size16.Person())" Slot="start" />
-                        </FluentTextInput>
+                <LyButton Type="submit" Variant="LyVariant.Primary" Size="LySize.Large" Block="true" Class="login-submit">
+                    Sign in
+                </LyButton>
 
-                        <FluentTextInput Name="password" Label="Password" TextInputType="TextInputType.Password"
-                                         Required="true" Placeholder="Enter your password" Class="login-full-width">
-                            <FluentIcon Value="@(new Icons.Regular.Size16.Key())" Slot="start" />
-                        </FluentTextInput>
-
-                        @if (LocationOptions.Any())
-                        {
-                            <FluentSelect Id="locationId" Name="locationId" Label="Location" Required="true"
-                                          Placeholder="Select your location" TValue="int" TOption="LoginLocationOption"
-                                          ValueChanged="@(item => OnLocationChanged(item))" Class="login-full-width"
-                                          Items="@LocationOptions.AsQueryable()" OptionText="@(option => option.DisplayName)"
-                                          OptionValue="@(option => option.LocationId)" />
-                        }
-                        else
-                        {
-                            <FluentText>Loading Companies...</FluentText>
-                        }
-
-                        @* The checkbox has no Name, so it isn't posted itself - the hidden input carries its
-                           state. It's ticked from the first render, so a submit before the circuit connects
-                           still keeps the user signed in. *@
-                        <FluentCheckbox @bind-Value="_rememberMe" Label="Keep me signed in" />
-                        <input type="hidden" name="rememberMe" value="@(_rememberMe ? "true" : "false")" />
-
-                        <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Center"
-                                     Class="login-submit-row">
-                            <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit"
-                                          BackgroundColor="@SelectedAccentColor"
-                                          Color="@(SelectedAccentColor is null ? null : "white")">
-                                <FluentIcon Icon="Icons.Filled.Size20.ArrowEnter" Slot="start" />
-                                Login
-                            </FluentButton>
-                        </FluentStack>
-
-                        @* Only once the circuit has checked the browser can do passkeys - it needs JS,
-                           so the prerendered page never shows a button that can't work yet. *@
-                        @if (_passkeysSupported)
-                        {
-                            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px"
-                                         HorizontalAlignment="HorizontalAlignment.Center" Class="login-passkey">
-                                <FluentText Size="TextSize.Size200" Class="login-passkey-divider">or</FluentText>
-                                <FluentButton Appearance="ButtonAppearance.Outline" Type="ButtonType.Button"
-                                              IconStart="@(new Icons.Regular.Size20.PersonKey())"
-                                              Loading="@_passkeyBusy" Disabled="@_passkeyBusy"
-                                              OnClick="SignInWithPasskey" Class="login-passkey-button">
-                                    Use Face ID or fingerprint
-                                </FluentButton>
-                                @if (!string.IsNullOrEmpty(_passkeyMessage))
-                                {
-                                    <FluentText Size="TextSize.Size200" Align="TextAlign.Center" Class="login-passkey-message">
-                                        @_passkeyMessage
-                                    </FluentText>
-                                }
-                            </FluentStack>
-                        }
-                    </FluentStack>
-                </form>
-
-                <FluentText Align="TextAlign.Center" Size="TextSize.Size200" Class="login-privacy-link">
-                    <a href="/privacy">Privacy Policy</a>
-                </FluentText>
-            </div>
+                @* Only once the circuit has checked the browser can do passkeys - it needs JS,
+                   so the prerendered page never shows a button that can't work yet. *@
+                @if (_passkeysSupported)
+                {
+                    <div class="login-divider"><span>or</span></div>
+                    <LyButton Icon="scan-face" Size="LySize.Large" Block="true" Loading="@_passkeyBusy"
+                              OnClick="SignInWithPasskey" Class="login-passkey-button">
+                        Use Face ID or fingerprint
+                    </LyButton>
+                    @if (!string.IsNullOrEmpty(_passkeyMessage))
+                    {
+                        <p class="login-passkey-message" role="status">@_passkeyMessage</p>
+                    }
+                }
+            </form>
         </ChildContent>
     </AuthPageShell>
 }
@@ -218,8 +183,6 @@ else
     private bool _passkeysChecked;
     private bool _passkeyBusy;
     private string? _passkeyMessage;
-
-    private string AccentBarStyle => $"background-color:{SelectedAccentColor};";
 
     private string BackLinkHref => BuildLoginUrl(null);
 
@@ -363,6 +326,26 @@ else
     private void SelectCompany(int companyId)
     {
         Navigation.NavigateTo(BuildLoginUrl(companyId));
+    }
+
+    // A location can carry its own colour, so picking one re-colours the page to match.
+    private async Task OnLocationChangedAsync(string? value)
+    {
+        if (!int.TryParse(value, out int locationId))
+        {
+            return;
+        }
+
+        OnLocationChanged(locationId);
+
+        string accent = BrandConstants.ResolveAccentColor(SelectedAccentColor);
+
+        if (accent != _appliedThemeColor)
+        {
+            _appliedThemeColor = accent;
+            await ThemeService.SetThemeAsync(accent);
+            await JSRuntime.InvokeVoidAsync("lanyardSetStatusBarColor", accent);
+        }
     }
 
     private void OnLocationChanged(int locationId)

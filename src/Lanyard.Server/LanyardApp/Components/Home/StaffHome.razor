@@ -1,69 +1,232 @@
-﻿@* The signed-in staff home screen. Rendered by Pages/Staff/Home/Home.razor, which shows the public
-   homepage instead to anyone who isn't signed in. *@
+@* The signed-in staff home screen. Rendered by Pages/Staff/Home/Home.razor, which shows the public
+   homepage instead to anyone who isn't signed in. Someone with a home-screen dashboard gets that;
+   everyone else gets the overview: their next shifts, their training, and anything waiting on them. *@
 
-@using Lanyard.App.Components.Layout.Staff
+@using Lanyard.App.Components.Layout.Staff.Shell
 @using Lanyard.App.Components.Training
 @using Lanyard.App.Components.Dashboards
+@using Lanyard.App.Components.Rota
 @using Lanyard.Application.Services.Authentication
+@using Lanyard.Application.Services.Scheduling
+@using Lanyard.Application.Services.Training
 @using Microsoft.AspNetCore.Authorization
+@implements IDisposable
 
 @inject ISecurityService _securityService
 @inject IDashboardService _dashboardService
 @inject ILogger<StaffHome> _logger
 @inject ICompanyFeatureService _companyFeatureService
+@inject IRotaService _rotaService
+@inject ICourseAssignmentService _courseAssignmentService
+@inject ShellNavState _shell
 
-<PageTitle>Staff Home</PageTitle>
+<PageTitle>Home</PageTitle>
 
 @if (_homeScreenDashboard is not null)
 {
-    <div class="mx-3">
-        @if (_homeScreenWidgets.Count > 0)
-        {
-            <DashboardGrid Widgets="_homeScreenWidgets" CompanyId="_homeScreenDashboard?.CompanyId" RowHeight="_homeScreenDashboard!.RowHeight" PreviewMode="true" />
-        }
-        else
-        {
-            <FluentCard Appearance="CardAppearance.Filled">
-                <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">
-                        Your home screen dashboard has no widgets yet
-                    </FluentText>
-                    <FluentText>
-                        "@_homeScreenDashboard.Name" is set as
-                        @(HomeScreenIsOrganisationDefault ? "everyone's home screen" : "your home screen"),
+    @if (_homeScreenWidgets.Count > 0)
+    {
+        <DashboardGrid Widgets="_homeScreenWidgets" CompanyId="_homeScreenDashboard?.CompanyId" RowHeight="_homeScreenDashboard!.RowHeight" PreviewMode="true" />
+    }
+    else
+    {
+        <div class="ly-container">
+            <LyCard>
+                <LyEmptyState Icon="layout-dashboard" Title="Your home screen dashboard has no widgets yet">
+                    <Description>
+                        “@_homeScreenDashboard.Name” is set as @(HomeScreenIsOrganisationDefault ? "everyone's home screen" : "your home screen"),
                         but nothing has been added to it.
-                    </FluentText>
-                    <FluentLink Href="/account/manage">
-                        Change your home screen
-                    </FluentLink>
-                </FluentStack>
-            </FluentCard>
-        }
-    </div>
+                    </Description>
+                    <Actions>
+                        <LyButton Href="/account/manage" Icon="settings">Change your home screen</LyButton>
+                    </Actions>
+                </LyEmptyState>
+            </LyCard>
+        </div>
+    }
 }
 else
 {
-<div class="mx-3">
-    <FluentGrid AdaptiveRendering="true" Spacing="2">
-        <FluentGridItem HiddenWhen="@GridItemHidden.SmAndUp" Sm="12" Xs="12">
-            <FluentCard Appearance="@CardAppearance.Outline" Padding="@Padding.Top0" Height="100%">
-                <CompanyLogo Url="@CompanyLogoUrl" />
-            </FluentCard>
-            @* <FluentDivider /> *@
-        </FluentGridItem>
-        <FluentGridItem Lg="4" Md="6" Sm="12" Xs="12">
-            <GreetingCard />
-        </FluentGridItem>
+    <div class="ly-container home">
+        <LyPageHeader>
+            <Eyebrow>
+                <span class="ly-num">@_now.ToString("dddd d MMMM")</span>
+                @if (_shell.LocationName is not null)
+                {
+                    <span aria-hidden="true">·</span>
+                    <span>@_shell.LocationName</span>
+                }
+            </Eyebrow>
+            <Title>@Greeting@(FirstName is null ? "" : $", {FirstName}")</Title>
+            <Description>@Summary</Description>
+            <Actions>
+                <div class="home-clock ly-num" aria-label="@($"The time is {_now:HH:mm}")">@_now.ToString("HH:mm")</div>
+            </Actions>
+        </LyPageHeader>
+
+        <div class="ly-grid ly-grid--4 home-stats">
+            @if (_showShifts)
+            {
+                <LyStat Label="Next shift" Icon="calendar" Href="/rota" Loading="_loading">
+                    <Value>@(NextShift is PublishedShift next ? DayLabel(next.StartUtc) : "None")</Value>
+                    <Hint>@(NextShift is PublishedShift n ? $"{TimeRange(n)}{(n.PositionName is null ? "" : $" · {n.PositionName}")}" : "Nothing published yet")</Hint>
+                </LyStat>
+                <LyStat Label="Hours this week" Icon="clock" Href="/rota" Loading="_loading">
+                    <Value>@HoursThisWeek.ToString("0.#")<span class="home-unit">h</span></Value>
+                    <Hint>@ShiftsThisWeek @(ShiftsThisWeek == 1 ? "shift" : "shifts") Mon–Sun</Hint>
+                </LyStat>
+            }
             @if (_showTraining)
             {
-                <FluentGridItem Lg="4" Md="6" Sm="12" Xs="12">
-                    <OutstandingTrainingCard />
-                </FluentGridItem>
+                <LyStat Label="Training to do" Icon="graduation-cap" Href="/training" Loading="_loading">
+                    <Value>@_training.Count</Value>
+                    <Hint>@(OverdueTraining > 0 ? $"{OverdueTraining} overdue" : _training.Count == 0 ? "All caught up" : "None overdue")</Hint>
+                </LyStat>
             }
-            <FluentGridItem Lg="4" Md="6" Sm="12" Xs="12" HiddenWhen="GridItemHidden.MdAndDown">
-                <DigitalClock />
-            </FluentGridItem>
-        </FluentGrid>
+            @if (ChatLink is NavItem chat)
+            {
+                <LyStat Label="Unread messages" Icon="messages-square" Href="/chat">
+                    <Value>@chat.Count</Value>
+                    <Hint>@(chat.Count == 0 ? "You're up to date" : "Across your channels")</Hint>
+                </LyStat>
+            }
+        </div>
+
+        <div class="home-columns">
+            <div class="ly-stack">
+                @if (_showShifts)
+                {
+                    <LyCard Title="Upcoming shifts" Description="Your published shifts for the next two weeks" Flush="true">
+                        <Actions>
+                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/rota" IconEnd="arrow-right">All shifts</LyButton>
+                        </Actions>
+                        <ChildContent>
+                            @if (_loading)
+                            {
+                                <div class="home-skeletons">
+                                    <span class="ly-skeleton"></span><span class="ly-skeleton"></span><span class="ly-skeleton"></span>
+                                </div>
+                            }
+                            else if (!Upcoming.Any())
+                            {
+                                <LyEmptyState Icon="calendar" Title="No shifts coming up">
+                                    <Description>When your manager publishes the rota, your shifts appear here.</Description>
+                                    <Actions>
+                                        <LyButton Href="/rota/open" Size="LySize.Small" Icon="hand">Pick up a shift</LyButton>
+                                    </Actions>
+                                </LyEmptyState>
+                            }
+                            else
+                            {
+                                <ul class="ly-list">
+                                    @foreach (PublishedShift shift in Upcoming.Take(6))
+                                    {
+                                        DateTime local = RotaTime.ToVenueLocal(shift.StartUtc);
+                                        <li>
+                                            <a class="ly-list-row" href="/rota">
+                                                <span class="home-date theme-colour" style="@PositionColours.CssVariables(shift.PositionColorIndex)">
+                                                    <span class="home-date-day">@local.ToString("ddd")</span>
+                                                    <span class="home-date-num ly-num">@local.Day</span>
+                                                </span>
+                                                <span class="ly-list-main">
+                                                    <span class="ly-list-title d-block">@TimeRange(shift)</span>
+                                                    <span class="ly-list-meta d-block">@(shift.PositionName ?? "No position")@(shift.LocationName is null ? "" : $" · {shift.LocationName}")</span>
+                                                </span>
+                                                @if (RotaTime.LocalDate(shift.StartUtc) == Today)
+                                                {
+                                                    <LyBadge Tone="LyTone.Accent" Dot="true">Today</LyBadge>
+                                                }
+                                                <span class="home-hours ly-num">@shift.PaidHours.ToString("0.#")h</span>
+                                            </a>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </ChildContent>
+                    </LyCard>
+                }
+
+                @if (QuickLinks.Count > 0)
+                {
+                    <section aria-labelledby="home-jump">
+                        <h2 class="ly-section-title" id="home-jump">Jump back in</h2>
+                        <div class="ly-grid ly-grid--3">
+                            @foreach (NavItem link in QuickLinks)
+                            {
+                                <a class="ly-card ly-card--interactive home-tile" href="@link.Href">
+                                    <span class="home-tile-icon"><LyIcon Name="@link.Icon" Size="18" /></span>
+                                    <span class="home-tile-label">@link.Label</span>
+                                    <LyIcon Name="arrow-up-right" Size="14" Class="home-tile-arrow" />
+                                </a>
+                            }
+                        </div>
+                    </section>
+                }
+            </div>
+
+            <div class="ly-stack">
+                @if (Attention.Count > 0)
+                {
+                    <LyCard Title="Needs your attention" Flush="true">
+                        <ul class="ly-list">
+                            @foreach ((NavItem item, string? area) in Attention)
+                            {
+                                <li>
+                                    <a class="ly-list-row" href="@item.Href">
+                                        <span class="home-attention-count ly-num">@item.Count</span>
+                                        <span class="ly-list-main">
+                                            <span class="ly-list-title d-block">@item.Label</span>
+                                            <span class="ly-list-meta d-block">@(item.CountLabel ?? area)</span>
+                                        </span>
+                                        <LyIcon Name="chevron-right" Size="16" />
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    </LyCard>
+                }
+
+                @if (_showTraining)
+                {
+                    <LyCard Title="My training" Flush="true">
+                        <Actions>
+                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/training" IconEnd="arrow-right">Open</LyButton>
+                        </Actions>
+                        <ChildContent>
+                            @if (_loading)
+                            {
+                                <div class="home-skeletons">
+                                    <span class="ly-skeleton"></span><span class="ly-skeleton"></span>
+                                </div>
+                            }
+                            else if (_training.Count == 0)
+                            {
+                                <LyEmptyState Icon="badge-check" Title="You're all caught up">
+                                    <Description>No outstanding training. New courses you're assigned show up here.</Description>
+                                </LyEmptyState>
+                            }
+                            else
+                            {
+                                <ul class="ly-list">
+                                    @foreach (CourseAssignment assignment in _training.Take(5))
+                                    {
+                                        <li>
+                                            <a class="ly-list-row" href="@($"/training/{assignment.Id}")">
+                                                <span class="ly-list-main">
+                                                    <span class="ly-list-title d-block">@assignment.Course?.Name</span>
+                                                    <span class="ly-list-meta d-block">@(assignment.DueDate is DateTime due ? $"Due {RotaTime.ToVenueLocal(due):d MMM}" : "No due date")</span>
+                                                </span>
+                                                <LyBadge Tone="@TrainingTone(assignment)" Dot="true">@assignment.GetStatusLabel()</LyBadge>
+                                            </a>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </ChildContent>
+                    </LyCard>
+                }
+            </div>
+        </div>
     </div>
 }
 
@@ -74,16 +237,13 @@ else
 
     // This page prerenders, then initialises again on the interactive circuit. Everything the
     // prerender pass resolved that is cheap to serialise is carried across so the interactive pass
-    // skips the scope, branding and home-screen-selection lookups. The Dashboard itself is not
-    // persisted - its widgets hold a back-reference to it, so the graph is cyclic - only its id is,
-    // and that one query is repeated. Initialized is only set once both lookups succeeded, so a
-    // failed prerender-time lookup is retried on the interactive pass rather than persisted.
+    // skips the home-screen-selection lookup. The Dashboard itself is not persisted - its widgets
+    // hold a back-reference to it, so the graph is cyclic - only its id is, and that one query is
+    // repeated. Initialized is only set once the lookup succeeded, so a failed prerender-time
+    // lookup is retried on the interactive pass rather than persisted.
     // SkipLastSnapshot: after a circuit pause/resume the page re-resolves everything fresh.
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool Initialized { get; set; }
-
-    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
-    public string? CompanyLogoUrl { get; set; }
 
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public Guid? HomeScreenDashboardId { get; set; }
@@ -94,26 +254,242 @@ else
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool HomeScreenIsOrganisationDefault { get; set; }
 
-    // Not persisted: it's one cached lookup, and a stale prerender value would show a module the
+    // Not persisted: they're cached lookups, and a stale prerender value would show a module the
     // company has just lost.
     private bool _showTraining;
+    private bool _showShifts;
+
+    // The overview. Loaded on both the prerender and interactive passes; both are small queries.
+    private bool _loading = true;
+    private List<PublishedShift> _shifts = [];
+    private List<CourseAssignment> _training = [];
+    private string? _userName;
+    private DateTime _now = RotaTime.ToVenueLocal(DateTime.UtcNow);
+    private PeriodicTimer? _clockTimer;
+    private CancellationTokenSource? _clockCancellation;
+
+    private DateOnly Today => DateOnly.FromDateTime(_now);
+
+    private string Greeting => _now.Hour switch
+    {
+        < 12 => "Good morning",
+        < 18 => "Good afternoon",
+        _ => "Good evening"
+    };
+
+    private string? FirstName => string.IsNullOrWhiteSpace(_userName) ? null : _userName.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+
+    // Shifts not yet over. _shifts also holds earlier this week, for the hours total.
+    private IEnumerable<PublishedShift> Upcoming => _shifts.Where(x => x.EndUtc > DateTime.UtcNow);
+
+    private PublishedShift? NextShift => Upcoming.FirstOrDefault();
+
+    private PublishedShift? TodaysShift => _shifts.FirstOrDefault(x => RotaTime.LocalDate(x.StartUtc) == Today);
+
+    private IEnumerable<PublishedShift> ThisWeek
+    {
+        get
+        {
+            DateOnly weekStart = RotaTime.GetWeekStart(Today);
+            return _shifts.Where(x => RotaTime.LocalDate(x.StartUtc) is DateOnly d && d >= weekStart && d < weekStart.AddDays(7));
+        }
+    }
+
+    private decimal HoursThisWeek => ThisWeek.Sum(x => x.PaidHours);
+    private int ShiftsThisWeek => ThisWeek.Count();
+    private int OverdueTraining => _training.Count(x => x.GetStatus() == CourseAssignmentStatus.Overdue);
+
+    private string Summary
+    {
+        get
+        {
+            if (_loading)
+            {
+                return "Here's your day at a glance.";
+            }
+
+            List<string> parts = [];
+
+            if (_showShifts)
+            {
+                parts.Add(TodaysShift switch
+                {
+                    null => "You're not on the rota today",
+                    PublishedShift done when done.EndUtc <= DateTime.UtcNow => "Your shift today is done",
+                    PublishedShift today => $"You're working {TimeRange(today)} today"
+                });
+            }
+
+            if (_showTraining && _training.Count > 0)
+            {
+                parts.Add($"{_training.Count} training {(_training.Count == 1 ? "course" : "courses")} to finish");
+            }
+
+            int waiting = Attention.Sum(x => x.Item.Count);
+
+            if (waiting > 0)
+            {
+                parts.Add($"{waiting} {(waiting == 1 ? "thing needs" : "things need")} your attention");
+            }
+
+            return parts.Count == 0 ? "Here's your day at a glance." : string.Join(", ", parts) + ".";
+        }
+    }
+
+    private NavItem? ChatLink => _shell.AllLinks().Select(x => x.Item).FirstOrDefault(x => x.Href == "/chat");
+
+    // Everything in the navigation with a count on it, other than chat (which has its own tile).
+    private List<(NavItem Item, string? Area)> Attention =>
+        _shell.AllLinks()
+            .Where(x => x.Item.Count > 0 && x.Item.Href != "/chat")
+            .Select(x => (x.Item, x.Group?.Label ?? x.Section.Title))
+            .ToList();
+
+    // The pages most people jump to: their own work first, then the management pages they run.
+    private List<NavItem> QuickLinks =>
+        _shell.Sections
+            .Where(s => s.Title is not null)
+            .SelectMany(s => s.Items)
+            .Select(i => i.IsGroup ? i.Children![0] with { Icon = i.Icon, Label = i.Children![0].Label } : i)
+            .Where(i => i.Href is not "/rota" and not "/training")
+            .DistinctBy(i => i.Href)
+            .Take(6)
+            .ToList();
+
+    private static string DayLabel(DateTime startUtc)
+    {
+        DateOnly date = RotaTime.LocalDate(startUtc);
+        DateOnly today = RotaTime.Today(DateTime.UtcNow);
+
+        return date == today ? "Today" : date == today.AddDays(1) ? "Tomorrow" : RotaTime.ToVenueLocal(startUtc).ToString("ddd d MMM");
+    }
+
+    private static string TimeRange(PublishedShift shift) =>
+        $"{RotaTime.ToVenueLocal(shift.StartUtc):HH:mm}–{RotaTime.ToVenueLocal(shift.EndUtc):HH:mm}";
+
+    private static LyTone TrainingTone(CourseAssignment assignment) => assignment.GetStatus() switch
+    {
+        CourseAssignmentStatus.Overdue => LyTone.Danger,
+        CourseAssignmentStatus.InProgress => LyTone.Info,
+        CourseAssignmentStatus.Completed => LyTone.Success,
+        _ => LyTone.Neutral
+    };
 
     protected override async Task OnInitializedAsync()
     {
+        _shell.Changed += OnShellChanged;
         _showTraining = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.Training);
+        _showShifts = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.StaffScheduling);
 
         if (Initialized)
         {
             await LoadHomeScreenDashboardWidgetsAsync();
+        }
+        else
+        {
+            Initialized = await LoadHomeScreenDashboardAsync();
+        }
+
+        if (_homeScreenDashboard is null)
+        {
+            await LoadOverviewAsync();
+            StartClock();
+        }
+    }
+
+    private async Task LoadOverviewAsync()
+    {
+        _userName = await _securityService.GetCurrentUserName();
+        Result<string> userId = await _securityService.GetCurrentUserIdAsync();
+
+        if (!userId.IsSuccess || string.IsNullOrEmpty(userId.Data))
+        {
+            _loading = false;
             return;
         }
 
-        Task<bool> logoTask = GetCurrentCompanyLogoUrlAsync();
-        Task<bool> homeScreenTask = LoadHomeScreenDashboardAsync();
+        if (_showShifts)
+        {
+            DateTime from = RotaTime.StartOfDayUtc(RotaTime.GetWeekStart(Today));
+            Result<List<PublishedShift>> shifts = await _rotaService.GetPublishedShiftsForUserAsync(userId.Data, from, DateTime.UtcNow.AddDays(14));
 
-        bool[] results = await Task.WhenAll(logoTask, homeScreenTask);
+            if (shifts.IsSuccess && shifts.Data is not null)
+            {
+                // The week so far counts towards the hours; the list only shows what's still to come.
+                _shifts = shifts.Data.OrderBy(x => x.StartUtc).ToList();
+            }
+            else
+            {
+                _logger.LogWarning("Failed to load upcoming shifts for the home page: {Error}", shifts.Error);
+            }
+        }
 
-        Initialized = results.All(x => x);
+        if (_showTraining)
+        {
+            Result<List<CourseAssignment>> assignments = await _courseAssignmentService.GetAssignmentsForUserAsync(userId.Data);
+
+            if (assignments.IsSuccess && assignments.Data is not null)
+            {
+                _training = assignments.Data
+                    .Where(x => x.GetStatus() != CourseAssignmentStatus.Completed)
+                    .OrderByDescending(x => x.GetStatus() == CourseAssignmentStatus.Overdue)
+                    .ThenBy(x => x.DueDate ?? DateTime.MaxValue)
+                    .ToList();
+            }
+            else
+            {
+                _logger.LogWarning("Failed to load training for the home page: {Error}", assignments.Error);
+            }
+        }
+
+        _loading = false;
+    }
+
+    // The clock and greeting move on by the minute; nothing else on the page needs to.
+    private void StartClock()
+    {
+        if (_clockTimer is not null)
+        {
+            return;
+        }
+
+        _clockCancellation = new CancellationTokenSource();
+        _clockTimer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        CancellationToken token = _clockCancellation.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (await _clockTimer.WaitForNextTickAsync(token))
+                {
+                    DateTime now = RotaTime.ToVenueLocal(DateTime.UtcNow);
+
+                    if (now.Minute == _now.Minute && now.Hour == _now.Hour)
+                    {
+                        continue;
+                    }
+
+                    _now = now;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected when the component is disposed.
+            }
+        });
+    }
+
+    // The attention list and chat count come from the navigation, which fills in after this page.
+    private void OnShellChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        _shell.Changed -= OnShellChanged;
+        _clockCancellation?.Cancel();
+        _clockTimer?.Dispose();
+        _clockCancellation?.Dispose();
     }
 
     // Fired here rather than in OnInitializedAsync so the user sees it exactly once - that method
@@ -179,29 +555,5 @@ else
         // GetDashboardAsync already excludes soft-deleted widgets; the filter is kept as a guard.
         _homeScreenWidgets = dashboard.Widgets.Where(x => x.IsActive).ToList();
         _homeScreenDashboard = dashboard;
-    }
-
-    private async Task<bool> GetCurrentCompanyLogoUrlAsync()
-    {
-        Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
-
-        if (!scopeResult.Success || scopeResult.Data is not { CompanyId: int companyId })
-        {
-            _logger.LogWarning("Failed to resolve the current location scope for the home page logo: {Error}", scopeResult.Error);
-            return false;
-        }
-
-        Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
-
-        if (!branding.Success || branding.Data is null)
-        {
-            _logger.LogWarning("Failed to get company branding for company {CompanyId}: {Error}", companyId, branding.Error);
-            return false;
-        }
-
-        CompanyLogoUrl = branding.Data.LogoFileId is Guid logoFileId
-            ? $"/api/companies/{companyId}/logo?v={logoFileId:N}"
-            : null;
-        return true;
     }
 }

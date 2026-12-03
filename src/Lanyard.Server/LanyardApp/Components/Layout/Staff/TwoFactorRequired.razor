@@ -40,7 +40,7 @@
     [Parameter]
     public EventCallback OnCompleted { get; set; }
 
-    // A controller endpoint, so forceLoad - see the matching comment in NavMenu.razor.
+    // A controller endpoint, so forceLoad - see the matching comment in Shell/AppSidebar.razor.
     private void SignOut() => _navigationManager.NavigateTo("/api/auth/logout", forceLoad: true);
 
     private async Task HandleStatusChanged(TwoFactorStatusDto status)

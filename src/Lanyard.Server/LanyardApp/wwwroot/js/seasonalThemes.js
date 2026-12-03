@@ -95,14 +95,14 @@ function trackHighestCard(className) {
 
     function pick() {
         frame = 0;
-        const area = document.querySelector('.fluent-layout-item[area="content"]');
+        const area = document.querySelector('.ly-content');
         let best = null;
         let bestTop = Infinity;
         let bestLeft = Infinity;
 
-        for (const card of area?.querySelectorAll(".fluent-card") ?? []) {
+        for (const card of area?.querySelectorAll(".fluent-card, .ly-card") ?? []) {
             // A card inside another card isn't "on the page"; its outer card is.
-            if (card.parentElement?.closest(".fluent-card")) continue;
+            if (card.parentElement?.closest(".fluent-card, .ly-card")) continue;
 
             const rect = card.getBoundingClientRect();
             if (rect.width < 80 || rect.height < 24) continue;

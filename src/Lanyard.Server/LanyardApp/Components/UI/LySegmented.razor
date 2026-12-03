@@ -1,0 +1,31 @@
+@typeparam TValue
+
+@* A small set of mutually exclusive choices shown side by side (a view switch, a period). *@
+
+<div class="ly-segmented @Class" role="group" aria-label="@AriaLabel">
+    @foreach ((TValue value, string label, string? icon) in Options)
+    {
+        <button type="button" aria-pressed="@(EqualityComparer<TValue>.Default.Equals(value, Value) ? "true" : "false")"
+                @onclick="() => SelectAsync(value)">
+            @if (icon is not null)
+            {
+                <LyIcon Name="@icon" Size="14" />
+            }
+            @label
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<(TValue Value, string Label, string? Icon)> Options { get; set; } = [];
+    [Parameter] public TValue? Value { get; set; }
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private async Task SelectAsync(TValue value)
+    {
+        Value = value;
+        await ValueChanged.InvokeAsync(value);
+    }
+}

@@ -5,7 +5,10 @@
 @using Lanyard.App.Components.Help.GetStarted
 
 <HelpPage AreaKey="@HelpRegistry.GetStarted">
-    <FluentTab Id="help-phone" Header="Setting Up Your Phone" IconStart="@(new Icons.Regular.Size16.Phone())">
+    <FluentTab Id="help-finding-your-way" Header="Finding Your Way" IconStart="@(new Icons.Regular.Size16.Navigation())">
+        <GetStartedFindingYourWayHelpTab />
+    </FluentTab>
+    <FluentTab Id="help-phone" Header="Setting Up Your Phone" IconStart="@(new Icons.Regular.Size16.Phone())" DeferredLoading="true">
         <GetStartedPhoneHelpTab />
     </FluentTab>
     <FluentTab Id="help-troubleshooting" Header="Notifications Not Arriving" IconStart="@(new Icons.Regular.Size16.AlertOff())" DeferredLoading="true">

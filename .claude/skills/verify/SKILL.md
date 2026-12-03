@@ -95,27 +95,22 @@ SELECT "UserName", "TwoFactorEnabled" FROM "AspNetUsers";
 
 If it's on, **ask the user before changing it** — 2FA state is shared with anything else using this database, and toggling it mid-session can break another session's testing. If they agree, flip it off, do the run, and set it back to `true` when finished.
 
-Login is **two steps** — company picker, then credentials:
+Login is **two steps** — company picker, then credentials. The sign-in form is plain HTML (Lanyard UI), so ordinary selectors work:
 
 ```js
 await page.goto('http://localhost:5096/login');
 await page.waitForTimeout(2500);
 await page.locator('.company-picker-button').first().click();   // step 1
 await page.waitForTimeout(2500);
-await page.getByRole('textbox', { name: /Username/ }).fill('admin');
-await page.getByRole('textbox', { name: /Password/ }).fill('Dev-Admin-Pw1!');
-await page.locator('fluent-dropdown#locationId').click();       // location is required
-await page.waitForTimeout(500);
-await page.locator('fluent-option:visible').first().click();
-await page.locator('.fluent-stack-horizontal.login-submit-row').click();
+await page.locator('input[name="username"]').fill('admin');
+await page.locator('input[name="password"]').fill('Dev-Admin-Pw1!');
+await page.locator('select#locationId').selectOption({ index: 1 }); // location is required; index 0 is the placeholder
+await page.locator('button.login-submit').click();
 await page.waitForTimeout(4000);                                 // lands on /
 ```
 
-Selector notes, all of which cost time when guessed wrong:
-- Use `getByRole('textbox', ...)`, **not** `getByPlaceholder(...)`. The placeholder matches the `<fluent-text-input>` custom element as well as the inner `<input>`, and `.fill()` on the custom element fails with "Element is not an `<input>`...". Whether `.first()` or `.last()` is the real input flips depending on how much of the placeholder string you match, so don't rely on either.
-- Filling the inner `<input>` via a raw CSS selector "works" but submits **empty** — the value never reaches the form-associated custom element, and the POST comes back `400` with "The username field is required".
-- The location control is `fluent-dropdown#locationId`, not `fluent-select#locationId`.
-- Submit is `.fluent-stack-horizontal.login-submit-row`. The older `.fluent-stack-vertical > .fluent-stack-horizontal` now matches 3 elements and fails Playwright strict mode.
+Faster when you don't need to see the form: sign in through the API, which shares the page's cookies —
+`await page.request.post('/api/auth/login', { data: { username: 'admin', password: 'Dev-Admin-Pw1!', locationId: 1 } })`.
 
 ## Fluent UI v5 driving gotchas
 - Dialog content is slotted: locate via the `fluent-dialog` element, NOT `[role="alertdialog"]` (that native element only contains a `<slot>`).
@@ -123,7 +118,7 @@ Selector notes, all of which cost time when guessed wrong:
 - Toolbar icon buttons have no text; identify by tooltip (`aria-describedby` → tooltip element text) or position. On `/manage/dashboards/{id}`: buttons in order are name, Save, preview-toggle, `#DashboardWidgetList` (add widget), Delete.
 - Dashboard edit page loads in preview mode; right-click-to-configure only works in edit-layout mode (toggle the preview button first). Widget hosts: `.dashboard-widget-host`.
 - Escape closes Fluent dialogs (fires the dismiss/cancel path).
-- Nav items rendered from `FluentNavItem`/`FluentAppBarItem` are easy to mis-target: the same label can match several elements, including zero-sized copies in a collapsed nav. Filter on a non-zero `getBoundingClientRect()` before clicking, or you will "click" something invisible and see nothing happen.
+- The staff navigation is Lanyard UI's own (`Components/Layout/Staff/Shell`): sidebar links are `a.ly-nav-link`, groups are `button.ly-nav-link[aria-expanded]`, the phone tab bar is `.ly-tabbar a.ly-tab`, and Ctrl+K opens the search palette (`.ly-palette input`). On a phone viewport the sidebar is an off-screen drawer: open it with `.ly-topbar-menu` first.
 
 ## Timing measurements — clear CDP throttling
 `Network.emulateNetworkConditions` sticks to the *page*, not the CDP session that set it. Opening a new session and setting `latency: 0` does **not** reliably undo an earlier `latency: 3000`, so every later measurement silently inherits it — which looks exactly like the app being slow. If timings seem implausible, sanity-check with a `fetch()` of a static file (should be ~2ms locally); if it isn't, close the page (`browser_close`) and navigate again to get a clean context.

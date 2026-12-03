@@ -2,6 +2,8 @@
 @implements IAsyncDisposable
 
 @using Lanyard.App.Components.Notifications
+@using Lanyard.App.Components.Layout.Staff.Shell
+@using Lanyard.App.Components.UI
 
 @inject NavigationManager NavigationManager
 @inject IThemeService ThemeService
@@ -11,171 +13,176 @@
 @inject Lanyard.App.Components.Demo.DemoBrandingState DemoBranding
 @inject ISeasonalThemeService SeasonalThemeService
 @inject SeasonalThemeState SeasonalThemeState
+@inject ShellNavState Shell
 
 <FluentProviders />
 
-<FluentLayout NavigationDeferredLoading="true">
-    <FluentLayoutItem Area="LayoutArea.Header">
-        <FluentStack VerticalAlignment="VerticalAlignment.Center">
-            <AuthorizeView>
-                <Authorized>
-                    <FluentLayoutHamburger Visible="true" />
-                    <FluentSpacer Width="10px"></FluentSpacer>
-                </Authorized>
-            </AuthorizeView>
-
-            <FluentLink Href="/" Class="nav-brand">
-                <FluentText Weight="TextWeight.Bold" Size="TextSize.Size500" Style="color:white;">
-                    <span>
-                        Lanλard
-                    </span>
-                </FluentText>
-            </FluentLink>
-
-            <FluentSpacer />
-
-            <FluentStack Width="auto" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8">
-                @* Footer.razor already shows the signed-in location, but its grid item is
-                   HiddenWhen="SmAndDown", so on a phone nothing tells you which location you are in -
-                   which is exactly where a wrongly-scoped Training list is hardest to diagnose. This
-                   fills that gap only, and hides itself once the footer takes over (see the
-                   .header-location media query in MainLayout.razor.css). *@
-                @if (_locationDisplayName is not null)
-                {
-                    <AuthorizeView>
-                        <Authorized>
-                            <div class="header-location" title="@($"You are signed in to {_locationDisplayName}")">
-                                <FluentIcon Value="@(new Icons.Regular.Size16.Location())" Color="Color.Custom"
-                                            CustomColor="white" />
-                                @* Names are "Company Location", so they get long - capped and ellipsised
-                                   rather than allowed to push the theme toggle off the header. *@
-                                <span class="header-location-name">@DemoBranding.RebrandLocationName(_locationDisplayName)</span>
-                            </div>
-                        </Authorized>
-                    </AuthorizeView>
-                }
-
-                @* Signed-out visitors (the public homepage, mostly) get a way in from every page
-                   except the login page itself. *@
-                @if (!IsLoginPage)
-                {
-                    <AuthorizeView>
-                        <NotAuthorized>
-                            <div class="header-login">
-                                <FluentAnchorButton Href="/login" Appearance="ButtonAppearance.Outline"
-                                                    IconStart="@(new Icons.Regular.Size20.ArrowEnter().WithColor("white"))">
-                                    Log in
-                                </FluentAnchorButton>
-                            </div>
-                        </NotAuthorized>
-                    </AuthorizeView>
-                }
-
-                <AuthorizeView>
-                    <Authorized>
-                        <WhatsNewButton />
-                    </Authorized>
-                </AuthorizeView>
-
-                @* Not for demo visitors: they share accounts, and the feedback goes to Lanyard's own team. *@
-                @if (!_isDemoSession)
-                {
-                    <AuthorizeView>
-                        <Authorized>
-                            <FeedbackButton />
-                        </Authorized>
-                    </AuthorizeView>
-                }
-
-                <ThemeSelector />
-            </FluentStack>
-        </FluentStack>
-    </FluentLayoutItem>
-
-    <FluentLayoutItem Area="LayoutArea.Navigation" Height="auto">
-        <AuthorizeView>
-            <Authorized>
-                <NavMenu CompanyLogoUrl="@_companyLogoUrl" />
-            </Authorized>
-        </AuthorizeView>
-    </FluentLayoutItem>
-
-    <FluentLayoutItem Area="LayoutArea.Content" Margin="@(IsLoginPage || _isPublicHome ? Margin.All0 : Margin.All3)">
+@if (IsBare)
+{
+    @* Signed out (the public homepage, privacy) and the sign-in pages: no navigation, the page owns
+       the whole screen. *@
+    <div class="ly-shell ly-shell--bare">
         <AutoLogoutManager />
-        <AuthorizeView>
-            <Authorized>
+        @if (!IsLoginPage)
+        {
+            <header class="ly-public-bar">
+                <a href="/" class="ly-public-brand">
+                    <span class="ly-workspace-mark" aria-hidden="true">λ</span>
+                    Lanyard
+                </a>
+                <div class="ly-row">
+                    <LyButton Variant="LyVariant.Ghost" AriaLabel="Switch between light and dark" Title="Switch theme" OnClick="ToggleThemeAsync" Class="ly-btn--icon">
+                        <LyIcon Name="moon" Size="16" Class="ly-only-light" />
+                        <LyIcon Name="sun" Size="16" Class="ly-only-dark" />
+                    </LyButton>
+                    <LyButton Href="/login" Variant="LyVariant.Primary" Size="LySize.Small" Icon="log-in">Log in</LyButton>
+                </div>
+            </header>
+        }
+        <main class="ly-content ly-content--full" id="main-content">
+            @PageBody
+        </main>
+    </div>
+}
+else
+{
+    <div class="ly-shell" data-drawer="@(_drawerOpen ? "open" : "closed")">
+        <AppSidebar OnSearch="OpenPaletteAsync" ShortcutLabel="@_shortcutLabel" />
+        <div class="ly-sidebar-scrim" @onclick="CloseDrawerAsync" aria-hidden="true"></div>
+
+        <div class="ly-main">
+            <AppTopbar OnMenu="OpenDrawerAsync" OnSearch="OpenPaletteAsync" OnThemeChanged="SyncThemeAsync" ShowFeedback="!_isDemoSession" />
+
+            @if (_isDemoSession)
+            {
+                <div class="ly-banner" role="note">
+                    <LyIcon Name="sparkles" Size="16" />
+                    <span>You're exploring the Lanyard demo. Other visitors share it, and it resets to fresh sample data every night at 4am UK time.</span>
+                    <a href="#" @onclick="OpenDemoBrandingAsync" @onclick:preventDefault>Try your own branding</a>
+                    <a href="/api/auth/logout">Leave the demo</a>
+                </div>
+            }
+
+            <main class="ly-content" id="main-content">
+                <AutoLogoutManager />
                 <DeviceSync />
                 <InstallAppPrompt AppName="@_installLinks.AppName" IconHref="@_installLinks.AppleTouchIconHref" />
-                @if (!_isDemoSession)
+                @if (_isDemoSession)
+                {
+                    <Lanyard.App.Components.Demo.DemoBrandingPrompt />
+                }
+                else
                 {
                     <FeedbackPrompt />
                 }
-            </Authorized>
-        </AuthorizeView>
-        @if (_isDemoSession)
-        {
-            <div class="demo-banner">
-                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    You're exploring the Lanyard demo. Other visitors share it, and it resets to fresh sample
-                    data every night at 4am UK time.
-                    <a href="#" class="demo-banner-leave" @onclick="OpenDemoBrandingAsync" @onclick:preventDefault>Try your own branding</a>
-                    <a href="/api/auth/logout" class="demo-banner-leave">Leave the demo</a>
-                </FluentMessageBar>
-            </div>
+                @PageBody
+            </main>
+        </div>
 
-            <Lanyard.App.Components.Demo.DemoBrandingPrompt />
-        }
+        <MobileTabBar OnMenu="OpenDrawerAsync" />
+        <CommandPalette @bind-Open="_paletteOpen" Module="_shellModule" OnToggleTheme="ToggleThemeAsync" />
+    </div>
+}
+
+@code {
+    private IJSObjectReference? _shellModule;
+    private DotNetObjectReference<MainLayout>? _shellRef;
+    private bool _drawerOpen;
+    private bool _paletteOpen;
+    private string _shortcutLabel = "Ctrl K";
+    private bool _isAuthenticated;
+
+    // Login, 2FA and set-password pages, and anything a signed-out visitor sees.
+    private bool IsBare => IsLoginPage || !_isAuthenticated;
+
+    private RenderFragment PageBody => __builder =>
+    {
         <ErrorBoundary @ref="_errorBoundary">
             <ChildContent>
                 @Body
             </ChildContent>
             <ErrorContent Context="ex">
-                <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center"
-                             VerticalGap="0" Style="padding: 3rem 1rem; max-width: 480px; margin: 0 auto; text-align: center;">
-
-                    <FluentIcon Value="@(new Icons.Regular.Size48.ErrorCircle())" Color="Color.Error"
-                                Style="margin-bottom: 1rem;" />
-
-                    <FluentText Size="TextSize.Size800" Style="margin-bottom: 0.5rem; display: block;">
-                        Something went wrong
-                    </FluentText>
-
-                    <FluentText Size="TextSize.Size400" Color="Color.Default"
-                                Style="margin-bottom: 1.5rem; display: block;">
-                        An unexpected error occurred. Try refreshing the page or come back later.
-                    </FluentText>
-
-                    <FluentMessageBar Intent="MessageBarIntent.Error"
-                                      Style="text-align: left; width: 100%; margin-bottom: 1.5rem;">
-                        @ex.Message
-                    </FluentMessageBar>
-
-                    <FluentStack HorizontalGap="8">
-                        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Recover">
-                            <FluentIcon Value="@(new Icons.Regular.Size16.ArrowCounterclockwise())" Slot="start" />
-                            Try again
-                        </FluentButton>
-                        <FluentButton Appearance="ButtonAppearance.Outline"
-                                      OnClick="@(() => NavigationManager.NavigateTo("/", true))">
-                            <FluentIcon Value="@(new Icons.Regular.Size16.Home())" Slot="start" />
-                            Go home
-                        </FluentButton>
-                    </FluentStack>
-                </FluentStack>
+                <div class="ly-container layout-error">
+                    <LyEmptyState Icon="circle-exclamation-point" Title="Something went wrong">
+                        <Description>An unexpected error occurred. Try again, or come back to it later.</Description>
+                        <Actions>
+                            <LyButton Variant="LyVariant.Primary" Icon="refresh-cw" OnClick="Recover">Try again</LyButton>
+                            <LyButton Icon="house" OnClick="@(() => NavigationManager.NavigateTo("/", true))">Go home</LyButton>
+                        </Actions>
+                    </LyEmptyState>
+                    <LyAlert Tone="LyTone.Danger" Title="Details">@ex.Message</LyAlert>
+                </div>
             </ErrorContent>
         </ErrorBoundary>
-    </FluentLayoutItem>
+    };
 
-    <FluentLayoutItem Area="LayoutArea.Footer" Height="auto" Style="@(IsLoginPage ? "padding:0" : null)">
-        <Footer />
-    </FluentLayoutItem>
-</FluentLayout>
+    [JSInvokable]
+    public Task TogglePalette() => InvokeAsync(() =>
+    {
+        if (IsBare)
+        {
+            return;
+        }
 
-@code {
+        _paletteOpen = !_paletteOpen;
+        _drawerOpen = false;
+        StateHasChanged();
+    });
+
+    private async Task OpenPaletteAsync()
+    {
+        _drawerOpen = false;
+        _paletteOpen = true;
+        await LockScrollAsync(false);
+    }
+
+    private async Task OpenDrawerAsync()
+    {
+        _drawerOpen = true;
+        await LockScrollAsync(true);
+    }
+
+    private async Task CloseDrawerAsync()
+    {
+        _drawerOpen = false;
+        await LockScrollAsync(false);
+    }
+
+    private async Task LockScrollAsync(bool locked)
+    {
+        try
+        {
+            if (_shellModule is not null)
+            {
+                await _shellModule.InvokeVoidAsync("lockScroll", locked);
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        await ThemeService.SwitchThemeAsync();
+        await SyncThemeAsync();
+    }
+
+    private async Task SyncThemeAsync()
+    {
+        try
+        {
+            if (_shellModule is not null)
+            {
+                await _shellModule.InvokeVoidAsync("syncTheme");
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
     private ErrorBoundary? _errorBoundary;
     private string? _companyLogoUrl;
     private AppInstallLinks _installLinks = AppInstallLinks.Default;
     private string? _locationDisplayName;
+    private string? _companyName;
 
     // The login page's background image should bleed to the viewport edges - the standard
     // 3-unit content margin (used everywhere else) would otherwise leave a visible gap around it.
@@ -198,6 +205,7 @@
             && (await AuthenticationStateTask).User.Identity?.IsAuthenticated == true;
 
         _isPublicHome = isRoot && !isAuthenticated;
+        _isAuthenticated = isAuthenticated;
         _isDemoSession = isAuthenticated && await DemoGuard.IsDemoSessionAsync();
     }
 
@@ -215,7 +223,17 @@
 
     // The season itself only changes on sign-in or a settings save, but leaving the staff app for
     // the login page or the public homepage has to take the decorations away with it.
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(ApplySeasonAsync);
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        // Following a link from the phone drawer or the palette closes it.
+        if (_drawerOpen)
+        {
+            await CloseDrawerAsync();
+            StateHasChanged();
+        }
+
+        await ApplySeasonAsync();
+    });
 
     private void OnDemoBrandingChanged() => _ = InvokeAsync(ApplyBrandingAsync);
 
@@ -232,6 +250,15 @@
         {
             return;
         }
+
+        try
+        {
+            _shellModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/lanyardShell.js");
+            _shellRef = DotNetObjectReference.Create(this);
+            bool isApple = await _shellModule.InvokeAsync<bool>("init", _shellRef);
+            _shortcutLabel = isApple ? "⌘K" : "Ctrl K";
+        }
+        catch (JSDisconnectedException) { }
 
         await ApplyBrandingAsync();
     }
@@ -250,6 +277,7 @@
         string accentColor = BrandConstants.PrimaryColorHex;
         _companyLogoUrl = null;
         _locationDisplayName = null;
+        _companyName = null;
         int? brandedCompanyId = null;
         _installLinks = AppInstallLinks.Default;
         SeasonalThemeSetting companySeasonSetting = SeasonalThemeSetting.Automatic;
@@ -273,6 +301,7 @@
                         : null;
 
                     brandedCompanyId = companyId;
+                    _companyName = branding.Data.Name;
                     _installLinks = AppInstallLinks.For(branding.Data);
                     companySeasonSetting = branding.Data.SeasonalThemeSetting;
                 }
@@ -308,6 +337,7 @@
             };
 
             await ThemeService.SetThemeAsync(new ThemeSettings(accentColor, 0, 0, mode, true));
+            await SyncThemeAsync();
             await JSRuntime.InvokeVoidAsync("lanyardSetStatusBarColor", accentColor);
 
             if (brandedCompanyId is int appCompanyId)
@@ -316,6 +346,8 @@
             }
         }
         catch { }
+
+        Shell.SetBranding(_companyName, _locationDisplayName is null ? null : DemoBranding.RebrandLocationName(_locationDisplayName), _companyLogoUrl);
 
         _season = await ResolveSeasonAsync(companySeasonSetting);
         await ApplySeasonAsync();
@@ -388,6 +420,19 @@
         DemoBranding.Changed -= OnDemoBrandingChanged;
         SeasonalThemeState.Changed -= OnSeasonalThemeChanged;
         NavigationManager.LocationChanged -= OnLocationChanged;
+
+        if (_shellModule is not null)
+        {
+            try
+            {
+                await _shellModule.InvokeVoidAsync("dispose");
+                await _shellModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+            catch { }
+        }
+
+        _shellRef?.Dispose();
 
         if (_seasonModule is not null)
         {

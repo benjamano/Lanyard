@@ -1,0 +1,35 @@
+@* One number with its label. Inside a LyCard, or a link card when Href is set. *@
+
+<LyCard Href="@Href" Class="@Class" Flush="true">
+    <div class="ly-stat">
+        <div class="ly-stat-label">
+            @if (Icon is not null)
+            {
+                <LyIcon Name="@Icon" Size="15" />
+            }
+            @Label
+        </div>
+        @if (Loading)
+        {
+            <span class="ly-skeleton ly-stat-skeleton"></span>
+        }
+        else
+        {
+            <div class="ly-stat-value">@Value</div>
+        }
+        @if (Hint is not null)
+        {
+            <div class="ly-stat-hint">@Hint</div>
+        }
+    </div>
+</LyCard>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? Value { get; set; }
+    [Parameter] public RenderFragment? Hint { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

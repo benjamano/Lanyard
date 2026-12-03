@@ -1,82 +1,126 @@
-/* Negative margins pull the bar out to the edges of the FluentCard's 32px padding so it reads
-   as a full-bleed strip across the top of the card. Only the colour is set inline (dynamic). */
-.login-accent-bar {
-    height: 6px;
-    margin: -32px -32px 8px;
+/* Company picker ---------------------------------------------------------------------------- */
+
+.company-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 
-/* Positioned relative to .auth-page-shell-card (set position:relative in
-   AuthPageShell.razor.css) - sits in the card's own padding, out of the form's flow, instead
-   of competing with the submit button/Privacy Policy links at the bottom of the card. */
+.company-picker-button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: var(--ly-shadow-xs);
+    transition: border-color var(--ly-fast) var(--ly-ease), box-shadow var(--ly-base) var(--ly-ease), transform var(--ly-fast) var(--ly-ease);
+}
+
+.company-picker-button:hover {
+    border-color: var(--ly-border-strong);
+    box-shadow: var(--ly-shadow-md);
+}
+
+.company-picker-button:active {
+    transform: translateY(0.5px);
+}
+
+.company-picker-logo {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 4px;
+    border-radius: var(--ly-r-md);
+    border: 1px solid var(--ly-border);
+    background: #fff;
+}
+
+.company-picker-logo img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.company-picker-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 560;
+}
+
+.company-picker ::deep .company-picker-chevron {
+    color: var(--ly-text-3);
+    transition: transform var(--ly-base) var(--ly-ease-out), color var(--ly-fast) var(--ly-ease);
+}
+
+.company-picker-button:hover ::deep .company-picker-chevron {
+    color: var(--ly-text);
+    transform: translateX(2px);
+}
+
+/* Sign-in form ---------------------------------------------------------------------------------- */
+
 .login-back-link {
-    position: absolute;
-    top: 12px;
-    left: 12px;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    color: var(--neutral-foreground-hint);
+    gap: 6px;
+    align-self: flex-start;
+    margin-bottom: 20px;
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    color: var(--ly-text-3);
     text-decoration: none;
 }
 
 .login-back-link:hover {
-    background-color: var(--neutral-stroke-divider-rest, rgba(0, 0, 0, 0.08));
+    color: var(--ly-text);
 }
 
-.login-company-logo {
-    max-height: 48px;
-    max-width: 100%;
-    display: block;
-    margin: 0 auto 8px;
-    object-fit: contain;
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
 }
 
-/* text-align:center on the FluentText itself has no effect - it's an inline element, so
-   centering has to be set on this block-level parent instead. */
-.login-fields {
+::deep .login-alert {
+    margin-bottom: 20px;
+}
+
+.login-skeleton {
+    height: 56px;
+    border-radius: var(--ly-r-lg);
+}
+
+.login-form ::deep .login-submit {
+    margin-top: 6px;
+}
+
+.login-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.login-divider::before,
+.login-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--ly-border);
+}
+
+.login-passkey-message {
+    margin: 0;
     text-align: center;
-}
-
-.login-fields ::deep .login-full-width {
-    width: 100%;
-}
-
-.login-fields ::deep .login-submit-row {
-    margin-top: 8px;
-}
-
-.login-fields ::deep .login-privacy-link {
-    margin-top: 16px;
-    display: block;
-}
-
-.company-picker ::deep .company-picker-button {
-    width: 100%;
-    justify-content: flex-start;
-}
-
-.company-picker-logo {
-    max-height: 28px;
-    max-width: 80px;
-    object-fit: contain;
-}
-
-.login-fields ::deep .login-passkey {
-    width: 100%;
-    margin-top: 12px;
-}
-
-.login-fields ::deep .login-passkey-divider {
-    color: var(--colorNeutralForeground3);
-}
-
-.login-fields ::deep .login-passkey-button {
-    width: 100%;
-}
-
-.login-fields ::deep .login-passkey-message {
-    color: var(--colorNeutralForeground2);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
 }

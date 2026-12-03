@@ -6,12 +6,9 @@
 
 @* Always in the header for signed-in staff: a quick thumbs up/down about Lanyard, with an
    optional comment, emailed to Lanyard's platform admins. *@
-<FluentButton Id="@ButtonId" Appearance="ButtonAppearance.Transparent" IconOnly="true" Class="fluent-header-hover"
-              BackgroundColor="transparent" Title="Send feedback" aria-label="Send feedback"
-              aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="Toggle">
-    <FluentIcon Class="hidden-if-light" Color="@Color.Default" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
-    <FluentIcon Class="hidden-if-dark" Color="@Color.Lightweight" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
-</FluentButton>
+<Lanyard.App.Components.UI.LyButton id="@ButtonId" Variant="Lanyard.App.Components.UI.LyVariant.Ghost" Icon="message-square-heart"
+                                    Title="Send feedback" AriaLabel="Send feedback" aria-haspopup="dialog"
+                                    aria-expanded="@(_open ? "true" : "false")" OnClick="Toggle" />
 
 @if (_open)
 {

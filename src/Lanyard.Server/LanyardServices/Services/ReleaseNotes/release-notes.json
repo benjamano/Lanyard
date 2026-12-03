@@ -1490,5 +1490,18 @@
       "If the phone's Android System WebView is too old for it, the app now says to update it, instead of telling you to open Lanyard on your phone.",
       "The Android app's icon, on the home screen and beside its notifications, is now the Lanyard λ instead of a placeholder."
     ]
+  },
+  {
+    "version": "1.5.0",
+    "releaseDate": "2026-12-03",
+    "summary": "A new look for Lanyard: a cleaner layout, a new home page, and search to jump to any page.",
+    "details": [
+      "Lanyard has its own design: a new typeface, calmer colours, and your company's colour used for the main action and where you are, in light and dark.",
+      "The menu down the left is reorganised into Home, My work, Management, Venue and Admin. Groups such as Rota and Parties open in place, and counts of things waiting for you show beside them.",
+      "Press Ctrl+K (⌘K on a Mac), or / , or the Search button, to jump to any page or switch theme by typing its name.",
+      "The home page shows your next shift, your hours this week, your training and unread messages, plus anything waiting for your approval.",
+      "The sign-in page is redesigned, with your company's picture or colour beside the form.",
+      "On a phone, the bar along the bottom has Home, Shifts, Training, Chat and a Menu button that opens the full menu."
+    ]
   }
 ]

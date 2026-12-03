@@ -1,0 +1,55 @@
+@typeparam TItem
+
+@* A native <select>. Options come from Items; an empty first option holds the placeholder, so a
+   Required select can't be submitted until something is chosen. *@
+
+<div class="ly-field @Class">
+    @if (Label is not null)
+    {
+        <label class="ly-label" for="@Id">@Label</label>
+    }
+    <div class="ly-control">
+        @if (Icon is not null)
+        {
+            <LyIcon Name="@Icon" Size="16" />
+        }
+        <select id="@Id" name="@Name" class="ly-select" required="@Required" @onchange="OnChangeAsync" @attributes="AdditionalAttributes">
+            @if (Placeholder is not null)
+            {
+                <option value="" selected="@(SelectedValue is null)" disabled hidden>@Placeholder</option>
+            }
+            @foreach (TItem item in Items)
+            {
+                string value = OptionValue(item);
+                <option value="@value" selected="@(value == SelectedValue)">@OptionText(item)</option>
+            }
+        </select>
+    </div>
+    @if (Hint is not null)
+    {
+        <div class="ly-hint">@Hint</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public Func<TItem, string> OptionValue { get; set; } = x => x?.ToString() ?? string.Empty;
+    [Parameter, EditorRequired] public Func<TItem, string> OptionText { get; set; } = x => x?.ToString() ?? string.Empty;
+    [Parameter] public string? SelectedValue { get; set; }
+    [Parameter] public EventCallback<string?> SelectedValueChanged { get; set; }
+    [Parameter] public string Id { get; set; } = $"ly-{Guid.NewGuid():N}"[..12];
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        SelectedValue = e.Value?.ToString();
+        await SelectedValueChanged.InvokeAsync(SelectedValue);
+    }
+}

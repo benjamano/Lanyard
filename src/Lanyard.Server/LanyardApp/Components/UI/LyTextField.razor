@@ -1,0 +1,54 @@
+@* A native <input> with Lanyard's label, icon and hint. Native on purpose: it posts with a plain
+   HTML form (the login page relies on this), autofills and works before the circuit connects. *@
+
+<div class="ly-field @(Error is not null ? "ly-field--invalid" : null) @Class">
+    @if (Label is not null)
+    {
+        <label class="ly-label" for="@_id">
+            <span>@Label</span>
+            @if (LabelAside is not null)
+            {
+                <span class="ly-label-aside">@LabelAside</span>
+            }
+        </label>
+    }
+    <div class="ly-control">
+        @if (Icon is not null)
+        {
+            <LyIcon Name="@Icon" Size="16" />
+        }
+        <input id="@_id" class="ly-input" type="@Type" name="@Name" value="@Value" placeholder="@Placeholder"
+               required="@Required" autocomplete="@Autocomplete" aria-invalid="@(Error is not null ? "true" : null)"
+               aria-describedby="@(Hint is not null || Error is not null ? $"{_id}-hint" : null)"
+               @onchange="OnChangeAsync" @attributes="AdditionalAttributes" />
+    </div>
+    @if (Error is not null || Hint is not null)
+    {
+        <div class="ly-hint" id="@($"{_id}-hint")">@(Error ?? Hint)</div>
+    }
+</div>
+
+@code {
+    private readonly string _id = $"ly-{Guid.NewGuid():N}"[..12];
+
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public RenderFragment? LabelAside { get; set; }
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string Type { get; set; } = "text";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public string? Autocomplete { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

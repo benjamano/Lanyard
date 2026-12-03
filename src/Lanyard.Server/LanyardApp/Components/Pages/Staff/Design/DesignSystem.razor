@@ -1,0 +1,238 @@
+@page "/design"
+@attribute [Authorize]
+
+@using Microsoft.AspNetCore.Authorization
+
+@* Lanyard UI's living reference: every token and component, rendered by the real code, in
+   whichever theme and company colour the viewer has. Build new pages from what's here. *@
+
+<PageTitle>Lanyard UI</PageTitle>
+
+<div class="ly-container design">
+    <LyPageHeader>
+        <Eyebrow><LyIcon Name="palette" Size="14" /> Design system</Eyebrow>
+        <Title>Lanyard UI</Title>
+        <Description>
+            The building blocks every Lanyard page is made from. Neutral surfaces carry the interface; your company's
+            colour marks one thing at a time - the main action, where you are, what has focus.
+        </Description>
+        <Actions>
+            <LyButton Href="https://lucide.dev/icons" Icon="external-link" target="_blank" rel="noopener">Icon library</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <nav class="design-toc" aria-label="On this page">
+        @foreach (string section in Sections)
+        {
+            <a href="@($"/design#{Slug(section)}")">@section</a>
+        }
+    </nav>
+
+    @* Colour ------------------------------------------------------------------------------- *@
+    <section id="colour" class="design-section">
+        <h2 class="ly-section-title">Colour</h2>
+        <div class="design-swatches">
+            @foreach ((string token, string use) in Colours)
+            {
+                <div class="design-swatch">
+                    <span class="design-swatch-chip" style="background:var(@token)"></span>
+                    <code>@token</code>
+                    <span class="ly-muted">@use</span>
+                </div>
+            }
+        </div>
+    </section>
+
+    @* Type ----------------------------------------------------------------------------------- *@
+    <section id="type" class="design-section">
+        <h2 class="ly-section-title">Type</h2>
+        <LyCard>
+            <div class="design-type">
+                @foreach ((string token, string sample, string weight) in TypeScale)
+                {
+                    <div class="design-type-row">
+                        <code>@token</code>
+                        <span style="font-size:var(@token);font-weight:@weight">@sample</span>
+                    </div>
+                }
+            </div>
+        </LyCard>
+    </section>
+
+    @* Buttons -------------------------------------------------------------------------------- *@
+    <section id="buttons" class="design-section">
+        <h2 class="ly-section-title">Buttons</h2>
+        <LyCard>
+            <div class="design-row">
+                <LyButton Variant="LyVariant.Primary" Icon="plus">Book a party</LyButton>
+                <LyButton Icon="download">Export</LyButton>
+                <LyButton Variant="LyVariant.Ghost">Cancel</LyButton>
+                <LyButton Variant="LyVariant.Danger" Icon="trash">Delete</LyButton>
+                <LyButton Variant="LyVariant.Primary" Loading="true">Saving</LyButton>
+                <LyButton Disabled="true">Disabled</LyButton>
+            </div>
+            <div class="design-row">
+                <LyButton Size="LySize.Small" Variant="LyVariant.Primary">Small</LyButton>
+                <LyButton Size="LySize.Medium" Variant="LyVariant.Primary">Medium</LyButton>
+                <LyButton Size="LySize.Large" Variant="LyVariant.Primary">Large</LyButton>
+                <LyButton Icon="pencil" AriaLabel="Edit" Title="Edit" />
+                <LyButton Variant="LyVariant.Ghost" Icon="ellipsis" AriaLabel="More" Title="More" />
+            </div>
+        </LyCard>
+    </section>
+
+    @* Inputs --------------------------------------------------------------------------------- *@
+    <section id="inputs" class="design-section">
+        <h2 class="ly-section-title">Inputs</h2>
+        <LyCard>
+            <div class="ly-grid ly-grid--2">
+                <LyTextField Label="Party name" Placeholder="e.g. Ava's 7th" Icon="party-popper" Hint="Shown on the screens in the party room." />
+                <LyTextField Label="Email" Type="email" Value="not-an-email" Icon="at-sign" Error="Enter an email address like name@example.com." />
+                <LySelect TItem="string" Label="Room" Placeholder="Choose a room" Items="Rooms" OptionValue="x => x" OptionText="x => x" Icon="map-pin" />
+                <div class="ly-field">
+                    <span class="ly-label">View</span>
+                    <LySegmented TValue="string" @bind-Value="_view" AriaLabel="View"
+                                 Options="@([("week", "Week", "calendar-range"), ("day", "Day", "calendar"), ("list", "List", "rows-3")])" />
+                </div>
+                <LyCheckbox @bind-Value="_check" Label="Email staff when the rota is published" />
+                <LyCheckbox @bind-Value="_switch" Switch="true" Label="Show party names on screens" />
+            </div>
+        </LyCard>
+    </section>
+
+    @* Feedback ------------------------------------------------------------------------------ *@
+    <section id="feedback" class="design-section">
+        <h2 class="ly-section-title">Badges and alerts</h2>
+        <div class="ly-stack">
+            <div class="design-row">
+                <LyBadge>Draft</LyBadge>
+                <LyBadge Tone="LyTone.Accent" Dot="true">Live</LyBadge>
+                <LyBadge Tone="LyTone.Success">Completed</LyBadge>
+                <LyBadge Tone="LyTone.Warning">Due soon</LyBadge>
+                <LyBadge Tone="LyTone.Danger" Dot="true">Overdue</LyBadge>
+                <LyBadge Tone="LyTone.Info">In progress</LyBadge>
+                <span class="ly-count">3</span>
+                <LyKbd>Ctrl</LyKbd><LyKbd>K</LyKbd>
+            </div>
+            <LyAlert Tone="LyTone.Info" Title="Rota not published yet">Staff can't see next week's shifts until you publish them.</LyAlert>
+            <LyAlert Tone="LyTone.Success">Rota published. 14 people were notified.</LyAlert>
+            <LyAlert Tone="LyTone.Warning" Title="Under-18 limits">Sam would work 9 hours on Saturday, over the 8-hour limit.</LyAlert>
+            <LyAlert Tone="LyTone.Danger">The kiosk in Party Room 2 hasn't checked in for 12 minutes.</LyAlert>
+        </div>
+    </section>
+
+    @* Surfaces ------------------------------------------------------------------------------ *@
+    <section id="surfaces" class="design-section">
+        <h2 class="ly-section-title">Cards, stats and lists</h2>
+        <div class="ly-grid ly-grid--4">
+            <LyStat Label="Parties today" Icon="party-popper"><Value>6</Value><Hint>2 still to arrive</Hint></LyStat>
+            <LyStat Label="Staff on shift" Icon="users"><Value>11</Value><Hint>of 13 rota'd</Hint></LyStat>
+            <LyStat Label="Checklists" Icon="list-checks"><Value>4/5</Value><Hint>Closing still open</Hint></LyStat>
+            <LyStat Label="Open alerts" Icon="bell" Loading="true" />
+        </div>
+        <div class="ly-grid ly-grid--2 design-gap">
+            <LyCard Title="Today's parties" Description="Ipswich, Wednesday" Flush="true">
+                <Actions><LyButton Variant="LyVariant.Ghost" Size="LySize.Small" IconEnd="arrow-right">All</LyButton></Actions>
+                <ChildContent>
+                    <ul class="ly-list">
+                        @foreach ((string name, string time, string room, LyTone tone, string status) in Parties)
+                        {
+                            <li>
+                                <div class="ly-list-row">
+                                    <LyAvatar Name="@name" Size="32" />
+                                    <div class="ly-list-main">
+                                        <div class="ly-list-title">@name</div>
+                                        <div class="ly-list-meta">@time · @room</div>
+                                    </div>
+                                    <LyBadge Tone="tone" Dot="true">@status</LyBadge>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </ChildContent>
+            </LyCard>
+            <LyCard Title="Timesheet" Description="Week of 30 November" Flush="true">
+                <div class="ly-table-wrap">
+                    <table class="ly-table">
+                        <thead><tr><th>Name</th><th>Position</th><th class="ly-num">Hours</th></tr></thead>
+                        <tbody>
+                            <tr><td>Amy Clarke</td><td>Host</td><td class="ly-num">32.5</td></tr>
+                            <tr><td>Priya Shah</td><td>Laser marshal</td><td class="ly-num">28.0</td></tr>
+                            <tr><td>Tom Reed</td><td>Café</td><td class="ly-num">19.5</td></tr>
+                            <tr><td>Sam Okafor</td><td>Host</td><td class="ly-num">12.0</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </LyCard>
+        </div>
+        <LyCard Class="design-gap">
+            <LyEmptyState Icon="inbox" Title="No time-off requests">
+                <Description>When someone asks for time off, it lands here for you to approve.</Description>
+                <Actions><LyButton Icon="plus">Add time off</LyButton></Actions>
+            </LyEmptyState>
+        </LyCard>
+    </section>
+
+    @* Icons ---------------------------------------------------------------------------------- *@
+    <section id="icons" class="design-section">
+        <h2 class="ly-section-title">Icons <span class="ly-muted">@LyIcons.Paths.Count included</span></h2>
+        <LyCard>
+            <div class="design-icons">
+                @foreach (string name in LyIcons.Paths.Keys.Order())
+                {
+                    <div class="design-icon" title="@name">
+                        <LyIcon Name="@name" Size="20" />
+                        <span>@name</span>
+                    </div>
+                }
+            </div>
+        </LyCard>
+    </section>
+</div>
+
+@code {
+    private string _view = "week";
+    private bool _check = true;
+    private bool _switch;
+
+    private static readonly string[] Sections = ["Colour", "Type", "Buttons", "Inputs", "Feedback", "Surfaces", "Icons"];
+    private static readonly string[] Rooms = ["Party Room 1", "Party Room 2", "Laser arena", "Café"];
+
+    private static string Slug(string section) => section.ToLowerInvariant();
+
+    private static readonly (string Token, string Use)[] Colours =
+    [
+        ("--ly-accent", "Company colour"),
+        ("--ly-accent-soft", "Accent tint"),
+        ("--ly-text", "Primary text"),
+        ("--ly-text-2", "Secondary text"),
+        ("--ly-text-3", "Hints, labels"),
+        ("--ly-surface", "Cards, content"),
+        ("--ly-surface-2", "Subtle fill"),
+        ("--ly-canvas", "App background"),
+        ("--ly-border", "Hairlines"),
+        ("--ly-border-strong", "Inputs"),
+        ("--ly-success", "Done, healthy"),
+        ("--ly-warning", "Needs a look"),
+        ("--ly-danger", "Failed, overdue"),
+        ("--ly-info", "In progress")
+    ];
+
+    private static readonly (string Token, string Sample, string Weight)[] TypeScale =
+    [
+        ("--ly-text-3xl", "Good morning, Amy", "620"),
+        ("--ly-text-2xl", "Rota for next week", "620"),
+        ("--ly-text-xl", "Party Room 2", "600"),
+        ("--ly-text-lg", "Publish the rota so staff can see their shifts", "500"),
+        ("--ly-text-md", "Body text. Staff see shifts as soon as they're published, and get a reminder the evening before.", "400"),
+        ("--ly-text-sm", "Secondary text and labels", "500"),
+        ("--ly-text-xs", "Captions, metadata, 12 Dec 2026 · 09:00–17:00", "500")
+    ];
+
+    private static readonly (string Name, string Time, string Room, LyTone Tone, string Status)[] Parties =
+    [
+        ("Ava Thompson", "10:00", "Party Room 1", LyTone.Success, "Arrived"),
+        ("Leo Martin", "12:30", "Laser arena", LyTone.Accent, "In progress"),
+        ("Isla Patel", "15:00", "Party Room 2", LyTone.Neutral, "Booked")
+    ];
+}

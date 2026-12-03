@@ -1,22 +1,56 @@
-<div class="auth-page-shell">
-    @if (BackgroundImageUrl is not null)
-    {
-        <div class="auth-page-shell-backdrop" style="background-image:url('@BackgroundImageUrl')"></div>
-    }
-    <FluentCard Class="auth-page-shell-card">
-        @HeaderContent
-        <FluentStack Orientation="Orientation.Vertical" VerticalGap="24" HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentText Align="TextAlign.Center" Size="TextSize.Size600" Weight="TextWeight.Semibold">
-                @Title
-            </FluentText>
-            @ChildContent
-        </FluentStack>
-    </FluentCard>
+@* The frame for the sign-in pages: the form on one side, the company's picture (or Lanyard's own
+   pattern) on the other. On a phone the picture panel goes and the form has the screen. *@
+
+<div class="auth">
+    <div class="auth-panel">
+        <header class="auth-brand">
+            @if (LogoUrl is not null)
+            {
+                <img src="@LogoUrl" alt="@($"{BrandName} logo")" class="auth-brand-logo" onerror="this.style.display='none'" />
+            }
+            else
+            {
+                <span class="auth-brand-mark" aria-hidden="true">λ</span>
+                <span class="auth-brand-name">@(BrandName ?? "Lanyard")</span>
+            }
+        </header>
+
+        <div class="auth-body">
+            @HeaderContent
+            <h1 class="auth-title">@Title</h1>
+            @if (Subtitle is not null)
+            {
+                <p class="auth-subtitle">@Subtitle</p>
+            }
+            <div class="auth-content">
+                @ChildContent
+            </div>
+        </div>
+
+        <footer class="auth-footer">
+            <span>© @DateTime.UtcNow.Year Lanyard</span>
+            <a href="/privacy">Privacy policy</a>
+        </footer>
+    </div>
+
+    <aside class="auth-aside @(BackgroundImageUrl is null ? "auth-aside--pattern" : null)" aria-hidden="true">
+        @if (BackgroundImageUrl is not null)
+        {
+            <div class="auth-aside-image" style="background-image:url('@BackgroundImageUrl')"></div>
+        }
+        <div class="auth-aside-caption">
+            <div class="auth-aside-title">Everything your venue runs on.</div>
+            <div class="auth-aside-text">Rotas, training, checklists, music and the screens on the floor, in one place.</div>
+        </div>
+    </aside>
 </div>
 
 @code {
     [Parameter]
     public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Subtitle { get; set; }
 
     [Parameter]
     public RenderFragment? HeaderContent { get; set; }
@@ -26,4 +60,10 @@
 
     [Parameter]
     public string? BackgroundImageUrl { get; set; }
+
+    [Parameter]
+    public string? BrandName { get; set; }
+
+    [Parameter]
+    public string? LogoUrl { get; set; }
 }

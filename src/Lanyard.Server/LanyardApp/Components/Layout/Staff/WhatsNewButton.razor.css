@@ -3,16 +3,16 @@
     display: inline-flex;
 }
 
-/* Unread marker in the button's top-right corner. White ring so it reads on the accent header. */
+/* Unread marker in the button's top-right corner. Ringed in the surface colour so it stands off the icon. */
 .whats-new-dot {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: 6px;
+    right: 6px;
     width: 8px;
     height: 8px;
     border-radius: 50%;
     background: var(--colorPaletteRedBackground3, #d13438);
-    box-shadow: 0 0 0 2px var(--colorNeutralBackground1, #fff);
+    box-shadow: 0 0 0 2px var(--ly-surface);
     pointer-events: none;
 }
 
@@ -68,5 +68,5 @@
 .whats-new-actions {
     display: flex;
     justify-content: flex-end;
-    margin-top: 4px;
+    margin-top: 6px;
 }
