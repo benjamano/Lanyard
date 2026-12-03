@@ -127,7 +127,7 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - Colours, radii, shadows and type come from `--ly-*` tokens - never hard-coded hex values - so light/dark and company branding work without extra rules.
 - The rules above about Bootstrap utilities and Fluent spacing apply to pages that still use Fluent.
 
-
+### 6) SignalR patterns
 
 - Keep server/client hub event names consistent.
 - Log meaningful connection and command events.

@@ -185,28 +185,29 @@ body:has(.ly-shell) {
     color: var(--ly-text);
 }
 
-a {
+/* :where() keeps these off kiosk and clock-in screens without adding specificity. */
+:where(body:has(.ly-shell)) a {
     color: var(--ly-accent-text);
     text-underline-offset: 3px;
     text-decoration-thickness: 1px;
 }
 
-a:hover {
+:where(body:has(.ly-shell)) a:hover {
     color: var(--ly-accent-hover);
 }
 
-:focus-visible {
+:where(body:has(.ly-shell)) :focus-visible {
     outline: none;
     box-shadow: var(--ly-focus);
 }
 
-h1, h2, h3, h4 {
+:where(body:has(.ly-shell)) :is(h1, h2, h3, h4) {
     color: var(--ly-text);
     font-weight: 600;
     letter-spacing: -0.018em;
 }
 
-hr {
+:where(body:has(.ly-shell)) hr {
     border: 0;
     border-top: 1px solid var(--ly-border);
     opacity: 1;
