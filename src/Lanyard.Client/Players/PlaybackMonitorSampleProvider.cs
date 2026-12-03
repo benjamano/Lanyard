@@ -14,10 +14,12 @@ public sealed class PlaybackMonitorSampleProvider(ISampleProvider source, ILogge
     private readonly PlaybackGapDetector _gaps = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
+    // Guards the totals below: a song can be stopped while the playback thread is still reading.
+    private readonly object _lock = new();
     private TimeSpan? _lastLogged;
     private int _gapCount;
     private TimeSpan _gapTotal;
-    private TimeSpan _slowestRead;
+    private TimeSpan _slowestLateRead;
 
     public WaveFormat WaveFormat => source.WaveFormat;
 
@@ -46,24 +48,47 @@ public sealed class PlaybackMonitorSampleProvider(ISampleProvider source, ILogge
 
             Report(now, now - started, _gaps.AudioReady(now, length));
         }
+        else
+        {
+            LogPending();
+        }
 
         return read;
     }
 
+    /// <summary>Logs any skips still waiting for the next log, because this song is ending.</summary>
+    public void LogPending()
+    {
+        lock (_lock)
+        {
+            LogLocked();
+        }
+    }
+
     private void Report(TimeSpan now, TimeSpan readTime, TimeSpan gap)
     {
-        if (readTime > _slowestRead)
+        if (gap <= TimeSpan.Zero)
         {
-            _slowestRead = readTime;
+            return;
         }
 
-        if (gap > TimeSpan.Zero)
+        lock (_lock)
         {
             _gapCount++;
             _gapTotal += gap;
-        }
+            _slowestLateRead = readTime > _slowestLateRead ? readTime : _slowestLateRead;
 
-        if (_gapCount == 0 || now - _lastLogged < LogInterval)
+            if (_lastLogged is null || now - _lastLogged >= LogInterval)
+            {
+                LogLocked();
+                _lastLogged = now;
+            }
+        }
+    }
+
+    private void LogLocked()
+    {
+        if (_gapCount == 0)
         {
             return;
         }
@@ -71,12 +96,11 @@ public sealed class PlaybackMonitorSampleProvider(ISampleProvider source, ILogge
         // A slow read points at the song file or decoding; a quick one means the PC was too busy
         // to run this thread in time.
         logger.LogWarning(
-            "MusicPlayer: Music ran dry {GapCount} time(s), {GapMs}ms in total. Slowest read of the song took {ReadMs}ms",
-            _gapCount, Math.Round(_gapTotal.TotalMilliseconds), Math.Round(_slowestRead.TotalMilliseconds));
+            "MusicPlayer: Music ran dry {GapCount} time(s), {GapMs}ms in total. Slowest late read took {ReadMs}ms",
+            _gapCount, Math.Round(_gapTotal.TotalMilliseconds), Math.Round(_slowestLateRead.TotalMilliseconds));
 
-        _lastLogged = now;
         _gapCount = 0;
         _gapTotal = TimeSpan.Zero;
-        _slowestRead = TimeSpan.Zero;
+        _slowestLateRead = TimeSpan.Zero;
     }
 }

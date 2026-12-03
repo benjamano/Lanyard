@@ -7,6 +7,8 @@ namespace Lanyard.Shared.Audio;
 /// <remarks>
 /// Every piece handed over adds its own length to when the audio runs out. Times come from the
 /// caller, so any steadily increasing clock works. Safe to call from several threads.
+/// The sound card's own clock drifts slightly from the caller's, so a track of an hour or so can
+/// report a gap nobody heard.
 /// </remarks>
 public sealed class PlaybackGapDetector
 {
