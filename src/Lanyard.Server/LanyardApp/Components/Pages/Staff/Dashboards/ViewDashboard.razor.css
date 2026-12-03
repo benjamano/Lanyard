@@ -44,8 +44,8 @@
    bottom corner, where widgets rarely have text, and only fully visible on hover. */
 .view-dashboard-stage ::deep .view-dashboard-exit {
     position: fixed;
-    bottom: 12px;
-    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
     z-index: 10;
     opacity: 0.55;
     background: var(--colorNeutralBackground1);

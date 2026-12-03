@@ -5,6 +5,7 @@ using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Gdpr;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Infrastructure.Models.Dmx;
@@ -65,8 +66,18 @@ public class GdprServiceTests
         UserManager<UserProfile> userManager,
         Mock<ISecurityService> securityServiceMock)
     {
+        // The admin's contexts are company 1's, as in the app (the cross-company write guard is
+        // on); the whole-account steps get unfiltered system contexts.
+        Mock<ITenantProvider> adminsCompany = new();
+        adminsCompany.SetupGet(x => x.IsSystem).Returns(false);
+        adminsCompany.SetupGet(x => x.CompanyId).Returns(1);
+
         Mock<IDbContextFactory<ApplicationDbContext>> factoryMock = new();
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new ApplicationDbContext(options, adminsCompany.Object));
+
+        Mock<ISystemDbContextFactory> systemFactory = new();
+        systemFactory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
         // A real FileService on the Development (local disk) path, so erasure can be checked
@@ -75,7 +86,7 @@ public class GdprServiceTests
         environment.SetupGet(x => x.EnvironmentName).Returns(Environments.Development);
         FileService fileService = new(factoryMock.Object, Mock.Of<ICurrentUserAccessor>(), Mock.Of<ISongAnalysisQueue>(), environment.Object);
 
-        return new GdprService(factoryMock.Object, userManager, securityServiceMock.Object, fileService, NullLogger<GdprService>.Instance);
+        return new GdprService(factoryMock.Object, systemFactory.Object, userManager, securityServiceMock.Object, fileService, NullLogger<GdprService>.Instance);
     }
 
     private static async Task<UserProfile> SeedUserAsync(
@@ -185,7 +196,7 @@ public class GdprServiceTests
             .ReturnsAsync(() => new ApplicationDbContext(options))
             .ThrowsAsync(new InvalidOperationException("simulated downstream failure"));
 
-        GdprService service = new(factoryMock.Object, userManager, securityServiceMock.Object, Mock.Of<IFileService>(), NullLogger<GdprService>.Instance);
+        GdprService service = new(factoryMock.Object, Mock.Of<ISystemDbContextFactory>(), userManager, securityServiceMock.Object, Mock.Of<IFileService>(), NullLogger<GdprService>.Instance);
 
         Result<bool> result = await service.EraseUserDataAsync(target.Id);
 
@@ -419,6 +430,46 @@ public class GdprServiceTests
         ApplicationRole? role = await verifyCtx.Roles.FindAsync(roleId);
         Assert.IsNotNull(role);
         Assert.AreEqual(ApplicationDbContext.SystemDeletedUserPlaceholderId, role.CreatedByUserId);
+    }
+
+    // A venue's lighting rig outlives whoever set it up: the keys would otherwise delete the
+    // fixtures they created (cascade), or refuse the delete for ones they last edited. Every
+    // company's, since the whole account goes.
+    [TestMethod]
+    public async Task EraseUserDataAsync_KeepsDmxFixtures_WithoutTheirName_InEveryCompany()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        UserManager<UserProfile> userManager = BuildUserManager(options);
+
+        UserProfile admin = await SeedUserAsync(userManager, "Ada", "Min", "admin@example.com");
+        UserProfile target = await SeedUserAsync(userManager);
+
+        Guid created = Guid.NewGuid();
+        Guid edited = Guid.NewGuid();
+        Guid untouched = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Users.Add(new UserProfile { Id = ApplicationDbContext.SystemDeletedUserPlaceholderId, UserName = "deleted-user" });
+            ctx.DmxFixtures.AddRange(
+                new DmxFixture { Id = created, CompanyId = 1, ClientId = Guid.NewGuid(), Name = "Moving head", CreateByUserId = target.Id, CreateDate = DateTime.UtcNow },
+                new DmxFixture { Id = edited, CompanyId = 2, ClientId = Guid.NewGuid(), Name = "Wash", CreateByUserId = admin.Id, UpdateByUserId = target.Id, CreateDate = DateTime.UtcNow },
+                new DmxFixture { Id = untouched, CompanyId = 1, ClientId = Guid.NewGuid(), Name = "Strobe", CreateByUserId = admin.Id, UpdateByUserId = admin.Id, CreateDate = DateTime.UtcNow });
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<bool> result = await BuildService(options, userManager, BuildSecurityServiceMock(isAdmin: true, admin)).EraseUserDataAsync(target.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using ApplicationDbContext verifyCtx = new(options);
+        Dictionary<Guid, DmxFixture> fixtures = await verifyCtx.DmxFixtures.IgnoreQueryFilters().ToDictionaryAsync(x => x.Id);
+
+        Assert.AreEqual(3, fixtures.Count);
+        Assert.AreEqual(ApplicationDbContext.SystemDeletedUserPlaceholderId, fixtures[created].CreateByUserId);
+        Assert.AreEqual(admin.Id, fixtures[edited].CreateByUserId);
+        Assert.IsNull(fixtures[edited].UpdateByUserId);
+        Assert.AreEqual(admin.Id, fixtures[untouched].UpdateByUserId);
     }
 
     [TestMethod]

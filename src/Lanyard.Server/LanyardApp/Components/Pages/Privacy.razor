@@ -9,30 +9,73 @@
     <p><em>Last updated: @lastUpdated.ToString("d MMMM yyyy")</em></p>
 
     <p>
-        This notice explains how Lanyard handles personal data within the Lanyard Staff and CRM System. The data controller is Lanyard / Benjamin Mercer. For any privacy questions or to
-        exercise your rights, contact   
+        This notice explains how Lanyard handles personal data in the Lanyard Staff and CRM System: the website
+        and the Lanyard apps for iPhone and Android. Lanyard accounts are created by your employer, the venue
+        company that uses Lanyard. The data controller is Lanyard / Benjamin Mercer. For any privacy questions or
+        to exercise your rights, contact
         <a href="mailto:benmercer76@btinternet.com">benmercer76@btinternet.com</a>.
     </p>
 
     <h2>What we process</h2>
     <ul>
-        <li>Staff account details: username, email, name, date of birth, preferred language, and a hashed password.</li>
-        <li>Attendance records: clock-in/out times, shifts, and rota assignments.</li>
-        <li>Device and network data: client device IP addresses and network interface addresses.</li>
+        <li>Account details: username, name, email address, phone number, date of birth, preferred language, a
+            hashed password and your settings, such as which notifications you get.</li>
+        <li>Sign-in security: your two-factor authentication settings and, if you set up Face ID or fingerprint
+            sign-in, a key your device creates and the name of that device. Your face and fingerprint never leave
+            your device; Lanyard never receives them.</li>
+        <li>Work records: shifts, rota assignments, clock-in/out times, availability, time-off requests and
+            allowances, checklists you complete and policies you acknowledge.</li>
+        <li>What you write or upload: chat messages, photos and files, staff documents (such as right-to-work
+            checks, ID and certificates), training progress and answers, and feedback you send us.</li>
+        <li>Customer bookings: for venues that take bookings through Lanyard, the booking contact's name, phone
+            number and email address, and the details of the booking.</li>
+        <li>Devices and notifications: the devices you turn notifications on for (a device name and the address
+            or token your browser or phone gives us to deliver them), and, for venue kiosk devices, their IP and
+            network interface addresses.</li>
         <li>Security logs, which may include IP addresses.</li>
     </ul>
 
+    <h2>The Lanyard app</h2>
+    <p>
+        The app shows the Lanyard website, so it handles the same data as the website. In addition:
+    </p>
+    <ul>
+        <li>A copy of your own published shifts for the next six weeks is saved on your phone, so you can see
+            them with no signal. It stays on your phone and is removed when you sign out.</li>
+        <li>If you turn notifications on, Google (on Android) or Apple (on iPhone) gives the app a notification
+            token, which we keep so we can send them.</li>
+    </ul>
+    <p>
+        The app has no advertising, doesn't track you across other apps or websites, and doesn't collect your
+        location or contacts.
+    </p>
+
     <h2>Why, and our legal basis</h2>
     <p>
-        We process this data to manage staff access, to keep working-time records (a legal
-        obligation and part of your employment), and to operate and secure our venue systems (our
-        legitimate interests).
+        We process this data to run the work your employer uses Lanyard for: managing staff access, rotas,
+        training, team communication and bookings. We keep working-time records because they're a legal
+        obligation and part of your employment, and we operate and secure our venue systems as our legitimate
+        interests.
     </p>
+
+    <h2>Who we share it with</h2>
+    <p>
+        We don't sell personal data or use it for advertising. These services handle it for us, only to run
+        Lanyard:
+    </p>
+    <ul>
+        <li>Railway, which hosts Lanyard and its database;</li>
+        <li>a cloud storage provider, which stores uploaded photos and files;</li>
+        <li>Resend, which sends Lanyard's emails, such as invites and password resets;</li>
+        <li>Google Firebase Cloud Messaging and Apple Push Notification service, which deliver the app's
+            notifications, and your browser's push service, which delivers the website's.</li>
+    </ul>
 
     <h2>Retention</h2>
     <p>
-        We keep personal data only as long as necessary for these purposes and to meet legal
-        obligations. Retention periods are set out in our internal data-retention policy.
+        We keep personal data only as long as necessary for these purposes and to meet legal obligations.
+        Retention periods are set out in our internal data-retention policy. Shift and timesheet records are kept
+        for at least six years; if your account is deleted they stay without your name.
     </p>
 
     <h2>Your rights</h2>
@@ -41,6 +84,22 @@
         data, and to object to processing. To exercise these, contact
         <a href="mailto:benmercer76@btinternet.com">benmercer76@btinternet.com</a>. You may also complain to
         the Information Commissioner's Office (ICO).
+    </p>
+
+    <h2 id="delete-account">Deleting your account</h2>
+    <p>
+        To ask for your account to be deleted, sign in to Lanyard on the website or in the app, open
+        <strong>Account Management</strong>, and under <strong>Delete Your Account</strong> choose
+        <strong>Delete my account</strong>. An administrator at your employer confirms the request, because your
+        account holds employment records. You can also ask by emailing
+        <a href="mailto:benmercer76@btinternet.com">benmercer76@btinternet.com</a>.
+    </p>
+    <p>
+        Once it's confirmed, your account and personal details are erased, including your documents, training
+        records, time-off requests, devices and feedback, and the direct messages you sent are emptied. Some
+        things stay without your name: shift and timesheet history (for at least six years), checklists you completed,
+        messages you sent in group chats and channels, so the conversation still makes sense to everyone else,
+        and things you made for the venue, such as playlists or lighting scenes.
     </p>
 
     <h2>Cookies</h2>
@@ -52,5 +111,5 @@
 </div>
 
 @code {
-    private DateTime lastUpdated = new DateTime(2026, 7, 16);
+    private DateTime lastUpdated = new DateTime(2026, 12, 2);
 }
