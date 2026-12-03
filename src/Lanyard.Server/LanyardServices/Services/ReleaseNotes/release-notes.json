@@ -1545,5 +1545,13 @@
     "details": [
       "Music on kiosks is less likely to skip when the PC is busy with video or projection (needs kiosk client 1.0.53)"
     ]
+  },
+  {
+    "version": "1.4.79",
+    "releaseDate": "2026-12-03",
+    "summary": "The privacy policy now covers health information.",
+    "details": [
+      "The privacy policy now says that Lanyard holds sickness absence, and that party bookings hold the birthday child's name and age and any allergy or dietary notes."
+    ]
   }
 ]

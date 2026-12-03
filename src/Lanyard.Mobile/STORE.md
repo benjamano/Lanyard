@@ -59,7 +59,7 @@ screen (CFBundleDisplayName / appName). Google Play: Lanyard.
 > to you.
 
 **Screenshots and graphics:** made from the demo company (no real staff), in `~/lanyard-builds/store/` on the
-dev server: iPhone 6.9" (1320×2868) and Android (1080×1920) shots of Home, My Shifts, the saved shifts, Chat and
+dev server: iPhone 6.9" (1320×2868), iPhone 6.3" (1206×2622) and Android (1080×1920) shots of Home, My Shifts, the saved shifts, Chat and
 Training; Google Play's 1024×500 feature graphic with the motto; the 1024×1024 icon.
 
 ## 4. App Review notes (Apple) / app access (Google)
@@ -69,10 +69,11 @@ Reviewers use the public demo, so no account of yours is shared. Before submitti
 two (the demo reseeds nightly). Then give:
 
 > Lanyard is for staff of companies that use it; accounts are created by the employer, so there's no sign-up.
-> No login is needed for review: on the first screen, tap **Explore as staff**. My Shifts shows the rota; turn
-> on airplane mode and reopen the app to see the shifts saved for offline use. Account Management > Delete
-> Your Account sends a deletion request, which an administrator at the employer confirms (the account holds
-> employment records). Notifications are switched off for the shared demo accounts.
+> No login is needed for review: on the first screen, tap **Try the live demo**, scroll down and tap **Explore
+> as staff**. My Shifts shows the rota; turn on airplane mode and reopen the app to see the shifts saved for
+> offline use. Account Management > Delete Your Account sends a deletion request, which an administrator at the
+> employer confirms (the account holds employment records). Notifications are switched off for the shared demo
+> accounts.
 
 For Google's "App access", choose *All or some functionality is restricted* and give the same instructions with
 "no credentials needed".
@@ -90,7 +91,8 @@ deletion (Account Management).
 | User ID | Account |
 | Messages (chat), photos and files they upload | App functionality |
 | Other user content: availability, time-off requests, training answers | App functionality |
-| Work hours (shifts, clock-ins) | App functionality |
+| Work hours (shifts, clock-ins), date of birth | App functionality |
+| Health: sickness absence recorded as time off | App functionality |
 | Device ID / push token | Notifications |
 
-Not collected by the app: location, contacts, health, financial info, browsing history, advertising data.
+Not collected by the app: location, contacts, financial info, browsing history, advertising data.
