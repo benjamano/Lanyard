@@ -56,7 +56,7 @@ body[data-theme="light"] {
 
     --ly-text: #16161a;
     --ly-text-2: #4a4a52;
-    --ly-text-3: #65656d;
+    --ly-text-3: #5f5f67;
     --ly-text-disabled: #8c8c94;
 
     --ly-success: #13804b;
@@ -320,6 +320,17 @@ body:has(.ly-shell) {
     --shadow64: var(--ly-shadow-lg);
 
     --colorBackgroundOverlay: var(--ly-overlay);
+}
+
+/* A badge's label is clipped if it wraps. */
+body:has(.ly-shell) fluent-badge {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* Some pages use the disabled colour for hints, which are there to be read. Controls keep it. */
+body:has(.ly-shell) fluent-text {
+    --colorNeutralForegroundDisabled: var(--ly-text-3);
 }
 
 /* Fluent cards: hairline border, no drop shadow, Lanyard radius. */
