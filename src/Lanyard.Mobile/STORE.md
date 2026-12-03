@@ -59,8 +59,8 @@ screen (CFBundleDisplayName / appName). Google Play: Lanyard.
 > to you.
 
 **Screenshots and graphics:** made from the demo company (no real staff), in `~/lanyard-builds/store/` on the
-dev server: iPhone 6.9" (1320×2868), iPhone 6.3" (1206×2622) and Android (1080×1920) shots of Home, My Shifts, the saved shifts, Chat and
-Training; Google Play's 1024×500 feature graphic with the motto; the 1024×1024 icon.
+dev server: iPhone 6.9" (1320×2868), iPhone 6.3" (1206×2622) and Android (1080×1920) shots of Home, My Shifts,
+the saved shifts, Chat and Training; Google Play's 1024×500 feature graphic with the motto; the 1024×1024 icon.
 
 ## 4. App Review notes (Apple) / app access (Google)
 
