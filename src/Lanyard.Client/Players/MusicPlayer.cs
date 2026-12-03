@@ -19,6 +19,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
     private WaveOutEvent? _player;
     private MediaFoundationReader? _reader;
+    private PlaybackMonitorSampleProvider? _monitor;
 
     // The queue the server sent, song -> playlist, in play order. Replaced whole, never edited in
     // place, so the reconnect report and pre-caching can read it from other threads.
@@ -35,7 +36,9 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         _gain = gain;
         _equaliser = equaliser;
 
-        _player = new WaveOutEvent();
+        // Five 60ms buffers instead of NAudio's two of 150ms, so a late refill has 240ms before the
+        // music audibly skips, not 150ms. A volume change or duck is still heard within 300ms.
+        _player = new WaveOutEvent { DesiredLatency = 300, NumberOfBuffers = 5 };
         _player.PlaybackStopped += OnPlaybackStopped;
 
         // Volume lives on the samples now (see MusicGain). Older versions set it on the device,
@@ -50,6 +53,9 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     /// </summary>
     private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
     {
+        // NAudio calls this on the thread that fed the sound card, which ran at high priority.
+        Thread.CurrentThread.Priority = ThreadPriority.Normal;
+
         if (e.Exception is not null)
         {
             _logger.LogError(e.Exception, "MusicPlayer: Playback stopped unexpectedly");
@@ -143,11 +149,24 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
             MediaFoundationReader reader = new(audioSource);
 
-            lock (_readerLock)
+            try
             {
-                _reader = reader;
                 // Equaliser before the volume, so the headroom it leaves isn't undone by the duck.
-                _player!.Init(new GainSampleProvider(new EqualiserSampleProvider(_reader.ToSampleProvider(), _equaliser), _gain));
+                PlaybackMonitorSampleProvider monitor = new(
+                    new GainSampleProvider(new EqualiserSampleProvider(reader.ToSampleProvider(), _equaliser), _gain), _logger);
+
+                lock (_readerLock)
+                {
+                    // Kept only once the sound card has opened, so a later Play knows to load again.
+                    _player!.Init(monitor);
+                    _reader = reader;
+                    _monitor = monitor;
+                }
+            }
+            catch
+            {
+                reader.Dispose();
+                throw;
             }
 
             return Result<bool>.Ok(true);
@@ -180,6 +199,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         if (_player.PlaybackState == PlaybackState.Paused && _reader != null)
         {
             _logger.LogInformation("MusicPlayer: Resume");
+            _monitor?.Resume();
             _player.Play();
 
             await UpdateServerPlaybackStatus();
@@ -206,6 +226,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         }
 
         _logger.LogInformation("MusicPlayer: Play");
+        _monitor?.Start();
         _player.Play();
 
         await UpdateServerPlaybackStatus();
@@ -231,6 +252,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         {
             _logger.LogInformation("MusicPlayer: Pause");
             _player.Pause();
+            _monitor?.Pause();
 
             await UpdateServerPlaybackStatus();
         }
@@ -243,6 +265,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         _logger.LogInformation("MusicPlayer: Stop");
 
         _player?.Stop();
+        _monitor?.LogPending();
 
         lock (_readerLock)
         {
