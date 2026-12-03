@@ -98,6 +98,7 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - Prefer explicit types over `var` (except anonymous type scenarios).
 - Use `Result<T>.Ok(...)` and `Result<T>.Fail(...)` in service methods.
 - Return user-meaningful error text for failure paths.
+- Nullable warnings are build errors (`Directory.Build.props`). Fix the cause with a null check, a nullable type or `[NotNullWhen(true)]` on a `Try*` out parameter. Don't add `#nullable disable` or `NoWarn`, and only use `!` where null genuinely can't happen.
 
 ### 4) Data access patterns
 
@@ -183,6 +184,8 @@ dotnet build LanyardApp.sln
 dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj
 ```
 
+Formatting follows `.editorconfig`, and CI's `format` job fails a PR whose C# files aren't formatted. Fix it locally with `dotnet format whitespace --folder`, which needs no build and takes a few seconds.
+
 App runtime defaults:
 - Web app URL from launch settings: `https://localhost:7175` (plus HTTP port).
 - WPF client expected env vars:
@@ -226,7 +229,7 @@ When you do need one, reuse `src/Lanyard.Tests/Integration/CustomWebApplicationF
 6. Add migrations if schema changed.
 7. Add or update tests.
 8. Add or update the area's help page and `HelpRegistry` entry if users will notice the change (enforced by `HelpCoverageTests`; see the `help-pages` skill).
-9. Build and run tests before completion.
+9. Build (no nullable errors), run `dotnet format whitespace --folder`, and run tests before completion.
 
 ## Deep-Dive Skills
 

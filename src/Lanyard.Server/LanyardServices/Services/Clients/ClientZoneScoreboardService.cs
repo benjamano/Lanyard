@@ -54,7 +54,7 @@ public class ClientZoneScoreboardService(
 
             List<ClientAvailableNetworkInterface> interfaces = await context.ClientAvailableNetworkInterfaces
                 .Where(i => i.ClientId == clientId)
-                .Where(x=> x.IsActive)
+                .Where(x => x.IsActive)
                 .ToListAsync();
 
             return Result<List<ClientAvailableNetworkInterface>>.Ok(interfaces);
@@ -76,14 +76,14 @@ public class ClientZoneScoreboardService(
             List<ClientAvailableNetworkInterface> existingInterfaces = await context.ClientAvailableNetworkInterfaces
                 .TagWithCallSite()
                 .Where(i => i.ClientId == clientId)
-                .Where(x=> x.IsActive)
+                .Where(x => x.IsActive)
                 .ToListAsync();
 
-            existingInterfaces.ForEach(i => i.IsActive = interfaces.Select(x=> x.PhysicalAddress).Contains(i.MacAddress.ToString()));
+            existingInterfaces.ForEach(i => i.IsActive = interfaces.Select(x => x.PhysicalAddress).Contains(i.MacAddress.ToString()));
 
             List<ClientAvailableNetworkInterface> newInterfaces = interfaces
-                .Where(x=> x.PhysicalAddress != PhysicalAddress.None.ToString())
-                .Where(x=> !existingInterfaces.Select(e => e.MacAddress.ToString()).Contains(x.PhysicalAddress))
+                .Where(x => x.PhysicalAddress != PhysicalAddress.None.ToString())
+                .Where(x => !existingInterfaces.Select(e => e.MacAddress.ToString()).Contains(x.PhysicalAddress))
                 .Select(i => new ClientAvailableNetworkInterface
                 {
                     ClientId = clientId,

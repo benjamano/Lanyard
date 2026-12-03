@@ -231,7 +231,7 @@ namespace Lanyard.Tests.Services.Authentication
             }, locationIds: [1]);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("email", result.Error);
+            Assert.Contains("email", result.Error!);
             emailServiceMock.Verify(e => e.SendSetPasswordEmailAsync(It.IsAny<UserProfile>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
         }
 
@@ -363,7 +363,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> secondComplete = await service.SetPasswordFromTokenAsync(user.Id, token, "AnotherPassw0rd!");
 
             Assert.IsFalse(secondComplete.IsSuccess);
-            Assert.Contains("invalid or has expired", secondComplete.Error);
+            Assert.Contains("invalid or has expired", secondComplete.Error!);
         }
 
         [TestMethod]
@@ -428,7 +428,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> completeResult = await service.SetPasswordFromTokenAsync(user.Id, "not-a-real-token", "NewPassw0rd!");
 
             Assert.IsFalse(completeResult.IsSuccess);
-            Assert.Contains("invalid or has expired", completeResult.Error);
+            Assert.Contains("invalid or has expired", completeResult.Error!);
         }
 
         [TestMethod]
@@ -515,7 +515,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> resendResult = await nonAdminService.SendSetPasswordLinkAsync(user.Id);
 
             Assert.IsFalse(resendResult.IsSuccess);
-            Assert.Contains("administrator", resendResult.Error);
+            Assert.Contains("administrator", resendResult.Error!);
         }
 
         [TestMethod]
@@ -986,7 +986,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> deleteResult = await staffService.DeleteUserAsync(user.Id);
 
             Assert.IsFalse(deleteResult.IsSuccess);
-            Assert.Contains("administrator", deleteResult.Error);
+            Assert.Contains("administrator", deleteResult.Error!);
         }
 
         [TestMethod]
@@ -1074,7 +1074,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> unlockResult = await staffService.UnlockUserAsync(user.Id);
 
             Assert.IsFalse(unlockResult.IsSuccess);
-            Assert.Contains("administrator", unlockResult.Error);
+            Assert.Contains("administrator", unlockResult.Error!);
         }
 
         [TestMethod]

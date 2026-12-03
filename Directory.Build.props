@@ -14,4 +14,16 @@
   <PropertyGroup Condition="'$(CI)' == 'true'">
     <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
   </PropertyGroup>
+
+  <!--
+    Nullable warnings (CS8600-CS8798) are build errors, locally and in CI, so a possible null
+    dereference can't merge as "just a warning". Every project has <Nullable>enable</Nullable>.
+    Fix the code rather than suppressing: add a null check, make the type nullable, or annotate a
+    Try* method's out parameter with [NotNullWhen(true)]. Use `!` only where null is impossible,
+    or in a test assertion, where a null fails the test anyway.
+    Lanyard.Reach (the macOS MAUI app) is left out: no workflow builds it, so it can't be checked.
+  -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Lanyard.Reach'">
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+  </PropertyGroup>
 </Project>

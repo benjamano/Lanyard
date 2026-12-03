@@ -1,5 +1,5 @@
 using Lanyard.Tests.Services.OperationsAlerts;
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
@@ -111,7 +111,7 @@ public class GdprServiceTests
         Result<bool> result = await service.EraseUserDataAsync(target.Id);
 
         Assert.IsFalse(result.IsSuccess);
-        Assert.Contains("administrator", result.Error);
+        Assert.Contains("administrator", result.Error!);
         Assert.IsNotNull(await userManager.FindByIdAsync(target.Id));
     }
 

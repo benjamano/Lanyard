@@ -354,7 +354,7 @@ else
         }
 
         user = result.Data;
-        isOwnAccount = (await _securityService.GetCurrentUserIdAsync()).Data == user?.Id;
+        isOwnAccount = (await _securityService.GetCurrentUserIdAsync()).Data == user.Id;
 
         detailsModel.FirstName = user.FirstName ?? string.Empty;
         detailsModel.LastName = user.LastName ?? string.Empty;

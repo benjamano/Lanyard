@@ -16,7 +16,7 @@ namespace Lanyard.Infrastructure.Migrations
                 table: "ProjectionProgramStepTemplateParameters");
 
             migrationBuilder.Sql("UPDATE ProjectionProgramStepTemplateParameters SET IsActive = 0 WHERE Name = 'VideoURL'");
-            
+
             migrationBuilder.Sql($@"
                 INSERT INTO ProjectionProgramStepTemplateParameters (Id, Name, Description, DataType, TemplateId, IsActive)
                 SELECT '{Guid.NewGuid()}', 'Video', 'The URL of the video to play', 'VideoFile', Id, 1

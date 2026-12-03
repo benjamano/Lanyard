@@ -275,7 +275,7 @@ public class ChecklistTerminalTests
 
         Assert.IsTrue(people.IsSuccess, people.Error);
         CollectionAssert.AreEquivalent(new[] { w.Amy.Id, w.Manager.Id }, people.Data!.Select(x => x.UserId).ToArray());
-        Assert.IsTrue(people.Data.All(x => x.HasPin));
+        Assert.IsTrue(people.Data!.All(x => x.HasPin));
     }
 
     [TestMethod]

@@ -322,11 +322,17 @@ public class RotaAutoBuildRulesTests
     {
         List<DemandSlot> slots = RotaAutoBuildRules.ExpandTemplates([Template(slots: [(Host, "Host", 1)])], Saturday, Saturday);
         AutoBuildWorker amy = Worker("Amy", Host) with { Wish = new StaffWorkPreference { CompanyId = 1, UserId = "amy", MaxShiftsPerWeek = 1 } };
-        amy.Shifts.Add(new Shift { Id = Guid.NewGuid(), LocationId = 1, UserId = "amy", CreateByUserId = "m", IsActive = true,
-            StartUtc = RotaTime.ToUtc(Week, new TimeOnly(9, 0)), EndUtc = RotaTime.ToUtc(Week, new TimeOnly(10, 0)) });
+        amy.Shifts.Add(new Shift
+        {
+            Id = Guid.NewGuid(), LocationId = 1, UserId = "amy", CreateByUserId = "m", IsActive = true,
+            StartUtc = RotaTime.ToUtc(Week, new TimeOnly(9, 0)), EndUtc = RotaTime.ToUtc(Week, new TimeOnly(10, 0))
+        });
         AutoBuildWorker tom = Worker("Tom", Host);
-        tom.Shifts.Add(new Shift { Id = Guid.NewGuid(), LocationId = 1, UserId = "tom", CreateByUserId = "m", IsActive = true,
-            StartUtc = RotaTime.ToUtc(Week, new TimeOnly(9, 0)), EndUtc = RotaTime.ToUtc(Week, new TimeOnly(17, 0)) });
+        tom.Shifts.Add(new Shift
+        {
+            Id = Guid.NewGuid(), LocationId = 1, UserId = "tom", CreateByUserId = "m", IsActive = true,
+            StartUtc = RotaTime.ToUtc(Week, new TimeOnly(9, 0)), EndUtc = RotaTime.ToUtc(Week, new TimeOnly(17, 0))
+        });
 
         List<AutoBuildPick> picks = RotaAutoBuildRules.Assign(1, slots, [amy, tom], (_, _) => null, "m", Now);
 
@@ -515,8 +521,11 @@ public class RotaAutoBuildRulesTests
     {
         List<DemandSlot> slots = RotaAutoBuildRules.ExpandTemplates([Template(slots: [(Host, "Host", 1)])], Saturday, Saturday);
         AutoBuildWorker amy = Worker("Amy", Host);
-        amy.Shifts.Add(new Shift { Id = Guid.NewGuid(), LocationId = 1, UserId = "amy", CreateByUserId = "m", IsActive = true,
-            StartUtc = RotaTime.ToUtc(Saturday.AddDays(-1), new TimeOnly(17, 0)), EndUtc = RotaTime.ToUtc(Saturday.AddDays(-1), new TimeOnly(23, 0)) });
+        amy.Shifts.Add(new Shift
+        {
+            Id = Guid.NewGuid(), LocationId = 1, UserId = "amy", CreateByUserId = "m", IsActive = true,
+            StartUtc = RotaTime.ToUtc(Saturday.AddDays(-1), new TimeOnly(17, 0)), EndUtc = RotaTime.ToUtc(Saturday.AddDays(-1), new TimeOnly(23, 0))
+        });
 
         List<AutoBuildPick> picks = RotaAutoBuildRules.Assign(1, slots, [amy], (_, _) => null, "m", Now);
 
@@ -528,8 +537,11 @@ public class RotaAutoBuildRulesTests
     {
         List<DemandSlot> slots = RotaAutoBuildRules.ExpandTemplates([Template(DayOfWeek.Saturday, 15, 18, (Host, "Host", 1))], Saturday, Saturday);
         AutoBuildWorker amy = Worker("Amy", Host);
-        amy.Shifts.Add(new Shift { Id = Guid.NewGuid(), LocationId = 1, UserId = "amy", CreateByUserId = "m", IsActive = true,
-            StartUtc = RotaTime.ToUtc(Saturday, new TimeOnly(9, 0)), EndUtc = RotaTime.ToUtc(Saturday, new TimeOnly(14, 0)) });
+        amy.Shifts.Add(new Shift
+        {
+            Id = Guid.NewGuid(), LocationId = 1, UserId = "amy", CreateByUserId = "m", IsActive = true,
+            StartUtc = RotaTime.ToUtc(Saturday, new TimeOnly(9, 0)), EndUtc = RotaTime.ToUtc(Saturday, new TimeOnly(14, 0))
+        });
 
         List<AutoBuildPick> picks = RotaAutoBuildRules.Assign(1, slots, [amy], (_, _) => null, "m", Now);
 

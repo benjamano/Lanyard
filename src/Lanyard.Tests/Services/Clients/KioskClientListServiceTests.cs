@@ -105,7 +105,7 @@ public class KioskClientListServiceTests
         }
     }
 
-    private static async Task<List<string?>> NamesAsync(KioskClientListService service, bool forceRefresh = false)
+    private static async Task<List<string>> NamesAsync(KioskClientListService service, bool forceRefresh = false)
     {
         Result<IReadOnlyList<ClientConnectedWithCapabilitiesDTO>> result = await service.GetClientsAsync(forceRefresh);
 
