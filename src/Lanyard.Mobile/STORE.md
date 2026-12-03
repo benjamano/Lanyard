@@ -15,7 +15,7 @@ account later without users reinstalling.
 | Upload key | `keytool -genkey -v -keystore upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload` | GitHub secrets `ANDROID_KEYSTORE_BASE64` (`base64 -w0 upload.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Keep the file safe |
 | Play service account with release access | Play Console > Setup > API access | GitHub secret `PLAY_SERVICE_ACCOUNT_JSON` |
 | Firebase project (free), Android app `uk.co.benjaminmercer.lanyard` | console.firebase.google.com | `google-services.json` into GitHub secret `GOOGLE_SERVICES_JSON`; a service-account key into Railway `Push__Native__FcmServiceAccountJson` |
-| Site settings | Railway | `MobileApp__AppleTeamId`; `MobileApp__AndroidCertFingerprints__0` = the **app signing** key's SHA-256 (Play Console > Test and release > App integrity) |
+| Site settings | Railway | `MobileApp__AppleTeamId`; `MobileApp__AndroidCertFingerprints__0`, `__1`, `__2`... = **every** SHA-256 under Play Console > Protected with Play > App signing (*Copy all certificate fingerprints*): the classical and post-quantum keys and any **previous** app signing keys. Installed copies can still identify as an older key, and a missing one breaks app links, password managers and Face ID / fingerprint sign-in in the app. The upload key isn't needed |
 
 ## 2. First builds
 
