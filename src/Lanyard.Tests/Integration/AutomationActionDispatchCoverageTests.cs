@@ -41,6 +41,27 @@ public class AutomationActionDispatchCoverageTests
         Assert.AreEqual(0, missing.Count, $"AutomationActionTargets doesn't know: {string.Join(", ", missing)}");
     }
 
+    // The test-run confirm and result dialogs describe each action in plain words. A type with no
+    // arm in AutomationActionDescriptions falls back to its raw constant ("PlayAudioClip"), which
+    // nothing flags.
+    [TestMethod]
+    public void EveryActionType_IsDescribedInPlainWords()
+    {
+        List<string> problems = [];
+
+        foreach (string type in ActionTypes)
+        {
+            string text = AutomationActionDescriptions.Describe(type, "{}", _ => "Arena", (_, _) => "Thing");
+
+            if (text.StartsWith(type, StringComparison.Ordinal) || text == "An action whose settings couldn't be read")
+            {
+                problems.Add($"{type}: described as \"{text}\"");
+            }
+        }
+
+        Assert.AreEqual(0, problems.Count, "Add these to AutomationActionDescriptions.Describe:\n" + string.Join('\n', problems));
+    }
+
     [TestMethod]
     public void EveryActionType_IsOfferedInTheRuleDialog()
     {

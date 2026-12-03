@@ -142,6 +142,10 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
         public int CurrentStepIndex;
         public int StepSequence;
+
+        // The current scene was announced because someone asked for it (Skip, or a jump to a
+        // scene), so a page draws it afresh even if it's the scene already on screen.
+        public bool Redraw;
         public int CompletedPasses;
 
         // When the current scene started, on PlayClock.
@@ -569,6 +573,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             }
 
             bool switched = false;
+            bool asked = false;
             int skippedInARow = 0;
             bool showingNothing = false;
 
@@ -613,9 +618,10 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                             continue;
                         }
 
-                        if (TakePendingStepIndex(run) is int asked && asked < show.Scenes.Count)
+                        if (TakePendingStepIndex(run) is int askedIndex && askedIndex < show.Scenes.Count)
                         {
-                            index = asked;
+                            index = askedIndex;
+                            asked = true;
                             continue;
                         }
                     }
@@ -665,12 +671,14 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     run.Show = show;
                     run.CurrentStepIndex = index;
                     run.StepSequence++;
+                    run.Redraw = asked;
                     run.BoundValues = boundValues;
                     run.SceneStartedAt = run.PlayClock.Elapsed;
 
-                    // A held copy of a video scene carries on the same video, so its playing time
-                    // carries on too (for a page that joins part-way).
-                    if (!ContinuesBackground(previous, scene))
+                    // A held copy of a video scene carries on the same video, and so does the same
+                    // scene coming round again by itself, so its playing time carries on too (for a
+                    // page that joins part-way).
+                    if (!ContinuesBackground(previous, scene) && (asked || !RepeatsScene(previous, scene)))
                     {
                         run.BackgroundStartedAt = run.SceneStartedAt;
                     }
@@ -686,6 +694,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     Raise(OnProgramStarted, clientId, displayIndex, show.ShowId);
                 }
 
+                asked = false;
                 Raise(OnProgramStepAdvanced, clientId, displayIndex, index);
 
                 await HoldSceneAsync(clientId, displayIndex, index, run, show, scene, token);
@@ -726,6 +735,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 if (pending.HasValue)
                 {
                     index = pending.Value;
+                    asked = true;
                     continue;
                 }
 
@@ -1632,6 +1642,17 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         && previous.BackgroundKind == SceneBackgroundKind.Video
         && previous.BackgroundFileId == scene.BackgroundFileId;
 
+    /// <summary>
+    /// Whether <paramref name="scene"/> is <paramref name="previous"/> (from the same show) coming
+    /// round again: a one-scene show on repeat. Pages leave it on screen as it is rather than
+    /// drawing it afresh, unless someone skipped to it (<see cref="ProjectionRunState.Redraw"/>).
+    /// A scene that moves on when its video ends is drawn afresh, so the video plays again.
+    /// </summary>
+    public static bool RepeatsScene(ShowScene? previous, ShowScene scene) =>
+        previous is not null
+        && previous.Id == scene.Id
+        && scene.AdvanceKind != SceneAdvanceKind.VideoEnds;
+
     public ProjectionRunState? GetRunningState(Guid clientId, int displayIndex)
     {
         lock (_lock)
@@ -1668,6 +1689,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             CurrentStepIndex = running.CurrentStepIndex,
             NextStepIndex = next.Finished ? null : next.Index,
             StepSequence = running.StepSequence,
+            Redraw = running.Redraw,
             ScenePlayed = running.StepSequence == 0 ? TimeSpan.Zero : running.PlayClock.Elapsed - running.SceneStartedAt,
             BackgroundPlayed = running.StepSequence == 0 ? TimeSpan.Zero : running.PlayClock.Elapsed - running.BackgroundStartedAt,
             IsPaused = running.IsPaused,

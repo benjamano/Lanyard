@@ -51,6 +51,13 @@ public class ProjectionRunState
     public TimeSpan ScenePlayed { get; init; }
 
     /// <summary>
+    /// True when the current scene was announced because someone skipped or jumped to it, so a
+    /// page draws it afresh even if it's the scene already on screen. A scene that comes round
+    /// again by itself (a one-scene show on repeat) is left as it is.
+    /// </summary>
+    public bool Redraw { get; init; }
+
+    /// <summary>
     /// How long the current background video has played: longer than <see cref="ScenePlayed"/>
     /// when this scene carries on the previous scene's video.
     /// </summary>

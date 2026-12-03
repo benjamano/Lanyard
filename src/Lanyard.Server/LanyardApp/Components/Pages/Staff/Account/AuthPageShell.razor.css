@@ -174,7 +174,7 @@
     }
 
     .auth-panel {
-        padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+        padding: calc(20px + var(--ly-safe-top)) 20px calc(20px + var(--ly-safe-bottom));
     }
 
     .auth-body {

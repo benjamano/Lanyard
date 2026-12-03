@@ -1,5 +1,13 @@
-﻿@page "/not-found"
+@page "/not-found"
 @attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
 
-<h3>Not Found</h3>
-<p>Sorry, the content you are looking for does not exist.</p>
+<PageTitle>Page not found</PageTitle>
+
+<div class="ly-container">
+    <LyEmptyState Icon="search" Title="Page not found">
+        <Description>The address might be mistyped, or the page may have moved.</Description>
+        <Actions>
+            <LyButton Href="/" Variant="LyVariant.Primary" Icon="house">Go home</LyButton>
+        </Actions>
+    </LyEmptyState>
+</div>

@@ -3,11 +3,11 @@
 @inject NavigationManager NavigationManager
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="@(IsIosApp ? "lanyard-ios-app" : null)">
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0@(IsIosApp ? ", viewport-fit=cover" : "")" />
     @* The homepage writes its own title, description and share-preview tags (PublicLanding's
        HeadContent); these generic ones would otherwise sit alongside them and crawlers could pick
        either. *@
@@ -40,7 +40,6 @@
     <script src="@Assets["app.js"]" defer></script>
     <script src="@Assets["js/autoLogout.js"]" defer></script>
     <script src="@Assets["js/viewportWatcher.js"]" defer></script>
-    <script src="@Assets["js/navDrawerScroll.js"]" defer></script>
     <script src="@Assets["js/lanyardPush.js"]" defer></script>
     <script src="@Assets["js/lanyardInstall.js"]" defer></script>
     <script src="@Assets["js/lanyardMobile.js"]" defer></script>
@@ -107,6 +106,25 @@
         }
     </style>
 
+
+    <style>
+        /* The iPhone app (src/Lanyard.Mobile, contentInset "never") draws the site edge to edge,
+        under the status bar and the home indicator, so nothing shows through as a white strip.
+        The top bar runs up behind the clock (lanyardMobile.js keeps the clock's text readable on
+        it) and the bottom bar down behind the home indicator; lanyard-ui.css does both from these. The --lanyard-safe-* values come from the phone; they
+        are variables so screenshots can simulate them. */
+        html.lanyard-ios-app {
+        --lanyard-safe-top: env(safe-area-inset-top, 0px);
+        --lanyard-safe-bottom: env(safe-area-inset-bottom, 0px);
+        --lanyard-safe-left: env(safe-area-inset-left, 0px);
+        --lanyard-safe-right: env(safe-area-inset-right, 0px);
+        }
+        /* Drawers run the full height of the screen. */
+        html.lanyard-ios-app fluent-drawer-body {
+        padding-top: calc(20px + var(--lanyard-safe-top));
+        padding-bottom: calc(20px + var(--lanyard-safe-bottom));
+        }
+    </style>
 
     <style>
         /* Nothing may make the whole page scroll sideways on a phone. The Content layout item
@@ -232,6 +250,11 @@
 @code {
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
+
+    // The Lanyard iPhone app, from the build that draws edge to edge (capacitor.config.ts puts
+    // "LanyardEdgeToEdge" in its user agent; earlier builds have iOS's own margins and mustn't get
+    // these as well). Android's app keeps its system bars separate and doesn't send it.
+    private bool IsIosApp => HttpContext.Request.Headers.UserAgent.ToString().Contains("LanyardEdgeToEdge", StringComparison.Ordinal);
 
     private IComponentRenderMode? PageRenderMode =>
         HttpContext.AcceptsInteractiveRouting() ? InteractiveServer : null;

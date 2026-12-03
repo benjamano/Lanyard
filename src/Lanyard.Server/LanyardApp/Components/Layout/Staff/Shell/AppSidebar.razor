@@ -43,6 +43,7 @@
                 </div>
             }
         </div>
+        <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" Class="ly-sidebar-close" Title="Close menu" AriaLabel="Close menu" OnClick="OnClose" />
     </div>
 
     <button type="button" class="ly-search-trigger" @onclick="OnSearch" aria-keyshortcuts="Control+K Meta+K">
@@ -119,6 +120,13 @@
 @code {
     [Parameter] public EventCallback OnSearch { get; set; }
 
+    // The phone drawer's close button, and following a link to the page you're already on (which
+    // isn't a navigation, so wouldn't otherwise close it).
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Raised after the menu has rendered with a different current page, so it can be scrolled into view.
+    [Parameter] public EventCallback OnShown { get; set; }
+
     // "Ctrl K", or "⌘K" on a Mac - MainLayout learns which from the browser.
     [Parameter] public string ShortcutLabel { get; set; } = "Ctrl K";
 
@@ -177,6 +185,19 @@
         1 => "1 time-off request waiting for approval",
         _ => $"{_pendingTimeOff} time-off requests waiting for approval"
     };
+
+    private string? _shownHref;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        string? current = Shell.Locate(CurrentPath)?.Item.Href;
+
+        if (current is not null && current != _shownHref)
+        {
+            _shownHref = current;
+            await OnShown.InvokeAsync();
+        }
+    }
 
     private static string CountText(int count) => count > 99 ? "99+" : count.ToString();
 
@@ -519,7 +540,7 @@
     private RenderFragment Link(NavItem item, bool icon) => __builder =>
     {
         bool active = IsActive(item);
-        <a href="@item.Href" class="ly-nav-link @(active ? "active" : null)" aria-current="@(active ? "page" : null)" title="@item.CountLabel">
+        <a href="@item.Href" @onclick="OnClose" class="ly-nav-link @(active ? "active" : null)" aria-current="@(active ? "page" : null)" title="@item.CountLabel">
             @if (icon)
             {
                 <LyIcon Name="@item.Icon" Size="16" />

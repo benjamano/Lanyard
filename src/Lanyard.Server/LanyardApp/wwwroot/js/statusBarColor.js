@@ -11,14 +11,35 @@
     const storageKey = 'lanyard:status-bar-color';
     const isHexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
-    // White or near-black text on the accent, whichever contrasts more (WCAG relative luminance).
-    const onColor = hex => {
-        const channel = i => {
-            const c = parseInt(hex.substr(i, 2), 16) / 255;
+    // WCAG relative luminance and contrast.
+    const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+    const luminance = channels => {
+        const [r, g, b] = channels.map(v => {
+            const c = v / 255;
             return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-        };
-        const l = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-        return (1.05 / (l + 0.05)) >= ((l + 0.05) / 0.05) ? '#ffffff' : '#16161a';
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a, b) => {
+        const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+    };
+
+    // White or near-black text on the accent, whichever contrasts more.
+    const onColor = hex =>
+        contrast(rgb(hex), [255, 255, 255]) >= contrast(rgb(hex), [22, 22, 26]) ? '#ffffff' : '#16161a';
+
+    // The accent as text (links, the current tab): moved towards black or white only as far as it
+    // needs to be readable on that theme's background, so a yellow brand doesn't get yellow links.
+    const readableOn = (hex, background, towards) => {
+        const from = rgb(hex);
+        for (let step = 0; step <= 20; step++) {
+            const mixed = from.map(v => Math.round(v + (towards - v) * step / 20));
+            if (contrast(mixed, background) >= 5) {
+                return `rgb(${mixed.join(' ')})`;
+            }
+        }
+        return towards ? '#ffffff' : '#000000';
     };
 
     const apply = color => {
@@ -30,6 +51,8 @@
         const root = document.documentElement;
         root.style.setProperty('--ly-accent', color);
         root.style.setProperty('--ly-on-accent', onColor(color));
+        root.style.setProperty('--ly-accent-on-light', readableOn(color, [246, 246, 247], 0));
+        root.style.setProperty('--ly-accent-on-dark', readableOn(color, [26, 26, 31], 255));
     };
 
     try {

@@ -12,10 +12,10 @@
         <div class="ly-palette" role="dialog" aria-modal="true" aria-label="Search Lanyard" @onclick:stopPropagation="true">
             <div class="ly-palette-search">
                 <LyIcon Name="search" Size="18" />
-                <input @ref="_input" type="text" value="@_query" placeholder="Search pages and actions…" autocomplete="off" spellcheck="false"
+                <input @ref="_input" type="text" @bind="_query" @bind:event="oninput" @bind:after="OnQueryChanged" placeholder="Search pages and actions…" autocomplete="off" spellcheck="false"
                        role="combobox" aria-expanded="true" aria-controls="ly-palette-results" aria-autocomplete="list"
                        aria-activedescendant="@(Results.Count > 0 ? ItemId(_selected) : null)"
-                       @oninput="OnInput" @onkeydown="OnKeyDownAsync" />
+                       @onkeydown="OnKeyDownAsync" />
                 <LyKbd>Esc</LyKbd>
             </div>
 
@@ -171,9 +171,8 @@
             .ToList();
     }
 
-    private void OnInput(ChangeEventArgs e)
+    private void OnQueryChanged()
     {
-        _query = e.Value?.ToString() ?? string.Empty;
         _selected = 0;
         Results = Filter();
     }

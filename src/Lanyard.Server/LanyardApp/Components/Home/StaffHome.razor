@@ -3,7 +3,6 @@
    everyone else gets the overview: their next shifts, their training, and anything waiting on them. *@
 
 @using Lanyard.App.Components.Layout.Staff.Shell
-@using Lanyard.App.Components.Training
 @using Lanyard.App.Components.Dashboards
 @using Lanyard.App.Components.Rota
 @using Lanyard.Application.Services.Authentication
@@ -332,7 +331,7 @@ else
                 parts.Add($"{waiting} {(waiting == 1 ? "thing needs" : "things need")} your attention");
             }
 
-            return parts.Count == 0 ? "Here's your day at a glance." : string.Join(", ", parts) + ".";
+            return parts.Count == 0 ? "Here's your day at a glance." : string.Join(". ", parts) + ".";
         }
     }
 

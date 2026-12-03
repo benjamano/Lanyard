@@ -400,10 +400,16 @@ public class DmxSceneServiceTests
             AutomationRule other = new() { Id = Guid.NewGuid(), CompanyId = MyCompany, Name = "Other rule", TriggerClientId = clientId, IsActive = true };
             ctx.AutomationRules.AddRange(uses, other);
             ctx.AutomationRuleActions.AddRange(
-                new AutomationRuleAction { Id = Guid.NewGuid(), AutomationRuleId = uses.Id, ActionType = AutomationActionTypes.DmxSceneControl, IsActive = true,
-                    ParametersJson = $"{{\"TargetClientId\":\"{clientId}\",\"Operation\":\"StartScene\",\"SceneId\":\"{sceneId}\"}}" },
-                new AutomationRuleAction { Id = Guid.NewGuid(), AutomationRuleId = other.Id, ActionType = AutomationActionTypes.DmxSceneControl, IsActive = true,
-                    ParametersJson = $"{{\"TargetClientId\":\"{clientId}\",\"Operation\":\"StartScene\",\"SceneId\":\"{otherScene}\"}}" });
+                new AutomationRuleAction
+                {
+                    Id = Guid.NewGuid(), AutomationRuleId = uses.Id, ActionType = AutomationActionTypes.DmxSceneControl, IsActive = true,
+                    ParametersJson = $"{{\"TargetClientId\":\"{clientId}\",\"Operation\":\"StartScene\",\"SceneId\":\"{sceneId}\"}}"
+                },
+                new AutomationRuleAction
+                {
+                    Id = Guid.NewGuid(), AutomationRuleId = other.Id, ActionType = AutomationActionTypes.DmxSceneControl, IsActive = true,
+                    ParametersJson = $"{{\"TargetClientId\":\"{clientId}\",\"Operation\":\"StartScene\",\"SceneId\":\"{otherScene}\"}}"
+                });
             await ctx.SaveChangesAsync();
         }
 

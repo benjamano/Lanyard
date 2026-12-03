@@ -1,5 +1,5 @@
 using Lanyard.Shared.Projection.Shows;
-﻿using Lanyard.Application.Services;
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Checklists;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.OperationsAlerts;

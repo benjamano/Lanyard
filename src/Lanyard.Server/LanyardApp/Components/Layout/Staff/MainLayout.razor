@@ -47,11 +47,11 @@
 else
 {
     <div class="ly-shell" data-drawer="@(_drawerOpen ? "open" : "closed")">
-        <AppSidebar OnSearch="OpenPaletteAsync" ShortcutLabel="@_shortcutLabel" />
+        <AppSidebar OnSearch="OpenPaletteAsync" OnClose="CloseDrawerAsync" OnShown="RevealCurrentLinkAsync" ShortcutLabel="@_shortcutLabel" />
         <div class="ly-sidebar-scrim" @onclick="CloseDrawerAsync" aria-hidden="true"></div>
 
-        <div class="ly-main">
-            <AppTopbar OnMenu="OpenDrawerAsync" OnSearch="OpenPaletteAsync" OnThemeChanged="SyncThemeAsync" ShowFeedback="!_isDemoSession" />
+        <div class="ly-main" inert="@_drawerOpen">
+            <AppTopbar OnMenu="ToggleMenuAsync" OnSearch="OpenPaletteAsync" OnThemeChanged="SyncThemeAsync" ShowFeedback="!_isDemoSession" />
 
             @if (_isDemoSession)
             {
@@ -87,6 +87,7 @@ else
 @code {
     private IJSObjectReference? _shellModule;
     private DotNetObjectReference<MainLayout>? _shellRef;
+    private string? _lastPath;
     private bool _drawerOpen;
     private bool _paletteOpen;
     private string _shortcutLabel = "Ctrl K";
@@ -134,35 +135,69 @@ else
         StateHasChanged();
     });
 
+    [JSInvokable]
+    public Task CloseDrawer() => InvokeAsync(async () =>
+    {
+        await CloseDrawerAsync();
+        StateHasChanged();
+    });
+
     private async Task OpenPaletteAsync()
     {
-        _drawerOpen = false;
+        await CloseDrawerAsync();
         _paletteOpen = true;
-        await LockScrollAsync(false);
     }
 
-    private async Task OpenDrawerAsync()
+    // On a desktop the menu button hides or shows the sidebar (the browser remembers which); on
+    // anything narrower it opens the drawer.
+    private async Task ToggleMenuAsync()
     {
-        _drawerOpen = true;
-        await LockScrollAsync(true);
+        try
+        {
+            if (_shellModule is not null && await _shellModule.InvokeAsync<bool>("toggleSidebar"))
+            {
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+        {
+            return;
+        }
+
+        await OpenDrawerAsync();
     }
 
-    private async Task CloseDrawerAsync()
+    private Task OpenDrawerAsync() => SetDrawerAsync(true);
+
+    private Task CloseDrawerAsync() => SetDrawerAsync(false);
+
+    private async Task SetDrawerAsync(bool open)
     {
-        _drawerOpen = false;
-        await LockScrollAsync(false);
+        if (_drawerOpen == open)
+        {
+            return;
+        }
+
+        _drawerOpen = open;
+
+        // Rendered first: focus can't move into the drawer while it's hidden, nor back to the page
+        // while that's inert.
+        StateHasChanged();
+        await InvokeShellAsync("drawerChanged", open);
     }
 
-    private async Task LockScrollAsync(bool locked)
+    private async Task InvokeShellAsync(string function, params object?[] args)
     {
         try
         {
             if (_shellModule is not null)
             {
-                await _shellModule.InvokeVoidAsync("lockScroll", locked);
+                await _shellModule.InvokeVoidAsync(function, args);
             }
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
     }
 
     private async Task ToggleThemeAsync()
@@ -171,17 +206,10 @@ else
         await SyncThemeAsync();
     }
 
-    private async Task SyncThemeAsync()
-    {
-        try
-        {
-            if (_shellModule is not null)
-            {
-                await _shellModule.InvokeVoidAsync("syncTheme");
-            }
-        }
-        catch (JSDisconnectedException) { }
-    }
+    // The menu fills in after the page, so this runs when both it and the script are ready.
+    private Task RevealCurrentLinkAsync() => InvokeShellAsync("revealActive");
+
+    private Task SyncThemeAsync() => InvokeShellAsync("syncTheme");
 
     private ErrorBoundary? _errorBoundary;
     private string? _companyLogoUrl;
@@ -189,27 +217,31 @@ else
     private string? _locationDisplayName;
     private string? _companyName;
 
-    // The login page's background image should bleed to the viewport edges - the standard
-    // 3-unit content margin (used everywhere else) would otherwise leave a visible gap around it.
-    private bool IsLoginPage => NavigationManager.Uri.Contains("/login");
+    // The sign-in pages (and 2FA, under the same path) have the whole screen to themselves.
+    // HandleLogin is the stop on the way there, for an expired session or a page you can't open.
+    private bool IsLoginPage
+    {
+        get
+        {
+            string path = ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
+
+            return path.Equals("/login", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/login/", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/HandleLogin", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
-
-    // "/" for a signed-out visitor is the public homepage (see RouteAuthorizationGate), which has
-    // its own full-bleed hero, so it drops the content margin like the login page does.
-    private bool _isPublicHome;
 
     // Signed in to the public demo company: shows the banner above every page.
     private bool _isDemoSession;
 
     protected override async Task OnParametersSetAsync()
     {
-        bool isRoot = NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0].Length == 0;
         bool isAuthenticated = AuthenticationStateTask is not null
             && (await AuthenticationStateTask).User.Identity?.IsAuthenticated == true;
 
-        _isPublicHome = isRoot && !isAuthenticated;
         _isAuthenticated = isAuthenticated;
         _isDemoSession = isAuthenticated && await DemoGuard.IsDemoSessionAsync();
     }
@@ -217,6 +249,8 @@ else
     protected override void OnInitialized()
     {
         base.OnInitialized();
+
+        _lastPath = ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
 
         AuthenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
         DemoBranding.Changed += OnDemoBrandingChanged;
@@ -230,12 +264,26 @@ else
     // the login page or the public homepage has to take the decorations away with it.
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
     {
-        // Following a link from the phone drawer or the palette closes it.
-        if (_drawerOpen)
+        await CloseDrawerAsync();
+
+        // The router renders inside this layout, so moving between pages doesn't re-render it - and
+        // going to or from the sign-in page changes which frame the page belongs in.
+        StateHasChanged();
+
+        string path = ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(e.Location));
+
+        if (path != _lastPath)
         {
-            await CloseDrawerAsync();
-            StateHasChanged();
+            // An error belongs to the page it happened on, not the next one. Does nothing otherwise.
+            _errorBoundary?.Recover();
         }
+
+        if (path != _lastPath && !e.Location.Contains('#'))
+        {
+            await InvokeShellAsync("scrollToTop");
+        }
+
+        _lastPath = path;
 
         await ApplySeasonAsync();
     });
@@ -262,6 +310,7 @@ else
             _shellRef = DotNetObjectReference.Create(this);
             bool isApple = await _shellModule.InvokeAsync<bool>("init", _shellRef);
             _shortcutLabel = isApple ? "⌘K" : "Ctrl K";
+            await RevealCurrentLinkAsync();
         }
         catch (JSDisconnectedException) { }
 
@@ -443,7 +492,7 @@ else
         {
             try
             {
-                // Leaving the layout (e.g. into a kiosk page) must not leave snow behind.
+                // Leaving the layout (e.g. into a kiosk page) must not leave decorations behind.
                 await _seasonModule.InvokeVoidAsync("apply", "none");
                 await _seasonModule.DisposeAsync();
             }

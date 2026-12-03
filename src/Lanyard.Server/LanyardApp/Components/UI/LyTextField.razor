@@ -20,7 +20,7 @@
         <input id="@_id" class="ly-input" type="@Type" name="@Name" value="@Value" placeholder="@Placeholder"
                required="@Required" autocomplete="@Autocomplete" aria-invalid="@(Error is not null ? "true" : null)"
                aria-describedby="@(Hint is not null || Error is not null ? $"{_id}-hint" : null)"
-               @onchange="OnChangeAsync" @attributes="AdditionalAttributes" />
+               @onchange="ChangeHandler" @attributes="AdditionalAttributes" />
     </div>
     @if (Error is not null || Hint is not null)
     {
@@ -45,6 +45,11 @@
     [Parameter] public string? Autocomplete { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    // Only when someone's listening. A field that just posts with its form (a password, say) is never
+    // sent over the circuit or written back into the page as an attribute.
+    private EventCallback<ChangeEventArgs> ChangeHandler =>
+        ValueChanged.HasDelegate ? EventCallback.Factory.Create<ChangeEventArgs>(this, OnChangeAsync) : default;
 
     private async Task OnChangeAsync(ChangeEventArgs e)
     {

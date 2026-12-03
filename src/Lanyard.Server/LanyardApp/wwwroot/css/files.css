@@ -819,7 +819,7 @@ a.files-crumb:hover {
     max-width: 30rem;
 }
 
-.files-empty svg {
+.files-empty svg:not(fluent-button svg) {
     fill: var(--colorNeutralForeground3);
 }
 
@@ -1134,8 +1134,8 @@ a.files-crumb:hover {
         display: flex;
         gap: 0.375rem;
         overflow-x: auto;
-        margin: 0 -1rem;
-        padding: 0 1rem 0.125rem;
+        margin: 0 -0.75rem;
+        padding: 0 0.75rem 0.125rem;
         scrollbar-width: none;
     }
 
@@ -1476,11 +1476,11 @@ a.files-crumb:hover {
 .files-item-shared svg { fill: var(--colorBrandForeground1) !important; }
 .files-link-button.is-primary svg { fill: var(--colorNeutralForegroundOnBrand) !important; }
 .files-menu-item.is-danger svg { fill: var(--colorPaletteRedForeground1, #c50f1f) !important; }
-.files-empty svg { fill: var(--colorNeutralForeground3) !important; }
+.files-empty svg:not(fluent-button svg) { fill: var(--colorNeutralForeground3) !important; }
 .files-details-play svg { fill: #fff !important; }
 
 .files-grid .files-item-thumb > svg { width: 48px !important; height: 48px; }
-.files-empty svg { width: 48px !important; height: 48px; }
+.files-empty svg:not(fluent-button svg) { width: 48px !important; height: 48px; }
 .files-details-preview svg,
 .file-preview-none svg,
 .file-preview-audio svg { width: 64px !important; height: 64px; }

@@ -42,8 +42,6 @@
    honoured - body's value wins for everything inside it. */
 :root,
 body[data-theme="light"] {
-    color-scheme: light;
-
     --ly-canvas: #f6f6f7;
     --ly-surface: #ffffff;
     --ly-surface-2: #fafafa;
@@ -57,16 +55,16 @@ body[data-theme="light"] {
     --ly-border-subtle: #efeff1;
 
     --ly-text: #16161a;
-    --ly-text-2: #54545c;
-    --ly-text-3: #84848c;
-    --ly-text-disabled: #b4b4ba;
+    --ly-text-2: #4a4a52;
+    --ly-text-3: #65656d;
+    --ly-text-disabled: #8c8c94;
 
     --ly-success: #13804b;
     --ly-warning: #b25e09;
     --ly-danger: #c9302c;
     --ly-info: #2a62d6;
 
-    --ly-accent-text: color-mix(in oklab, var(--ly-accent) 92%, black);
+    --ly-accent-text: var(--ly-accent-on-light, color-mix(in oklab, var(--ly-accent) 92%, black));
     --ly-accent-hover: color-mix(in oklab, var(--ly-accent) 88%, black);
     --ly-accent-pressed: color-mix(in oklab, var(--ly-accent) 78%, black);
     --ly-accent-soft: color-mix(in oklab, var(--ly-accent) 9%, var(--ly-surface));
@@ -82,8 +80,6 @@ body[data-theme="light"] {
 
 :root[data-app-theme="dark"],
 body[data-theme="dark"] {
-    color-scheme: dark;
-
     --ly-canvas: #0b0b0d;
     --ly-surface: #131316;
     --ly-surface-2: #17171b;
@@ -98,17 +94,17 @@ body[data-theme="dark"] {
 
     --ly-text: #ececef;
     --ly-text-2: #a3a3ab;
-    --ly-text-3: #74747d;
-    --ly-text-disabled: #4d4d55;
+    --ly-text-3: #8f8f98;
+    --ly-text-disabled: #74747d;
 
     --ly-success: #3fbf7f;
     --ly-warning: #e7a23b;
     --ly-danger: #f0605b;
     --ly-info: #6b9bff;
 
-    --ly-accent-text: color-mix(in oklab, var(--ly-accent) 55%, white);
-    --ly-accent-hover: color-mix(in oklab, var(--ly-accent) 86%, white);
-    --ly-accent-pressed: color-mix(in oklab, var(--ly-accent) 76%, white);
+    --ly-accent-text: var(--ly-accent-on-dark, color-mix(in oklab, var(--ly-accent) 55%, white));
+    --ly-accent-hover: color-mix(in oklab, var(--ly-accent) 88%, black);
+    --ly-accent-pressed: color-mix(in oklab, var(--ly-accent) 78%, black);
     --ly-accent-soft: color-mix(in oklab, var(--ly-accent) 16%, var(--ly-surface));
     --ly-accent-soft-2: color-mix(in oklab, var(--ly-accent) 26%, var(--ly-surface));
     --ly-accent-ring: color-mix(in oklab, var(--ly-accent) 55%, transparent);
@@ -153,7 +149,13 @@ body[data-theme="dark"] {
 
     --ly-sidebar-w: 256px;
     --ly-topbar-h: 56px;
-    --ly-tabbar-h: 64px;
+    --ly-tabbar-h: 58px;
+
+    /* Set by App.razor in the iPhone app, which draws under the clock and home indicator. */
+    --ly-safe-top: var(--lanyard-safe-top, 0px);
+    --ly-safe-bottom: var(--lanyard-safe-bottom, 0px);
+    --ly-safe-left: var(--lanyard-safe-left, 0px);
+    --ly-safe-right: var(--lanyard-safe-right, 0px);
     --ly-content-max: 1200px;
 
     --ly-focus: 0 0 0 2px var(--ly-surface), 0 0 0 4px var(--ly-accent-ring);
@@ -161,7 +163,12 @@ body[data-theme="dark"] {
 
 /* 3. Base -------------------------------------------------------------------------------- */
 
-html {
+/* Everything here is for pages in the app's own frame. Kiosk, projection and clock-in screens load
+   this file too, and must look exactly as they would without it. */
+html:has(.ly-shell) { color-scheme: light; }
+html:has(body[data-theme="dark"] .ly-shell) { color-scheme: dark; }
+
+html:has(.ly-shell) {
     background: var(--ly-canvas);
     -webkit-text-size-adjust: 100%;
 }
@@ -180,7 +187,7 @@ body:has(.ly-shell) {
     text-rendering: optimizeLegibility;
 }
 
-::selection {
+.ly-shell ::selection {
     background: var(--ly-accent-soft-2);
     color: var(--ly-text);
 }
@@ -193,7 +200,7 @@ body:has(.ly-shell) {
 }
 
 :where(body:has(.ly-shell)) a:hover {
-    color: var(--ly-accent-hover);
+    color: color-mix(in oklab, var(--ly-accent-text), var(--ly-text) 35%);
 }
 
 :where(body:has(.ly-shell)) :focus-visible {
@@ -202,9 +209,12 @@ body:has(.ly-shell) {
 }
 
 :where(body:has(.ly-shell)) :is(h1, h2, h3, h4) {
-    color: var(--ly-text);
     font-weight: 600;
     letter-spacing: -0.018em;
+}
+
+:where(body:has(.ly-shell)) code {
+    color: var(--ly-text-2);
 }
 
 :where(body:has(.ly-shell)) hr {
@@ -214,15 +224,18 @@ body:has(.ly-shell) {
 }
 
 @media (pointer: fine) {
-    * {
+    :where(.ly-shell) * {
         scrollbar-width: thin;
         scrollbar-color: var(--ly-border-strong) transparent;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
+    :where([class^="ly-"], [class*=" ly-"]),
+    :where([class^="ly-"], [class*=" ly-"])::before,
+    :where([class^="ly-"], [class*=" ly-"])::after {
         animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
     }
 }
@@ -284,8 +297,8 @@ body:has(.ly-shell) {
     --colorBrandForeground1: var(--ly-accent-text);
     --colorBrandForeground2: var(--ly-accent-text);
     --colorBrandForegroundLink: var(--ly-accent-text);
-    --colorBrandForegroundLinkHover: var(--ly-accent-hover);
-    --colorBrandStroke1: var(--ly-accent);
+    --colorBrandForegroundLinkHover: color-mix(in oklab, var(--ly-accent-text), var(--ly-text) 35%);
+    --colorBrandStroke1: var(--ly-accent-text);
     --colorBrandStroke2: var(--ly-accent-soft-2);
     --colorCompoundBrandBackground: var(--ly-accent);
     --colorCompoundBrandBackgroundHover: var(--ly-accent-hover);
@@ -447,13 +460,16 @@ body:has(.ly-shell) .fluent-data-grid td {
 .ly-btn--icon { --_px: 0; width: var(--_h); }
 
 .ly-btn .ly-btn-label {
+    /* Taller than the button's own line so the overflow clip leaves descenders alone. */
+    line-height: 1.5;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
+/* Clear rather than hidden, so the button keeps its name for screen readers. */
 .ly-btn--loading .ly-btn-label,
 .ly-btn--loading > .ly-icon {
-    visibility: hidden;
+    opacity: 0;
 }
 
 .ly-btn--loading .ly-spinner {
@@ -764,7 +780,7 @@ body[data-theme="dark"] .ly-avatar {
 .ly-select {
     padding-right: 36px;
     cursor: pointer;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2384848c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23696971' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 10px center;
 }
@@ -1228,11 +1244,10 @@ button.ly-list-row {
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    scroll-behavior: smooth;
-    padding: 28px 32px 56px;
+    padding: 24px 28px 32px;
 }
 
-.ly-content--full { padding: 0; }
+.ly-shell--bare .ly-content { overflow: visible; padding: 0; }
 
 .ly-container {
     max-width: var(--ly-content-max);
@@ -1534,12 +1549,12 @@ button.ly-list-row {
     align-items: center;
     gap: 12px;
     height: var(--ly-topbar-h);
-    padding: 0 16px 0 24px;
+    padding: 0 16px 0 12px;
     border-bottom: 1px solid var(--ly-border-subtle);
     background: var(--ly-surface);
 }
 
-.ly-topbar-menu { display: none; }
+
 
 .ly-crumbs {
     flex: 1;
@@ -1571,7 +1586,7 @@ button.ly-list-row {
 /* The What's new and feedback panels hang from the top bar. */
 .ly-topbar .whats-new-panel,
 .ly-topbar .feedback-panel {
-    top: calc(var(--ly-topbar-h) + 14px);
+    top: calc(var(--ly-topbar-h) + var(--ly-safe-top) + 14px);
     right: 20px;
     border-radius: var(--ly-r-lg);
     box-shadow: var(--ly-shadow-lg);
@@ -1596,64 +1611,54 @@ button.ly-list-row {
 /* Mobile tab bar */
 
 .ly-tabbar { display: none; }
+.ly-sidebar-close { display: none; }
 
-@media (max-width: 991.98px) {
+/* Below desktop width the sidebar is a drawer. The page keeps the same shape as on a desktop: a bar,
+   then one content area that scrolls inside itself. Chat, Shows and the dashboard designer size
+   themselves to that area, so it must always have a real height. */
+@media (max-width: 1199.98px) {
     .ly-shell {
         display: block;
-        height: auto;
-        min-height: 100dvh;
         background: var(--ly-surface);
     }
 
     .ly-main {
+        height: 100%;
         margin: 0;
         border: 0;
         border-radius: 0;
         box-shadow: none;
-        overflow: visible;
-        min-height: 100dvh;
     }
 
-    .ly-content {
-        overflow: visible;
-        padding: 20px 16px calc(var(--ly-tabbar-h) + 32px + env(safe-area-inset-bottom));
-    }
-
-    .ly-shell--bare .ly-content { padding: 0; }
+    .ly-content { padding: 16px 12px 32px; }
 
     .ly-topbar {
-        position: sticky;
-        top: 0;
-        z-index: 40;
-        padding: 0 8px 0 4px;
-        padding-top: env(safe-area-inset-top);
-        height: calc(var(--ly-topbar-h) + env(safe-area-inset-top));
-        background: color-mix(in oklab, var(--ly-surface) 86%, transparent);
-        backdrop-filter: saturate(1.6) blur(14px);
-        -webkit-backdrop-filter: saturate(1.6) blur(14px);
+        height: calc(var(--ly-topbar-h) + var(--ly-safe-top));
+        padding: var(--ly-safe-top) max(8px, var(--ly-safe-right)) 0 max(4px, var(--ly-safe-left));
     }
-
-    .ly-topbar-menu { display: inline-flex; }
 
     .ly-crumbs-parent,
     .ly-crumbs > .ly-icon { display: none; }
 
-    .ly-crumbs { font-size: var(--ly-text-md); }
-
     .ly-sidebar {
         position: fixed;
         inset: 0 auto 0 0;
-        z-index: 60;
+        z-index: 1100;
         width: min(300px, 86vw);
-        padding-top: calc(12px + env(safe-area-inset-top));
-        padding-bottom: calc(10px + env(safe-area-inset-bottom));
-        background: var(--ly-canvas);
+        padding-top: calc(12px + var(--ly-safe-top));
+        padding-bottom: calc(10px + var(--ly-safe-bottom));
         border-right: 1px solid var(--ly-border);
         box-shadow: var(--ly-shadow-lg);
         transform: translateX(-104%);
         visibility: hidden;
         transition: transform var(--ly-slow) var(--ly-ease-out), visibility 0s linear var(--ly-slow);
     }
+
+    .ly-sidebar-close { display: inline-flex; margin-left: auto; }
+
+    /* Finger-sized rows. */
+    .ly-sidebar .ly-nav-link { height: 40px; }
+    .ly-sidebar .ly-nav-children .ly-nav-link { height: 38px; }
 
     .ly-shell[data-drawer="open"] .ly-sidebar {
         transform: none;
@@ -1665,26 +1670,32 @@ button.ly-list-row {
         display: block;
         position: fixed;
         inset: 0;
-        z-index: 59;
+        z-index: 1099;
         background: var(--ly-overlay);
         animation: ly-fade var(--ly-base) var(--ly-ease);
     }
+}
+
+/* Phones get the tab bar. Its 58px is relied on by things that sit just above it: the Music mini
+   player, a course's Next button and the install prompt. The 80px under the content is relied on by
+   Chat, which grows into it. */
+@media (max-width: 767.98px) {
+    .ly-main { padding-bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom)); }
+    .ly-content { padding-bottom: 80px; }
 
     .ly-tabbar {
         position: fixed;
         left: 0;
         right: 0;
         bottom: 0;
-        z-index: 50;
+        z-index: 10;
         display: flex;
         align-items: stretch;
         justify-content: space-around;
-        height: calc(var(--ly-tabbar-h) + env(safe-area-inset-bottom));
-        padding: 0 6px env(safe-area-inset-bottom);
+        height: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom));
+        padding: 0 max(6px, var(--ly-safe-right)) var(--ly-safe-bottom) max(6px, var(--ly-safe-left));
         border-top: 1px solid var(--ly-border);
-        background: color-mix(in oklab, var(--ly-surface) 88%, transparent);
-        backdrop-filter: saturate(1.6) blur(16px);
-        -webkit-backdrop-filter: saturate(1.6) blur(16px);
+        background: var(--ly-surface);
     }
 
     .ly-tab {
@@ -1697,7 +1708,7 @@ button.ly-list-row {
         gap: 4px;
         border: 0;
         background: none;
-        color: var(--ly-text-3);
+        color: var(--ly-text-2);
         font: inherit;
         font-size: 11px;
         font-weight: 520;
@@ -1711,13 +1722,24 @@ button.ly-list-row {
 
     .ly-tab .ly-count {
         position: absolute;
-        top: 7px;
+        top: 4px;
         left: calc(50% + 6px);
         box-shadow: 0 0 0 2px var(--ly-surface);
     }
-
-    /* The old global rule padded Fluent's content area for the old fixed nav; harmless now. */
 }
+
+/* Search is at the top of the sidebar when that's on screen. */
+@media (min-width: 1200px) {
+    html:not([data-nav-hidden]) .ly-topbar-search { display: none; }
+
+    html[data-nav-hidden] .ly-shell:not(.ly-shell--bare) { grid-template-columns: minmax(0, 1fr); }
+    html[data-nav-hidden] .ly-sidebar { display: none; }
+    html[data-nav-hidden] .ly-main { margin-left: 8px; }
+}
+
+/* The iPhone app shows a scroll indicator that reads as a stray bar. */
+html.lanyard-ios-app .ly-content { scrollbar-width: none; }
+html.lanyard-ios-app .ly-content::-webkit-scrollbar { display: none; }
 
 @keyframes ly-fade {
     from { opacity: 0; }
@@ -1838,7 +1860,7 @@ button.ly-list-row {
 }
 
 @media (max-width: 767.98px) {
-    .ly-palette-scrim { padding: calc(8px + env(safe-area-inset-top)) 8px 8px; }
+    .ly-palette-scrim { padding: calc(8px + var(--ly-safe-top)) 8px 8px; }
     .ly-palette { max-height: 80dvh; }
     .ly-palette-footer { display: none; }
 }
@@ -1896,8 +1918,8 @@ body:not([data-theme="dark"]) .ly-only-dark { display: none; }
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    height: 60px;
-    padding: env(safe-area-inset-top) max(20px, calc((100vw - 1200px) / 2)) 0;
+    height: calc(60px + var(--ly-safe-top));
+    padding: var(--ly-safe-top) max(20px, calc((100vw - 1200px) / 2)) 0;
     border-bottom: 1px solid var(--ly-border-subtle);
     background: color-mix(in oklab, var(--ly-surface) 86%, transparent);
     backdrop-filter: saturate(1.6) blur(14px);
@@ -1926,14 +1948,14 @@ body:not([data-theme="dark"]) .ly-only-dark { display: none; }
 }
 
 /* Keyboard hints mean nothing on a touch screen. */
-@media (max-width: 991.98px), (pointer: coarse) {
+@media (max-width: 1199.98px), (pointer: coarse) {
     .ly-search-trigger .ly-kbd { display: none; }
 }
 
 /* On a phone the sidebar (and the location in it) is hidden, so the top bar says where you are. */
 .ly-topbar-location { display: none; }
 
-@media (max-width: 991.98px) {
+@media (max-width: 1199.98px) {
     .ly-crumbs { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
     .ly-topbar-location {
         display: flex;

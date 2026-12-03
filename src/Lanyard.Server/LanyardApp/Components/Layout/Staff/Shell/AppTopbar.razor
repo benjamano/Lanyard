@@ -9,7 +9,7 @@
    right. On a phone it also carries the menu button that opens the sidebar. *@
 
 <header class="ly-topbar">
-    <LyButton Variant="LyVariant.Ghost" Icon="menu" Class="ly-topbar-menu" AriaLabel="Open menu" Title="Menu"
+    <LyButton Variant="LyVariant.Ghost" Icon="menu" Class="ly-topbar-menu" AriaLabel="Menu" Title="Show or hide the menu"
               aria-controls="ly-sidebar" OnClick="OnMenu" />
 
     <nav class="ly-crumbs" aria-label="Breadcrumb">
@@ -23,17 +23,9 @@
             }
             <span class="ly-crumbs-current" aria-current="page">@location.Item.Label</span>
         }
-        else if (CurrentPath.StartsWith("/help", StringComparison.OrdinalIgnoreCase))
+        else if (OtherPages.FirstOrDefault(x => CurrentPath.StartsWith(x.Path, StringComparison.OrdinalIgnoreCase)).Label is string label)
         {
-            <span class="ly-crumbs-current">Help</span>
-        }
-        else if (CurrentPath.StartsWith("/design", StringComparison.OrdinalIgnoreCase))
-        {
-            <span class="ly-crumbs-current">Design system</span>
-        }
-        else if (CurrentPath.StartsWith("/account", StringComparison.OrdinalIgnoreCase))
-        {
-            <span class="ly-crumbs-current">Account</span>
+            <span class="ly-crumbs-current" aria-current="page">@label</span>
         }
         @if (Shell.LocationName is not null)
         {
@@ -45,7 +37,7 @@
     </nav>
 
     <div class="ly-topbar-actions">
-        <LyButton Variant="LyVariant.Ghost" Icon="search" AriaLabel="Search" Title="Search" OnClick="OnSearch" />
+        <LyButton Variant="LyVariant.Ghost" Icon="search" Class="ly-topbar-search" AriaLabel="Search" Title="Search" OnClick="OnSearch" />
         <WhatsNewButton />
         @if (ShowFeedback)
         {
@@ -65,6 +57,19 @@
 
     // Not for demo visitors: they share accounts, and the feedback goes to Lanyard's own team.
     [Parameter] public bool ShowFeedback { get; set; } = true;
+
+    // Pages that aren't in the menu.
+    private static readonly (string Path, string Label)[] OtherPages =
+    [
+        ("/help", "Help"),
+        ("/account", "Account"),
+        ("/get-started", "Get started"),
+        ("/whats-new", "What's new"),
+        ("/privacy", "Privacy"),
+        ("/design", "Design system"),
+        ("/manage/projectionprograms", "Shows"),
+        ("/rota/scan", "Clock in")
+    ];
 
     private string CurrentPath => "/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
 

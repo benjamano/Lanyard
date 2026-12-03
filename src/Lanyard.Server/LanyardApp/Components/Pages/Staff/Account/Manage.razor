@@ -73,14 +73,18 @@
         <FluentCard Width="100%">
             <div class="account-manage-section" id="passkeys">
                 <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Face ID &amp; Fingerprint Sign-in</FluentText>
-                <PasskeysCard />
+                <PasskeysCard OnLoaded="() => _passkeysLoaded = true" />
             </div>
         </FluentCard>
 
         <FluentCard Width="100%">
             <div class="account-manage-section">
                 <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Two-Factor Authentication</FluentText>
-                <TwoFactorCard />
+                @* Both read through the same Identity database context, which can't run two queries at once. *@
+                @if (_passkeysLoaded)
+                {
+                    <TwoFactorCard />
+                }
             </div>
         </FluentCard>
 
@@ -123,6 +127,8 @@
 
     // Clock-in PINs and the shift calendar only mean anything to a company with shift management.
     private bool _showClockInPin;
+
+    private bool _passkeysLoaded;
 
     protected override async Task OnInitializedAsync()
     {

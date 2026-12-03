@@ -12,8 +12,8 @@
 .heat-1 { background: color-mix(in srgb, var(--colorBrandBackground) 14%, var(--colorNeutralBackground1)); }
 .heat-2 { background: color-mix(in srgb, var(--colorBrandBackground) 32%, var(--colorNeutralBackground1)); }
 .heat-3 { background: color-mix(in srgb, var(--colorBrandBackground) 52%, var(--colorNeutralBackground1)); }
-.heat-4 { background: color-mix(in srgb, var(--colorBrandBackground) 74%, var(--colorNeutralBackground1)); color: var(--colorNeutralForegroundOnBrand); }
-.heat-5 { background: var(--colorBrandBackground); color: var(--colorNeutralForegroundOnBrand); }
+.heat-4 { background: color-mix(in srgb, var(--colorBrandBackground) 74%, var(--colorNeutralBackground1)); }
+.heat-5 { background: var(--colorBrandBackground); }
 
 /* ---- Grid (tablet and up) ---- */
 
@@ -209,4 +209,10 @@
     .heatmap-list {
         display: none;
     }
+}
+
+/* Last, so it beats the cells' own text colour. */
+.heat-4,
+.heat-5 {
+    color: var(--colorNeutralForegroundOnBrand);
 }

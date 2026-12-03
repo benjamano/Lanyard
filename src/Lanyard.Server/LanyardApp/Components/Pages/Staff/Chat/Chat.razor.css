@@ -40,7 +40,9 @@
        clear of the fixed bottom nav. The chat doesn't scroll the page, so that padding is just
        a gap under it: grow into it, and pull the margin back by the same so nothing overflows. */
     .chat-page {
-        grid-template-columns: 1fr;
+        /* minmax(0, ...): a plain 1fr column grows to its widest item (a long one-line message
+           preview), which made the whole inbox wider than the phone and cut off its right side. */
+        grid-template-columns: minmax(0, 1fr);
         height: calc(100% + 80px);
         margin-bottom: -80px;
         min-height: 360px;
