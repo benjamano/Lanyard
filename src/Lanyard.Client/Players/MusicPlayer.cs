@@ -19,6 +19,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
     private WaveOutEvent? _player;
     private MediaFoundationReader? _reader;
+    private PlaybackMonitorSampleProvider? _monitor;
 
     // The queue the server sent, song -> playlist, in play order. Replaced whole, never edited in
     // place, so the reconnect report and pre-caching can read it from other threads.
@@ -35,7 +36,9 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         _gain = gain;
         _equaliser = equaliser;
 
-        _player = new WaveOutEvent();
+        // Five 60ms buffers instead of NAudio's two of 150ms. The same 300ms is queued, so volume and
+        // ducking react as fast, but a late refill has 240ms before the music audibly skips, not 150ms.
+        _player = new WaveOutEvent { DesiredLatency = 300, NumberOfBuffers = 5 };
         _player.PlaybackStopped += OnPlaybackStopped;
 
         // Volume lives on the samples now (see MusicGain). Older versions set it on the device,
@@ -147,7 +150,9 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             {
                 _reader = reader;
                 // Equaliser before the volume, so the headroom it leaves isn't undone by the duck.
-                _player!.Init(new GainSampleProvider(new EqualiserSampleProvider(_reader.ToSampleProvider(), _equaliser), _gain));
+                _monitor = new PlaybackMonitorSampleProvider(
+                    new GainSampleProvider(new EqualiserSampleProvider(_reader.ToSampleProvider(), _equaliser), _gain), _logger);
+                _player!.Init(_monitor);
             }
 
             return Result<bool>.Ok(true);
@@ -180,6 +185,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         if (_player.PlaybackState == PlaybackState.Paused && _reader != null)
         {
             _logger.LogInformation("MusicPlayer: Resume");
+            _monitor?.Resume();
             _player.Play();
 
             await UpdateServerPlaybackStatus();
@@ -206,6 +212,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         }
 
         _logger.LogInformation("MusicPlayer: Play");
+        _monitor?.Start();
         _player.Play();
 
         await UpdateServerPlaybackStatus();
@@ -231,6 +238,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         {
             _logger.LogInformation("MusicPlayer: Pause");
             _player.Pause();
+            _monitor?.Pause();
 
             await UpdateServerPlaybackStatus();
         }
