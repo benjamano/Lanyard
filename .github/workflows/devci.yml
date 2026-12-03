@@ -131,8 +131,10 @@ jobs:
         run: docker build -f Dockerfile .
 
   # Whitespace formatting, by the repo's .editorconfig. Runs on Linux because the Windows checkout
-  # converts line endings to CRLF. To fix a failure locally:
-  #   dotnet format whitespace --folder
+  # converts line endings to CRLF. Not a required check until it's added to the branch ruleset.
+  # To fix a failure locally (--exclude .claude, because --folder ignores .gitignore and would
+  # otherwise reformat other sessions' worktrees under .claude/worktrees):
+  #   dotnet format whitespace --folder --exclude .claude
   format:
     runs-on: ubuntu-latest
     steps:
@@ -144,4 +146,4 @@ jobs:
           dotnet-version: '10.x'
 
       - name: Check formatting
-        run: dotnet format whitespace --folder --verify-no-changes --verbosity minimal
+        run: dotnet format whitespace --folder --exclude .claude --verify-no-changes --verbosity minimal

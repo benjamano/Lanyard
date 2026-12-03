@@ -184,7 +184,7 @@ dotnet build LanyardApp.sln
 dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj
 ```
 
-Formatting follows `.editorconfig`, and CI's `format` job fails a PR whose C# files aren't formatted. Fix it locally with `dotnet format whitespace --folder`, which needs no build and takes a few seconds.
+Formatting follows `.editorconfig`, and CI's `format` job fails a PR whose C# files aren't formatted. Fix it locally with `dotnet format whitespace --folder --exclude .claude`, which needs no build and takes a few seconds. Keep `--exclude .claude`: `--folder` ignores `.gitignore`, so without it the command also reformats every session's worktree under `.claude/worktrees/`.
 
 App runtime defaults:
 - Web app URL from launch settings: `https://localhost:7175` (plus HTTP port).
@@ -229,7 +229,7 @@ When you do need one, reuse `src/Lanyard.Tests/Integration/CustomWebApplicationF
 6. Add migrations if schema changed.
 7. Add or update tests.
 8. Add or update the area's help page and `HelpRegistry` entry if users will notice the change (enforced by `HelpCoverageTests`; see the `help-pages` skill).
-9. Build (no nullable errors), run `dotnet format whitespace --folder`, and run tests before completion.
+9. Build (no nullable errors), run `dotnet format whitespace --folder --exclude .claude`, and run tests before completion.
 
 ## Deep-Dive Skills
 
