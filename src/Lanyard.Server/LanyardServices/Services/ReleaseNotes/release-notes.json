@@ -1561,5 +1561,13 @@
     "details": [
       "Falling snow is back in the Christmas theme, and cards no longer have a layer of snow on top."
     ]
+  },
+  {
+    "version": "1.4.81",
+    "releaseDate": "2026-12-04",
+    "summary": "Pop-up messages no longer cover the clock in the iPhone app.",
+    "details": [
+      "In the Lanyard iPhone app, pop-up messages now appear below the clock and battery instead of overlapping them."
+    ]
   }
 ]

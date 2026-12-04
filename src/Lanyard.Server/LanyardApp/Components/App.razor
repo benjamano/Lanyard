@@ -150,6 +150,10 @@
         padding-top: calc(20px + var(--lanyard-safe-top));
         padding-bottom: calc(20px + var(--lanyard-safe-bottom));
         }
+        /* Pop-up messages sit 16px from the top of the screen, which is behind the clock and battery. */
+        html.lanyard-ios-app fluent-toast-b::part(dialog) {
+        margin-top: var(--lanyard-safe-top);
+        }
         /* The page scrolls inside the Content area; iOS shows a scroll indicator down its right
         edge, which in an app reads as a stray bar. */
         html.lanyard-ios-app [area="content"] {
