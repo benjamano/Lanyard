@@ -1567,7 +1567,8 @@
     "releaseDate": "2026-12-04",
     "summary": "Pop-up messages no longer cover the clock in the iPhone app.",
     "details": [
-      "In the Lanyard iPhone app, pop-up messages now appear below the clock and battery instead of overlapping them."
+      "In the Lanyard iPhone app, pop-up messages now appear below the clock and battery instead of overlapping them.",
+      "In the same app, the Feedback and What's new panels now open below the header instead of over it."
     ]
   }
 ]
