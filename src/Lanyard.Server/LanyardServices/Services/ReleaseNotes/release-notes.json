@@ -1553,5 +1553,13 @@
     "details": [
       "The privacy policy now says that Lanyard holds sickness absence, and that party bookings hold the birthday child's name and age and any allergy or dietary notes."
     ]
+  },
+  {
+    "version": "1.4.80",
+    "releaseDate": "2026-12-03",
+    "summary": "The Christmas theme is now just falling snow.",
+    "details": [
+      "Falling snow is back in the Christmas theme, and cards no longer have a layer of snow on top."
+    ]
   }
 ]
