@@ -64,6 +64,7 @@ using Lanyard.Application.Services.OperationsAlerts;
 using Lanyard.Application.Services.Checklists;
 using Lanyard.App.Components.Layout;
 using OpenTelemetry;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -82,19 +83,36 @@ if (builder.Environment.IsDevelopment() == false)
     builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PORT") ?? "8080"}");
 }
 
-builder.Services.AddOpenTelemetry()
+// The exporter reads its endpoint, protocol and headers from the standard OTEL_EXPORTER_OTLP_* variables
+// (Railway sets them when tracing is on). Railway's receiver takes traces only, so metrics and logs are
+// exported only when OTEL_METRICS_EXPORTER / OTEL_LOGS_EXPORTER are set to something other than "none".
+var openTelemetry = builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService(
-        serviceName: "Lanyard.Server",
-        serviceVersion: typeof(Program).Assembly.GetName().Version?.ToString(),
+        serviceName: Environment.GetEnvironmentVariable("OTEL_SERVICE_NAME") ?? "Lanyard.Server",
+        serviceVersion: Environment.GetEnvironmentVariable("OTEL_SERVICE_VERSION") ?? typeof(Program).Assembly.GetName().Version?.ToString(),
         serviceInstanceId: Environment.MachineName))
     .WithTracing(tracing => tracing
         .AddAspNetCoreInstrumentation()
-        .AddHttpClientInstrumentation())
-    .WithMetrics(metrics => metrics
+        .AddHttpClientInstrumentation()
+        // Npgsql's own ActivitySource: one CLIENT span per database command, EF Core queries included.
+        .AddSource("Npgsql")
+        .AddOtlpExporter());
+
+if (IsOtelSignalExported("OTEL_METRICS_EXPORTER"))
+{
+    openTelemetry.WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
-        .AddRuntimeInstrumentation())
-    .WithLogging()
-    .UseOtlpExporter();
+        .AddRuntimeInstrumentation()
+        .AddOtlpExporter());
+}
+
+if (IsOtelSignalExported("OTEL_LOGS_EXPORTER"))
+{
+    openTelemetry.WithLogging(logging => logging.AddOtlpExporter());
+}
+
+static bool IsOtelSignalExported(string variable) =>
+    !string.Equals(Environment.GetEnvironmentVariable(variable), "none", StringComparison.OrdinalIgnoreCase);
 
 // Add Razor Components with Interactive Server
 builder.Services.AddRazorComponents(options => options.DetailedErrors = builder.Environment.IsDevelopment())
