@@ -35,13 +35,15 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
     public CustomWebApplicationFactory()
     {
-        // OpenTelemetry's UseOtlpExporter() reads OTEL_EXPORTER_OTLP_ENDPOINT via a raw
-        // Environment.GetEnvironmentVariable call (an OTel SDK convention, not routed through
-        // IConfiguration/UseSetting), so it picks up whatever's set on the machine running the
-        // tests - e.g. a developer's real Seq server. Overriding it here keeps the test host
-        // hermetic regardless of the local machine's environment; port 1 fails the connection
-        // immediately rather than actually reaching anything.
+        // Program.cs's per-signal AddOtlpExporter() calls read the OTEL_* variables from the
+        // machine running the tests - e.g. a developer's real Seq server. Overriding them here keeps
+        // the test host hermetic regardless of the local machine's environment; port 1 fails the
+        // connection immediately rather than actually reaching anything, and metrics and logs are
+        // not exported at all.
         Environment.SetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1");
+        Environment.SetEnvironmentVariable("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "http://127.0.0.1:1");
+        Environment.SetEnvironmentVariable("OTEL_METRICS_EXPORTER", "none");
+        Environment.SetEnvironmentVariable("OTEL_LOGS_EXPORTER", "none");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
