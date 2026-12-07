@@ -63,6 +63,7 @@ using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Application.Services.OperationsAlerts;
 using Lanyard.Application.Services.Checklists;
 using Lanyard.App.Components.Layout;
+using Lanyard.App.Services.Telemetry;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
@@ -94,8 +95,14 @@ var openTelemetry = builder.Services.AddOpenTelemetry()
     .WithTracing(tracing => tracing
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
+        // SignalR hub calls and Blazor circuit events each get their own trace; without these, everything
+        // a tab or kiosk does nests under its hours-long WebSocket request span.
+        .AddSource("Microsoft.AspNetCore.SignalR.Server")
+        .AddSource("Microsoft.AspNetCore.Components")
+        .AddSource("Microsoft.AspNetCore.Components.Server.Circuits")
         // Npgsql's own ActivitySource: one CLIENT span per database command, EF Core queries included.
-        .AddSource("Npgsql")
+        .AddSource(DropRootDatabaseSpansProcessor.NpgsqlSourceName)
+        .AddProcessor(new DropRootDatabaseSpansProcessor())
         .AddOtlpExporter());
 
 if (IsOtelSignalExported("OTEL_METRICS_EXPORTER"))
@@ -111,8 +118,8 @@ if (IsOtelSignalExported("OTEL_LOGS_EXPORTER"))
     openTelemetry.WithLogging(logging => logging.AddOtlpExporter());
 }
 
-static bool IsOtelSignalExported(string variable) =>
-    !string.Equals(Environment.GetEnvironmentVariable(variable), "none", StringComparison.OrdinalIgnoreCase);
+bool IsOtelSignalExported(string variable) =>
+    !string.Equals(builder.Configuration[variable], "none", StringComparison.OrdinalIgnoreCase);
 
 // Add Razor Components with Interactive Server
 builder.Services.AddRazorComponents(options => options.DetailedErrors = builder.Environment.IsDevelopment())
