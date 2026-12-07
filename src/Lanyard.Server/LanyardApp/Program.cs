@@ -95,14 +95,16 @@ var openTelemetry = builder.Services.AddOpenTelemetry()
     .WithTracing(tracing => tracing
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
-        // SignalR hub calls and Blazor circuit events each get their own trace; without these, everything
-        // a tab or kiosk does nests under its hours-long WebSocket request span.
-        .AddSource("Microsoft.AspNetCore.SignalR.Server")
-        .AddSource("Microsoft.AspNetCore.Components")
+        // Kiosk hub calls get their own trace, with the database work they do nested under them.
+        .AddSource(TraceNoiseFilterProcessor.SignalRServerSourceName)
+        // Each Blazor interaction gets its own trace (see BlazorInteractionTracingCircuitHandler); without
+        // it, everything a tab does nests under its hours-long WebSocket request span.
+        .AddSource(BlazorInteractionTracingCircuitHandler.ActivitySourceName)
+        .AddSource(TraceNoiseFilterProcessor.ComponentsSourceName)
         .AddSource("Microsoft.AspNetCore.Components.Server.Circuits")
         // Npgsql's own ActivitySource: one CLIENT span per database command, EF Core queries included.
-        .AddSource(DropRootDatabaseSpansProcessor.NpgsqlSourceName)
-        .AddProcessor(new DropRootDatabaseSpansProcessor())
+        .AddSource(TraceNoiseFilterProcessor.NpgsqlSourceName)
+        .AddProcessor(new TraceNoiseFilterProcessor())
         .AddOtlpExporter());
 
 if (IsOtelSignalExported("OTEL_METRICS_EXPORTER"))
@@ -120,6 +122,8 @@ if (IsOtelSignalExported("OTEL_LOGS_EXPORTER"))
 
 bool IsOtelSignalExported(string variable) =>
     !string.Equals(builder.Configuration[variable], "none", StringComparison.OrdinalIgnoreCase);
+
+builder.Services.AddSingleton<CircuitHandler, BlazorInteractionTracingCircuitHandler>();
 
 // Add Razor Components with Interactive Server
 builder.Services.AddRazorComponents(options => options.DetailedErrors = builder.Environment.IsDevelopment())
