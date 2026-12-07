@@ -8,6 +8,9 @@ namespace Lanyard.App.Services.Telemetry;
 /// Blazor runs that work on the circuit, not inside the SignalR hub call that delivered it, so without
 /// this the database queries behind a click attach to the tab's WebSocket request span, which is only
 /// exported when the tab closes.
+/// The span ends when Blazor has dispatched the interaction, not when an async event handler finishes:
+/// work after the handler's first await still nests under it but can run past its end, so read a slow
+/// click's time from its child spans rather than the root span's duration.
 /// </summary>
 public sealed class BlazorInteractionTracingCircuitHandler : CircuitHandler
 {

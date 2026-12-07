@@ -138,4 +138,27 @@ public class TraceNoiseFilterProcessorTests
 
         Assert.IsTrue(route.Recorded);
     }
+
+    [TestMethod]
+    public void OnEnd_WhenSpanStartsUnderAnInteractionThatEndedEmpty_ThenItIsNotRecorded()
+    {
+        using ActivityListener listener = ListenToAll();
+        ActivitySource.AddActivityListener(listener);
+        using ActivitySource blazor = new(BlazorInteractionTracingCircuitHandler.ActivitySourceName);
+        using ActivitySource npgsql = new(TraceNoiseFilterProcessor.NpgsqlSourceName);
+        TraceNoiseFilterProcessor processor = new();
+        Activity interaction = StartRoot(blazor, BlazorInteractionTracingCircuitHandler.ActivityName);
+        processor.OnStart(interaction);
+        interaction.SetEndTime(interaction.StartTimeUtc.AddMilliseconds(5));
+        processor.OnEnd(interaction);
+        Activity.Current = interaction;
+
+        using Activity lateQuery = npgsql.StartActivity("lanyard", ActivityKind.Client)!;
+        processor.OnStart(lateQuery);
+        processor.OnEnd(lateQuery);
+
+        Assert.IsFalse(lateQuery.Recorded);
+        Activity.Current = null;
+        interaction.Dispose();
+    }
 }

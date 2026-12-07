@@ -20,7 +20,8 @@ namespace Lanyard.App.Services.Telemetry;
 /// its name and the event span is dropped, so a click shows as one trace with its queries under it.</item>
 /// <item>Interactions that did nothing worth seeing (no user event and no child spans, e.g. render
 /// acknowledgements and JS interop replies) are dropped. Navigations are traced by Blazor's own
-/// "Route ..." span, which is kept.</item>
+/// "Route ..." span, which is kept. Spans that start under an interaction after it was dropped this way
+/// (work after an await in a JS-to-.NET call) are dropped too, rather than exported without a parent.</item>
 /// </list>
 /// </summary>
 public sealed class TraceNoiseFilterProcessor : BaseProcessor<Activity>
@@ -32,15 +33,27 @@ public sealed class TraceNoiseFilterProcessor : BaseProcessor<Activity>
     private const string BlazorEventPrefix = "Event ";
     private const string KeepProperty = "lanyard.keep";
     private const string FoldedProperty = "lanyard.folded";
+    private const string DroppedParentProperty = "lanyard.droppedParent";
 
     public override void OnStart(Activity data)
     {
         if (data.Parent is { } parent && IsInteraction(parent))
         {
-            parent.SetCustomProperty(KeepProperty, true);
+            if (HasStopped(parent) && parent.GetCustomProperty(KeepProperty) is not true)
+            {
+                // The interaction ended empty and was dropped; exporting this span would leave it
+                // pointing at a parent that never arrives.
+                data.SetCustomProperty(DroppedParentProperty, true);
+            }
+            else
+            {
+                parent.SetCustomProperty(KeepProperty, true);
+            }
         }
 
-        if (IsBlazorEvent(data) && BlazorInteractionTracingCircuitHandler.Current is { } interaction)
+        if (IsBlazorEvent(data)
+            && BlazorInteractionTracingCircuitHandler.Current is { } interaction
+            && !HasStopped(interaction))
         {
             interaction.DisplayName = data.DisplayName;
             interaction.SetCustomProperty(KeepProperty, true);
@@ -60,7 +73,11 @@ public sealed class TraceNoiseFilterProcessor : BaseProcessor<Activity>
         IsRootDatabaseSpan(activity)
         || IsComponentHubCall(activity)
         || activity.GetCustomProperty(FoldedProperty) is true
+        || activity.GetCustomProperty(DroppedParentProperty) is true
         || (IsInteraction(activity) && activity.GetCustomProperty(KeepProperty) is not true);
+
+    // Duration is only set when the activity stops.
+    private static bool HasStopped(Activity activity) => activity.Duration != TimeSpan.Zero;
 
     private static bool IsInteraction(Activity activity) =>
         activity.Source.Name == BlazorInteractionTracingCircuitHandler.ActivitySourceName;
