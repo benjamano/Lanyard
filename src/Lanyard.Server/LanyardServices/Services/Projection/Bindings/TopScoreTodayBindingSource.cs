@@ -26,6 +26,7 @@ public class TopScoreTodayBindingSource(ISystemDbContextFactory factory) : IProj
 
             GameResultPlayerScore? best = await ctx.GameResultPlayerScores
                 .AsNoTracking()
+                .TagWith("Best player score in today's games, for the top score text")
                 .TagWithCallSite()
                 .Where(s => games.Any(g => g.Id == s.GameResultId))
                 .OrderByDescending(s => s.Score)

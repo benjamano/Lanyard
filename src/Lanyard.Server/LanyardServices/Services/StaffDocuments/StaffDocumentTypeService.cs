@@ -17,6 +17,7 @@ public class StaffDocumentTypeService(IDbContextFactory<ApplicationDbContext> fa
 
             List<StaffDocumentType> types = await ctx.StaffDocumentTypes
                 .AsNoTracking()
+                .TagWith("Active staff document types of a company, for the document type list")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && x.IsActive)
                 .OrderBy(x => x.SortOrder)
@@ -50,6 +51,8 @@ public class StaffDocumentTypeService(IDbContextFactory<ApplicationDbContext> fa
             else
             {
                 StaffDocumentType? existing = await ctx.StaffDocumentTypes
+                    .TagWith("Staff document type being edited, by id and company")
+                    .TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.Id == documentType.Id && x.CompanyId == documentType.CompanyId);
 
                 if (existing is null)
@@ -79,7 +82,7 @@ public class StaffDocumentTypeService(IDbContextFactory<ApplicationDbContext> fa
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            StaffDocumentType? documentType = await ctx.StaffDocumentTypes.FirstOrDefaultAsync(x => x.Id == documentTypeId);
+            StaffDocumentType? documentType = await ctx.StaffDocumentTypes.TagWith("Staff document type being deactivated, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == documentTypeId);
 
             if (documentType is null)
             {

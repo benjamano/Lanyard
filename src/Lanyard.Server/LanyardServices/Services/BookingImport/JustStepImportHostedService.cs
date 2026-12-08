@@ -83,6 +83,7 @@ public sealed class JustStepImportHostedService(
                     where setting.Enabled && location.IsActive && company.IsActive && !company.IsDemo
                     select new Candidate(location.CompanyId, setting.LocationId, setting.FrequencyHours, setting.ActiveStartHour, setting.ActiveEndHour))
                 .AsNoTracking()
+                .TagWith("Enabled import locations in active non-demo companies, for the scheduled import")
                 .TagWithCallSite()
                 .ToListAsync(cancellationToken);
 
@@ -99,6 +100,7 @@ public sealed class JustStepImportHostedService(
             List<int> locationIds = [.. candidates.Select(x => x.LocationId)];
             Dictionary<int, DateTime> lastRun = await ctx.BookingImportRuns
                 .AsNoTracking()
+                .TagWith("Last import run time per location, to decide which imports are due")
                 .TagWithCallSite()
                 .Where(x => locationIds.Contains(x.LocationId))
                 .GroupBy(x => x.LocationId)

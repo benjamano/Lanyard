@@ -74,6 +74,7 @@ public class ComplianceService(
 
             List<Location> companyLocations = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active locations of the company with their company, for the compliance summary")
                 .TagWithCallSite()
                 .Include(x => x.Company)
                 .Where(x => x.CompanyId == companyId && x.IsActive)
@@ -108,6 +109,7 @@ public class ComplianceService(
 
             List<string> staffIds = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Staff ids with a membership in the chosen locations, for the compliance summary")
                 .TagWithCallSite()
                 .Where(x => locationIds.Contains(x.LocationId) && x.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
                 .Select(x => x.UserId)
@@ -116,6 +118,7 @@ public class ComplianceService(
 
             Dictionary<string, string> namesById = (await ctx.Users
                 .AsNoTracking()
+                .TagWith("Accounts of those staff, to show their names in the compliance summary")
                 .TagWithCallSite()
                 .Where(x => staffIds.Contains(x.Id))
                 .ToListAsync(cancellationToken))
@@ -150,6 +153,7 @@ public class ComplianceService(
         // Same location rule as the training dashboard (assignment.LocationId), so the two agree.
         List<CourseAssignment> assignments = await ctx.CourseAssignments
             .AsNoTracking()
+            .TagWith("Overdue course assignments for those staff, for the compliance summary")
             .TagWithCallSite()
             .Include(x => x.Course)
             .Where(x => x.IsActive
@@ -186,6 +190,7 @@ public class ComplianceService(
     {
         List<DocumentFact> documents = await ctx.StaffDocuments
             .AsNoTracking()
+            .TagWith("Active staff documents for those staff, to find expired and expiring ones")
             .TagWithCallSite()
             .Where(x => x.IsActive
                 && x.CompanyId == companyId

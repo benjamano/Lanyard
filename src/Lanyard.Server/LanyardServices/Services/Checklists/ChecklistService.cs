@@ -31,6 +31,7 @@ public class ChecklistService(
 
             List<Checklist> checklists = await ctx.Checklists
                 .AsNoTracking()
+                .TagWith("Checklists at a location with their active tasks and position, for the manage list")
                 .TagWithCallSite()
                 .Include(x => x.Tasks.Where(t => t.IsActive))
                 .Include(x => x.StaffPosition)
@@ -66,6 +67,7 @@ public class ChecklistService(
 
             List<Checklist> checklists = await ctx.Checklists
                 .AsNoTracking()
+                .TagWith("Active checklists with their locations, for choosing a checklist")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .Where(x => x.IsActive && (scope.IsAdmin
@@ -93,6 +95,7 @@ public class ChecklistService(
 
             Checklist? checklist = await ctx.Checklists
                 .AsNoTracking()
+                .TagWith("One checklist with its active tasks and position")
                 .TagWithCallSite()
                 .Include(x => x.Tasks.Where(t => t.IsActive))
                 .Include(x => x.StaffPosition)
@@ -132,6 +135,7 @@ public class ChecklistService(
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active location a checklist is being saved for")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == checklist.LocationId && x.IsActive);
 
@@ -144,7 +148,10 @@ public class ChecklistService(
 
             if (checklist.Id != Guid.Empty)
             {
-                existing = await ctx.Checklists.FirstOrDefaultAsync(x => x.Id == checklist.Id && x.LocationId == checklist.LocationId);
+                existing = await ctx.Checklists
+                    .TagWith("Existing checklist at the location, tracked for the save")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == checklist.Id && x.LocationId == checklist.LocationId);
 
                 if (existing is null)
                 {
@@ -158,6 +165,7 @@ public class ChecklistService(
             {
                 bool positionOk = await ctx.StaffPositions
                     .AsNoTracking()
+                    .TagWith("Whether the chosen staff position is active in the location's company")
                     .TagWithCallSite()
                     .AnyAsync(x => x.Id == positionId && x.CompanyId == location.CompanyId && x.IsActive);
 
@@ -173,6 +181,8 @@ public class ChecklistService(
             if (existing is null)
             {
                 int nextSort = await ctx.Checklists
+                    .TagWith("Highest sort order among the location's checklists, to put a new one last")
+                    .TagWithCallSite()
                     .Where(x => x.LocationId == checklist.LocationId)
                     .Select(x => (int?)x.SortOrder)
                     .MaxAsync() ?? -1;
@@ -224,7 +234,10 @@ public class ChecklistService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Checklist? checklist = await ctx.Checklists.FirstOrDefaultAsync(x => x.Id == checklistId);
+            Checklist? checklist = await ctx.Checklists
+                .TagWith("Checklist by id, tracked so it can be archived or restored")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == checklistId);
 
             if (checklist is null || !SchedulingAccess.CanManageLocation(scope, checklist.LocationId))
             {
@@ -261,6 +274,7 @@ public class ChecklistService(
 
             Checklist? checklist = await ctx.Checklists
                 .AsNoTracking()
+                .TagWith("Parent checklist of the task being saved, to check access")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == task.ChecklistId);
 
@@ -275,6 +289,8 @@ public class ChecklistService(
             if (task.Id == Guid.Empty)
             {
                 List<int> sorts = await ctx.ChecklistTasks
+                    .TagWith("Sort orders of the checklist's active tasks, to place a new task last and enforce the limit")
+                    .TagWithCallSite()
                     .Where(x => x.ChecklistId == checklist.Id && x.IsActive)
                     .Select(x => x.SortOrder)
                     .ToListAsync();
@@ -297,7 +313,10 @@ public class ChecklistService(
             }
             else
             {
-                ChecklistTask? existing = await ctx.ChecklistTasks.FirstOrDefaultAsync(x => x.Id == task.Id && x.ChecklistId == checklist.Id && x.IsActive);
+                ChecklistTask? existing = await ctx.ChecklistTasks
+                    .TagWith("Existing active task on the checklist, tracked for the save")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == task.Id && x.ChecklistId == checklist.Id && x.IsActive);
 
                 if (existing is null)
                 {
@@ -337,6 +356,8 @@ public class ChecklistService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ChecklistTask? task = await ctx.ChecklistTasks
+                .TagWith("Active task with its checklist, tracked so it can be removed")
+                .TagWithCallSite()
                 .Include(x => x.Checklist)
                 .FirstOrDefaultAsync(x => x.Id == taskId && x.IsActive);
 
@@ -372,6 +393,8 @@ public class ChecklistService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ChecklistTask? task = await ctx.ChecklistTasks
+                .TagWith("Active task with its checklist, tracked so it can be moved")
+                .TagWithCallSite()
                 .Include(x => x.Checklist)
                 .FirstOrDefaultAsync(x => x.Id == taskId && x.IsActive);
 
@@ -381,6 +404,8 @@ public class ChecklistService(
             }
 
             List<ChecklistTask> siblings = await ctx.ChecklistTasks
+                .TagWith("Active sibling tasks of the checklist in order, to renumber after a move")
+                .TagWithCallSite()
                 .Where(x => x.ChecklistId == task.ChecklistId && x.IsActive)
                 .OrderBy(x => x.SortOrder)
                 .ThenBy(x => x.CreateDate)

@@ -66,6 +66,7 @@ public class AudioClipService(
 
             IQueryable<AudioClip> query = ctx.AudioClips
                 .AsNoTracking()
+                .TagWith("Clips by id for a soundboard, optionally limited to one company")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .Where(x => clipIds.Contains(x.Id) && x.DeleteDate == null);
@@ -132,6 +133,7 @@ public class AudioClipService(
 
             FileMetadata? file = await ctx.FileMetadata
                 .AsNoTracking()
+                .TagWith("The file a new audio clip is made from, if it is still active")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == fileId && x.IsActive, ct);
 
@@ -181,7 +183,10 @@ public class AudioClipService(
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            AudioClip? clip = await ctx.AudioClips.FirstOrDefaultAsync(x => x.Id == clipId && x.DeleteDate == null);
+            AudioClip? clip = await ctx.AudioClips
+                .TagWith("The clip being edited, to save its new details")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clipId && x.DeleteDate == null);
 
             if (clip is null)
             {
@@ -302,7 +307,10 @@ public class AudioClipService(
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(ct);
 
-            AudioClip? clip = await ctx.AudioClips.FirstOrDefaultAsync(x => x.Id == clipId && x.DeleteDate == null, ct);
+            AudioClip? clip = await ctx.AudioClips
+                .TagWith("The speech clip being edited, to re-render its announcement")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clipId && x.DeleteDate == null, ct);
 
             if (clip is null)
             {
@@ -391,6 +399,7 @@ public class AudioClipService(
 
             var preset = await ctx.VoicePresets
                 .AsNoTracking()
+                .TagWith("Location of the voice preset being re-rendered, for the permission check")
                 .TagWithCallSite()
                 .Where(x => x.Id == presetId && x.DeleteDate == null)
                 .Select(x => new { x.LocationId })
@@ -407,6 +416,8 @@ public class AudioClipService(
             }
 
             List<AudioClip> clips = await ctx.AudioClips
+                .TagWith("Speech clips using this voice preset, to re-render them with its new voice")
+                .TagWithCallSite()
                 .Where(x => x.VoicePresetId == presetId && x.DeleteDate == null && x.Kind == AudioClipKind.Speech)
                 .ToListAsync(ct);
 
@@ -494,7 +505,10 @@ public class AudioClipService(
 
                 // A preview may use any preset the caller can see: company-wide ones, their own
                 // location's, or (an Admin) any.
-                bool visible = scope.IsAdmin || await ctx.VoicePresets.AnyAsync(
+                bool visible = scope.IsAdmin || await ctx.VoicePresets
+                    .TagWith("Whether the voice preset is visible to this user (company-wide or their location)")
+                    .TagWithCallSite()
+                    .AnyAsync(
                     x => x.Id == request.VoicePresetId && (x.LocationId == null || x.LocationId == scope.LocationId), ct);
 
                 if (!visible)
@@ -541,7 +555,10 @@ public class AudioClipService(
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            AudioClip? clip = await ctx.AudioClips.FirstOrDefaultAsync(x => x.Id == clipId && x.DeleteDate == null);
+            AudioClip? clip = await ctx.AudioClips
+                .TagWith("The clip being deleted")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clipId && x.DeleteDate == null);
 
             if (clip is null)
             {
@@ -590,6 +607,7 @@ public class AudioClipService(
 
             List<FileMetadata> files = await ctx.FileMetadata
                 .AsNoTracking()
+                .TagWith("Active audio files not already used by a speech clip, for the clip file picker")
                 .TagWithCallSite()
                 .Where(x => x.IsActive && x.FileSize <= AudioClipFileCheck.MaxBytes
                     && !ctx.AudioClips.Any(c => c.FileMetadataId == x.Id && c.Kind == AudioClipKind.Speech)
@@ -712,7 +730,7 @@ public class AudioClipService(
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            IQueryable<AudioClipPlay> plays = ctx.AudioClipPlays.AsNoTracking().TagWithCallSite();
+            IQueryable<AudioClipPlay> plays = ctx.AudioClipPlays.AsNoTracking().TagWith("Recent clip plays on the kiosks this user can see, for the recent plays list").TagWithCallSite();
 
             if (!scope.IsAdmin)
             {
@@ -768,7 +786,9 @@ public class AudioClipService(
     // Admin sees them all).
     private static IQueryable<AudioClip> VisibleClips(ApplicationDbContext ctx, LocationScope scope)
     {
-        IQueryable<AudioClip> clips = ctx.AudioClips.Where(x => x.DeleteDate == null);
+        IQueryable<AudioClip> clips = ctx.AudioClips
+            .TagWith("Audio clips not deleted that this user can see (company-wide, or their location's)")
+            .Where(x => x.DeleteDate == null);
 
         return scope.IsAdmin ? clips : clips.Where(x => x.LocationId == null || x.LocationId == scope.LocationId);
     }
@@ -776,7 +796,9 @@ public class AudioClipService(
     // An Admin can play on any kiosk in the company; anyone else only at their own location.
     private static IQueryable<Client> KioskQuery(ApplicationDbContext ctx, LocationScope scope)
     {
-        IQueryable<Client> kiosks = ctx.Clients.Where(x => x.LocationId != null);
+        IQueryable<Client> kiosks = ctx.Clients
+            .TagWith("Kiosks at a location that this user may play clips on (all for an Admin, else their own)")
+            .Where(x => x.LocationId != null);
 
         return scope.IsAdmin ? kiosks : kiosks.Where(x => x.LocationId == scope.LocationId);
     }
@@ -810,7 +832,10 @@ public class AudioClipService(
             return $"Fades can be at most {MaxFadeMs / 1000} seconds.";
         }
 
-        if (details.LocationId is int locationId && !await ctx.Locations.AnyAsync(x => x.Id == locationId && x.IsActive))
+        if (details.LocationId is int locationId && !await ctx.Locations
+            .TagWith("Whether the location chosen for a clip exists and is active")
+            .TagWithCallSite()
+            .AnyAsync(x => x.Id == locationId && x.IsActive))
         {
             return "That location doesn't exist.";
         }
@@ -868,6 +893,7 @@ public class AudioClipService(
 
         VoicePreset? preset = await ctx.VoicePresets
             .AsNoTracking()
+            .TagWith("The voice preset an announcement uses, to take its voice settings")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.Id == presetId && x.DeleteDate == null, ct);
 
@@ -909,7 +935,7 @@ public class AudioClipService(
         }
 
         HashSet<int> locations = clipLocations.Contains(null)
-            ? (await ctx.Locations.AsNoTracking().TagWithCallSite().Where(x => x.IsActive).Select(x => x.Id).ToListAsync(ct)).ToHashSet()
+            ? (await ctx.Locations.AsNoTracking().TagWith("Active locations, to prefetch a company-wide clip on each one").TagWithCallSite().Where(x => x.IsActive).Select(x => x.Id).ToListAsync(ct)).ToHashSet()
             : clipLocations.OfType<int>().ToHashSet();
 
         foreach (int locationId in locations)

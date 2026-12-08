@@ -45,6 +45,7 @@ public class PlaylistService(
 
             IEnumerable<Playlist> playlists = await context.Playlists
                 .AsNoTracking()
+                .TagWith("All non-deleted playlists by name, for pickers")
                 .TagWithCallSite()
                 .Where(playlist => playlist.DeleteDate == null)
                 .OrderBy(playlist => playlist.Name)
@@ -66,6 +67,7 @@ public class PlaylistService(
 
             List<PlaylistOverview> playlists = await context.Playlists
                 .AsNoTracking()
+                .TagWith("Playlists with song counts and total duration, for the playlist list")
                 .TagWithCallSite()
                 .Where(x => x.DeleteDate == null)
                 .OrderBy(x => x.Name)
@@ -93,6 +95,7 @@ public class PlaylistService(
 
             List<PlaylistTrack> tracks = await context.PlaylistSongMembers
                 .AsNoTracking()
+                .TagWith("Songs in one playlist in order, for the playlist track list")
                 .TagWithCallSite()
                 .Where(x => x.PlaylistId == playlistId && x.DeleteDate == null && x.Song!.IsActive)
                 .OrderBy(x => x.Position)
@@ -116,6 +119,7 @@ public class PlaylistService(
 
             IEnumerable<PlaylistSongMember> members = await context.PlaylistSongMembers
                 .AsNoTracking()
+                .TagWith("Members of one playlist with songs, in order")
                 .TagWithCallSite()
                 .Include(x => x.Song)
                 .Include(x => x.Playlist)
@@ -186,6 +190,7 @@ public class PlaylistService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             Playlist? playlist = await context.Playlists
+                .TagWith("Playlist to rename or edit its description")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == playlistId && x.DeleteDate == null);
 
@@ -220,6 +225,7 @@ public class PlaylistService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             Playlist? playlist = await context.Playlists
+                .TagWith("Playlist to delete, after checking where it is used")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == playlistId && x.DeleteDate == null);
 
@@ -254,6 +260,7 @@ public class PlaylistService(
     {
         List<string> uses = await context.MusicDayparts
             .AsNoTracking()
+            .TagWith("Music dayparts that use this playlist, for the in-use check before delete")
             .TagWithCallSite()
             .Where(x => x.PlaylistId == playlistId && x.IsActive)
             .Select(x => "the music schedule's \"" + x.Name + "\"")
@@ -262,6 +269,7 @@ public class PlaylistService(
 
         var musicActions = await context.AutomationRuleActions
             .AsNoTracking()
+            .TagWith("Active music-control automation actions, to find ones using this playlist")
             .TagWithCallSite()
             .Where(x => x.IsActive && x.ActionType == AutomationActionTypes.MusicControl && x.AutomationRule!.IsActive)
             .Select(x => new { x.ParametersJson, RuleName = x.AutomationRule!.Name })
@@ -316,6 +324,7 @@ public class PlaylistService(
 
             Playlist? playlist = await context.Playlists
                 .AsNoTracking()
+                .TagWith("Playlist a song is being added to")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == playlistId && x.DeleteDate == null);
 
@@ -326,6 +335,7 @@ public class PlaylistService(
 
             bool songExists = await context.Songs
                 .AsNoTracking()
+                .TagWith("Whether the song exists and is active, before adding it to a playlist")
                 .TagWithCallSite()
                 .AnyAsync(x => x.Id == songId && x.IsActive);
 
@@ -337,6 +347,7 @@ public class PlaylistService(
             // One row per song and playlist, ever (it's the key), so a removed song is restored
             // rather than added again.
             PlaylistSongMember? member = await context.PlaylistSongMembers
+                .TagWith("Existing membership row for a song in a playlist, to restore or skip")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.SongId == songId && x.PlaylistId == playlistId);
 
@@ -346,6 +357,8 @@ public class PlaylistService(
             }
 
             int nextPosition = await context.PlaylistSongMembers
+                .TagWith("Highest position in a playlist, to append a song at the end")
+                .TagWithCallSite()
                 .Where(x => x.PlaylistId == playlistId && x.DeleteDate == null)
                 .Select(x => (int?)x.Position)
                 .MaxAsync() is int max ? max + 1 : 0;
@@ -392,6 +405,7 @@ public class PlaylistService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             PlaylistSongMember? member = await context.PlaylistSongMembers
+                .TagWith("Active playlist membership of a song, to remove it")
                 .TagWithCallSite()
                 .Include(x => x.Playlist)
                 .Where(x => x.PlaylistId == playlistId && x.SongId == songId && x.DeleteDate == null)
@@ -428,6 +442,7 @@ public class PlaylistService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             List<PlaylistSongMember> members = await context.PlaylistSongMembers
+                .TagWith("Playlist members in order, to move one song to a new position")
                 .TagWithCallSite()
                 .Include(x => x.Playlist)
                 .Where(x => x.PlaylistId == playlistId && x.DeleteDate == null && x.Song!.IsActive)

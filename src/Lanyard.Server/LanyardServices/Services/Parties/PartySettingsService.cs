@@ -33,6 +33,7 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
 
             bool? show = await ctx.Companies
                 .AsNoTracking()
+                .TagWith("Whether the company shows party names on kiosk screens")
                 .TagWithCallSite()
                 .Where(c => c.Id == companyId)
                 .Select(c => (bool?)c.ShowPartyNamesOnScreens)
@@ -58,7 +59,10 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Company? company = await ctx.Companies.FirstOrDefaultAsync(c => c.Id == companyId);
+            Company? company = await ctx.Companies
+                .TagWith("Company by id, tracked to change its show-party-names setting")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(c => c.Id == companyId);
 
             if (company is null)
             {
@@ -92,6 +96,7 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
 
             bool? speak = await ctx.Companies
                 .AsNoTracking()
+                .TagWith("Whether the company speaks party names aloud")
                 .TagWithCallSite()
                 .Where(c => c.Id == companyId)
                 .Select(c => (bool?)c.SpeakPartyNamesAloud)
@@ -117,7 +122,10 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Company? company = await ctx.Companies.FirstOrDefaultAsync(c => c.Id == companyId);
+            Company? company = await ctx.Companies
+                .TagWith("Company by id, tracked to change its speak-party-names setting")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(c => c.Id == companyId);
 
             if (company is null)
             {
@@ -155,6 +163,7 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
 
             PartyLocationSettings? settings = await ctx.PartyLocationSettings
                 .AsNoTracking()
+                .TagWith("Party settings for a location")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.LocationId == locationId);
 
@@ -192,7 +201,10 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            PartyLocationSettings? existing = await ctx.PartyLocationSettings.FirstOrDefaultAsync(x => x.LocationId == settings.LocationId);
+            PartyLocationSettings? existing = await ctx.PartyLocationSettings
+                .TagWith("Existing party settings for the location, tracked for the save")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.LocationId == settings.LocationId);
 
             if (existing is null)
             {
@@ -229,6 +241,7 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
 
             List<PartyMenuItem> items = await ctx.PartyMenuItems
                 .AsNoTracking()
+                .TagWith("Active party menu items at a location in menu order")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.IsActive)
                 .OrderBy(x => x.Kind)
@@ -270,6 +283,8 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
             if (item.Id == Guid.Empty)
             {
                 int nextSort = await ctx.PartyMenuItems
+                    .TagWith("Highest sort order of the location's menu items of this kind, to put a new one last")
+                    .TagWithCallSite()
                     .Where(x => x.LocationId == item.LocationId && x.Kind == item.Kind && x.IsActive)
                     .Select(x => (int?)x.SortOrder)
                     .MaxAsync() ?? -1;
@@ -288,7 +303,10 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
             }
             else
             {
-                PartyMenuItem? existing = await ctx.PartyMenuItems.FirstOrDefaultAsync(x => x.Id == item.Id && x.IsActive);
+                PartyMenuItem? existing = await ctx.PartyMenuItems
+                    .TagWith("Active party menu item by id, tracked for the save")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == item.Id && x.IsActive);
 
                 if (existing is null || existing.LocationId != item.LocationId)
                 {
@@ -320,7 +338,10 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            PartyMenuItem? item = await ctx.PartyMenuItems.FirstOrDefaultAsync(x => x.Id == itemId && x.IsActive);
+            PartyMenuItem? item = await ctx.PartyMenuItems
+                .TagWith("Active party menu item by id, tracked so it can be removed")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == itemId && x.IsActive);
 
             if (item is null)
             {
@@ -352,7 +373,10 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            PartyMenuItem? item = await ctx.PartyMenuItems.FirstOrDefaultAsync(x => x.Id == itemId && x.IsActive);
+            PartyMenuItem? item = await ctx.PartyMenuItems
+                .TagWith("Active party menu item by id, tracked so it can be moved")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == itemId && x.IsActive);
 
             if (item is null)
             {
@@ -365,6 +389,8 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
             }
 
             List<PartyMenuItem> siblings = await ctx.PartyMenuItems
+                .TagWith("Active menu items of the same kind at the location in order, to renumber after a move")
+                .TagWithCallSite()
                 .Where(x => x.LocationId == item.LocationId && x.Kind == item.Kind && x.IsActive)
                 .OrderBy(x => x.SortOrder)
                 .ThenBy(x => x.Name)

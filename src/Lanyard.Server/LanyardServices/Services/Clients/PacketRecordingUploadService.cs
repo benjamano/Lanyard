@@ -78,6 +78,7 @@ public sealed class PacketRecordingUploadService(
 
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("The kiosk uploading a packet recording, to name and attribute the file")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == clientId, cancellationToken);
 
@@ -98,6 +99,7 @@ public sealed class PacketRecordingUploadService(
             // A kiosk that didn't hear the 200 sends the same file again: keep the first copy.
             PacketRecording? already = await ctx.PacketRecordings
                 .AsNoTracking()
+                .TagWith("Whether this recording was already stored (a kiosk retry), to keep the first copy")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.ClientId == clientId && x.RecordedAtUtc == recordedAtUtc && x.PacketCount == capture.Packets.Count && x.DeleteDate == null, cancellationToken);
 
@@ -189,6 +191,7 @@ public sealed class PacketRecordingUploadService(
 
         return await ctx.Folders
             .AsNoTracking()
+            .TagWith("Id of the top-level packet recordings folder, found by name")
             .TagWithCallSite()
             .Where(x => x.ParentFolderId == null && x.IsActive && x.Name.ToLower() == lowered)
             .Select(x => (Guid?)x.Id)

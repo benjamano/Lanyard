@@ -58,6 +58,7 @@ public sealed class LiveAnnouncementRetentionHostedService(
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(ct);
 
             List<AudioClipPlay> old = await ctx.AudioClipPlays
+                .TagWith("Live announcement plays past retention, to blank their spoken words")
                 .TagWithCallSite()
                 .Where(x => x.Source == AudioClipPlaySource.Live && x.AnnouncementText != null && x.RequestedAtUtc < cutoff)
                 .ToListAsync(ct);

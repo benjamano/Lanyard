@@ -26,6 +26,8 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
             List<ProjectionProgram> programs = await ctx.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("All active programs with their steps, templates and parameter values, for the program list")
+                .TagWithCallSite()
                 .Include(x => x.ProjectionProgramSteps.Where(s => s.IsActive))
                     .ThenInclude(x => x.Template)
                         .ThenInclude(x => x!.Parameters.Where(p => p.IsActive))
@@ -52,6 +54,8 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
             List<ProjectionProgramStepTemplate> templates = await ctx.ProjectionProgramStepTemplates
                 .AsNoTracking()
+                .TagWith("Active step templates with their parameters, for the step template picker")
+                .TagWithCallSite()
                 .Include(x => x.Parameters
                     .Where(x => x.IsActive))
                 .Where(x => x.IsActive)
@@ -85,6 +89,8 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             ProjectionProgramStepTemplate? existingTemplate = template.Id == Guid.Empty
                 ? null
                 : await ctx.ProjectionProgramStepTemplates
+                    .TagWith("The step template being saved with its parameters, to update it")
+                    .TagWithCallSite()
                     .Include(x => x.Parameters)
                     .FirstOrDefaultAsync(x => x.Id == template.Id);
 
@@ -158,6 +164,8 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
             ProjectionProgramStepTemplate? savedTemplate = await ctx.ProjectionProgramStepTemplates
                 .AsNoTracking()
+                .TagWith("The saved step template with its active parameters, reloaded after save")
+                .TagWithCallSite()
                 .Include(x => x.Parameters.Where(p => p.IsActive))
                 .FirstOrDefaultAsync(x => x.Id == targetTemplate.Id);
 
@@ -181,6 +189,8 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ProjectionProgramStepTemplate? template = await ctx.ProjectionProgramStepTemplates
+                .TagWith("The step template with its parameters, to deactivate it")
+                .TagWithCallSite()
                 .Include(x => x.Parameters)
                 .FirstOrDefaultAsync(x => x.Id == templateId);
 
@@ -261,6 +271,8 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             }
 
             List<ProjectionProgramStep> existingSteps = await ctx.ProjectionProgramSteps
+                .TagWith("The program's active steps with their parameter values, to update them on save")
+                .TagWithCallSite()
                 .Include(x => x.ParameterValues)
                 .Where(x => x.ProjectionProgramId == programId && x.IsActive)
                 .ToListAsync();
@@ -343,6 +355,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
         Dictionary<Guid, (string ParameterName, string? TemplateName)> parameters = await ctx.ProjectionProgramStepTemplateParameters
             .AsNoTracking()
+            .TagWith("Names of the template parameters bound to live data, to check they can be bound")
             .TagWithCallSite()
             .Where(p => parameterIds.Contains(p.Id))
             .Select(p => new { p.Id, p.Name, TemplateName = p.Template!.Name })
@@ -408,6 +421,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
         List<Guid> waitTemplateIds = await ctx.ProjectionProgramStepTemplates
             .AsNoTracking()
+            .TagWith("Ids of the Wait for Game step templates among the steps being saved")
             .TagWithCallSite()
             .Where(t => templateIds.Contains(t.Id) && t.Name == GameWaitStepNames.Template)
             .Select(t => t.Id)
@@ -420,6 +434,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
 
         Dictionary<Guid, string> parameterNames = await ctx.ProjectionProgramStepTemplateParameters
             .AsNoTracking()
+            .TagWith("Active parameter names of the Wait for Game templates, to read the steps' settings")
             .TagWithCallSite()
             .Where(p => waitTemplateIds.Contains(p.TemplateId) && p.IsActive)
             .ToDictionaryAsync(p => p.Id, p => p.Name);
@@ -452,6 +467,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
         // the check still holds if this ever runs on an unfiltered context.
         int? companyId = await ctx.ProjectionPrograms
             .AsNoTracking()
+            .TagWith("Company that owns the program, to check Wait for Game kiosks belong to it")
             .TagWithCallSite()
             .Where(p => p.Id == programId)
             .Select(p => (int?)p.CompanyId)
@@ -463,6 +479,7 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             ? []
             : [.. await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosks in the program's company that the Wait for Game steps point at")
                 .TagWithCallSite()
                 .Where(c => kioskIds.Contains(c.Id) && c.CompanyId == companyId.Value)
                 .Select(c => c.Id)
@@ -486,6 +503,8 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ProjectionProgramStep? projectionProgramStep = await ctx.ProjectionProgramSteps
+                .TagWith("The program step by id, to deactivate it")
+                .TagWithCallSite()
                 .Where(x => x.Id == id)
                 .FirstOrDefaultAsync();
 
@@ -518,6 +537,8 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ProjectionProgram? projectionProgram = await ctx.ProjectionPrograms
+                .TagWith("The program with its active steps, parameter values and templates, for the editor")
+                .TagWithCallSite()
                 .Where(x => x.Id == projectionProgramId)
                 .Include(x => x.ProjectionProgramSteps.Where(x => x.IsActive))
                     .ThenInclude(x => x.ParameterValues)
@@ -546,6 +567,8 @@ public class ProjectionProgramService(IDbContextFactory<ApplicationDbContext> fa
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ProjectionProgram? projectionProgram = await ctx.ProjectionPrograms
+                .TagWith("The program by id, to deactivate it")
+                .TagWithCallSite()
                 .Where(x => x.Id == projectionProgramId)
                 .FirstOrDefaultAsync();
 

@@ -41,6 +41,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
 
             List<Dashboard> dashboards = await ctx.Dashboards
                 .AsNoTracking()
+                .TagWith("Active dashboards with their widgets, for the dashboards list")
+                .TagWithCallSite()
                 .Where(x => x.IsActive)
                 .Include(x => x.Widgets.Where(w => w.IsActive))
                 .OrderBy(x => x.Name)
@@ -74,6 +76,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     CreateDate = x.CreateDate,
                     LastUpdateDate = x.LastUpdateDate
                 })
+                .TagWith("Active dashboard names and dates, without widgets, for pickers")
+                .TagWithCallSite()
                 .ToListAsync();
 
             return Result<IEnumerable<Dashboard>>.Ok(dashboards);
@@ -106,12 +110,15 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                         .Select(w => new DashboardCardWidget(w.Type, w.GridX, w.GridY, w.GridW, w.GridH))
                         .ToList()
                 })
+                .TagWith("Active dashboards with widget layout, for the dashboard gallery cards")
+                .TagWithCallSite()
                 .ToListAsync();
 
             // A dashboard reaches a kiosk TV as the Dashboard parameter of a projection step,
             // stored as the dashboard's id in text.
             var uses = await ctx.Set<ProjectionProgramParameterValue>()
                 .AsNoTracking()
+                .TagWith("Projection steps that show a dashboard, to list where each is used")
                 .TagWithCallSite()
                 .Where(x => x.Parameter!.Name == ProjectionParameterNames.Dashboard
                     && x.Value != null
@@ -153,6 +160,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
 
             Dashboard? source = await ctx.Dashboards
                 .AsNoTracking()
+                .TagWith("The dashboard and its widgets to copy")
+                .TagWithCallSite()
                 .Include(x => x.Widgets.Where(w => w.IsActive))
                 .FirstOrDefaultAsync(x => x.Id == dashboardId && x.IsActive);
 
@@ -201,6 +210,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
 
             Dashboard? dashboard = await ctx.Dashboards
                 .AsNoTracking()
+                .TagWith("One active dashboard with its active widgets, for the viewer or editor")
+                .TagWithCallSite()
                 .Include(x => x.Widgets.Where(w => w.IsActive))
                 .FirstOrDefaultAsync(x => x.Id == dashboardId && x.IsActive);
 
@@ -229,6 +240,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Dashboard? dashboard = await ctx.Dashboards
+                .TagWith("The dashboard being deleted, with its widgets")
+                .TagWithCallSite()
                 .Include(x => x.Widgets)
                 .FirstOrDefaultAsync(x => x.Id == dashboardId);
 
@@ -250,6 +263,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             // click to clear it, while every inheriting user kept being bounced to the standard
             // home page. This is the only place that state can be reached from.
             AppSetting? organisationDefault = await ctx.AppSettings
+                .TagWith("The organisation default dashboard setting, cleared if this one was the default")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Key == OrganisationDefaultDashboardSettingKey);
 
             if (organisationDefault?.Value == dashboardId.ToString())
@@ -342,6 +357,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Dashboard? existingDashboard = await ctx.Dashboards
+                .TagWith("The dashboard being saved, if it already exists")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == dashboard.Id && x.IsActive);
 
             // A deleted dashboard can't be saved back to life from a tab that still has it open.
@@ -369,6 +386,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
 
             List<DashboardWidget> incomingWidgets = dashboard.Widgets ?? [];
             List<DashboardWidget> existingWidgets = await ctx.DashboardWidgets
+                .TagWith("The saved widgets of the dashboard, to match against the incoming ones")
+                .TagWithCallSite()
                 .Where(x => x.DashboardId == dashboard.Id)
                 .ToListAsync();
 
@@ -451,6 +470,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             DashboardWidget? existingWidget = await ctx.DashboardWidgets
+                .TagWith("The widget being saved, if it already exists")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == widget.Id);
 
             if (existingWidget is null)
@@ -607,6 +628,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             }
 
             Dashboard? parentDashboard = await ctx.Dashboards
+                .TagWith("The dashboard a saved widget belongs to, to update its last edited date")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == existingWidget.DashboardId);
 
             if (parentDashboard is not null)
@@ -640,6 +663,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             // from "never chose one" and explain the fallback to the user.
             Guid? defaultDashboardId = await ctx.Users
                 .AsNoTracking()
+                .TagWith("A user's chosen default dashboard")
                 .TagWithCallSite()
                 .Where(x => x.Id == userId)
                 .Select(x => x.DefaultDashboardId)
@@ -668,6 +692,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             {
                 bool dashboardIsUsable = await ctx.Dashboards
                     .AsNoTracking()
+                    .TagWith("Whether the dashboard chosen as a user's default is active")
                     .TagWithCallSite()
                     .AnyAsync(x => x.Id == targetDashboardId && x.IsActive);
 
@@ -677,7 +702,10 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 }
             }
 
-            UserProfile? user = await ctx.Users.FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users
+                .TagWith("The user whose default dashboard is being set")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null)
             {
@@ -714,7 +742,10 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            UserProfile? user = await ctx.Users.FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users
+                .TagWith("The user whose standard home page choice is being set")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null)
             {
@@ -748,6 +779,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
 
             string? storedValue = await ctx.AppSettings
                 .AsNoTracking()
+                .TagWith("The stored organisation default dashboard id")
                 .TagWithCallSite()
                 .Where(x => x.Key == OrganisationDefaultDashboardSettingKey)
                 .Select(x => x.Value)
@@ -773,6 +805,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             {
                 bool dashboardIsUsable = await ctx.Dashboards
                     .AsNoTracking()
+                    .TagWith("Whether the dashboard chosen as the organisation default is active")
                     .TagWithCallSite()
                     .AnyAsync(x => x.Id == targetDashboardId && x.IsActive);
 
@@ -783,6 +816,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             }
 
             AppSetting? setting = await ctx.AppSettings
+                .TagWith("The organisation default dashboard setting, to save the new choice")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Key == OrganisationDefaultDashboardSettingKey);
 
             string value = dashboardId?.ToString() ?? string.Empty;
@@ -825,6 +860,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
 
             UserProfile? user = await ctx.Users
                 .AsNoTracking()
+                .TagWith("The user's home page settings, to pick their home screen dashboard")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == userId);
 
@@ -888,6 +924,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
     {
         return ctx.Dashboards
             .AsNoTracking()
+            .TagWith("Whether a dashboard exists and is active")
             .TagWithCallSite()
             .AnyAsync(x => x.Id == dashboardId && x.IsActive);
     }

@@ -83,7 +83,10 @@ public class StaffDocumentExpiryReminderHostedService(
         {
             try
             {
-                UserProfile? user = await ctx.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == document.UserId, stoppingToken);
+                UserProfile? user = await ctx.Users.AsNoTracking()
+                    .TagWith("The owner of an expiring staff document, to send them a reminder")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == document.UserId, stoppingToken);
 
                 if (user is null)
                 {

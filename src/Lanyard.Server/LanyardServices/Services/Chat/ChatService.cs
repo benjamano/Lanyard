@@ -57,6 +57,7 @@ public class ChatService(
 
             List<ChatMember> mine = await ctx.ChatMembers
                 .AsNoTracking()
+                .TagWith("Active conversations the user is in, for their chat inbox")
                 .TagWithCallSite()
                 .Include(x => x.Conversation)
                 .Where(x => x.UserId == userId && x.LeftUtc == null && x.Conversation!.IsActive)
@@ -66,6 +67,7 @@ public class ChatService(
 
             List<ChatMessage> latest = await ctx.ChatMessages
                 .AsNoTracking()
+                .TagWith("Most recent message in each of the user's conversations, for the inbox")
                 .TagWithCallSite()
                 .Where(x => conversationIds.Contains(x.ConversationId))
                 .GroupBy(x => x.ConversationId)
@@ -114,12 +116,14 @@ public class ChatService(
 
             List<UserProfile> users = await ctx.Users
                 .AsNoTracking()
+                .TagWith("Company people the user can start a chat with, for the new-chat picker")
                 .TagWithCallSite()
                 .Where(x => ids.Contains(x.Id))
                 .ToListAsync();
 
             HashSet<string> blocked = (await ctx.ChatBlocks
                 .AsNoTracking()
+                .TagWith("People this user has blocked, to mark them in the new-chat picker")
                 .TagWithCallSite()
                 .Where(x => x.BlockerUserId == userId)
                 .Select(x => x.BlockedUserId)
@@ -164,6 +168,7 @@ public class ChatService(
 
             ChatConversation? existing = await ctx.ChatConversations
                 .AsNoTracking()
+                .TagWith("Existing direct conversation between two people, looked up by its key")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.DirectKey == key);
 
@@ -197,7 +202,7 @@ public class ChatService(
             {
                 // The other person started it at the same moment; use theirs.
                 await using ApplicationDbContext retry = await _factory.CreateDbContextAsync();
-                ChatConversation? theirs = await retry.ChatConversations.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.DirectKey == key);
+                ChatConversation? theirs = await retry.ChatConversations.AsNoTracking().TagWith("Direct conversation the other person just started, found by its key after a clash").TagWithCallSite().FirstOrDefaultAsync(x => x.DirectKey == key);
 
                 return theirs is not null ? Result<ChatConversation>.Ok(theirs) : Result<ChatConversation>.Fail("Couldn't start the conversation. Try again.");
             }
@@ -313,7 +318,7 @@ public class ChatService(
                 return Result<bool>.Fail("Everyone in a group must be at your company.");
             }
 
-            List<ChatMember> existing = await ctx.ChatMembers.Where(x => x.ConversationId == conversationId).ToListAsync();
+            List<ChatMember> existing = await ctx.ChatMembers.TagWith("Current and former members of a group, to check its size before adding people").TagWithCallSite().Where(x => x.ConversationId == conversationId).ToListAsync();
 
             if (existing.Count(x => x.LeftUtc == null) + adding.Count(a => existing.All(e => e.UserId != a || e.LeftUtc != null)) > MaxGroupSize)
             {
@@ -450,6 +455,7 @@ public class ChatService(
 
             IQueryable<ChatMessage> query = ctx.ChatMessages
                 .AsNoTracking()
+                .TagWith("Messages in a conversation since the member joined, one page for the thread view")
                 .TagWithCallSite()
                 .Where(x => x.ConversationId == conversationId && x.CreateUtc >= joined);
 
@@ -486,6 +492,7 @@ public class ChatService(
 
                 pinned = (await ctx.ChatMessages
                     .AsNoTracking()
+                    .TagWith("Pinned messages in the conversation, shown above the thread")
                     .TagWithCallSite()
                     .Where(x => x.ConversationId == conversationId && x.IsPinned && x.DeletedUtc == null)
                     .OrderByDescending(x => x.PinnedUtc)
@@ -499,6 +506,7 @@ public class ChatService(
             // Names only, not whole profiles.
             List<ChatMember> members = await ctx.ChatMembers
                 .AsNoTracking()
+                .TagWith("Active members of the conversation with their names, for the thread header")
                 .TagWithCallSite()
                 .Where(x => x.ConversationId == conversationId && x.LeftUtc == null)
                 .Select(x => new ChatMember
@@ -516,7 +524,7 @@ public class ChatService(
                 .ToListAsync();
 
             string? otherUserId = conversation.Kind == ChatConversationKind.Direct ? members.FirstOrDefault(x => x.UserId != userId)?.UserId : null;
-            bool blockedByMe = otherUserId is not null && await ctx.ChatBlocks.AsNoTracking().AnyAsync(x => x.BlockerUserId == userId && x.BlockedUserId == otherUserId);
+            bool blockedByMe = otherUserId is not null && await ctx.ChatBlocks.TagWith("Whether the user has blocked the other person in this direct chat").TagWithCallSite().AsNoTracking().AnyAsync(x => x.BlockerUserId == userId && x.BlockedUserId == otherUserId);
 
             string title = conversation.Kind == ChatConversationKind.Direct
                 ? RotaNames.For(members.FirstOrDefault(x => x.UserId != userId)?.User)
@@ -570,6 +578,7 @@ public class ChatService(
 
             List<ChatMessage> rows = await ctx.ChatMessages
                 .AsNoTracking()
+                .TagWith("Messages in a conversation after a given time, for catching up on new ones")
                 .TagWithCallSite()
                 .Where(x => x.ConversationId == conversationId && x.CreateUtc >= from)
                 .OrderBy(x => x.CreateUtc)
@@ -625,6 +634,8 @@ public class ChatService(
             }
 
             List<ChatMember> members = await ctx.ChatMembers
+                .TagWith("Active members of the conversation being posted to, with their profiles")
+                .TagWithCallSite()
                 .Include(x => x.User)
                 .Where(x => x.ConversationId == conversationId && x.LeftUtc == null)
                 .ToListAsync();
@@ -637,7 +648,7 @@ public class ChatService(
                 return Result<ChatMessage>.Fail(cannotPost);
             }
 
-            if (replyToMessageId is Guid replyId && !await ctx.ChatMessages.AnyAsync(x => x.Id == replyId && x.ConversationId == conversationId))
+            if (replyToMessageId is Guid replyId && !await ctx.ChatMessages.TagWith("Whether the message being replied to is in this conversation").TagWithCallSite().AnyAsync(x => x.Id == replyId && x.ConversationId == conversationId))
             {
                 replyToMessageId = null;
             }
@@ -713,7 +724,7 @@ public class ChatService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ChatMessage? message = await ctx.ChatMessages.FirstOrDefaultAsync(x => x.Id == messageId);
+            ChatMessage? message = await ctx.ChatMessages.TagWith("Message being edited, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == messageId);
 
             if (message is null || message.AuthorUserId != userId || message.IsDeleted)
             {
@@ -729,7 +740,7 @@ public class ChatService(
 
             // Editing is posting: the same suspension and block rules as sending.
             string? otherUserId = conversation.Kind == ChatConversationKind.Direct
-                ? await ctx.ChatMembers.AsNoTracking().Where(x => x.ConversationId == conversation.Id && x.UserId != userId).Select(x => x.UserId).FirstOrDefaultAsync()
+                ? await ctx.ChatMembers.TagWith("The other person in a direct chat, to check posting rules when editing").TagWithCallSite().AsNoTracking().Where(x => x.ConversationId == conversation.Id && x.UserId != userId).Select(x => x.UserId).FirstOrDefaultAsync()
                 : null;
 
             if (await CannotPostReasonAsync(ctx, userId, conversation, otherUserId, scope) is { } cannotPost)
@@ -759,7 +770,7 @@ public class ChatService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ChatMessage? message = await ctx.ChatMessages.FirstOrDefaultAsync(x => x.Id == messageId);
+            ChatMessage? message = await ctx.ChatMessages.TagWith("Message being deleted, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == messageId);
 
             if (message is null || message.AuthorUserId != userId)
             {
@@ -792,6 +803,7 @@ public class ChatService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ChatMember? me = await ctx.ChatMembers
+                .TagWith("The user's active membership of the conversation being marked read")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.ConversationId == conversationId && x.UserId == userId && x.LeftUtc == null);
 
@@ -804,6 +816,7 @@ public class ChatService(
             // else has posted since this was last read.
             DateTime? newest = await ctx.ChatMessages
                 .AsNoTracking()
+                .TagWith("Newest message from someone else in the conversation, to decide if it needs marking read")
                 .TagWithCallSite()
                 .Where(x => x.ConversationId == conversationId && x.AuthorUserId != userId && x.DeletedUtc == null)
                 .MaxAsync(x => (DateTime?)x.CreateUtc);
@@ -835,6 +848,7 @@ public class ChatService(
 
             List<Guid> conversationIds = await ctx.ChatMembers
                 .AsNoTracking()
+                .TagWith("Conversations the user is active in, to count their unread messages")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId && x.LeftUtc == null && x.Conversation!.IsActive)
                 .Select(x => x.ConversationId)
@@ -857,7 +871,7 @@ public class ChatService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ChatMember? me = await ctx.ChatMembers.FirstOrDefaultAsync(x => x.ConversationId == conversationId && x.UserId == userId && x.LeftUtc == null);
+            ChatMember? me = await ctx.ChatMembers.TagWith("The user's active membership of the conversation being muted or unmuted").TagWithCallSite().FirstOrDefaultAsync(x => x.ConversationId == conversationId && x.UserId == userId && x.LeftUtc == null);
 
             if (me is null)
             {
@@ -889,7 +903,7 @@ public class ChatService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            bool exists = await ctx.ChatBlocks.AnyAsync(x => x.BlockerUserId == userId && x.BlockedUserId == otherUserId);
+            bool exists = await ctx.ChatBlocks.TagWith("Whether the user has already blocked the other person").TagWithCallSite().AnyAsync(x => x.BlockerUserId == userId && x.BlockedUserId == otherUserId);
 
             if (!exists)
             {
@@ -923,7 +937,7 @@ public class ChatService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            List<ChatBlock> blocks = await ctx.ChatBlocks.Where(x => x.BlockerUserId == userId && x.BlockedUserId == otherUserId).ToListAsync();
+            List<ChatBlock> blocks = await ctx.ChatBlocks.TagWith("The user's block of the other person, being removed").TagWithCallSite().Where(x => x.BlockerUserId == userId && x.BlockedUserId == otherUserId).ToListAsync();
             ctx.ChatBlocks.RemoveRange(blocks);
             await ctx.SaveChangesAsync();
 
@@ -946,7 +960,7 @@ public class ChatService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ChatMessage? message = await ctx.ChatMessages.Include(x => x.Conversation).FirstOrDefaultAsync(x => x.Id == messageId);
+            ChatMessage? message = await ctx.ChatMessages.TagWith("Channel message being pinned or unpinned, by id").TagWithCallSite().Include(x => x.Conversation).FirstOrDefaultAsync(x => x.Id == messageId);
 
             if (message?.Conversation is not ChatConversation channel || !ChatChannels.IsChannel(channel) || message.IsDeleted)
             {
@@ -1002,7 +1016,7 @@ public class ChatService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ChatMessage? message = await ctx.ChatMessages.Include(x => x.Conversation).FirstOrDefaultAsync(x => x.Id == messageId);
+            ChatMessage? message = await ctx.ChatMessages.TagWith("Channel message being removed by a manager, by id").TagWithCallSite().Include(x => x.Conversation).FirstOrDefaultAsync(x => x.Id == messageId);
 
             if (message?.Conversation is not ChatConversation channel || !ChatChannels.IsChannel(channel))
             {
@@ -1044,6 +1058,7 @@ public class ChatService(
 
             List<ChatMessage> pinned = await ctx.ChatMessages
                 .AsNoTracking()
+                .TagWith("Pinned channel posts the user can see across channels, newest pin first")
                 .TagWithCallSite()
                 .Include(x => x.Author)
                 .Include(x => x.Conversation)
@@ -1078,6 +1093,7 @@ public class ChatService(
         IQueryable<ChatMember> members = tracked ? ctx.ChatMembers : ctx.ChatMembers.AsNoTracking();
 
         ChatMember? member = await members
+            .TagWith("The user's active membership of a conversation, with the conversation itself")
             .TagWithCallSite()
             .Include(x => x.Conversation)
             .FirstOrDefaultAsync(x => x.ConversationId == conversationId && x.UserId == userId && x.LeftUtc == null && x.Conversation!.IsActive);
@@ -1178,6 +1194,7 @@ public class ChatService(
 
         Dictionary<Guid, Shift> shifts = await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Shifts linked from chat messages, for the shift cards")
             .TagWithCallSite()
             .Include(x => x.StaffPosition)
             .Include(x => x.User)
@@ -1186,6 +1203,7 @@ public class ChatService(
 
         Dictionary<Guid, ShiftClaim> swaps = await ctx.ShiftClaims
             .AsNoTracking()
+            .TagWith("Shift swap claims linked from chat messages, for the swap cards")
             .TagWithCallSite()
             .Include(x => x.User)
             .Include(x => x.Shift).ThenInclude(x => x!.StaffPosition)
@@ -1247,6 +1265,7 @@ public class ChatService(
 
         var counts = await ctx.ChatMessages
             .AsNoTracking()
+            .TagWith("Unread message counts per conversation for the user")
             .TagWithCallSite()
             .Where(x => conversationIds.Contains(x.ConversationId) && x.AuthorUserId != userId && x.DeletedUtc == null)
             .Join(ctx.ChatMembers.Where(m => m.UserId == userId && m.LeftUtc == null),
@@ -1268,6 +1287,7 @@ public class ChatService(
 
         var others = await ctx.ChatMembers
             .AsNoTracking()
+            .TagWith("Other person in each direct conversation, to title it")
             .TagWithCallSite()
             .Include(x => x.User)
             .Where(x => directIds.Contains(x.ConversationId) && x.UserId != userId)
@@ -1285,6 +1305,7 @@ public class ChatService(
     {
         List<string> members = await ctx.ChatMembers
             .AsNoTracking()
+            .TagWith("Active members of a conversation, to tell them it changed")
             .TagWithCallSite()
             .Where(x => x.ConversationId == conversationId && x.LeftUtc == null)
             .Select(x => x.UserId)
@@ -1296,7 +1317,7 @@ public class ChatService(
     private async Task PublishDirectAsync(ApplicationDbContext ctx, string userId, string otherUserId)
     {
         string key = ChatRules.DirectKey(userId, otherUserId);
-        Guid? id = await ctx.ChatConversations.AsNoTracking().TagWithCallSite().Where(x => x.DirectKey == key).Select(x => (Guid?)x.Id).FirstOrDefaultAsync();
+        Guid? id = await ctx.ChatConversations.AsNoTracking().TagWith("Direct conversation between two people, to notify them it changed").TagWithCallSite().Where(x => x.DirectKey == key).Select(x => (Guid?)x.Id).FirstOrDefaultAsync();
 
         if (id is Guid conversationId)
         {

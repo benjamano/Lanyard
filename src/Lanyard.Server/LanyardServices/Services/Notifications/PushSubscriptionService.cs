@@ -54,6 +54,7 @@ public class PushSubscriptionService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             UserPushSubscription? existing = await ctx.PushSubscriptions
+                .TagWith("Push subscription with this endpoint, to update it or add a new one")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Endpoint == input.Endpoint);
 
@@ -107,6 +108,7 @@ public class PushSubscriptionService(
             if (input.Replaces is string replaced && replaced != input.Endpoint && NativePushEndpoint.IsNative(replaced))
             {
                 ctx.PushSubscriptions.RemoveRange(await ctx.PushSubscriptions
+                    .TagWith("The user's old native push subscription that the new one replaces")
                     .TagWithCallSite()
                     .Where(x => x.UserId == userId && x.Endpoint == replaced)
                     .ToListAsync());
@@ -148,6 +150,7 @@ public class PushSubscriptionService(
 
             return await ctx.PushSubscriptions
                 .AsNoTracking()
+                .TagWith("Whether the push subscription is still saved for the user")
                 .TagWithCallSite()
                 .AnyAsync(x => x.Endpoint == endpoint && x.UserId == userId);
         }
@@ -167,6 +170,7 @@ public class PushSubscriptionService(
 
             List<PushDeviceView> devices = await ctx.PushSubscriptions
                 .AsNoTracking()
+                .TagWith("The user's registered push devices, for the notification settings page")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .OrderByDescending(x => x.LastSeenUtc)
@@ -190,6 +194,7 @@ public class PushSubscriptionService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             List<UserPushSubscription> rows = await ctx.PushSubscriptions
+                .TagWith("The user's push subscriptions for one endpoint, being removed")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId && x.Endpoint == endpoint)
                 .ToListAsync();
@@ -214,6 +219,7 @@ public class PushSubscriptionService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             UserPushSubscription? row = await ctx.PushSubscriptions
+                .TagWith("One of the user's push devices, being removed")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == subscriptionId && x.UserId == userId);
 
@@ -244,6 +250,7 @@ public class PushSubscriptionService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             List<UserPushSubscription> stale = await ctx.PushSubscriptions
+                .TagWith("Push subscriptions not seen since the cutoff, removed as stale")
                 .TagWithCallSite()
                 .Where(x => x.LastSeenUtc < cutoffUtc)
                 .ToListAsync();

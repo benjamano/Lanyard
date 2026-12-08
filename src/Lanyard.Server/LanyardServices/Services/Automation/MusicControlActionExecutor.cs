@@ -58,6 +58,7 @@ public class MusicControlActionExecutor(
             await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync();
             // Only the connection is needed, not the whole client row.
             string? connectionId = await ctx.Clients
+                .TagWith("Connection id of the kiosk a music automation step controls")
                 .AsNoTracking()
                 .TagWithCallSite()
                 .Where(c => c.Id == parameters.TargetClientId)

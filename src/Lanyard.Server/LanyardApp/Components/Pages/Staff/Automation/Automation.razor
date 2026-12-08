@@ -168,6 +168,8 @@
         await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
         AppSetting? engineSetting = await ctx.AppSettings
             .AsNoTracking()
+            .TagWith("Whether the automation engine is switched on, for the page's toggle")
+            .TagWithCallSite()
             .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled");
         _engineEnabled = engineSetting?.Value == "true";
 
@@ -286,6 +288,8 @@
 
         await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
         AppSetting? setting = await ctx.AppSettings
+            .TagWith("Load the automation engine on/off setting to save the toggle")
+            .TagWithCallSite()
             .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled");
         if (setting is null)
         {

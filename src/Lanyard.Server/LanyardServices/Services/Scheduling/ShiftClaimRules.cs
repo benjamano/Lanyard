@@ -25,6 +25,7 @@ internal static class ShiftClaimRules
     {
         LocationSchedulingSettings? settings = await ctx.LocationSchedulingSettings
             .AsNoTracking()
+            .TagWith("The location's scheduling settings, to see whether shift claims need approval")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.LocationId == locationId);
 
@@ -79,6 +80,7 @@ internal static class ShiftClaimRules
 
         var memberships = await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Location memberships of these people, to build their work calendars")
             .TagWithCallSite()
             .Where(x => ids.Contains(x.UserId))
             .Select(x => new { x.UserId, x.LocationId })
@@ -86,6 +88,7 @@ internal static class ShiftClaimRules
 
         var positions = await ctx.UserPositions
             .AsNoTracking()
+            .TagWith("Staff positions held by these people, to build their work calendars")
             .TagWithCallSite()
             .Where(x => ids.Contains(x.UserId))
             .Select(x => new { x.UserId, x.StaffPositionId })
@@ -93,6 +96,7 @@ internal static class ShiftClaimRules
 
         var shifts = await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Active shifts of these people in the window, to build their work calendars")
             .TagWithCallSite()
             .Where(x => x.IsActive && x.UserId != null && ids.Contains(x.UserId) && x.StartUtc < toUtc && x.EndUtc > fromUtc)
             .Select(x => new { UserId = x.UserId!, x.Id, x.StartUtc, x.EndUtc })
@@ -140,6 +144,7 @@ internal static class ShiftClaimRules
 
         var rows = await ctx.YoungWorkerStatuses
             .AsNoTracking()
+            .TagWith("Young worker (under 18) records for these people, with their company's night window")
             .TagWithCallSite()
             .Where(x => ids.Contains(x.UserId) && x.DateOfBirth > cutoff)
             .Select(x => new
@@ -169,6 +174,7 @@ internal static class ShiftClaimRules
 
         var rows = await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Active shifts with breaks for these people in the window, for young worker limits")
             .TagWithCallSite()
             .Where(x => x.IsActive && x.UserId != null && userIds.Contains(x.UserId) && x.StartUtc < toUtc && x.EndUtc > fromUtc)
             .Select(x => new { UserId = x.UserId!, x.Id, x.StartUtc, x.EndUtc, x.BreakMinutes })
@@ -216,6 +222,7 @@ internal static class ShiftClaimRules
 
         List<RequiredCourse> required = await ctx.StaffPositionRequiredCourses
             .AsNoTracking()
+            .TagWith("Courses the given positions require, at companies with Training switched on")
             .TagWithCallSite()
             .Where(x => positionList.Contains(x.StaffPositionId) && x.Course!.IsActive
                 && ctx.LocationFeatureSettings.Any(f => f.Feature == CompanyFeature.Training && f.IsEnabled
@@ -258,6 +265,7 @@ internal static class ShiftClaimRules
         // cycle in place, so the newest completion and the open retake are separate rows.
         var assignments = await ctx.CourseAssignments
             .AsNoTracking()
+            .TagWith("Live course assignments of these people on the required courses, for training checks")
             .TagWithCallSite()
             .Where(x => x.IsActive && userList.Contains(x.UserId) && courseList.Contains(x.CourseId))
             .Select(x => new { x.UserId, x.CourseId, x.Id, x.AssignedDate, x.CompletedDate })
@@ -417,6 +425,7 @@ internal static class ShiftClaimRules
 
         HashSet<string> busy = (await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Active shifts of the candidates that overlap this shift, to find who is busy")
             .TagWithCallSite()
             .Where(x => x.IsActive && x.UserId != null && candidates.Contains(x.UserId) && x.Id != shift.Id
                 && x.StartUtc < shift.EndUtc && x.EndUtc > shift.StartUtc)
@@ -464,6 +473,7 @@ internal static class ShiftClaimRules
     {
         IQueryable<string> members = ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Members of the shift's location, for who could pick up the shift")
             .TagWithCallSite()
             .Where(x => x.LocationId == shift.LocationId && x.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
             .Select(x => x.UserId);
@@ -519,6 +529,8 @@ internal static class ShiftClaimRules
         List<Guid> except = exceptClaimIds?.ToList() ?? [];
 
         List<ShiftClaim> open = await ctx.ShiftClaims
+            .TagWith("Open shift claims touching these shifts, to withdraw them")
+            .TagWithCallSite()
             .Open()
             .Where(x => !except.Contains(x.Id)
                 && (shiftIds.Contains(x.ShiftId) || (x.OfferedShiftId != null && shiftIds.Contains(x.OfferedShiftId.Value))))
@@ -532,7 +544,7 @@ internal static class ShiftClaimRules
 
             if (wasAcceptedOffer && claim.ParentClaimId is Guid parentId && open.All(x => x.Id != parentId) && !except.Contains(parentId))
             {
-                ShiftClaim? parent = await ctx.ShiftClaims.FirstOrDefaultAsync(x => x.Id == parentId);
+                ShiftClaim? parent = await ctx.ShiftClaims.TagWith("The parent swap claim of a withdrawn accepted offer, to put it back to pending").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == parentId);
 
                 if (parent is { Status: ShiftClaimStatus.Accepted })
                 {
@@ -558,6 +570,7 @@ internal static class ShiftClaimRules
 
         Dictionary<Guid, Shift> shifts = await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Shifts of the withdrawn claims with location and position, to notify people")
             .TagWithCallSite()
             .Include(x => x.Location)
             .Include(x => x.StaffPosition)

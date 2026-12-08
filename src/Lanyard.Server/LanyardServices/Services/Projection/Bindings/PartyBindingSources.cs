@@ -64,6 +64,7 @@ public abstract class PartyBindingSource(IPartyScheduleProvider schedule, ISyste
 
         IQueryable<Infrastructure.Models.Company> company = ctx.Companies
             .AsNoTracking()
+            .TagWith("The company's setting for showing or speaking party names")
             .TagWithCallSite()
             .Where(c => c.Id == companyId && c.IsActive);
 

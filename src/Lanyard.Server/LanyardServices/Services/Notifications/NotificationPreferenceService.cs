@@ -22,6 +22,7 @@ public class NotificationPreferenceService(
 
             Dictionary<NotificationTopic, NotificationPreference> saved = await ctx.NotificationPreferences
                 .AsNoTracking()
+                .TagWith("Saved notification preferences of a user, for the settings page")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToDictionaryAsync(x => x.Topic);
@@ -51,6 +52,7 @@ public class NotificationPreferenceService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             NotificationPreference? row = await ctx.NotificationPreferences
+                .TagWith("A user's saved preference for one notification topic, being changed")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.UserId == userId && x.Topic == topic);
 
@@ -93,6 +95,7 @@ public class NotificationPreferenceService(
 
             bool? show = await ctx.Users
                 .AsNoTracking()
+                .TagWith("Whether the user wants message previews in notifications")
                 .TagWithCallSite()
                 .Where(x => x.Id == userId)
                 .Select(x => (bool?)x.ShowMessagePreviews)
@@ -114,7 +117,7 @@ public class NotificationPreferenceService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            UserProfile? user = await ctx.Users.FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users.TagWith("User whose message preview setting is being changed").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null)
             {

@@ -111,7 +111,7 @@ public class TimeOffService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            TimeOffRequest? request = await ctx.TimeOffRequests.FirstOrDefaultAsync(x => x.Id == requestId && x.UserId == userId);
+            TimeOffRequest? request = await ctx.TimeOffRequests.TagWith("Time off request being cancelled by its owner").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == requestId && x.UserId == userId);
 
             if (request is null)
             {
@@ -155,6 +155,7 @@ public class TimeOffService(
 
             List<TimeOffRequest> requests = await ctx.TimeOffRequests
                 .AsNoTracking()
+                .TagWith("A person's own time off requests from a date onwards, for their list")
                 .TagWithCallSite()
                 .Include(x => x.TimeOffType)
                 .Where(x => x.UserId == userId && x.EndDate >= fromDate)
@@ -181,7 +182,7 @@ public class TimeOffService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Location? location = await ctx.Locations.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId);
+            Location? location = await ctx.Locations.AsNoTracking().TagWith("Location for the time off requests list").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId);
 
             if (location is null)
             {
@@ -192,6 +193,7 @@ public class TimeOffService(
 
             IQueryable<TimeOffRequest> query = ctx.TimeOffRequests
                 .AsNoTracking()
+                .TagWith("Time off requests at the location, for the manager list")
                 .TagWithCallSite()
                 .Include(x => x.TimeOffType)
                 .Include(x => x.User)
@@ -219,6 +221,7 @@ public class TimeOffService(
 
                 others = await ctx.TimeOffRequests
                     .AsNoTracking()
+                    .TagWith("Others off at the location around the same dates, for the who else is off column")
                     .TagWithCallSite()
                     .Include(x => x.User)
                     .Where(x => x.LocationId == locationId
@@ -309,6 +312,7 @@ public class TimeOffService(
 
             int count = await ctx.TimeOffRequests
                 .AsNoTracking()
+                .TagWith("Pending time off requests at the location, for the count")
                 .TagWithCallSite()
                 .CountAsync(x => x.LocationId == locationId && x.Status == TimeOffStatus.Pending);
 
@@ -334,6 +338,7 @@ public class TimeOffService(
 
             IQueryable<TimeOffRequest> pending = ctx.TimeOffRequests
                 .AsNoTracking()
+                .TagWith("Pending time off requests visible to the viewer, for the nav badge count")
                 .TagWithCallSite()
                 .Where(x => x.Status == TimeOffStatus.Pending);
 
@@ -369,7 +374,7 @@ public class TimeOffService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            TimeOffRequest? request = await ctx.TimeOffRequests
+            TimeOffRequest? request = await ctx.TimeOffRequests.TagWith("Time off request being decided, with its type").TagWithCallSite()
                 .Include(x => x.TimeOffType)
                 .FirstOrDefaultAsync(x => x.Id == requestId);
 
@@ -506,7 +511,7 @@ public class TimeOffService(
     private async Task NotifyDecisionAsync(ApplicationDbContext ctx, TimeOffRequest request, TimeOffEmailOutcome outcome, string? reason, string deciderUserId)
     {
         string typeName = request.TimeOffType?.Name
-            ?? await ctx.TimeOffTypes.AsNoTracking().TagWithCallSite().Where(x => x.Id == request.TimeOffTypeId).Select(x => x.Name).FirstOrDefaultAsync()
+            ?? await ctx.TimeOffTypes.AsNoTracking().TagWith("Name of the time off type, for the decision notification").TagWithCallSite().Where(x => x.Id == request.TimeOffTypeId).Select(x => x.Name).FirstOrDefaultAsync()
             ?? "Time off";
 
         _notifications.Enqueue([request.UserId], NotificationTopic.TimeOffDecided, new TimeOffDecidedPayload(
@@ -521,7 +526,7 @@ public class TimeOffService(
 
     private static async Task<string?> DisplayNameAsync(ApplicationDbContext ctx, string userId)
     {
-        UserProfile? user = await ctx.Users.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
+        UserProfile? user = await ctx.Users.AsNoTracking().TagWith("Display name of a person, for time off notifications").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
 
         return user is null ? null : RotaNames.For(user);
     }
@@ -563,6 +568,7 @@ public class TimeOffService(
     internal static IQueryable<TimeOffRequest> LiveTimeOffQuery(ApplicationDbContext ctx, IReadOnlyCollection<string> userIds, DateOnly from, DateOnly to) =>
         ctx.TimeOffRequests
             .AsNoTracking()
+            .TagWith("Approved and pending time off for people in a date range, for the rota and shift checks")
             .TagWithCallSite()
             .Include(x => x.TimeOffType)
             .Where(x => userIds.Contains(x.UserId)
@@ -576,14 +582,14 @@ public class TimeOffService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Location? location = await ctx.Locations.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
+            Location? location = await ctx.Locations.AsNoTracking().TagWith("Active location for a time off submission").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
 
             if (location is null)
             {
                 return Result<TimeOffSubmitResult>.Fail("Location not found.");
             }
 
-            bool isMember = await ctx.UserLocationMemberships.AnyAsync(x => x.UserId == userId && x.LocationId == locationId);
+            bool isMember = await ctx.UserLocationMemberships.TagWith("Whether the person is a member of the location, for a time off submission").TagWithCallSite().AnyAsync(x => x.UserId == userId && x.LocationId == locationId);
 
             if (!isMember)
             {
@@ -685,7 +691,7 @@ public class TimeOffService(
     private async Task<(string? Error, DraftContext? Context)> ValidateDraftAsync(
         ApplicationDbContext ctx, string userId, int companyId, CompanySchedulingSettings settings, TimeOffRequestDraft draft, bool recordedByManager)
     {
-        TimeOffType? type = await ctx.TimeOffTypes.AsNoTracking().TagWithCallSite()
+        TimeOffType? type = await ctx.TimeOffTypes.AsNoTracking().TagWith("Time off type chosen on a request, checked against the company").TagWithCallSite()
             .FirstOrDefaultAsync(x => x.Id == draft.TimeOffTypeId && x.CompanyId == companyId && x.IsActive);
 
         if (type is null)
@@ -730,7 +736,7 @@ public class TimeOffService(
                     $"Make one request up to {year.End.ToString("d MMMM", RotaFormat.Uk)} and another from {nextStart.ToString("d MMMM", RotaFormat.Uk)}.", null);
         }
 
-        TimeOffRequest? clash = await ctx.TimeOffRequests.AsNoTracking().TagWithCallSite()
+        TimeOffRequest? clash = await ctx.TimeOffRequests.AsNoTracking().TagWith("Pending or approved request of the person overlapping these dates, to reject clashes").TagWithCallSite()
             .Where(x => x.UserId == userId
                 && (x.Status == TimeOffStatus.Pending || x.Status == TimeOffStatus.Approved)
                 && x.StartDate <= draft.EndDate && x.EndDate >= draft.StartDate)
@@ -800,6 +806,7 @@ public class TimeOffService(
     {
         List<TimeOffType> types = await ctx.TimeOffTypes
             .AsNoTracking()
+            .TagWith("Allowance-deducting time off types in the company, for allowance balances")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId && x.IsActive && x.DeductsFromAllowance)
             .OrderBy(x => x.SortOrder)
@@ -816,6 +823,7 @@ public class TimeOffService(
 
         var live = await ctx.TimeOffRequests
             .AsNoTracking()
+            .TagWith("Approved and pending requests for those people and types in the range, for allowance used")
             .TagWithCallSite()
             .Where(x => ids.Contains(x.UserId)
                 && typeIds.Contains(x.TimeOffTypeId)
@@ -854,6 +862,7 @@ public class TimeOffService(
 
         List<DateTime> starts = await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Start times of the person's published shifts in a range, to find days worked")
             .TagWithCallSite()
             .Where(x => x.UserId == userId && x.IsActive && x.PublishedDateUtc != null && x.StartUtc >= fromUtc && x.StartUtc < toUtc)
             .Select(x => x.StartUtc)
@@ -870,6 +879,7 @@ public class TimeOffService(
 
         var shifts = await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Published shift starts for these people in a range, to find days worked")
             .TagWithCallSite()
             .Where(x => x.UserId != null && userIds.Contains(x.UserId) && x.IsActive && x.PublishedDateUtc != null && x.StartUtc >= fromUtc && x.StartUtc < toUtc)
             .Select(x => new { UserId = x.UserId!, x.StartUtc })

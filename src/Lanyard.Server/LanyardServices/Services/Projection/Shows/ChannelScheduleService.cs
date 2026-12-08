@@ -33,6 +33,7 @@ public sealed class ChannelScheduleService(
 
             ClientProjectionSettings? settings = await ctx.ClientProjectionSettings
                 .AsNoTracking()
+                .TagWith("A screen's projection settings with its default show, to load its channel")
                 .TagWithCallSite()
                 .Include(s => s.ProjectionProgram)
                 .FirstOrDefaultAsync(s => s.Id == settingsId && s.IsActive);
@@ -44,6 +45,7 @@ public sealed class ChannelScheduleService(
 
             List<ClientProjectionScheduleSlot> slots = await ctx.ClientProjectionScheduleSlots
                 .AsNoTracking()
+                .TagWith("A screen's active schedule slots with their shows, in order")
                 .TagWithCallSite()
                 .Include(s => s.ProjectionProgram)
                 .Where(s => s.ClientProjectionSettingsId == settingsId && s.IsActive)
@@ -85,6 +87,7 @@ public sealed class ChannelScheduleService(
 
             ClientProjectionSettings? settings = await ctx.ClientProjectionSettings
                 .AsNoTracking()
+                .TagWith("A screen's projection settings with its kiosk, before saving its schedule")
                 .TagWithCallSite()
                 .Include(s => s.Client)
                 .FirstOrDefaultAsync(s => s.Id == settingsId && s.IsActive);
@@ -96,7 +99,7 @@ public sealed class ChannelScheduleService(
 
             HashSet<Guid> showIds = [.. slots.Select(s => s.ProjectionProgramId)];
 
-            int found = await ctx.ProjectionPrograms.AsNoTracking().TagWithCallSite()
+            int found = await ctx.ProjectionPrograms.AsNoTracking().TagWith("How many of the scheduled shows exist in the kiosk's company (validation on save)").TagWithCallSite()
                 .CountAsync(p => showIds.Contains(p.Id) && p.IsActive && p.CompanyId == settings.Client.CompanyId);
 
             if (found != showIds.Count)
@@ -104,7 +107,7 @@ public sealed class ChannelScheduleService(
                 return Result<bool>.Fail("A show in the schedule doesn't exist any more. Choose another.");
             }
 
-            int published = await ctx.ProjectionPrograms.AsNoTracking().TagWithCallSite()
+            int published = await ctx.ProjectionPrograms.AsNoTracking().TagWith("How many of the scheduled shows have a published revision (validation on save)").TagWithCallSite()
                 .CountAsync(p => showIds.Contains(p.Id) && p.Revisions.Any(r => r.IsActive && r.State == ShowRevisionState.Published));
 
             if (published != showIds.Count)
@@ -113,6 +116,8 @@ public sealed class ChannelScheduleService(
             }
 
             List<ClientProjectionScheduleSlot> existing = await ctx.ClientProjectionScheduleSlots
+                .TagWith("A screen's current active schedule slots, to retire them when the schedule is saved")
+                .TagWithCallSite()
                 .Where(s => s.ClientProjectionSettingsId == settingsId && s.IsActive)
                 .ToListAsync();
 

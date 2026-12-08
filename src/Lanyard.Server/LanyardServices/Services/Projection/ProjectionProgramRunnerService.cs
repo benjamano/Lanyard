@@ -217,6 +217,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             ProjectionProgram? program = await context.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("Active show to start on a kiosk display")
                 .TagWithCallSite()
                 .Where(p => p.Id == programId && p.IsActive)
                 .FirstOrDefaultAsync();
@@ -231,6 +232,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             // data) on another company's kiosk.
             var client = await context.Clients
                 .AsNoTracking()
+                .TagWith("Company, location and party room flag of the kiosk, to check it can play this show")
                 .TagWithCallSite()
                 .Where(c => c.Id == clientId)
                 .Select(c => new { c.CompanyId, c.LocationId, c.PartyRoom })
@@ -298,6 +300,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             {
                 ProjectionProgram? scheduled = await context.ProjectionPrograms
                     .AsNoTracking()
+                    .TagWith("The show scheduled for this time, if it is another active show of the same company")
                     .TagWithCallSite()
                     .FirstOrDefaultAsync(p => p.Id == playId && p.IsActive && p.CompanyId == program.CompanyId);
 
@@ -457,6 +460,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             var kiosks = await context.Clients
                 .AsNoTracking()
+                .TagWith("Names and companies of the laser kiosks that Wait for Game scenes watch")
                 .TagWithCallSite()
                 .Where(c => kioskIds.Contains(c.Id))
                 .Select(c => new { c.Id, c.CompanyId, c.Name })
@@ -484,6 +488,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     private static async Task<ShowRevision?> LoadPublishedRevisionAsync(ApplicationDbContext context, Guid programId, ShowRevisionState state = ShowRevisionState.Published) =>
         await context.ShowRevisions
             .AsNoTracking()
+            .TagWith("The show revision in the wanted state (published or draft) with its scenes and layers, to play it")
             .TagWithCallSite()
             .Include(r => r.Scenes.Where(s => s.IsActive))
                 .ThenInclude(s => s.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot))
@@ -514,6 +519,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
                 ProjectionProgram? program = await context.ProjectionPrograms
                     .AsNoTracking()
+                    .TagWith("Active show by id, to reload what it plays after a change")
                     .TagWithCallSite()
                     .FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
 
@@ -1262,6 +1268,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     {
         var settings = await context.ClientProjectionSettings
             .AsNoTracking()
+            .TagWith("The display's assigned show and its schedule slots, for the show channel")
             .TagWithCallSite()
             .Where(s => s.ClientId == clientId && s.DisplayIndex == displayIndex && s.IsActive && s.ProjectionProgramId == programId)
             .Select(s => new
@@ -1334,6 +1341,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             ProjectionProgram? program = await context.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("The scheduled show to swap to, if it is active and in the same company")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(p => p.Id == wanted && p.IsActive && p.CompanyId == run.BindingContext.CompanyId, token);
 

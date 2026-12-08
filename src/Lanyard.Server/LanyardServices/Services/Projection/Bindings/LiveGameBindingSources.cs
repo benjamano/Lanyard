@@ -31,6 +31,7 @@ public abstract class LiveGameBindingSource(ILaserGameStatusStore store, ISystem
 
         bool ours = await ctx.Clients
             .AsNoTracking()
+            .TagWith("Whether the kiosk running the game belongs to this company")
             .TagWithCallSite()
             .AnyAsync(c => c.Id == gameClientId && c.CompanyId == context.CompanyId, cancellationToken);
 

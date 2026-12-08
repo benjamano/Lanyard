@@ -60,6 +60,7 @@ public sealed class VoicePresetService(
 
             var rows = await presets
                 .AsNoTracking()
+                .TagWith("Voice presets with their locations and how many clips use each, for the presets list")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .OrderBy(x => x.Name)
@@ -120,7 +121,10 @@ public sealed class VoicePresetService(
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(ct);
 
-            VoicePreset? preset = await ctx.VoicePresets.FirstOrDefaultAsync(x => x.Id == presetId && x.DeleteDate == null, ct);
+            VoicePreset? preset = await ctx.VoicePresets
+                .TagWith("Voice preset by id, tracked for the save")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == presetId && x.DeleteDate == null, ct);
 
             if (preset is null)
             {
@@ -141,7 +145,10 @@ public sealed class VoicePresetService(
 
             // Limiting a preset to one location mustn't strand announcements elsewhere that use it.
             if (details.LocationId is int only
-                && await ctx.AudioClips.AnyAsync(c => c.VoicePresetId == presetId && c.DeleteDate == null && c.LocationId != only, ct))
+                && await ctx.AudioClips
+                    .TagWith("Whether announcements at other locations use this voice preset")
+                    .TagWithCallSite()
+                    .AnyAsync(c => c.VoicePresetId == presetId && c.DeleteDate == null && c.LocationId != only, ct))
             {
                 return Result<VoicePreset>.Fail("Announcements at other locations use this preset, so it has to stay available everywhere.");
             }
@@ -180,7 +187,10 @@ public sealed class VoicePresetService(
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            VoicePreset? preset = await ctx.VoicePresets.FirstOrDefaultAsync(x => x.Id == presetId && x.DeleteDate == null);
+            VoicePreset? preset = await ctx.VoicePresets
+                .TagWith("Voice preset by id, tracked so it can be deleted")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == presetId && x.DeleteDate == null);
 
             if (preset is null)
             {
@@ -194,6 +204,7 @@ public sealed class VoicePresetService(
 
             List<string> usedBy = await ctx.AudioClips
                 .AsNoTracking()
+                .TagWith("Names of the announcement clips that use the voice preset")
                 .TagWithCallSite()
                 .Where(c => c.VoicePresetId == presetId && c.DeleteDate == null)
                 .OrderBy(c => c.Name)
@@ -263,7 +274,10 @@ public sealed class VoicePresetService(
             return voiceError;
         }
 
-        if (details.LocationId is int locationId && !await ctx.Locations.AnyAsync(x => x.Id == locationId && x.IsActive))
+        if (details.LocationId is int locationId && !await ctx.Locations
+            .TagWith("Whether the chosen location exists and is active")
+            .TagWithCallSite()
+            .AnyAsync(x => x.Id == locationId && x.IsActive))
         {
             return "That location doesn't exist.";
         }

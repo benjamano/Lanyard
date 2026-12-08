@@ -110,6 +110,7 @@ public class BeatClockService(
 
         SongBeatInfo? beatInfo = await context.Songs
             .AsNoTracking()
+            .TagWith("A song's BPM, first beat offset and analysis status, for the beat clock")
             .TagWithCallSite()
             .Where(s => s.Id == songId)
             .Select(s => new SongBeatInfo(s.Bpm, s.FirstBeatOffsetSeconds, s.BpmAnalysisStatus))

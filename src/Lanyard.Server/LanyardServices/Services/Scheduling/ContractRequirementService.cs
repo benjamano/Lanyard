@@ -53,7 +53,10 @@ public class ContractRequirementService(IDbContextFactory<ApplicationDbContext> 
 
             if (row.StaffPositionId is Guid positionId)
             {
-                bool positionInCompany = await ctx.StaffPositions.AnyAsync(x => x.Id == positionId && x.CompanyId == row.CompanyId);
+                bool positionInCompany = await ctx.StaffPositions
+                    .TagWith("Whether the position belongs to the company, before saving a contract requirement")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Id == positionId && x.CompanyId == row.CompanyId);
 
                 if (!positionInCompany)
                 {
@@ -132,6 +135,7 @@ public class ContractRequirementService(IDbContextFactory<ApplicationDbContext> 
 
             List<ContractRequirement> rows = await ctx.ContractRequirements
                 .AsNoTracking()
+                .TagWith("Contract requirement rows (company, position, user) that apply to one person")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId
                     && ((x.StaffPositionId == null && x.UserId == null)
@@ -171,6 +175,7 @@ public class ContractRequirementService(IDbContextFactory<ApplicationDbContext> 
             // grouped read costs nothing and means a bad row could only ever affect one person.
             Dictionary<string, Guid> primaryPositionByUser = (await ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("Primary positions of these users in the company, for resolving their contracts")
                 .TagWithCallSite()
                 .Where(x => ids.Contains(x.UserId) && x.IsPrimary && x.StaffPosition!.IsActive && x.StaffPosition.CompanyId == companyId)
                 .Select(x => new { x.UserId, x.StaffPositionId })
@@ -185,6 +190,7 @@ public class ContractRequirementService(IDbContextFactory<ApplicationDbContext> 
             // staff at once and shouldn't issue three queries per person.
             List<ContractRequirement> rows = await ctx.ContractRequirements
                 .AsNoTracking()
+                .TagWith("Contract requirement rows that apply to any of these users, resolved in memory")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId
                     && ((x.StaffPositionId == null && x.UserId == null)
@@ -217,6 +223,8 @@ public class ContractRequirementService(IDbContextFactory<ApplicationDbContext> 
         if (row.UserId is string userId)
         {
             positionId = await ctx.UserPositions
+                .TagWith("The user's primary position in the company, for the contract a user override sits on")
+                .TagWithCallSite()
                 .AsNoTracking()
                 .Where(x => x.UserId == userId && x.IsPrimary && x.StaffPosition!.IsActive && x.StaffPosition.CompanyId == row.CompanyId)
                 .Select(x => (Guid?)x.StaffPositionId)
@@ -224,6 +232,8 @@ public class ContractRequirementService(IDbContextFactory<ApplicationDbContext> 
         }
 
         List<ContractRequirement> rows = await ctx.ContractRequirements
+            .TagWith("Company and position contract rows that sit below a user override")
+            .TagWithCallSite()
             .AsNoTracking()
             .Where(x => x.CompanyId == row.CompanyId
                 && ((x.StaffPositionId == null && x.UserId == null)
@@ -245,7 +255,7 @@ public class ContractRequirementService(IDbContextFactory<ApplicationDbContext> 
     {
         IQueryable<ContractRequirement> query = track ? ctx.ContractRequirements : ctx.ContractRequirements.AsNoTracking();
 
-        query = query.TagWithCallSite().Where(x => x.CompanyId == companyId);
+        query = query.TagWith("The contract requirement row for one tier (company, position or user)").TagWithCallSite().Where(x => x.CompanyId == companyId);
 
         query = userId is not null
             ? query.Where(x => x.UserId == userId)

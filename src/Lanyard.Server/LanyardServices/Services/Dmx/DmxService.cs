@@ -153,6 +153,7 @@ public class DmxService(ISystemDbContextFactory factory,
 
             DmxClientOutputState? saved = await ctx.DmxClientOutputStates
                 .AsNoTracking()
+                .TagWith("Saved DMX output state for one kiosk, restored when it connects")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(s => s.ClientId == clientId);
 
@@ -198,6 +199,7 @@ public class DmxService(ISystemDbContextFactory factory,
     {
         List<DmxFixture> fixtures = await ctx.DmxFixtures
             .AsNoTracking()
+            .TagWith("Active fixtures on a kiosk with their channels, to work out which are dimmable")
             .TagWithCallSite()
             .Where(f => f.ClientId == clientId && f.IsActive)
             .Include(f => f.FixtureMode)
@@ -457,6 +459,7 @@ public class DmxService(ISystemDbContextFactory factory,
                 await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
                 DmxClientOutputState? row = await ctx.DmxClientOutputStates
+                    .TagWith("Saved DMX output state row for a kiosk, to persist its current levels")
                     .TagWithCallSite()
                     .FirstOrDefaultAsync(s => s.ClientId == state.ClientId, cancellationToken);
 
@@ -465,6 +468,7 @@ public class DmxService(ISystemDbContextFactory factory,
                     // A kiosk deleted while its lights were on has nothing to save into.
                     bool clientExists = await ctx.Clients
                         .AsNoTracking()
+                        .TagWith("Whether the kiosk still exists before saving its DMX output state")
                         .TagWithCallSite()
                         .AnyAsync(c => c.Id == state.ClientId, cancellationToken);
 

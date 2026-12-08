@@ -36,6 +36,7 @@ public class StaffBulkUpdateService(
 
             List<string> ids = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Members of the location, for the bulk staff update list")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
                 .Select(x => x.UserId)
@@ -44,12 +45,14 @@ public class StaffBulkUpdateService(
 
             List<UserProfile> users = await ctx.Users
                 .AsNoTracking()
+                .TagWith("User profiles of the location's members, for the bulk staff update list")
                 .TagWithCallSite()
                 .Where(x => ids.Contains(x.Id))
                 .ToListAsync();
 
             List<UserPosition> positions = await ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("Active position assignments of those members, for the bulk staff update list")
                 .TagWithCallSite()
                 .Include(x => x.StaffPosition)
                 .Where(x => ids.Contains(x.UserId) && x.StaffPosition!.IsActive && x.StaffPosition.CompanyId == companyId)
@@ -59,6 +62,7 @@ public class StaffBulkUpdateService(
 
             List<ContractRequirement> contracts = await ctx.ContractRequirements
                 .AsNoTracking()
+                .TagWith("Contract requirements that apply to those members, for the bulk staff update list")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId
                     && ((x.StaffPositionId == null && x.UserId == null)
@@ -68,6 +72,7 @@ public class StaffBulkUpdateService(
 
             Dictionary<string, int> allowanceOverrides = (await ctx.TimeOffAllowances
                     .AsNoTracking()
+                    .TagWith("Time off allowance overrides of those members, for the bulk staff update list")
                     .TagWithCallSite()
                     .Where(x => x.CompanyId == companyId && x.UserId != null && ids.Contains(x.UserId) && x.TimeOffType!.IsActive)
                     .Select(x => x.UserId!)
@@ -146,6 +151,7 @@ public class StaffBulkUpdateService(
 
             List<StaffPosition> companyPositions = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("Staff positions in the company, to validate a bulk position change")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId)
                 .ToListAsync();
@@ -160,6 +166,7 @@ public class StaffBulkUpdateService(
 
             // Only this company's rows: someone who also works for another company keeps those.
             List<UserPosition> existing = await ctx.UserPositions
+                .TagWith("Existing position assignments of the selected people, to apply a bulk position change")
                 .TagWithCallSite()
                 .Where(x => ids.Contains(x.UserId) && companyPositionIds.Contains(x.StaffPositionId))
                 .ToListAsync();
@@ -315,6 +322,7 @@ public class StaffBulkUpdateService(
 
             Dictionary<string, Guid> primaryByUser = (await ctx.UserPositions
                     .AsNoTracking()
+                    .TagWith("Primary positions of the selected people, to apply a bulk contract change")
                     .TagWithCallSite()
                     .Where(x => ids.Contains(x.UserId) && x.IsPrimary && x.StaffPosition!.IsActive && x.StaffPosition.CompanyId == companyId)
                     .Select(x => new { x.UserId, x.StaffPositionId })
@@ -326,12 +334,14 @@ public class StaffBulkUpdateService(
 
             List<ContractRequirement> parentRows = await ctx.ContractRequirements
                 .AsNoTracking()
+                .TagWith("Company and position level contract rows, to apply a bulk contract change")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && x.UserId == null
                     && (x.StaffPositionId == null || positionIds.Contains(x.StaffPositionId.Value)))
                 .ToListAsync();
 
             List<ContractRequirement> userRows = await ctx.ContractRequirements
+                .TagWith("Existing per-person contract rows of the selected people, to apply a bulk contract change")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && x.UserId != null && ids.Contains(x.UserId))
                 .ToListAsync();
@@ -472,6 +482,7 @@ public class StaffBulkUpdateService(
 
             int typesInCompany = await ctx.TimeOffTypes
                 .AsNoTracking()
+                .TagWith("How many of the chosen time-off types belong to the company")
                 .TagWithCallSite()
                 .CountAsync(x => typeIds.Contains(x.Id) && x.CompanyId == companyId);
 
@@ -497,6 +508,7 @@ public class StaffBulkUpdateService(
             List<string> ids = members.Data!;
 
             List<TimeOffAllowance> existing = await ctx.TimeOffAllowances
+                .TagWith("Existing allowances for the selected people and types, to apply a bulk allowance change")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && x.UserId != null && ids.Contains(x.UserId) && typeIds.Contains(x.TimeOffTypeId))
                 .ToListAsync();
@@ -606,6 +618,7 @@ public class StaffBulkUpdateService(
 
         bool locationInCompany = await ctx.Locations
             .AsNoTracking()
+            .TagWith("Whether the location is an active location of the company")
             .TagWithCallSite()
             .AnyAsync(x => x.Id == locationId && x.CompanyId == companyId && x.IsActive);
 
@@ -625,6 +638,7 @@ public class StaffBulkUpdateService(
 
         List<string> members = await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Which of the selected people are members of the location")
             .TagWithCallSite()
             .Where(x => ids.Contains(x.UserId) && x.LocationId == locationId)
             .Select(x => x.UserId)
@@ -643,6 +657,7 @@ public class StaffBulkUpdateService(
     private static async Task<Dictionary<string, string>> NamesAsync(ApplicationDbContext ctx, List<string> ids) =>
         (await ctx.Users
             .AsNoTracking()
+            .TagWith("User profiles for the selected people, to show their names")
             .TagWithCallSite()
             .Where(x => ids.Contains(x.Id))
             .ToListAsync())

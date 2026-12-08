@@ -52,7 +52,7 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
 
             // A song is retired when its file is deleted for good (FileService.DeleteFileAsync), so
             // it's worth knowing about but never stops the delete.
-            var songs = await db.Songs.AsNoTracking().TagWithCallSite()
+            var songs = await db.Songs.AsNoTracking().TagWith("Songs using these files, for the file usage check").TagWithCallSite()
                 .Where(x => x.IsActive && x.FileMetadataId != null && ids.Contains(x.FileMetadataId.Value))
                 .Select(x => new { FileId = x.FileMetadataId!.Value, x.Name })
                 .ToListAsync(cancellationToken);
@@ -60,7 +60,7 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
             foreach (var song in songs)
                 Add(song.FileId, FileUsageKind.Song, $"Song \"{song.Name}\" in the music library", "/music", blocks: false);
 
-            var clips = await db.AudioClips.AsNoTracking().TagWithCallSite()
+            var clips = await db.AudioClips.AsNoTracking().TagWith("Audio clips using these files, for the file usage check").TagWithCallSite()
                 .Where(x => x.DeleteDate == null && x.FileMetadataId != null && ids.Contains(x.FileMetadataId.Value))
                 .Select(x => new { FileId = x.FileMetadataId!.Value, x.Name })
                 .ToListAsync(cancellationToken);
@@ -69,7 +69,7 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
                 Add(clip.FileId, FileUsageKind.AudioClip, $"Audio clip \"{clip.Name}\"", "/manage/audio-clips");
 
             // No names or links: who a staff document belongs to isn't something Files should show.
-            List<Guid> staffDocumentFiles = await db.StaffDocuments.AsNoTracking().TagWithCallSite()
+            List<Guid> staffDocumentFiles = await db.StaffDocuments.AsNoTracking().TagWith("Staff documents using these files, for the file usage check").TagWithCallSite()
                 .Where(x => x.IsActive && ids.Contains(x.FileMetadataId))
                 .Select(x => x.FileMetadataId)
                 .ToListAsync(cancellationToken);
@@ -77,7 +77,7 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
             foreach (Guid fileId in staffDocumentFiles.Distinct())
                 Add(fileId, FileUsageKind.StaffDocument, "A staff document", null);
 
-            List<Guid> attachmentFiles = await db.CompanyOnboardingStandingAttachments.AsNoTracking().TagWithCallSite()
+            List<Guid> attachmentFiles = await db.CompanyOnboardingStandingAttachments.AsNoTracking().TagWith("Onboarding email attachments using these files, for the file usage check").TagWithCallSite()
                 .Where(x => x.IsActive && ids.Contains(x.FileMetadataId))
                 .Select(x => x.FileMetadataId)
                 .ToListAsync(cancellationToken);
@@ -85,7 +85,7 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
             foreach (Guid fileId in attachmentFiles.Distinct())
                 Add(fileId, FileUsageKind.OnboardingAttachment, "Attached to the onboarding welcome email", "/manage/onboarding");
 
-            var companies = await db.Companies.AsNoTracking().TagWithCallSite()
+            var companies = await db.Companies.AsNoTracking().TagWith("Companies using these files as logo or sign-in background, for the file usage check").TagWithCallSite()
                 .Where(x => (x.LogoFileId != null && ids.Contains(x.LogoFileId.Value))
                     || (x.BackgroundImageFileId != null && ids.Contains(x.BackgroundImageFileId.Value)))
                 .Select(x => new { x.Name, x.LogoFileId, x.BackgroundImageFileId })
@@ -100,7 +100,7 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
                     Add(background, FileUsageKind.CompanyBackground, $"{company.Name}'s sign-in background", "/manage/companies-locations");
             }
 
-            var printouts = await db.PartyDocumentTemplates.AsNoTracking().TagWithCallSite()
+            var printouts = await db.PartyDocumentTemplates.AsNoTracking().TagWith("Party printout templates using these files as artwork, for the file usage check").TagWithCallSite()
                 .Where(x => x.ArtworkFileId != null && ids.Contains(x.ArtworkFileId.Value))
                 .Select(x => new { FileId = x.ArtworkFileId!.Value, x.Document })
                 .ToListAsync(cancellationToken);
@@ -111,14 +111,14 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
             // Shows: scene backgrounds, and pictures and videos in a scene's parts (held as JSON, so
             // read whole and matched here). Draft and published revisions both count: deleting a
             // file the draft uses would break the next publish.
-            var backgrounds = await db.ShowScenes.AsNoTracking().TagWithCallSite()
+            var backgrounds = await db.ShowScenes.AsNoTracking().TagWith("Show scenes using these files as background, for the file usage check").TagWithCallSite()
                 .Where(x => x.IsActive && x.BackgroundFileId != null && ids.Contains(x.BackgroundFileId.Value)
                     && x.ShowRevision!.IsActive && x.ShowRevision.State != ShowRevisionState.Superseded
                     && x.ShowRevision.ProjectionProgram!.IsActive)
                 .Select(x => new { FileId = x.BackgroundFileId!.Value, ShowId = x.ShowRevision!.ProjectionProgramId, Show = x.ShowRevision.ProjectionProgram!.Name })
                 .ToListAsync(cancellationToken);
 
-            var mediaLayers = await db.ShowSceneLayers.AsNoTracking().TagWithCallSite()
+            var mediaLayers = await db.ShowSceneLayers.AsNoTracking().TagWith("Show scene image, video and slideshow layers, scanned for these files").TagWithCallSite()
                 .Where(x => x.IsActive && (x.Kind == SceneLayerKind.Image || x.Kind == SceneLayerKind.Video || x.Kind == SceneLayerKind.Slideshow)
                     && x.ShowScene!.IsActive && x.ShowScene.ShowRevision!.IsActive
                     && x.ShowScene.ShowRevision.State != ShowRevisionState.Superseded
@@ -146,7 +146,7 @@ public sealed partial class FileUsageService(IDbContextFactory<ApplicationDbCont
 
             // Section HTML is small and there are few sections, so scan it here rather than run
             // one LIKE per file id.
-            var sections = await db.CourseSections.AsNoTracking().TagWithCallSite()
+            var sections = await db.CourseSections.AsNoTracking().TagWith("Training course sections that link to files, scanned for these files").TagWithCallSite()
                 .Where(x => x.IsActive && x.Course != null && x.Course.IsActive && x.BodyHtml.Contains("/api/files/download/"))
                 .Select(x => new { x.CourseId, Course = x.Course!.Name, x.Title, x.BodyHtml })
                 .ToListAsync(cancellationToken);

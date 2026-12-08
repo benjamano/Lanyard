@@ -103,6 +103,7 @@ public class DemandInsightsService(
 
             List<Location> companyLocations = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active locations of the company with their company, to pick the insights location")
                 .TagWithCallSite()
                 .Include(x => x.Company)
                 .Where(x => x.CompanyId == companyId && x.IsActive)
@@ -127,6 +128,7 @@ public class DemandInsightsService(
             // Games reach a location only through the kiosk they were played on.
             List<(Guid Id, int? LocationId)> clients = [.. (await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosk ids and locations for the company, to tie games to a location")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId)
                 .Select(x => new { x.Id, x.LocationId })
@@ -142,6 +144,7 @@ public class DemandInsightsService(
 
             List<GameFact> games = clientIds.Count == 0 ? [] : [.. (await ctx.GameResults
                 .AsNoTracking()
+                .TagWith("Laser games played on the location's kiosks in the range, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId
                     && clientIds.Contains(x.ClientId)
@@ -155,6 +158,7 @@ public class DemandInsightsService(
 
             List<WorkSpan> clocked = [.. (await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("Clock-in spans at the location overlapping the range, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == location.Id
                     && x.IsActive
@@ -172,6 +176,7 @@ public class DemandInsightsService(
             // because they're cover the manager planned for.
             List<WorkSpan> rota = [.. (await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Published shifts at the location overlapping the range, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == location.Id
                     && x.IsActive
@@ -185,12 +190,14 @@ public class DemandInsightsService(
 
             List<LocationOpeningHours> openingHours = await ctx.LocationOpeningHours
                 .AsNoTracking()
+                .TagWith("Active opening hours at the location, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == location.Id && x.IsActive)
                 .ToListAsync(cancellationToken);
 
             List<MusicDaypart> dayparts = await ctx.MusicDayparts
                 .AsNoTracking()
+                .TagWith("Active music dayparts at the location, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.MusicSchedule!.LocationId == location.Id && x.IsActive)
                 .ToListAsync(cancellationToken);
@@ -205,6 +212,7 @@ public class DemandInsightsService(
                 // children are read - never the child, contact, allergy or price columns.
                 parties = await ctx.PartyBookings
                     .AsNoTracking()
+                    .TagWith("Booked parties at the location overlapping the range, for demand insights")
                     .TagWithCallSite()
                     .Where(x => x.CompanyId == companyId
                         && x.LocationId == location.Id
@@ -220,6 +228,7 @@ public class DemandInsightsService(
                 {
                     laserTagOffsetMinutes = await ctx.PartyLocationSettings
                         .AsNoTracking()
+                        .TagWith("The location's default laser tag time offset, for parties without a laser tag time")
                         .TagWithCallSite()
                         .Where(x => x.LocationId == location.Id)
                         .Select(x => x.LaserTagOffsetMinutes)
