@@ -787,7 +787,7 @@ public class AudioClipService(
     private static IQueryable<AudioClip> VisibleClips(ApplicationDbContext ctx, LocationScope scope)
     {
         IQueryable<AudioClip> clips = ctx.AudioClips
-            .TagWith("Audio clips not deleted that this user can see (company-wide, or their location's)")
+            .TagWith("Audio clips not deleted that this user can see (company-wide, or their location's)").TagWithCallSite()
             .Where(x => x.DeleteDate == null);
 
         return scope.IsAdmin ? clips : clips.Where(x => x.LocationId == null || x.LocationId == scope.LocationId);
@@ -797,7 +797,7 @@ public class AudioClipService(
     private static IQueryable<Client> KioskQuery(ApplicationDbContext ctx, LocationScope scope)
     {
         IQueryable<Client> kiosks = ctx.Clients
-            .TagWith("Kiosks at a location that this user may play clips on (all for an Admin, else their own)")
+            .TagWith("Kiosks at a location that this user may play clips on (all for an Admin, else their own)").TagWithCallSite()
             .Where(x => x.LocationId != null);
 
         return scope.IsAdmin ? kiosks : kiosks.Where(x => x.LocationId == scope.LocationId);

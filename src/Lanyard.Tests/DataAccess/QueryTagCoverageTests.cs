@@ -11,8 +11,10 @@ namespace Lanyard.Tests.DataAccess;
 // says where it came from). This reads the server source with Roslyn: each call that runs a query
 // (ToListAsync, FirstOrDefault, CountAsync, ExecuteUpdateAsync, ...) must have a TagWith somewhere
 // in the query it runs - in the same chain, or where the local variable holding the query was
-// built, or in the helper method that returned it. DbSet.Find/FindAsync can't be tagged, so they
-// fail too: use .TagWith(...).FirstOrDefaultAsync(x => x.Id == id) instead.
+// built, or in the helper method that returned it. foreach straight over a query counts too.
+// Find/FindAsync can't be tagged, so they fail: use .TagWith(...).FirstOrDefaultAsync(x => x.Id == id).
+// Known gaps: a local counts as tagged if ANY value assigned to it is, and .razor files get a
+// plain-text check (see RazorOffenders).
 [TestClass]
 public class QueryTagCoverageTests
 {
@@ -40,11 +42,15 @@ public class QueryTagCoverageTests
         "AsAsyncEnumerable", "ForEachAsync", "FindAsync"
     ];
 
+    // Errors that don't stop queries binding: a source generator didn't run ([GeneratedRegex],
+    // [LoggerMessage] and similar partials have no body without it), and top-level Program.cs
+    // statements in a compilation the scan builds as a library.
+    private static readonly HashSet<string> GeneratorOnlyErrors = ["CS8795", "CS9248", "CS8805"];
+
     [TestMethod]
     public void EveryEfQuery_HasATagWith()
     {
         string root = RepoRoot();
-        List<MetadataReference> references = References();
         List<string> offenders = [];
 
         foreach (string projectDir in ProjectDirs)
@@ -60,24 +66,51 @@ public class QueryTagCoverageTests
             // nothing binds. Only scanned for binding, never for queries.
             List<SyntaxTree> globalUsings = GlobalUsings(Path.Combine(root, projectDir));
 
+            // A Razor project's components only exist in its compiled assembly (the scan doesn't
+            // run the Razor generator), so that one keeps its own DLL - at the cost of its own
+            // extension methods binding twice (CS0121), which never hides an EF call: EF's
+            // operators come from EF's assembly.
+            bool hasRazor = SourceFiles(Path.Combine(root, projectDir), "*.razor").Any();
+            Assert.IsTrue(globalUsings.Count == 1,
+                $"No obj/**/*.GlobalUsings.g.cs in {projectDir} - build the solution before running this test.");
+
             CSharpCompilation compilation = CSharpCompilation.Create(
                 "QueryTagScan",
                 trees.Concat(globalUsings),
-                references,
+                References(exceptProjectIn: hasRazor ? null : Path.Combine(root, projectDir)),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+            // Anything that doesn't bind is skipped as "not a query", so a scan that can't bind
+            // (missing reference, syntax this Roslyn version can't parse) would pass without
+            // checking anything. Make it fail instead.
+            List<string> bindErrors = compilation.GetDiagnostics()
+                .Where(d => d.Severity == DiagnosticSeverity.Error
+                            && !GeneratorOnlyErrors.Contains(d.Id)
+                            && !(hasRazor && d.Id == "CS0121"))
+                .Take(10)
+                .Select(d => d.ToString())
+                .ToList();
+            Assert.IsTrue(bindErrors.Count == 0,
+                $"The query scan can't compile {projectDir}, so it can't check its queries. Fix the scan's "
+                + "references (or update Microsoft.CodeAnalysis.CSharp for newer C# syntax):\n" + string.Join('\n', bindErrors));
 
             foreach (SyntaxTree tree in trees)
             {
                 SemanticModel model = compilation.GetSemanticModel(tree);
-                foreach (InvocationExpressionSyntax invocation in tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
+                foreach (SyntaxNode node in tree.GetRoot().DescendantNodes())
                 {
-                    string? problem = Check(invocation, model);
+                    string? problem = node switch
+                    {
+                        InvocationExpressionSyntax invocation => Check(invocation, model),
+                        CommonForEachStatementSyntax loop => CheckForEach(loop, model),
+                        _ => null
+                    };
                     if (problem is null)
                     {
                         continue;
                     }
 
-                    int line = invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                    int line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                     offenders.Add($"{Path.GetRelativePath(root, tree.FilePath)}:{line} {problem}");
                 }
             }
@@ -142,6 +175,18 @@ public class QueryTagCoverageTests
             : $".{method.Name}()";
     }
 
+    // foreach / await foreach straight over a query runs it without any operator call.
+    private static string? CheckForEach(CommonForEachStatementSyntax loop, SemanticModel model)
+    {
+        ITypeSymbol? type = model.GetTypeInfo(loop.Expression).Type;
+        if (type is null || !IsQueryable(type) || InsideExpressionTree(loop, model))
+        {
+            return null;
+        }
+
+        return IsTagged(loop.Expression, model, []) ? null : "foreach over a query";
+    }
+
     private static bool IsEfTagWith(InvocationExpressionSyntax invocation, SemanticModel model) =>
         model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { Name: "TagWith" } method
         && (method.ReducedFrom ?? method).ContainingNamespace.ToDisplayString() == "Microsoft.EntityFrameworkCore";
@@ -158,9 +203,10 @@ public class QueryTagCoverageTests
         string type = definition.ContainingType.ToDisplayString();
         string ns = definition.ContainingNamespace.ToDisplayString();
 
-        if (definition.ContainingType.OriginalDefinition.ToDisplayString() == "Microsoft.EntityFrameworkCore.DbSet<TEntity>")
+        if (method.Name is "Find" or "FindAsync"
+            && definition.ContainingType.OriginalDefinition.ToDisplayString() is "Microsoft.EntityFrameworkCore.DbSet<TEntity>" or "Microsoft.EntityFrameworkCore.DbContext")
         {
-            return method.Name is "Find" or "FindAsync";
+            return true;
         }
 
         ITypeSymbol? sourceType = SourceType(invocation, method, model);
@@ -169,7 +215,7 @@ public class QueryTagCoverageTests
             return false;
         }
 
-        if (ns == "Microsoft.EntityFrameworkCore")
+        if (ns == "Microsoft.EntityFrameworkCore" && definition.IsExtensionMethod)
         {
             // EF's own operators that run the query: the async terminals, AsAsyncEnumerable,
             // ExecuteUpdate/ExecuteDelete and Load.
@@ -203,6 +249,15 @@ public class QueryTagCoverageTests
         if (method.ReducedFrom is not null && invocation.Expression is MemberAccessExpressionSyntax member)
         {
             return member.Expression;
+        }
+
+        // query?.ToListAsync(): the receiver is the conditional access's left-hand side.
+        if (method.ReducedFrom is not null
+            && invocation.Expression is MemberBindingExpressionSyntax
+            && invocation.Parent is ConditionalAccessExpressionSyntax conditional
+            && conditional.WhenNotNull == invocation)
+        {
+            return conditional.Expression;
         }
 
         if (method.IsStatic && invocation.ArgumentList.Arguments.Count > 0)
@@ -353,8 +408,9 @@ public class QueryTagCoverageTests
         return true;
     }
 
-    // .razor @code blocks: Roslyn can't bind them without the Razor compiler, so check by name
-    // that each statement running a query mentions TagWith.
+    // .razor @code/@functions blocks: Roslyn can't bind them without the Razor compiler, so check by
+    // name (async EF terminals only - sync ToList/First are too common on plain lists) that each
+    // query chain mentions TagWith. A query held in a local isn't followed here.
     private static IEnumerable<string> RazorOffenders(string root)
     {
         foreach (string projectDir in ProjectDirs)
@@ -367,7 +423,7 @@ public class QueryTagCoverageTests
                     continue;
                 }
 
-                foreach (Match code in Regex.Matches(text, @"@code\s*\{"))
+                foreach (Match code in Regex.Matches(text, @"@(code|functions)\s*\{"))
                 {
                     string block = BalancedBlock(text, code.Index + code.Length - 1);
                     int blockLine = text[..code.Index].Count(c => c == '\n') + 1;
@@ -381,8 +437,9 @@ public class QueryTagCoverageTests
                             continue;
                         }
 
-                        SyntaxNode statement = invocation.Ancestors().FirstOrDefault(a => a is StatementSyntax) ?? invocation;
-                        if (statement.ToString().Contains(".TagWith(", StringComparison.Ordinal))
+                        // The invocation node spans its whole receiver chain, so this looks at this
+                        // query only - not at other queries elsewhere in the same statement.
+                        if (invocation.ToString().Contains(".TagWith(", StringComparison.Ordinal))
                         {
                             continue;
                         }
@@ -425,24 +482,41 @@ public class QueryTagCoverageTests
             : [CSharpSyntaxTree.ParseText(File.ReadAllText(newest), new CSharpParseOptions(LanguageVersion.Preview), newest)];
     }
 
-    private static IEnumerable<string> SourceFiles(string dir, string pattern) =>
-        Directory.EnumerateFiles(dir, pattern, SearchOption.AllDirectories)
-            .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-                        && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
-                        && !p.Contains($"{Path.DirectorySeparatorChar}Migrations{Path.DirectorySeparatorChar}"));
+    // The project's own files, minus build output, migrations (generated, no queries) and any
+    // folder the .csproj takes out of the build with <Compile Remove="Folder\**" />.
+    private static IEnumerable<string> SourceFiles(string dir, string pattern)
+    {
+        List<string> excluded = ["obj", "bin", "Migrations"];
+        foreach (string csproj in Directory.EnumerateFiles(dir, "*.csproj"))
+        {
+            excluded.AddRange(Regex.Matches(File.ReadAllText(csproj), @"<Compile\s+Remove=""([^""*]+?)[\\/]\*\*""")
+                .Select(m => m.Groups[1].Value.Replace('\\', Path.DirectorySeparatorChar)));
+        }
+
+        return Directory.EnumerateFiles(dir, pattern, SearchOption.AllDirectories)
+            .Where(p => !excluded.Any(folder => p.Contains($"{Path.DirectorySeparatorChar}{folder}{Path.DirectorySeparatorChar}", StringComparison.Ordinal)));
+    }
 
     // Everything the test run itself loaded from: the framework plus every assembly in the test
-    // output folder (which holds all four server projects). A project's own compiled assembly is
-    // in the list too; Roslyn prefers the source copy of a type, and the compiled one supplies
-    // what the scan can't see in source (Razor components, source-generated code).
-    private static List<MetadataReference> References()
+    // output folder (which holds all four server projects) - except the compiled copy of the
+    // project being scanned, whose types would clash with its own source.
+    private static List<MetadataReference> References(string? exceptProjectIn = null)
     {
+        HashSet<string> skip = exceptProjectIn is null
+            ? []
+            : Directory.EnumerateFiles(exceptProjectIn, "*.csproj")
+                .Select(csproj => Regex.Match(File.ReadAllText(csproj), "<AssemblyName>([^<]+)</AssemblyName>") is { Success: true } m
+                    ? m.Groups[1].Value
+                    : Path.GetFileNameWithoutExtension(csproj))
+                .Select(name => name + ".dll")
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         string trusted = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;
         return trusted.Split(Path.PathSeparator)
             .Concat(Directory.EnumerateFiles(AppContext.BaseDirectory, "*.dll"))
             .GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
-            .Where(IsManagedAssembly)
+            .Where(path => !skip.Contains(Path.GetFileName(path)) && IsManagedAssembly(path))
             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
             .ToList();
     }

@@ -99,7 +99,7 @@ public class OperationsAlertService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
-            List<OperationsAlertView> alerts = await Project(Filter(Visible(ctx, viewer.Data).TagWith("Unresolved alerts the viewer may see, most severe first, for the alerts page"), query, viewer.Data)
+            List<OperationsAlertView> alerts = await Project(Filter(Visible(ctx, viewer.Data).TagWith("Unresolved alerts the viewer may see, most severe first, for the alerts page").TagWithCallSite(), query, viewer.Data)
                     .Where(x => x.Status != OperationsAlertStatus.Resolved)
                     .OrderByDescending(x => x.Severity)
                     .ThenByDescending(x => x.RaisedAtUtc))
@@ -131,7 +131,7 @@ public class OperationsAlertService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
-            IQueryable<OperationsAlert> resolved = Filter(Visible(ctx, viewer.Data).TagWith("Resolved alerts in the history window that the viewer may see, for the history page"), query, viewer.Data)
+            IQueryable<OperationsAlert> resolved = Filter(Visible(ctx, viewer.Data).TagWith("Resolved alerts in the history window that the viewer may see, for the history page").TagWithCallSite(), query, viewer.Data)
                 .Where(x => x.Status == OperationsAlertStatus.Resolved && x.ResolvedAtUtc >= since);
 
             int total = await resolved.CountAsync(cancellationToken);
@@ -163,7 +163,7 @@ public class OperationsAlertService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
-            var counts = await Visible(ctx, viewer.Data).TagWith("Unresolved alert counts by status and severity for the viewer, for the alerts badge")
+            var counts = await Visible(ctx, viewer.Data).TagWith("Unresolved alert counts by status and severity for the viewer, for the alerts badge").TagWithCallSite()
                 .Where(x => x.Status != OperationsAlertStatus.Resolved)
                 .GroupBy(x => new { x.Status, x.Severity })
                 .Select(g => new { g.Key.Status, g.Key.Severity, Count = g.Count() })

@@ -485,7 +485,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             Client? client = await ctx.Clients
                 .AsNoTracking()
-                .TagWith("Kiosk by id, to update its available screens")
+                .TagWith("Check the kiosk exists before replacing its available screens")
                 .TagWithCallSite()
                 .Where(x => x.Id == ClientId)
                 .FirstOrDefaultAsync();

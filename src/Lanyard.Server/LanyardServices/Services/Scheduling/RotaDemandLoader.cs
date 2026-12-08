@@ -55,7 +55,7 @@ internal static class RotaDemandLoader
 
         if (await CompanyFeatureQueries.IsEnabledForLocationAsync(ctx, locationId, CompanyFeature.Parties, cancellationToken))
         {
-            partyRules = (await PartyStaffingService.ForLocation(ctx, locationId).TagWith("Active party staffing rules at the location, for rota demand").ToListAsync(cancellationToken))
+            partyRules = (await PartyStaffingService.ForLocation(ctx, locationId).TagWith("Active party staffing rules at the location, for rota demand").TagWithCallSite().ToListAsync(cancellationToken))
                 .Where(x => x.StaffPosition is { IsActive: true })
                 .ToList();
 

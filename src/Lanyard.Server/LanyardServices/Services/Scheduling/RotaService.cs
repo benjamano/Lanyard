@@ -988,7 +988,7 @@ public class RotaService(
     // in the range now, or if it started in the range when it was last published - so moving a
     // published shift into another week can't hide the change from the week the person knows about.
     private static IQueryable<Shift> PendingForRange(ApplicationDbContext ctx, int locationId, DateTime startUtc, DateTime endUtc) =>
-        ctx.Shifts.TagWith("Shifts with changes not yet published in a time range").Where(x => x.LocationId == locationId
+        ctx.Shifts.TagWith("Shifts with changes not yet published in a time range").TagWithCallSite().Where(x => x.LocationId == locationId
             && ((x.StartUtc >= startUtc && x.StartUtc < endUtc)
                 || (x.PublishedStartUtc != null && x.PublishedStartUtc >= startUtc && x.PublishedStartUtc < endUtc))
             && ((x.IsActive && (x.PublishedDateUtc == null || x.UpdateDate > x.PublishedDateUtc))
