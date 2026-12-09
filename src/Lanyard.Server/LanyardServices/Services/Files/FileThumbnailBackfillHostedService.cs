@@ -40,7 +40,7 @@ public sealed class FileThumbnailBackfillHostedService(
 
                 await using (ApplicationDbContext db = await factory.CreateDbContextAsync(stoppingToken))
                 {
-                    batch = await db.FileMetadata.AsNoTracking().TagWithCallSite()
+                    batch = await db.FileMetadata.AsNoTracking().TagWith("Next batch of images with no thumbnail yet, for the thumbnail backfill").TagWithCallSite()
                         .Where(x => x.ThumbnailPath == null && !x.IsRestricted && x.ContentType != null && x.ContentType.StartsWith("image/"))
                         .OrderBy(x => x.UploadedAt)
                         .Select(x => x.Id)

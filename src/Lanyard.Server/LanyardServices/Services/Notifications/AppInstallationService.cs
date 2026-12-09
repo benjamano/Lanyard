@@ -33,6 +33,7 @@ public class AppInstallationService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             AppInstallation? existing = await ctx.AppInstallations
+                .TagWith("App installation for this user and device, tracked to record a check-in")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.UserId == userId && x.DeviceId == deviceId);
 
@@ -87,11 +88,13 @@ public class AppInstallationService(
 
             int installed = await ctx.AppInstallations
                 .AsNoTracking()
+                .TagWith("Number of app installations the user has")
                 .TagWithCallSite()
                 .CountAsync(x => x.UserId == userId);
 
             int push = await ctx.PushSubscriptions
                 .AsNoTracking()
+                .TagWith("Number of push subscriptions the user has")
                 .TagWithCallSite()
                 .CountAsync(x => x.UserId == userId);
 
@@ -112,6 +115,7 @@ public class AppInstallationService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             List<AppInstallation> stale = await ctx.AppInstallations
+                .TagWith("App installations not seen since the cutoff, tracked so stale ones can be removed")
                 .TagWithCallSite()
                 .Where(x => x.LastSeenUtc < cutoffUtc)
                 .ToListAsync();

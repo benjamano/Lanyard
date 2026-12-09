@@ -26,6 +26,7 @@ public class StaffPositionService(
 
             List<StaffPosition> positions = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("Staff positions of a company in sort order, for the position lists")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && (includeInactive || x.IsActive))
                 .OrderBy(x => x.SortOrder)
@@ -61,6 +62,8 @@ public class StaffPositionService(
             // Pre-checked here because EF InMemory (tests) doesn't enforce the unique index; the
             // index remains the guard against a race between two managers.
             StaffPosition? sameName = await ctx.StaffPositions
+                .TagWith("Another position in the company with the same name (duplicate check on save)")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == position.CompanyId && x.Id != position.Id && x.Name.ToLower() == name.ToLower());
 
             if (sameName is not null && sameName.IsActive)
@@ -96,6 +99,8 @@ public class StaffPositionService(
             else
             {
                 StaffPosition? existing = await ctx.StaffPositions
+                    .TagWith("Staff position being edited, by id and company")
+                    .TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.Id == position.Id && x.CompanyId == position.CompanyId);
 
                 if (existing is null)
@@ -131,7 +136,7 @@ public class StaffPositionService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            StaffPosition? position = await ctx.StaffPositions.FirstOrDefaultAsync(x => x.Id == positionId);
+            StaffPosition? position = await ctx.StaffPositions.TagWith("Staff position being deactivated, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == positionId);
 
             if (position is null)
             {
@@ -150,6 +155,8 @@ public class StaffPositionService(
             // Hand primary to another active position they hold (if any) so the change is a
             // real, visible one rather than an accidental downgrade.
             List<UserPosition> primariesHere = await ctx.UserPositions
+                .TagWith("Users who have the position as their primary one, to move them to another before it is deactivated")
+                .TagWithCallSite()
                 .Where(x => x.StaffPositionId == positionId && x.IsPrimary)
                 .ToListAsync();
 
@@ -158,6 +165,8 @@ public class StaffPositionService(
                 List<string> affectedUserIds = primariesHere.Select(x => x.UserId).ToList();
 
                 List<UserPosition> alternatives = await ctx.UserPositions
+                    .TagWith("Other active positions of those users, to pick a new primary for each")
+                    .TagWithCallSite()
                     .Include(x => x.StaffPosition)
                     .Where(x => affectedUserIds.Contains(x.UserId) && x.StaffPositionId != positionId && x.StaffPosition!.IsActive)
                     .OrderBy(x => x.StaffPosition!.SortOrder)
@@ -194,6 +203,7 @@ public class StaffPositionService(
 
             StaffPosition? position = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("Staff position by id, before listing its required courses")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == positionId);
 
@@ -209,6 +219,7 @@ public class StaffPositionService(
 
             List<StaffPositionRequiredCourse> required = await ctx.StaffPositionRequiredCourses
                 .AsNoTracking()
+                .TagWith("Courses required for a staff position, with their locations")
                 .TagWithCallSite()
                 .Include(x => x.Course).ThenInclude(x => x!.Location)
                 .Where(x => x.StaffPositionId == positionId)
@@ -236,6 +247,7 @@ public class StaffPositionService(
 
             var rows = await ctx.StaffPositionRequiredCourses
                 .AsNoTracking()
+                .TagWith("Required course names for every position in a company, for the position lists")
                 .TagWithCallSite()
                 .Where(x => x.StaffPosition!.CompanyId == companyId && x.Course!.IsActive)
                 .OrderBy(x => x.Course!.Name)
@@ -260,7 +272,7 @@ public class StaffPositionService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            StaffPosition? position = await ctx.StaffPositions.FirstOrDefaultAsync(x => x.Id == positionId);
+            StaffPosition? position = await ctx.StaffPositions.TagWith("Staff position whose required courses are being set, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == positionId);
 
             if (position is null)
             {
@@ -280,6 +292,8 @@ public class StaffPositionService(
             List<Guid> wanted = courseIds.Distinct().ToList();
 
             List<Course> chosen = await ctx.Courses
+                .TagWith("Courses chosen as required for a position, checked against the company")
+                .TagWithCallSite()
                 .Include(x => x.Location)
                 .Where(x => wanted.Contains(x.Id))
                 .ToListAsync();
@@ -293,6 +307,8 @@ public class StaffPositionService(
             }
 
             List<StaffPositionRequiredCourse> existing = await ctx.StaffPositionRequiredCourses
+                .TagWith("Courses already required for the position, to work out what changed")
+                .TagWithCallSite()
                 .Include(x => x.Course).ThenInclude(x => x!.Location)
                 .Where(x => x.StaffPositionId == positionId)
                 .ToListAsync();
@@ -351,6 +367,7 @@ public class StaffPositionService(
             // stops them picking up shifts.
             List<string> holders = await ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("Users who hold the position, to assign them the newly required training")
                 .TagWithCallSite()
                 .Where(x => x.StaffPositionId == positionId && x.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
                 .Select(x => x.UserId)
@@ -380,6 +397,7 @@ public class StaffPositionService(
 
             StaffPosition? position = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("Staff position by id, before working out its training coverage")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == positionId);
 
@@ -400,6 +418,7 @@ public class StaffPositionService(
 
             IQueryable<string> holderQuery = ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("Users holding the position, at the manager's location or company-wide, for training coverage")
                 .TagWithCallSite()
                 .Where(x => x.StaffPositionId == positionId && x.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
                 .Select(x => x.UserId);
@@ -416,6 +435,7 @@ public class StaffPositionService(
 
             List<ShiftClaimRules.RequiredCourse> courses = await ctx.Courses
                 .AsNoTracking()
+                .TagWith("Active required courses chosen for the position, for training coverage")
                 .TagWithCallSite()
                 .Where(x => wanted.Contains(x.Id) && x.IsActive && x.CompanyId == position.CompanyId)
                 .Select(x => new ShiftClaimRules.RequiredCourse(positionId, x.Id, x.Name, x.RecurrenceMonths, x.LocationId, x.IsShared))
@@ -431,6 +451,7 @@ public class StaffPositionService(
 
             var memberships = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Location memberships of the position holders, for training coverage")
                 .TagWithCallSite()
                 .Where(x => holders.Contains(x.UserId))
                 .Select(x => new { x.UserId, x.LocationId })
@@ -492,6 +513,7 @@ public class StaffPositionService(
 
             List<UserPosition> positions = await ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("A user's active staff positions, primary first")
                 .TagWithCallSite()
                 .Include(x => x.StaffPosition)
                 .Where(x => x.UserId == userId && x.StaffPosition!.IsActive)
@@ -529,6 +551,8 @@ public class StaffPositionService(
 
             List<StaffPosition> positions = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("Active staff positions chosen for a user, to check they all still exist")
+                .TagWithCallSite()
                 .Where(x => distinctIds.Contains(x.Id) && x.IsActive)
                 .ToListAsync();
 
@@ -550,6 +574,8 @@ public class StaffPositionService(
             }
 
             List<UserPosition> existing = await ctx.UserPositions
+                .TagWith("A user's existing position links, to update them to the chosen set")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToListAsync();
 
@@ -611,6 +637,7 @@ public class StaffPositionService(
 
             List<UserPosition> primaries = await ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("Primary active position for each of the given users")
                 .TagWithCallSite()
                 .Include(x => x.StaffPosition)
                 .Where(x => ids.Contains(x.UserId) && x.IsPrimary && x.StaffPosition!.IsActive)

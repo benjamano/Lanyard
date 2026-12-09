@@ -30,6 +30,7 @@ public class PartyStaffingService(
     internal static IQueryable<PartyStaffingRule> ForLocation(ApplicationDbContext ctx, int locationId) =>
         ctx.PartyStaffingRules
             .AsNoTracking()
+            .TagWith("Active party staffing rules at a location with their positions")
             .TagWithCallSite()
             .Include(x => x.StaffPosition)
             .Where(x => x.LocationId == locationId && x.IsActive);
@@ -89,6 +90,7 @@ public class PartyStaffingService(
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active location the staffing rule is for")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == rule.LocationId && x.IsActive);
 
@@ -101,7 +103,7 @@ public class PartyStaffingService(
 
             if (rule.Id != Guid.Empty)
             {
-                existing = await ctx.PartyStaffingRules.FirstOrDefaultAsync(x => x.Id == rule.Id && x.LocationId == rule.LocationId && x.IsActive);
+                existing = await ctx.PartyStaffingRules.TagWith("The party staffing rule being saved, to update it").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == rule.Id && x.LocationId == rule.LocationId && x.IsActive);
 
                 if (existing is null)
                 {
@@ -111,6 +113,7 @@ public class PartyStaffingService(
 
             StaffPosition? position = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("The staff position the rule is for, to check it is still available")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == rule.StaffPositionId && x.CompanyId == location.CompanyId);
 
@@ -121,6 +124,7 @@ public class PartyStaffingService(
 
             List<PartyStaffingRule> others = await ctx.PartyStaffingRules
                 .AsNoTracking()
+                .TagWith("Other rules for the same position at the location, to catch duplicates")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == rule.LocationId && x.IsActive && x.StaffPositionId == rule.StaffPositionId && x.Id != rule.Id)
                 .ToListAsync();
@@ -178,7 +182,7 @@ public class PartyStaffingService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            PartyStaffingRule? rule = await ctx.PartyStaffingRules.FirstOrDefaultAsync(x => x.Id == ruleId && x.IsActive);
+            PartyStaffingRule? rule = await ctx.PartyStaffingRules.TagWith("The party staffing rule to remove").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == ruleId && x.IsActive);
 
             if (rule is null || !SchedulingAccess.CanManageLocation(scope, rule.LocationId))
             {

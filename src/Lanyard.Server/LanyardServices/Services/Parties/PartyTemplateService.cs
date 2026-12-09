@@ -32,6 +32,7 @@ public class PartyTemplateService(IDbContextFactory<ApplicationDbContext> factor
 
             PartyDocumentTemplate? template = await ctx.PartyDocumentTemplates
                 .AsNoTracking()
+                .TagWith("Company's saved template for one party document, for editing or printing")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == companyId && x.Document == document);
 
@@ -72,7 +73,7 @@ public class PartyTemplateService(IDbContextFactory<ApplicationDbContext> factor
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            PartyDocumentTemplate? existing = await ctx.PartyDocumentTemplates
+            PartyDocumentTemplate? existing = await ctx.PartyDocumentTemplates.TagWith("Existing party document template for the company, to update or create").TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == template.CompanyId && x.Document == template.Document);
 
             if (existing is null)

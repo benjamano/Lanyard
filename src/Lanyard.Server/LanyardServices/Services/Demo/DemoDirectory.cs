@@ -63,6 +63,7 @@ public sealed class DemoDirectory(ISystemDbContextFactory factory, TimeProvider 
 
             isDemo = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Whether the user belongs to a location in a demo company")
                 .TagWithCallSite()
                 .AnyAsync(m => m.UserId == userId && demoCompanyIds.Contains(m.Location!.CompanyId));
         }
@@ -84,6 +85,7 @@ public sealed class DemoDirectory(ISystemDbContextFactory factory, TimeProvider 
 
         var location = await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("The demo location a demo user signs in to")
             .TagWithCallSite()
             .Where(m => m.UserId == userId && m.Location!.IsActive && demoCompanyIds.Contains(m.Location.CompanyId))
             .OrderBy(m => m.LocationId)
@@ -112,6 +114,7 @@ public sealed class DemoDirectory(ISystemDbContextFactory factory, TimeProvider 
 
         HashSet<int> ids = [.. await ctx.Companies
             .AsNoTracking()
+            .TagWith("Ids of the demo companies, cached briefly")
             .TagWithCallSite()
             .Where(x => x.IsDemo)
             .Select(x => x.Id)

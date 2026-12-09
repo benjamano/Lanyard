@@ -24,6 +24,7 @@ public static class OperationsAlertRecipients
                     && membership.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId
                 select membership.UserId)
             .AsNoTracking()
+            .TagWith("Admins of the company by location membership, to notify about an alert")
             .TagWithCallSite()
             .Distinct()
             .ToListAsync(cancellationToken);
@@ -36,6 +37,7 @@ public static class OperationsAlertRecipients
 
         HashSet<string> locked = [.. await ctx.Users
             .AsNoTracking()
+            .TagWith("Which of the alert recipients are locked out, to leave them out")
             .TagWithCallSite()
             .Where(x => everyone.Contains(x.Id) && x.LockoutEnd != null && x.LockoutEnd > nowUtc)
             .Select(x => x.Id)

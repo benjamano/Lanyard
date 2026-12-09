@@ -31,6 +31,7 @@ public class DmxFixtureService(
 
             List<DmxFixture> fixtures = await context.DmxFixtures
                 .AsNoTracking()
+                .TagWith("Active fixtures patched on one kiosk with their modes and channels, for the DMX desk")
                 .TagWithCallSite()
                 .Include(f => f.FixtureMode)
                     .ThenInclude(m => m!.Definition)
@@ -140,6 +141,7 @@ public class DmxFixtureService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxFixture? existingFixture = await context.DmxFixtures
+                .TagWith("Active fixture by id, loaded to edit its name and patch")
                 .TagWithCallSite()
                 .Where(f => f.Id == fixtureId && f.IsActive)
                 .FirstOrDefaultAsync();
@@ -205,6 +207,7 @@ public class DmxFixtureService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxFixture? fixture = await context.DmxFixtures
+                .TagWith("Active fixture by id, loaded to delete it")
                 .TagWithCallSite()
                 .Where(f => f.Id == fixtureId && f.IsActive)
                 .FirstOrDefaultAsync();
@@ -251,6 +254,7 @@ public class DmxFixtureService(
     private static Task<DmxFixtureMode?> FindModeAsync(ApplicationDbContext context, Guid fixtureModeId) =>
         context.DmxFixtureModes
             .AsNoTracking()
+            .TagWith("Fixture mode with its definition and channels, to validate a fixture patch")
             .TagWithCallSite()
             .Include(m => m.Definition)
             .Include(m => m.Channels)
@@ -294,6 +298,7 @@ public class DmxFixtureService(
 
         List<OverlapCandidate> candidates = await context.DmxFixtures
             .AsNoTracking()
+            .TagWith("Active fixtures on a kiosk whose channels overlap a range, for patch overlap warnings")
             .TagWithCallSite()
             .Where(f => f.ClientId == clientId && f.IsActive && f.Id != excludeFixtureId)
             .Where(f => f.StartChannel <= lastChannel && f.StartChannel + f.FixtureMode!.ChannelCount - 1 >= startChannel)

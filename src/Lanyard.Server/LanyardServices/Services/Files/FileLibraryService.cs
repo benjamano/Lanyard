@@ -62,7 +62,7 @@ public sealed class FileLibraryService(
 
             string? search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim().ToLowerInvariant();
 
-            IQueryable<FileMetadata> files = Library(db).Where(x => x.IsActive);
+            IQueryable<FileMetadata> files = Library(db).TagWith("Active library files in the folder (or all folders) matching the search, for the file list").TagWithCallSite().Where(x => x.IsActive);
 
             if (!query.AllFolders)
                 files = files.Where(x => x.FolderId == query.FolderId);
@@ -132,7 +132,7 @@ public sealed class FileLibraryService(
             await using ApplicationDbContext db = await dbFactory.CreateDbContextAsync(cancellationToken);
             FolderGraph graph = await FolderGraph.LoadAsync(db, cancellationToken);
 
-            FileRow? row = await SelectRows(Library(db).Where(x => x.Id == fileId && x.IsActive)).FirstOrDefaultAsync(cancellationToken);
+            FileRow? row = await SelectRows(Library(db).TagWith("One active library file by id, for its details").TagWithCallSite().Where(x => x.Id == fileId && x.IsActive)).FirstOrDefaultAsync(cancellationToken);
 
             if (row is null || !graph.IsFileVisible(row.FolderId, sharedOnly))
                 return Result<FileListItem>.Fail("File not found.");
@@ -179,7 +179,7 @@ public sealed class FileLibraryService(
             await using ApplicationDbContext db = await dbFactory.CreateDbContextAsync(cancellationToken);
             FolderGraph graph = await FolderGraph.LoadAsync(db, cancellationToken);
 
-            List<FileRow> rows = await SelectRows(Library(db)).ToListAsync(cancellationToken);
+            List<FileRow> rows = await SelectRows(Library(db).TagWith("Every library file, active and binned, to total up storage use").TagWithCallSite()).ToListAsync(cancellationToken);
 
             List<FileRow> live = rows.Where(x => x.IsActive && graph.IsFileVisible(x.FolderId, sharedOnly: false)).ToList();
             List<FileRow> binned = rows.Where(x => !x.IsActive || (x.FolderId is Guid f && !graph.IsLive(f))).ToList();
@@ -210,7 +210,7 @@ public sealed class FileLibraryService(
             List<Guid> folders = folderIds.Where(x => graph.IsVisible(x, sharedOnly)).ToList();
             List<Guid> subtree = folders.SelectMany(graph.SubtreeOf).Where(graph.IsLive).Distinct().ToList();
 
-            List<FileRow> rows = await SelectRows(Library(db).Where(x => x.IsActive && (fileIds.Contains(x.Id) || (x.FolderId != null && subtree.Contains(x.FolderId.Value)))))
+            List<FileRow> rows = await SelectRows(Library(db).TagWith("Active files picked or inside the picked folders, for a zip download").TagWithCallSite().Where(x => x.IsActive && (fileIds.Contains(x.Id) || (x.FolderId != null && subtree.Contains(x.FolderId.Value)))))
                 .ToListAsync(cancellationToken);
 
             List<ZipEntryPlan> plan = [];
@@ -278,7 +278,7 @@ public sealed class FileLibraryService(
             FolderGraph graph = await FolderGraph.LoadAsync(db, cancellationToken);
             List<Guid> subtree = folderIds.SelectMany(graph.SubtreeOf).Distinct().ToList();
 
-            List<Guid> ids = await Library(db).AsNoTracking()
+            List<Guid> ids = await Library(db).AsNoTracking().TagWith("Ids of the files inside the given folders and their subfolders").TagWithCallSite()
                 .Where(x => x.FolderId != null && subtree.Contains(x.FolderId.Value))
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
@@ -314,7 +314,7 @@ public sealed class FileLibraryService(
             int succeeded = 0;
 
             HashSet<string> folderNamesThere = new(graph.LiveFolders.Where(x => x.ParentFolderId == destinationFolderId).Select(x => x.Name), StringComparer.OrdinalIgnoreCase);
-            List<Folder> folders = await db.Folders.Where(x => folderIds.Contains(x.Id)).ToListAsync(cancellationToken);
+            List<Folder> folders = await db.Folders.TagWith("The folders being moved, to change their parent").TagWithCallSite().Where(x => folderIds.Contains(x.Id)).ToListAsync(cancellationToken);
 
             foreach (Guid id in folderIds)
             {
@@ -349,9 +349,9 @@ public sealed class FileLibraryService(
             }
 
             HashSet<string> fileNamesThere = new(
-                await Library(db).Where(x => x.IsActive && x.FolderId == destinationFolderId && !fileIds.Contains(x.Id)).Select(x => x.FileName).ToListAsync(cancellationToken),
+                await Library(db).TagWith("Names of active files already in the destination folder, to rename clashes").TagWithCallSite().Where(x => x.IsActive && x.FolderId == destinationFolderId && !fileIds.Contains(x.Id)).Select(x => x.FileName).ToListAsync(cancellationToken),
                 StringComparer.OrdinalIgnoreCase);
-            List<FileMetadata> files = await Library(db).Where(x => fileIds.Contains(x.Id)).ToListAsync(cancellationToken);
+            List<FileMetadata> files = await Library(db).TagWith("The files being moved to the destination folder").TagWithCallSite().Where(x => fileIds.Contains(x.Id)).ToListAsync(cancellationToken);
 
             foreach (Guid id in fileIds)
             {
@@ -406,7 +406,7 @@ public sealed class FileLibraryService(
             await using ApplicationDbContext db = await dbFactory.CreateDbContextAsync(cancellationToken);
             FolderGraph graph = await FolderGraph.LoadAsync(db, cancellationToken);
 
-            Folder? folder = await db.Folders.FirstOrDefaultAsync(x => x.Id == folderId, cancellationToken);
+            Folder? folder = await db.Folders.TagWith("The folder whose sharing with staff is being changed").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == folderId, cancellationToken);
 
             if (folder is null || !graph.IsLive(folderId))
                 return Result<FolderNode>.Fail("Folder not found.");
@@ -465,7 +465,7 @@ public sealed class FileLibraryService(
             List<BulkItemFailure> failures = [];
             int succeeded = 0;
 
-            List<Folder> folders = await db.Folders.Where(x => folderIds.Contains(x.Id)).ToListAsync(cancellationToken);
+            List<Folder> folders = await db.Folders.TagWith("The folders being moved to the Recycle bin").TagWithCallSite().Where(x => folderIds.Contains(x.Id)).ToListAsync(cancellationToken);
 
             foreach (Guid id in folderIds)
             {
@@ -483,7 +483,7 @@ public sealed class FileLibraryService(
                 succeeded++;
             }
 
-            List<FileMetadata> files = await Library(db).Where(x => fileIds.Contains(x.Id)).ToListAsync(cancellationToken);
+            List<FileMetadata> files = await Library(db).TagWith("The files being moved to the Recycle bin").TagWithCallSite().Where(x => fileIds.Contains(x.Id)).ToListAsync(cancellationToken);
 
             foreach (Guid id in fileIds)
             {
@@ -532,7 +532,7 @@ public sealed class FileLibraryService(
             int succeeded = 0;
 
             // Folders first, so a file restored in the same go can land back in its restored folder.
-            List<Folder> folders = await db.Folders.Where(x => folderIds.Contains(x.Id)).ToListAsync(cancellationToken);
+            List<Folder> folders = await db.Folders.TagWith("The folders being restored from the Recycle bin").TagWithCallSite().Where(x => folderIds.Contains(x.Id)).ToListAsync(cancellationToken);
             HashSet<Guid> restoredFolders = [];
 
             foreach (Guid id in folderIds)
@@ -569,7 +569,7 @@ public sealed class FileLibraryService(
                 succeeded++;
             }
 
-            List<FileMetadata> files = await Library(db).Where(x => fileIds.Contains(x.Id)).ToListAsync(cancellationToken);
+            List<FileMetadata> files = await Library(db).TagWith("The files being restored from the Recycle bin").TagWithCallSite().Where(x => fileIds.Contains(x.Id)).ToListAsync(cancellationToken);
             // Keyed by folder, with Guid.Empty for the top level (a dictionary can't take a null key).
             Dictionary<Guid, HashSet<string>> namesByFolder = [];
 
@@ -579,7 +579,7 @@ public sealed class FileLibraryService(
 
                 if (!namesByFolder.TryGetValue(key, out HashSet<string>? names))
                 {
-                    names = new(await Library(db).Where(x => x.IsActive && x.FolderId == folderId).Select(x => x.FileName).ToListAsync(cancellationToken), StringComparer.OrdinalIgnoreCase);
+                    names = new(await Library(db).TagWith("Names of active files in the folder a file is restored to, to avoid name clashes").TagWithCallSite().Where(x => x.IsActive && x.FolderId == folderId).Select(x => x.FileName).ToListAsync(cancellationToken), StringComparer.OrdinalIgnoreCase);
                     namesByFolder[key] = names;
                 }
 
@@ -718,7 +718,7 @@ public sealed class FileLibraryService(
 
                 List<Guid> subtreeFolders = folderIds.SelectMany(graph.SubtreeOf).ToList();
 
-                rows = await SelectRows(db.FileMetadata.Where(x => fileIds.Contains(x.Id) || (x.FolderId != null && subtreeFolders.Contains(x.FolderId.Value))))
+                rows = await SelectRows(db.FileMetadata.TagWith("Files picked or inside the picked folders, to check they are unused before deleting for good").TagWithCallSite().Where(x => fileIds.Contains(x.Id) || (x.FolderId != null && subtreeFolders.Contains(x.FolderId.Value))))
                     .ToListAsync(cancellationToken);
             }
 
@@ -813,7 +813,7 @@ public sealed class FileLibraryService(
 
                 await using ApplicationDbContext db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
-                List<FileMetadata> leftovers = await db.FileMetadata.Where(x => x.FolderId != null && subtree.Contains(x.FolderId.Value)).ToListAsync(cancellationToken);
+                List<FileMetadata> leftovers = await db.FileMetadata.TagWith("Files still inside a folder being deleted for good, to move them to the top level").TagWithCallSite().Where(x => x.FolderId != null && subtree.Contains(x.FolderId.Value)).ToListAsync(cancellationToken);
 
                 foreach (FileMetadata leftover in leftovers)
                     leftover.FolderId = null;
@@ -823,7 +823,7 @@ public sealed class FileLibraryService(
                 // Deepest first, so no folder is removed while a subfolder still points at it.
                 foreach (Guid id in graph.SubtreeOf(folderId).Reverse())
                 {
-                    Folder? doomed = await db.Folders.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+                    Folder? doomed = await db.Folders.TagWith("A folder to remove for good, deepest subfolder first").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
                     if (doomed is null)
                         continue;
@@ -851,7 +851,7 @@ public sealed class FileLibraryService(
         FolderGraph graph = await FolderGraph.LoadAsync(db, cancellationToken);
         List<Guid> deadFolders = graph.AllFolders.Where(x => !graph.IsLive(x.Id)).Select(x => x.Id).ToList();
 
-        List<FileRow> rows = await SelectRows(Library(db).Where(x => !x.IsActive || (x.FolderId != null && deadFolders.Contains(x.FolderId.Value))))
+        List<FileRow> rows = await SelectRows(Library(db).TagWith("Binned files and files in binned folders, for the Recycle bin").TagWithCallSite().Where(x => !x.IsActive || (x.FolderId != null && deadFolders.Contains(x.FolderId.Value))))
             .ToListAsync(cancellationToken);
 
         List<BinItem> items = BinTopLevel(graph, rows);
@@ -984,7 +984,7 @@ public sealed class FileLibraryService(
         if (wanted.Count == 0)
             return [];
 
-        var users = await db.Users.AsNoTracking().TagWithCallSite()
+        var users = await db.Users.AsNoTracking().TagWith("Names of the users who uploaded or deleted files, for display").TagWithCallSite()
             .Where(x => wanted.Contains(x.Id) || (x.UserName != null && wanted.Contains(x.UserName)))
             .Select(x => new { x.Id, x.UserName, x.FirstName, x.LastName })
             .ToListAsync(cancellationToken);
@@ -1007,7 +1007,7 @@ public sealed class FileLibraryService(
 
     private static async Task<Dictionary<Guid, (int Count, long Bytes)>> CountFilesByFolderAsync(ApplicationDbContext db, CancellationToken cancellationToken)
     {
-        var counts = await Library(db).AsNoTracking()
+        var counts = await Library(db).AsNoTracking().TagWith("Number and total size of active files per folder").TagWithCallSite()
             .Where(x => x.IsActive && x.FolderId != null)
             .GroupBy(x => x.FolderId!.Value)
             .Select(g => new { FolderId = g.Key, Count = g.Count(), Bytes = g.Sum(x => x.FileSize) })
@@ -1113,7 +1113,7 @@ public sealed class FileLibraryService(
         }
 
         public static async Task<FolderGraph> LoadAsync(ApplicationDbContext db, CancellationToken cancellationToken) =>
-            new(await db.Folders.AsNoTracking().TagWithCallSite()
+            new(await db.Folders.AsNoTracking().TagWith("Every folder, live or binned, to build the folder tree").TagWithCallSite()
                 .Select(x => new FolderRow(x.Id, x.Name, x.ParentFolderId, x.IsActive, x.IsSharedWithStaff, x.CreatedAt, x.DeletedAt, x.DeletedByUserId))
                 .ToListAsync(cancellationToken));
 

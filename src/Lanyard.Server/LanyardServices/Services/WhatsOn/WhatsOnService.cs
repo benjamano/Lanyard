@@ -62,6 +62,7 @@ public class WhatsOnService(
             {
                 inCompany = await ctx.Locations
                     .AsNoTracking()
+                    .TagWith("Whether the location is active and belongs to the dashboards company")
                     .TagWithCallSite()
                     .AnyAsync(x => x.Id == locationId && x.CompanyId == companyId && x.IsActive);
             }
@@ -95,6 +96,7 @@ public class WhatsOnService(
         {
             companyId = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Company that owns a location, for the whats-on page")
                 .TagWithCallSite()
                 .Where(x => x.Id == locationId)
                 .Select(x => (int?)x.CompanyId)
@@ -160,6 +162,7 @@ public class WhatsOnService(
 
         List<Shift> shifts = await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Published shifts with staff at a location in a date range, for whats-on")
             .TagWithCallSite()
             .Include(x => x.User)
             .Where(x => x.LocationId == locationId
@@ -178,6 +181,7 @@ public class WhatsOnService(
 
         Dictionary<Guid, StaffPosition> positions = await ctx.StaffPositions
             .AsNoTracking()
+            .TagWith("Staff positions for the shifts shown on whats-on")
             .TagWithCallSite()
             .Where(x => positionIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id);

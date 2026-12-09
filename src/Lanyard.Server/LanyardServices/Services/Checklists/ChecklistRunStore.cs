@@ -42,6 +42,7 @@ internal static class ChecklistRunStore
         }
 
         List<Checklist> checklists = await ctx.Checklists
+            .TagWith("Active checklists at the location with their active tasks, to create the day's runs")
             .TagWithCallSite()
             .Include(x => x.Tasks.Where(t => t.IsActive))
             .Where(x => x.LocationId == location.Id && x.IsActive)
@@ -54,6 +55,7 @@ internal static class ChecklistRunStore
 
         List<LocationOpeningHours> hours = await ctx.LocationOpeningHours
             .AsNoTracking()
+            .TagWith("Active opening hours at the location, to time the day's checklist runs")
             .TagWithCallSite()
             .Where(x => x.LocationId == location.Id && x.IsActive)
             .ToListAsync(cancellationToken);
@@ -61,6 +63,7 @@ internal static class ChecklistRunStore
         RotaHolidayDay holiday = RotaHolidayRules.For(await RotaHolidayService.ForRangeAsync(ctx, location.Id, day, day), day);
 
         List<ChecklistRun> existing = await ctx.ChecklistRuns
+            .TagWith("Existing runs at the location for the day with items and ticks, to avoid duplicates")
             .TagWithCallSite()
             .Include(x => x.Items)
             .ThenInclude(x => x.Completions)
@@ -182,16 +185,19 @@ internal static class ChecklistRunStore
 
         bool onRota = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Whether the user has a published shift at the location that day")
                 .TagWithCallSite()
                 .AnyAsync(x => x.IsActive && x.PublishedDateUtc != null && x.UserId == userId && x.LocationId == locationId
                     && x.StartUtc >= start && x.StartUtc < end, cancellationToken)
             || await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("Whether the user is clocked in at the location right now")
                 .TagWithCallSite()
                 .AnyAsync(x => x.IsActive && x.UserId == userId && x.LocationId == locationId && x.ClockOutUtc == null, cancellationToken);
 
         HashSet<Guid> positions = [.. await ctx.UserPositions
             .AsNoTracking()
+            .TagWith("Staff positions the user holds, for checklist position rules")
             .TagWithCallSite()
             .Where(x => x.UserId == userId)
             .Select(x => x.StaffPositionId)
@@ -210,6 +216,7 @@ internal static class ChecklistRunStore
     {
         List<ChecklistRun> runs = await ctx.ChecklistRuns
             .AsNoTracking()
+            .TagWith("The location's checklist runs for a day with checklist, items and ticks, for the day view")
             .TagWithCallSite()
             .Include(x => x.Checklist)
             .ThenInclude(x => x!.StaffPosition)

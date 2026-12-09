@@ -50,6 +50,7 @@ public class AudioClipActionExecutor(
             // The kiosk's company: the playback service refuses a clip from any other.
             int? companyId = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("The target kiosk's company, so audio clip playback refuses another company's clip")
                 .TagWithCallSite()
                 .Where(x => x.Id == parameters.TargetClientId)
                 .Select(x => (int?)x.CompanyId)

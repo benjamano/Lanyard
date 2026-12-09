@@ -84,6 +84,7 @@ public sealed class BookingImportService : IBookingImportService
 
             BookingImportSettings? settings = await ctx.BookingImportSettings
                 .AsNoTracking()
+                .TagWith("Booking import settings for one location, for the settings screen")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.LocationId == locationId);
 
@@ -109,13 +110,13 @@ public sealed class BookingImportService : IBookingImportService
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             // The company filter means a location in another company simply isn't found.
-            Location? location = await ctx.Locations.FirstOrDefaultAsync(x => x.Id == input.LocationId);
+            Location? location = await ctx.Locations.TagWith("Location being configured for import (company filter hides other companies)").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == input.LocationId);
             if (location is null)
             {
                 return Result<BookingImportSettingsView>.Fail("That location wasn't found.");
             }
 
-            BookingImportSettings? existing = await ctx.BookingImportSettings.FirstOrDefaultAsync(x => x.LocationId == input.LocationId);
+            BookingImportSettings? existing = await ctx.BookingImportSettings.TagWith("Existing import settings for the location, to update or create on save").TagWithCallSite().FirstOrDefaultAsync(x => x.LocationId == input.LocationId);
 
             if (existing is null)
             {
@@ -179,6 +180,7 @@ public sealed class BookingImportService : IBookingImportService
                 await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
                 BookingImportSettings? settings = await ctx.BookingImportSettings
                     .AsNoTracking()
+                    .TagWith("Saved import settings for the location, for the connection test")
                     .TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.LocationId == locationId);
 
@@ -219,7 +221,7 @@ public sealed class BookingImportService : IBookingImportService
             int companyId;
             await using (ApplicationDbContext ctx = await _factory.CreateDbContextAsync())
             {
-                Location? location = await ctx.Locations.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId);
+                Location? location = await ctx.Locations.AsNoTracking().TagWith("Location lookup for a manual import run (company filter applies)").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId);
                 if (location is null)
                 {
                     return Result<BookingImportRunView>.Fail("That location wasn't found.");
@@ -250,6 +252,7 @@ public sealed class BookingImportService : IBookingImportService
 
             List<BookingImportRun> runs = await ctx.BookingImportRuns
                 .AsNoTracking()
+                .TagWith("Recent booking import runs for a location, newest first")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId)
                 .OrderByDescending(x => x.StartedAtUtc)
@@ -294,6 +297,7 @@ public sealed class BookingImportService : IBookingImportService
 
             BookingImportSettings? settings = await ctx.BookingImportSettings
                 .AsNoTracking()
+                .TagWith("Import settings for the location at the start of an import run")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.LocationId == locationId, cancellationToken);
 
@@ -391,6 +395,8 @@ public sealed class BookingImportService : IBookingImportService
         List<string> refs = [.. unique.Select(x => x.Ref)];
 
         Dictionary<string, PartyBooking> existing = await ctx.PartyBookings
+            .TagWith("Existing bookings from this source matching the scraped refs, to update not duplicate")
+            .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.ExternalSource == Source && x.ExternalRef != null && refs.Contains(x.ExternalRef))
             .ToDictionaryAsync(x => x.ExternalRef!, ct);
 
@@ -500,6 +506,8 @@ public sealed class BookingImportService : IBookingImportService
         DateTime windowToUtc = RotaTime.StartOfDayUtc(to.AddDays(1));
 
         List<PartyBooking> dropped = await ctx.PartyBookings
+            .TagWith("Bookings from this source in the window that the latest scrape no longer lists")
+            .TagWithCallSite()
             .Where(x => x.LocationId == locationId
                 && x.ExternalSource == Source
                 && x.Status == PartyBookingStatus.Booked

@@ -28,6 +28,7 @@ public sealed class ClientUpdatePolicyService(
 
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("One kiosk client, to work out its update target")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == clientId, cancellationToken);
 
@@ -59,6 +60,7 @@ public sealed class ClientUpdatePolicyService(
 
             List<Client> clients = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("All kiosk clients, to work out their update targets")
                 .TagWithCallSite()
                 .ToListAsync(cancellationToken);
 
@@ -130,6 +132,7 @@ public sealed class ClientUpdatePolicyService(
 
             // Tenant-filtered: another company's client simply isn't found.
             Client? client = await ctx.Clients
+                .TagWith("Kiosk client to change its update settings (tenant-filtered)")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == clientId, cancellationToken);
 

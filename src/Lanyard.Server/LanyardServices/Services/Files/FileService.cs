@@ -89,13 +89,13 @@ public class FileService : IFileService
 
     // The names already used by live, browsable files in a folder, which a new name must avoid.
     private static Task<List<string>> TakenFileNamesAsync(ApplicationDbContext db, Guid? folderId, Guid? exceptFileId, CancellationToken cancellationToken) =>
-        db.FileMetadata.AsNoTracking().TagWithCallSite()
+        db.FileMetadata.AsNoTracking().TagWith("Names of live browsable files in a folder, for unique file naming").TagWithCallSite()
             .Where(x => x.FolderId == folderId && x.IsActive && !x.IsRestricted && !x.IsSystemFile && x.Id != exceptFileId)
             .Select(x => x.FileName)
             .ToListAsync(cancellationToken);
 
     private static Task<List<string>> TakenFolderNamesAsync(ApplicationDbContext db, Guid? parentFolderId, Guid? exceptFolderId, CancellationToken cancellationToken) =>
-        db.Folders.AsNoTracking().TagWithCallSite()
+        db.Folders.AsNoTracking().TagWith("Names of live folders under a parent, for unique folder naming").TagWithCallSite()
             .Where(x => x.ParentFolderId == parentFolderId && x.IsActive && x.Id != exceptFolderId)
             .Select(x => x.Name)
             .ToListAsync(cancellationToken);
@@ -182,7 +182,7 @@ public class FileService : IFileService
                 await using ApplicationDbContext folderCheck = await _dbFactory.CreateDbContextAsync(cancellationToken);
 
                 // A folder in the Recycle bin can't take new files either.
-                if (!await folderCheck.Folders.AnyAsync(x => x.Id == folderId.Value && x.IsActive, cancellationToken))
+                if (!await folderCheck.Folders.TagWith("Whether the upload's target folder exists and is not in the recycle bin").TagWithCallSite().AnyAsync(x => x.Id == folderId.Value && x.IsActive, cancellationToken))
                     return Result<FileMetadata>.Fail("Folder not found.");
             }
 
@@ -295,6 +295,8 @@ public class FileService : IFileService
             {
                 string lowered = metadata.FileName.ToLower();
                 bool clash = await db.FileMetadata.AsNoTracking()
+                    .TagWith("Whether another earlier file in the folder already has the same name (upload race check)")
+                    .TagWithCallSite()
                     .AnyAsync(x => x.FolderId == folderId && x.IsActive && !x.IsRestricted && !x.IsSystemFile
                         && x.Id != metadata.Id && x.FileName.ToLower() == lowered && x.UploadedAt <= metadata.UploadedAt, cancellationToken);
 
@@ -335,7 +337,7 @@ public class FileService : IFileService
 
             await using ApplicationDbContext db = await _dbFactory.CreateDbContextAsync(cancellationToken);
 
-            FileMetadata? file = await db.FileMetadata.FirstOrDefaultAsync(x => x.Id == fileId, cancellationToken);
+            FileMetadata? file = await db.FileMetadata.TagWith("The file to rename").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == fileId, cancellationToken);
 
             if (file == null || file.IsRestricted || !file.IsActive)
                 return Result<FileMetadata>.Fail("File not found.");
@@ -369,24 +371,26 @@ public class FileService : IFileService
         {
             await using ApplicationDbContext db = await _dbFactory.CreateDbContextAsync(cancellationToken);
 
-            FileMetadata? file = await db.FileMetadata.FirstOrDefaultAsync(x => x.Id == fileId, cancellationToken);
+            FileMetadata? file = await db.FileMetadata.TagWith("The file to delete permanently").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == fileId, cancellationToken);
 
             if (file == null || file.IsRestricted != restricted)
                 return Result<bool>.Fail("File not found.");
 
             // Checked up front for a clear message rather than leaving it to the FK's Restrict
             // behaviour at SaveChangesAsync.
-            bool isReferenced = await db.StaffDocuments.AnyAsync(x => x.FileMetadataId == file.Id && x.IsActive, cancellationToken)
-                || await db.CompanyOnboardingStandingAttachments.AnyAsync(x => x.FileMetadataId == file.Id && x.IsActive, cancellationToken);
+            bool isReferenced = await db.StaffDocuments.TagWith("Whether a live staff document uses the file, before deleting it").TagWithCallSite().AnyAsync(x => x.FileMetadataId == file.Id && x.IsActive, cancellationToken)
+                || await db.CompanyOnboardingStandingAttachments.TagWith("Whether a live onboarding email attachment uses the file, before deleting it").TagWithCallSite().AnyAsync(x => x.FileMetadataId == file.Id && x.IsActive, cancellationToken);
 
             if (isReferenced)
                 return Result<bool>.Fail("This file is attached to a staff document or an onboarding email and cannot be deleted.");
 
-            if (await db.AudioClips.AnyAsync(x => x.FileMetadataId == file.Id && x.DeleteDate == null, cancellationToken))
+            if (await db.AudioClips.TagWith("Whether a live audio clip uses the file, before deleting it").TagWithCallSite().AnyAsync(x => x.FileMetadataId == file.Id && x.DeleteDate == null, cancellationToken))
                 return Result<bool>.Fail("This file is an audio clip. Delete the clip first.");
 
             // Deleted clips keep their play history, so they stay; they just let go of the file.
             List<AudioClip> deletedClips = await db.AudioClips
+                .TagWith("Audio clips backed by the file, so they can let go of it before deletion")
+                .TagWithCallSite()
                 .Where(x => x.FileMetadataId == file.Id)
                 .ToListAsync(cancellationToken);
 
@@ -402,11 +406,15 @@ public class FileService : IFileService
             // being deleted, a stale reference to it has no further use, so these are hard-deleted
             // here rather than left as orphaned rows pointing at nothing.
             List<StaffDocument> inactiveStaffDocuments = await db.StaffDocuments
+                .TagWith("Inactive staff documents pointing at the file, to remove them with it")
+                .TagWithCallSite()
                 .Where(x => x.FileMetadataId == file.Id && !x.IsActive)
                 .ToListAsync(cancellationToken);
             db.StaffDocuments.RemoveRange(inactiveStaffDocuments);
 
             List<CompanyOnboardingStandingAttachment> inactiveStandingAttachments = await db.CompanyOnboardingStandingAttachments
+                .TagWith("Inactive onboarding attachments pointing at the file, to remove them with it")
+                .TagWithCallSite()
                 .Where(x => x.FileMetadataId == file.Id && !x.IsActive)
                 .ToListAsync(cancellationToken);
             db.CompanyOnboardingStandingAttachments.RemoveRange(inactiveStandingAttachments);
@@ -414,6 +422,8 @@ public class FileService : IFileService
             // Retire the song backed by this file (if any) so it drops out of the library.
             // Done before the file row is removed; the FK is configured to null on delete.
             List<Song> songs = await db.Songs
+                .TagWith("Active songs backed by the file, to retire them with it")
+                .TagWithCallSite()
                 .Where(s => s.FileMetadataId == file.Id && s.IsActive)
                 .ToListAsync(cancellationToken);
 
@@ -477,6 +487,7 @@ public class FileService : IFileService
 
             FileMetadata? file = await db.FileMetadata
                 .AsNoTracking()
+                .TagWith("One non-restricted file's metadata by id")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(f => f.Id == fileId && !f.IsRestricted, cancellationToken);
 
@@ -502,6 +513,7 @@ public class FileService : IFileService
             // file in every folder for the root listing (and tracked them all).
             List<FileMetadata> files = await db.FileMetadata
                 .AsNoTracking()
+                .TagWith("Live browsable files in a folder, for the file list")
                 .TagWithCallSite()
                 .Where(f => f.FolderId == folderId && f.IsActive && !f.IsRestricted && !f.IsSystemFile)
                 .OrderBy(f => f.FileName)
@@ -539,7 +551,7 @@ public class FileService : IFileService
 
             await using ApplicationDbContext db = await _dbFactory.CreateDbContextAsync(cancellationToken);
 
-            if (parentFolderId.HasValue && !await db.Folders.AnyAsync(x => x.Id == parentFolderId.Value && x.IsActive, cancellationToken))
+            if (parentFolderId.HasValue && !await db.Folders.TagWith("Whether the parent folder exists and is live, before creating a folder").TagWithCallSite().AnyAsync(x => x.Id == parentFolderId.Value && x.IsActive, cancellationToken))
                 return Result<Folder>.Fail("Parent folder not found.");
 
             if ((await TakenFolderNamesAsync(db, parentFolderId, null, cancellationToken)).Any(x => FileNameRules.SameName(x, name)))
@@ -580,7 +592,7 @@ public class FileService : IFileService
 
             await using ApplicationDbContext db = await _dbFactory.CreateDbContextAsync(cancellationToken);
 
-            Folder? folder = await db.Folders.FirstOrDefaultAsync(x => x.Id == folderId && x.IsActive, cancellationToken);
+            Folder? folder = await db.Folders.TagWith("The folder to rename").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == folderId && x.IsActive, cancellationToken);
 
             if (folder == null)
                 return Result<Folder>.Fail("Folder not found.");
@@ -611,13 +623,13 @@ public class FileService : IFileService
         {
             await using ApplicationDbContext db = await _dbFactory.CreateDbContextAsync(cancellationToken);
 
-            Folder? folder = await db.Folders.FirstOrDefaultAsync(x => x.Id == folderId, cancellationToken);
+            Folder? folder = await db.Folders.TagWith("The folder to delete").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == folderId, cancellationToken);
 
             if (folder == null)
                 return Result<bool>.Fail("Folder not found.");
 
-            bool hasContents = await db.FileMetadata.AnyAsync(x => x.FolderId == folderId, cancellationToken)
-                || await db.Folders.AnyAsync(x => x.ParentFolderId == folderId, cancellationToken);
+            bool hasContents = await db.FileMetadata.TagWith("Whether any file is in the folder, before deleting it").TagWithCallSite().AnyAsync(x => x.FolderId == folderId, cancellationToken)
+                || await db.Folders.TagWith("Whether any subfolder is in the folder, before deleting it").TagWithCallSite().AnyAsync(x => x.ParentFolderId == folderId, cancellationToken);
 
             if (hasContents)
                 return Result<bool>.Fail("Only an empty folder can be deleted. Move or delete what's in it first.");
@@ -653,6 +665,7 @@ public class FileService : IFileService
             // null means top-level folders only, for the same reason as ListFilesAsync.
             List<Folder> folders = await db.Folders
                 .AsNoTracking()
+                .TagWith("Live subfolders of a folder, for the folder list")
                 .TagWithCallSite()
                 .Where(f => f.ParentFolderId == parentFolderId && f.IsActive)
                 .OrderBy(f => f.Name)
@@ -675,6 +688,7 @@ public class FileService : IFileService
 
             Folder? folder = await db.Folders
                 .AsNoTracking()
+                .TagWith("One live folder by id")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(f => f.Id == folderId && f.IsActive, cancellationToken);
 
@@ -698,6 +712,7 @@ public class FileService : IFileService
 
             FileMetadata? file = await db.FileMetadata
                 .AsNoTracking()
+                .TagWith("One non-restricted file's metadata, to download or stream it")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(f => f.Id == fileId && !f.IsRestricted, cancellationToken);
 
@@ -750,6 +765,7 @@ public class FileService : IFileService
 
             FileMetadata? file = await db.FileMetadata
                 .AsNoTracking()
+                .TagWith("One file's metadata (restricted or not), to open its content")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(f => f.Id == fileId && f.IsRestricted == restricted, cancellationToken);
 
@@ -828,7 +844,7 @@ public class FileService : IFileService
 
         for (int depth = 0; !binned && folderId is Guid current && depth < 64; depth++)
         {
-            var folder = await db.Folders.AsNoTracking().TagWithCallSite()
+            var folder = await db.Folders.AsNoTracking().TagWith("Whether a folder is in the recycle bin and where its parent is, walking up the tree").TagWithCallSite()
                 .Where(x => x.Id == current)
                 .Select(x => new { x.IsActive, x.ParentFolderId })
                 .FirstOrDefaultAsync(cancellationToken);
@@ -919,7 +935,7 @@ public class FileService : IFileService
         {
             await using ApplicationDbContext db = await _dbFactory.CreateDbContextAsync(cancellationToken);
 
-            FileMetadata? file = await db.FileMetadata.AsNoTracking().TagWithCallSite()
+            FileMetadata? file = await db.FileMetadata.AsNoTracking().TagWith("One non-restricted file's metadata, to serve its thumbnail").TagWithCallSite()
                 .FirstOrDefaultAsync(f => f.Id == fileId && !f.IsRestricted, cancellationToken);
 
             string? path = file?.ThumbnailPath;
@@ -952,7 +968,7 @@ public class FileService : IFileService
         {
             await using ApplicationDbContext db = await _dbFactory.CreateDbContextAsync(cancellationToken);
 
-            FileMetadata? file = await db.FileMetadata.FirstOrDefaultAsync(f => f.Id == fileId, cancellationToken);
+            FileMetadata? file = await db.FileMetadata.TagWith("The file to generate a thumbnail for").TagWithCallSite().FirstOrDefaultAsync(f => f.Id == fileId, cancellationToken);
 
             if (file is null || file.ThumbnailPath is not null)
                 return Result<bool>.Ok(false);
@@ -1020,7 +1036,7 @@ public class FileService : IFileService
         {
             await using ApplicationDbContext db = await _dbFactory.CreateDbContextAsync(cancellationToken);
 
-            FileMetadata? file = await db.FileMetadata.FirstOrDefaultAsync(x => x.Id == fileId, cancellationToken);
+            FileMetadata? file = await db.FileMetadata.TagWith("The file to move to another folder").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == fileId, cancellationToken);
 
             if (file == null || file.IsRestricted || !file.IsActive)
                 return Result<FileMetadata>.Fail("File not found.");
@@ -1030,7 +1046,7 @@ public class FileService : IFileService
 
             if (destinationFolderId.HasValue)
             {
-                Folder? destinationFolder = await db.Folders.FirstOrDefaultAsync(x => x.Id == destinationFolderId.Value && x.IsActive, cancellationToken);
+                Folder? destinationFolder = await db.Folders.TagWith("The destination folder for a file move").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == destinationFolderId.Value && x.IsActive, cancellationToken);
 
                 if (destinationFolder == null)
                     return Result<FileMetadata>.Fail("Destination folder not found.");

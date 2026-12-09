@@ -37,9 +37,23 @@ See `src/Lanyard.Server/LanyardServices/Services/Playlists/PlaylistService.cs` f
 
 Chain on every query whose results won't be updated within the same `DbContext` scope (the default for all reads) — skips EF Core's change-tracking snapshot, which is pure overhead for read-only queries.
 
-### `.TagWithCallSite()`
+### `.TagWith("...")` and `.TagWithCallSite()`
 
-Chain alongside `.AsNoTracking()` on any meaningful read query. Embeds the calling file/line as a SQL comment, so a slow query in `pg_stat_statements` or server logs traces straight back to the code that issued it.
+Every EF query — reads, counts, `ExecuteUpdateAsync`/`ExecuteDeleteAsync` — carries `.TagWith("...")` with one short line saying what the query does (and what for, when that isn't obvious), followed by `.TagWithCallSite()`. Both become SQL comments: the tag explains a slow query in `pg_stat_statements`, server logs or traces, and the call site points at the file/line that issued it.
+
+```csharp
+await ctx.Shifts
+    .AsNoTracking()
+    .TagWith("Published shifts for one location in a date range, for the rota grid")
+    .TagWithCallSite()
+    .Where(...)
+    .ToListAsync(ct);
+```
+
+- The tag is a constant string literal: no interpolation, ids or personal data.
+- A query built in a local (`var q = ctx.X.TagWith(...)...; q = q.Where(...)`) is tagged where the local is first assigned; a helper returning `IQueryable` is tagged inside the helper.
+- `DbSet.Find`/`FindAsync` can't be tagged — use `.TagWith(...).FirstOrDefaultAsync(x => x.Id == id)`.
+- `QueryTagCoverageTests` (Roslyn scan of the server projects and `.razor` `@code` blocks) fails for any untagged query.
 
 ### `IDbContextFactory<ApplicationDbContext>`
 

@@ -36,6 +36,7 @@ public class GameResultService(
             // Play2Day. The game belongs to whichever company owns the kiosk that played it.
             int? companyId = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Company that owns the kiosk which played a game, to record the result under it")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .Select(x => (int?)x.CompanyId)
@@ -109,6 +110,7 @@ public class GameResultService(
 
             IQueryable<GameResult> query = ctx.GameResults
                 .AsNoTracking()
+                .TagWith("Past games on a kiosk with player scores, for the Recent games widget")
                 .TagWithCallSite()
                 .Include(x => x.PlayerScores)
                 .Where(x => x.ClientId == clientId);
@@ -283,6 +285,7 @@ public class GameResultService(
 
         IQueryable<GameResultPlayerScore> query = ctx.GameResultPlayerScores
             .AsNoTracking()
+            .TagWith("Hall of Fame player scores with their game, for the chosen period and scope")
             .TagWithCallSite()
             .Include(x => x.GameResult);
 

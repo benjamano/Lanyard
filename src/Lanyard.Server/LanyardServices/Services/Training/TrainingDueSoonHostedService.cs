@@ -86,7 +86,7 @@ public class TrainingDueSoonHostedService(
         {
             try
             {
-                UserProfile? user = await ctx.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == assignment.UserId, stoppingToken);
+                UserProfile? user = await ctx.Users.AsNoTracking().TagWith("User to email a training due-soon reminder to").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == assignment.UserId, stoppingToken);
 
                 if (user is null)
                 {

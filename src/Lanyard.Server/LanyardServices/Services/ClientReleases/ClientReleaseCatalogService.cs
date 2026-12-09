@@ -41,6 +41,7 @@ public sealed class ClientReleaseCatalogService(
 
             List<ClientRelease> releases = await ctx.ClientReleases
                 .AsNoTracking()
+                .TagWith("All stored kiosk client releases, sorted by version for the releases list")
                 .TagWithCallSite()
                 .ToListAsync(cancellationToken);
 
@@ -184,6 +185,7 @@ public sealed class ClientReleaseCatalogService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             Dictionary<string, ClientRelease> existing = await ctx.ClientReleases
+                .TagWith("Stored kiosk client releases by version, to see which GitHub releases are new")
                 .TagWithCallSite()
                 .ToDictionaryAsync(x => x.Version, cancellationToken);
 

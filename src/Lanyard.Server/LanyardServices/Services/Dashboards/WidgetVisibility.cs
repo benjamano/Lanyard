@@ -94,6 +94,7 @@ public class WidgetVisibilityService(
                 ? []
                 : await ctx.Clients
                     .AsNoTracking()
+                    .TagWith("Kiosks named in widget conditions, with their company and name")
                     .TagWithCallSite()
                     .Where(c => clientIds.Contains(c.Id))
                     .ToDictionaryAsync(c => c.Id, c => new AutomationClientInfo(c.CompanyId, c.Name));
@@ -103,6 +104,7 @@ public class WidgetVisibilityService(
                 ? []
                 : (await ctx.Locations
                     .AsNoTracking()
+                    .TagWith("Active locations named in widget conditions, with their opening hours")
                     .TagWithCallSite()
                     .Where(l => locationIds.Contains(l.Id) && l.IsActive)
                     .Select(l => new { l.Id, l.CompanyId, l.Name, Hours = l.OpeningHours.Where(h => h.IsActive).ToList() })

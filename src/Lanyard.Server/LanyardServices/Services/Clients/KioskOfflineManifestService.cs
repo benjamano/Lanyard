@@ -44,6 +44,7 @@ public class KioskOfflineManifestService(
 
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("The kiosk, for building its offline manifest")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == clientId, cancellationToken);
 
@@ -54,6 +55,7 @@ public class KioskOfflineManifestService(
 
             List<ClientProjectionSettings> settings = await ctx.ClientProjectionSettings
                 .AsNoTracking()
+                .TagWith("The kiosk's active display assignments with their shows, for the offline manifest")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId && x.IsActive)
                 .Where(x => x.ProjectionProgram != null && x.ProjectionProgram.IsActive && x.ProjectionProgram.CompanyId == client.CompanyId)
@@ -71,6 +73,7 @@ public class KioskOfflineManifestService(
             // the startup sweep hasn't reached it) is converted now, as the runner would.
             List<Guid> unconverted = await ctx.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("Assigned shows with no revision yet, to convert them before building the offline manifest")
                 .TagWithCallSite()
                 .Where(p => showIds.Contains(p.Id) && !p.Revisions.Any(r => r.IsActive))
                 .Select(p => p.Id)
@@ -83,6 +86,7 @@ public class KioskOfflineManifestService(
 
             Dictionary<Guid, List<ShowScene>> scenesByShow = (await ctx.ShowRevisions
                 .AsNoTracking()
+                .TagWith("Published revisions with scenes and layers of the assigned shows, for the offline manifest")
                 .TagWithCallSite()
                 .Where(r => showIds.Contains(r.ProjectionProgramId) && r.IsActive && r.State == ShowRevisionState.Published)
                 .Include(r => r.Scenes.Where(s => s.IsActive))
@@ -161,6 +165,7 @@ public class KioskOfflineManifestService(
 
         return await ctx.FileMetadata
             .AsNoTracking()
+            .TagWith("Files the offline shows use, for the offline manifest media list")
             .TagWithCallSite()
             .Where(x => fileIds.Contains(x.Id) && x.CompanyId == companyId && x.IsActive)
             .ToDictionaryAsync(x => x.Id, cancellationToken);

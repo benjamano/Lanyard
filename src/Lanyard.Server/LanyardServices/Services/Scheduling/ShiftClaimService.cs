@@ -45,6 +45,7 @@ public class ShiftClaimService(
 
             List<int> myLocations = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Locations the user works at, to find open shifts and swaps they could take")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .Select(x => x.LocationId)
@@ -52,6 +53,7 @@ public class ShiftClaimService(
 
             List<ShiftClaim> myOpenClaims = await ctx.ShiftClaims
                 .AsNoTracking()
+                .TagWith("The user's open shift requests with their shifts, for their requests list")
                 .TagWithCallSite()
                 .Include(x => x.Shift).ThenInclude(x => x!.Location)
                 .Include(x => x.Shift).ThenInclude(x => x!.StaffPosition)
@@ -74,6 +76,7 @@ public class ShiftClaimService(
             // Open shifts at the person's locations.
             List<Shift> openShifts = await ShiftClaimRules.Settled(ctx.Shifts)
                 .AsNoTracking()
+                .TagWith("Open (unassigned) shifts at the user's locations in the coming weeks, for the open shifts list")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .Include(x => x.StaffPosition)
@@ -107,6 +110,7 @@ public class ShiftClaimService(
             // Colleagues' swap requests the person could answer.
             List<ShiftClaim> swaps = await ctx.ShiftClaims
                 .AsNoTracking()
+                .TagWith("Colleagues' pending swap requests at the user's locations that they could answer")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Include(x => x.Shift).ThenInclude(x => x!.Location)
@@ -119,6 +123,7 @@ public class ShiftClaimService(
 
             List<Shift> myShifts = await ShiftClaimRules.Settled(ctx.Shifts)
                 .AsNoTracking()
+                .TagWith("The user's own upcoming shifts, to match against colleagues' swap requests")
                 .TagWithCallSite()
                 .Include(x => x.StaffPosition)
                 .Where(x => x.UserId == userId && x.StartUtc > now && x.StartUtc < horizon)
@@ -169,6 +174,7 @@ public class ShiftClaimService(
 
             List<ShiftClaim> offersOnMine = await ctx.ShiftClaims
                 .AsNoTracking()
+                .TagWith("Open offers on the user's own swap requests")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Include(x => x.OfferedShift).ThenInclude(x => x!.StaffPosition)
@@ -206,6 +212,7 @@ public class ShiftClaimService(
 
             List<ShiftClaim> claims = await ctx.ShiftClaims
                 .AsNoTracking()
+                .TagWith("The user's open requests on upcoming shifts")
                 .TagWithCallSite()
                 .Open()
                 .Where(x => x.UserId == userId && x.Shift!.StartUtc > now)
@@ -407,7 +414,7 @@ public class ShiftClaimService(
             DateTime now = Now;
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ShiftClaim? swap = await ctx.ShiftClaims.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == swapClaimId && x.Kind == ShiftClaimKind.Swap);
+            ShiftClaim? swap = await ctx.ShiftClaims.AsNoTracking().TagWith("The swap request being offered on, to check it is still open").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == swapClaimId && x.Kind == ShiftClaimKind.Swap);
 
             if (swap is null || swap.Status != ShiftClaimStatus.Pending)
             {
@@ -439,7 +446,10 @@ public class ShiftClaimService(
                 return Result<ShiftClaim>.Fail("You can only swap for a shift at the same location.");
             }
 
-            bool alreadyOffered = await ctx.ShiftClaims.Open().AnyAsync(x => x.ParentClaimId == swapClaimId && x.UserId == userId);
+            bool alreadyOffered = await ctx.ShiftClaims
+                .TagWith("Whether the user has already offered a swap on this request")
+                .TagWithCallSite()
+                .Open().AnyAsync(x => x.ParentClaimId == swapClaimId && x.UserId == userId);
 
             if (alreadyOffered)
             {
@@ -494,8 +504,14 @@ public class ShiftClaimService(
             DateTime now = Now;
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ShiftClaim? offer = await ctx.ShiftClaims.Include(x => x.User).FirstOrDefaultAsync(x => x.Id == offerClaimId && x.Kind == ShiftClaimKind.SwapOffer);
-            ShiftClaim? swap = offer?.ParentClaimId is Guid parentId ? await ctx.ShiftClaims.Include(x => x.User).FirstOrDefaultAsync(x => x.Id == parentId) : null;
+            ShiftClaim? offer = await ctx.ShiftClaims
+                .TagWith("The swap offer being accepted, with who made it")
+                .TagWithCallSite()
+                .Include(x => x.User).FirstOrDefaultAsync(x => x.Id == offerClaimId && x.Kind == ShiftClaimKind.SwapOffer);
+            ShiftClaim? swap = offer?.ParentClaimId is Guid parentId ? await ctx.ShiftClaims
+                .TagWith("The swap request the offer belongs to, with who made it")
+                .TagWithCallSite()
+                .Include(x => x.User).FirstOrDefaultAsync(x => x.Id == parentId) : null;
 
             if (offer is null || swap is null || swap.UserId != userId)
             {
@@ -572,7 +588,10 @@ public class ShiftClaimService(
             DateTime now = Now;
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ShiftClaim? claim = await ctx.ShiftClaims.Include(x => x.Shift).FirstOrDefaultAsync(x => x.Id == claimId);
+            ShiftClaim? claim = await ctx.ShiftClaims
+                .TagWith("The request being withdrawn, with its shift")
+                .TagWithCallSite()
+                .Include(x => x.Shift).FirstOrDefaultAsync(x => x.Id == claimId);
 
             if (claim is null || claim.UserId != userId)
             {
@@ -589,6 +608,8 @@ public class ShiftClaimService(
             if (claim.Kind == ShiftClaimKind.Swap)
             {
                 List<ShiftClaim> offers = await ctx.ShiftClaims
+                    .TagWith("Open offers on the swap being withdrawn, to withdraw too")
+                    .TagWithCallSite()
                     .Open()
                     .Where(x => x.ParentClaimId == claimId)
                     .ToListAsync();
@@ -597,7 +618,10 @@ public class ShiftClaimService(
             }
             else if (claim.Kind == ShiftClaimKind.SwapOffer && claim.ParentClaimId is Guid parentId)
             {
-                ShiftClaim? parent = await ctx.ShiftClaims.FirstOrDefaultAsync(x => x.Id == parentId);
+                ShiftClaim? parent = await ctx.ShiftClaims
+                    .TagWith("The swap that a withdrawn offer belongs to, to put it back to collecting offers")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == parentId);
 
                 // Taking back the offer they'd chosen puts their swap back to collecting offers.
                 if (parent is { Status: ShiftClaimStatus.Accepted })
@@ -635,6 +659,7 @@ public class ShiftClaimService(
 
             List<ShiftClaim> claims = await ctx.ShiftClaims
                 .AsNoTracking()
+                .TagWith("Pending pickup and drop requests and agreed swaps at a location, for the manager's review list")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Include(x => x.Shift).ThenInclude(x => x!.User)
@@ -650,6 +675,7 @@ public class ShiftClaimService(
 
             List<ShiftClaim> acceptedOffers = await ctx.ShiftClaims
                 .AsNoTracking()
+                .TagWith("Accepted offers on the agreed swaps, for the manager's review list")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Include(x => x.OfferedShift).ThenInclude(x => x!.StaffPosition)
@@ -718,7 +744,10 @@ public class ShiftClaimService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ShiftClaim? claim = await ctx.ShiftClaims.Include(x => x.User).FirstOrDefaultAsync(x => x.Id == claimId);
+            ShiftClaim? claim = await ctx.ShiftClaims
+                .TagWith("The request a manager is deciding, with who made it")
+                .TagWithCallSite()
+                .Include(x => x.User).FirstOrDefaultAsync(x => x.Id == claimId);
             Shift? shift = claim is null ? null : await LoadShiftAsync(ctx, claim.ShiftId, tracked: true);
 
             if (claim is null || shift is null)
@@ -732,7 +761,10 @@ public class ShiftClaimService(
             }
 
             ShiftClaim? offer = claim.Kind == ShiftClaimKind.Swap
-                ? await ctx.ShiftClaims.Include(x => x.User).FirstOrDefaultAsync(x => x.ParentClaimId == claim.Id && x.Status == ShiftClaimStatus.Accepted)
+                ? await ctx.ShiftClaims
+                    .TagWith("The accepted offer on the swap being decided, with who made it")
+                    .TagWithCallSite()
+                    .Include(x => x.User).FirstOrDefaultAsync(x => x.ParentClaimId == claim.Id && x.Status == ShiftClaimStatus.Accepted)
                 : null;
 
             if (OwnRequest(scope, claim.UserId, deciderUserId) is not null
@@ -782,6 +814,8 @@ public class ShiftClaimService(
 
                     // Everyone else who asked is told it went to someone else.
                     List<ShiftClaim> others = await ctx.ShiftClaims
+                        .TagWith("Other pending pickup requests for the same shift, to reject once one is approved")
+                        .TagWithCallSite()
                         .Where(x => x.ShiftId == shift.Id && x.Id != claim.Id && x.Kind == ShiftClaimKind.Pickup && x.Status == ShiftClaimStatus.Pending)
                         .ToListAsync();
 
@@ -844,6 +878,8 @@ public class ShiftClaimService(
 
                     // The swap is over, so the offers nobody chose are too.
                     List<ShiftClaim> otherOffers = await ctx.ShiftClaims
+                        .TagWith("Other open offers on a swap being rejected, to reject them with it")
+                        .TagWithCallSite()
                         .Open()
                         .Where(x => x.ParentClaimId == claim.Id && x.Id != offer.Id)
                         .ToListAsync();
@@ -981,6 +1017,7 @@ public class ShiftClaimService(
 
             IQueryable<ShiftClaim> waiting = ctx.ShiftClaims
                 .AsNoTracking()
+                .TagWith("Pending shift requests at the location waiting for a manager, for the nav badge count")
                 .TagWithCallSite()
                 .Where(x => x.Shift!.LocationId == locationId && x.Shift.StartUtc > now
                     && ((x.Status == ShiftClaimStatus.Pending && (x.Kind == ShiftClaimKind.Pickup || x.Kind == ShiftClaimKind.Drop))
@@ -1010,6 +1047,7 @@ public class ShiftClaimService(
 
             LocationSchedulingSettings settings = await ctx.LocationSchedulingSettings
                 .AsNoTracking()
+                .TagWith("A location's rota settings (whether shift requests need approval)")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.LocationId == locationId)
                 ?? new LocationSchedulingSettings { LocationId = locationId };
@@ -1034,7 +1072,10 @@ public class ShiftClaimService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            LocationSchedulingSettings? settings = await ctx.LocationSchedulingSettings.FirstOrDefaultAsync(x => x.LocationId == locationId);
+            LocationSchedulingSettings? settings = await ctx.LocationSchedulingSettings
+                .TagWith("A location's rota settings, to change whether shift requests need approval")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.LocationId == locationId);
 
             if (settings is null)
             {
@@ -1078,6 +1119,7 @@ public class ShiftClaimService(
         IQueryable<Shift> shifts = tracked ? ctx.Shifts : ctx.Shifts.AsNoTracking();
 
         return await shifts
+            .TagWith("One shift with its location and position, for a shift request or swap")
             .TagWithCallSite()
             .Include(x => x.Location)
             .Include(x => x.StaffPosition)
@@ -1104,10 +1146,16 @@ public class ShiftClaimService(
         !scope.IsAdmin && claimUserId == viewerUserId ? "This involves your own shift, so another manager needs to decide it." : null;
 
     private static Task<bool> HasOpenClaimAsync(ApplicationDbContext ctx, string userId, Guid shiftId, ShiftClaimKind kind) =>
-        ctx.ShiftClaims.Open().AnyAsync(x => x.UserId == userId && x.ShiftId == shiftId && x.Kind == kind);
+        ctx.ShiftClaims
+            .TagWith("Whether the user already has an open request of this kind on the shift")
+            .TagWithCallSite()
+            .Open().AnyAsync(x => x.UserId == userId && x.ShiftId == shiftId && x.Kind == kind);
 
     private static Task<bool> HasOpenRequestOnOwnShiftAsync(ApplicationDbContext ctx, string userId, Guid shiftId) =>
-        ctx.ShiftClaims.Open().AnyAsync(x => x.UserId == userId && x.ShiftId == shiftId
+        ctx.ShiftClaims
+            .TagWith("Whether the user already has an open drop or swap request on their shift")
+            .TagWithCallSite()
+            .Open().AnyAsync(x => x.UserId == userId && x.ShiftId == shiftId
             && (x.Kind == ShiftClaimKind.Drop || x.Kind == ShiftClaimKind.Swap));
 
     // Loads (tracked) the two shifts of a swap and checks the swap can still happen.
@@ -1164,6 +1212,8 @@ public class ShiftClaimService(
         ShiftClaimRules.Close(offer, ShiftClaimStatus.Approved, null, actingUserId, now);
 
         List<ShiftClaim> otherOffers = await ctx.ShiftClaims
+            .TagWith("Other open offers on a swap that was just agreed, to reject them")
+            .TagWithCallSite()
             .Open()
             .Where(x => x.ParentClaimId == swap.Id && x.Id != offer.Id)
             .ToListAsync();
@@ -1214,13 +1264,14 @@ public class ShiftClaimService(
     }
 
     private static async Task<string> NameOfAsync(ApplicationDbContext ctx, string userId) =>
-        RotaNames.For(await ctx.Users.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId));
+        RotaNames.For(await ctx.Users.AsNoTracking().TagWith("A user, to show their name in a shift request message").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId));
 
     private static string LocationName(Shift shift) => shift.Location?.Name ?? "your location";
 
     private static async Task<Dictionary<int, bool>> ApprovalByLocationAsync(ApplicationDbContext ctx, List<int> locationIds) =>
         await ctx.LocationSchedulingSettings
             .AsNoTracking()
+            .TagWith("Whether shift requests need approval at each of these locations")
             .TagWithCallSite()
             .Where(x => locationIds.Contains(x.LocationId))
             .ToDictionaryAsync(x => x.LocationId, x => x.ClaimsNeedApproval);
@@ -1233,6 +1284,8 @@ public class ShiftClaimService(
         if (ctx.Database.IsRelational())
         {
             int updated = await ctx.Shifts
+                .TagWith("Hand a shift to another person, only if it still belongs to the previous one")
+                .TagWithCallSite()
                 .Where(x => x.Id == shiftId && x.UserId == fromUserId && x.IsActive && x.PublishedDateUtc != null)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.UserId, userId)
@@ -1250,7 +1303,10 @@ public class ShiftClaimService(
         }
 
         // The EF in-memory provider (tests) has no ExecuteUpdate.
-        Shift? shift = await ctx.Shifts.FirstOrDefaultAsync(x => x.Id == shiftId && x.UserId == fromUserId && x.IsActive);
+        Shift? shift = await ctx.Shifts
+            .TagWith("The shift to hand to another person, if it still belongs to the previous one")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.Id == shiftId && x.UserId == fromUserId && x.IsActive);
 
         if (shift is null)
         {

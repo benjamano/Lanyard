@@ -92,6 +92,7 @@ public class KioskEnrolmentService(
 
             // A kiosk asking again (restarted, or its code ran out) replaces its old code.
             List<ClientEnrolmentRequest> earlier = await ctx.ClientEnrolmentRequests
+                .TagWith("Pending pairing requests from this kiosk, replaced when it asks again")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == request.ClientId && x.Status == ClientEnrolmentStatus.Pending)
                 .ToListAsync(cancellationToken);
@@ -145,6 +146,7 @@ public class KioskEnrolmentService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             ClientEnrolmentRequest? row = await ctx.ClientEnrolmentRequests
+                .TagWith("Pairing request by id, for the kiosk polling its enrolment status")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == requestId, cancellationToken);
 
@@ -227,6 +229,7 @@ public class KioskEnrolmentService(
 
             Client? existing = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Existing kiosk record for a pairing request, to check it belongs to this company")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == row.ClientId, cancellationToken);
 
@@ -273,7 +276,7 @@ public class KioskEnrolmentService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             if (locationId is int location
-                && !await ctx.Locations.AsNoTracking().TagWithCallSite().AnyAsync(x => x.Id == location && x.CompanyId == companyId && x.IsActive, cancellationToken))
+                && !await ctx.Locations.AsNoTracking().TagWith("Whether the chosen location is an active location of this company").TagWithCallSite().AnyAsync(x => x.Id == location && x.CompanyId == companyId && x.IsActive, cancellationToken))
             {
                 return Result<Guid>.Fail("That location isn't one of your company's active locations.");
             }
@@ -288,6 +291,7 @@ public class KioskEnrolmentService(
             ClientEnrolmentRequest row = found.Data;
 
             Client? client = await ctx.Clients
+                .TagWith("Existing kiosk record for the pairing request being approved")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == row.ClientId, cancellationToken);
 
@@ -424,6 +428,7 @@ public class KioskEnrolmentService(
         ClientEnrolmentRequest? row = code is null
             ? null
             : await ctx.ClientEnrolmentRequests
+                .TagWith("Pending unexpired pairing request matching the entered code")
                 .TagWithCallSite()
                 .Where(x => x.PairingCodeHash == KioskCredentialService.HashSecret(code) && x.Status == ClientEnrolmentStatus.Pending && x.ExpiresUtc > now)
                 .FirstOrDefaultAsync(cancellationToken);
@@ -456,6 +461,8 @@ public class KioskEnrolmentService(
 
             bool inUse = await ctx.ClientEnrolmentRequests
                 .AsNoTracking()
+                .TagWith("Whether a pairing code is already in use by a pending request")
+                .TagWithCallSite()
                 .AnyAsync(x => x.PairingCodeHash == hash && x.Status == ClientEnrolmentStatus.Pending && x.ExpiresUtc > now, cancellationToken);
 
             if (!inUse)

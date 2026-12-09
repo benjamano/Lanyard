@@ -34,6 +34,7 @@ public partial class DmxFixtureDefinitionService(
 
             List<DmxFixtureDefinition> definitions = await context.DmxFixtureDefinitions
                 .AsNoTracking()
+                .TagWith("Active fixture types with their modes, channels and colour ranges, for the fixture library")
                 .TagWithCallSite()
                 .Include(d => d.Modes)
                     .ThenInclude(m => m.Channels)
@@ -148,6 +149,7 @@ public partial class DmxFixtureDefinitionService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxFixtureDefinition? definition = await context.DmxFixtureDefinitions
+                .TagWith("Active fixture type by id, tracked so it can be deleted")
                 .TagWithCallSite()
                 .Where(d => d.Id == definitionId && d.IsActive)
                 .FirstOrDefaultAsync();
@@ -164,6 +166,7 @@ public partial class DmxFixtureDefinitionService(
 
             List<string> inUseBy = await context.DmxFixtures
                 .AsNoTracking()
+                .TagWith("Names of active fixtures that use the fixture type, to block deleting it")
                 .TagWithCallSite()
                 .Where(f => f.IsActive && f.FixtureMode!.DefinitionId == definitionId)
                 .OrderBy(f => f.Name)
@@ -352,6 +355,7 @@ public partial class DmxFixtureDefinitionService(
             // are never Source = Ofl).
             IQueryable<DmxFixtureDefinition> existingQuery = context.DmxFixtureDefinitions
                 .AsNoTracking()
+                .TagWith("Imported copy of an Open Fixture Library fixture at this revision, to avoid duplicates")
                 .TagWithCallSite()
                 .Where(d => d.IsActive && d.Source == DmxFixtureDefinitionSource.Ofl && d.OflRevision == fixture.Revision);
 

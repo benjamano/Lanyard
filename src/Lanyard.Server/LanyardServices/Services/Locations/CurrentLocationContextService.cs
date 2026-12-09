@@ -130,6 +130,7 @@ public class CurrentLocationContextService(
 
         CachedLocation? location = await ctx.Locations
             .AsNoTracking()
+            .TagWith("One location with its company name, for the cached location scope")
             .TagWithCallSite()
             .Where(x => x.Id == locationId)
             // Same display name as Location.GetDisplayName(), without loading the whole company row.

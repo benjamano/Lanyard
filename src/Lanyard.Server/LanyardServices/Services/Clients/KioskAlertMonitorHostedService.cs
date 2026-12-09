@@ -104,6 +104,7 @@ public partial class KioskAlertMonitorHostedService(
         // Kiosks that have never sent a heartbeat (clients older than 1.0.41) have nothing to judge
         // them by, so only kiosks with a snapshot are watched.
         List<ClientHealthSnapshot> snapshots = await ctx.ClientHealthSnapshots
+            .TagWith("Kiosk health snapshots with location opening hours, for offline and attention alerts")
             .TagWithCallSite()
             .Include(x => x.Client!)
                 .ThenInclude(x => x.Location!)

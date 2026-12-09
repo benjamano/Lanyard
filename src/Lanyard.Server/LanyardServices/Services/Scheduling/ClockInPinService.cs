@@ -50,14 +50,20 @@ public partial class ClockInPinService(
                 return Result<bool>.Fail("You can only set PINs for staff in your own company.");
             }
 
-            bool userExists = await ctx.Users.AnyAsync(x => x.Id == userId);
+            bool userExists = await ctx.Users
+                .TagWith("Whether the user exists, before setting their clock-in PIN")
+                .TagWithCallSite()
+                .AnyAsync(x => x.Id == userId);
 
             if (!userExists)
             {
                 return Result<bool>.Fail("User not found.");
             }
 
-            UserClockInPin? existing = await ctx.UserClockInPins.FirstOrDefaultAsync(x => x.UserId == userId);
+            UserClockInPin? existing = await ctx.UserClockInPins
+                .TagWith("The user's existing clock-in PIN, to replace it")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.UserId == userId);
 
             string hash = _passwordHasher.HashPassword(new UserProfile { Id = userId }, pin);
 
@@ -100,7 +106,10 @@ public partial class ClockInPinService(
                 return Result<bool>.Fail("You can only remove PINs for staff in your own company.");
             }
 
-            UserClockInPin? existing = await ctx.UserClockInPins.FirstOrDefaultAsync(x => x.UserId == userId);
+            UserClockInPin? existing = await ctx.UserClockInPins
+                .TagWith("The user's clock-in PIN, to remove it")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.UserId == userId);
 
             if (existing is not null)
             {
@@ -124,6 +133,7 @@ public partial class ClockInPinService(
 
             DateTime? setDate = await ctx.UserClockInPins
                 .AsNoTracking()
+                .TagWith("When the user's clock-in PIN was set, to show whether they have one")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .Select(x => (DateTime?)x.SetDate)
@@ -150,6 +160,7 @@ public partial class ClockInPinService(
 
             string? hash = await ctx.UserClockInPins
                 .AsNoTracking()
+                .TagWith("The user's clock-in PIN hash, to check a PIN they entered")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .Select(x => x.PinHash)

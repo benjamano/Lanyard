@@ -18,6 +18,7 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
 
             IQueryable<Course> query = ctx.Courses
                 .AsNoTracking()
+                .TagWith("Active courses with location, for the courses list")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                     .ThenInclude(x => x!.Company)
@@ -55,6 +56,7 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
 
             Course? course = await ctx.Courses
                 .AsNoTracking()
+                .TagWith("One active course with its sections, questions and options")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .Include(x => x.Sections.Where(s => s.IsActive))
@@ -107,7 +109,10 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
 
             Course? existingCourse = course.Id == Guid.Empty
                 ? null
-                : await ctx.Courses.FirstOrDefaultAsync(x => x.Id == course.Id);
+                : await ctx.Courses
+                    .TagWith("The existing course being saved")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == course.Id);
 
             if (existingCourse is not null && !scope.IsAdmin && existingCourse.LocationId != scope.LocationId)
             {
@@ -175,7 +180,10 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Course? course = await ctx.Courses.FirstOrDefaultAsync(x => x.Id == courseId);
+            Course? course = await ctx.Courses
+                .TagWith("The course being deleted")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == courseId);
 
             if (course is null)
             {
@@ -210,7 +218,10 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Course? course = await ctx.Courses.FirstOrDefaultAsync(x => x.Id == section.CourseId);
+            Course? course = await ctx.Courses
+                .TagWith("The course a section is being saved on")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == section.CourseId);
 
             if (course is null)
             {
@@ -224,13 +235,19 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
 
             CourseSection? existingSection = section.Id == Guid.Empty
                 ? null
-                : await ctx.CourseSections.FirstOrDefaultAsync(x => x.Id == section.Id);
+                : await ctx.CourseSections
+                    .TagWith("The existing section being saved")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == section.Id);
 
             CourseSection targetSection;
 
             if (existingSection is null)
             {
-                int nextSortOrder = await ctx.CourseSections.CountAsync(x => x.CourseId == section.CourseId && x.IsActive);
+                int nextSortOrder = await ctx.CourseSections
+                    .TagWith("Number of active sections in the course, to put a new one last")
+                    .TagWithCallSite()
+                    .CountAsync(x => x.CourseId == section.CourseId && x.IsActive);
 
                 targetSection = new CourseSection
                 {
@@ -269,6 +286,8 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             CourseSection? section = await ctx.CourseSections
+                .TagWith("The section being deleted, with its course")
+                .TagWithCallSite()
                 .Include(x => x.Course)
                 .FirstOrDefaultAsync(x => x.Id == sectionId);
 
@@ -299,7 +318,10 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Course? course = await ctx.Courses.FirstOrDefaultAsync(x => x.Id == courseId);
+            Course? course = await ctx.Courses
+                .TagWith("The course whose sections are being reordered")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == courseId);
 
             if (course is null)
             {
@@ -312,6 +334,8 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
             }
 
             List<CourseSection> sections = await ctx.CourseSections
+                .TagWith("Active sections of the course, to reorder them")
+                .TagWithCallSite()
                 .Where(x => x.CourseId == courseId && x.IsActive)
                 .ToListAsync();
 
@@ -360,7 +384,10 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Course? course = await ctx.Courses.FirstOrDefaultAsync(x => x.Id == question.CourseId);
+            Course? course = await ctx.Courses
+                .TagWith("The course a question is being saved on")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == question.CourseId);
 
             if (course is null)
             {
@@ -375,6 +402,8 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
             CourseQuestion? existingQuestion = question.Id == Guid.Empty
                 ? null
                 : await ctx.CourseQuestions
+                    .TagWith("The existing question being saved, with its options")
+                    .TagWithCallSite()
                     .Include(x => x.Options)
                     .FirstOrDefaultAsync(x => x.Id == question.Id);
 
@@ -382,7 +411,10 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
 
             if (existingQuestion is null)
             {
-                int nextSortOrder = await ctx.CourseQuestions.CountAsync(x => x.CourseId == question.CourseId && x.IsActive);
+                int nextSortOrder = await ctx.CourseQuestions
+                    .TagWith("Number of active questions in the course, to put a new one last")
+                    .TagWithCallSite()
+                    .CountAsync(x => x.CourseId == question.CourseId && x.IsActive);
 
                 targetQuestion = new CourseQuestion
                 {
@@ -444,6 +476,8 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
 
             CourseQuestion? savedQuestion = await ctx.CourseQuestions
                 .AsNoTracking()
+                .TagWith("The saved question with its active options, to return it")
+                .TagWithCallSite()
                 .Include(x => x.Options.Where(o => o.IsActive))
                 .FirstOrDefaultAsync(x => x.Id == targetQuestion.Id);
 
@@ -469,6 +503,8 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             CourseQuestion? question = await ctx.CourseQuestions
+                .TagWith("The question being deleted, with its course")
+                .TagWithCallSite()
                 .Include(x => x.Course)
                 .FirstOrDefaultAsync(x => x.Id == questionId);
 
@@ -500,7 +536,10 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Course? course = await ctx.Courses.FirstOrDefaultAsync(x => x.Id == courseId);
+            Course? course = await ctx.Courses
+                .TagWith("The course whose questions are being reordered")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == courseId);
 
             if (course is null)
             {
@@ -513,6 +552,8 @@ public class CourseService(IDbContextFactory<ApplicationDbContext> factory) : IC
             }
 
             List<CourseQuestion> questions = await ctx.CourseQuestions
+                .TagWith("Active questions of the course, to reorder them")
+                .TagWithCallSite()
                 .Where(x => x.CourseId == courseId && x.IsActive)
                 .ToListAsync();
 

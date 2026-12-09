@@ -76,6 +76,8 @@ public class BookingImportRetentionHostedService(
         }
 
         int deleted = await ctx.BookingImportRuns
+            .TagWith("Delete booking import runs older than the retention period")
+            .TagWithCallSite()
             .Where(r => r.StartedAtUtc < cutoff)
             .ExecuteDeleteAsync(cancellationToken);
 

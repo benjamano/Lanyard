@@ -38,6 +38,7 @@ internal static class SchedulingAccess
 
         return await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Whether the user belongs to an active location of the manager's company")
             .TagWithCallSite()
             .AnyAsync(x => x.UserId == userId && x.Location!.CompanyId == companyId && x.Location.IsActive);
     }

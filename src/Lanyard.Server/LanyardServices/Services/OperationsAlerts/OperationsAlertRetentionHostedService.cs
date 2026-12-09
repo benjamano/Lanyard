@@ -84,6 +84,8 @@ public class OperationsAlertRetentionHostedService(
         if (ctx.Database.IsRelational())
         {
             deleted = await ctx.OperationsAlerts
+                .TagWith("Delete resolved operations alerts past the retention period")
+                .TagWithCallSite()
                 .Where(x => x.Status == OperationsAlertStatus.Resolved && x.ResolvedAtUtc < cutoff)
                 .ExecuteDeleteAsync(cancellationToken);
         }
@@ -91,6 +93,8 @@ public class OperationsAlertRetentionHostedService(
         {
             // The EF InMemory provider (tests, the integration host) has no ExecuteDelete.
             List<Infrastructure.Models.OperationsAlert> old = await ctx.OperationsAlerts
+                .TagWith("Resolved operations alerts past retention, tracked for removal (test provider fallback)")
+                .TagWithCallSite()
                 .Where(x => x.Status == OperationsAlertStatus.Resolved && x.ResolvedAtUtc < cutoff)
                 .ToListAsync(cancellationToken);
 

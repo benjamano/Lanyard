@@ -125,6 +125,7 @@ public class MissedClockInAlertHostedService(
     {
         List<int> companyIds = await ctx.Companies
             .AsNoTracking()
+            .TagWith("Active non-demo companies, for the missed clock-in check")
             .TagWithCallSite()
             .Where(x => x.IsActive && !x.IsDemo)
             .Select(x => x.Id)
@@ -132,6 +133,7 @@ public class MissedClockInAlertHostedService(
 
         Dictionary<int, CompanySchedulingSettings> saved = await ctx.CompanySchedulingSettings
             .AsNoTracking()
+            .TagWith("Saved scheduling settings per company, for the missed clock-in grace period")
             .TagWithCallSite()
             .Where(x => companyIds.Contains(x.CompanyId))
             .ToDictionaryAsync(x => x.CompanyId, cancellationToken);
@@ -168,6 +170,7 @@ public class MissedClockInAlertHostedService(
                     && companyIds.Contains(location.CompanyId)
                 select new { shift, location.CompanyId })
             .AsNoTracking()
+            .TagWith("Published assigned shifts that have started and not ended, for missed clock-ins")
             .TagWithCallSite()
             .ToListAsync(cancellationToken))
             .Select(x => ToCandidate(x.shift, x.CompanyId))
@@ -227,6 +230,7 @@ public class MissedClockInAlertHostedService(
     {
         List<OperationsAlert> open = await ctx.OperationsAlerts
             .AsNoTracking()
+            .TagWith("Unresolved missed clock-in alerts, to clear those no longer missed")
             .TagWithCallSite()
             .Where(x => x.Type == OperationsAlertType.MissedClockIn && x.Status != OperationsAlertStatus.Resolved)
             .ToListAsync(cancellationToken);
@@ -250,6 +254,7 @@ public class MissedClockInAlertHostedService(
 
         Dictionary<Guid, Shift> shifts = await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Shifts behind the open missed clock-in alerts, to check they still apply")
             .TagWithCallSite()
             .Where(x => shiftIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, cancellationToken);
@@ -322,6 +327,7 @@ public class MissedClockInAlertHostedService(
 
         var entries = await ctx.TimeEntries
             .AsNoTracking()
+            .TagWith("Time entries clocked in during the window for these staff, for missed clock-ins")
             .TagWithCallSite()
             .Where(x => x.IsActive && userIds.Contains(x.UserId) && x.ClockInUtc >= from && x.ClockInUtc <= now)
             .Select(x => new { x.UserId, x.LocationId, x.ClockInUtc })

@@ -36,11 +36,16 @@ public class KioskHealthService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ClientHealthSnapshot? snapshot = await ctx.ClientHealthSnapshots
+                .TagWith("The kiosk's existing health snapshot, to update it with a new report")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.ClientId == clientId);
 
             if (snapshot == null)
             {
-                if (!await ctx.Clients.AnyAsync(x => x.Id == clientId))
+                if (!await ctx.Clients
+                    .TagWith("Whether the reporting kiosk exists before saving its first health snapshot")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Id == clientId))
                 {
                     return Result<bool>.Fail("Client not found");
                 }
@@ -76,6 +81,7 @@ public class KioskHealthService(
 
             List<KioskHealthClient> clients = (await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Connection state of every kiosk, for the health overview")
                 .TagWithCallSite()
                 .Select(x => new { x.Id, x.MostRecentConnectionId, x.LastDisconnectDate })
                 .ToListAsync())
@@ -119,6 +125,7 @@ public class KioskHealthService(
 
             var client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Connection state of one kiosk, for its health view")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .Select(x => new { x.Id, x.MostRecentConnectionId, x.LastDisconnectDate })
@@ -131,6 +138,7 @@ public class KioskHealthService(
 
             ClientHealthSnapshot? snapshot = await ctx.ClientHealthSnapshots
                 .AsNoTracking()
+                .TagWith("The latest health snapshot of one kiosk")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.ClientId == clientId);
 
@@ -138,6 +146,7 @@ public class KioskHealthService(
             // other snapshots' versions are still needed, just not their rows.
             List<string?> versions = await ctx.ClientHealthSnapshots
                 .AsNoTracking()
+                .TagWith("Client versions across all kiosk snapshots, to find the latest version")
                 .TagWithCallSite()
                 .Select(x => x.ClientVersion)
                 .ToListAsync();
@@ -165,6 +174,7 @@ public class KioskHealthService(
 
         Dictionary<Guid, ClientHealthSnapshot> snapshots = await ctx.ClientHealthSnapshots
             .AsNoTracking()
+            .TagWith("All kiosk health snapshots, to work out each kiosk's health")
             .TagWithCallSite()
             .ToDictionaryAsync(x => x.ClientId);
 

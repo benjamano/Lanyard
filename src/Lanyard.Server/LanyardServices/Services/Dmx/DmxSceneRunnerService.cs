@@ -67,6 +67,7 @@ public class DmxSceneRunnerService(
 
             DmxScene? scene = await context.DmxScenes
                 .AsNoTracking()
+                .TagWith("Active DMX scene by id, to check it belongs to the kiosk before running it")
                 .TagWithCallSite()
                 .Where(s => s.Id == sceneId && s.IsActive)
                 .FirstOrDefaultAsync(token);
@@ -86,6 +87,7 @@ public class DmxSceneRunnerService(
             // CRUD on a running scene stops it; restarting picks up the new definition.
             List<DmxSceneStep> steps = await context.DmxSceneSteps
                 .AsNoTracking()
+                .TagWith("Steps and channel values of the scene, snapshotted when it starts")
                 .TagWithCallSite()
                 .Where(s => s.SceneId == sceneId)
                 .OrderBy(s => s.StepNumber)

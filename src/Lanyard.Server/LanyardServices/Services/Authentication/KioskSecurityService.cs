@@ -78,6 +78,7 @@ public class KioskSecurityService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Client? client = await ctx.Clients
+                .TagWith("One kiosk, for its Security tab summary")
                 .AsNoTracking()
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == clientId);
@@ -88,6 +89,7 @@ public class KioskSecurityService(
             }
 
             List<KioskCredentialSummary> history = await ctx.ClientCredentials
+                .TagWith("Credential history of one kiosk (activated ones, newest first), for its Security tab")
                 .AsNoTracking()
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId && x.ActivatedUtc != null)

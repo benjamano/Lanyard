@@ -68,6 +68,7 @@ public class PartyScheduleProvider(ISystemDbContextFactory factory, TimeProvider
         // The system context has no tenant filter: the location has to be this company's, and open.
         bool locationOk = await ctx.Locations
             .AsNoTracking()
+            .TagWith("Whether the location is an open location of this company, before listing its parties")
             .TagWithCallSite()
             .AnyAsync(l => l.Id == locationId && l.CompanyId == companyId && l.IsActive, cancellationToken);
 
@@ -81,6 +82,7 @@ public class PartyScheduleProvider(ISystemDbContextFactory factory, TimeProvider
 
         return await ctx.PartyBookings
             .AsNoTracking()
+            .TagWith("Today's booked parties at the location for the party screens")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId
                 && x.LocationId == locationId

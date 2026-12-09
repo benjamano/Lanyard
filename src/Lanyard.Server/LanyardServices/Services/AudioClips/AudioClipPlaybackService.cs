@@ -63,6 +63,7 @@ public class AudioClipPlaybackService(
             // The system context sees every company, so the company is checked by hand throughout.
             AudioClip? clip = await ctx.AudioClips
                 .AsNoTracking()
+                .TagWith("The clip to play with its file, location and voice, company checked by hand")
                 .TagWithCallSite()
                 .Include(x => x.FileMetadata)
                 .Include(x => x.Location)
@@ -83,6 +84,7 @@ public class AudioClipPlaybackService(
 
             var kiosks = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Target kiosks of a clip play request with their connection and version")
                 .TagWithCallSite()
                 .Where(x => clientIds.Contains(x.Id) && x.CompanyId == request.CompanyId)
                 .Select(x => new { x.Id, x.Name, x.LocationId, x.MostRecentConnectionId, x.ReportedClientVersion, x.PartyRoom })
@@ -257,6 +259,7 @@ public class AudioClipPlaybackService(
 
             var kiosks = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Target kiosks of a live announcement with their connection and version")
                 .TagWithCallSite()
                 .Where(x => clientIds.Contains(x.Id) && x.CompanyId == request.CompanyId)
                 .Select(x => new { x.Id, x.Name, x.LocationId, x.MostRecentConnectionId, x.ReportedClientVersion })
@@ -390,6 +393,7 @@ public class AudioClipPlaybackService(
 
             var kiosk = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Connection id of the kiosk whose clip is being stopped")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId && x.CompanyId == companyId)
                 .Select(x => new { x.MostRecentConnectionId })
@@ -429,6 +433,8 @@ public class AudioClipPlaybackService(
             await using ApplicationDbContext ctx = await contextFactory.CreateDbContextAsync();
 
             AudioClipPlay? play = await ctx.AudioClipPlays
+                .TagWith("The clip play a kiosk is reporting progress on")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == report.PlayId && x.ClientId == clientId);
 
             if (play is null)
@@ -488,6 +494,7 @@ public class AudioClipPlaybackService(
 
             var kiosk = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Location and version of a kiosk that just connected, for clip prefetch")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .Select(x => new { x.LocationId, x.CompanyId, x.ReportedClientVersion })
@@ -529,6 +536,7 @@ public class AudioClipPlaybackService(
 
             var kiosks = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosks at a location to prefetch scheduled clips to")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId)
                 .Select(x => new { x.Id, x.MostRecentConnectionId })
@@ -553,6 +561,7 @@ public class AudioClipPlaybackService(
 
             string? connectionId = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Current connection id of one kiosk, for clip prefetch")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .Select(x => x.MostRecentConnectionId)
@@ -577,6 +586,7 @@ public class AudioClipPlaybackService(
         // The parameters are JSON, so they're read here; there are only a handful of rules.
         List<(string ActionType, string ParametersJson)> actions = (await ctx.AutomationRuleActions
             .AsNoTracking()
+            .TagWith("Enabled automation actions that play audio clips, to find clips to prefetch")
             .TagWithCallSite()
             .Where(a => a.IsActive && a.ActionType == AutomationActionTypes.PlayAudioClip
                 && a.AutomationRule!.IsActive && a.AutomationRule.IsEnabled && a.AutomationRule.CompanyId == companyId)
@@ -598,6 +608,7 @@ public class AudioClipPlaybackService(
         // The company check stays on the clips too: a rule's parameters are only text.
         List<AudioClip> clips = await ctx.AudioClips
             .AsNoTracking()
+            .TagWith("Clips scheduled at or automated for a kiosk, to prefetch to it")
             .TagWithCallSite()
             .Include(x => x.FileMetadata)
             .Where(x => x.CompanyId == companyId && x.DeleteDate == null && x.FileMetadata!.IsActive

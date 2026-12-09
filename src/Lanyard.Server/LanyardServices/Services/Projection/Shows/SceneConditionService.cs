@@ -106,7 +106,7 @@ public sealed class SceneConditionService(
 
         await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(cancellationToken);
 
-        AutomationClientInfo? info = await ctx.Clients.AsNoTracking().TagWithCallSite()
+        AutomationClientInfo? info = await ctx.Clients.AsNoTracking().TagWith("Company and name of a kiosk, for scene conditions (cached briefly)").TagWithCallSite()
             .Where(c => c.Id == id)
             .Select(c => new AutomationClientInfo(c.CompanyId, c.Name))
             .FirstOrDefaultAsync(cancellationToken);
@@ -125,7 +125,7 @@ public sealed class SceneConditionService(
         await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(cancellationToken);
 
         // A deactivated location is left out, so its conditions fail closed.
-        var row = await ctx.Locations.AsNoTracking().TagWithCallSite()
+        var row = await ctx.Locations.AsNoTracking().TagWith("Company, name and opening hours of a location, for scene conditions (cached briefly)").TagWithCallSite()
             .Where(l => l.Id == id && l.IsActive)
             .Select(l => new { l.CompanyId, l.Name, Hours = l.OpeningHours.Where(h => h.IsActive).ToList() })
             .FirstOrDefaultAsync(cancellationToken);

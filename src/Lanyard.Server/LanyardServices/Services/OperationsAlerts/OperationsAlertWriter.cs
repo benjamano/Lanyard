@@ -51,6 +51,7 @@ public class OperationsAlertWriter(
 
             bool companyLive = await ctx.Companies
                 .AsNoTracking()
+                .TagWith("Whether the company is active and not the demo, before raising an alert")
                 .TagWithCallSite()
                 .AnyAsync(x => x.Id == raise.CompanyId && x.IsActive && !x.IsDemo, cancellationToken);
 
@@ -155,6 +156,7 @@ public class OperationsAlertWriter(
 
     private static Task<OperationsAlert?> FindUnresolvedAsync(ApplicationDbContext ctx, int companyId, string dedupKey, CancellationToken cancellationToken) =>
         ctx.OperationsAlerts
+            .TagWith("The company's unresolved alert with this dedup key, to update it instead of raising a duplicate")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.CompanyId == companyId && x.DedupKey == dedupKey && x.Status != OperationsAlertStatus.Resolved, cancellationToken);
 
@@ -206,12 +208,12 @@ public class OperationsAlertWriter(
         }
 
         string? locationName = alert.LocationId is int locationId
-            ? await ctx.Locations.AsNoTracking().TagWithCallSite().Where(x => x.Id == locationId).Select(x => x.Name).FirstOrDefaultAsync(cancellationToken)
+            ? await ctx.Locations.AsNoTracking().TagWith("Name of the alert's location, for the notification").TagWithCallSite().Where(x => x.Id == locationId).Select(x => x.Name).FirstOrDefaultAsync(cancellationToken)
             : null;
 
         // Read for the message only, never stored on the alert.
         string? subjectName = alert.SubjectUserId is string userId
-            ? (await ctx.Users.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken))?.GetName().Trim()
+            ? (await ctx.Users.AsNoTracking().TagWith("Name of the user the alert is about, for the notification").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken))?.GetName().Trim()
             : null;
 
         _notifications.Enqueue(everyone, topic, new OperationsAlertPayload(

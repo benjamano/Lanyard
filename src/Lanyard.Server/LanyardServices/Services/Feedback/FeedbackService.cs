@@ -73,6 +73,7 @@ public sealed class FeedbackService(
             DateTime hourAgo = Now.AddHours(-1);
             int recent = await ctx.UserFeedback
                 .AsNoTracking()
+                .TagWith("How many pieces of feedback the user sent in the last hour, for the rate limit")
                 .TagWithCallSite()
                 .CountAsync(x => x.UserId == submission.UserId && x.CreatedUtc > hourAgo);
 
@@ -122,7 +123,7 @@ public sealed class FeedbackService(
             // Unfiltered: feedback comes from every company, and so do the names shown with it.
             await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync();
 
-            IQueryable<UserFeedback> query = ctx.UserFeedback.AsNoTracking().TagWithCallSite();
+            IQueryable<UserFeedback> query = ctx.UserFeedback.AsNoTracking().TagWith("Feedback for the platform admin inbox, filtered and newest first").TagWithCallSite();
 
             query = filter switch
             {
@@ -148,18 +149,21 @@ public sealed class FeedbackService(
 
             Dictionary<string, UserProfile> users = await ctx.Users
                 .AsNoTracking()
+                .TagWith("Users who sent the feedback in the inbox page, to show their names")
                 .TagWithCallSite()
                 .Where(x => userIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id);
 
             Dictionary<int, string> companies = await ctx.Companies
                 .AsNoTracking()
+                .TagWith("Companies of the feedback in the inbox page, to show their names")
                 .TagWithCallSite()
                 .Where(x => companyIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Name);
 
             Dictionary<int, string> locations = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Locations of the feedback in the inbox page, to show their names")
                 .TagWithCallSite()
                 .Where(x => locationIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Name);
@@ -205,6 +209,7 @@ public sealed class FeedbackService(
 
             int count = await ctx.UserFeedback
                 .AsNoTracking()
+                .TagWith("How many pieces of feedback are still unreviewed, for the inbox badge")
                 .TagWithCallSite()
                 .CountAsync(x => x.ReviewedUtc == null);
 
@@ -227,7 +232,7 @@ public sealed class FeedbackService(
 
             await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync();
 
-            UserFeedback? feedback = await ctx.UserFeedback.FirstOrDefaultAsync(x => x.Id == feedbackId);
+            UserFeedback? feedback = await ctx.UserFeedback.TagWith("Feedback item being marked reviewed or unreviewed, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == feedbackId);
 
             if (feedback is null)
             {
@@ -257,6 +262,7 @@ public sealed class FeedbackService(
 
             var user = await ctx.Users
                 .AsNoTracking()
+                .TagWith("Feedback prompt settings and account dates for a user, to decide whether to ask")
                 .TagWithCallSite()
                 .Where(x => x.Id == userId)
                 .Select(x => new { x.FeedbackPromptOptOut, x.FeedbackPromptLastUtc, x.InvitedDate, x.PasswordSetDate })
@@ -269,6 +275,7 @@ public sealed class FeedbackService(
 
             DateTime? lastRating = await ctx.UserFeedback
                 .AsNoTracking()
+                .TagWith("When the user last gave a star rating, to space out the feedback prompt")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId && x.Kind == FeedbackKind.StarRating)
                 .MaxAsync(x => (DateTime?)x.CreatedUtc);
@@ -291,7 +298,7 @@ public sealed class FeedbackService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            UserProfile? user = await ctx.Users.FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users.TagWith("User whose feedback prompt outcome is being recorded").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null)
             {
@@ -355,6 +362,7 @@ public sealed class FeedbackService(
                         && user.Email != null
                     select user)
                 .AsNoTracking()
+                .TagWith("Platform admins with an email address, to notify them of new feedback")
                 .TagWithCallSite()
                 .Distinct()
                 .ToListAsync();
@@ -365,14 +373,14 @@ public sealed class FeedbackService(
                 return;
             }
 
-            UserProfile? sender = await ctx.Users.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == feedback.UserId);
+            UserProfile? sender = await ctx.Users.AsNoTracking().TagWith("The user who sent the feedback, for the notification email").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == feedback.UserId);
 
             string? companyName = feedback.CompanyId is int companyId
-                ? await ctx.Companies.AsNoTracking().TagWithCallSite().Where(x => x.Id == companyId).Select(x => x.Name).FirstOrDefaultAsync()
+                ? await ctx.Companies.AsNoTracking().TagWith("Company name of the feedback sender, for the notification email").TagWithCallSite().Where(x => x.Id == companyId).Select(x => x.Name).FirstOrDefaultAsync()
                 : null;
 
             string? locationName = feedback.LocationId is int locationId
-                ? await ctx.Locations.AsNoTracking().TagWithCallSite().Where(x => x.Id == locationId).Select(x => x.Name).FirstOrDefaultAsync()
+                ? await ctx.Locations.AsNoTracking().TagWith("Location name of the feedback sender, for the notification email").TagWithCallSite().Where(x => x.Id == locationId).Select(x => x.Name).FirstOrDefaultAsync()
                 : null;
 
             EmailOptions options = _emailOptions.Value;

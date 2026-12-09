@@ -28,6 +28,7 @@ namespace Lanyard.API.Controllers
 
             Song? song = await ctx.Songs
                 .AsNoTracking()
+                .TagWith("Song row for a stream request, to serve its audio file")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 

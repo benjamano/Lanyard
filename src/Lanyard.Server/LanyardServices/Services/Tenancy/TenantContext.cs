@@ -166,6 +166,7 @@ public sealed class TenantContext(
 
             return ctx.Locations
                 .AsNoTracking()
+                .TagWith("Company a location belongs to, to resolve the tenant from a location claim")
                 .TagWithCallSite()
                 .Where(x => x.Id == id)
                 .Select(x => (int?)x.CompanyId)

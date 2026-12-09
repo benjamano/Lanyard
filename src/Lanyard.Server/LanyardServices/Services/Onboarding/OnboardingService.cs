@@ -40,6 +40,7 @@ public class OnboardingService(
 
             CompanyOnboardingSettings? settings = await ctx.CompanyOnboardingSettings
                 .AsNoTracking()
+                .TagWith("Onboarding email settings for a company and location")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == companyId && x.LocationId == locationId);
 
@@ -59,6 +60,7 @@ public class OnboardingService(
 
             List<int> locationIds = await ctx.CompanyOnboardingSettings
                 .AsNoTracking()
+                .TagWith("Locations in the company that have their own onboarding settings")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && x.LocationId != null)
                 .Select(x => x.LocationId!.Value)
@@ -79,6 +81,8 @@ public class OnboardingService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             CompanyOnboardingSettings? existing = await ctx.CompanyOnboardingSettings
+                .TagWith("Existing onboarding settings for the company and location, tracked for the save")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == settings.CompanyId && x.LocationId == settings.LocationId);
 
             if (existing is null)
@@ -116,6 +120,7 @@ public class OnboardingService(
 
             List<CompanyOnboardingStandingAttachment> attachments = await ctx.CompanyOnboardingStandingAttachments
                 .AsNoTracking()
+                .TagWith("Active standing attachments of the onboarding email with their files")
                 .TagWithCallSite()
                 .Include(x => x.FileMetadata)
                 .Where(x => x.CompanyId == companyId && x.LocationId == locationId && x.IsActive)
@@ -137,6 +142,8 @@ public class OnboardingService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             int nextSortOrder = await ctx.CompanyOnboardingStandingAttachments
+                .TagWith("Count of standing attachments, to place a new one last")
+                .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && x.LocationId == locationId)
                 .CountAsync();
 
@@ -168,6 +175,8 @@ public class OnboardingService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             CompanyOnboardingStandingAttachment? attachment = await ctx.CompanyOnboardingStandingAttachments
+                .TagWith("Standing attachment by id, tracked so it can be removed")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == attachmentId);
 
             if (attachment is null)
@@ -226,12 +235,14 @@ public class OnboardingService(
         {
             settings = await ctx.CompanyOnboardingSettings
                 .AsNoTracking()
+                .TagWith("Location-specific onboarding settings, tried before the company default")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == companyId && x.LocationId == lid, cancellationToken);
         }
 
         settings ??= await ctx.CompanyOnboardingSettings
             .AsNoTracking()
+            .TagWith("Company-wide onboarding settings, used when the location has none")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.CompanyId == companyId && x.LocationId == null, cancellationToken);
 
@@ -254,7 +265,7 @@ public class OnboardingService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
-            UserProfile? user = await ctx.Users.AsNoTracking().TagWithCallSite()
+            UserProfile? user = await ctx.Users.AsNoTracking().TagWith("User being onboarded, for the welcome email").TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
 
             if (user is null)
@@ -275,6 +286,7 @@ public class OnboardingService(
             {
                 List<CompanyOnboardingStandingAttachment> standingAttachments = await ctx.CompanyOnboardingStandingAttachments
                     .AsNoTracking()
+                    .TagWith("Active standing attachments to include in the onboarding email")
                     .TagWithCallSite()
                     .Include(x => x.FileMetadata)
                     .Where(x => x.CompanyId == companyId && x.LocationId == settings.LocationId && x.IsActive)

@@ -58,6 +58,7 @@ public sealed class ShowConversionService(ISystemDbContextFactory factory, ShowL
             {
                 programIds = await ctx.ProjectionPrograms
                     .AsNoTracking()
+                    .TagWith("Active projection programs with no show revision yet, to convert into shows")
                     .TagWithCallSite()
                     .Where(p => p.IsActive && !p.Revisions.Any(r => r.IsActive))
                     .Select(p => p.Id)
@@ -101,6 +102,8 @@ public sealed class ShowConversionService(ISystemDbContextFactory factory, ShowL
     private async Task<bool> ConvertAsync(ApplicationDbContext ctx, Guid programId, bool replace, CancellationToken cancellationToken)
     {
         ProjectionProgram? program = await ctx.ProjectionPrograms
+            .TagWith("Projection program with its active revisions, to convert into a show")
+            .TagWithCallSite()
             .Include(p => p.Revisions.Where(r => r.IsActive))
             .FirstOrDefaultAsync(p => p.Id == programId && p.IsActive, cancellationToken);
 
@@ -118,6 +121,7 @@ public sealed class ShowConversionService(ISystemDbContextFactory factory, ShowL
 
         List<ProjectionProgramStep> steps = await ctx.ProjectionProgramSteps
             .AsNoTracking()
+            .TagWith("Active steps of a projection program with templates and parameters, for show conversion")
             .TagWithCallSite()
             .Include(s => s.Template)
             .Include(s => s.ParameterValues)

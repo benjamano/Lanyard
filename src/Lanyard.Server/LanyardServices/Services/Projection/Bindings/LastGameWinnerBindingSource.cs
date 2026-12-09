@@ -25,6 +25,7 @@ public class LastGameWinnerBindingSource(ISystemDbContextFactory factory) : IPro
 
             GameResult? game = await GameBindingScope.GamesToday(ctx, context)
                 .AsNoTracking()
+                .TagWith("Latest game played today with its player scores, for the last game winner text")
                 .TagWithCallSite()
                 .Include(g => g.PlayerScores)
                 .OrderByDescending(g => g.PlayedAtUtc)
