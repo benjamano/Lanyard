@@ -113,10 +113,27 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Guid clientId = Guid.NewGuid();
 
             string token = service.IssueViewerToken(clientId);
-            clock.Advance(TimeSpan.FromHours(13));
+            clock.Advance(VideoStreamTokenService.ViewerTokenLifetime + TimeSpan.FromHours(1));
 
-            Assert.IsFalse(service.ValidateViewerToken(clientId, token), "Idle for 13 hours on the same server: lapsed, signed or not.");
+            Assert.IsFalse(service.ValidateViewerToken(clientId, token), "Idle past its lifetime on the same server: lapsed, signed or not.");
             Assert.IsFalse(service.ValidateViewerToken(clientId, token));
+        }
+
+        [TestMethod]
+        public void ViewerToken_UsedWithinADay_KeepsSliding()
+        {
+            Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider keys = new();
+            Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
+            VideoStreamTokenService service = new(keys, clock);
+            Guid clientId = Guid.NewGuid();
+
+            string token = service.IssueViewerToken(clientId);
+
+            // Idle 23 hours, used, idle another 23: still good, as each use buys another 24 hours.
+            clock.Advance(TimeSpan.FromHours(23));
+            Assert.IsTrue(service.ValidateViewerToken(clientId, token));
+            clock.Advance(TimeSpan.FromHours(23));
+            Assert.IsTrue(service.ValidateViewerToken(clientId, token));
         }
     }
 }
