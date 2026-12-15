@@ -5,6 +5,7 @@
 @inject NavigationManager Navigation
 @inject IThemeService ThemeService
 @inject IJSRuntime JSRuntime
+@inject IConfiguration Configuration
 
 <PageTitle>Login</PageTitle>
 
@@ -44,6 +45,27 @@
                     }
                 }
             </FluentStack>
+
+            @* The store app skips the public homepage, where the demo normally starts, so its way in is
+               here instead. App Review signs in this way (src/Lanyard.Mobile/STORE.md). *@
+            @if (ShowAppDemo)
+            {
+                <div class="login-demo">
+                    <FluentText Size="TextSize.Size200" Align="TextAlign.Center">
+                        Just having a look? Try the demo, no account needed:
+                    </FluentText>
+                    <div class="login-demo-buttons">
+                        @foreach ((string role, string label) in AppDemoRoles)
+                        {
+                            @* A forced full-page load: /api/auth/demo-login is a controller endpoint. *@
+                            <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small"
+                                          OnClick="@(() => Navigation.NavigateTo($"/api/auth/demo-login?role={role}", forceLoad: true))">
+                                @label
+                            </FluentButton>
+                        }
+                    </div>
+                </div>
+            }
         </ChildContent>
     </AuthPageShell>
 }
@@ -203,6 +225,22 @@ else
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public CompanyBrandingInfo? SelectedBranding { get; set; }
 
+    // The iPhone or Android store app - see ShowAppDemo. Read from the request while prerendering.
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public bool? IsLanyardApp { get; set; }
+
+    private bool ShowAppDemo => IsLanyardApp == true && Configuration.GetValue<bool>("Demo:Enabled");
+
+    private static readonly (string Role, string Label)[] AppDemoRoles =
+    [
+        ("staff", "Explore as staff"),
+        ("manager", "Explore as manager"),
+        ("admin", "Explore as admin")
+    ];
+
     // On by default: staff mostly log in from their own phone, where the installed app should
     // stay signed in. Untick on a shared computer so closing the browser signs you out.
     private bool _rememberMe = true;
@@ -232,6 +270,11 @@ else
         // nothing to restore (the prerender pass), overriding the field initialisers.
         CompanyOptions ??= [];
         LocationOptions ??= [];
+
+        if (HttpContext is not null)
+        {
+            IsLanyardApp = Lanyard.Application.Services.MobileApp.LanyardAppWelcome.IsLanyardApp(HttpContext.Request.Headers.UserAgent.ToString());
+        }
 
         if (StateLoaded && LoadedForCompanyId == CompanyId)
         {
@@ -314,6 +357,25 @@ else
     // So the colour is chosen during parameter binding and applied here, where interop is legal.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Reached by in-app navigation (no request, nothing carried over): ask the page for its user agent.
+        if (IsLanyardApp is null)
+        {
+            try
+            {
+                Lanyard.App.Components.Notifications.BrowserDevice device = await JSRuntime.InvokeAsync<Lanyard.App.Components.Notifications.BrowserDevice>("lanyardInstall.getDevice");
+                IsLanyardApp = device.Report.IsLanyardApp;
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                IsLanyardApp = false;
+            }
+
+            if (ShowAppDemo)
+            {
+                StateHasChanged();
+            }
+        }
+
         if (!_passkeysChecked)
         {
             _passkeysChecked = true;

@@ -69,8 +69,8 @@ Reviewers use the public demo, so no account of yours is shared. Before submitti
 two (the demo reseeds nightly). Then give:
 
 > Lanyard is for staff of companies that use it; accounts are created by the employer, so there's no sign-up.
-> No login is needed for review: on the first screen, tap **Try the live demo**, scroll down and tap **Explore
-> as staff**. My Shifts shows the rota; turn on airplane mode and reopen the app to see the shifts saved for
+> No login is needed for review: on the first (sign-in) screen, tap **Explore as staff** under the list of
+> companies. My Shifts shows the rota; turn on airplane mode and reopen the app to see the shifts saved for
 > offline use. Account Management > Delete Your Account sends a deletion request, which an administrator at the
 > employer confirms (the account holds employment records). Notifications are switched off for the shared demo
 > accounts.
