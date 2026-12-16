@@ -115,7 +115,7 @@
     justify-content: flex-end;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
     .timesheet-line {
         grid-template-columns: 1fr 1fr;
     }

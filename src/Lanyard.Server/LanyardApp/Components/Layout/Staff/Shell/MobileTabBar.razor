@@ -1,0 +1,77 @@
+@using Lanyard.App.Components.UI
+@implements IDisposable
+
+@inject NavigationManager NavigationManager
+@inject ShellNavState Shell
+
+@* The phone's bottom bar: the four places staff go most, and Menu for everything else. Built from
+   the same navigation as the sidebar, so a module the location doesn't have never shows up here. *@
+
+<nav class="ly-tabbar" aria-label="Quick navigation">
+    @foreach (NavItem tab in Tabs)
+    {
+        bool active = tab.Match == NavLinkMatch.All ? CurrentPath == tab.Href : CurrentPath == tab.Href || CurrentPath.StartsWith(tab.Href + "/", StringComparison.OrdinalIgnoreCase);
+        <a href="@tab.Href" class="ly-tab @(active ? "active" : null)" aria-current="@(active ? "page" : null)">
+            <LyIcon Name="@tab.Icon" Size="22" StrokeWidth="@(active ? 2 : 1.6)" />
+            @tab.Label
+            @if (tab.Count > 0)
+            {
+                <span class="ly-count" aria-label="@tab.CountLabel">@(tab.Count > 99 ? "99+" : tab.Count.ToString())</span>
+            }
+        </a>
+    }
+    <button type="button" class="ly-tab" aria-controls="ly-sidebar" @onclick="OnMenu">
+        <LyIcon Name="menu" Size="22" StrokeWidth="1.6" />
+        Menu
+    </button>
+</nav>
+
+@code {
+    [Parameter] public EventCallback OnMenu { get; set; }
+
+    private string CurrentPath => ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
+
+    private IEnumerable<NavItem> Tabs
+    {
+        get
+        {
+            List<NavItem> links = Shell.AllLinks().Select(x => x.Item).ToList();
+            NavItem? Find(string href) => links.FirstOrDefault(x => x.Href == href);
+
+            yield return new NavItem("Home", "/", "house", NavLinkMatch.All);
+
+            // Prefix, not All: /rota/time-off and /rota/open are the same My Shifts page opened
+            // on another tab.
+            if (Find("/rota") is not null)
+            {
+                yield return new NavItem("Shifts", "/rota", "calendar");
+            }
+
+            if (Find("/training") is not null)
+            {
+                yield return new NavItem("Training", "/training", "graduation-cap");
+            }
+
+            if (Find("/chat") is NavItem chat)
+            {
+                yield return chat;
+            }
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        NavigationManager.LocationChanged += OnLocationChanged;
+        Shell.Changed += OnShellChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private void OnShellChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        Shell.Changed -= OnShellChanged;
+    }
+}

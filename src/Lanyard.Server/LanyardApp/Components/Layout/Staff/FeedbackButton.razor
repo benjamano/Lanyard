@@ -10,14 +10,22 @@
 @* In the header for signed-in staff: a quick thumbs up/down about Lanyard, with an optional
    comment, emailed to Lanyard's platform admins. The iPhone and Android app hides the button
    (ShowButton) and opens the same panel from the menu instead, through FeedbackPanelState. *@
-@if (ShowButton)
+@if (!ShowButton)
 {
-<FluentButton Id="@ButtonId" Appearance="ButtonAppearance.Transparent" IconOnly="true" Class="fluent-header-hover"
-              BackgroundColor="transparent" Title="Send feedback" aria-label="Send feedback"
-              aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="Toggle">
-    <FluentIcon Class="hidden-if-light" Color="@Color.Default" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
-    <FluentIcon Class="hidden-if-dark" Color="@Color.Lightweight" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
-</FluentButton>
+}
+else if (Look.IsNew)
+{
+    <LyButton id="@ButtonId" Variant="LyVariant.Ghost" Icon="message-square-heart" Title="Send feedback" AriaLabel="Send feedback"
+              aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="Toggle" />
+}
+else
+{
+    <FluentButton Id="@ButtonId" Appearance="ButtonAppearance.Transparent" IconOnly="true" Class="fluent-header-hover"
+                  BackgroundColor="transparent" Title="Send feedback" aria-label="Send feedback"
+                  aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="Toggle">
+        <FluentIcon Class="hidden-if-light" Color="@Color.Default" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
+        <FluentIcon Class="hidden-if-dark" Color="@Color.Lightweight" Value="@(new Icons.Regular.Size20.PersonFeedback())" />
+    </FluentButton>
 }
 
 @if (_open)
@@ -63,6 +71,9 @@
 }
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
     private const string ButtonId = "header-feedback-button";
 
     private bool _open;

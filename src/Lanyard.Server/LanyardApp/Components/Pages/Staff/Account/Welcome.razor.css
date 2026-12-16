@@ -197,3 +197,456 @@
     width: 44px;
     height: 44px;
 }
+
+/* Preview look: "Your badge is nearly ready" ------------------------------------------------- */
+/* Full screen (MainLayout shows /welcome with no navigation in the preview look). */
+
+.fr {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    background: var(--ly-canvas);
+    color: var(--ly-text);
+}
+
+.fr-screen {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: max(env(safe-area-inset-top), 20px) 20px max(env(safe-area-inset-bottom), 28px);
+    animation: fr-in 280ms var(--ly-ease-out) both;
+}
+
+@keyframes fr-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.fr-plain {
+    justify-content: center;
+}
+
+.fr-loading {
+    gap: 18px;
+}
+
+.fr-skel-title {
+    width: 70%;
+    height: 30px;
+}
+
+.fr-skel-badge {
+    height: 220px;
+    border-radius: 16px;
+}
+
+.fr-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.fr-title {
+    margin: 6px 0 4px;
+    font-size: 27px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+}
+
+.fr-sub {
+    margin: 0 0 18px;
+    color: var(--ly-text-2);
+}
+
+.fr-muted {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+/* The badge */
+.fr-badge-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 4px 0 18px;
+}
+
+.fr-clip {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin-bottom: -15px;
+    border: 3px solid var(--ly-canvas);
+    border-radius: 10px;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.fr-clip ::deep .ly-mark {
+    width: 11px;
+    height: 14px;
+}
+
+.fr-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 24px 16px 16px;
+    border: 1px solid var(--ly-border);
+    border-radius: 16px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    text-align: center;
+}
+
+.fr-slot {
+    width: 34px;
+    height: 6px;
+    margin: -10px auto 14px;
+    border: 1px solid var(--ly-border);
+    border-radius: 3px;
+    background: var(--ly-canvas);
+}
+
+.fr-photo {
+    display: grid;
+    place-items: center;
+    width: 62px;
+    height: 62px;
+    margin-bottom: 10px;
+    border-radius: 50%;
+    background: var(--ly-accent-soft-2);
+    color: var(--ly-accent-text);
+    font-size: 21px;
+    font-weight: 650;
+}
+
+.fr-name {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+}
+
+.fr-role {
+    min-height: 1.4em;
+    color: var(--ly-text-2);
+    font-size: var(--ly-text-sm);
+}
+
+.fr-progress {
+    width: 100%;
+    height: 6px;
+    margin-top: 14px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--ly-surface-sunken);
+}
+
+.fr-progress span {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--ly-accent);
+    transition: width 600ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.fr-progress-label {
+    margin-top: 6px;
+    color: var(--ly-text-3);
+    font-size: 12px;
+}
+
+/* The steps */
+.fr-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fr-step {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--ly-border);
+    border-radius: 12px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+}
+
+button.fr-step {
+    cursor: pointer;
+}
+
+button.fr-step:active:not(:disabled) {
+    background: var(--ly-surface-2);
+}
+
+button.fr-step:disabled {
+    cursor: default;
+}
+
+.fr-step-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-2);
+}
+
+.fr-step-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.fr-step-title {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.fr-step-desc {
+    color: var(--ly-text-3);
+    font-size: 12.5px;
+}
+
+.fr-step.is-done .fr-step-title {
+    color: var(--ly-text-2);
+}
+
+.fr-step-state {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid var(--ly-border-strong);
+    border-radius: 50%;
+    color: #fff;
+}
+
+.fr-step.is-done .fr-step-state {
+    border-color: var(--ly-success);
+    background: var(--ly-success);
+    animation: fr-tick 360ms var(--ly-ease-out) both;
+}
+
+@keyframes fr-tick {
+    from { transform: scale(0.4); }
+    to { transform: scale(1); }
+}
+
+.fr-skip {
+    align-self: center;
+    margin-top: 14px;
+    padding: 10px 14px;
+    border: 0;
+    background: none;
+    color: var(--ly-text-3);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+    cursor: pointer;
+}
+
+/* One step open */
+.fr-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    align-self: flex-start;
+    margin: 0 0 18px -4px;
+    padding: 6px 4px;
+    border: 0;
+    background: none;
+    color: var(--ly-text-2);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+    cursor: pointer;
+}
+
+.fr-step-hero {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    margin-bottom: 10px;
+    border-radius: 14px;
+    background: var(--ly-accent-soft-2);
+    color: var(--ly-accent-text);
+}
+
+.fr-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.fr-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 50px;
+    border: 1px solid transparent;
+    border-radius: var(--ly-r-lg);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.fr-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.fr-btn-primary {
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.fr-btn-primary:active:not(:disabled) {
+    background: var(--ly-accent-pressed);
+}
+
+.fr-btn-ghost {
+    background: none;
+    color: var(--ly-text-2);
+}
+
+.fr-screen > .fr-btn-primary {
+    margin-top: 14px;
+}
+
+.fr ::deep .fr-alert {
+    margin-bottom: 14px;
+}
+
+.fr-pin {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.fr-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--ly-text-2);
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+}
+
+.fr-field input {
+    height: 50px;
+    padding: 0 14px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: 10px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-size: 22px;
+    letter-spacing: 0.3em;
+}
+
+.fr-field input:focus {
+    border-color: var(--ly-accent);
+    outline: 2px solid var(--ly-accent-ring);
+    outline-offset: 0;
+}
+
+.fr-error {
+    margin: 0;
+    color: var(--ly-danger);
+    font-size: var(--ly-text-sm);
+}
+
+/* All set: the badge hangs on the company's colour and swings once. */
+.fr-done {
+    max-width: none;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.fr-done-center {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.fr-cord {
+    width: 2px;
+    height: 76px;
+    margin-top: -40px;
+    background: currentColor;
+    opacity: 0.5;
+}
+
+.fr-done .fr-badge {
+    width: 220px;
+    transform-origin: 50% -76px;
+}
+
+.fr-swing {
+    animation: fr-swing 1.6s cubic-bezier(0.3, 0.6, 0.4, 1) 200ms both;
+}
+
+@keyframes fr-swing {
+    0% { transform: rotate(0); }
+    15% { transform: rotate(8deg); }
+    35% { transform: rotate(-5deg); }
+    55% { transform: rotate(3deg); }
+    75% { transform: rotate(-1.2deg); }
+    100% { transform: rotate(0); }
+}
+
+.fr-done-title {
+    margin: 28px 0 6px;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.fr-done-text {
+    max-width: 28ch;
+    margin: 0;
+    opacity: 0.88;
+}
+
+.fr-btn-light {
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+    background: var(--ly-on-accent);
+    color: var(--ly-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fr-screen, .fr-swing, .fr-step.is-done .fr-step-state { animation: none; }
+    .fr-progress span { transition: none; }
+}

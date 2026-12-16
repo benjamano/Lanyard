@@ -359,6 +359,14 @@ window.lanyardMobile = (() => {
         }
     }
 
+    // Both looks' phone headers are the brand colour, so the clock over them is white - or dark, in
+    // the new look, when the brand is pale enough that it puts dark text on it (--ly-on-accent).
+    function statusBarForPage() {
+        const newLook = document.documentElement.dataset.look === 'new';
+        const onAccent = getComputedStyle(document.documentElement).getPropertyValue('--ly-on-accent').trim().toLowerCase();
+        statusBarText(!newLook || onAccent === '' || onAccent === '#ffffff');
+    }
+
     function applyLook(container, look) {
         const dark = look?.theme ? look.theme === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches;
         container.classList.toggle('lsm-dark', !!dark);
@@ -429,7 +437,7 @@ window.lanyardMobile = (() => {
     }
 
     function hideOffline() {
-        statusBarText(true);
+        statusBarForPage();
         const dialog = overlay();
         if (dialog) {
             dialog.close();
@@ -479,21 +487,19 @@ window.lanyardMobile = (() => {
         }
     }
 
-    // White text once the page is showing: until bootCloak.js reveals it, the light theme's
-    // white splash screen (#app-splash) covers the top of the screen.
-    function whiteClockOnceShowing() {
+    // Follows the page's theme from when bootCloak.js reveals it, and again whenever it's switched.
+    // The offline screen sets its own while it's up.
+    function keepClockReadable() {
         const root = document.documentElement;
-        if (!root.hasAttribute('data-app-booting')) {
-            statusBarText(true);
-            return;
-        }
-        const watch = new MutationObserver(() => {
-            if (!root.hasAttribute('data-app-booting')) {
-                watch.disconnect();
-                statusBarText(!overlay());
+        const update = () => {
+            if (!root.hasAttribute('data-app-booting') && !overlay()) {
+                statusBarForPage();
             }
-        });
+        };
+        const watch = new MutationObserver(update);
         watch.observe(root, { attributes: true, attributeFilter: ['data-app-booting'] });
+        watch.observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
+        update();
     }
 
     function start() {
@@ -503,7 +509,7 @@ window.lanyardMobile = (() => {
         }
 
         followLaunchLink();
-        whiteClockOnceShowing();
+        keepClockReadable();
         refresh();
         window.addEventListener('load', () => setTimeout(saveLook, 2000));
 

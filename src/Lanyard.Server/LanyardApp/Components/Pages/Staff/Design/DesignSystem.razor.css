@@ -1,0 +1,124 @@
+.design-toc {
+    position: sticky;
+    top: -28px;
+    z-index: 5;
+    display: flex;
+    gap: 4px;
+    margin: -8px -8px 24px;
+    padding: 8px;
+    overflow-x: auto;
+    background: color-mix(in oklab, var(--ly-surface) 90%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--ly-border-subtle);
+}
+
+.design-toc a {
+    padding: 6px 10px;
+    border-radius: var(--ly-r-sm);
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    color: var(--ly-text-2);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.design-toc a:hover {
+    background: var(--ly-hover);
+    color: var(--ly-text);
+}
+
+.design-section {
+    margin-bottom: 40px;
+    scroll-margin-top: 60px;
+}
+
+.design-gap {
+    margin-top: 16px;
+}
+
+.design-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.design-row + .design-row {
+    margin-top: 16px;
+}
+
+.design-swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 12px;
+}
+
+.design-swatch {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--ly-text-xs);
+}
+
+.design-swatch-chip {
+    height: 56px;
+    margin-bottom: 8px;
+    border-radius: var(--ly-r-md);
+    border: 1px solid var(--ly-border);
+}
+
+.design-swatch code,
+.design-type-row code {
+    font-family: var(--ly-font-mono);
+    font-size: 12px;
+    color: var(--ly-text);
+}
+
+.design-type {
+    display: flex;
+    flex-direction: column;
+}
+
+.design-type-row {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 16px;
+    padding: 12px 0;
+    border-top: 1px solid var(--ly-border-subtle);
+    letter-spacing: -0.012em;
+}
+
+.design-type-row:first-child {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.design-icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 4px;
+}
+
+.design-icon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 6px 10px;
+    border-radius: var(--ly-r-md);
+    color: var(--ly-text-2);
+    font-size: 11px;
+    text-align: center;
+    word-break: break-word;
+}
+
+.design-icon:hover {
+    background: var(--ly-hover);
+    color: var(--ly-text);
+}
+
+@media (max-width: 767.98px) {
+    .design-toc { top: 0; }
+    .design-type-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}

@@ -1589,5 +1589,22 @@
     "details": [
       "A kiosk now stays confirmed for 24 hours after it was last used, up from 12, so text you can edit on the screen is less likely to say the screen \"couldn't be confirmed as a kiosk\"."
     ]
+  },
+  {
+    "version": "1.5.0",
+    "releaseDate": "2026-12-03",
+    "summary": "Try the preview experience: a new design with a new menu, home page and search.",
+    "details": [
+      "Turn on Try the preview experience at the top of the page. It only changes the device you're using, and turning it off puts the old look back.",
+      "The preview has a cleaner design in light and dark, a reorganised menu, and search: press Ctrl+K (⌘K on a Mac) to jump to any page.",
+      "It still looks like Lanyard: the Lanλard name and your company's colour sit at the top of the menu, along the top of a phone and behind your greeting on the home page.",
+      "The preview has Lanyard's own drawn λ, a staff badge at the top of Home for staff on a phone, badges to tap on clock-in terminals that have the preview on (your badge swings as you clock in), a tick when you publish the rota, and a ring on Checklists that closes when the day's checklists are done.",
+      "In the iPhone and Android app, the preview has a new first run: a welcome screen, a \"Where do you work?\" list that fills the screen with your company's colour, sign-in in that colour, then your badge to finish (notifications, Face ID or fingerprint, and your clock-in PIN), which swings once when you're all set.",
+      "My shifts, the Rota builder and Chat are redesigned in the preview: shifts as cards with a date tile, the week you're building as the Rota builder's title with whether it's published beside it, and your own chat messages in your company's colour.",
+      "Its home page shows your next shift, your hours this week, your training and unread messages, plus anything waiting for your approval.",
+      "In both looks: the Kiosks help page has its menu back, File manager's buttons no longer have oversized icons, and the Music mini player no longer covers the bar along the bottom of a phone.",
+      "In both looks: Lanyard's own colour is now indigo instead of green, for the sign-in pages and any company that hasn't chosen a colour (companies with their own colour keep it), and the sign-in page now stays dark if you use dark mode.",
+      "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list."
+    ]
   }
 ]

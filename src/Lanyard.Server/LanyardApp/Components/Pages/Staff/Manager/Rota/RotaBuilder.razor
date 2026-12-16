@@ -18,62 +18,127 @@
 
 <div class="rota-builder">
     <div class="rota-toolbar">
-        <div class="rota-toolbar-row">
-            @if (locationOptions.Count > 1)
-            {
-                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              Label="Location" Width="260px" />
-            }
+        @if (Look.IsNew)
+        {
+            <LyPageHeader Class="rota-ly-header">
+                <Eyebrow>Rota builder@(view is not null ? $" · {view.LocationName}" : string.Empty)</Eyebrow>
+                <Title>@RangeLabel</Title>
+                <Description>
+                    @if (justPublished)
+                    {
+                        @* A few seconds after publishing: the λ turns into a tick. *@
+                        <span class="rota-ly-status is-just-published" role="status">
+                            <span class="rota-ly-morph" aria-hidden="true">
+                                <LyMark Class="rota-ly-morph-mark" />
+                                <svg class="rota-ly-morph-tick" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path d="M22 52L42 72L78 30" /></svg>
+                            </span>
+                            Published. Everyone's been told.
+                        </span>
+                    }
+                    else if (view is null)
+                    {
+                        <span class="rota-ly-status">Loading...</span>
+                    }
+                    else if (view.UnpublishedChangeCount == 0)
+                    {
+                        <span class="rota-ly-status is-published"><span class="rota-ly-status-dot" aria-hidden="true"></span>Everything in this @(monthView ? "month" : "week") is published</span>
+                    }
+                    else
+                    {
+                        <span class="rota-ly-status is-draft"><span class="rota-ly-status-dot" aria-hidden="true"></span>@view.UnpublishedChangeCount unpublished @(view.UnpublishedChangeCount == 1 ? "change" : "changes") @WhoIsAffected(view.PeopleWithUnpublishedChanges, view.UnpublishedOpenShiftCount)</span>
+                    }
+                </Description>
+                <Actions>
+                    <HelpButton AreaKey="@HelpRegistry.Rota" Topic="building" />
+                    <LyButton Icon="wand-sparkles" Disabled="@(view is null || isBusy)" OnClick="@AutoBuildAsync">Auto-build</LyButton>
+                    <LyButton Icon="copy" Disabled="@(view is null || isBusy)" OnClick="@CopyAsync">@(monthView ? "Copy from 4 weeks earlier" : "Copy last week")</LyButton>
+                    <LyButton Variant="LyVariant.Primary" Icon="send" Disabled="@(view is null || isBusy || view.UnpublishedChangeCount == 0)" OnClick="@PublishAsync">
+                        @(view is { UnpublishedChangeCount: > 0 } ? $"Publish {view.UnpublishedChangeCount} {(view.UnpublishedChangeCount == 1 ? "change" : "changes")}" : "Publish")
+                    </LyButton>
+                </Actions>
+            </LyPageHeader>
 
-            <div class="rota-nav">
-                <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronLeft())" Title="@(monthView ? "Previous month" : "Previous week")"
-                              OnClick="@(() => MoveAsync(-1))" />
-                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@GoToTodayAsync">Today</FluentButton>
-                <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronRight())" Title="@(monthView ? "Next month" : "Next week")"
-                              OnClick="@(() => MoveAsync(1))" />
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500" Class="rota-range-label">@RangeLabel</FluentText>
+            <div class="rota-ly-bar">
+                <div class="rota-ly-nav">
+                    <LyButton Icon="chevron-left" AriaLabel="@(monthView ? "Previous month" : "Previous week")" Title="@(monthView ? "Previous month" : "Previous week")" OnClick="@(() => MoveAsync(-1))" />
+                    <LyButton OnClick="@GoToTodayAsync">Today</LyButton>
+                    <LyButton Icon="chevron-right" AriaLabel="@(monthView ? "Next month" : "Next week")" Title="@(monthView ? "Next month" : "Next week")" OnClick="@(() => MoveAsync(1))" />
+                </div>
+                <LySegmented TValue="bool" Options="@ViewOptions" Value="@monthView" ValueChanged="@SetViewAsync" AriaLabel="Rota view" />
+                @if (locationOptions.Count > 1)
+                {
+                    <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                                  AriaLabel="Location" Width="220px" />
+                }
+                <div class="rota-ly-bar-end">
+                    <FluentCheckbox Label="Show staff without a position" Value="@includeAllMembers" ValueChanged="@OnIncludeAllChanged" />
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="rota-toolbar-row">
+                @if (locationOptions.Count > 1)
+                {
+                    <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                                  Label="Location" Width="260px" />
+                }
+
+                <div class="rota-nav">
+                    <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronLeft())" Title="@(monthView ? "Previous month" : "Previous week")"
+                                  OnClick="@(() => MoveAsync(-1))" />
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@GoToTodayAsync">Today</FluentButton>
+                    <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronRight())" Title="@(monthView ? "Next month" : "Next week")"
+                                  OnClick="@(() => MoveAsync(1))" />
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500" Class="rota-range-label">@RangeLabel</FluentText>
+                </div>
+
+                <div class="rota-view-toggle" role="group" aria-label="Rota view">
+                    <FluentButton Appearance="@(monthView ? ButtonAppearance.Outline : ButtonAppearance.Primary)" OnClick="@(() => SetViewAsync(false))">Week</FluentButton>
+                    <FluentButton Appearance="@(monthView ? ButtonAppearance.Primary : ButtonAppearance.Outline)" OnClick="@(() => SetViewAsync(true))">Month</FluentButton>
+                </div>
             </div>
 
-            <div class="rota-view-toggle" role="group" aria-label="Rota view">
-                <FluentButton Appearance="@(monthView ? ButtonAppearance.Outline : ButtonAppearance.Primary)" OnClick="@(() => SetViewAsync(false))">Week</FluentButton>
-                <FluentButton Appearance="@(monthView ? ButtonAppearance.Primary : ButtonAppearance.Outline)" OnClick="@(() => SetViewAsync(true))">Month</FluentButton>
-            </div>
-        </div>
+            <div class="rota-toolbar-row">
+                <FluentCheckbox Label="Show staff without a position" Value="@includeAllMembers" ValueChanged="@OnIncludeAllChanged" />
 
-        <div class="rota-toolbar-row">
-            <FluentCheckbox Label="Show staff without a position" Value="@includeAllMembers" ValueChanged="@OnIncludeAllChanged" />
-
-            <div class="rota-actions">
-                <HelpButton AreaKey="@HelpRegistry.Rota" Topic="building" />
-                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Sparkle())"
-                              Disabled="@(view is null || isBusy)" OnClick="@AutoBuildAsync">
-                    Auto-build
-                </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Copy())"
-                              Disabled="@(view is null || isBusy)" OnClick="@CopyAsync">
-                    @(monthView ? "Copy from 4 weeks earlier" : "Copy last week")
-                </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Send())"
-                              Disabled="@(view is null || isBusy || view.UnpublishedChangeCount == 0)" OnClick="@PublishAsync">
-                    @(view is { UnpublishedChangeCount: > 0 } ? $"Publish {view.UnpublishedChangeCount} {(view.UnpublishedChangeCount == 1 ? "change" : "changes")}" : "Publish")
-                </FluentButton>
+                <div class="rota-actions">
+                    <HelpButton AreaKey="@HelpRegistry.Rota" Topic="building" />
+                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Sparkle())"
+                                  Disabled="@(view is null || isBusy)" OnClick="@AutoBuildAsync">
+                        Auto-build
+                    </FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Copy())"
+                                  Disabled="@(view is null || isBusy)" OnClick="@CopyAsync">
+                        @(monthView ? "Copy from 4 weeks earlier" : "Copy last week")
+                    </FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Send())"
+                                  Disabled="@(view is null || isBusy || view.UnpublishedChangeCount == 0)" OnClick="@PublishAsync">
+                        @(view is { UnpublishedChangeCount: > 0 } ? $"Publish {view.UnpublishedChangeCount} {(view.UnpublishedChangeCount == 1 ? "change" : "changes")}" : "Publish")
+                    </FluentButton>
+                </div>
             </div>
-        </div>
+
+        }
 
         @if (view is not null)
         {
-            <FluentText Class="rota-status">
-                @view.LocationName ·
-                @if (view.UnpublishedChangeCount == 0)
-                {
-                    <span>everything in this @(monthView ? "month" : "week") is published.</span>
-                }
-                else
-                {
-                    <span>@view.UnpublishedChangeCount unpublished @(view.UnpublishedChangeCount == 1 ? "change" : "changes") @WhoIsAffected(view.PeopleWithUnpublishedChanges, view.UnpublishedOpenShiftCount).</span>
-                }
-            </FluentText>
+            @if (!Look.IsNew)
+            {
+                <FluentText Class="rota-status">
+                    @view.LocationName ·
+                    @if (view.UnpublishedChangeCount == 0)
+                    {
+                        <span>everything in this @(monthView ? "month" : "week") is published.</span>
+                    }
+                    else
+                    {
+                        <span>@view.UnpublishedChangeCount unpublished @(view.UnpublishedChangeCount == 1 ? "change" : "changes") @WhoIsAffected(view.PeopleWithUnpublishedChanges, view.UnpublishedOpenShiftCount).</span>
+                    }
+                </FluentText>
+            }
 
             @if (templateSuggestions is TemplateSuggestionRun suggestionRun)
             {
@@ -157,6 +222,11 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> ViewOptions =
+        [(false, "Week", "calendar-days"), (true, "Month", "calendar")];
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 
@@ -531,6 +601,18 @@
         };
     }
 
+    private bool justPublished;
+
+    // The preview look's "published" moment: shown for a few seconds, then back to the normal status.
+    private async Task ShowJustPublishedAsync()
+    {
+        justPublished = true;
+        StateHasChanged();
+        await Task.Delay(TimeSpan.FromSeconds(4));
+        justPublished = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
     private async Task PublishAsync()
     {
         if (view is null || scope is null || locationId is not int location)
@@ -566,6 +648,11 @@
         {
             _toastService.ShowError($"Couldn't publish the rota: {result.Error}");
             return;
+        }
+
+        if (Look.IsNew)
+        {
+            _ = ShowJustPublishedAsync();
         }
 
         _toastService.ShowSuccess($"Published {result.Data.ShiftCount} {(result.Data.ShiftCount == 1 ? "change" : "changes")} {WhoIsAffected(result.Data.PeopleAffected, result.Data.OpenedShifts.Count)}.");

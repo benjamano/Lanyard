@@ -278,3 +278,132 @@
     min-height: 56px;
     touch-action: manipulation;
 }
+
+/* Preview look (Lanyard UI): each name is a staff badge on its hook, and a clock-in swings the
+   person's badge once on its cord. The hook, initials and swinging badge are hidden in the classic
+   look, which is otherwise unchanged. */
+.roster-hook,
+.roster-photo,
+.banner-hang {
+    display: none;
+}
+
+html[data-look="new"] .roster-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 14px;
+}
+
+html[data-look="new"] .roster-button {
+    align-items: center;
+    gap: 4px;
+    padding: 20px 12px 16px;
+    border: 1px solid var(--ly-border);
+    border-radius: 16px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    text-align: center;
+}
+
+html[data-look="new"] .roster-button:active {
+    background: var(--ly-surface-2);
+}
+
+html[data-look="new"] .roster-button.is-in {
+    border-color: var(--ly-success);
+}
+
+html[data-look="new"] .roster-hook {
+    display: block;
+    width: 30px;
+    height: 6px;
+    margin: -8px 0 10px;
+    border: 1px solid var(--ly-border);
+    border-radius: 3px;
+    background: var(--ly-canvas);
+}
+
+html[data-look="new"] .roster-photo {
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    margin-bottom: 8px;
+    border-radius: 50%;
+    background: var(--ly-accent-soft-2);
+    color: var(--ly-accent-text);
+    font-size: 1.3rem;
+    font-weight: 650;
+}
+
+html[data-look="new"] .roster-name {
+    font-size: 1.15rem;
+}
+
+html[data-look="new"] .roster-meta {
+    color: var(--ly-text-3);
+    font-size: 0.9rem;
+}
+
+html[data-look="new"] .roster-button.is-in .roster-status {
+    color: var(--ly-success);
+}
+
+html[data-look="new"] .terminal-banner {
+    border-top: none;
+    border: 1px solid var(--ly-border);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    box-shadow: var(--ly-shadow-lg);
+}
+
+html[data-look="new"] .banner-detail {
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .banner-hang {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: -28px 0 18px;
+    transform-origin: 50% 0;
+    animation: terminal-swing 1.6s cubic-bezier(0.3, 0.6, 0.4, 1) both;
+}
+
+html[data-look="new"] .banner-cord {
+    width: 2px;
+    height: 40px;
+    background: var(--ly-border-strong);
+}
+
+html[data-look="new"] .banner-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 26px 16px;
+    border: 1px solid var(--ly-border);
+    border-radius: 14px;
+    background: var(--ly-surface-2);
+}
+
+html[data-look="new"] .banner-badge .roster-photo {
+    margin: 0;
+}
+
+@keyframes terminal-swing {
+    0% { transform: rotate(0); }
+    15% { transform: rotate(9deg); }
+    35% { transform: rotate(-6deg); }
+    55% { transform: rotate(3.5deg); }
+    75% { transform: rotate(-1.5deg); }
+    100% { transform: rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-look="new"] .banner-hang {
+        animation: none;
+    }
+}
+
+html[data-look="new"] .terminal {
+    font-family: var(--ly-font);
+}

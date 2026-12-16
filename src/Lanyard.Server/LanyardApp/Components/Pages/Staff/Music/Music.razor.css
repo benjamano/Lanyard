@@ -1164,10 +1164,14 @@
     background: var(--colorNeutralBackground1);
     border: 1px solid var(--colorNeutralStroke2);
     box-shadow: var(--shadow16, 0 8px 24px rgb(0 0 0 / 0.2));
-    transition: transform 200ms ease;
+    /* Hidden as well as moved: on a phone it sits above the tab bar, so sliding down by its own
+       height still leaves it showing over that. */
+    visibility: hidden;
+    transition: transform 200ms ease, visibility 200ms;
 }
 
 .music-page ::deep .music-compact-bar.is-visible {
+    visibility: visible;
     transform: translate(-50%, 0);
 }
 
