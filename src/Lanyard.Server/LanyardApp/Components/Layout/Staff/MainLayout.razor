@@ -23,7 +23,7 @@
        the whole screen. *@
     <div class="ly-shell ly-shell--bare">
         <AutoLogoutManager />
-        @if (!IsLoginPage)
+        @if (!IsLoginPage && !IsWelcomePage)
         {
             <header class="ly-public-bar">
                 <a href="/" class="ly-public-brand" aria-label="Lanyard home">
@@ -39,6 +39,11 @@
             </header>
         }
         <main class="ly-content ly-content--full" id="main-content">
+            @if (IsWelcomePage && _isAuthenticated)
+            {
+                @* Signed in, so this phone's app and notifications belong to them now (see the full shell). *@
+                <DeviceSync />
+            }
             @PageBody
         </main>
     </div>
@@ -99,7 +104,11 @@ else
     private bool _isAuthenticated;
 
     // Login, 2FA and set-password pages, and anything a signed-out visitor sees.
-    private bool IsBare => IsLoginPage || !_isAuthenticated;
+    private bool IsBare => IsLoginPage || IsWelcomePage || !_isAuthenticated;
+
+    // The phone app's first-run set-up (Welcome.razor) has the screen to itself too.
+    private bool IsWelcomePage => ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri))
+        .Equals(Lanyard.Application.Services.MobileApp.LanyardAppWelcome.WelcomePath, StringComparison.OrdinalIgnoreCase);
 
     private RenderFragment PageBody => __builder =>
     {

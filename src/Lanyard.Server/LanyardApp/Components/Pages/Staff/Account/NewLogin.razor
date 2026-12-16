@@ -2,9 +2,134 @@
 @inject IThemeService ThemeService
 @inject IJSRuntime JSRuntime
 
+@using Lanyard.App.Components.Notifications
+@using Lanyard.Application.Services.MobileApp
+
 <PageTitle>Login</PageTitle>
 
-@if (CompanyId is null)
+@if (IsApp == true)
+{
+    @* The iPhone and Android app's own first run: a welcome, then "Where do you work?", then sign-in
+       in the company's colour. Same form and same endpoint as the browser page below. *@
+    <div class="app-fr" style="@($"--app-co: {SignInColour}")">
+        @if (CompanyId is null && !_choosing)
+        {
+            <section class="app-welcome">
+                <div class="app-welcome-hero">
+                    <span class="app-welcome-tile"><LyMark /></span>
+                    <span class="app-welcome-wordmark" role="img" aria-label="Lanyard">Lan<LyMark Class="ly-wordmark-l" />ard</span>
+                    <p>Your shifts, training and team chat, in one place.</p>
+                </div>
+                @if (!string.IsNullOrEmpty(ErrorMessage))
+                {
+                    <LyAlert Tone="LyTone.Danger" Class="login-alert app-welcome-alert">@ErrorMessage</LyAlert>
+                }
+                <div class="app-welcome-actions">
+                    <button type="button" class="app-btn app-btn-light" @onclick="StartSignIn">Sign in</button>
+                </div>
+            </section>
+        }
+        else if (CompanyId is null)
+        {
+            <section class="app-picker">
+                <button type="button" class="app-back" disabled="@(_flooding is not null)" @onclick="() => _choosing = false">
+                    <LyIcon Name="chevron-left" Size="18" />
+                    Back
+                </button>
+                <h1 class="app-title">Where do you work?</h1>
+                <p class="app-sub">Pick your company. You'll only need to do this once.</p>
+
+                @if (!string.IsNullOrEmpty(ErrorMessage))
+                {
+                    <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
+                }
+
+                @if (CompanyOptions.Count > SearchFrom)
+                {
+                    <label class="app-search">
+                        <LyIcon Name="search" Size="16" />
+                        <input type="search" placeholder="Search companies" aria-label="Search companies" autocomplete="off"
+                               @bind="_search" @bind:event="oninput" />
+                    </label>
+                }
+
+                <div class="app-companies" role="list">
+                    @if (!CompanyOptions.Any())
+                    {
+                        <span class="ly-skeleton login-skeleton"></span>
+                        <span class="ly-skeleton login-skeleton"></span>
+                    }
+                    else
+                    {
+                        @foreach (LoginCompanyOption company in ShownCompanies)
+                        {
+                            string colour = BrandConstants.ResolveAccentColor(company.ThemeColorHex);
+                            <div role="listitem">
+                            <button type="button" class="app-company @(_flooding == company.CompanyId ? "is-flooding" : null)"
+                                    disabled="@(_flooding is not null)" @onclick="() => PickCompanyAsync(company)">
+                                @if (company.LogoFileId is Guid logoId)
+                                {
+                                    <span class="app-co-logo has-image">
+                                        <img src="@($"/api/companies/{company.CompanyId}/logo?v={logoId:N}")" alt="" onerror="this.style.display='none'" />
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="app-co-logo" style="@($"background:{colour}")">@CompanyInitials(company.Name)</span>
+                                }
+                                @* Fixed with no offsets, so it starts where the logo is and grows to fill the screen. *@
+                                <span class="app-flood" style="@($"background:{colour}")" aria-hidden="true"></span>
+                                <span class="app-co-name">@company.Name</span>
+                                <LyIcon Name="chevron-right" Size="16" Class="app-co-chevron" />
+                            </button>
+                            </div>
+                        }
+                        @if (!ShownCompanies.Any())
+                        {
+                            <p class="app-sub">No company called "@_search.Trim()". Check the spelling, or ask your manager.</p>
+                        }
+                    }
+                </div>
+            </section>
+        }
+        else
+        {
+            <section class="app-signin">
+                <header class="app-band">
+                    <button type="button" class="app-back" @onclick="ChangeCompany">
+                        <LyIcon Name="chevron-left" Size="18" />
+                        Change company
+                    </button>
+                    <div class="app-brandrow">
+                        @if (SelectedLogoUrl is not null)
+                        {
+                            <span class="app-co-logo app-co-logo-lg has-image">
+                                <img src="@SelectedLogoUrl" alt="" onerror="this.style.display='none'" />
+                            </span>
+                        }
+                        else if (SelectedBranding is not null)
+                        {
+                            <span class="app-co-logo app-co-logo-lg is-on-band">@CompanyInitials(SelectedBranding.Name)</span>
+                        }
+                        <span class="app-brand-text">
+                            <span class="app-band-wordmark" role="img" aria-label="Lanyard">Lan<LyMark Class="ly-wordmark-l" />ard</span>
+                            <span class="app-band-name">@(SelectedBranding?.Name ?? "Sign in")</span>
+                        </span>
+                    </div>
+                </header>
+                <div class="app-signin-body">
+                    @if (!string.IsNullOrEmpty(ErrorMessage))
+                    {
+                        <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
+                    }
+                    @SignInForm
+                    <p class="app-fineprint">Forgot your password? Ask your manager to send you a reset email.</p>
+                </div>
+            </section>
+        }
+    </div>
+}
+else if (CompanyId is null)
 {
     <AuthPageShell Title="Sign in" Subtitle="Choose your company to continue.">
         <ChildContent>
@@ -23,7 +148,8 @@
                 {
                     @foreach (LoginCompanyOption company in CompanyOptions)
                     {
-                        <button type="button" role="listitem" class="company-picker-button" @onclick="@(() => SelectCompany(company.CompanyId))">
+                        <div role="listitem">
+                        <button type="button" class="company-picker-button" @onclick="@(() => SelectCompany(company.CompanyId))">
                             @if (company.LogoFileId is Guid companyLogoFileId)
                             {
                                 <span class="company-picker-logo">
@@ -37,6 +163,7 @@
                             <span class="company-picker-name">@company.Name</span>
                             <LyIcon Name="chevron-right" Size="16" Class="company-picker-chevron" />
                         </button>
+                        </div>
                     }
                 }
             </div>
@@ -59,56 +186,7 @@ else
                 <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
             }
 
-            @* A plain HTML form with native inputs: it posts straight to the auth endpoint, works
-               before the circuit connects, and password managers fill it. *@
-            <form method="post" action="/api/auth/login-form" class="login-form" @ref="_loginForm">
-                <input type="hidden" name="returnUrl" value="@ReturnUrl" />
-                <input type="hidden" name="company" value="@CompanyId" />
-
-                <LyTextField Name="username" Label="Username or email" Icon="user" Required="true"
-                             Placeholder="you@example.com" Autocomplete="username" autocapitalize="none" spellcheck="false" />
-
-                <LyTextField Name="password" Type="password" Label="Password" Icon="key-round" Required="true"
-                             Placeholder="Your password" Autocomplete="current-password" />
-
-                @if (LocationOptions.Any())
-                {
-                    <LySelect TItem="LoginLocationOption" Id="locationId" Name="locationId" Label="Location" Icon="map-pin" Required="true"
-                              Placeholder="Select your location" Items="LocationOptions"
-                              OptionValue="@(o => o.LocationId.ToString())" OptionText="@(o => o.DisplayName)"
-                              SelectedValue="@_selectedLocationId?.ToString()"
-                              SelectedValueChanged="@(v => OnLocationChangedAsync(v))" />
-                }
-                else
-                {
-                    <span class="ly-skeleton login-skeleton"></span>
-                }
-
-                @* The checkbox has no Name, so it isn't posted itself - the hidden input carries its
-                   state. It's ticked from the first render, so a submit before the circuit connects
-                   still keeps the user signed in. *@
-                <LyCheckbox @bind-Value="_rememberMe" Label="Keep me signed in on this device" />
-                <input type="hidden" name="rememberMe" value="@(_rememberMe ? "true" : "false")" />
-
-                <LyButton Type="submit" Variant="LyVariant.Primary" Size="LySize.Large" Block="true" Class="login-submit">
-                    Sign in
-                </LyButton>
-
-                @* Only once the circuit has checked the browser can do passkeys - it needs JS,
-                   so the prerendered page never shows a button that can't work yet. *@
-                @if (_passkeysSupported)
-                {
-                    <div class="login-divider"><span>or</span></div>
-                    <LyButton Icon="scan-face" Size="LySize.Large" Block="true" Loading="@_passkeyBusy"
-                              OnClick="SignInWithPasskey" Class="login-passkey-button">
-                        Use Face ID or fingerprint
-                    </LyButton>
-                    @if (!string.IsNullOrEmpty(_passkeyMessage))
-                    {
-                        <p class="login-passkey-message" role="status">@_passkeyMessage</p>
-                    }
-                }
-            </form>
+            @SignInForm
         </ChildContent>
     </AuthPageShell>
 }
@@ -182,6 +260,39 @@ else
 
     private string BackLinkHref => BuildLoginUrl(null);
 
+    // The iPhone or Android store app (see LanyardAppWelcome), which gets its own first run.
+    // Read from the request while prerendering and carried into the interactive circuit.
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public bool? IsApp { get; set; }
+
+    // The company this phone last signed in to (the cookie picking one on this page sets), so the
+    // app's Sign in button goes straight back to it and "Where do you work?" is only asked once.
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public int? RememberedCompanyId { get; set; }
+
+    // App only: past the welcome screen and on "Where do you work?".
+    private bool _choosing;
+    private string _search = string.Empty;
+    private int? _flooding;
+    private string? _floodColour;
+
+    // Big lists get a search box; two or three companies don't need one.
+    private const int SearchFrom = 5;
+
+    private IEnumerable<LoginCompanyOption> ShownCompanies => string.IsNullOrWhiteSpace(_search)
+        ? CompanyOptions
+        : CompanyOptions.Where(x => x.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    // The app's sign-in screen is drawn in the company's colour straight away, before the theme
+    // (applied after render) catches up - and while the company's branding is still loading, in
+    // the colour that flooded the screen when it was picked.
+    private string SignInColour => !StateLoaded && _floodColour is not null
+        ? _floodColour
+        : BrandConstants.ResolveAccentColor(SelectedAccentColor);
+
     // OnParametersSetAsync, not OnInitializedAsync: both login steps are the same routed
     // component, so moving between them only changes the "company" query string - Blazor
     // reuses this instance and re-invokes parameter binding rather than recreating it.
@@ -191,6 +302,12 @@ else
         // nothing to restore (the prerender pass), overriding the field initialisers.
         CompanyOptions ??= [];
         LocationOptions ??= [];
+
+        if (HttpContext is not null)
+        {
+            IsApp = LanyardAppWelcome.IsLanyardApp(HttpContext.Request.Headers.UserAgent.ToString());
+            RememberedCompanyId = int.TryParse(HttpContext.Request.Cookies[AppInstallLinks.CompanyCookieName], out int remembered) ? remembered : null;
+        }
 
         if (StateLoaded && LoadedForCompanyId == CompanyId)
         {
@@ -234,6 +351,7 @@ else
             // Stale/invalid company id in the URL - fall back to the company picker.
             CompanyId = null;
             RequestedCompanyRejected = true;
+            _choosing = true;
             StateLoaded = await LoadCompanyOptionsAsync();
             LoadedForCompanyId = requestedCompanyId;
             _pendingThemeColor = BrandConstants.PrimaryColorHex;
@@ -273,6 +391,25 @@ else
     // So the colour is chosen during parameter binding and applied here, where interop is legal.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Nothing carried over from prerendering: ask the page for the user agent instead.
+        if (IsApp is null)
+        {
+            try
+            {
+                BrowserDevice device = await JSRuntime.InvokeAsync<BrowserDevice>("lanyardInstall.getDevice");
+                IsApp = device.Report.IsLanyardApp;
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                IsApp = false;
+            }
+
+            if (IsApp == true)
+            {
+                StateHasChanged();
+            }
+        }
+
         if (!_passkeysChecked)
         {
             _passkeysChecked = true;
@@ -317,6 +454,71 @@ else
 
         CompanyOptions = result.Data!;
         return true;
+    }
+
+    // App: the company's colour floods out from its logo, then its sign-in screen opens in it.
+    private async Task PickCompanyAsync(LoginCompanyOption company)
+    {
+        if (_flooding is not null)
+        {
+            return;
+        }
+
+        _flooding = company.CompanyId;
+        _floodColour = BrandConstants.ResolveAccentColor(company.ThemeColorHex);
+        StateHasChanged();
+
+        await Task.Delay(520);
+
+        _flooding = null;
+
+        // Still on the picker (Back is disabled while it floods, but a link could have moved on).
+        if (_choosing && CompanyId is null)
+        {
+            SelectCompany(company.CompanyId);
+        }
+    }
+
+    // App: back to the company this phone last used, if it's still listed; otherwise the picker.
+    private void StartSignIn()
+    {
+        LoginCompanyOption? remembered = CompanyOptions.FirstOrDefault(x => x.CompanyId == RememberedCompanyId);
+
+        if (remembered is null)
+        {
+            _choosing = true;
+            return;
+        }
+
+        _floodColour = BrandConstants.ResolveAccentColor(remembered.ThemeColorHex);
+        SelectCompany(remembered.CompanyId);
+    }
+
+    private void ChangeCompany()
+    {
+        _choosing = true;
+        _floodColour = null;
+        Navigation.NavigateTo(BackLinkHref);
+    }
+
+    private static string CompanyInitials(string name)
+    {
+        string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        if (words.Length > 1)
+        {
+            return string.Concat(words.Take(3).Select(x => char.ToUpperInvariant(x[0])));
+        }
+
+        if (words.Length == 0)
+        {
+            return "?";
+        }
+
+        // One word: its capitals and digits ("Play2Day" is P2D), or else its first two letters.
+        string marks = string.Concat(words[0].Where((x, i) => i == 0 || char.IsUpper(x) || char.IsDigit(x)).Take(3));
+
+        return (marks.Length > 1 ? marks : words[0][..Math.Min(2, words[0].Length)]).ToUpperInvariant();
     }
 
     private void SelectCompany(int companyId)
@@ -376,6 +578,61 @@ else
             _passkeyMessage = result.Message;
         }
     }
+
+    // The sign-in form, shared by the browser page and the app's company-coloured screen.
+    private RenderFragment SignInForm => __builder =>
+    {
+        @* A plain HTML form with native inputs: it posts straight to the auth endpoint, works
+           before the circuit connects, and password managers fill it. *@
+        <form method="post" action="/api/auth/login-form" class="login-form" @ref="_loginForm">
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            <input type="hidden" name="company" value="@CompanyId" />
+
+            <LyTextField Name="username" Label="Username or email" Icon="user" Required="true"
+                         Placeholder="you@example.com" Autocomplete="username" autocapitalize="none" spellcheck="false" />
+
+            <LyTextField Name="password" Type="password" Label="Password" Icon="key-round" Required="true"
+                         Placeholder="Your password" Autocomplete="current-password" />
+
+            @if (LocationOptions.Any())
+            {
+                <LySelect TItem="LoginLocationOption" Id="locationId" Name="locationId" Label="Location" Icon="map-pin" Required="true"
+                          Placeholder="Select your location" Items="LocationOptions"
+                          OptionValue="@(o => o.LocationId.ToString())" OptionText="@(o => o.DisplayName)"
+                          SelectedValue="@_selectedLocationId?.ToString()"
+                          SelectedValueChanged="@(v => OnLocationChangedAsync(v))" />
+            }
+            else
+            {
+                <span class="ly-skeleton login-skeleton"></span>
+            }
+
+            @* The checkbox has no Name, so it isn't posted itself - the hidden input carries its
+               state. It's ticked from the first render, so a submit before the circuit connects
+               still keeps the user signed in. *@
+            <LyCheckbox @bind-Value="_rememberMe" Label="Keep me signed in on this device" />
+            <input type="hidden" name="rememberMe" value="@(_rememberMe ? "true" : "false")" />
+
+            <LyButton Type="submit" Variant="LyVariant.Primary" Size="LySize.Large" Block="true" Class="login-submit">
+                Sign in
+            </LyButton>
+
+            @* Only once the circuit has checked the browser can do passkeys - it needs JS,
+               so the prerendered page never shows a button that can't work yet. *@
+            @if (_passkeysSupported)
+            {
+                <div class="login-divider"><span>or</span></div>
+                <LyButton Icon="scan-face" Size="LySize.Large" Block="true" Loading="@_passkeyBusy"
+                          OnClick="SignInWithPasskey" Class="login-passkey-button">
+                    Use Face ID or fingerprint
+                </LyButton>
+                @if (!string.IsNullOrEmpty(_passkeyMessage))
+                {
+                    <p class="login-passkey-message" role="status">@_passkeyMessage</p>
+                }
+            }
+        </form>
+    };
 
     private sealed record PasskeyResult(bool Ok, bool Cancelled, string? Message);
 

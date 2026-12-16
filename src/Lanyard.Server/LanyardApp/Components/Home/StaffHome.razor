@@ -332,7 +332,15 @@ else
 
     private PublishedShift? NextShift => Upcoming.FirstOrDefault();
 
-    private PublishedShift? TodaysShift => _shifts.FirstOrDefault(x => RotaTime.LocalDate(x.StartUtc) == Today);
+    // With two shifts in a day: the one under way or still to come, else the last one (done).
+    private PublishedShift? TodaysShift
+    {
+        get
+        {
+            List<PublishedShift> today = _shifts.Where(x => RotaTime.LocalDate(x.StartUtc) == Today).ToList();
+            return today.FirstOrDefault(x => x.EndUtc > DateTime.UtcNow) ?? today.LastOrDefault();
+        }
+    }
 
     private IEnumerable<PublishedShift> ThisWeek
     {
