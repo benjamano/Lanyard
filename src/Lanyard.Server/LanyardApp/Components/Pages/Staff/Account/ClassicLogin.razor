@@ -339,7 +339,7 @@ else
 
         _appliedThemeColor = _pendingThemeColor;
 
-        await ThemeService.SetThemeAsync(_pendingThemeColor);
+        await Lanyard.App.Components.Layout.Staff.ThemeAccent.ApplyAsync(ThemeService, JSRuntime, _pendingThemeColor);
         await JSRuntime.InvokeVoidAsync("lanyardSetStatusBarColor", _pendingThemeColor);
     }
 

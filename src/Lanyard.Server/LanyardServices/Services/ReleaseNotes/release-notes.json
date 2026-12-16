@@ -1603,6 +1603,7 @@
       "My shifts, the Rota builder and Chat are redesigned in the preview: shifts as cards with a date tile, the week you're building as the Rota builder's title with whether it's published beside it, and your own chat messages in your company's colour.",
       "Its home page shows your next shift, your hours this week, your training and unread messages, plus anything waiting for your approval.",
       "In both looks: the Kiosks help page has its menu back, File manager's buttons no longer have oversized icons, and the Music mini player no longer covers the bar along the bottom of a phone.",
+      "In both looks: Lanyard's own colour is now indigo instead of green, for the sign-in pages and any company that hasn't chosen a colour (companies with their own colour keep it), and the sign-in page now stays dark if you use dark mode.",
       "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list."
     ]
   }

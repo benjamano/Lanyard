@@ -26,7 +26,8 @@
     font-weight: 700;
     letter-spacing: -0.035em;
     line-height: 1;
-    color: var(--ly-accent-text);
+    /* Lanyard's own mark is ink; the colour on this page is the company's. */
+    color: var(--ly-text);
 }
 
 .auth-brand-divider {
@@ -128,28 +129,29 @@
     z-index: -2;
 }
 
-/* No picture uploaded: the company colour, deepened, with a fine grid and a soft light. */
+/* No picture uploaded: the company colour, flat, with Lanyard's λ large and faint behind it -
+   the same as the menu band. */
 .auth-aside--pattern {
-    background:
-        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--ly-accent) 70%, white 8%) 0%, transparent 55%),
-        linear-gradient(160deg, color-mix(in oklab, var(--ly-accent) 78%, black) 0%, color-mix(in oklab, var(--ly-accent) 28%, #050806) 100%);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
 }
 
 .auth-aside--pattern::before {
     content: '';
     position: absolute;
-    inset: 0;
+    top: 48px;
+    right: 48px;
     z-index: -1;
-    background-image:
-        linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-    background-size: 44px 44px;
-    -webkit-mask-image: radial-gradient(ellipse 90% 70% at 70% 20%, black 20%, transparent 75%);
-    mask-image: radial-gradient(ellipse 90% 70% at 70% 20%, black 20%, transparent 75%);
+    width: 300px;
+    height: 410px;
+    background: currentColor;
+    opacity: 0.1;
+    -webkit-mask: var(--ly-mark) center / contain no-repeat;
+    mask: var(--ly-mark) center / contain no-repeat;
 }
 
-/* Keeps the caption readable over any photo. */
-.auth-aside::after {
+/* Keeps the caption readable over a photo. */
+.auth-aside:not(.auth-aside--pattern)::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -175,7 +177,7 @@
 .auth-aside-text {
     margin-top: 12px;
     max-width: 44ch;
-    color: rgba(255, 255, 255, 0.78);
+    opacity: 0.8;
     font-size: var(--ly-text-md);
 }
 
