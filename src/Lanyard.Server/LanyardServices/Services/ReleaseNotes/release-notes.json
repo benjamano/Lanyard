@@ -1581,5 +1581,13 @@
       "The app no longer shows pop-ups on its own, such as the install and notification reminders or the rating question.",
       "Feedback in the app is now under Send feedback in the menu."
     ]
+  },
+  {
+    "version": "1.4.85",
+    "releaseDate": "2026-12-16",
+    "summary": "Kiosks stay confirmed for longer between uses.",
+    "details": [
+      "A kiosk now stays confirmed for 24 hours after it was last used, up from 12, so text you can edit on the screen is less likely to say the screen \"couldn't be confirmed as a kiosk\"."
+    ]
   }
 ]

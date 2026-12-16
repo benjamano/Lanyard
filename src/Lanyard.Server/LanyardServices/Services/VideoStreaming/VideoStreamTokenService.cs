@@ -9,7 +9,8 @@ public class VideoStreamTokenService : IVideoStreamTokenService
     // Publisher tokens only need to survive one Edge cold-start; viewer tokens must live as
     // long as a kiosk runs, so their expiry slides forward on every successful validation.
     private static readonly TimeSpan PublisherTokenLifetime = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan ViewerTokenLifetime = TimeSpan.FromHours(12);
+    // Sliding: each use gives the kiosk another day, so a notice-board screen edited once a day stays confirmed.
+    public static readonly TimeSpan ViewerTokenLifetime = TimeSpan.FromHours(24);
 
     /// <summary>
     /// The longest a viewer token works after a server restart. Tokens are held in memory, but a
@@ -34,7 +35,7 @@ public class VideoStreamTokenService : IVideoStreamTokenService
         public required TokenPurpose Purpose { get; init; }
         public required DateTime ExpiresUtc { get; set; }
 
-        // A signed viewer token: kept (lapsed) until this, so one left idle past its 12 hours
+        // A signed viewer token: kept (lapsed) until this, so one left idle past its 24 hours
         // can't come back through the restart path.
         public DateTime? SignedUntilUtc { get; init; }
     }
