@@ -39,4 +39,49 @@ public static class BrandConstants
     // invite emails, recurrence reminder emails) so the fallback rule lives in one place.
     public static string ResolveAccentColor(string? companyThemeColorHex) =>
         string.IsNullOrWhiteSpace(companyThemeColorHex) ? PrimaryColorHex : companyThemeColorHex;
+
+    /// <summary>Near-black used for text on a pale company colour, where white would be unreadable.</summary>
+    public const string DarkTextOnColourHex = "#16161a";
+
+    /// <summary>
+    /// White or near-black, whichever reads better on <paramref name="backgroundHex"/>: the WCAG
+    /// contrast ratio of each is compared and the higher one wins, white on a tie. The same rule and
+    /// dark as statusBarColor.js's onColor, so the server and the browser agree. Anything that isn't
+    /// a 6-digit hex colour gets white, the right answer for Lanyard's own indigo.
+    /// </summary>
+    public static string ReadableTextOn(string? backgroundHex)
+    {
+        if (RelativeLuminance(backgroundHex) is not double background)
+        {
+            return "#ffffff";
+        }
+
+        double darkLuminance = RelativeLuminance(DarkTextOnColourHex)!.Value;
+        double onWhite = 1.05 / (background + 0.05);
+        double onDark = (background + 0.05) / (darkLuminance + 0.05);
+        return onWhite >= onDark ? "#ffffff" : DarkTextOnColourHex;
+    }
+
+    /// <summary>WCAG relative luminance (0 = black, 1 = white) of a #rrggbb colour, or null if it can't be read.</summary>
+    public static double? RelativeLuminance(string? hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex))
+        {
+            return null;
+        }
+
+        string value = hex.Trim().TrimStart('#');
+        if (value.Length != 6 || !int.TryParse(value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out int rgb))
+        {
+            return null;
+        }
+
+        static double Channel(int c)
+        {
+            double s = c / 255.0;
+            return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+
+        return 0.2126 * Channel((rgb >> 16) & 0xff) + 0.7152 * Channel((rgb >> 8) & 0xff) + 0.0722 * Channel(rgb & 0xff);
+    }
 }

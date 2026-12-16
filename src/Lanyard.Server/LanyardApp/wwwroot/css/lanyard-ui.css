@@ -344,12 +344,140 @@ body:has(.ly-shell) fluent-card {
     border: 1px solid var(--ly-border);
 }
 
-/* Dialogs keep Fluent's behaviour but get Lanyard's elevation. */
+/* Dialogs keep Fluent's behaviour but get Lanyard's look: a plain title (no icon), even spacing,
+   actions on the right. On a phone they rise from the bottom as a sheet. */
 body:has(.ly-shell) fluent-dialog::part(dialog),
 body:has(.ly-shell) fluent-dialog [part="dialog"] {
     border-radius: var(--ly-r-xl);
     box-shadow: var(--ly-shadow-lg);
     border: 1px solid var(--ly-border);
+    background: var(--ly-surface);
+}
+
+body:has(.ly-shell) fluent-dialog-body::part(title) {
+    padding-bottom: 12px;
+}
+
+body:has(.ly-shell) fluent-dialog [slot="title"] > .fluent-stack-horizontal > svg:first-child {
+    display: none;
+}
+
+body:has(.ly-shell) fluent-dialog [slot="title"] :is(h1, h2, h3, h4, fluent-text) {
+    margin: 0;
+    font-size: 1.1875rem; /* 19 */
+    font-weight: 650;
+    letter-spacing: -0.018em;
+    line-height: 1.3;
+    color: var(--ly-text);
+}
+
+body:has(.ly-shell) fluent-dialog-body::part(content) {
+    color: var(--ly-text-2);
+}
+
+body:has(.ly-shell) fluent-dialog-body::part(actions) {
+    gap: 8px;
+    padding-top: 8px;
+}
+
+/* Fields in a dialog: Fluent's default margin (12px above and below, the overridable my-3-o class)
+   becomes one gap underneath, so the label sits close under the field before it. Margins a dialog
+   set on purpose (Margin classes are !important) still win. */
+body:has(.ly-shell) fluent-dialog fluent-field.my-3-o {
+    margin-top: 0;
+    margin-bottom: 14px;
+}
+
+@media (max-width: 767.98px) {
+    body:has(.ly-shell) fluent-dialog::part(dialog) {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        max-height: 92dvh;
+        margin: auto 0 0;
+        border-width: 1px 0 0;
+        border-radius: 18px 18px 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+        animation: ly-sheet-up 260ms var(--ly-ease-out) backwards;
+    }
+}
+
+@keyframes ly-sheet-up {
+    from { transform: translateY(24px); opacity: 0.4; }
+    to { transform: none; opacity: 1; }
+}
+
+/* Form fields everywhere in the preview: Lanyard's height, border and focus ring instead of
+   Fluent's underline. */
+body:has(.ly-shell) fluent-field label[slot="label"] {
+    color: var(--ly-text-2);
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)::part(root) {
+    min-height: 36px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    box-shadow: none;
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)::part(root)::after {
+    display: none;
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):hover::part(root) {
+    border-color: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 18%);
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):focus-within::part(root) {
+    border-color: var(--ly-accent);
+    box-shadow: 0 0 0 3px var(--ly-accent-ring);
+}
+
+/* Disabled and invalid keep their own look: the rules above would otherwise override Fluent's. */
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)[disabled]::part(root) {
+    border-color: var(--ly-border);
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-3);
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):is([aria-invalid="true"], .invalid)::part(root) {
+    border-color: var(--ly-danger);
+}
+
+/* Kept separate: a browser that doesn't know :state() drops the whole rule it's in. */
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):state(user-invalid)::part(root) {
+    border-color: var(--ly-danger);
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-number-input)::part(control) {
+    font-size: var(--ly-text-md);
+}
+
+/* The dropdown's box is inside Fluent's shadow DOM, so it's styled through its tokens: the same
+   hairline all round as a text box, rather than a darker underline. */
+body:has(.ly-shell) :is(fluent-dropdown, fluent-combobox, fluent-text-input, fluent-textarea) {
+    --colorNeutralStrokeAccessible: var(--ly-border-strong);
+    --colorNeutralStrokeAccessibleHover: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 18%);
+    --colorNeutralStrokeAccessiblePressed: var(--ly-accent);
+}
+
+body:has(.ly-shell) fluent-dropdown > button[slot="control"] {
+    min-height: 34px;
+}
+
+@media (max-width: 767.98px) {
+    /* 16px stops iPhones zooming in on focus, and fingers need the height. */
+    body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)::part(root) { min-height: 44px; }
+    body:has(.ly-shell) :is(fluent-text-input, fluent-number-input)::part(control) { font-size: 16px; }
+    body:has(.ly-shell) fluent-dropdown > button[slot="control"] { min-height: 42px; font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body:has(.ly-shell) fluent-dialog::part(dialog) { animation: none; }
 }
 
 /* FluentDataGrid: quiet header, hairline rows. */
