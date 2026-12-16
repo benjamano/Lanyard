@@ -117,6 +117,9 @@ body[data-theme="dark"] {
 }
 
 :root {
+    /* Lanyard's λ (the same shape as LyMark.razor), for masks in places only CSS reaches. */
+    --ly-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='20 6 66 90'%3E%3Cpath d='M22 8H40L84 94H66Z'/%3E%3Cpath d='M46 56L55 74L44 94H26Z'/%3E%3C/svg%3E");
+
     /* The company's colour. statusBarColor.js writes the real one inline on <html>, which beats
        this default; nothing below <html> may redeclare it. */
     --ly-accent: #167a47;
@@ -1946,14 +1949,16 @@ html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }
 /* A large faint λ in the corner, when there's no company logo to show instead. Flat and quiet: no
    gradient or glow behind it. */
 .ly-brand.has-mark::after {
-    content: 'λ';
+    content: '';
     position: absolute;
-    right: -8px;
-    bottom: -46px;
+    right: -14px;
+    bottom: -30px;
     z-index: -1;
-    font-size: 132px;
-    font-weight: 700;
-    line-height: 1;
+    width: 104px;
+    height: 104px;
+    background: currentColor;
+    -webkit-mask: var(--ly-mark) center / contain no-repeat;
+    mask: var(--ly-mark) center / contain no-repeat;
     opacity: 0.13;
     pointer-events: none;
 }
@@ -1979,8 +1984,14 @@ html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }
     opacity: 0.9;
 }
 
-.ly-wordmark-l {
-    margin: 0 0.5px;
+/* The drawn λ inside "Lanλard": sat on the baseline, about the height of the capitals. */
+.ly-wordmark-l,
+.auth-wordmark-l {
+    display: inline-block;
+    width: 0.56em;
+    height: 0.76em;
+    margin: 0 0.035em 0 0.025em;
+    vertical-align: -0.02em;
 }
 
 .ly-brand-company {
@@ -2111,8 +2122,12 @@ html[data-look="new"] .app-splash-spinner {
 }
 
 html[data-look="new"] .app-splash-spinner::before {
-    content: 'λ';
-    font: 700 28px/1 var(--ly-font);
+    content: '';
+    width: 30px;
+    height: 30px;
+    background: currentColor;
+    -webkit-mask: var(--ly-mark) center / contain no-repeat;
+    mask: var(--ly-mark) center / contain no-repeat;
 }
 
 @keyframes ly-breathe {
@@ -2129,10 +2144,11 @@ html[data-look="new"] .app-splash-spinner::before {
     border-radius: 16px;
     background: var(--ly-accent);
     color: var(--ly-on-accent);
-    font-size: 30px;
-    font-weight: 700;
-    line-height: 1;
-    box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--ly-accent) 60%, transparent);
+}
+
+.ly-empty-mark .ly-mark {
+    width: 24px;
+    height: 28px;
 }
 
 /* Signed-out pages: the Lanλard name. */

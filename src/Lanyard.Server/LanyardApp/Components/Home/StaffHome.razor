@@ -46,7 +46,37 @@
 }
 else
 {
-    <div class="ly-container home">
+    <div class="ly-container home @(ShowBadge ? "has-badge" : null)">
+        @* Staff on a phone get their badge instead of the greeting band (the CSS swaps them at phone
+           width); managers keep the band, whose summary carries their to-dos. *@
+        @if (ShowBadge)
+        {
+            <section class="home-badge-wrap" aria-label="Your badge">
+                <span class="home-badge-clip" aria-hidden="true"><LyMark /></span>
+                <a class="home-badge" href="/account/manage" aria-label="@($"{_userName}, open your account")">
+                    <span class="home-badge-slot" aria-hidden="true"></span>
+                    <span class="home-badge-photo" aria-hidden="true">@Initials</span>
+                    <span class="home-badge-name">@_userName</span>
+                    <span class="home-badge-role">@BadgeRole</span>
+                    <span class="home-badge-meta">
+                        <span class="home-badge-status @BadgeStatusClass">@BadgeStatus</span>
+                        @if (TodaysShift is PublishedShift today)
+                        {
+                            <span class="ly-num">@TimeRange(today)</span>
+                        }
+                        @if (_shell.LocationName is not null)
+                        {
+                            <span>· @_shell.LocationName</span>
+                        }
+                    </span>
+                    @if (_shell.CompanyName is not null)
+                    {
+                        <span class="home-badge-company">@_shell.CompanyName</span>
+                    }
+                </a>
+            </section>
+        }
+
         @* The greeting on the company's colour: the one place on Home that says whose Lanyard this is. *@
         <section class="home-hero" aria-labelledby="home-greeting">
             <div class="home-hero-text">
@@ -269,6 +299,24 @@ else
     private CancellationTokenSource? _clockCancellation;
 
     private DateOnly Today => DateOnly.FromDateTime(_now);
+
+    // The phone badge: for staff (not managers or admins) once their name is known.
+    private bool ShowBadge => _shell.RoleLabel == "Staff" && !string.IsNullOrWhiteSpace(_userName);
+
+    private string Initials => string.Concat((_userName ?? string.Empty)
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
+
+    private string BadgeRole => TodaysShift?.PositionName ?? NextShift?.PositionName ?? "Staff";
+
+    private string BadgeStatus => TodaysShift switch
+    {
+        null => "Not on today",
+        PublishedShift s when DateTime.UtcNow < s.StartUtc => "On today",
+        PublishedShift s when DateTime.UtcNow < s.EndUtc => "On shift",
+        _ => "Done for today"
+    };
+
+    private string BadgeStatusClass => BadgeStatus == "On shift" ? "is-on" : string.Empty;
 
     private string Greeting => _now.Hour switch
     {

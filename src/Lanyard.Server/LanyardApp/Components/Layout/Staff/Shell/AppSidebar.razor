@@ -30,7 +30,7 @@
     @* The faint λ in the corner shows only when the company has no logo, so the two never compete. *@
     <div class="ly-brand @(Shell.LogoUrl is null ? "has-mark" : null)">
         <div class="ly-brand-top">
-            <a href="/" class="ly-wordmark" aria-label="Lanyard home">Lan<span class="ly-wordmark-l">λ</span>ard</a>
+            <a href="/" class="ly-wordmark" aria-label="Lanyard home">Lan<LyMark Class="ly-wordmark-l" />ard</a>
             <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" Class="ly-sidebar-close" Title="Close menu" AriaLabel="Close menu" OnClick="OnClose" />
         </div>
         <div class="ly-brand-company">

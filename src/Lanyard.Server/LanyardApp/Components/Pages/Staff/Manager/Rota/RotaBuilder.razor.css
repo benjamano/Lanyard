@@ -177,3 +177,60 @@ html[data-look="new"] .legend-chip {
         padding: 0 4px;
     }
 }
+
+/* Just published: the λ in a company-colour tile turns into a tick, once. */
+html[data-look="new"] .rota-ly-status.is-just-published {
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .rota-ly-morph {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+html[data-look="new"] .rota-ly-morph ::deep svg {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+}
+
+html[data-look="new"] .rota-ly-morph ::deep .rota-ly-morph-mark {
+    animation: rota-mark-out 0.3s 0.2s cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+html[data-look="new"] .rota-ly-morph-tick {
+    opacity: 0;
+    animation: rota-tick-in 0.35s 0.4s cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+html[data-look="new"] .rota-ly-morph-tick path {
+    stroke-dasharray: 80;
+    stroke-dashoffset: 80;
+    animation: rota-tick-draw 0.4s 0.45s forwards;
+}
+
+@keyframes rota-mark-out {
+    to { opacity: 0; transform: scale(0.6) rotate(-20deg); }
+}
+
+@keyframes rota-tick-in {
+    from { opacity: 0; transform: scale(0.6); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes rota-tick-draw {
+    to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-look="new"] .rota-ly-morph ::deep .rota-ly-morph-mark { animation: none; opacity: 0; }
+    html[data-look="new"] .rota-ly-morph-tick,
+    html[data-look="new"] .rota-ly-morph-tick path { animation: none; opacity: 1; stroke-dashoffset: 0; }
+}

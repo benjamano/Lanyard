@@ -190,3 +190,129 @@
     .home-columns { gap: 16px; }
     .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Staff badge (phone, staff only): a card clipped on by the λ, in place of the greeting band. */
+.home-badge-wrap {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .home.has-badge .home-hero {
+        display: none;
+    }
+
+    .home-badge-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-bottom: 16px;
+    }
+}
+
+.home-badge-clip {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-bottom: -16px;
+    border: 3px solid var(--ly-canvas);
+    border-radius: 10px;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.home-badge-clip ::deep .ly-mark {
+    width: 16px;
+    height: 16px;
+}
+
+.home-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 26px 18px 16px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    text-align: center;
+    text-decoration: none;
+}
+
+.home-badge:active {
+    background: var(--ly-surface-2);
+}
+
+.home-badge-slot {
+    width: 36px;
+    height: 6px;
+    margin: -12px 0 14px;
+    border: 1px solid var(--ly-border);
+    border-radius: 3px;
+    background: var(--ly-canvas);
+}
+
+.home-badge-photo {
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    margin-bottom: 12px;
+    border-radius: 50%;
+    background: var(--ly-accent-soft-2);
+    color: var(--ly-accent-text);
+    font-size: 26px;
+    font-weight: 650;
+}
+
+.home-badge-name {
+    font-size: var(--ly-text-xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.home-badge-role {
+    color: var(--ly-text-2);
+}
+
+.home-badge-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 8px;
+    width: 100%;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--ly-border);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.home-badge-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+.home-badge-status::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ly-text-3);
+}
+
+.home-badge-status.is-on::before {
+    background: var(--ly-success);
+}
+
+.home-badge-company {
+    margin-top: 10px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}

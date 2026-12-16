@@ -69,6 +69,9 @@
                             @foreach (TerminalRosterEntry person in roster)
                             {
                                 <button type="button" class="roster-button @(person.IsClockedIn ? "is-in" : string.Empty)" @onclick="@(() => SelectPerson(person))">
+                                    @* The hook and initials only show in the preview look, where each name is a badge. *@
+                                    <span class="roster-hook" aria-hidden="true"></span>
+                                    <span class="roster-photo" aria-hidden="true">@InitialsOf(person.DisplayName)</span>
                                     <span class="roster-name">@person.DisplayName</span>
                                     <span class="roster-meta">
                                         <span class="roster-status">@(person.IsClockedIn ? "Clocked in" : "Not clocked in")</span>
@@ -116,6 +119,17 @@
             {
                 <div class="terminal-banner-overlay" @onclick="DismissBanner">
                     <div class="terminal-banner @(banner.IsSuccess ? "is-success" : "is-error")" role="status" aria-live="assertive">
+                        @if (banner.BadgeInitials is not null)
+                        {
+                            @* Preview look only: the person's badge swings once on its cord as they clock in. *@
+                            <div class="banner-hang" aria-hidden="true">
+                                <span class="banner-cord"></span>
+                                <span class="banner-badge">
+                                    <span class="roster-hook"></span>
+                                    <span class="roster-photo">@banner.BadgeInitials</span>
+                                </span>
+                            </div>
+                        }
                         <div class="banner-title">@banner.Title</div>
                         @if (!string.IsNullOrEmpty(banner.Detail))
                         {
@@ -181,7 +195,7 @@
     [SupplyParameterFromQuery(Name = "reloaded")]
     public string? Reloaded { get; set; }
 
-    private record Banner(bool IsSuccess, string Title, string? Detail, DateTime ExpiresUtc);
+    private record Banner(bool IsSuccess, string Title, string? Detail, DateTime ExpiresUtc, string? BadgeInitials = null);
 
     private TerminalMode mode = TerminalMode.Loading;
     private TerminalSession? session;
@@ -483,6 +497,11 @@
         {
             ShowBanner(true, $"Hi {result.GreetingName}, you're clocked in at {time}",
                 result.ShiftSummary is null ? null : $"Your shift: {result.ShiftSummary}");
+
+            // The roster shows "First L.", and the greeting is the first name; match on that to put
+            // the right initials on the swinging badge (cosmetic only, so a shared first name is fine).
+            string? displayName = roster?.FirstOrDefault(x => x.DisplayName.StartsWith(result.GreetingName + " ", StringComparison.OrdinalIgnoreCase))?.DisplayName;
+            banner = banner! with { BadgeInitials = InitialsOf(displayName ?? result.GreetingName) };
         }
         else
         {
@@ -511,6 +530,9 @@
         banner = new Banner(success, title, detail, DateTime.UtcNow.Add(success ? SuccessBannerTime : ErrorBannerTime));
 
     private void DismissBanner() => banner = null;
+
+    private static string InitialsOf(string name) => string.Concat(name
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
 
     private void ReloadDirectly() =>
         _navigationManager.NavigateTo("/rota/terminal?reloaded=1", forceLoad: true);
