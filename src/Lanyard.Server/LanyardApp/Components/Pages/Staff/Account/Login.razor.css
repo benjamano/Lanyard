@@ -80,23 +80,3 @@
 .login-fields ::deep .login-passkey-message {
     color: var(--colorNeutralForeground2);
 }
-
-/* The store app's demo way in, under the company picker. Quiet on purpose: staff signing in
-   to their own company are the main audience of this screen. */
-.login-demo {
-    margin-top: 20px;
-    padding-top: 14px;
-    border-top: 1px solid var(--colorNeutralStroke2, rgba(0, 0, 0, 0.1));
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    text-align: center;
-}
-
-.login-demo-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 4px;
-}
