@@ -37,9 +37,23 @@ See `src/Lanyard.Server/LanyardServices/Services/Playlists/PlaylistService.cs` f
 
 Chain on every query whose results won't be updated within the same `DbContext` scope (the default for all reads) — skips EF Core's change-tracking snapshot, which is pure overhead for read-only queries.
 
-### `.TagWithCallSite()`
+### `.TagWith("...")` and `.TagWithCallSite()`
 
-Chain alongside `.AsNoTracking()` on any meaningful read query. Embeds the calling file/line as a SQL comment, so a slow query in `pg_stat_statements` or server logs traces straight back to the code that issued it.
+Every EF query — reads, counts, `ExecuteUpdateAsync`/`ExecuteDeleteAsync` — carries `.TagWith("...")` with one short line saying what the query does (and what for, when that isn't obvious), followed by `.TagWithCallSite()`. Both become SQL comments: the tag explains a slow query in `pg_stat_statements`, server logs or traces, and the call site points at the file/line that issued it.
+
+```csharp
+await ctx.Shifts
+    .AsNoTracking()
+    .TagWith("Published shifts for one location in a date range, for the rota grid")
+    .TagWithCallSite()
+    .Where(...)
+    .ToListAsync(ct);
+```
+
+- The tag is a constant string literal: no interpolation, ids or personal data.
+- A query built in a local (`var q = ctx.X.TagWith(...)...; q = q.Where(...)`) is tagged where the local is first assigned; a helper returning `IQueryable` is tagged inside the helper.
+- `DbSet.Find`/`FindAsync` can't be tagged — use `.TagWith(...).FirstOrDefaultAsync(x => x.Id == id)`.
+- `QueryTagCoverageTests` (Roslyn scan of the server projects and `.razor` `@code` blocks) fails for any untagged query.
 
 ### `IDbContextFactory<ApplicationDbContext>`
 
@@ -98,7 +112,7 @@ Plain `ILogger<T>` — no Serilog, no correlation-ID/trace-ID propagation anywhe
 `dotnet ef database update` may be run automatically for any migration, including destructive ones (dropping/renaming a column or table, or a migration whose `Down()` method loses data) — no approval needed first. Still describe what the migration does (and flag if it's destructive) before running it, so the action is visible, but do not wait for a go-ahead.
 
 ### Before marking a task complete
-Run `dotnet build LanyardApp.sln` and `dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj` and confirm both pass.
+Run `dotnet build LanyardApp.sln` and `dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj` and confirm both pass. Nullable warnings fail the build, so fix them rather than suppress them. Then run `dotnet format whitespace --folder --exclude .claude` (CI's `format` job checks it).
 
 ### Release notes — update whenever a change is user-noticeable
 If a change would be noticeable to a user (new feature, behaviour change, visible bug fix, new email, new UI element, etc. — not internal refactors, test-only changes, or dev-tooling tweaks), add an entry to `src/Lanyard.Server/LanyardServices/Services/ReleaseNotes/release-notes.json` describing it, and bump `<Version>` in `src/Lanyard.Server/LanyardApp/Lanyard.App.csproj` to match the new release-notes entry's `version`. Do this as part of the same piece of work — don't wait to be asked.

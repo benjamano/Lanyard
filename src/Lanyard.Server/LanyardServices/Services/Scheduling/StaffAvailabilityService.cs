@@ -18,6 +18,7 @@ public class StaffAvailabilityService(
     internal static IQueryable<StaffAvailability> ForUsers(ApplicationDbContext ctx, IReadOnlyCollection<string> userIds, int companyId) =>
         ctx.StaffAvailabilities
             .AsNoTracking()
+            .TagWith("Active availability rows of the given users, for rota suggestions and availability")
             .TagWithCallSite()
             .Where(x => x.IsActive && x.CompanyId == companyId && userIds.Contains(x.UserId));
 
@@ -73,6 +74,8 @@ public class StaffAvailabilityService(
             else
             {
                 StaffAvailability? existing = await ctx.StaffAvailabilities
+                    .TagWith("Existing availability row for the user, to update on save")
+                    .TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.Id == row.Id && x.UserId == row.UserId && x.CompanyId == company && x.IsActive);
 
                 if (existing is null)
@@ -118,6 +121,7 @@ public class StaffAvailabilityService(
     internal static IQueryable<StaffWorkPreference> PreferencesForUsers(ApplicationDbContext ctx, IReadOnlyCollection<string> userIds, int companyId) =>
         ctx.StaffWorkPreferences
             .AsNoTracking()
+            .TagWith("Work-hour wishes of the given users, for rota suggestions and the wishes form")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId && userIds.Contains(x.UserId));
 
@@ -169,7 +173,7 @@ public class StaffAvailabilityService(
                 return Result<StaffWorkPreference?>.Fail(error!);
             }
 
-            StaffWorkPreference? row = await ctx.StaffWorkPreferences.FirstOrDefaultAsync(x => x.CompanyId == company && x.UserId == userId);
+            StaffWorkPreference? row = await ctx.StaffWorkPreferences.TagWith("Existing work-hour wishes row for the user, to update or clear on save").TagWithCallSite().FirstOrDefaultAsync(x => x.CompanyId == company && x.UserId == userId);
 
             if (maxShiftsPerWeek is null && maxHoursPerWeek is null)
             {
@@ -213,7 +217,7 @@ public class StaffAvailabilityService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            StaffAvailability? row = await ctx.StaffAvailabilities.FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
+            StaffAvailability? row = await ctx.StaffAvailabilities.TagWith("Availability row by id, to remove it").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
 
             if (row is null)
             {
@@ -251,6 +255,7 @@ public class StaffAvailabilityService(
     {
         List<int> userCompanies = await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Companies the user belongs to via active locations, to resolve which company to act in")
             .TagWithCallSite()
             .Where(x => x.UserId == userId && x.Location!.IsActive)
             .Select(x => x.Location!.CompanyId)

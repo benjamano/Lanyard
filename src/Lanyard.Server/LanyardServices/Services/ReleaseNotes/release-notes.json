@@ -1483,5 +1483,106 @@
       "Account Management has a new Delete Your Account section: you can ask for your account to be deleted, and an administrator approves (erasing your personal details) or declines it. Admins are notified, and see waiting requests on Users, on the person's page and as an operations alert where those are on.",
       "Once the Lanyard app is in the App Store and Google Play, the install steps on iPhones and Android phones link straight to it."
     ]
+  },
+  {
+    "version": "1.4.72",
+    "releaseDate": "2026-12-02",
+    "summary": "Face ID and fingerprint sign-in work in the Android app, which now has the Lanyard icon.",
+    "details": [
+      "In the Lanyard app for Android, Face ID & Fingerprint Sign-in can now be set up from Account Management and used on the sign-in page, as in Chrome. Passkeys already set up in Chrome on the same phone work in the app too.",
+      "If the phone's Android System WebView is too old for it, the app now says to update it, instead of telling you to open Lanyard on your phone.",
+      "The Android app's icon, on the home screen and beside its notifications, is now the Lanyard λ instead of a placeholder."
+    ]
+  },
+  {
+    "version": "1.4.73",
+    "releaseDate": "2026-12-02",
+    "summary": "The privacy policy now covers the Lanyard app and how to delete your account.",
+    "details": [
+      "The privacy policy lists everything Lanyard keeps (including chat messages, uploads, training, bookings and notification devices), what the iPhone and Android apps store on your phone, and the services that handle data for Lanyard.",
+      "It has a new Deleting your account section explaining how to ask for your account to be deleted, what is erased and what stays without your name.",
+      "Approving someone's account deletion no longer fails, or deletes the venue's lighting fixtures, when that person had set up or edited DMX fixtures; the fixtures stay without their name."
+    ]
+  },
+  {
+    "version": "1.4.74",
+    "releaseDate": "2026-12-02",
+    "summary": "The iPhone app fills the screen properly, and Chat fits on phones.",
+    "details": [
+      "In the Lanyard iPhone app, the white strips above and below the page are gone: the header's colour runs up behind the clock and battery, the bottom bar runs down behind the home indicator, and Chat and Logout no longer sit in the screen's rounded corners. Needs the app update that comes with it.",
+      "The scroll bar no longer flashes down the right-hand side of pages in the iPhone app, and the side menu's close button stays clear of the clock.",
+      "On phones, Chat no longer runs off the right-hand side of the screen, so the New button and the end of each message preview are visible again."
+    ]
+  },
+  {
+    "version": "1.4.75",
+    "releaseDate": "2026-12-02",
+    "summary": "The Just Step booking import now says when Just Step wants the account's email verified.",
+    "details": [
+      "If Just Step Online holds the import's account on its \"Verify your email address\" page, the failed import run and its alert now say so and explain how to clear it, instead of a general error.",
+      "Imports that fail because Just Step is busy or its pages changed are no longer shown as Login failed; that label is now only used when the email or password is rejected."
+    ]
+  },
+  {
+    "version": "1.4.76",
+    "releaseDate": "2026-12-02",
+    "summary": "Kiosk screens showing a single scene on repeat no longer reload every few seconds.",
+    "details": [
+      "A kiosk show with one scene used to redraw that scene each time its duration ran out (every 10 seconds by default), restarting live cameras and reloading dashboards, notes included. The scene now stays on screen as it is until the show moves to a different scene. Pressing Skip still redraws it, if a screen needs a refresh.",
+      "This applies while a kiosk is connected to Lanyard. A kiosk playing its offline copy of a show still redraws the scene each time, until a later kiosk update."
+    ]
+  },
+  {
+    "version": "1.4.77",
+    "releaseDate": "2026-12-02",
+    "summary": "The Christmas theme no longer has Christmas lights or falling snow.",
+    "details": [
+      "The string of twinkling Christmas lights on the top card of each page has gone, and so has the falling snow. Cards still get a layer of snow on top.",
+      "Fixed the Halloween theme's pumpkins, bats and cobwebs not showing, caused by a mistake in the theme's stylesheet."
+    ]
+  },
+  {
+    "version": "1.4.78",
+    "releaseDate": "2026-12-03",
+    "summary": "Kiosk music copes better with a busy PC.",
+    "details": [
+      "Music on kiosks is less likely to skip when the PC is busy with video or projection (needs kiosk client 1.0.53)"
+    ]
+  },
+  {
+    "version": "1.4.79",
+    "releaseDate": "2026-12-03",
+    "summary": "The privacy policy now covers health information.",
+    "details": [
+      "The privacy policy now says that Lanyard holds sickness absence, and that party bookings hold the birthday child's name and age and any allergy or dietary notes."
+    ]
+  },
+  {
+    "version": "1.4.80",
+    "releaseDate": "2026-12-03",
+    "summary": "The Christmas theme is now just falling snow.",
+    "details": [
+      "Falling snow is back in the Christmas theme, and cards no longer have a layer of snow on top."
+    ]
+  },
+  {
+    "version": "1.4.81",
+    "releaseDate": "2026-12-04",
+    "summary": "Pop-up messages no longer cover the clock in the iPhone app.",
+    "details": [
+      "In the Lanyard iPhone app, pop-up messages now appear below the clock and battery instead of overlapping them.",
+      "In the same app, the Feedback and What's new panels now open below the header instead of over it."
+    ]
+  },
+  {
+    "version": "1.4.84",
+    "releaseDate": "2026-12-15",
+    "summary": "The iPhone and Android app now opens on the sign-in screen, welcomes you on your first sign-in, and no longer shows pop-ups.",
+    "details": [
+      "The Lanyard app from the App Store or Google Play goes straight to the sign-in screen instead of the Lanyard homepage.",
+      "The first time you sign in on a phone, a few short welcome screens help you turn on notifications and set up Face ID or fingerprint sign-in. Every step can be skipped.",
+      "The app no longer shows pop-ups on its own, such as the install and notification reminders or the rating question.",
+      "Feedback in the app is now under Send feedback in the menu."
+    ]
   }
 ]

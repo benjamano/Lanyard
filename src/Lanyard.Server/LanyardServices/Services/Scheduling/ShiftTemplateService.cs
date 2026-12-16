@@ -19,6 +19,7 @@ public class ShiftTemplateService(
     internal static IQueryable<ShiftTemplate> ForLocation(ApplicationDbContext ctx, int locationId, bool includeArchived = false) =>
         ctx.ShiftTemplates
             .AsNoTracking()
+            .TagWith("Shift templates at a location with slots, positions and regulars, for the template pages")
             .TagWithCallSite()
             .Include(x => x.Slots)
             .ThenInclude(x => x.StaffPosition)
@@ -68,6 +69,7 @@ public class ShiftTemplateService(
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active location a shift template belongs to, to check its company")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == template.LocationId && x.IsActive);
 
@@ -85,6 +87,7 @@ public class ShiftTemplateService(
             {
                 int members = await ctx.UserLocationMemberships
                     .AsNoTracking()
+                    .TagWith("Staff of the location among the chosen regulars, to check they are members")
                     .TagWithCallSite()
                     .Where(x => x.LocationId == template.LocationId && regularIds.Contains(x.UserId))
                     .Select(x => x.UserId)
@@ -102,6 +105,8 @@ public class ShiftTemplateService(
             if (template.Id != Guid.Empty)
             {
                 existing = await ctx.ShiftTemplates
+                    .TagWith("Existing shift template with slots and regulars, to update on save")
+                    .TagWithCallSite()
                     .Include(x => x.Slots)
                     .ThenInclude(x => x.Regulars)
                     .FirstOrDefaultAsync(x => x.Id == template.Id && x.LocationId == template.LocationId);
@@ -118,6 +123,7 @@ public class ShiftTemplateService(
 
             List<StaffPosition> positions = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("Positions used by the template slots, to check they belong to the company")
                 .TagWithCallSite()
                 .Where(x => positionIds.Contains(x.Id) && x.CompanyId == location.CompanyId)
                 .ToListAsync();
@@ -220,6 +226,7 @@ public class ShiftTemplateService(
 
             List<string> memberIds = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Staff at a location, for the regular candidates list")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
                 .Select(x => x.UserId)
@@ -228,12 +235,14 @@ public class ShiftTemplateService(
 
             List<UserProfile> users = await ctx.Users
                 .AsNoTracking()
+                .TagWith("User profiles of the location staff, for the regular candidates list")
                 .TagWithCallSite()
                 .Where(x => memberIds.Contains(x.Id))
                 .ToListAsync();
 
             ILookup<string, Guid> positions = (await ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("Positions of the location staff, for the regular candidates list")
                 .TagWithCallSite()
                 .Where(x => memberIds.Contains(x.UserId))
                 .Select(x => new { x.UserId, x.StaffPositionId })
@@ -258,7 +267,7 @@ public class ShiftTemplateService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ShiftTemplate? template = await ctx.ShiftTemplates.FirstOrDefaultAsync(x => x.Id == templateId);
+            ShiftTemplate? template = await ctx.ShiftTemplates.TagWith("Shift template by id, to archive or restore it").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == templateId);
 
             if (template is null || !SchedulingAccess.CanManageLocation(scope, template.LocationId))
             {

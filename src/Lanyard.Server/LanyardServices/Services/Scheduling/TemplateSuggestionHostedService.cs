@@ -72,6 +72,7 @@ public class TemplateSuggestionHostedService(
 
             List<int> candidates = await ctx.ShiftTemplates
                 .AsNoTracking()
+                .TagWith("Locations with shift templates or recently published shifts, for monthly suggestions")
                 .TagWithCallSite()
                 .Where(x => x.IsActive)
                 .Select(x => x.LocationId)
@@ -83,6 +84,7 @@ public class TemplateSuggestionHostedService(
 
             List<Location> locations = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active candidate locations for the monthly template suggestions run")
                 .TagWithCallSite()
                 .Where(x => x.IsActive && candidates.Contains(x.Id))
                 .ToListAsync(cancellationToken);
@@ -91,6 +93,8 @@ public class TemplateSuggestionHostedService(
             {
                 bool ranThisMonth = await ctx.TemplateSuggestionRuns
                     .AsNoTracking()
+                    .TagWith("Whether suggestions already ran for the location this month")
+                    .TagWithCallSite()
                     .AnyAsync(x => x.LocationId == location.Id && x.RunUtc >= monthStartUtc, cancellationToken);
 
                 if (ranThisMonth || !await CompanyFeatureQueries.IsEnabledForLocationAsync(ctx, location.Id, CompanyFeature.StaffScheduling, cancellationToken))

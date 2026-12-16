@@ -79,6 +79,7 @@ public class SeasonalThemeService(
 
             bool? show = await ctx.Users
                 .AsNoTracking()
+                .TagWith("Whether the user has seasonal themes switched on")
                 .TagWithCallSite()
                 .Where(x => x.Id == userId)
                 .Select(x => (bool?)x.ShowSeasonalThemes)
@@ -107,7 +108,10 @@ public class SeasonalThemeService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            UserProfile? user = await ctx.Users.FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users
+                .TagWith("User profile by id, tracked to change their seasonal themes setting")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null)
             {

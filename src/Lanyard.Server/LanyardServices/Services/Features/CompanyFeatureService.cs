@@ -115,6 +115,7 @@ public class CompanyFeatureService(
 
             int? companyId = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Company of an active location, for a feature switch change")
                 .TagWithCallSite()
                 .Where(x => x.Id == locationId && x.IsActive && x.Company!.IsActive)
                 .Select(x => (int?)x.CompanyId)
@@ -126,6 +127,7 @@ public class CompanyFeatureService(
             }
 
             LocationFeatureSetting? setting = await ctx.LocationFeatureSettings
+                .TagWith("Existing feature switch for the location and feature, to update or create")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.LocationId == locationId && x.Feature == feature);
 
@@ -254,6 +256,7 @@ public class CompanyFeatureService(
 
         int? companyId = await ctx.Locations
             .AsNoTracking()
+            .TagWith("Company that owns the location, to evaluate its feature switch")
             .TagWithCallSite()
             .Where(x => x.Id == locationId)
             .Select(x => (int?)x.CompanyId)
@@ -278,6 +281,7 @@ public class CompanyFeatureService(
 
         List<FeatureLocation> locations = await ctx.Locations
             .AsNoTracking()
+            .TagWith("Active locations in a company, for the per-location feature switches")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId && x.IsActive)
             .OrderBy(x => x.Name)
@@ -288,6 +292,7 @@ public class CompanyFeatureService(
 
         var rows = await ctx.LocationFeatureSettings
             .AsNoTracking()
+            .TagWith("Enabled feature switches for the company's locations")
             .TagWithCallSite()
             .Where(x => x.IsEnabled && locationIds.Contains(x.LocationId))
             .Select(x => new { x.LocationId, x.Feature })

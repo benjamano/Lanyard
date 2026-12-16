@@ -65,7 +65,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
     {
         await using ApplicationDbContext ctx = new(options);
 
-        Company? company = await ctx.Companies.FirstOrDefaultAsync(x => x.IsDemo, ct);
+        Company? company = await ctx.Companies.TagWith("Demo: find the demo company").TagWithCallSite().FirstOrDefaultAsync(x => x.IsDemo, ct);
 
         if (company is null)
         {
@@ -76,7 +76,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
 
         foreach (string name in new[] { Riverside, Harbourside })
         {
-            if (!await ctx.Locations.AnyAsync(x => x.CompanyId == company.Id && x.Name == name, ct))
+            if (!await ctx.Locations.TagWith("Demo: whether the demo location already exists").TagWithCallSite().AnyAsync(x => x.CompanyId == company.Id && x.Name == name, ct))
             {
                 ctx.Locations.Add(new Location { CompanyId = company.Id, Name = name, IsActive = true, CreateDate = Now, UpdateDate = Now });
             }
@@ -93,7 +93,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
     {
         await using ApplicationDbContext ctx = new(options);
 
-        Company company = await ctx.Companies.SingleAsync(x => x.Id == companyId && x.IsDemo, ct);
+        Company company = await ctx.Companies.TagWith("Demo reset: load the demo company to put it back to its seeded state").TagWithCallSite().SingleAsync(x => x.Id == companyId && x.IsDemo, ct);
         company.Name = CompanyName;
         company.IsActive = true;
         company.ThemeColorHex = ThemeColorHex;
@@ -101,11 +101,13 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         company.BackgroundImageFileId = null;
         company.UpdateDate = Now;
 
-        List<int> locationIds = await ctx.Locations.Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
+        List<int> locationIds = await ctx.Locations.TagWith("Demo reset: ids of the demo company's locations").TagWithCallSite().Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
 
         // Accounts visitors created in the demo. Only users who belong to nothing but the demo -
         // anyone who's also a member of a real company is never touched.
         List<string> strayUserIds = await ctx.UserLocationMemberships
+            .TagWith("Demo reset: ids of visitor-created accounts that only belong to the demo")
+            .TagWithCallSite()
             .Where(m => locationIds.Contains(m.LocationId) && !PersonIds.Contains(m.UserId))
             .Select(m => m.UserId)
             .Distinct()
@@ -115,20 +117,20 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         List<string> demoUserIds = [.. PersonIds, .. strayUserIds];
 
         // Per-user rows that aren't company-owned, so the wipe didn't reach them.
-        await ctx.NotificationPreferences.Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
-        await ctx.PushSubscriptions.Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
-        await ctx.AppInstallations.Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
-        await ctx.UserClockInPins.Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
-        await ctx.ChatBlocks.Where(x => demoUserIds.Contains(x.BlockerUserId) || demoUserIds.Contains(x.BlockedUserId)).ExecuteDeleteAsync(ct);
-        await ctx.UserLocationMemberships.Where(x => locationIds.Contains(x.LocationId)).ExecuteDeleteAsync(ct);
+        await ctx.NotificationPreferences.TagWith("Demo reset: delete notification preferences of demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
+        await ctx.PushSubscriptions.TagWith("Demo reset: delete push subscriptions of demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
+        await ctx.AppInstallations.TagWith("Demo reset: delete app installations of demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
+        await ctx.UserClockInPins.TagWith("Demo reset: delete clock-in PINs of demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
+        await ctx.ChatBlocks.TagWith("Demo reset: delete chat blocks involving demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.BlockerUserId) || demoUserIds.Contains(x.BlockedUserId)).ExecuteDeleteAsync(ct);
+        await ctx.UserLocationMemberships.TagWith("Demo reset: delete memberships at the demo locations").TagWithCallSite().Where(x => locationIds.Contains(x.LocationId)).ExecuteDeleteAsync(ct);
 
         // Locations a visitor added. Everything that referenced them went with the wipe.
-        await ctx.Locations.Where(x => x.CompanyId == companyId && x.Name != Riverside && x.Name != Harbourside).ExecuteDeleteAsync(ct);
-        await ctx.Locations.Where(x => x.CompanyId == companyId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, true), ct);
+        await ctx.Locations.TagWith("Demo reset: delete locations a visitor added to the demo company").TagWithCallSite().Where(x => x.CompanyId == companyId && x.Name != Riverside && x.Name != Harbourside).ExecuteDeleteAsync(ct);
+        await ctx.Locations.TagWith("Demo reset: set every demo location back to active").TagWithCallSite().Where(x => x.CompanyId == companyId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, true), ct);
 
         // Every feature back on at both demo locations: features are off until switched on.
-        List<int> keptLocationIds = await ctx.Locations.Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
-        await ctx.LocationFeatureSettings.Where(x => keptLocationIds.Contains(x.LocationId)).ExecuteDeleteAsync(ct);
+        List<int> keptLocationIds = await ctx.Locations.TagWith("Demo reset: ids of the demo locations that remain").TagWithCallSite().Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
+        await ctx.LocationFeatureSettings.TagWith("Demo reset: delete feature switches at the demo locations").TagWithCallSite().Where(x => keptLocationIds.Contains(x.LocationId)).ExecuteDeleteAsync(ct);
 
         foreach (int locationId in keptLocationIds)
         {
@@ -149,6 +151,8 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         }
 
         Dictionary<string, int> locationByName = await ctx.Locations
+            .TagWith("Demo reset: demo locations by name, to place each demo account")
+            .TagWithCallSite()
             .Where(x => x.CompanyId == companyId)
             .ToDictionaryAsync(x => x.Name, x => x.Id, ct);
 
@@ -217,7 +221,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         // CompanyId, and it can't write anywhere else.
         await using ApplicationDbContext ctx = new(options, new FixedTenantProvider(companyId));
 
-        Dictionary<string, Location> locations = await ctx.Locations.Where(x => x.CompanyId == companyId).ToDictionaryAsync(x => x.Name, ct);
+        Dictionary<string, Location> locations = await ctx.Locations.TagWith("Demo seed: the demo company's locations by name").TagWithCallSite().Where(x => x.CompanyId == companyId).ToDictionaryAsync(x => x.Name, ct);
         Random random = new(RotaTime.Today(Now).DayNumber);
 
         Dictionary<string, StaffPosition> positions = SeedPositions(ctx, companyId);

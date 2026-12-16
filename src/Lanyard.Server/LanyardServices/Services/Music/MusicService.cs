@@ -22,6 +22,7 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
 
             IEnumerable<Song> songs = await context.Songs
                 .AsNoTracking()
+                .TagWith("All active songs in the music library by album and name")
                 .TagWithCallSite()
                 .Where(song => song.IsActive)
                 .OrderBy(song => song.AlbumName)
@@ -51,6 +52,7 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
 
             IQueryable<Song> query = context.Songs
                 .AsNoTracking()
+                .TagWith("Active songs in the music library, filtered and paged for song search")
                 .TagWithCallSite()
                 .Where(x => x.IsActive);
 
@@ -103,6 +105,7 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
 
             IQueryable<Client> query = context.Clients
                 .AsNoTracking()
+                .TagWith("Kiosks with their connection ids, for choosing a music kiosk")
                 .TagWithCallSite();
 
             if (companyId is int company)
@@ -150,6 +153,7 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
 
             Dictionary<Guid, string> names = await context.Songs
                 .AsNoTracking()
+                .TagWith("Names of songs by id")
                 .TagWithCallSite()
                 .Where(s => songIds.Contains(s.Id))
                 .Select(s => new { s.Id, s.Name })
@@ -169,7 +173,7 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
-            Song? song = await context.Songs.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(s => s.Id == songId);
+            Song? song = await context.Songs.AsNoTracking().TagWith("One song by id, for song details").TagWithCallSite().FirstOrDefaultAsync(s => s.Id == songId);
 
             if (song == null)
             {

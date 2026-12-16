@@ -33,20 +33,20 @@ public class WhatsOnServiceTests
 
     private static WhatsOnItem Item(DateTime startUtc, int children = 10, bool cancelled = false, PartyPaymentStatus? payment = PartyPaymentStatus.Unpaid,
         decimal? balance = null, PartyMenuType? menu = PartyMenuType.Hot, int? adults = null, bool provisional = false) => new()
-    {
-        Kind = WhatsOnKind.Party,
-        Id = Guid.NewGuid(),
-        Title = "Party",
-        StartUtc = startUtc,
-        EndUtc = startUtc.AddHours(2),
-        Children = children,
-        Adults = adults,
-        IsCancelled = cancelled,
-        PaymentStatus = payment,
-        BalanceDue = balance,
-        MenuType = menu,
-        IsProvisional = provisional
-    };
+        {
+            Kind = WhatsOnKind.Party,
+            Id = Guid.NewGuid(),
+            Title = "Party",
+            StartUtc = startUtc,
+            EndUtc = startUtc.AddHours(2),
+            Children = children,
+            Adults = adults,
+            IsCancelled = cancelled,
+            PaymentStatus = payment,
+            BalanceDue = balance,
+            MenuType = menu,
+            IsProvisional = provisional
+        };
 
     [TestMethod]
     public async Task GetRangeAsync_BucketsByVenueLocalDayAcrossTheClockChange_AndIncludesEmptyDays()

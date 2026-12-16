@@ -126,7 +126,7 @@ public class PacketSniffer(ILogger<PacketSniffer> logger, ILaserPacketPipeline p
         {
             _logger.LogWarning("Could not find the Prefered Interface with the MAC Address: {PreferedInterfaceMacAddress}, defaulting to first entry.", settings.PreferredDeviceMacAddress);
 
-            device = devices.FirstOrDefault(x=> string.IsNullOrWhiteSpace(x.MacAddress?.ToString()) == false)!;
+            device = devices.FirstOrDefault(x => string.IsNullOrWhiteSpace(x.MacAddress?.ToString()) == false)!;
         }
         else if (device == null)
         {

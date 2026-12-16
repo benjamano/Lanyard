@@ -30,6 +30,14 @@ window.lanyardMobile = (() => {
             return false;
         }
     };
+    // 'android' or 'ios' in the app, null in a browser.
+    const platform = () => {
+        try {
+            return isNative() ? capacitor().getPlatform?.() ?? null : null;
+        } catch {
+            return null;
+        }
+    };
     const preferences = () => capacitor()?.Plugins?.Preferences;
 
     // ---- storage: Capacitor Preferences in the app (native storage, which outlives the web view's
@@ -334,9 +342,27 @@ window.lanyardMobile = (() => {
             </div>`;
     }
 
+    // The iPhone app draws under the status bar (see App.razor's lanyard-ios-app styles), so the
+    // clock and battery sit on whatever is at the top of the page: white text on the site's brand
+    // header, dark text on the light saved-shifts screen. ('DARK' is Capacitor's name for the style
+    // meant for dark backgrounds, i.e. light text.)
+    // Only for app builds the site draws edge to edge (App.razor's lanyard-ios-app class): older
+    // builds keep iOS's white margin at the top, where white text would vanish.
+    function statusBarText(light) {
+        if (platform() !== 'ios' || !document.documentElement.classList.contains('lanyard-ios-app')) {
+            return;
+        }
+        try {
+            capacitor().Plugins?.StatusBar?.setStyle?.({ style: light ? 'DARK' : 'LIGHT' })?.catch?.(() => {});
+        } catch {
+            // An app build without the plugin keeps the system's choice.
+        }
+    }
+
     function applyLook(container, look) {
         const dark = look?.theme ? look.theme === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches;
         container.classList.toggle('lsm-dark', !!dark);
+        statusBarText(!!dark);
         if (isColour(look?.brand)) {
             container.style.setProperty('--lsm-brand', look.brand);
         }
@@ -403,6 +429,7 @@ window.lanyardMobile = (() => {
     }
 
     function hideOffline() {
+        statusBarText(true);
         const dialog = overlay();
         if (dialog) {
             dialog.close();
@@ -452,6 +479,23 @@ window.lanyardMobile = (() => {
         }
     }
 
+    // White text once the page is showing: until bootCloak.js reveals it, the light theme's
+    // white splash screen (#app-splash) covers the top of the screen.
+    function whiteClockOnceShowing() {
+        const root = document.documentElement;
+        if (!root.hasAttribute('data-app-booting')) {
+            statusBarText(true);
+            return;
+        }
+        const watch = new MutationObserver(() => {
+            if (!root.hasAttribute('data-app-booting')) {
+                watch.disconnect();
+                statusBarText(!overlay());
+            }
+        });
+        watch.observe(root, { attributes: true, attributeFilter: ['data-app-booting'] });
+    }
+
     function start() {
         // offline.html drives the screen itself; the live-site behaviour below is for the site.
         if (!isNative() || window.lanyardMobileOfflinePage) {
@@ -459,6 +503,7 @@ window.lanyardMobile = (() => {
         }
 
         followLaunchLink();
+        whiteClockOnceShowing();
         refresh();
         window.addEventListener('load', () => setTimeout(saveLook, 2000));
 
@@ -511,5 +556,5 @@ window.lanyardMobile = (() => {
         start();
     }
 
-    return { isNative, refresh, load, clear, renderSaved, showOffline, hideOffline, storageKey: STORAGE_KEY };
+    return { isNative, platform, refresh, load, clear, renderSaved, showOffline, hideOffline, storageKey: STORAGE_KEY };
 })();

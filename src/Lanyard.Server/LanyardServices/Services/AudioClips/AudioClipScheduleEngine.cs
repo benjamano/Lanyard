@@ -42,6 +42,7 @@ public class AudioClipScheduleEngine(
 
             // Tracked: the ones that play get their key written back.
             List<AudioClipSchedule> schedules = await ctx.AudioClipSchedules
+                .TagWith("Enabled clip schedules at active locations, checked every tick")
                 .TagWithCallSite()
                 .Include(x => x.AudioClip)
                 .Where(x => x.IsEnabled && x.DeleteDate == null && x.AudioClip!.DeleteDate == null
@@ -57,6 +58,7 @@ public class AudioClipScheduleEngine(
 
             Dictionary<int, List<LocationOpeningHours>> hoursByLocation = (await ctx.LocationOpeningHours
                     .AsNoTracking()
+                    .TagWith("Opening hours of the locations with due schedules")
                     .TagWithCallSite()
                     .Where(x => locationIds.Contains(x.LocationId) && x.IsActive)
                     .ToListAsync(ct))
@@ -109,6 +111,7 @@ public class AudioClipScheduleEngine(
         {
             List<Guid> kiosks = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosks at the schedule's location to play its clip on")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == schedule.LocationId && x.CompanyId == schedule.CompanyId)
                 .Select(x => x.Id)

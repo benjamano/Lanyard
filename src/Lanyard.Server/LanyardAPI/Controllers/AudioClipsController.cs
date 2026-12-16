@@ -31,6 +31,7 @@ public class AudioClipsController(IDbContextFactory<ApplicationDbContext> factor
 
         var clip = await ctx.AudioClips
             .AsNoTracking()
+            .TagWith("File and kind of an audio clip, to stream it to the player")
             .TagWithCallSite()
             .Where(x => x.Id == id && x.DeleteDate == null)
             .Select(x => new { x.FileMetadataId, FileName = x.FileMetadata!.FileName, x.Kind })
@@ -79,6 +80,7 @@ public class AudioClipsController(IDbContextFactory<ApplicationDbContext> factor
 
         int? companyId = await ctx.AudioClips
             .AsNoTracking()
+            .TagWith("Company that owns an audio clip, to fetch its live speech preview")
             .TagWithCallSite()
             .Where(x => x.Id == id && x.DeleteDate == null)
             .Select(x => (int?)x.CompanyId)

@@ -358,7 +358,7 @@ public class PacketCaptureServiceTests
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         CollectionAssert.AreEqual(new[] { "newer", "older" }, result.Data!.Select(x => x.Note).ToArray());
-        Assert.AreEqual("Sam Admin", result.Data[0].RecordedByName);
+        Assert.AreEqual("Sam Admin", result.Data![0].RecordedByName);
         Assert.AreEqual("Arena PC", result.Data[0].ClientName);
         Assert.AreEqual(TimeSpan.FromMinutes(15), result.Data[0].Duration);
     }

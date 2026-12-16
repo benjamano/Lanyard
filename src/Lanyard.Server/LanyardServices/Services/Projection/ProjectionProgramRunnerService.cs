@@ -142,6 +142,10 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
         public int CurrentStepIndex;
         public int StepSequence;
+
+        // The current scene was announced because someone asked for it (Skip, or a jump to a
+        // scene), so a page draws it afresh even if it's the scene already on screen.
+        public bool Redraw;
         public int CompletedPasses;
 
         // When the current scene started, on PlayClock.
@@ -213,6 +217,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             ProjectionProgram? program = await context.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("Active show to start on a kiosk display")
                 .TagWithCallSite()
                 .Where(p => p.Id == programId && p.IsActive)
                 .FirstOrDefaultAsync();
@@ -227,6 +232,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             // data) on another company's kiosk.
             var client = await context.Clients
                 .AsNoTracking()
+                .TagWith("Company, location and party room flag of the kiosk, to check it can play this show")
                 .TagWithCallSite()
                 .Where(c => c.Id == clientId)
                 .Select(c => new { c.CompanyId, c.LocationId, c.PartyRoom })
@@ -294,6 +300,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             {
                 ProjectionProgram? scheduled = await context.ProjectionPrograms
                     .AsNoTracking()
+                    .TagWith("The show scheduled for this time, if it is another active show of the same company")
                     .TagWithCallSite()
                     .FirstOrDefaultAsync(p => p.Id == playId && p.IsActive && p.CompanyId == program.CompanyId);
 
@@ -453,6 +460,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             var kiosks = await context.Clients
                 .AsNoTracking()
+                .TagWith("Names and companies of the laser kiosks that Wait for Game scenes watch")
                 .TagWithCallSite()
                 .Where(c => kioskIds.Contains(c.Id))
                 .Select(c => new { c.Id, c.CompanyId, c.Name })
@@ -480,6 +488,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     private static async Task<ShowRevision?> LoadPublishedRevisionAsync(ApplicationDbContext context, Guid programId, ShowRevisionState state = ShowRevisionState.Published) =>
         await context.ShowRevisions
             .AsNoTracking()
+            .TagWith("The show revision in the wanted state (published or draft) with its scenes and layers, to play it")
             .TagWithCallSite()
             .Include(r => r.Scenes.Where(s => s.IsActive))
                 .ThenInclude(s => s.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot))
@@ -510,6 +519,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
                 ProjectionProgram? program = await context.ProjectionPrograms
                     .AsNoTracking()
+                    .TagWith("Active show by id, to reload what it plays after a change")
                     .TagWithCallSite()
                     .FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
 
@@ -569,6 +579,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             }
 
             bool switched = false;
+            bool asked = false;
             int skippedInARow = 0;
             bool showingNothing = false;
 
@@ -613,9 +624,10 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                             continue;
                         }
 
-                        if (TakePendingStepIndex(run) is int asked && asked < show.Scenes.Count)
+                        if (TakePendingStepIndex(run) is int askedIndex && askedIndex < show.Scenes.Count)
                         {
-                            index = asked;
+                            index = askedIndex;
+                            asked = true;
                             continue;
                         }
                     }
@@ -665,12 +677,14 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     run.Show = show;
                     run.CurrentStepIndex = index;
                     run.StepSequence++;
+                    run.Redraw = asked;
                     run.BoundValues = boundValues;
                     run.SceneStartedAt = run.PlayClock.Elapsed;
 
-                    // A held copy of a video scene carries on the same video, so its playing time
-                    // carries on too (for a page that joins part-way).
-                    if (!ContinuesBackground(previous, scene))
+                    // A held copy of a video scene carries on the same video, and so does the same
+                    // scene coming round again by itself, so its playing time carries on too (for a
+                    // page that joins part-way).
+                    if (!ContinuesBackground(previous, scene) && (asked || !RepeatsScene(previous, scene)))
                     {
                         run.BackgroundStartedAt = run.SceneStartedAt;
                     }
@@ -686,6 +700,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     Raise(OnProgramStarted, clientId, displayIndex, show.ShowId);
                 }
 
+                asked = false;
                 Raise(OnProgramStepAdvanced, clientId, displayIndex, index);
 
                 await HoldSceneAsync(clientId, displayIndex, index, run, show, scene, token);
@@ -726,6 +741,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 if (pending.HasValue)
                 {
                     index = pending.Value;
+                    asked = true;
                     continue;
                 }
 
@@ -1252,6 +1268,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     {
         var settings = await context.ClientProjectionSettings
             .AsNoTracking()
+            .TagWith("The display's assigned show and its schedule slots, for the show channel")
             .TagWithCallSite()
             .Where(s => s.ClientId == clientId && s.DisplayIndex == displayIndex && s.IsActive && s.ProjectionProgramId == programId)
             .Select(s => new
@@ -1324,6 +1341,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
 
             ProjectionProgram? program = await context.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("The scheduled show to swap to, if it is active and in the same company")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(p => p.Id == wanted && p.IsActive && p.CompanyId == run.BindingContext.CompanyId, token);
 
@@ -1632,6 +1650,17 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         && previous.BackgroundKind == SceneBackgroundKind.Video
         && previous.BackgroundFileId == scene.BackgroundFileId;
 
+    /// <summary>
+    /// Whether <paramref name="scene"/> is <paramref name="previous"/> (from the same show) coming
+    /// round again: a one-scene show on repeat. Pages leave it on screen as it is rather than
+    /// drawing it afresh, unless someone skipped to it (<see cref="ProjectionRunState.Redraw"/>).
+    /// A scene that moves on when its video ends is drawn afresh, so the video plays again.
+    /// </summary>
+    public static bool RepeatsScene(ShowScene? previous, ShowScene scene) =>
+        previous is not null
+        && previous.Id == scene.Id
+        && scene.AdvanceKind != SceneAdvanceKind.VideoEnds;
+
     public ProjectionRunState? GetRunningState(Guid clientId, int displayIndex)
     {
         lock (_lock)
@@ -1668,6 +1697,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             CurrentStepIndex = running.CurrentStepIndex,
             NextStepIndex = next.Finished ? null : next.Index,
             StepSequence = running.StepSequence,
+            Redraw = running.Redraw,
             ScenePlayed = running.StepSequence == 0 ? TimeSpan.Zero : running.PlayClock.Elapsed - running.SceneStartedAt,
             BackgroundPlayed = running.StepSequence == 0 ? TimeSpan.Zero : running.PlayClock.Elapsed - running.BackgroundStartedAt,
             IsPaused = running.IsPaused,

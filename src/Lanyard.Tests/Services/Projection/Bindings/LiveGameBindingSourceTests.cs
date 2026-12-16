@@ -78,7 +78,8 @@ public class LiveGameBindingSourceTests
         store.UpdateStatus(arena, new LaserGameStatusDTO { ClientId = arena, Status = GameStatus.InGame, TimeRemainingSeconds = 129 });
 
         ProjectionBindingResolver resolver = new([new GameTimeLeftBindingSource(store, SchedulingTestHelpers.GetFactory(options))],
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<ProjectionBindingResolver>.Instance) { CacheDuration = TimeSpan.FromMinutes(10) };
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ProjectionBindingResolver>.Instance)
+        { CacheDuration = TimeSpan.FromMinutes(10) };
         ProjectionBindingContext context = new(company.Id, location.Id, Guid.NewGuid(), DateTime.UtcNow, Purpose: BindingPurpose.Speech, GameClientId: arena);
 
         Assert.AreEqual("2 minutes 9 seconds", await resolver.ResolveTextAsync(ProjectionBindingKeys.GameTimeLeft, context));

@@ -374,7 +374,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
                     Name = x.Name,
                 })
                 .DistinctBy(x => x.PhysicalAddress)
-                .Where(x=> x.PhysicalAddress != PhysicalAddress.None.ToString());
+                .Where(x => x.PhysicalAddress != PhysicalAddress.None.ToString());
 
             await _connection!.InvokeAsync("UpdateAvailableNetworkInterfaces", interfaces);
         }

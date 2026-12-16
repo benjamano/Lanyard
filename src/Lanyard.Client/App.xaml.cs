@@ -83,6 +83,7 @@ public partial class App : Application
 
             // Skips each beat while disconnected, so it's safe to start before the first connect.
             provider.GetRequiredService<KioskHealthReporter>().Start();
+            provider.GetRequiredService<ClientStallMonitor>().Start();
 
             IPacketCaptureCoordinator packetCapture = provider.GetRequiredService<IPacketCaptureCoordinator>();
             packetCapture.Start();

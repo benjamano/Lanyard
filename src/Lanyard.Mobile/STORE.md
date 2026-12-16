@@ -15,12 +15,12 @@ account later without users reinstalling.
 | Upload key | `keytool -genkey -v -keystore upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload` | GitHub secrets `ANDROID_KEYSTORE_BASE64` (`base64 -w0 upload.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Keep the file safe |
 | Play service account with release access | Play Console > Setup > API access | GitHub secret `PLAY_SERVICE_ACCOUNT_JSON` |
 | Firebase project (free), Android app `uk.co.benjaminmercer.lanyard` | console.firebase.google.com | `google-services.json` into GitHub secret `GOOGLE_SERVICES_JSON`; a service-account key into Railway `Push__Native__FcmServiceAccountJson` |
-| Site settings | Railway | `MobileApp__AppleTeamId`; `MobileApp__AndroidCertFingerprints__0` = the **app signing** key's SHA-256 (Play Console > Test and release > App integrity) |
+| Site settings | Railway | `MobileApp__AppleTeamId`; `MobileApp__AndroidCertFingerprints__0`, `__1`, `__2`... = **every** SHA-256 under Play Console > Protected with Play > App signing (*Copy all certificate fingerprints*): the classical and post-quantum keys and any **previous** app signing keys. Installed copies can still identify as an older key, and a missing one breaks app links, password managers and Face ID / fingerprint sign-in in the app. The upload key isn't needed |
 
 ## 2. First builds
 
-1. Create the app in App Store Connect (bundle id `uk.co.benjaminmercer.lanyard`, name **Lanyard**; if taken,
-   *Lanyard Staff*) and in Play Console (package `uk.co.benjaminmercer.lanyard`).
+1. Create the app in App Store Connect (bundle id `uk.co.benjaminmercer.lanyard`; it's called **LanyardCRM** there)
+   and in Play Console (package `uk.co.benjaminmercer.lanyard`).
 2. GitHub > Actions > **Mobile app (iPhone)** > Run workflow. The build appears in TestFlight after Apple
    processes it (10-30 minutes). Install TestFlight on your iPhone and try it.
 3. GitHub > Actions > **Mobile app (Android)** > Run workflow with status **draft**. The very first bundle
@@ -37,7 +37,8 @@ Things to check on the first real phones (they couldn't be tested here):
 
 ## 3. Store listing
 
-**Name:** Lanyard
+**Name:** LanyardCRM in App Store Connect ("Lanyard" was taken); the app still shows **Lanyard** on the home
+screen (CFBundleDisplayName / appName). Google Play: Lanyard.
 **App Store subtitle (≤30):** Shifts, training and team chat
 **App Store promotional text (≤170):** The jack of all trades for your staff and customer management needs.
 **Google Play short description (≤80):** The jack of all trades for your staff and customer management needs.
@@ -58,23 +59,23 @@ Things to check on the first real phones (they couldn't be tested here):
 > to you.
 
 **Screenshots and graphics:** made from the demo company (no real staff), in `~/lanyard-builds/store/` on the
-dev server: iPhone 6.9" (1320×2868) and Android (1080×1920) shots of Home, My Shifts, the saved shifts, Chat and
-Training; Google Play's 1024×500 feature graphic with the motto; the 1024×1024 icon.
+dev server: iPhone 6.9" (1320×2868), iPhone 6.3" (1206×2622) and Android (1080×1920) shots of Home, My Shifts,
+the saved shifts, Chat and Training; Google Play's 1024×500 feature graphic with the motto; the 1024×1024 icon.
 
 ## 4. App Review notes (Apple) / app access (Google)
 
-Reviewers use the public demo, so no account of yours is shared. Before submitting, check that
-`Demo__Enabled` is on in production and that the demo staff member has published shifts in the next week or
-two (the demo reseeds nightly). Then give:
+The app opens straight on the sign-in screen (it never shows the public homepage, where the demo starts), so
+reviewers need an account to sign in with. Set up a dedicated staff account for them that can only see
+harmless data, with a couple of published shifts in the next week or two and no two-factor sign-in, and put
+its username and password in App Store Connect > App Review Information > Sign-in required (Google: App
+access > *All or some functionality is restricted* > add the same credentials). Then give:
 
 > Lanyard is for staff of companies that use it; accounts are created by the employer, so there's no sign-up.
-> No login is needed for review: on the first screen, tap **Explore as staff**. My Shifts shows the rota; turn
-> on airplane mode and reopen the app to see the shifts saved for offline use. Account Management > Delete
-> Your Account sends a deletion request, which an administrator at the employer confirms (the account holds
-> employment records). Notifications are switched off for the shared demo accounts.
-
-For Google's "App access", choose *All or some functionality is restricted* and give the same instructions with
-"no credentials needed".
+> Sign in with the account provided: choose the company, enter the username and password, pick any location and
+> tap Login. The first sign-in shows a few skippable set-up screens (notifications, Face ID). My Shifts shows the
+> rota; turn on airplane mode and reopen the app to see the shifts saved for offline use. Account Management >
+> Delete Your Account sends a deletion request, which an administrator at the employer confirms (the account
+> holds employment records).
 
 ## 5. Privacy answers (App Store Connect / Play Data safety)
 
@@ -89,7 +90,8 @@ deletion (Account Management).
 | User ID | Account |
 | Messages (chat), photos and files they upload | App functionality |
 | Other user content: availability, time-off requests, training answers | App functionality |
-| Work hours (shifts, clock-ins) | App functionality |
+| Work hours (shifts, clock-ins), date of birth | App functionality |
+| Health: sickness absence recorded as time off | App functionality |
 | Device ID / push token | Notifications |
 
-Not collected by the app: location, contacts, health, financial info, browsing history, advertising data.
+Not collected by the app: location, contacts, financial info, browsing history, advertising data.

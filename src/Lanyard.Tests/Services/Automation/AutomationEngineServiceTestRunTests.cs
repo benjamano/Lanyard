@@ -201,7 +201,7 @@ public class AutomationEngineServiceTestRunTests
         AutomationRuleAction fine = TestAction(2);
 
         Harness harness = await CreateHarnessAsync(behaviour: action =>
-            action.Id == failing.Id ? (false, "Client not connected")
+            action.Id == failing.Id ? (false, (string?)"Client not connected")
             : action.Id == throwing.Id ? throw new InvalidOperationException("boom")
             : (true, null));
 

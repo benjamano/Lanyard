@@ -35,7 +35,7 @@ public class ClientZoneScoreboardService(
         try
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
-            ZoneScoreboardSettings? settings = await context.ZoneScoreboardSettings.FirstOrDefaultAsync(s => s.ClientId == clientId);
+            ZoneScoreboardSettings? settings = await context.ZoneScoreboardSettings.TagWith("Zone scoreboard settings for one kiosk client").TagWithCallSite().FirstOrDefaultAsync(s => s.ClientId == clientId);
 
             return Result<ZoneScoreboardSettings?>.Ok(settings);
         }
@@ -52,9 +52,9 @@ public class ClientZoneScoreboardService(
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
-            List<ClientAvailableNetworkInterface> interfaces = await context.ClientAvailableNetworkInterfaces
+            List<ClientAvailableNetworkInterface> interfaces = await context.ClientAvailableNetworkInterfaces.TagWith("Active network interfaces reported by one kiosk client").TagWithCallSite()
                 .Where(i => i.ClientId == clientId)
-                .Where(x=> x.IsActive)
+                .Where(x => x.IsActive)
                 .ToListAsync();
 
             return Result<List<ClientAvailableNetworkInterface>>.Ok(interfaces);
@@ -74,16 +74,17 @@ public class ClientZoneScoreboardService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             List<ClientAvailableNetworkInterface> existingInterfaces = await context.ClientAvailableNetworkInterfaces
+                .TagWith("Active stored network interfaces for the client, to sync with its latest report")
                 .TagWithCallSite()
                 .Where(i => i.ClientId == clientId)
-                .Where(x=> x.IsActive)
+                .Where(x => x.IsActive)
                 .ToListAsync();
 
-            existingInterfaces.ForEach(i => i.IsActive = interfaces.Select(x=> x.PhysicalAddress).Contains(i.MacAddress.ToString()));
+            existingInterfaces.ForEach(i => i.IsActive = interfaces.Select(x => x.PhysicalAddress).Contains(i.MacAddress.ToString()));
 
             List<ClientAvailableNetworkInterface> newInterfaces = interfaces
-                .Where(x=> x.PhysicalAddress != PhysicalAddress.None.ToString())
-                .Where(x=> !existingInterfaces.Select(e => e.MacAddress.ToString()).Contains(x.PhysicalAddress))
+                .Where(x => x.PhysicalAddress != PhysicalAddress.None.ToString())
+                .Where(x => !existingInterfaces.Select(e => e.MacAddress.ToString()).Contains(x.PhysicalAddress))
                 .Select(i => new ClientAvailableNetworkInterface
                 {
                     ClientId = clientId,
@@ -112,7 +113,7 @@ public class ClientZoneScoreboardService(
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
-            ZoneScoreboardSettings? existingSettings = await context.ZoneScoreboardSettings
+            ZoneScoreboardSettings? existingSettings = await context.ZoneScoreboardSettings.TagWith("Existing zone scoreboard settings for the client, to update or create").TagWithCallSite()
                 .FirstOrDefaultAsync(s => s.ClientId == settings.ClientId);
 
             if (existingSettings != null)
@@ -155,6 +156,7 @@ public class ClientZoneScoreboardService(
         {
             string? connectionId = await context.Clients
                 .AsNoTracking()
+                .TagWith("Latest SignalR connection id for a kiosk client, to push the settings to it")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .Select(x => x.MostRecentConnectionId)

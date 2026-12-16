@@ -139,7 +139,7 @@ public class TimeEntryServiceTests
 
         // A shared tablet anyone can see: first name and surname initial only.
         CollectionAssert.AreEqual(new[] { "Ben T.", "Amy T.", "Cat T." }, result.Data!.Select(x => x.DisplayName).ToArray());
-        Assert.AreEqual("09:00–17:00", result.Data[0].ShiftSummary);
+        Assert.AreEqual("09:00–17:00", result.Data![0].ShiftSummary);
         Assert.IsTrue(result.Data[0].HasPin);
         Assert.IsFalse(result.Data[1].HasPin);
         Assert.IsTrue(result.Data[2].IsClockedIn);

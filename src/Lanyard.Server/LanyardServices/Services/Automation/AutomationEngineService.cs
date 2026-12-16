@@ -233,6 +233,7 @@ public class AutomationEngineService(
             await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync(ct);
             AppSetting? setting = await ctx.AppSettings
                 .AsNoTracking()
+                .TagWith("The automation engine on/off setting")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled", ct);
             _isEnabled = setting?.Value == "true";
@@ -262,6 +263,7 @@ public class AutomationEngineService(
                 .Include(r => r.Actions.Where(a => a.IsActive))
                 .Include(r => r.Conditions.Where(c => c.IsActive))
                 .AsNoTracking()
+                .TagWith("Enabled automation rules with actions and conditions, for the rule cache")
                 .TagWithCallSite()
                 .ToListAsync(ct);
 
@@ -302,6 +304,7 @@ public class AutomationEngineService(
             : await ctx.Clients
                 .Where(c => conditionClientIds.Contains(c.Id))
                 .AsNoTracking()
+                .TagWith("Kiosks named in rule conditions, for their company and name")
                 .TagWithCallSite()
                 .ToDictionaryAsync(c => c.Id, c => new AutomationClientInfo(c.CompanyId, c.Name), ct);
 
@@ -327,6 +330,7 @@ public class AutomationEngineService(
                     Hours = l.OpeningHours.Where(h => h.IsActive).ToList()
                 })
                 .AsNoTracking()
+                .TagWith("Active locations named in rule conditions, with opening hours")
                 .TagWithCallSite()
                 .ToDictionaryAsync(l => l.Id, l => new AutomationLocationInfo(l.CompanyId, l.Name, l.Hours), ct);
 
@@ -756,6 +760,7 @@ public class AutomationEngineService(
                 .Where(e => e.AutomationRuleId == ruleId && e.OverallSuccess && !e.IsTestRun)
                 .OrderByDescending(e => e.ExecutedAt)
                 .AsNoTracking()
+                .TagWith("Last successful run of a scheduled rule, to seed its next fire time")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(ct);
 
@@ -927,6 +932,7 @@ public class AutomationEngineService(
                 .Where(e => e.AutomationRuleId == ruleId && e.OverallSuccess && e.PartyBookingId != null && e.ExecutedAt >= since)
                 .Select(e => new { PartyBookingId = e.PartyBookingId!.Value, e.ExecutedAt })
                 .AsNoTracking()
+                .TagWith("Recent successful runs of a party rule, to seed which parties already fired")
                 .TagWithCallSite()
                 .ToListAsync(ct))
                 .Select(e => (e.PartyBookingId, e.ExecutedAt))
@@ -1260,12 +1266,13 @@ public class AutomationEngineService(
         clients = await ctx.Clients
             .Where(c => clientIds.Contains(c.Id))
             .AsNoTracking()
+            .TagWith("Company of each kiosk an automation action targets")
             .TagWithCallSite()
             .ToDictionaryAsync(c => c.Id, c => c.CompanyId, ct);
 
         if (playlistIds.Count > 0)
         {
-            foreach (var row in await ctx.Playlists.Where(x => playlistIds.Contains(x.Id)).Select(x => new { x.Id, x.CompanyId }).AsNoTracking().TagWithCallSite().ToListAsync(ct))
+            foreach (var row in await ctx.Playlists.Where(x => playlistIds.Contains(x.Id)).Select(x => new { x.Id, x.CompanyId }).AsNoTracking().TagWith("Company of each playlist an automation action targets").TagWithCallSite().ToListAsync(ct))
             {
                 references[(AutomationActionTargetKind.Playlist, row.Id)] = row.CompanyId;
             }
@@ -1273,7 +1280,7 @@ public class AutomationEngineService(
 
         if (programIds.Count > 0)
         {
-            foreach (var row in await ctx.ProjectionPrograms.Where(x => programIds.Contains(x.Id)).Select(x => new { x.Id, x.CompanyId }).AsNoTracking().TagWithCallSite().ToListAsync(ct))
+            foreach (var row in await ctx.ProjectionPrograms.Where(x => programIds.Contains(x.Id)).Select(x => new { x.Id, x.CompanyId }).AsNoTracking().TagWith("Company of each projection program an automation action targets").TagWithCallSite().ToListAsync(ct))
             {
                 references[(AutomationActionTargetKind.ProjectionProgram, row.Id)] = row.CompanyId;
             }
@@ -1281,7 +1288,7 @@ public class AutomationEngineService(
 
         if (sceneIds.Count > 0)
         {
-            foreach (var row in await ctx.DmxScenes.Where(x => sceneIds.Contains(x.Id)).Select(x => new { x.Id, x.CompanyId }).AsNoTracking().TagWithCallSite().ToListAsync(ct))
+            foreach (var row in await ctx.DmxScenes.Where(x => sceneIds.Contains(x.Id)).Select(x => new { x.Id, x.CompanyId }).AsNoTracking().TagWith("Company of each DMX scene an automation action targets").TagWithCallSite().ToListAsync(ct))
             {
                 references[(AutomationActionTargetKind.DmxScene, row.Id)] = row.CompanyId;
             }
@@ -1289,7 +1296,7 @@ public class AutomationEngineService(
 
         if (clipIds.Count > 0)
         {
-            foreach (var row in await ctx.AudioClips.Where(x => clipIds.Contains(x.Id)).Select(x => new { x.Id, x.CompanyId }).AsNoTracking().TagWithCallSite().ToListAsync(ct))
+            foreach (var row in await ctx.AudioClips.Where(x => clipIds.Contains(x.Id)).Select(x => new { x.Id, x.CompanyId }).AsNoTracking().TagWith("Company of each audio clip an automation action targets").TagWithCallSite().ToListAsync(ct))
             {
                 references[(AutomationActionTargetKind.AudioClip, row.Id)] = row.CompanyId;
             }
@@ -1347,6 +1354,7 @@ public class AutomationEngineService(
                 .Include(r => r.Actions.Where(a => a.IsActive))
                 .Include(r => r.Conditions.Where(c => c.IsActive))
                 .AsNoTracking()
+                .TagWith("The rule being test-run, with its actions and conditions")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(ct);
 
@@ -1463,6 +1471,7 @@ public class AutomationEngineService(
 
             int? locationId = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Location of the kiosk an alert action targets, for the alerts page")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId && x.CompanyId == rule.CompanyId)
                 .Select(x => x.LocationId)

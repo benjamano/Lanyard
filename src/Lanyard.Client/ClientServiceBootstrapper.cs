@@ -104,6 +104,7 @@ public static class ClientServiceBootstrapper
         services.AddSingleton(logLineBuffer);
         services.AddSingleton<ClientDiagnosticsController>();
         services.AddSingleton<KioskHealthReporter>();
+        services.AddSingleton<ClientStallMonitor>();
         services.AddSingleton<IAudioEndpointProvider, AudioEndpointProvider>();
         services.AddSingleton<ITonePlayer, TonePlayer>();
         services.AddSingleton<ICaptureDeviceCatalog, CaptureDeviceCatalog>();

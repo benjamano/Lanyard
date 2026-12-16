@@ -93,7 +93,7 @@ namespace Lanyard.Tests.Services.Email
                 locationName: null);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("401", result.Error);
+            Assert.Contains("401", result.Error!);
         }
 
         [TestMethod]
@@ -113,7 +113,7 @@ namespace Lanyard.Tests.Services.Email
                 locationName: null);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("not configured", result.Error);
+            Assert.Contains("not configured", result.Error!);
         }
 
         [TestMethod]
@@ -133,7 +133,7 @@ namespace Lanyard.Tests.Services.Email
                 locationName: null);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("not configured", result.Error);
+            Assert.Contains("not configured", result.Error!);
         }
 
         [TestMethod]
@@ -149,7 +149,7 @@ namespace Lanyard.Tests.Services.Email
                 locationName: null);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("no email address", result.Error);
+            Assert.Contains("no email address", result.Error!);
         }
 
         [TestMethod]
@@ -165,9 +165,9 @@ namespace Lanyard.Tests.Services.Email
                 locationName: null);
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody);
-            Assert.Contains("#C8102E", handler.LastRequestBody);
-            Assert.DoesNotContain("/logo.png", handler.LastRequestBody);
+            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody!);
+            Assert.Contains("#C8102E", handler.LastRequestBody!);
+            Assert.DoesNotContain("/logo.png", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -183,7 +183,7 @@ namespace Lanyard.Tests.Services.Email
                 locationName: null);
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("https://lanyard.example.com/logo.png", handler.LastRequestBody);
+            Assert.Contains("https://lanyard.example.com/logo.png", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -201,7 +201,7 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: "#C8102E");
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("https://public.lanyard.example/logo.png", handler.LastRequestBody);
+            Assert.Contains("https://public.lanyard.example/logo.png", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -215,7 +215,7 @@ namespace Lanyard.Tests.Services.Email
 
             Assert.IsTrue(result.IsSuccess, result.Error);
             // The request body is JSON, which escapes "<" - so assert on the logo path, not the tag.
-            Assert.DoesNotContain("logo.png", handler.LastRequestBody);
+            Assert.DoesNotContain("logo.png", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -231,7 +231,7 @@ namespace Lanyard.Tests.Services.Email
                 locationName: "Acme Corp Manchester");
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("Acme Corp Manchester", handler.LastRequestBody);
+            Assert.Contains("Acme Corp Manchester", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -247,7 +247,7 @@ namespace Lanyard.Tests.Services.Email
                 locationName: null);
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.DoesNotContain("Log in at:", handler.LastRequestBody);
+            Assert.DoesNotContain("Log in at:", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -263,9 +263,9 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: "#C8102E");
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody);
-            Assert.Contains("#C8102E", handler.LastRequestBody);
-            Assert.DoesNotContain("/logo.png", handler.LastRequestBody);
+            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody!);
+            Assert.Contains("#C8102E", handler.LastRequestBody!);
+            Assert.DoesNotContain("/logo.png", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -278,7 +278,7 @@ namespace Lanyard.Tests.Services.Email
                 "123456");
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("123456", handler.LastRequestBody);
+            Assert.Contains("123456", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -291,7 +291,7 @@ namespace Lanyard.Tests.Services.Email
                 "123456");
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("no email address", result.Error);
+            Assert.Contains("no email address", result.Error!);
         }
 
         [TestMethod]
@@ -304,7 +304,7 @@ namespace Lanyard.Tests.Services.Email
                 "123456");
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("401", result.Error);
+            Assert.Contains("401", result.Error!);
         }
 
         [TestMethod]
@@ -321,9 +321,9 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: "#C8102E");
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("25 December 2026", handler.LastRequestBody);
-            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody);
-            Assert.Contains("#C8102E", handler.LastRequestBody);
+            Assert.Contains("25 December 2026", handler.LastRequestBody!);
+            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody!);
+            Assert.Contains("#C8102E", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -340,7 +340,7 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: BrandConstants.PrimaryColorHex);
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.DoesNotContain("due by", handler.LastRequestBody);
+            Assert.DoesNotContain("due by", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -357,7 +357,7 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: BrandConstants.PrimaryColorHex);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("no email address", result.Error);
+            Assert.Contains("no email address", result.Error!);
         }
 
         [TestMethod]
@@ -374,7 +374,7 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: BrandConstants.PrimaryColorHex);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("401", result.Error);
+            Assert.Contains("401", result.Error!);
         }
 
         [TestMethod]
@@ -391,10 +391,10 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: "#C8102E");
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("Fire Safety", handler.LastRequestBody);
-            Assert.Contains("2 September 2026", handler.LastRequestBody);
-            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody);
-            Assert.Contains("#C8102E", handler.LastRequestBody);
+            Assert.Contains("Fire Safety", handler.LastRequestBody!);
+            Assert.Contains("2 September 2026", handler.LastRequestBody!);
+            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody!);
+            Assert.Contains("#C8102E", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -411,7 +411,7 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: BrandConstants.PrimaryColorHex);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("no email address", result.Error);
+            Assert.Contains("no email address", result.Error!);
         }
 
         [TestMethod]
@@ -428,9 +428,9 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: BrandConstants.PrimaryColorHex);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("401", result.Error);
+            Assert.Contains("401", result.Error!);
         }
-    
+
         [TestMethod]
         public async Task SendCourseCompletionCertificateEmailAsync_AttachesPdfAsBase64()
         {
@@ -509,7 +509,7 @@ namespace Lanyard.Tests.Services.Email
 
             Assert.IsFalse(body.RootElement.TryGetProperty("attachments", out _));
         }
-    
+
         [TestMethod]
         public async Task SendCourseCompletionCertificateEmailAsync_GreetsByFirstName_NotUsername()
         {
@@ -576,11 +576,11 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: "#C8102E");
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("First Aid Certificate", handler.LastRequestBody);
-            Assert.Contains("1 October 2026", handler.LastRequestBody);
-            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody);
-            Assert.Contains("#C8102E", handler.LastRequestBody);
-            Assert.Contains("7 days", handler.LastRequestBody);
+            Assert.Contains("First Aid Certificate", handler.LastRequestBody!);
+            Assert.Contains("1 October 2026", handler.LastRequestBody!);
+            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody!);
+            Assert.Contains("#C8102E", handler.LastRequestBody!);
+            Assert.Contains("7 days", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -617,7 +617,7 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: BrandConstants.PrimaryColorHex);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("no email address", result.Error);
+            Assert.Contains("no email address", result.Error!);
         }
 
         [TestMethod]
@@ -634,7 +634,7 @@ namespace Lanyard.Tests.Services.Email
                 accentColorHex: BrandConstants.PrimaryColorHex);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("401", result.Error);
+            Assert.Contains("401", result.Error!);
         }
 
         // The set-password email deliberately still shows the username - it IS the credential
@@ -669,11 +669,11 @@ namespace Lanyard.Tests.Services.Email
                 attachments: []);
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.Contains("Welcome to Acme", handler.LastRequestBody);
-            Assert.Contains("Glad to have you.", handler.LastRequestBody);
-            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody);
-            Assert.Contains("#C8102E", handler.LastRequestBody);
-            Assert.Contains("Hi Jane,", handler.LastRequestBody);
+            Assert.Contains("Welcome to Acme", handler.LastRequestBody!);
+            Assert.Contains("Glad to have you.", handler.LastRequestBody!);
+            Assert.Contains("https://lanyard.example.com/api/companies/1/logo", handler.LastRequestBody!);
+            Assert.Contains("#C8102E", handler.LastRequestBody!);
+            Assert.Contains("Hi Jane,", handler.LastRequestBody!);
         }
 
         [TestMethod]
@@ -791,7 +791,7 @@ namespace Lanyard.Tests.Services.Email
                 attachments: []);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("no email address", result.Error);
+            Assert.Contains("no email address", result.Error!);
         }
 
         [TestMethod]
@@ -808,7 +808,7 @@ namespace Lanyard.Tests.Services.Email
                 attachments: []);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("401", result.Error);
+            Assert.Contains("401", result.Error!);
         }
 
         // --- Staff scheduling emails ---------------------------------------------------------
@@ -868,7 +868,7 @@ namespace Lanyard.Tests.Services.Email
                 new UserProfile { UserName = "noemail" }, "Peterborough", [], [], [], "https://x/rota", null, "#000");
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("no email address", result.Error);
+            Assert.Contains("no email address", result.Error!);
         }
 
         [TestMethod]
@@ -901,7 +901,7 @@ namespace Lanyard.Tests.Services.Email
             Assert.Contains("Mon 5 – Fri 9 Oct", html);
             Assert.Contains("5 days (40 h)", html);
             Assert.Contains("Week away <3", html);
-            Assert.Contains("Week away &lt;3", JsonDocument.Parse(handler.LastRequestBody!).RootElement.GetProperty("html").GetString());
+            Assert.Contains("Week away &lt;3", JsonDocument.Parse(handler.LastRequestBody!).RootElement.GetProperty("html").GetString()!);
             Assert.Contains("https://lanyard.example.com/manage/rota/time-off", html);
         }
 

@@ -677,7 +677,7 @@ public class RotaServiceTests
             ben.Id, RotaTime.StartOfDayUtc(Monday), RotaTime.StartOfDayUtc(Monday.AddDays(7)));
 
         Assert.AreEqual(published.Id, result.Data!.Single().Id);
-        Assert.AreEqual(location.Name, result.Data[0].Location!.Name);
+        Assert.AreEqual(location.Name, result.Data![0].Location!.Name);
     }
 
     // --- GetPublishedShiftsForUserAsync (the phone app's offline copy) ---

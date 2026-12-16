@@ -66,7 +66,7 @@ public class AccountDeletionService(
             }
 
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
-            UserProfile? user = await ctx.Users.TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users.TagWith("The user asking for their account to be deleted, to record the request date").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null)
             {
@@ -200,7 +200,7 @@ public class AccountDeletionService(
     private async Task<Result<bool>> ClearAsync(string userId, string note)
     {
         await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
-        UserProfile? user = await ctx.Users.TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
+        UserProfile? user = await ctx.Users.TagWith("The user whose account deletion request is being cleared").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
 
         if (user is null)
         {

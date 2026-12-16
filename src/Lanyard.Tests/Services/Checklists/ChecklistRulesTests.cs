@@ -14,16 +14,16 @@ public class ChecklistRulesTests
 
     private static Checklist Checklist(ChecklistDueRule rule = ChecklistDueRule.None, int offset = 0, TimeOnly? time = null,
         ChecklistDays days = ChecklistDays.EveryDay, bool onlyWhenOpen = true) => new()
-    {
-        CompanyId = 1,
-        LocationId = 1,
-        Name = "Opening",
-        Days = days,
-        OnlyWhenOpen = onlyWhenOpen,
-        DueRule = rule,
-        DueOffsetMinutes = offset,
-        DueTime = time
-    };
+        {
+            CompanyId = 1,
+            LocationId = 1,
+            Name = "Opening",
+            Days = days,
+            OnlyWhenOpen = onlyWhenOpen,
+            DueRule = rule,
+            DueOffsetMinutes = offset,
+            DueTime = time
+        };
 
     private static LocationOpeningHours Hours(DayOfWeek day, int opens, int closes, bool active = true) => new()
     {

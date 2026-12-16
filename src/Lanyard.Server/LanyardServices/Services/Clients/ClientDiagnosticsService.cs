@@ -351,6 +351,7 @@ public class ClientDiagnosticsService(
 
         return await ctx.ProjectionPrograms
             .AsNoTracking()
+            .TagWith("Names of the projection programs the kiosk screens are showing, for labelling")
             .TagWithCallSite()
             .Where(x => ids.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name);

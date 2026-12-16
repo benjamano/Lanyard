@@ -6,9 +6,13 @@ namespace Lanyard.Application.Services.MobileApp;
 // saved sign-ins and passkeys. Each file is a 404 until its values are set, so nothing claims an app
 // that isn't published yet.
 //
-//   MobileApp__AndroidCertFingerprints__0   SHA-256 of the Google Play app signing key
-//                                          (Play Console > Test and release > App integrity), as
-//                                          AA:BB:...; add the upload key's as __1 to test local builds.
+//   MobileApp__AndroidCertFingerprints__0.. every SHA-256 Google Play lists under App signing, as
+//                                          AA:BB:... ("Copy all certificate fingerprints"): the
+//                                          classical and post-quantum keys and any previous app signing
+//                                          keys, since installed copies can still identify as an older
+//                                          key. They also decide which app passkeys the server accepts
+//                                          (PasskeyOrigins). Add a local signing key only to test
+//                                          local builds.
 //   MobileApp__AppleTeamId                  the 10-character team ID from the Apple Developer account.
 public class MobileAppOptions
 {

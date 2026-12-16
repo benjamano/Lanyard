@@ -89,6 +89,7 @@ public class MusicScheduleEngine : IMusicScheduleEngine
 
             List<MusicSchedule> schedules = await ctx.MusicSchedules
                 .AsNoTracking()
+                .TagWith("Enabled music schedules at active locations with their dayparts, for the scheduler tick")
                 .TagWithCallSite()
                 .Where(x => x.IsEnabled && ctx.Locations.Any(l => l.Id == x.LocationId && l.IsActive))
                 .Include(x => x.Dayparts.Where(d => d.IsActive))
@@ -99,6 +100,7 @@ public class MusicScheduleEngine : IMusicScheduleEngine
 
             var kiosks = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosks at those locations with their connection and override state, for the scheduler tick")
                 .TagWithCallSite()
                 .Where(x => x.LocationId != null && locationIds.Contains(x.LocationId.Value))
                 .Select(x => new { x.Id, LocationId = x.LocationId!.Value, x.MostRecentConnectionId, x.MusicScheduleOverrideUntilUtc })
@@ -218,7 +220,7 @@ public class MusicScheduleEngine : IMusicScheduleEngine
 
             await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync();
 
-            Client? client = await ctx.Clients.FirstOrDefaultAsync(x => x.Id == clientId);
+            Client? client = await ctx.Clients.TagWith("Kiosk to give a temporary music override, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == clientId);
             MusicSchedule? schedule = client is null ? null : await LoadEnabledScheduleAsync(ctx, client.LocationId);
 
             if (client is null || schedule is null)
@@ -256,7 +258,7 @@ public class MusicScheduleEngine : IMusicScheduleEngine
         {
             await using (ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync())
             {
-                Client? client = await ctx.Clients.FirstOrDefaultAsync(x => x.Id == clientId);
+                Client? client = await ctx.Clients.TagWith("Kiosk whose music override is being cleared, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == clientId);
 
                 if (client is null)
                 {
@@ -297,6 +299,7 @@ public class MusicScheduleEngine : IMusicScheduleEngine
 
             var client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosk location and music override expiry, to report its schedule status")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .Select(x => new { x.LocationId, x.MusicScheduleOverrideUntilUtc })
@@ -357,6 +360,7 @@ public class MusicScheduleEngine : IMusicScheduleEngine
 
         return await ctx.MusicSchedules
             .AsNoTracking()
+            .TagWith("Enabled music schedule for a location with its active dayparts")
             .TagWithCallSite()
             .Include(x => x.Dayparts.Where(d => d.IsActive))
             .FirstOrDefaultAsync(x => x.LocationId == id && x.IsEnabled && ctx.Locations.Any(l => l.Id == id && l.IsActive));

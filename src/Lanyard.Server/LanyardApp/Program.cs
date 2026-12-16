@@ -63,7 +63,9 @@ using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Application.Services.OperationsAlerts;
 using Lanyard.Application.Services.Checklists;
 using Lanyard.App.Components.Layout;
+using Lanyard.App.Services.Telemetry;
 using OpenTelemetry;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -82,19 +84,46 @@ if (builder.Environment.IsDevelopment() == false)
     builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PORT") ?? "8080"}");
 }
 
-builder.Services.AddOpenTelemetry()
+// The exporter reads its endpoint, protocol and headers from the standard OTEL_EXPORTER_OTLP_* variables
+// (Railway sets them when tracing is on). Railway's receiver takes traces only, so metrics and logs are
+// exported only when OTEL_METRICS_EXPORTER / OTEL_LOGS_EXPORTER are set to something other than "none".
+var openTelemetry = builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService(
-        serviceName: "Lanyard.Server",
-        serviceVersion: typeof(Program).Assembly.GetName().Version?.ToString(),
+        serviceName: Environment.GetEnvironmentVariable("OTEL_SERVICE_NAME") ?? "Lanyard.Server",
+        serviceVersion: Environment.GetEnvironmentVariable("OTEL_SERVICE_VERSION") ?? typeof(Program).Assembly.GetName().Version?.ToString(),
         serviceInstanceId: Environment.MachineName))
     .WithTracing(tracing => tracing
         .AddAspNetCoreInstrumentation()
-        .AddHttpClientInstrumentation())
-    .WithMetrics(metrics => metrics
+        .AddHttpClientInstrumentation()
+        // Kiosk hub calls get their own trace, with the database work they do nested under them.
+        .AddSource(TraceNoiseFilterProcessor.SignalRServerSourceName)
+        // Each Blazor interaction gets its own trace (see BlazorInteractionTracingCircuitHandler); without
+        // it, everything a tab does nests under its hours-long WebSocket request span.
+        .AddSource(BlazorInteractionTracingCircuitHandler.ActivitySourceName)
+        .AddSource(TraceNoiseFilterProcessor.ComponentsSourceName)
+        .AddSource("Microsoft.AspNetCore.Components.Server.Circuits")
+        // Npgsql's own ActivitySource: one CLIENT span per database command, EF Core queries included.
+        .AddSource(TraceNoiseFilterProcessor.NpgsqlSourceName)
+        .AddProcessor(new TraceNoiseFilterProcessor())
+        .AddOtlpExporter());
+
+if (IsOtelSignalExported("OTEL_METRICS_EXPORTER"))
+{
+    openTelemetry.WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
-        .AddRuntimeInstrumentation())
-    .WithLogging()
-    .UseOtlpExporter();
+        .AddRuntimeInstrumentation()
+        .AddOtlpExporter());
+}
+
+if (IsOtelSignalExported("OTEL_LOGS_EXPORTER"))
+{
+    openTelemetry.WithLogging(logging => logging.AddOtlpExporter());
+}
+
+bool IsOtelSignalExported(string variable) =>
+    !string.Equals(builder.Configuration[variable], "none", StringComparison.OrdinalIgnoreCase);
+
+builder.Services.AddSingleton<CircuitHandler, BlazorInteractionTracingCircuitHandler>();
 
 // Add Razor Components with Interactive Server
 builder.Services.AddRazorComponents(options => options.DetailedErrors = builder.Environment.IsDevelopment())
@@ -430,6 +459,7 @@ builder.Services.AddSingleton<IDemoDirectory, DemoDirectory>();
 builder.Services.AddScoped<IDemoGuard, DemoGuard>();
 builder.Services.AddScoped<Lanyard.App.Components.Demo.DemoBrandingState>();
 builder.Services.AddScoped<Lanyard.App.Components.Notifications.CornerPromptCoordinator>();
+builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.FeedbackPanelState>();
 builder.Services.AddScoped<IWebsiteBrandingService, WebsiteBrandingService>();
 // Fetches websites demo visitors paste in: public internet only (PublicAddressGuard), briefly.
 builder.Services.AddHttpClient(WebsiteBrandingService.HttpClientName, client =>
@@ -480,6 +510,16 @@ builder.Services.Configure<IdentityPasskeyOptions>(options =>
     // so the host header alone shouldn't decide it. Changing it later strands every existing passkey.
     string? serverDomain = builder.Configuration["Passkeys:ServerDomain"];
     options.ServerDomain = string.IsNullOrWhiteSpace(serverDomain) ? null : serverDomain.Trim();
+
+    // The site's own origin as usual, plus the Android app's (its WebView makes passkeys as the app).
+    options.ValidateOrigin = context =>
+    {
+        Lanyard.Application.Services.MobileApp.MobileAppOptions app = context.HttpContext.RequestServices
+            .GetRequiredService<IOptions<Lanyard.Application.Services.MobileApp.MobileAppOptions>>().Value;
+        string? requestOrigin = context.HttpContext.Request.Headers.Origin is [string single] ? single : null;
+        return ValueTask.FromResult(Lanyard.Application.Services.MobileApp.PasskeyOrigins.IsValid(
+            context.Origin, context.CrossOrigin, requestOrigin, app));
+    };
 });
 
 builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
@@ -714,6 +754,21 @@ app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// The store app opens on the sign-in page, never the public homepage that sells Lanyard to venues.
+// This covers full page loads; MainLayout covers navigating to "/" inside an open app.
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsGet(context.Request.Method)
+        && Lanyard.Application.Services.MobileApp.LanyardAppWelcome.ShouldSkipPublicHome(context.Request.Path.Value ?? string.Empty,
+            context.User.Identity?.IsAuthenticated == true, context.Request.Headers.UserAgent.ToString()))
+    {
+        context.Response.Redirect("/login");
+        return;
+    }
+
+    await next();
+});
 
 app.UseAntiforgery();
 

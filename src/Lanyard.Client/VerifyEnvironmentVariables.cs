@@ -78,7 +78,7 @@ public class VerifyEnvironmentVariables
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
-        File.WriteAllText(configPath, JsonSerializer.Serialize(config, 
+        File.WriteAllText(configPath, JsonSerializer.Serialize(config,
             new JsonSerializerOptions { WriteIndented = true }));
     }
 

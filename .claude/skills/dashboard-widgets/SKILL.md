@@ -22,12 +22,14 @@ Every widget renders through one table, `Components/Dashboards/DashboardWidgetCa
    - `SaveWidgetAsync`'s switch statement.
 8. **`Services/Features/CompanyFeatureCatalog.ForWidget`**: map the widget to its paid module, so the grid hides it for a location that doesn't have it switched on (switches are per location; see `CompanyFeatureService`). Leave it out for widgets everyone gets.
 
-`src/Lanyard.Tests/Integration/WidgetDispatchCoverageTests.cs` checks steps 1, 3, 4, 5, 6 and 7 for every `WidgetType`:
+`src/Lanyard.Tests/Integration/WidgetDispatchCoverageTests.cs` checks steps 1 and 3 to 8 for every `WidgetType`:
 - discriminator mapping
 - a save through `CreateWidgetCopy`
 - a catalog entry whose `Create()` builds the mapped subclass
 - a renderer with a matching `Widget` parameter
-- a configurator case when `HasSettings` is set
+- a settings panel, unless the type is the one with nothing to set (Greeting)
+- every column the subclass adds is stored by all three save paths (`CreateWidgetCopy`, `UpdateTypeSpecificWidgetProperties`, `SaveWidgetAsync`), so a setting left out of one copy fails the test
+- a `CompanyFeatureCatalog.ForWidget` mapping, or an entry in the test's `WidgetsEveryLocationGets` list for widgets every location gets
 
 A missed step fails the tests rather than failing silently.
 

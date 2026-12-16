@@ -65,6 +65,7 @@ public class ChecklistRunService(
             // Where they're working: clocked in somewhere beats the location they signed in to.
             int? locationId = await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("Location where the user is clocked in right now, for their checklist day")
                 .TagWithCallSite()
                 .Where(x => x.IsActive && x.UserId == userId && x.ClockOutUtc == null)
                 .OrderByDescending(x => x.ClockInUtc)
@@ -141,6 +142,7 @@ public class ChecklistRunService(
 
     private static Task<ChecklistRunItem?> LoadItemAsync(ApplicationDbContext ctx, Guid runItemId) =>
         ctx.ChecklistRunItems
+            .TagWith("One checklist run item with its run, checklist and live ticks, for ticking it")
             .TagWithCallSite()
             .Include(x => x.Run)
             .ThenInclude(x => x!.Checklist)
@@ -302,12 +304,12 @@ public class ChecklistRunService(
     {
         if (completion.UserId is string userId)
         {
-            UserProfile? user = await ctx.Users.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users.AsNoTracking().TagWith("User who ticked a task, to show their short name").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
             return RotaNames.Public(user);
         }
 
         string? kiosk = completion.ClientId is Guid clientId
-            ? await ctx.Clients.AsNoTracking().TagWithCallSite().Where(x => x.Id == clientId).Select(x => x.Name).FirstOrDefaultAsync()
+            ? await ctx.Clients.AsNoTracking().TagWith("Name of the kiosk that ticked a task").TagWithCallSite().Where(x => x.Id == clientId).Select(x => x.Name).FirstOrDefaultAsync()
             : null;
 
         return kiosk ?? "a kiosk";
@@ -364,6 +366,7 @@ public class ChecklistRunService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ChecklistCompletion? completion = await ctx.ChecklistCompletions
+                .TagWith("A live tick with its run item and run, for undoing it")
                 .TagWithCallSite()
                 .Include(x => x.RunItem)
                 .ThenInclude(x => x!.Run)
@@ -428,7 +431,7 @@ public class ChecklistRunService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Location? location = await ctx.Locations.AsNoTracking().TagWithCallSite().Include(x => x.Company).FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
+            Location? location = await ctx.Locations.AsNoTracking().TagWith("Location with its company, for the manager's checklist day board").TagWithCallSite().Include(x => x.Company).FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
 
             if (location is null)
             {
@@ -478,7 +481,7 @@ public class ChecklistRunService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Location? location = await ctx.Locations.AsNoTracking().TagWithCallSite().Include(x => x.Company).FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
+            Location? location = await ctx.Locations.AsNoTracking().TagWith("Location with its company, for the checklist history report").TagWithCallSite().Include(x => x.Company).FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
 
             if (location is null)
             {
@@ -493,6 +496,7 @@ public class ChecklistRunService(
 
             var runs = await ctx.ChecklistRuns
                 .AsNoTracking()
+                .TagWith("Checklist runs at the location across the history date range")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.VenueDate >= from && x.VenueDate <= to)
                 .Select(x => new
@@ -547,6 +551,7 @@ public class ChecklistRunService(
 
             ChecklistTask? task = await ctx.ChecklistTasks
                 .AsNoTracking()
+                .TagWith("A checklist task with its checklist, location and company, for its readings history")
                 .TagWithCallSite()
                 .Include(x => x.Checklist)
                 .ThenInclude(x => x!.Location)
@@ -563,6 +568,7 @@ public class ChecklistRunService(
             // A task changed to a plain tick keeps the readings it took before.
             if (task.Response != ChecklistResponse.Number && !await ctx.ChecklistCompletions
                     .AsNoTracking()
+                    .TagWith("Whether the task has ever had a number reading ticked")
                     .TagWithCallSite()
                     .AnyAsync(x => x.Reading != null && x.RunItem!.TaskId == taskId))
             {
@@ -577,6 +583,7 @@ public class ChecklistRunService(
             // At most one live tick per task per day, so this is at most MaxReadingHistoryDays rows.
             List<ChecklistCompletion> ticks = await ctx.ChecklistCompletions
                 .AsNoTracking()
+                .TagWith("Live number-reading ticks for the task in the date range, for the readings history")
                 .TagWithCallSite()
                 .Include(x => x.RunItem)
                 .ThenInclude(x => x!.Run)
@@ -697,6 +704,7 @@ public class ChecklistRunService(
             // clock-in roster, nobody drops off once their clock-in window has passed.
             List<string> onRota = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Staff with a published shift at the location in the day window, for the terminal people list")
                 .TagWithCallSite()
                 .Where(x => x.IsActive && x.PublishedDateUtc != null && x.UserId != null && x.LocationId == locationId
                     && x.StartUtc >= start && x.StartUtc < end)
@@ -705,6 +713,7 @@ public class ChecklistRunService(
 
             List<string> clockedIn = await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("Staff currently clocked in at the location, for the terminal people list")
                 .TagWithCallSite()
                 .Where(x => x.IsActive && x.LocationId == locationId && x.ClockOutUtc == null)
                 .Select(x => x.UserId)
@@ -720,6 +729,7 @@ public class ChecklistRunService(
             // both need membership, so anyone else listed here could never get past their PIN.
             List<string> userIds = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Candidates who are members of the location, for the terminal people list")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && candidates.Contains(x.UserId))
                 .Select(x => x.UserId)
@@ -730,12 +740,14 @@ public class ChecklistRunService(
 
             List<UserProfile> users = await ctx.Users
                 .AsNoTracking()
+                .TagWith("Candidate accounts that are not locked out, for the terminal people list")
                 .TagWithCallSite()
                 .Where(x => userIds.Contains(x.Id) && (x.LockoutEnd == null || x.LockoutEnd < nowOffset))
                 .ToListAsync();
 
             HashSet<string> withPin = [.. await ctx.UserClockInPins
                 .AsNoTracking()
+                .TagWith("Which of the candidates have a clock-in PIN set, for the terminal people list")
                 .TagWithCallSite()
                 .Where(x => userIds.Contains(x.UserId))
                 .Select(x => x.UserId)
@@ -829,6 +841,7 @@ public class ChecklistRunService(
             int locationId = terminal.Data.Session.LocationId;
 
             ChecklistCompletion? completion = await ctx.ChecklistCompletions
+                .TagWith("A live tick with its run item and run, for undoing it on a terminal")
                 .TagWithCallSite()
                 .Include(x => x.RunItem)
                 .ThenInclude(x => x!.Run)
@@ -880,6 +893,7 @@ public class ChecklistRunService(
 
         Location? location = await ctx.Locations
             .AsNoTracking()
+            .TagWith("The active location a checklist terminal is paired to")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.Id == session.Data.LocationId && x.IsActive);
 
@@ -908,6 +922,7 @@ public class ChecklistRunService(
             // Named company, not the tenant: kiosk dashboards run signed out (unfiltered).
             Checklist? checklist = await ctx.Checklists
                 .AsNoTracking()
+                .TagWith("A company's active checklist with its location, for a kiosk card")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .FirstOrDefaultAsync(x => x.Id == checklistId && x.CompanyId == companyId && x.IsActive);
@@ -988,6 +1003,7 @@ public class ChecklistRunService(
             Guid? checklistId = await ctx.DashboardWidgets
                 .OfType<ChecklistCardWidget>()
                 .AsNoTracking()
+                .TagWith("The checklist a kiosk checklist card widget points at")
                 .TagWithCallSite()
                 .Where(w => w.Id == widgetId)
                 .Select(w => w.ChecklistCardChecklistId)
@@ -995,6 +1011,7 @@ public class ChecklistRunService(
 
             bool sameCompany = checklistId is Guid id && await ctx.Checklists
                 .AsNoTracking()
+                .TagWith("Whether that checklist is an active one in the kiosk's company")
                 .TagWithCallSite()
                 .AnyAsync(x => x.Id == id && x.CompanyId == kiosk.Data.CompanyId && x.IsActive);
 
@@ -1023,6 +1040,7 @@ public class ChecklistRunService(
             }
 
             ChecklistCompletion? completion = await ctx.ChecklistCompletions
+                .TagWith("A live tick with its run item and run, for undoing it on a kiosk")
                 .TagWithCallSite()
                 .Include(x => x.RunItem)
                 .ThenInclude(x => x!.Run)
@@ -1078,7 +1096,7 @@ public class ChecklistRunService(
             return Result<Client>.Fail("This screen can't tick checklists.");
         }
 
-        Client? client = await ctx.Clients.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == clientId);
+        Client? client = await ctx.Clients.AsNoTracking().TagWith("The kiosk client making a checklist request").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == clientId);
 
         if (client is null)
         {
@@ -1100,6 +1118,7 @@ public class ChecklistRunService(
 
         int? locationId = await ctx.Checklists
             .AsNoTracking()
+            .TagWith("Location of a company checklist, to check a kiosk may tick it")
             .TagWithCallSite()
             .Where(x => x.Id == checklistId && x.CompanyId == kiosk.CompanyId)
             .Select(x => (int?)x.LocationId)
@@ -1118,6 +1137,7 @@ public class ChecklistRunService(
         ChecklistCardWidget? card = await ctx.DashboardWidgets
             .OfType<ChecklistCardWidget>()
             .AsNoTracking()
+            .TagWith("The checklist card widget that allows kiosk ticking, on an active dashboard of the company")
             .TagWithCallSite()
             .FirstOrDefaultAsync(w => w.Id == widgetId && w.IsActive && w.ChecklistCardAllowKioskTicking && w.ChecklistCardChecklistId == checklistId
                 && ctx.Dashboards.Any(d => d.Id == w.DashboardId && d.IsActive && d.CompanyId == kiosk.CompanyId));
@@ -1154,7 +1174,7 @@ public class ChecklistRunService(
     // company excepted), and the company has checklists and shift management switched on.
     private static async Task<Result<Location>> LocationForStaffAsync(ApplicationDbContext ctx, string userId, LocationScope scope, int locationId)
     {
-        Location? location = await ctx.Locations.AsNoTracking().TagWithCallSite().Include(x => x.Company).FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
+        Location? location = await ctx.Locations.AsNoTracking().TagWith("Active location with its company, to check a staff member may use its checklists").TagWithCallSite().Include(x => x.Company).FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
 
         if (location is null)
         {
@@ -1162,7 +1182,7 @@ public class ChecklistRunService(
         }
 
         bool member = (scope.IsAdmin && (scope.CompanyId is null || scope.CompanyId == location.CompanyId))
-            || await ctx.UserLocationMemberships.AsNoTracking().TagWithCallSite().AnyAsync(x => x.UserId == userId && x.LocationId == locationId);
+            || await ctx.UserLocationMemberships.AsNoTracking().TagWith("Whether the user is a member of the location").TagWithCallSite().AnyAsync(x => x.UserId == userId && x.LocationId == locationId);
 
         if (!member)
         {

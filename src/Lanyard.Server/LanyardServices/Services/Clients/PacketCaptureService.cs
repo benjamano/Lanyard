@@ -123,6 +123,7 @@ public class PacketCaptureService(
 
             PacketRecording? recording = await ctx.PacketRecordings
                 .AsNoTracking()
+                .TagWith("One saved packet recording with its file, to open it")
                 .TagWithCallSite()
                 .Include(x => x.File)
                 .FirstOrDefaultAsync(x => x.Id == recordingId && x.DeleteDate == null);
@@ -208,6 +209,7 @@ public class PacketCaptureService(
 
             List<PacketRecording> recordings = await ctx.PacketRecordings
                 .AsNoTracking()
+                .TagWith("Latest 200 saved packet recordings with their kiosk and file, for the recordings list")
                 .TagWithCallSite()
                 .Include(x => x.Client)
                 .Include(x => x.File)
@@ -222,6 +224,7 @@ public class PacketCaptureService(
                 ? []
                 : (await ctx.Users
                     .AsNoTracking()
+                    .TagWith("Names of the users who made the listed recordings")
                     .TagWithCallSite()
                     .Where(u => userIds.Contains(u.Id))
                     .Select(u => new { u.Id, Name = (u.FirstName + " " + u.LastName).Trim(), u.UserName })
@@ -263,7 +266,10 @@ public class PacketCaptureService(
 
             await using ApplicationDbContext ctx = await contextFactory.CreateDbContextAsync();
 
-            PacketRecording? recording = await ctx.PacketRecordings.FirstOrDefaultAsync(x => x.Id == recordingId && x.DeleteDate == null);
+            PacketRecording? recording = await ctx.PacketRecordings
+                .TagWith("The packet recording being deleted")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == recordingId && x.DeleteDate == null);
 
             if (recording == null)
             {
@@ -445,6 +451,7 @@ public class PacketCaptureService(
             .Where(u => u.Id == userId)
             .Select(u => new { Name = (u.FirstName + " " + u.LastName).Trim(), u.UserName })
             .AsNoTracking()
+            .TagWith("Name of the signed-in user, for labelling a packet recording")
             .TagWithCallSite()
             .FirstOrDefaultAsync();
 

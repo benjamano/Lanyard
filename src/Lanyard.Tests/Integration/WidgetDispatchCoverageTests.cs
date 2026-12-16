@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Lanyard.App.Components.Dashboards;
 using Lanyard.Application.Services;
+using Lanyard.Application.Services.Features;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
@@ -227,6 +228,217 @@ public class WidgetDispatchCoverageTests
         Assert.IsTrue((bool)DashboardWidgetCatalog.RenderParameters(button, widget, live: true, companyId: 1)["AllowTrigger"]!);
         Assert.IsFalse((bool)DashboardWidgetCatalog.RenderParameters(button, widget, live: false, companyId: 1)["AllowTrigger"]!);
         Assert.IsFalse((bool)DashboardWidgetCatalog.RenderParameters(button, widget, live: true, companyId: 1, controlsEnabled: false)["AllowTrigger"]!);
+    }
+
+    // A widget's settings are copied by hand in three places in DashboardService: CreateWidgetCopy
+    // (a new widget), UpdateTypeSpecificWidgetProperties (an existing widget saved with its
+    // dashboard) and SaveWidgetAsync (one widget saved on its own, e.g. from a kiosk). The last
+    // two have no fallback arm, so a type or property left out there saves "successfully" while
+    // quietly keeping the old value. This changes every column a widget type adds to the EF model
+    // and checks each path stores it.
+    [TestMethod]
+    public async Task EveryWidgetSetting_IsStoredByEverySavePath()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = CreateService(options);
+        List<string> problems = [];
+
+        foreach (WidgetDescriptor descriptor in DashboardWidgetCatalog.All)
+        {
+            List<IProperty> settings = SettingsOf(descriptor.Create().GetType());
+
+            if (settings.Count == 0)
+            {
+                continue;
+            }
+
+            Dashboard dashboard = new() { Id = Guid.NewGuid(), Name = descriptor.Type.ToString(), IsActive = true, CreateDate = DateTime.UtcNow };
+
+            await using (ApplicationDbContext ctx = new(options))
+            {
+                ctx.Dashboards.Add(dashboard);
+                await ctx.SaveChangesAsync();
+            }
+
+            // 1. A new widget, saved with its dashboard (CreateWidgetCopy).
+            DashboardWidget added = descriptor.Create();
+            added.Id = Guid.NewGuid();
+            Dictionary<IProperty, object?> expected = Change(added, settings, problems, descriptor.Type);
+            dashboard.Widgets = [added];
+            await CheckAsync("a new widget saved with its dashboard", (await service.SaveDashboardAsync(dashboard, overwrite: true)).Error);
+
+            // 2. Changed again and saved with its dashboard (UpdateTypeSpecificWidgetProperties).
+            DashboardWidget updated = await LoadAsync(options, added.Id);
+            expected = Change(updated, settings, problems, descriptor.Type);
+            dashboard.Widgets = [updated];
+            await CheckAsync("an existing widget saved with its dashboard", (await service.SaveDashboardAsync(dashboard, overwrite: true)).Error);
+
+            // 3. Changed again and saved on its own (SaveWidgetAsync).
+            DashboardWidget single = await LoadAsync(options, added.Id);
+            expected = Change(single, settings, problems, descriptor.Type);
+            await CheckAsync("a widget saved on its own", (await service.SaveWidgetAsync(single)).Error);
+
+            async Task CheckAsync(string path, string? error)
+            {
+                if (error is not null)
+                {
+                    problems.Add($"{descriptor.Type}, {path}: the save failed: {error}");
+                    return;
+                }
+
+                DashboardWidget stored = await LoadAsync(options, added.Id);
+
+                foreach ((IProperty property, object? value) in expected)
+                {
+                    object? actual = property.PropertyInfo!.GetValue(stored);
+
+                    if (!Equals(actual, value))
+                    {
+                        problems.Add($"{descriptor.Type}.{property.Name}, {path}: saved {value ?? "null"} but stored {actual ?? "null"}");
+                    }
+                }
+            }
+        }
+
+        Assert.IsEmpty(problems, "Widget settings DashboardService doesn't store. Copy them in CreateWidgetCopy, "
+            + "UpdateTypeSpecificWidgetProperties and SaveWidgetAsync:\n" + string.Join('\n', problems));
+    }
+
+    // A widget that belongs to a paid module must be mapped to it in CompanyFeatureCatalog.ForWidget,
+    // or the grid keeps showing it at locations that don't have the module. Nothing fails if the
+    // mapping is forgotten, so every widget is either mapped or listed here as one everyone gets.
+    private static readonly HashSet<WidgetType> WidgetsEveryLocationGets =
+    [
+        WidgetType.DigitalClock,
+        WidgetType.TextArea,
+        WidgetType.ClientZoneLaserGameStatus,
+        WidgetType.ClientZoneLaserScoreboard,
+        WidgetType.Button,
+        WidgetType.MusicPlaylistSelector,
+        WidgetType.MusicTimeline,
+        WidgetType.AutomationRuleStatus,
+        WidgetType.KioskHealth,
+        WidgetType.HallOfFame,
+        WidgetType.Greeting,
+        WidgetType.ProjectionStatus,
+        WidgetType.ComplianceSummary, // spans Training and Onboarding, so it hides its own sections
+        WidgetType.LiveCapture,
+        WidgetType.MusicUpNext,
+        WidgetType.MusicSongSearch,
+        WidgetType.MusicKiosksOverview,
+        WidgetType.MusicScheduleToday,
+        WidgetType.MusicBeatPulse
+    ];
+
+    [TestMethod]
+    public void EveryWidgetType_IsMappedToItsModuleOrListedAsForEveryone()
+    {
+        List<string> problems = [];
+
+        foreach (WidgetType type in RealWidgetTypes)
+        {
+            CompanyFeature? feature = CompanyFeatureCatalog.ForWidget(type);
+
+            if (feature is null && !WidgetsEveryLocationGets.Contains(type))
+            {
+                problems.Add($"{type}: not mapped in CompanyFeatureCatalog.ForWidget. If every location gets it, add it to WidgetsEveryLocationGets in this test.");
+            }
+
+            if (feature is not null && WidgetsEveryLocationGets.Contains(type))
+            {
+                problems.Add($"{type}: mapped to {feature} but also listed in WidgetsEveryLocationGets");
+            }
+        }
+
+        Assert.IsEmpty(problems, string.Join('\n', problems));
+    }
+
+    private static DashboardService CreateService(DbContextOptions<ApplicationDbContext> options)
+    {
+        Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
+        factory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(options));
+        Mock<Lanyard.Application.Services.Authentication.ISecurityService> security = new();
+        security.Setup(x => x.IsCurrentUserInRoleAsync("Admin")).ReturnsAsync(true);
+        return new DashboardService(factory.Object, security.Object);
+    }
+
+    private static async Task<DashboardWidget> LoadAsync(DbContextOptions<ApplicationDbContext> options, Guid id)
+    {
+        await using ApplicationDbContext ctx = new(options);
+        return await ctx.DashboardWidgets.AsNoTracking().FirstAsync(x => x.Id == id);
+    }
+
+    // The columns a widget type adds on top of DashboardWidget's own (title, layout and so on,
+    // which UpdateCommonMutableWidgetProperties copies for every type).
+    private static List<IProperty> SettingsOf(Type widgetType)
+    {
+        using ApplicationDbContext ctx = new(GetInMemoryOptions());
+        IEntityType? entity = ctx.Model.FindEntityType(widgetType);
+
+        Assert.IsNotNull(entity, $"{widgetType.Name} isn't in the EF model");
+
+        IEntityType baseEntity = ctx.Model.FindEntityType(typeof(DashboardWidget))!;
+
+        return [.. entity.GetProperties().Where(x => x.DeclaringType != baseEntity && x.PropertyInfo is { CanWrite: true })];
+    }
+
+    // Settings the service rewrites into a normal form, so any old string won't survive a save.
+    private static readonly Dictionary<string, Func<object>> ValidSamples = new()
+    {
+        [$"{nameof(AudioClipSoundboardWidget)}.{nameof(AudioClipSoundboardWidget.ClipIds)}"] = () => $"{Guid.NewGuid()},{Guid.NewGuid()}"
+    };
+
+    // Sets every setting to a value that differs from what it holds now, and returns what was set.
+    private static Dictionary<IProperty, object?> Change(DashboardWidget widget, List<IProperty> settings, List<string> problems, WidgetType type)
+    {
+        Dictionary<IProperty, object?> set = [];
+
+        foreach (IProperty property in settings)
+        {
+            PropertyInfo info = property.PropertyInfo!;
+            object? current = info.GetValue(widget);
+            Type clr = Nullable.GetUnderlyingType(info.PropertyType) ?? info.PropertyType;
+            object? next;
+
+            if (ValidSamples.TryGetValue($"{widget.GetType().Name}.{property.Name}", out Func<object>? sample))
+            {
+                next = sample();
+            }
+            else if (clr == typeof(bool))
+            {
+                next = !(bool)(current ?? false);
+            }
+            else if (clr == typeof(int))
+            {
+                // Toggles between the type's default and one above it, which stays inside the
+                // clamp range unless the default is the maximum. If a new setting's is, saves
+                // report "saved N but stored N-1": add it to ValidSamples.
+                int fallback = (int)(info.GetValue(Activator.CreateInstance(widget.GetType())) ?? 0);
+                next = (int?)current == fallback ? fallback + 1 : fallback;
+            }
+            else if (clr == typeof(string))
+            {
+                next = $"{property.Name}-{Guid.NewGuid():N}";
+            }
+            else if (clr == typeof(Guid))
+            {
+                next = Guid.NewGuid();
+            }
+            else if (clr.IsEnum)
+            {
+                next = Enum.GetValues(clr).Cast<object>().FirstOrDefault(x => !x.Equals(current));
+            }
+            else
+            {
+                problems.Add($"{type}.{property.Name}: this test doesn't know how to change a {clr.Name}; teach Change() about it");
+                continue;
+            }
+
+            info.SetValue(widget, next);
+            set[property] = next;
+        }
+
+        return set;
     }
 
     private static string ReadSource(string relativePath)

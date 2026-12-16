@@ -269,7 +269,7 @@ public class BookingImportServiceTests
 
         await EnableImportAsync(service, location);
         client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Fail("Just Step Online rejected those sign-in details."));
+            .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Fail(JustStepClient.RejectedSignInMessage));
 
         BookingImportRunView run = await service.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
 
@@ -278,6 +278,29 @@ public class BookingImportServiceTests
             It.Is<OperationsAlertRaise>(r => r.Type == OperationsAlertType.PartyBookingImportFailed
                 && r.CompanyId == company.Id && r.LocationId == location.Id
                 && r.NotifyTopic == NotificationTopic.PartyBookingImportFailed),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestMethod]
+    [DataRow(JustStepClient.EmailVerificationMessage)]
+    [DataRow("Just Step Online is blocking automated sign-in right now. Try again later.")]
+    [DataRow("Couldn't read Just Step Online's sign-in page.")]
+    public async Task RunImport_NonCredentialFailure_RecordsFailedNotLoginFailed(string error)
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        (BookingImportService service, Mock<IJustStepClient> client, Mock<IOperationsAlertWriter> alerts) = GetService(options);
+
+        await EnableImportAsync(service, location);
+        client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Fail(error));
+
+        BookingImportRunView run = await service.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
+
+        Assert.AreEqual(BookingImportRunStatus.Failed, run.Status);
+        Assert.AreEqual(error, run.Error);
+        alerts.Verify(a => a.RaiseAsync(
+            It.Is<OperationsAlertRaise>(r => r.Type == OperationsAlertType.PartyBookingImportFailed && r.LocationId == location.Id),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 

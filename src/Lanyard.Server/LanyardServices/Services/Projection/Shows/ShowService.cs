@@ -64,6 +64,7 @@ public sealed class ShowService(
 
             var rows = await ctx.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("Active shows with their draft and published revision summary, for the shows list")
                 .TagWithCallSite()
                 .Where(p => p.IsActive)
                 .OrderBy(p => p.Name)
@@ -105,6 +106,7 @@ public sealed class ShowService(
 
             ProjectionProgram? show = await ctx.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("One active show, for its details page")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
 
@@ -211,7 +213,7 @@ public sealed class ShowService(
 
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            ProjectionProgram? show = await ctx.ProjectionPrograms.FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
+            ProjectionProgram? show = await ctx.ProjectionPrograms.TagWith("The show to rename or re-describe").TagWithCallSite().FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
 
             if (show is null)
             {
@@ -301,6 +303,7 @@ public sealed class ShowService(
 
             ProjectionProgram? show = await ctx.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("The active show whose draft is being saved")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
 
@@ -317,6 +320,8 @@ public sealed class ShowService(
             }
 
             ShowRevision? draft = await ctx.ShowRevisions
+                .TagWith("The show's draft revision with its scenes and layers, to save edits to it")
+                .TagWithCallSite()
                 .Include(r => r.Scenes)
                     .ThenInclude(s => s.Layers)
                 .FirstOrDefaultAsync(r => r.ProjectionProgramId == showId && r.IsActive && r.State == ShowRevisionState.Draft);
@@ -353,6 +358,7 @@ public sealed class ShowService(
 
             ProjectionProgram? show = await ctx.ProjectionPrograms
                 .AsNoTracking()
+                .TagWith("The active show to publish")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(p => p.Id == showId && p.IsActive);
 
@@ -362,6 +368,8 @@ public sealed class ShowService(
             }
 
             List<ShowRevision> revisions = await ctx.ShowRevisions
+                .TagWith("The show's live revisions with active scenes and layers, to publish the draft")
+                .TagWithCallSite()
                 .Include(r => r.Scenes.Where(s => s.IsActive))
                     .ThenInclude(s => s.Layers.Where(l => l.IsActive))
                 .Where(r => r.ProjectionProgramId == showId && r.IsActive)
@@ -460,6 +468,8 @@ public sealed class ShowService(
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
             List<ShowRevision> revisions = await ctx.ShowRevisions
+                .TagWith("The show's draft and published revisions with scenes and layers, to discard the draft")
+                .TagWithCallSite()
                 .Include(r => r.Scenes)
                     .ThenInclude(s => s.Layers)
                 .Where(r => r.ProjectionProgramId == showId && r.IsActive && r.State != ShowRevisionState.Superseded)
@@ -503,7 +513,7 @@ public sealed class ShowService(
         using IDisposable held = await locks.AcquireAsync(showId);
         await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-        if (await ctx.ShowRevisions.AsNoTracking().TagWithCallSite().AnyAsync(r => r.ProjectionProgramId == showId && r.IsActive && r.State == ShowRevisionState.Draft))
+        if (await ctx.ShowRevisions.AsNoTracking().TagWith("Whether the show already has a draft revision").TagWithCallSite().AnyAsync(r => r.ProjectionProgramId == showId && r.IsActive && r.State == ShowRevisionState.Draft))
         {
             return;
         }
@@ -528,6 +538,7 @@ public sealed class ShowService(
     private static async Task<List<ShowRevision>> LoadLiveRevisionsAsync(ApplicationDbContext ctx, Guid showId) =>
         await ctx.ShowRevisions
             .AsNoTracking()
+            .TagWith("Live revisions of a show with their active scenes and layers in order")
             .TagWithCallSite()
             .Include(r => r.Scenes.Where(s => s.IsActive).OrderBy(s => s.SortOrder))
                 .ThenInclude(s => s.Layers.Where(l => l.IsActive).OrderBy(l => l.Slot))
@@ -665,7 +676,7 @@ public sealed class ShowService(
 
         if (refs.FileIds.Count > 0)
         {
-            int found = await ctx.FileMetadata.AsNoTracking().TagWithCallSite()
+            int found = await ctx.FileMetadata.AsNoTracking().TagWith("How many of the referenced files exist in the company, to validate a show").TagWithCallSite()
                 .CountAsync(f => refs.FileIds.Contains(f.Id) && f.CompanyId == companyId && f.IsActive);
 
             if (found != refs.FileIds.Count)
@@ -676,7 +687,7 @@ public sealed class ShowService(
 
         if (refs.DashboardIds.Count > 0)
         {
-            int found = await ctx.Dashboards.AsNoTracking().TagWithCallSite()
+            int found = await ctx.Dashboards.AsNoTracking().TagWith("How many of the referenced dashboards exist in the company, to validate a show").TagWithCallSite()
                 .CountAsync(d => refs.DashboardIds.Contains(d.Id) && d.CompanyId == companyId && d.IsActive);
 
             if (found != refs.DashboardIds.Count)
@@ -687,7 +698,7 @@ public sealed class ShowService(
 
         if (refs.LaserKioskIds.Count > 0)
         {
-            int found = await ctx.Clients.AsNoTracking().TagWithCallSite()
+            int found = await ctx.Clients.AsNoTracking().TagWith("How many of the referenced laser kiosks exist in the company, to validate a show").TagWithCallSite()
                 .CountAsync(c => refs.LaserKioskIds.Contains(c.Id) && c.CompanyId == companyId);
 
             if (found != refs.LaserKioskIds.Count)

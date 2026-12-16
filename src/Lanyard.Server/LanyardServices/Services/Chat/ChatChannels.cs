@@ -45,6 +45,7 @@ public static class ChatChannels
     public static async Task<ChatConversation> GetOrCreateLocationChannelAsync(ApplicationDbContext ctx, Location location, DateTime nowUtc)
     {
         ChatConversation? existing = await ctx.ChatConversations
+            .TagWith("The existing chat channel for a location, if it has one")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.Kind == ChatConversationKind.LocationChannel && x.LocationId == location.Id);
 
@@ -63,6 +64,7 @@ public static class ChatChannels
     public static async Task<ChatConversation> GetOrCreateCompanyChannelAsync(ApplicationDbContext ctx, Company company, DateTime nowUtc)
     {
         ChatConversation? existing = await ctx.ChatConversations
+            .TagWith("The existing company-wide chat channel, if it has one")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.Kind == ChatConversationKind.CompanyChannel && x.CompanyId == company.Id);
 
@@ -91,7 +93,7 @@ public static class ChatChannels
         catch (DbUpdateException)
         {
             ctx.Entry(channel).State = EntityState.Detached;
-            return await ctx.ChatConversations.FirstAsync(same);
+            return await ctx.ChatConversations.TagWith("The channel another request created first (unique index race)").TagWithCallSite().FirstAsync(same);
         }
     }
 
@@ -101,6 +103,7 @@ public static class ChatChannels
     public static async Task EnsureChannelsForUserAsync(ApplicationDbContext ctx, string userId, DateTime nowUtc)
     {
         List<Location> locations = await TenantLocations(ctx)
+            .TagWith("Active locations the person works at with their company, to set up their chat channels")
             .TagWithCallSite()
             .Include(x => x.Company)
             .Where(x => x.IsActive && ctx.UserLocationMemberships.Any(m => m.UserId == userId && m.LocationId == x.Id))
@@ -119,6 +122,8 @@ public static class ChatChannels
         }
 
         List<ChatMember> memberships = await ctx.ChatMembers
+            .TagWith("The person's location and company channel memberships, to join new ones and leave old ones")
+            .TagWithCallSite()
             .Include(x => x.Conversation)
             .Where(x => x.UserId == userId
                 && (x.Conversation!.Kind == ChatConversationKind.LocationChannel || x.Conversation.Kind == ChatConversationKind.CompanyChannel))
@@ -142,14 +147,14 @@ public static class ChatChannels
     public static async Task<List<string>> SyncMembersAsync(ApplicationDbContext ctx, ChatConversation channel, DateTime nowUtc)
     {
         IQueryable<string> eligibleQuery = channel.Kind == ChatConversationKind.LocationChannel
-            ? ctx.UserLocationMemberships.Where(x => x.LocationId == channel.LocationId).Select(x => x.UserId)
+            ? ctx.UserLocationMemberships.TagWith("Users who work at the channel's location, to sync its members").TagWithCallSite().Where(x => x.LocationId == channel.LocationId).Select(x => x.UserId)
             : ChatRules.CompanyMemberIds(ctx, channel.CompanyId);
 
         List<string> eligible = (await eligibleQuery.Distinct().ToListAsync())
             .Where(x => x != ApplicationDbContext.SystemDeletedUserPlaceholderId)
             .ToList();
 
-        List<ChatMember> rows = await ctx.ChatMembers.Where(x => x.ConversationId == channel.Id).ToListAsync();
+        List<ChatMember> rows = await ctx.ChatMembers.TagWith("Current member rows of the channel, to add and remove members to match who should be in it").TagWithCallSite().Where(x => x.ConversationId == channel.Id).ToListAsync();
 
         foreach (string userId in eligible)
         {
@@ -186,7 +191,7 @@ public static class ChatChannels
     // the channel muted - it's the managers' news, not chatter.
     public static async Task NotifyPinnedAsync(ApplicationDbContext ctx, INotificationDispatcher notifications, ChatConversation channel, ChatMessage message, IReadOnlyCollection<string> members, string pinnedByUserId)
     {
-        string author = RotaNames.For(await ctx.Users.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == message.AuthorUserId));
+        string author = RotaNames.For(await ctx.Users.AsNoTracking().TagWith("Author of the pinned post, for the pinned post notification").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == message.AuthorUserId));
 
         notifications.Enqueue(members.Where(x => x != pinnedByUserId), NotificationTopic.PinnedPost,
             new PinnedPostPayload(channel.Id, channel.Name ?? "Channel", author, ChatHtml.Preview(message.BodyText)));
@@ -197,7 +202,7 @@ public static class ChatChannels
     // already has a card there, so re-announcing a shift doesn't repeat it.
     public static async Task PostCardAsync(ApplicationDbContext ctx, int locationId, ChatMessageKind kind, Guid linkedEntityId, string authorUserId, string text, DateTime nowUtc)
     {
-        Location? location = await ctx.Locations.TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
+        Location? location = await ctx.Locations.TagWith("Active location by id, to post a card into its chat channel").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
 
         if (location is null)
         {
@@ -206,7 +211,7 @@ public static class ChatChannels
 
         ChatConversation channel = await GetOrCreateLocationChannelAsync(ctx, location, nowUtc);
 
-        bool already = await ctx.ChatMessages.AnyAsync(x => x.ConversationId == channel.Id && x.Kind == kind && x.LinkedEntityId == linkedEntityId && x.DeletedUtc == null);
+        bool already = await ctx.ChatMessages.TagWith("Whether this card is already posted in the channel").TagWithCallSite().AnyAsync(x => x.ConversationId == channel.Id && x.Kind == kind && x.LinkedEntityId == linkedEntityId && x.DeletedUtc == null);
 
         if (already)
         {

@@ -41,6 +41,8 @@ public class ApplicationRolesService
             using ApplicationDbContext ctx = _factory.CreateDbContext();
 
             List<ApplicationRole> roles = await ctx.Roles
+                .TagWith("Active roles with their creator, for the role management list")
+                .TagWithCallSite()
                 .Include(x => x.CreatedByUser)
                 .Where(x => x.IsActive)
                 .ToListAsync();
@@ -72,6 +74,8 @@ public class ApplicationRolesService
             using ApplicationDbContext ctx = _factory.CreateDbContext();
 
             List<ApplicationRole> roles = await ctx.Roles
+                .TagWith("Disabled roles with their creator, for restoring them")
+                .TagWithCallSite()
                 .Include(x => x.CreatedByUser)
                 .Where(x => !x.IsActive)
                 .ToListAsync();
@@ -239,6 +243,8 @@ public class ApplicationRolesService
 
             using ApplicationDbContext ctx = _factory.CreateDbContext();
             List<string> activeRoleNames = await ctx.Roles
+                .TagWith("Names of a user's active roles")
+                .TagWithCallSite()
                 .Where(r => r.IsActive && roleNames.Contains(r.Name!))
                 .Select(r => r.Name!)
                 .ToListAsync();
@@ -266,6 +272,8 @@ public class ApplicationRolesService
 
             using ApplicationDbContext ctx = _factory.CreateDbContext();
             List<ApplicationRole> activeRoles = await ctx.Roles
+                .TagWith("A user's active roles with their creator")
+                .TagWithCallSite()
                 .Include(r => r.CreatedByUser)
                 .Where(r => r.IsActive && roleNames.Contains(r.Name!))
                 .ToListAsync();
