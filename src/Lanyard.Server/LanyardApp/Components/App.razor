@@ -24,7 +24,8 @@
     <ResourcePreloader />
     <ImportMap />
 
-    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="icon" type="image/png" sizes="48x48" href="favicon.png" />
     <link
     href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.bundle.scp.css"]"
     rel="stylesheet" />
@@ -103,8 +104,45 @@
         }
         }
 
+        /* The preview look's loading screen: Lanyard's cut λ, breathing, instead of the spinner. */
+        .app-splash-mark {
+        display: none;
+        }
+
+        html[data-look="new"] #app-splash {
+        background-color: #f6f6f7;
+        }
+
+        html[data-look="new"][data-app-theme="dark"] #app-splash {
+        background-color: #0b0b0d;
+        }
+
+        html[data-look="new"] .app-splash-spinner {
+        display: none;
+        }
+
+        html[data-look="new"] .app-splash-mark {
+        display: block;
+        width: 34px;
+        height: 46px;
+        color: @BrandConstants.PrimaryColorHex;
+        animation: app-splash-breathe 1.4s ease-in-out infinite;
+        }
+
+        html[data-look="new"][data-app-theme="dark"] .app-splash-mark {
+        color: #8d94e0;
+        }
+
+        @@keyframes app-splash-breathe {
+        50% {
+        opacity: .45;
+        transform: scale(.94);
+        }
+        }
+
         @@media (prefers-reduced-motion: reduce) {
-        .app-splash-spinner {
+        .app-splash-spinner,
+        .app-splash-mark {
         animation: none;
         }
         }
@@ -298,6 +336,10 @@
 <body>
     <div id="app-splash" aria-hidden="true">
         <div class="app-splash-spinner"></div>
+        <svg class="app-splash-mark" viewBox="20 6 66 90" fill="currentColor" focusable="false">
+            <path d="M22 8H40L84 94H66Z" />
+            <path d="M46 56L55 74L44 94H26Z" />
+        </svg>
     </div>
 
     <Routes @rendermode="PageRenderMode" UsesNewLook="@UsesNewLook" />

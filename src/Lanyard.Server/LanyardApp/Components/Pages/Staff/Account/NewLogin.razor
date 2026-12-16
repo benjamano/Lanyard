@@ -11,7 +11,7 @@
 {
     @* The iPhone and Android app's own first run: a welcome, then "Where do you work?", then sign-in
        in the company's colour. Same form and same endpoint as the browser page below. *@
-    <div class="app-fr" style="@($"--app-co: {SignInColour}")">
+    <div class="app-fr" style="@($"--app-co: {SignInColour}; --app-on-co: {BrandConstants.ReadableTextOn(SignInColour)}")">
         @if (CompanyId is null && !_choosing)
         {
             <section class="app-welcome">
@@ -75,7 +75,7 @@
                                 }
                                 else
                                 {
-                                    <span class="app-co-logo" style="@($"background:{colour}")">@CompanyInitials(company.Name)</span>
+                                    <span class="app-co-logo" aria-hidden="true" style="@($"background:{colour};color:{BrandConstants.ReadableTextOn(colour)}")">@CompanyInitials(company.Name)</span>
                                 }
                                 @* Fixed with no offsets, so it starts where the logo is and grows to fill the screen. *@
                                 <span class="app-flood" style="@($"background:{colour}")" aria-hidden="true"></span>
@@ -158,7 +158,9 @@ else if (CompanyId is null)
                             }
                             else
                             {
-                                <LyAvatar Name="@company.Name" Size="36" Square="true" />
+                                string pickerColour = BrandConstants.ResolveAccentColor(company.ThemeColorHex);
+                                <span class="company-picker-initials" aria-hidden="true"
+                                      style="@($"background:{pickerColour};color:{BrandConstants.ReadableTextOn(pickerColour)}")">@CompanyInitials(company.Name)</span>
                             }
                             <span class="company-picker-name">@company.Name</span>
                             <LyIcon Name="chevron-right" Size="16" Class="company-picker-chevron" />
