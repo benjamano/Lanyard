@@ -154,3 +154,109 @@
 .rota-day-header.is-closed:not(.is-today) {
     background: color-mix(in srgb, var(--colorStatusDangerBackground3) 14%, var(--colorNeutralBackground3));
 }
+
+/* Preview look (Lanyard UI): one rounded panel with a sticky staff column and today in the
+   company colour. */
+html[data-look="new"] .rota-scroll {
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .rota-week-grid {
+    border: none;
+}
+
+html[data-look="new"] .rota-corner,
+html[data-look="new"] .rota-day-header,
+html[data-look="new"] .rota-name-cell,
+html[data-look="new"] .rota-day-cell {
+    border-right-color: var(--ly-border-subtle);
+    border-bottom-color: var(--ly-border);
+    padding: 8px;
+}
+
+html[data-look="new"] .rota-day-header:nth-child(8),
+html[data-look="new"] .rota-day-cell:nth-child(8n) {
+    border-right: none;
+}
+
+html[data-look="new"] .rota-corner,
+html[data-look="new"] .rota-day-header {
+    padding: 10px 10px 9px;
+    background: var(--ly-surface-2);
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .rota-corner {
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .rota-day-name {
+    font-size: var(--ly-text-xs);
+    font-weight: 500;
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .rota-day-number {
+    font-size: var(--ly-text-lg);
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+
+html[data-look="new"] .rota-day-cell.is-today {
+    background: var(--ly-accent-soft);
+}
+
+html[data-look="new"] .rota-day-header.is-today {
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+html[data-look="new"] .rota-day-header.is-today .rota-day-name {
+    color: var(--ly-on-accent);
+    opacity: 0.85;
+}
+
+html[data-look="new"] .rota-name-cell {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .rota-name {
+    font-weight: 620;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .rota-name-meta,
+html[data-look="new"] .rota-hours {
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .rota-open-name,
+html[data-look="new"] .rota-open-cell:not(.is-today) {
+    background: var(--ly-surface-2);
+}
+
+/* No coloured edges: the open row is told apart by its shade and its label, and a contract
+   warning by its icon. */
+html[data-look="new"] .rota-open-name,
+html[data-look="new"] .rota-name-cell.has-warning {
+    box-shadow: none;
+}
+
+html[data-look="new"] .rota-add {
+    border-radius: var(--ly-r-sm);
+    color: var(--ly-text-disabled);
+}
+
+html[data-look="new"] .rota-add:hover {
+    border-color: var(--ly-accent-ring);
+    background: var(--ly-accent-soft);
+    color: var(--ly-accent-text);
+}

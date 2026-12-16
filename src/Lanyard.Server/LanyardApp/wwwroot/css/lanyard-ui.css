@@ -1875,9 +1875,7 @@ body:not([data-theme="dark"]) .ly-only-dark { display: none; }
     height: calc(60px + var(--ly-safe-top));
     padding: var(--ly-safe-top) max(20px, calc((100vw - 1200px) / 2)) 0;
     border-bottom: 1px solid var(--ly-border-subtle);
-    background: color-mix(in oklab, var(--ly-surface) 86%, transparent);
-    backdrop-filter: saturate(1.6) blur(14px);
-    -webkit-backdrop-filter: saturate(1.6) blur(14px);
+    background: var(--ly-surface);
 }
 
 .ly-public-brand {
@@ -1942,12 +1940,12 @@ html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }
     padding: 12px 12px 12px 14px;
     border-radius: var(--ly-r-lg);
     color: var(--ly-on-accent);
-    background: linear-gradient(155deg, var(--ly-accent) 0%, color-mix(in oklab, var(--ly-accent) 78%, black) 100%);
-    box-shadow: var(--ly-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    background: var(--ly-accent);
 }
 
-/* A large faint λ in the corner. */
-.ly-brand::after {
+/* A large faint λ in the corner, when there's no company logo to show instead. Flat and quiet: no
+   gradient or glow behind it. */
+.ly-brand.has-mark::after {
     content: 'λ';
     position: absolute;
     right: -8px;
@@ -2061,7 +2059,7 @@ html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }
     .ly-topbar {
         border-bottom: 0;
         color: var(--ly-on-accent);
-        background: linear-gradient(90deg, var(--ly-accent), color-mix(in oklab, var(--ly-accent) 86%, black));
+        background: var(--ly-accent);
     }
 
     .ly-topbar .ly-crumbs,
@@ -2109,7 +2107,6 @@ html[data-look="new"] .app-splash-spinner {
     border-radius: 14px;
     background: var(--ly-accent);
     color: var(--ly-on-accent);
-    box-shadow: 0 10px 30px -8px color-mix(in oklab, var(--ly-accent) 60%, transparent);
     animation: ly-breathe 1.6s var(--ly-ease) infinite;
 }
 

@@ -27,7 +27,8 @@
 <aside class="ly-sidebar" id="ly-sidebar" aria-label="Main navigation">
     @* Lanyard's own name on the company's colour, as the classic header has it, with the company
        and location the person signed in to underneath. *@
-    <div class="ly-brand">
+    @* The faint λ in the corner shows only when the company has no logo, so the two never compete. *@
+    <div class="ly-brand @(Shell.LogoUrl is null ? "has-mark" : null)">
         <div class="ly-brand-top">
             <a href="/" class="ly-wordmark" aria-label="Lanyard home">Lan<span class="ly-wordmark-l">λ</span>ard</a>
             <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" Class="ly-sidebar-close" Title="Close menu" AriaLabel="Close menu" OnClick="OnClose" />

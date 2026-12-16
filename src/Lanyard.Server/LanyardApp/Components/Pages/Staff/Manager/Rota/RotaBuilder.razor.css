@@ -96,3 +96,84 @@
     outline: 1px dashed var(--colorNeutralStroke1);
     outline-offset: -1px;
 }
+
+/* Preview look (Lanyard UI): the week is the page title, publishing state sits under it, and the
+   navigation is one bar above the grid. */
+html[data-look="new"] .rota-builder {
+    gap: 16px;
+    padding: 0;
+}
+
+html[data-look="new"] .rota-toolbar {
+    gap: 14px;
+}
+
+html[data-look="new"] .rota-builder ::deep .rota-ly-header {
+    margin-bottom: 4px;
+}
+
+html[data-look="new"] .rota-ly-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ly-text-md);
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .rota-ly-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ly-text-3);
+}
+
+html[data-look="new"] .rota-ly-status.is-published .rota-ly-status-dot {
+    background: var(--ly-success);
+}
+
+html[data-look="new"] .rota-ly-status.is-draft .rota-ly-status-dot {
+    background: var(--ly-warning);
+}
+
+html[data-look="new"] .rota-ly-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    padding: 8px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .rota-ly-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+html[data-look="new"] .rota-ly-bar-end {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    padding-right: 6px;
+}
+
+html[data-look="new"] .rota-legend {
+    gap: 8px 20px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+/* The key's sample chips match the preview's chips: no coloured edge. */
+html[data-look="new"] .legend-chip {
+    border-left: none;
+    border-radius: 3px;
+}
+
+@media (max-width: 767.98px) {
+    html[data-look="new"] .rota-ly-bar-end {
+        margin-left: 0;
+        padding: 0 4px;
+    }
+}
