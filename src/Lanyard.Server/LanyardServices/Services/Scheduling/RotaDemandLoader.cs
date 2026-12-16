@@ -55,7 +55,7 @@ internal static class RotaDemandLoader
 
         if (await CompanyFeatureQueries.IsEnabledForLocationAsync(ctx, locationId, CompanyFeature.Parties, cancellationToken))
         {
-            partyRules = (await PartyStaffingService.ForLocation(ctx, locationId).ToListAsync(cancellationToken))
+            partyRules = (await PartyStaffingService.ForLocation(ctx, locationId).TagWith("Active party staffing rules at the location, for rota demand").TagWithCallSite().ToListAsync(cancellationToken))
                 .Where(x => x.StaffPosition is { IsActive: true })
                 .ToList();
 
@@ -63,6 +63,7 @@ internal static class RotaDemandLoader
             {
                 parties = await ctx.PartyBookings
                     .AsNoTracking()
+                    .TagWith("Booked parties in the rota window, to add their staffing to the demand")
                     .TagWithCallSite()
                     .Where(x => x.LocationId == locationId && x.Status == PartyBookingStatus.Booked
                         && x.StartUtc >= windowStartUtc && x.StartUtc < windowEndUtc)
@@ -77,6 +78,7 @@ internal static class RotaDemandLoader
         // the window (whatever happened to the party since).
         List<Shift> existing = await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Active shifts in the rota window, to count against the demand")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.IsActive
                 && x.StartUtc >= windowStartUtc.AddHours(-6) && x.StartUtc < windowEndUtc.AddDays(1))

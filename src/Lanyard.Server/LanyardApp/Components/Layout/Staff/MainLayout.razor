@@ -47,11 +47,11 @@
 else
 {
     <div class="ly-shell" data-drawer="@(_drawerOpen ? "open" : "closed")">
-        <AppSidebar OnSearch="OpenPaletteAsync" OnClose="CloseDrawerAsync" OnShown="RevealCurrentLinkAsync" ShortcutLabel="@_shortcutLabel" />
+        <AppSidebar OnSearch="OpenPaletteAsync" ShowFeedback="@(IsLanyardApp == true && !_isDemoSession)" OnClose="CloseDrawerAsync" OnShown="RevealCurrentLinkAsync" ShortcutLabel="@_shortcutLabel" />
         <div class="ly-sidebar-scrim" @onclick="CloseDrawerAsync" aria-hidden="true"></div>
 
         <div class="ly-main" inert="@_drawerOpen">
-            <AppTopbar OnMenu="ToggleMenuAsync" OnSearch="OpenPaletteAsync" OnThemeChanged="SyncThemeAsync" ShowFeedback="!_isDemoSession" />
+            <AppTopbar OnMenu="ToggleMenuAsync" OnSearch="OpenPaletteAsync" OnThemeChanged="SyncThemeAsync" ShowFeedback="!_isDemoSession" ShowFeedbackButton="@(IsLanyardApp == false)" />
 
             @if (_isDemoSession)
             {
@@ -66,14 +66,20 @@ else
             <main class="ly-content" id="main-content">
                 <AutoLogoutManager />
                 <DeviceSync />
-                <InstallAppPrompt AppName="@_installLinks.AppName" IconHref="@_installLinks.AppleTouchIconHref" />
-                @if (_isDemoSession)
+                @* Nothing pops up on its own in the iPhone and Android app: it's already installed,
+                   notifications are set up on the welcome screens (or in Account Management), and
+                   feedback is in the menu. A browser still gets the prompts. *@
+                @if (IsLanyardApp == false)
                 {
-                    <Lanyard.App.Components.Demo.DemoBrandingPrompt />
-                }
-                else
-                {
-                    <FeedbackPrompt />
+                    <InstallAppPrompt AppName="@_installLinks.AppName" IconHref="@_installLinks.AppleTouchIconHref" />
+                    @if (_isDemoSession)
+                    {
+                        <Lanyard.App.Components.Demo.DemoBrandingPrompt />
+                    }
+                    else
+                    {
+                        <FeedbackPrompt />
+                    }
                 }
                 @PageBody
             </main>
@@ -100,7 +106,12 @@ else
     {
         <ErrorBoundary @ref="_errorBoundary">
             <ChildContent>
-                @Body
+                @* The store app never shows the public homepage; it's on its way to /login. Held
+                   back too while it isn't yet known whether this is the app. *@
+                @if (!(_isPublicHome && IsLanyardApp != false))
+                {
+                    @Body
+                }
             </ChildContent>
             <ErrorContent Context="ex">
                 <div class="ly-container layout-error">
@@ -243,12 +254,53 @@ else
             && (await AuthenticationStateTask).User.Identity?.IsAuthenticated == true;
 
         _isAuthenticated = isAuthenticated;
+        _isPublicHome = IsRoot && !isAuthenticated;
         _isDemoSession = isAuthenticated && await DemoGuard.IsDemoSessionAsync();
+    }
+
+    // "/" for a signed-out visitor is the public homepage, which the iPhone and Android app skips.
+    private bool _isPublicHome;
+
+    private bool IsRoot => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0].Length == 0;
+
+    // The iPhone or Android store app (see LanyardAppWelcome). Read from the request while
+    // prerendering and carried into the interactive circuit, which has no request of its own.
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    [PersistentState]
+    public bool? IsLanyardApp { get; set; }
+
+    private bool SkipPublicHome => _isPublicHome && IsLanyardApp == true;
+
+    // Program.cs already sends a full page load of "/" in the app to /login; this catches in-app
+    // navigation there, which never reaches the server as a request.
+    private async Task SkipPublicHomeInAppAsync()
+    {
+        if (IsLanyardApp != true || HttpContext is not null)
+        {
+            return;
+        }
+
+        bool isAuthenticated = AuthenticationStateTask is not null
+            && (await AuthenticationStateTask).User.Identity?.IsAuthenticated == true;
+
+        _isPublicHome = IsRoot && !isAuthenticated;
+
+        if (SkipPublicHome)
+        {
+            NavigationManager.NavigateTo("/login", replace: true);
+        }
     }
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
+
+        if (HttpContext is not null)
+        {
+            IsLanyardApp = Lanyard.Application.Services.MobileApp.LanyardAppWelcome.IsLanyardApp(HttpContext.Request.Headers.UserAgent.ToString());
+        }
 
         _lastPath = ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
 
@@ -285,6 +337,7 @@ else
 
         _lastPath = path;
 
+        await SkipPublicHomeInAppAsync();
         await ApplySeasonAsync();
     });
 
@@ -313,6 +366,29 @@ else
             await RevealCurrentLinkAsync();
         }
         catch (JSDisconnectedException) { }
+
+        // Nothing carried over from prerendering (the layout isn't always restored): ask the page
+        // for its user agent instead, the same one the server would have seen.
+        if (IsLanyardApp is null)
+        {
+            try
+            {
+                BrowserDevice device = await JSRuntime.InvokeAsync<BrowserDevice>("lanyardInstall.getDevice");
+                IsLanyardApp = device.Report.IsLanyardApp;
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                IsLanyardApp = false;
+            }
+
+            StateHasChanged();
+
+            if (SkipPublicHome)
+            {
+                NavigationManager.NavigateTo("/login", replace: true);
+                return;
+            }
+        }
 
         await ApplyBrandingAsync();
     }

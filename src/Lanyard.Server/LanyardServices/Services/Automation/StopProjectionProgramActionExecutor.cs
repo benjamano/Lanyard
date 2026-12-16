@@ -63,6 +63,8 @@ public class StopProjectionProgramActionExecutor(
 
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("The kiosk a stop-projection action targets")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(c => c.Id == parameters.TargetClientId);
 
             if (client == null)

@@ -615,6 +615,7 @@ public class MusicPlayerService : IMusicPlayerService
 
         Dictionary<Guid, Song> byId = await context.Songs
             .AsNoTracking()
+            .TagWith("Active songs by id, to resolve a list of song ids")
             .TagWithCallSite()
             .Where(x => distinctIds.Contains(x.Id) && x.IsActive)
             .ToDictionaryAsync(x => x.Id);
@@ -842,6 +843,7 @@ public class MusicPlayerService : IMusicPlayerService
 
         return await context.Playlists
             .AsNoTracking()
+            .TagWith("Playlist by id, header fields only")
             .TagWithCallSite()
             .Where(x => x.Id == playlistId)
             .Select(x => new Playlist { Id = x.Id, Name = x.Name, CompanyId = x.CompanyId, CreateDate = x.CreateDate, DeleteDate = x.DeleteDate })
@@ -854,6 +856,7 @@ public class MusicPlayerService : IMusicPlayerService
 
         return await context.Songs
             .AsNoTracking()
+            .TagWith("Active song by id")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.Id == songId && x.IsActive);
     }
@@ -864,6 +867,7 @@ public class MusicPlayerService : IMusicPlayerService
 
         return await context.PlaylistSongMembers
             .AsNoTracking()
+            .TagWith("Active songs of a playlist in play order")
             .TagWithCallSite()
             .Where(x => x.PlaylistId == playlistId && x.DeleteDate == null && x.Song!.IsActive)
             .OrderBy(x => x.Position)
@@ -1622,6 +1626,7 @@ public class MusicPlayerService : IMusicPlayerService
 
             return await context.Playlists
                 .AsNoTracking()
+                .TagWith("Name of a playlist in the same company as the kiosk")
                 .TagWithCallSite()
                 .Where(x => x.Id == playlistId
                     && x.DeleteDate == null
@@ -1645,6 +1650,7 @@ public class MusicPlayerService : IMusicPlayerService
 
         int? companyId = await context.Clients
             .AsNoTracking()
+            .TagWith("Company of the kiosk")
             .TagWithCallSite()
             .Where(x => x.Id == clientId)
             .Select(x => (int?)x.CompanyId)
@@ -1657,6 +1663,7 @@ public class MusicPlayerService : IMusicPlayerService
 
         return await context.Songs
             .AsNoTracking()
+            .TagWith("Active song by id in the kiosk's company")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.Id == songId && x.IsActive && x.CompanyId == companyId);
     }

@@ -96,7 +96,7 @@
                 {
                     <AuthorizeView>
                         <Authorized>
-                            <FeedbackButton />
+                            <FeedbackButton ShowButton="@(IsLanyardApp == false)" />
                         </Authorized>
                     </AuthorizeView>
                 }
@@ -109,7 +109,7 @@
     <FluentLayoutItem Area="LayoutArea.Navigation" Height="auto">
         <AuthorizeView>
             <Authorized>
-                <NavMenu CompanyLogoUrl="@_companyLogoUrl" />
+                <NavMenu CompanyLogoUrl="@_companyLogoUrl" ShowFeedback="@(IsLanyardApp == true && !_isDemoSession)" />
             </Authorized>
         </AuthorizeView>
     </FluentLayoutItem>
@@ -119,10 +119,16 @@
         <AuthorizeView>
             <Authorized>
                 <DeviceSync />
-                <InstallAppPrompt AppName="@_installLinks.AppName" IconHref="@_installLinks.AppleTouchIconHref" />
-                @if (!_isDemoSession)
+                @* Nothing pops up on its own in the iPhone and Android app: it's already installed,
+                   notifications are set up on the welcome screens (or in Account Management), and
+                   feedback is in the menu. A browser still gets the prompts. *@
+                @if (IsLanyardApp == false)
                 {
-                    <FeedbackPrompt />
+                    <InstallAppPrompt AppName="@_installLinks.AppName" IconHref="@_installLinks.AppleTouchIconHref" />
+                    @if (!_isDemoSession)
+                    {
+                        <FeedbackPrompt />
+                    }
                 }
             </Authorized>
         </AuthorizeView>
@@ -137,11 +143,19 @@
                 </FluentMessageBar>
             </div>
 
-            <Lanyard.App.Components.Demo.DemoBrandingPrompt />
+            @if (IsLanyardApp == false)
+            {
+                <Lanyard.App.Components.Demo.DemoBrandingPrompt />
+            }
         }
         <ErrorBoundary @ref="_errorBoundary">
             <ChildContent>
-                @Body
+                @* The store app never shows the public homepage; it's on its way to /login. Held
+                   back too while it isn't yet known whether this is the app. *@
+                @if (!(_isPublicHome && IsLanyardApp != false))
+                {
+                    @Body
+                }
             </ChildContent>
             <ErrorContent Context="ex">
                 <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center"
@@ -213,11 +227,50 @@
 
         _isPublicHome = isRoot && !isAuthenticated;
         _isDemoSession = isAuthenticated && await DemoGuard.IsDemoSessionAsync();
+
     }
+
+    // Program.cs already sends a full page load of "/" in the app to /login; this catches in-app
+    // navigation there (the Lanλard link), which never reaches the server as a request. The layout
+    // sits outside the router (Routes.razor), so it hears about navigation here rather than through
+    // a new set of parameters.
+    private async Task SkipPublicHomeInAppAsync()
+    {
+        if (IsLanyardApp != true || HttpContext is not null)
+        {
+            return;
+        }
+
+        bool isRoot = NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0].Length == 0;
+        bool isAuthenticated = AuthenticationStateTask is not null
+            && (await AuthenticationStateTask).User.Identity?.IsAuthenticated == true;
+
+        _isPublicHome = isRoot && !isAuthenticated;
+
+        if (SkipPublicHome)
+        {
+            NavigationManager.NavigateTo("/login", replace: true);
+        }
+    }
+
+    // The iPhone or Android store app (see LanyardAppWelcome). Read from the request while
+    // prerendering and carried into the interactive circuit, which has no request of its own.
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    [PersistentState]
+    public bool? IsLanyardApp { get; set; }
+
+    private bool SkipPublicHome => _isPublicHome && IsLanyardApp == true;
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
+
+        if (HttpContext is not null)
+        {
+            IsLanyardApp = Lanyard.Application.Services.MobileApp.LanyardAppWelcome.IsLanyardApp(HttpContext.Request.Headers.UserAgent.ToString());
+        }
 
         AuthenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
         DemoBranding.Changed += OnDemoBrandingChanged;
@@ -229,7 +282,11 @@
 
     // The season itself only changes on sign-in or a settings save, but leaving the staff app for
     // the login page or the public homepage has to take the decorations away with it.
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(ApplySeasonAsync);
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        await SkipPublicHomeInAppAsync();
+        await ApplySeasonAsync();
+    });
 
     private void OnDemoBrandingChanged() => _ = InvokeAsync(ApplyBrandingAsync);
 
@@ -245,6 +302,29 @@
         if (!firstRender)
         {
             return;
+        }
+
+        // Nothing carried over from prerendering (the layout isn't always restored): ask the page
+        // for its user agent instead, the same one the server would have seen.
+        if (IsLanyardApp is null)
+        {
+            try
+            {
+                BrowserDevice device = await JSRuntime.InvokeAsync<BrowserDevice>("lanyardInstall.getDevice");
+                IsLanyardApp = device.Report.IsLanyardApp;
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                IsLanyardApp = false;
+            }
+
+            StateHasChanged();
+
+            if (SkipPublicHome)
+            {
+                NavigationManager.NavigateTo("/login", replace: true);
+                return;
+            }
         }
 
         await ApplyBrandingAsync();

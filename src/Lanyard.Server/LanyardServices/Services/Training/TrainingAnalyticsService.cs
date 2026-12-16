@@ -22,6 +22,7 @@ public class TrainingAnalyticsService(IDbContextFactory<ApplicationDbContext> fa
             // load every assignment and every attempt for the course to keep ten rows.
             var ranked = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("Latest attempt per trainee on a course, ranked by score for the top scorers")
                 .TagWithCallSite()
                 .Where(x => x.CourseId == courseId && x.IsActive && x.Attempts.Count > 0 && (scope.IsAdmin || x.LocationId == scope.LocationId))
                 .Select(x => new
@@ -56,6 +57,7 @@ public class TrainingAnalyticsService(IDbContextFactory<ApplicationDbContext> fa
 
             var fastest = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("Fastest started-to-completed assignments on a course, for the timing ranking")
                 .TagWithCallSite()
                 .Where(x => x.CourseId == courseId && x.IsActive && x.StartedDate != null && x.CompletedDate != null && (scope.IsAdmin || x.LocationId == scope.LocationId))
                 .OrderBy(x => x.CompletedDate!.Value - x.StartedDate!.Value)
@@ -82,6 +84,7 @@ public class TrainingAnalyticsService(IDbContextFactory<ApplicationDbContext> fa
 
             Course? course = await ctx.Courses
                 .AsNoTracking()
+                .TagWith("The course for its completion summary")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == courseId);
 
@@ -92,6 +95,7 @@ public class TrainingAnalyticsService(IDbContextFactory<ApplicationDbContext> fa
 
             List<CourseAssignment> assignments = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("Active assignments on the course with their attempts, for the completion summary")
                 .TagWithCallSite()
                 .Include(x => x.Attempts)
                 .Where(x => x.CourseId == courseId && x.IsActive && (scope.IsAdmin || x.LocationId == scope.LocationId))

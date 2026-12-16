@@ -114,6 +114,7 @@ public class SecurityService : ISecurityService
 
         return companyId is null || await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Whether the user belongs to a location in this company")
             .TagWithCallSite()
             .AnyAsync(m => m.UserId == userId && m.Location!.CompanyId == companyId);
     }
@@ -203,6 +204,7 @@ public class SecurityService : ISecurityService
 
             UserProfile? user = await ctx.Users
                 .AsNoTracking()
+                .TagWith("User profile by id for the current-user lookup")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == getResult.Data);
 
@@ -229,7 +231,7 @@ public class SecurityService : ISecurityService
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            UserProfile? user = await ctx.Users.AsNoTracking().TagWithCallSite()
+            UserProfile? user = await ctx.Users.AsNoTracking().TagWith("User profile by id, for viewing or editing one user").TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null
@@ -268,14 +270,14 @@ public class SecurityService : ISecurityService
     public async Task<IEnumerable<UserProfile>> GetAllUsersAsync()
     {
         await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-        return await UsersInManageableCompany(ctx).AsNoTracking().TagWithCallSite().ToListAsync();
+        return await UsersInManageableCompany(ctx).AsNoTracking().TagWith("All users in the manageable company, for the user list").TagWithCallSite().ToListAsync();
     }
 
     public async Task UpdateUserProfileAsync(UserProfile updatedUserProfile)
     {
         using ApplicationDbContext ctx = _factory.CreateDbContext();
 
-        UserProfile? userProfile = await ctx.Users.FirstOrDefaultAsync(x => x.Id == updatedUserProfile.Id);
+        UserProfile? userProfile = await ctx.Users.TagWith("User profile to update from the edit-profile form").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == updatedUserProfile.Id);
         if (userProfile is null) return;
 
         // The demo's shared login accounts keep their seeded details for every visitor.
@@ -314,6 +316,7 @@ public class SecurityService : ISecurityService
         await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
         return await UsersInManageableCompany(ctx)
             .AsNoTracking()
+            .TagWith("Users in the manageable company excluding the deleted-user placeholder")
             .TagWithCallSite()
             .Where(u => u.Id != ApplicationDbContext.SystemDeletedUserPlaceholderId)
             .ToListAsync();
@@ -323,6 +326,7 @@ public class SecurityService : ISecurityService
     {
         await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
         return await ctx.Users
+            .TagWith("Whether any real user exists yet, for first-run setup")
             .TagWithCallSite()
             .AnyAsync(u => u.Id != ApplicationDbContext.SystemDeletedUserPlaceholderId);
     }
@@ -332,6 +336,7 @@ public class SecurityService : ISecurityService
         using ApplicationDbContext ctx = _factory.CreateDbContext();
         return await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Users who are members of one location, for pickers and rosters")
             .TagWithCallSite()
             .Where(m => m.LocationId == locationId && m.User!.Id != ApplicationDbContext.SystemDeletedUserPlaceholderId)
             .Select(m => m.User!)

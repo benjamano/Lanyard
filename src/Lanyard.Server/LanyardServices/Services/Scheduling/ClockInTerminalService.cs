@@ -55,6 +55,7 @@ public class ClockInTerminalService(
 
             List<ClockInTerminal> terminals = await ctx.ClockInTerminals
                 .AsNoTracking()
+                .TagWith("Clock-in terminals with their locations, for the terminals admin list")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .Where(x => filter == null || x.LocationId == filter)
@@ -88,7 +89,7 @@ public class ClockInTerminalService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            bool locationActive = await ctx.Locations.AnyAsync(x => x.Id == locationId && x.IsActive);
+            bool locationActive = await ctx.Locations.TagWith("Whether the location is active, before pairing a clock-in terminal to it").TagWithCallSite().AnyAsync(x => x.Id == locationId && x.IsActive);
 
             if (!locationActive)
             {
@@ -140,6 +141,7 @@ public class ClockInTerminalService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ClockInTerminal? terminal = await ctx.ClockInTerminals
+                .TagWith("Clock-in terminal matching a device token hash, to sign the device in")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .FirstOrDefaultAsync(x => x.DeviceTokenHash == hash);
@@ -171,6 +173,7 @@ public class ClockInTerminalService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ClockInTerminal? terminal = await ctx.ClockInTerminals
+                .TagWith("Clock-in terminal by id with its location, to check its session is still active")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .FirstOrDefaultAsync(x => x.Id == terminalId);
@@ -219,7 +222,7 @@ public class ClockInTerminalService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ClockInTerminal? terminal = await ctx.ClockInTerminals.FirstOrDefaultAsync(x => x.Id == terminalId);
+            ClockInTerminal? terminal = await ctx.ClockInTerminals.TagWith("Clock-in terminal by id, to rename it").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == terminalId);
 
             if (terminal is null)
             {
@@ -248,7 +251,7 @@ public class ClockInTerminalService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ClockInTerminal? terminal = await ctx.ClockInTerminals.FirstOrDefaultAsync(x => x.Id == terminalId);
+            ClockInTerminal? terminal = await ctx.ClockInTerminals.TagWith("Clock-in terminal by id, to revoke (unpair) it").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == terminalId);
 
             if (terminal is null)
             {

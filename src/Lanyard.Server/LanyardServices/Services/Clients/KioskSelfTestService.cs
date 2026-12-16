@@ -153,6 +153,7 @@ public class KioskSelfTestService(
             // Tenant-filtered: another company's kiosk simply has no runs.
             List<ClientSelfTestRun> runs = await ctx.ClientSelfTestRuns
                 .AsNoTracking()
+                .TagWith("Recent self-test runs for one kiosk, newest first, for the history list")
                 .TagWithCallSite()
                 .Include(x => x.Checks)
                 .Include(x => x.RequestedByUser)
@@ -280,6 +281,7 @@ public class KioskSelfTestService(
 
         ClientSelfTestRun? run = await ctx.ClientSelfTestRuns
             .AsNoTracking()
+            .TagWith("One kiosk self-test run with its results, to show after it runs")
             .TagWithCallSite()
             .Include(x => x.Checks)
             .Include(x => x.RequestedByUser)

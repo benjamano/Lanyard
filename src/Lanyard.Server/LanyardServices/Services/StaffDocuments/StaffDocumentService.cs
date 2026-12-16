@@ -37,6 +37,8 @@ public class StaffDocumentService(
 
             StaffDocumentType? documentType = await ctx.StaffDocumentTypes
                 .AsNoTracking()
+                .TagWith("The active document type chosen for an upload")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == documentTypeId && x.IsActive, cancellationToken);
 
             if (documentType is null)
@@ -62,7 +64,7 @@ public class StaffDocumentService(
                 }
             }
 
-            bool userExists = await ctx.Users.AnyAsync(x => x.Id == userId, cancellationToken);
+            bool userExists = await ctx.Users.TagWith("Whether the user exists, before saving a staff document").TagWithCallSite().AnyAsync(x => x.Id == userId, cancellationToken);
 
             if (!userExists)
             {
@@ -126,6 +128,7 @@ public class StaffDocumentService(
 
             List<StaffDocument> documents = await ctx.StaffDocuments
                 .AsNoTracking()
+                .TagWith("A user's active staff documents with type and file, for their documents list")
                 .TagWithCallSite()
                 .Include(x => x.StaffDocumentType)
                 .Include(x => x.FileMetadata)
@@ -150,6 +153,7 @@ public class StaffDocumentService(
 
             StaffDocument? document = await ctx.StaffDocuments
                 .AsNoTracking()
+                .TagWith("The active staff document whose file is being opened")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == staffDocumentId && x.IsActive, cancellationToken);
 
@@ -181,7 +185,7 @@ public class StaffDocumentService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
-            StaffDocument? document = await ctx.StaffDocuments.FirstOrDefaultAsync(x => x.Id == staffDocumentId, cancellationToken);
+            StaffDocument? document = await ctx.StaffDocuments.TagWith("The staff document to delete (soft delete)").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == staffDocumentId, cancellationToken);
 
             if (document is null || !await SchedulingAccess.CanManageUserAsync(ctx, scope, document.UserId))
             {
@@ -224,6 +228,7 @@ public class StaffDocumentService(
             // window on that day rather than describing an empty (instant < same instant) range.
             List<StaffDocument> pending = await ctx.StaffDocuments
                 .AsNoTracking()
+                .TagWith("Active documents whose expiry reminder is due and not yet sent, for the reminder job")
                 .TagWithCallSite()
                 .Include(x => x.StaffDocumentType)
                 .Where(x => x.IsActive
@@ -250,7 +255,7 @@ public class StaffDocumentService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            StaffDocument? document = await ctx.StaffDocuments.FirstOrDefaultAsync(x => x.Id == staffDocumentId);
+            StaffDocument? document = await ctx.StaffDocuments.TagWith("The staff document to mark its reminder as sent").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == staffDocumentId);
 
             if (document is null)
             {

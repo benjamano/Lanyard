@@ -51,6 +51,7 @@ public sealed class PartyStaffingWatch(
 
             List<(int CompanyId, int LocationId, string DedupKey)> open = (await ctx.OperationsAlerts
                     .AsNoTracking()
+                    .TagWith("Open party-staffing-out-of-date alerts, to re-check them")
                     .TagWithCallSite()
                     .Where(x => x.Type == OperationsAlertType.PartyStaffingOutOfDate && x.Status != OperationsAlertStatus.Resolved
                         && x.LocationId != null && (locationId == null || x.LocationId == locationId))
@@ -102,6 +103,7 @@ public sealed class PartyStaffingWatch(
             // Unfiltered system context: the company comes from the location row, never the tenant.
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("The location (unfiltered), to get its company for the party staffing check")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == locationId, cancellationToken);
 
@@ -160,6 +162,7 @@ public sealed class PartyStaffingWatch(
             Dictionary<string, string> names = await NamesAsync(ctx, checks.Values, cancellationToken);
             Dictionary<Guid, string> positions = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("Staff positions of the location's company by id, for the alert text")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == location.CompanyId)
                 .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
@@ -232,6 +235,7 @@ public sealed class PartyStaffingWatch(
 
         OperationsAlert? open = await ctx.OperationsAlerts
             .AsNoTracking()
+            .TagWith("The open party staffing alert for the day, to refresh it if its text changed")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.CompanyId == location.CompanyId && x.DedupKey == key && x.Status != OperationsAlertStatus.Resolved, cancellationToken);
 
@@ -268,6 +272,7 @@ public sealed class PartyStaffingWatch(
             ? []
             : await ctx.Users
                 .AsNoTracking()
+                .TagWith("Display names of staff with stale party shifts, for the alert text")
                 .TagWithCallSite()
                 .Where(u => ids.Contains(u.Id))
                 .ToDictionaryAsync(u => u.Id, u => RotaNames.For(u), cancellationToken);

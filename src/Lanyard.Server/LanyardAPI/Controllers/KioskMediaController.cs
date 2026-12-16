@@ -31,6 +31,7 @@ namespace Lanyard.API.Controllers
 
             string? fileIdValue = await ctx.ProjectionProgramSteps
                 .AsNoTracking()
+                .TagWith("File id set on a live show step's video parameter, to stream the video to a kiosk")
                 .TagWithCallSite()
                 .Where(s => s.Id == stepId && s.ProjectionProgramId == programId)
                 // A deleted step or program stops serving its video, so a stale kiosk page can't keep playing it.
@@ -77,6 +78,7 @@ namespace Lanyard.API.Controllers
 
             bool used = await ctx.ShowScenes
                 .AsNoTracking()
+                .TagWith("Whether a live show revision uses this file, so the anonymous media URL only serves show files")
                 .TagWithCallSite()
                 .Where(s => s.IsActive && s.ShowRevision != null && s.ShowRevision.IsActive
                     && s.ShowRevision.State != ShowRevisionState.Superseded

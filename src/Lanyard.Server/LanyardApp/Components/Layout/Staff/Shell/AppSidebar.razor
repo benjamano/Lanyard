@@ -19,6 +19,7 @@
 @inject Lanyard.Application.Services.OperationsAlerts.IOperationsAlertEventBus OperationsAlertEvents
 @inject ShellNavState Shell
 @inject AppInfo AppInfo
+@inject FeedbackPanelState FeedbackPanel
 
 @* The staff navigation. On a desktop it's the column down the left; on a phone the same element
    slides in as a drawer from the top bar's menu button (see .ly-sidebar in lanyard-ui.css). *@
@@ -98,6 +99,16 @@
     <div class="ly-sidebar-footer">
         <ul class="ly-nav-list">
             <li>@Link(new NavItem("Help", "/help", "circle-question-mark"), icon: true)</li>
+            @* The iPhone and Android app has no header Feedback button (see MainLayout), so it's here. *@
+            @if (ShowFeedback)
+            {
+                <li>
+                    <button type="button" class="ly-nav-link" @onclick="OpenFeedbackAsync">
+                        <LyIcon Name="message-square-heart" Size="16" />
+                        <span class="ly-nav-label">Send feedback</span>
+                    </button>
+                </li>
+            }
         </ul>
 
         <div class="ly-user">
@@ -119,6 +130,8 @@
 
 @code {
     [Parameter] public EventCallback OnSearch { get; set; }
+
+    [Parameter] public bool ShowFeedback { get; set; }
 
     // The phone drawer's close button, and following a link to the page you're already on (which
     // isn't a navigation, so wouldn't otherwise close it).
@@ -574,6 +587,12 @@
             _closedGroups.Remove(group.Href);
             _openedGroups.Add(group.Href);
         }
+    }
+
+    private async Task OpenFeedbackAsync()
+    {
+        await OnClose.InvokeAsync();
+        FeedbackPanel.Open();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);

@@ -104,6 +104,7 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 
 - Use `IDbContextFactory<ApplicationDbContext>` in services.
 - Use `.AsNoTracking()` for read-only query paths when updates are not needed.
+- Give every EF query a `.TagWith("what this query does")` plus `.TagWithCallSite()` (`QueryTagCoverageTests` enforces it; see CLAUDE.md).
 - Include related data explicitly (`Include`/`ThenInclude`) where required.
 - When creating detached graph entities, avoid unwanted EF tracking collisions.
 

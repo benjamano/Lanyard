@@ -100,9 +100,10 @@ public static class HelpRegistry
                 new("phone", "Setting Up Your Phone"),
                 new("troubleshooting", "Notifications Not Arriving"),
                 new("team", "Setting Up Your Team"),
+                new("app", "Using the Phone App"),
                 new("new-look", "Preview Experience")
             ],
-            ["/get-started"]),
+            ["/get-started", "/welcome"]),
 
         new(MyTraining,
             "My Training",

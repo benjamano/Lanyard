@@ -34,6 +34,7 @@ public class CourseAssignmentService(
 
             Course? course = await ctx.Courses
                 .AsNoTracking()
+                .TagWith("Active course with its location, to check the assigner can use it")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .FirstOrDefaultAsync(x => x.Id == courseId && x.IsActive);
@@ -48,14 +49,14 @@ public class CourseAssignmentService(
                 return Result<CourseAssignment>.Fail("You do not have access to this course.");
             }
 
-            bool userExists = await ctx.Users.AnyAsync(x => x.Id == userId);
+            bool userExists = await ctx.Users.TagWith("Whether the user exists, before assigning a course").TagWithCallSite().AnyAsync(x => x.Id == userId);
 
             if (!userExists)
             {
                 return Result<CourseAssignment>.Fail("User not found.");
             }
 
-            bool alreadyAssigned = await ctx.CourseAssignments.AnyAsync(x =>
+            bool alreadyAssigned = await ctx.CourseAssignments.TagWith("Whether the user already has this course assigned and not yet completed").TagWithCallSite().AnyAsync(x =>
                 x.CourseId == courseId && x.UserId == userId && x.IsActive && x.CompletedDate == null);
 
             if (alreadyAssigned)
@@ -71,7 +72,7 @@ public class CourseAssignmentService(
             }
             else
             {
-                bool userInScope = await ctx.UserLocationMemberships.AnyAsync(x => x.UserId == userId && x.LocationId == scope.LocationId);
+                bool userInScope = await ctx.UserLocationMemberships.TagWith("Whether the user works at the assigning manager's location").TagWithCallSite().AnyAsync(x => x.UserId == userId && x.LocationId == scope.LocationId);
 
                 if (!userInScope)
                 {
@@ -127,6 +128,7 @@ public class CourseAssignmentService(
 
             List<CourseAssignment> assignments = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("The user's active course assignments with courses and attempts, for their training list")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId && x.IsActive && (x.Course!.IsActive || x.CompletedDate != null)
                     && (unrestricted || x.LocationId == scopeLocationId))
@@ -151,6 +153,7 @@ public class CourseAssignmentService(
 
             CourseAssignment? assignment = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("One assignment with course sections, questions and attempts, for the training page")
                 .TagWithCallSite()
                 .Include(x => x.Course!).ThenInclude(c => c.Sections.Where(s => s.IsActive))
                 .Include(x => x.Course!).ThenInclude(c => c.Questions.Where(q => q.IsActive)).ThenInclude(q => q.Options.Where(o => o.IsActive))
@@ -191,6 +194,7 @@ public class CourseAssignmentService(
 
             var user = await ctx.Users
                 .AsNoTracking()
+                .TagWith("When the user finished the course walkthrough, to decide whether to show it")
                 .TagWithCallSite()
                 .Where(x => x.Id == userId)
                 .Select(x => new { x.CourseWalkthroughCompletedDate })
@@ -215,7 +219,7 @@ public class CourseAssignmentService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            UserProfile? user = await ctx.Users.FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users.TagWith("The user, to record that they finished the course walkthrough").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null)
             {
@@ -243,7 +247,7 @@ public class CourseAssignmentService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            CourseAssignment? assignment = await ctx.CourseAssignments.FirstOrDefaultAsync(x => x.Id == assignmentId && x.IsActive);
+            CourseAssignment? assignment = await ctx.CourseAssignments.TagWith("The active assignment to start").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == assignmentId && x.IsActive);
 
             if (assignment is null)
             {
@@ -276,6 +280,8 @@ public class CourseAssignmentService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             CourseAssignment? assignment = await ctx.CourseAssignments
+                .TagWith("The assignment with its course and attempts, to grade a quiz submission")
+                .TagWithCallSite()
                 .Include(x => x.Course)
                 .Include(x => x.Attempts)
                 .FirstOrDefaultAsync(x => x.Id == assignmentId && x.IsActive);
@@ -292,6 +298,7 @@ public class CourseAssignmentService(
 
             List<CourseQuestion> questions = await ctx.CourseQuestions
                 .AsNoTracking()
+                .TagWith("Active questions and options of the course, to grade the quiz")
                 .TagWithCallSite()
                 .Include(x => x.Options)
                 .Where(x => x.CourseId == assignment.CourseId && x.IsActive)
@@ -399,6 +406,7 @@ public class CourseAssignmentService(
 
             List<CourseAssignment> assignments = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("Active assignments of the course with attempts, within the viewer's location scope")
                 .TagWithCallSite()
                 .Where(x => x.CourseId == courseId && x.IsActive && (scope.IsAdmin || x.LocationId == scope.LocationId))
                 .Include(x => x.Attempts)
@@ -421,6 +429,7 @@ public class CourseAssignmentService(
 
             Course? course = await ctx.Courses
                 .AsNoTracking()
+                .TagWith("Active course with its location, for assigning it to several users")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .FirstOrDefaultAsync(x => x.Id == courseId && x.IsActive);
@@ -448,6 +457,8 @@ public class CourseAssignmentService(
             else
             {
                 HashSet<string> membersOfScope = (await ctx.UserLocationMemberships
+                    .TagWith("Which of the chosen users work at the manager's location, for bulk assigning")
+                    .TagWithCallSite()
                     .Where(x => x.LocationId == scope.LocationId && distinctUserIds.Contains(x.UserId))
                     .Select(x => x.UserId)
                     .ToListAsync())
@@ -458,6 +469,8 @@ public class CourseAssignmentService(
             }
 
             HashSet<string> alreadyAssignedUserIds = (await ctx.CourseAssignments
+                .TagWith("Chosen users who already have this course open, so bulk assigning skips them")
+                .TagWithCallSite()
                 .Where(x => x.CourseId == courseId && x.IsActive && x.CompletedDate == null && eligibleUserIds.Contains(x.UserId))
                 .Select(x => x.UserId)
                 .ToListAsync())
@@ -526,7 +539,7 @@ public class CourseAssignmentService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            CourseAssignment? assignment = await ctx.CourseAssignments.FirstOrDefaultAsync(x => x.Id == assignmentId && x.IsActive);
+            CourseAssignment? assignment = await ctx.CourseAssignments.TagWith("The active assignment whose due date is being changed").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == assignmentId && x.IsActive);
 
             if (assignment is null)
             {
@@ -558,7 +571,7 @@ public class CourseAssignmentService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            CourseAssignment? assignment = await ctx.CourseAssignments.FirstOrDefaultAsync(x => x.Id == assignmentId);
+            CourseAssignment? assignment = await ctx.CourseAssignments.TagWith("The assignment to unassign").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == assignmentId);
 
             if (assignment is null)
             {
@@ -584,6 +597,8 @@ public class CourseAssignmentService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             List<CourseAssignment> assignments = await ctx.CourseAssignments
+                .TagWith("All of the user's active assignments, to unassign them")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId && x.IsActive)
                 .ToListAsync();
 
@@ -614,6 +629,7 @@ public class CourseAssignmentService(
             // (which was then grouped and filtered in memory, twice a day, forever).
             List<CourseAssignment> candidates = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("Completed assignments of active recurring courses with no newer cycle, for the recurrence job")
                 .TagWithCallSite()
                 .Include(x => x.Course)
                 .Where(x => x.Course!.RecurrenceMonths != null && x.Course.IsActive
@@ -646,6 +662,8 @@ public class CourseAssignmentService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             CourseAssignment? previous = await ctx.CourseAssignments
+                .TagWith("The previous assignment with its course, to start its next recurrence cycle")
+                .TagWithCallSite()
                 .Include(x => x.Course)
                 .FirstOrDefaultAsync(x => x.Id == previousAssignmentId);
 
@@ -662,6 +680,8 @@ public class CourseAssignmentService(
             }
 
             bool hasNewerCycle = await ctx.CourseAssignments
+                .TagWith("Whether a newer cycle already exists for this user and course")
+                .TagWithCallSite()
                 .AnyAsync(x => x.CourseId == previous.CourseId && x.UserId == previous.UserId && x.AssignedDate > previous.AssignedDate);
 
             if (hasNewerCycle)
@@ -703,6 +723,7 @@ public class CourseAssignmentService(
 
             List<CourseAssignment> dueSoon = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("Unfinished assignments due soon that have had no reminder, for the due soon reminders")
                 .TagWithCallSite()
                 .Include(x => x.Course)
                 .Where(x => x.IsActive && x.CompletedDate == null && x.DueSoonReminderSentDate == null
@@ -723,7 +744,7 @@ public class CourseAssignmentService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            CourseAssignment? assignment = await ctx.CourseAssignments.FirstOrDefaultAsync(x => x.Id == assignmentId);
+            CourseAssignment? assignment = await ctx.CourseAssignments.TagWith("The assignment to mark as reminded").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == assignmentId);
 
             if (assignment is null)
             {
@@ -749,7 +770,7 @@ public class CourseAssignmentService(
     {
         try
         {
-            UserProfile? user = await ctx.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == assignment.UserId);
+            UserProfile? user = await ctx.Users.AsNoTracking().TagWith("The assignee, for the assigned email").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == assignment.UserId);
 
             if (user is null)
             {
@@ -787,7 +808,7 @@ public class CourseAssignmentService(
     {
         try
         {
-            UserProfile? user = await ctx.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == assignment.UserId);
+            UserProfile? user = await ctx.Users.AsNoTracking().TagWith("The assignee, for the certificate email").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == assignment.UserId);
 
             if (user is null)
             {
@@ -833,7 +854,7 @@ public class CourseAssignmentService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            CourseAssignment? assignment = await ctx.CourseAssignments.FirstOrDefaultAsync(x => x.Id == assignmentId && x.IsActive);
+            CourseAssignment? assignment = await ctx.CourseAssignments.TagWith("The active assignment to record a section change on").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == assignmentId && x.IsActive);
 
             if (assignment is null)
             {
@@ -848,6 +869,8 @@ public class CourseAssignmentService(
             if (departedSectionId.HasValue)
             {
                 CourseSectionProgress? departedProgress = await ctx.CourseSectionProgresses
+                    .TagWith("Progress row of the section the person just left")
+                    .TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.AssignmentId == assignmentId && x.SectionId == departedSectionId.Value);
 
                 if (departedProgress is null)
@@ -874,6 +897,8 @@ public class CourseAssignmentService(
             if (arrivedSectionId.HasValue)
             {
                 bool arrivedExists = await ctx.CourseSectionProgresses
+                    .TagWith("Whether progress already exists for the section the person arrived at")
+                    .TagWithCallSite()
                     .AnyAsync(x => x.AssignmentId == assignmentId && x.SectionId == arrivedSectionId.Value);
 
                 if (!arrivedExists)
@@ -906,6 +931,7 @@ public class CourseAssignmentService(
 
             List<CourseAssignment> assignments = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("Completed assignments of the course in the viewer's scope, for timing averages")
                 .TagWithCallSite()
                 .Where(x => x.CourseId == courseId && x.StartedDate != null && x.CompletedDate != null && (scope.IsAdmin || x.LocationId == scope.LocationId))
                 .ToListAsync();
@@ -916,12 +942,14 @@ public class CourseAssignmentService(
 
             List<CourseSection> sections = await ctx.CourseSections
                 .AsNoTracking()
+                .TagWith("Sections of the course, for the timing summary")
                 .TagWithCallSite()
                 .Where(x => x.CourseId == courseId)
                 .ToListAsync();
 
             List<CourseSectionProgress> progressRows = await ctx.CourseSectionProgresses
                 .AsNoTracking()
+                .TagWith("Section progress rows already left, for per-section timings")
                 .TagWithCallSite()
                 .Include(x => x.Assignment)
                 .Where(x => x.Assignment!.CourseId == courseId && x.LeftDate != null && (scope.IsAdmin || x.Assignment!.LocationId == scope.LocationId))
@@ -956,6 +984,7 @@ public class CourseAssignmentService(
 
             List<CourseSectionProgress> progressRows = await ctx.CourseSectionProgresses
                 .AsNoTracking()
+                .TagWith("Section progress rows of one assignment with their sections, for its timings")
                 .TagWithCallSite()
                 .Include(x => x.Section)
                 .Where(x => x.AssignmentId == assignmentId)

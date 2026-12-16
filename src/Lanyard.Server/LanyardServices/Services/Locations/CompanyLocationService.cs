@@ -38,6 +38,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             IQueryable<Company> query = ctx.Companies
                 .AsNoTracking()
+                .TagWith("Active companies (just the signed-in one for a company admin), for the company list")
                 .TagWithCallSite()
                 .Where(x => x.IsActive);
 
@@ -93,7 +94,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Company? existing = company.Id == 0 ? null : await ctx.Companies.FirstOrDefaultAsync(x => x.Id == company.Id);
+            Company? existing = company.Id == 0 ? null : await ctx.Companies.TagWith("The company being saved, to update it").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == company.Id);
 
             Company target;
 
@@ -149,7 +150,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Company? company = await ctx.Companies.FirstOrDefaultAsync(x => x.Id == companyId);
+            Company? company = await ctx.Companies.TagWith("The company to deactivate").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == companyId);
 
             if (company is null)
             {
@@ -179,6 +180,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             IQueryable<Location> query = ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active locations with their company, for the location list")
                 .TagWithCallSite()
                 .Include(x => x.Company)
                 .Where(x => x.IsActive);
@@ -219,14 +221,14 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            bool companyExists = await ctx.Companies.AnyAsync(x => x.Id == location.CompanyId);
+            bool companyExists = await ctx.Companies.TagWith("Whether the company exists, before saving a location in it").TagWithCallSite().AnyAsync(x => x.Id == location.CompanyId);
 
             if (!companyExists)
             {
                 return Result<Location>.Fail("Company not found.");
             }
 
-            bool nameTaken = await ctx.Locations.AnyAsync(x =>
+            bool nameTaken = await ctx.Locations.TagWith("Whether the company already has a location with this name (duplicate check on save)").TagWithCallSite().AnyAsync(x =>
                 x.CompanyId == location.CompanyId && x.Id != location.Id && x.Name == location.Name.Trim());
 
             if (nameTaken)
@@ -234,7 +236,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
                 return Result<Location>.Fail("This company already has a location with that name.");
             }
 
-            Location? existing = location.Id == 0 ? null : await ctx.Locations.FirstOrDefaultAsync(x => x.Id == location.Id);
+            Location? existing = location.Id == 0 ? null : await ctx.Locations.TagWith("The location being saved, to update it").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == location.Id);
 
             if (existing is not null && existing.CompanyId != location.CompanyId)
             {
@@ -281,7 +283,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Location? location = await ctx.Locations.FirstOrDefaultAsync(x => x.Id == locationId);
+            Location? location = await ctx.Locations.TagWith("The location to deactivate").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId);
 
             if (location is null)
             {
@@ -317,6 +319,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             List<Location> locations = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Active locations the user works at with their company")
                 .TagWithCallSite()
                 .Include(x => x.Location!)
                     .ThenInclude(x => x.Company)
@@ -342,6 +345,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             List<UserProfile> users = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Users who work at the location, for its member list")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId)
                 .Where(x => ManageableCompanyId == null || x.Location!.CompanyId == ManageableCompanyId)
@@ -363,7 +367,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            bool userExists = await ctx.Users.AnyAsync(x => x.Id == userId);
+            bool userExists = await ctx.Users.TagWith("Whether the user exists, before adding them to a location").TagWithCallSite().AnyAsync(x => x.Id == userId);
 
             if (!userExists)
             {
@@ -371,6 +375,8 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
             }
 
             int? locationCompanyId = await ctx.Locations
+                .TagWith("Company that owns the location, to check the user can be added to it")
+                .TagWithCallSite()
                 .Where(x => x.Id == locationId)
                 .Select(x => (int?)x.CompanyId)
                 .FirstOrDefaultAsync();
@@ -388,12 +394,12 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
             // Otherwise a company admin could pull another company's user (say, its admin) into
             // one of their own locations and then manage that account.
             if (ManageableCompanyId is int onlyCompanyId
-                && await ctx.UserLocationMemberships.AnyAsync(x => x.UserId == userId && x.Location!.CompanyId != onlyCompanyId))
+                && await ctx.UserLocationMemberships.TagWith("Whether the user already works at a location of another company").TagWithCallSite().AnyAsync(x => x.UserId == userId && x.Location!.CompanyId != onlyCompanyId))
             {
                 return Result<bool>.Fail("This user belongs to another company.");
             }
 
-            bool alreadyMember = await ctx.UserLocationMemberships.AnyAsync(x => x.UserId == userId && x.LocationId == locationId);
+            bool alreadyMember = await ctx.UserLocationMemberships.TagWith("Whether the user is already a member of this location").TagWithCallSite().AnyAsync(x => x.UserId == userId && x.LocationId == locationId);
 
             if (alreadyMember)
             {
@@ -426,6 +432,8 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             UserLocationMembership? membership = await ctx.UserLocationMemberships
+                .TagWith("The user's membership of the location, to remove it")
+                .TagWithCallSite()
                 .Include(x => x.Location)
                 .FirstOrDefaultAsync(x => x.UserId == userId && x.LocationId == locationId);
 
@@ -460,6 +468,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             List<int> companyIds = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Companies of the active locations the user works at")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId && x.Location!.IsActive)
                 .Select(x => x.Location!.CompanyId)
@@ -482,6 +491,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             bool isMember = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Whether the user works at the location")
                 .TagWithCallSite()
                 .AnyAsync(x => x.UserId == userId && x.LocationId == locationId);
 
@@ -506,6 +516,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             CompanyBrandingInfo? branding = await ctx.Companies
                 .AsNoTracking()
+                .TagWith("Active company's branding (name, colour, logo, background, seasonal setting)")
                 .TagWithCallSite()
                 .Where(x => x.Id == companyId && x.IsActive)
                 .Select(x => new CompanyBrandingInfo(x.Id, x.Name, x.ThemeColorHex, x.LogoFileId, x.BackgroundImageFileId, x.SeasonalThemeSetting))
@@ -538,6 +549,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
                 List<int> companyIds = await ctx.UserLocationMemberships
                     .AsNoTracking()
+                    .TagWith("Up to two companies the user works at, to pick their branding")
                     .TagWithCallSite()
                     .Where(x => x.UserId == userId && x.Location!.IsActive && x.Location.Company!.IsActive)
                     .Select(x => x.Location!.CompanyId)
@@ -577,6 +589,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             int? companyId = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Company of an active location, to pick its branding")
                 .TagWithCallSite()
                 .Where(x => x.Id == locationId && x.IsActive && x.Company!.IsActive)
                 .Select(x => (int?)x.CompanyId)
@@ -601,6 +614,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
     {
         List<int> locationIds = await ctx.Locations
             .AsNoTracking()
+            .TagWith("Ids of the company's locations, to clear their cached branding")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId)
             .Select(x => x.Id)
@@ -617,6 +631,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             IQueryable<Location> query = ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active locations of active companies, for the login location picker")
                 .TagWithCallSite()
                 .Where(x => x.IsActive && x.Company!.IsActive);
 
@@ -650,6 +665,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             List<LoginCompanyOption> options = await ctx.Companies
                 .AsNoTracking()
+                .TagWith("Active companies with an active location, for the login company picker")
                 .TagWithCallSite()
                 // The demo company is reached from the homepage's one-click demo buttons, not by
                 // picking it and typing a password.

@@ -50,6 +50,7 @@ public class LocationOpeningHoursService(
                     .IgnoreQueryFilters()
                     .Where(h => h.LocationId == locationId && h.IsActive)
                     .AsNoTracking()
+                    .TagWith("Active opening hours of one location, for the opening hours editor")
                     .TagWithCallSite()
                     .ToListAsync())
                 .OrderBy(h => MondayFirstIndex(h.DayOfWeek))
@@ -88,6 +89,7 @@ public class LocationOpeningHoursService(
             List<LocationOpeningHours> existing = await ctx.LocationOpeningHours
                 .IgnoreQueryFilters()
                 .Where(h => h.LocationId == locationId && h.IsActive)
+                .TagWith("Current active opening hours of the location, to replace them with the new set")
                 .TagWithCallSite()
                 .ToListAsync();
 
@@ -163,6 +165,7 @@ public class LocationOpeningHoursService(
     {
         Location? location = await ctx.Locations
             .AsNoTracking()
+            .TagWith("The active location, to check the caller may manage its company")
             .TagWithCallSite()
             .FirstOrDefaultAsync(l => l.Id == locationId && l.IsActive);
 

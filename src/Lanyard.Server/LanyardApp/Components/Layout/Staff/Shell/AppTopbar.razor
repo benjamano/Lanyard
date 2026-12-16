@@ -42,7 +42,7 @@
         <WhatsNewButton />
         @if (ShowFeedback)
         {
-            <FeedbackButton />
+            <FeedbackButton ShowButton="ShowFeedbackButton" />
         }
         <LyButton Variant="LyVariant.Ghost" AriaLabel="Switch between light and dark" Title="Switch theme" OnClick="ToggleThemeAsync" Class="ly-btn--icon">
             <LyIcon Name="moon" Size="16" Class="ly-only-light" />
@@ -58,6 +58,10 @@
 
     // Not for demo visitors: they share accounts, and the feedback goes to Lanyard's own team.
     [Parameter] public bool ShowFeedback { get; set; } = true;
+
+    // Off in the iPhone and Android app, where the feedback panel opens from the menu instead. The
+    // panel itself still lives here.
+    [Parameter] public bool ShowFeedbackButton { get; set; } = true;
 
     // Pages that aren't in the menu.
     private static readonly (string Path, string Label)[] OtherPages =

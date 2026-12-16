@@ -59,23 +59,23 @@ screen (CFBundleDisplayName / appName). Google Play: Lanyard.
 > to you.
 
 **Screenshots and graphics:** made from the demo company (no real staff), in `~/lanyard-builds/store/` on the
-dev server: iPhone 6.9" (1320×2868) and Android (1080×1920) shots of Home, My Shifts, the saved shifts, Chat and
-Training; Google Play's 1024×500 feature graphic with the motto; the 1024×1024 icon.
+dev server: iPhone 6.9" (1320×2868), iPhone 6.3" (1206×2622) and Android (1080×1920) shots of Home, My Shifts,
+the saved shifts, Chat and Training; Google Play's 1024×500 feature graphic with the motto; the 1024×1024 icon.
 
 ## 4. App Review notes (Apple) / app access (Google)
 
-Reviewers use the public demo, so no account of yours is shared. Before submitting, check that
-`Demo__Enabled` is on in production and that the demo staff member has published shifts in the next week or
-two (the demo reseeds nightly). Then give:
+The app opens straight on the sign-in screen (it never shows the public homepage, where the demo starts), so
+reviewers need an account to sign in with. Set up a dedicated staff account for them that can only see
+harmless data, with a couple of published shifts in the next week or two and no two-factor sign-in, and put
+its username and password in App Store Connect > App Review Information > Sign-in required (Google: App
+access > *All or some functionality is restricted* > add the same credentials). Then give:
 
 > Lanyard is for staff of companies that use it; accounts are created by the employer, so there's no sign-up.
-> No login is needed for review: on the first screen, tap **Explore as staff**. My Shifts shows the rota; turn
-> on airplane mode and reopen the app to see the shifts saved for offline use. Account Management > Delete
-> Your Account sends a deletion request, which an administrator at the employer confirms (the account holds
-> employment records). Notifications are switched off for the shared demo accounts.
-
-For Google's "App access", choose *All or some functionality is restricted* and give the same instructions with
-"no credentials needed".
+> Sign in with the account provided: choose the company, enter the username and password, pick any location and
+> tap Login. The first sign-in shows a few skippable set-up screens (notifications, Face ID). My Shifts shows the
+> rota; turn on airplane mode and reopen the app to see the shifts saved for offline use. Account Management >
+> Delete Your Account sends a deletion request, which an administrator at the employer confirms (the account
+> holds employment records).
 
 ## 5. Privacy answers (App Store Connect / Play Data safety)
 
@@ -90,7 +90,8 @@ deletion (Account Management).
 | User ID | Account |
 | Messages (chat), photos and files they upload | App functionality |
 | Other user content: availability, time-off requests, training answers | App functionality |
-| Work hours (shifts, clock-ins) | App functionality |
+| Work hours (shifts, clock-ins), date of birth | App functionality |
+| Health: sickness absence recorded as time off | App functionality |
 | Device ID / push token | Notifications |
 
-Not collected by the app: location, contacts, health, financial info, browsing history, advertising data.
+Not collected by the app: location, contacts, financial info, browsing history, advertising data.

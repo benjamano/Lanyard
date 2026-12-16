@@ -37,6 +37,7 @@ public class NotificationDeliverer(
 
             UserProfile? user = await ctx.Users
                 .AsNoTracking()
+                .TagWith("The user a notification is being delivered to")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == job.UserId, cancellationToken);
 
@@ -47,6 +48,7 @@ public class NotificationDeliverer(
 
             NotificationPreference? saved = await ctx.NotificationPreferences
                 .AsNoTracking()
+                .TagWith("Saved push/email preference of the user for a notification topic")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.UserId == user.Id && x.Topic == job.Topic, cancellationToken);
 

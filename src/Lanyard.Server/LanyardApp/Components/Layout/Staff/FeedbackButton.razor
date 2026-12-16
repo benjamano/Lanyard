@@ -3,10 +3,17 @@
 @using Lanyard.Infrastructure.Enum
 
 @inject IFeedbackService Feedback
+@inject FeedbackPanelState PanelState
 
-@* Always in the header for signed-in staff: a quick thumbs up/down about Lanyard, with an
-   optional comment, emailed to Lanyard's platform admins. *@
-@if (Look.IsNew)
+@implements IDisposable
+
+@* In the header for signed-in staff: a quick thumbs up/down about Lanyard, with an optional
+   comment, emailed to Lanyard's platform admins. The iPhone and Android app hides the button
+   (ShowButton) and opens the same panel from the menu instead, through FeedbackPanelState. *@
+@if (!ShowButton)
+{
+}
+else if (Look.IsNew)
 {
     <LyButton id="@ButtonId" Variant="LyVariant.Ghost" Icon="message-square-heart" Title="Send feedback" AriaLabel="Send feedback"
               aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="Toggle" />
@@ -73,6 +80,18 @@ else
     private int? _score;
     private string? _comment;
     private bool _sending;
+
+    [Parameter] public bool ShowButton { get; set; } = true;
+
+    protected override void OnInitialized() => PanelState.OpenRequested += OnOpenRequested;
+
+    private void OnOpenRequested() => _ = InvokeAsync(() =>
+    {
+        _open = true;
+        StateHasChanged();
+    });
+
+    public void Dispose() => PanelState.OpenRequested -= OnOpenRequested;
 
     private void Toggle() => _open = !_open;
 
