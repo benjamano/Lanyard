@@ -25,26 +25,29 @@
    slides in as a drawer from the top bar's menu button (see .ly-sidebar in lanyard-ui.css). *@
 
 <aside class="ly-sidebar" id="ly-sidebar" aria-label="Main navigation">
-    <div class="ly-workspace">
-        @if (Shell.LogoUrl is not null)
-        {
-            <span class="ly-workspace-mark ly-workspace-mark--logo"><img src="@Shell.LogoUrl" alt="" /></span>
-        }
-        else
-        {
-            <span class="ly-workspace-mark" aria-hidden="true">@(Shell.CompanyName is { Length: > 0 } name ? char.ToUpperInvariant(name[0]) : 'λ')</span>
-        }
-        <div class="ly-workspace-text">
-            <div class="ly-workspace-name">@(Shell.CompanyName ?? "Lanyard")</div>
-            @if (Shell.LocationName is not null)
-            {
-                <div class="ly-workspace-location" title="@($"You are signed in to {Shell.LocationName}")">
-                    <LyIcon Name="map-pin" Size="12" StrokeWidth="2" />
-                    @Shell.LocationName
-                </div>
-            }
+    @* Lanyard's own name on the company's colour, as the classic header has it, with the company
+       and location the person signed in to underneath. *@
+    <div class="ly-brand">
+        <div class="ly-brand-top">
+            <a href="/" class="ly-wordmark" aria-label="Lanyard home">Lan<span class="ly-wordmark-l">λ</span>ard</a>
+            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" Class="ly-sidebar-close" Title="Close menu" AriaLabel="Close menu" OnClick="OnClose" />
         </div>
-        <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" Class="ly-sidebar-close" Title="Close menu" AriaLabel="Close menu" OnClick="OnClose" />
+        <div class="ly-brand-company">
+            @if (Shell.LogoUrl is not null)
+            {
+                <span class="ly-brand-logo"><img src="@Shell.LogoUrl" alt="" /></span>
+            }
+            <span class="ly-brand-text">
+                <span class="ly-brand-name">@(Shell.CompanyName ?? "Lanyard")</span>
+                @if (Shell.LocationName is not null)
+                {
+                    <span class="ly-brand-location" title="@($"You are signed in to {Shell.LocationName}")">
+                        <LyIcon Name="map-pin" Size="12" StrokeWidth="2" />
+                        @Shell.LocationName
+                    </span>
+                }
+            </span>
+        </div>
     </div>
 
     <button type="button" class="ly-search-trigger" @onclick="OnSearch" aria-keyshortcuts="Control+K Meta+K">

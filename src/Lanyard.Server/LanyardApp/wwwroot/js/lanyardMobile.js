@@ -359,11 +359,12 @@ window.lanyardMobile = (() => {
         }
     }
 
-    // The classic header is always the brand colour, so its clock is white. The new look's top bar is
-    // light or dark with the theme, so the clock over it is too.
+    // Both looks' phone headers are the brand colour, so the clock over them is white - or dark, in
+    // the new look, when the brand is pale enough that it puts dark text on it (--ly-on-accent).
     function statusBarForPage() {
         const newLook = document.documentElement.dataset.look === 'new';
-        statusBarText(!newLook || document.body?.getAttribute('data-theme') === 'dark');
+        const onAccent = getComputedStyle(document.documentElement).getPropertyValue('--ly-on-accent').trim().toLowerCase();
+        statusBarText(!newLook || onAccent === '' || onAccent === '#ffffff');
     }
 
     function applyLook(container, look) {

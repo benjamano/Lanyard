@@ -47,21 +47,22 @@
 else
 {
     <div class="ly-container home">
-        <LyPageHeader>
-            <Eyebrow>
-                <span class="ly-num">@_now.ToString("dddd d MMMM")</span>
-                @if (_shell.LocationName is not null)
-                {
-                    <span aria-hidden="true">·</span>
-                    <span>@_shell.LocationName</span>
-                }
-            </Eyebrow>
-            <Title>@Greeting@(FirstName is null ? "" : $", {FirstName}")</Title>
-            <Description>@Summary</Description>
-            <Actions>
-                <div class="home-clock ly-num" aria-label="@($"The time is {_now:HH:mm}")">@_now.ToString("HH:mm")</div>
-            </Actions>
-        </LyPageHeader>
+        @* The greeting on the company's colour: the one place on Home that says whose Lanyard this is. *@
+        <section class="home-hero" aria-labelledby="home-greeting">
+            <div class="home-hero-text">
+                <div class="home-hero-eyebrow">
+                    <span class="ly-num">@_now.ToString("dddd d MMMM")</span>
+                    @if (_shell.LocationName is not null)
+                    {
+                        <span aria-hidden="true">·</span>
+                        <span>@_shell.LocationName</span>
+                    }
+                </div>
+                <h1 class="home-hero-title" id="home-greeting">@Greeting@(FirstName is null ? "" : $", {FirstName}")</h1>
+                <p class="home-hero-summary">@Summary</p>
+            </div>
+            <div class="home-hero-clock ly-num" aria-label="@($"The time is {_now:HH:mm}")">@_now.ToString("HH:mm")</div>
+        </section>
 
         <div class="ly-grid ly-grid--4 home-stats">
             @if (_showShifts)

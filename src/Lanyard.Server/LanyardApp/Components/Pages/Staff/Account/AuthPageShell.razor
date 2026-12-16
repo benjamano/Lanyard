@@ -6,14 +6,16 @@
 <div class="auth">
     <div class="auth-panel">
         <header class="auth-brand">
+            <span class="auth-wordmark">Lan<span>λ</span>ard</span>
             @if (LogoUrl is not null)
             {
+                <span class="auth-brand-divider" aria-hidden="true"></span>
                 <img src="@LogoUrl" alt="@($"{BrandName} logo")" class="auth-brand-logo" onerror="this.style.display='none'" />
             }
-            else
+            else if (BrandName is not null)
             {
-                <span class="auth-brand-mark" aria-hidden="true">λ</span>
-                <span class="auth-brand-name">@(BrandName ?? "Lanyard")</span>
+                <span class="auth-brand-divider" aria-hidden="true"></span>
+                <span class="auth-brand-name">@BrandName</span>
             }
         </header>
 

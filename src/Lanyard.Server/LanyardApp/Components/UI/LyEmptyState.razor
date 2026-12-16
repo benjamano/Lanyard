@@ -1,5 +1,12 @@
 <div class="ly-empty @Class">
-    <div class="ly-empty-icon"><LyIcon Name="@Icon" Size="20" /></div>
+    @if (LanyardMark)
+    {
+        <div class="ly-empty-mark" aria-hidden="true">λ</div>
+    }
+    else
+    {
+        <div class="ly-empty-icon"><LyIcon Name="@Icon" Size="20" /></div>
+    }
     <p class="ly-empty-title">@Title</p>
     @if (Description is not null)
     {
@@ -13,6 +20,9 @@
 
 @code {
     [Parameter] public string Icon { get; set; } = "inbox";
+
+    // The Lanλard mark instead of an icon, for pages rather than empty lists (not found, errors).
+    [Parameter] public bool LanyardMark { get; set; }
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter] public RenderFragment? Description { get; set; }
     [Parameter] public RenderFragment? Actions { get; set; }

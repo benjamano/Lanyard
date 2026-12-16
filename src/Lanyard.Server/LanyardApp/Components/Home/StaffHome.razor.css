@@ -1,9 +1,84 @@
-.home-clock {
-    font-size: var(--ly-text-3xl);
-    font-weight: 300;
-    letter-spacing: -0.03em;
+.home-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 20px;
+    padding: 28px 32px;
+    border-radius: var(--ly-r-xl);
+    color: var(--ly-on-accent);
+    background:
+        radial-gradient(120% 90% at 100% 0%, color-mix(in oklab, var(--ly-accent) 72%, white 10%) 0%, transparent 60%),
+        linear-gradient(150deg, var(--ly-accent) 0%, color-mix(in oklab, var(--ly-accent) 62%, black) 100%);
+    box-shadow: 0 16px 40px -20px color-mix(in oklab, var(--ly-accent) 70%, transparent);
+}
+
+/* A fine grid fading out from the top right, and a big faint λ. */
+.home-hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image:
+        linear-gradient(color-mix(in oklab, var(--ly-on-accent) 9%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in oklab, var(--ly-on-accent) 9%, transparent) 1px, transparent 1px);
+    background-size: 36px 36px;
+    -webkit-mask-image: radial-gradient(ellipse 70% 90% at 90% 10%, black 10%, transparent 70%);
+    mask-image: radial-gradient(ellipse 70% 90% at 90% 10%, black 10%, transparent 70%);
+}
+
+.home-hero::after {
+    content: 'λ';
+    position: absolute;
+    right: 150px;
+    bottom: -72px;
+    z-index: -1;
+    font-size: 220px;
+    font-weight: 700;
     line-height: 1;
-    color: var(--ly-text-2);
+    opacity: 0.08;
+    pointer-events: none;
+}
+
+.home-hero-text {
+    min-width: 0;
+}
+
+.home-hero-eyebrow {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    opacity: 0.85;
+}
+
+.home-hero-title {
+    margin: 0;
+    color: inherit;
+    font-size: var(--ly-text-4xl);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+}
+
+.home-hero-summary {
+    margin: 10px 0 0;
+    max-width: 60ch;
+    font-size: var(--ly-text-lg);
+    opacity: 0.9;
+}
+
+.home-hero-clock {
+    flex: none;
+    font-size: 52px;
+    font-weight: 300;
+    letter-spacing: -0.04em;
+    line-height: 0.9;
+    opacity: 0.95;
 }
 
 .home-unit {
@@ -138,7 +213,11 @@
 }
 
 @media (max-width: 767.98px) {
-    .home-clock { display: none; }
+    .home-hero { padding: 20px; margin-bottom: 14px; border-radius: var(--ly-r-lg); }
+    .home-hero::after { right: -20px; bottom: -60px; font-size: 180px; }
+    .home-hero-title { font-size: var(--ly-text-2xl); }
+    .home-hero-summary { font-size: var(--ly-text-md); }
+    .home-hero-clock { display: none; }
     .home-stats { margin-bottom: 16px; }
     .home-columns { gap: 16px; }
     .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -21,6 +21,21 @@
     height: 36px;
 }
 
+.auth-wordmark {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    color: var(--ly-accent-text);
+}
+
+.auth-brand-divider {
+    width: 1px;
+    height: 22px;
+    margin: 0 4px;
+    background: var(--ly-border-strong);
+}
+
 .auth-brand-mark {
     display: grid;
     place-items: center;
@@ -42,7 +57,7 @@
 }
 
 .auth-brand-logo {
-    max-height: 36px;
+    max-height: 30px;
     max-width: 180px;
     object-fit: contain;
 }
@@ -61,7 +76,7 @@
 .auth-title {
     margin: 0;
     font-size: var(--ly-text-3xl);
-    font-weight: 620;
+    font-weight: 700;
     letter-spacing: -0.028em;
     line-height: 1.15;
 }
