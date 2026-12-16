@@ -362,7 +362,7 @@ body:has(.ly-shell) fluent-dialog [slot="title"] > .fluent-stack-horizontal > sv
     display: none;
 }
 
-body:has(.ly-shell) fluent-dialog [slot="title"] :is(h1, h2, h3, h4) {
+body:has(.ly-shell) fluent-dialog [slot="title"] :is(h1, h2, h3, h4, fluent-text) {
     margin: 0;
     font-size: 1.1875rem; /* 19 */
     font-weight: 650;
@@ -380,10 +380,12 @@ body:has(.ly-shell) fluent-dialog-body::part(actions) {
     padding-top: 8px;
 }
 
-/* Fields inside a dialog: one even gap, whatever margin classes the dialog used. */
-body:has(.ly-shell) fluent-dialog fluent-field {
-    margin-top: 0 !important;
-    margin-bottom: 14px !important;
+/* Fields in a dialog: Fluent's default margin (12px above and below, the overridable my-3-o class)
+   becomes one gap underneath, so the label sits close under the field before it. Margins a dialog
+   set on purpose (Margin classes are !important) still win. */
+body:has(.ly-shell) fluent-dialog fluent-field.my-3-o {
+    margin-top: 0;
+    margin-bottom: 14px;
 }
 
 @media (max-width: 767.98px) {
@@ -395,7 +397,7 @@ body:has(.ly-shell) fluent-dialog fluent-field {
         border-width: 1px 0 0;
         border-radius: 18px 18px 0 0;
         padding-bottom: env(safe-area-inset-bottom);
-        animation: ly-sheet-up 260ms var(--ly-ease-out) both;
+        animation: ly-sheet-up 260ms var(--ly-ease-out) backwards;
     }
 }
 
@@ -431,6 +433,24 @@ body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)
 body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):focus-within::part(root) {
     border-color: var(--ly-accent);
     box-shadow: 0 0 0 3px var(--ly-accent-ring);
+}
+
+/* Disabled and invalid keep their own look: the rules above would otherwise override Fluent's. */
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)[disabled]::part(root) {
+    border-color: var(--ly-border);
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-3);
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):is([aria-invalid="true"], .invalid)::part(root) {
+    border-color: var(--ly-danger);
+}
+
+/* Kept separate: a browser that doesn't know :state() drops the whole rule it's in. */
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):state(user-invalid)::part(root) {
+    border-color: var(--ly-danger);
 }
 
 body:has(.ly-shell) :is(fluent-text-input, fluent-number-input)::part(control) {

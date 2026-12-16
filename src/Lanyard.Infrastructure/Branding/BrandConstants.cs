@@ -41,12 +41,13 @@ public static class BrandConstants
         string.IsNullOrWhiteSpace(companyThemeColorHex) ? PrimaryColorHex : companyThemeColorHex;
 
     /// <summary>Near-black used for text on a pale company colour, where white would be unreadable.</summary>
-    public const string DarkTextOnColourHex = "#1b1b1f";
+    public const string DarkTextOnColourHex = "#16161a";
 
     /// <summary>
     /// White or near-black, whichever reads better on <paramref name="backgroundHex"/>: the WCAG
-    /// contrast ratio of each is compared and the higher one wins. Anything that isn't a 6-digit
-    /// hex colour gets white, the right answer for Lanyard's own indigo.
+    /// contrast ratio of each is compared and the higher one wins, white on a tie. The same rule and
+    /// dark as statusBarColor.js's onColor, so the server and the browser agree. Anything that isn't
+    /// a 6-digit hex colour gets white, the right answer for Lanyard's own indigo.
     /// </summary>
     public static string ReadableTextOn(string? backgroundHex)
     {
@@ -58,7 +59,7 @@ public static class BrandConstants
         double darkLuminance = RelativeLuminance(DarkTextOnColourHex)!.Value;
         double onWhite = 1.05 / (background + 0.05);
         double onDark = (background + 0.05) / (darkLuminance + 0.05);
-        return onDark > onWhite ? DarkTextOnColourHex : "#ffffff";
+        return onWhite >= onDark ? "#ffffff" : DarkTextOnColourHex;
     }
 
     /// <summary>WCAG relative luminance (0 = black, 1 = white) of a #rrggbb colour, or null if it can't be read.</summary>
