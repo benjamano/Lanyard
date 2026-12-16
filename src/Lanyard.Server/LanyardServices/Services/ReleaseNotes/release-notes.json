@@ -1573,7 +1573,18 @@
   },
   {
     "version": "1.4.84",
-    "releaseDate": "2026-12-09",
+    "releaseDate": "2026-12-15",
+    "summary": "The iPhone and Android app now opens on the sign-in screen, welcomes you on your first sign-in, and no longer shows pop-ups.",
+    "details": [
+      "The Lanyard app from the App Store or Google Play goes straight to the sign-in screen instead of the Lanyard homepage.",
+      "The first time you sign in on a phone, a few short welcome screens help you turn on notifications and set up Face ID or fingerprint sign-in. Every step can be skipped.",
+      "The app no longer shows pop-ups on its own, such as the install and notification reminders or the rating question.",
+      "Feedback in the app is now under Send feedback in the menu."
+    ]
+  },
+  {
+    "version": "1.4.85",
+    "releaseDate": "2026-12-16",
     "summary": "Kiosks stay confirmed for longer between uses.",
     "details": [
       "A kiosk now stays confirmed for 24 hours after it was last used, up from 12, so text you can edit on the screen is less likely to say the screen \"couldn't be confirmed as a kiosk\"."
