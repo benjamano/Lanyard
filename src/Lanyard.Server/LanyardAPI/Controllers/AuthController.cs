@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Email;
 using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.MobileApp;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
@@ -112,12 +113,7 @@ namespace Lanyard.API.Controllers
                     await _signInManager.SignInWithClaimsAsync(attempt.User!, rememberMe, attempt.Claims!);
                     UserCultureCookie.Append(Response, attempt.User!.PreferredCulture);
 
-                    if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-                    {
-                        return Redirect(returnUrl);
-                    }
-
-                    return Redirect("/");
+                    return Redirect(AfterSignInRedirect(returnUrl));
 
                 default:
                     return Redirect(BuildLoginErrorRedirect(SignInFailedMessage, company));
@@ -184,12 +180,7 @@ namespace Lanyard.API.Controllers
             UserCultureCookie.Append(Response, user.PreferredCulture);
             await HttpContext.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
 
-            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-            {
-                return Redirect(returnUrl);
-            }
-
-            return Redirect("/");
+            return Redirect(AfterSignInRedirect(returnUrl));
         }
 
         [EnableRateLimiting("ip-fixed")]
@@ -389,12 +380,7 @@ namespace Lanyard.API.Controllers
 
             _logger.LogInformation("{UserId} signed in with a passkey", user.Id);
 
-            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-            {
-                return Redirect(returnUrl);
-            }
-
-            return Redirect("/");
+            return Redirect(AfterSignInRedirect(returnUrl));
         }
 
         // Signing out is a state change, so it must not happen on a GET. The kiosk text widget
@@ -686,6 +672,21 @@ namespace Lanyard.API.Controllers
             }
 
             return "?" + string.Join("&", parts);
+        }
+
+        // Where a successful sign-in goes: the return URL if it's local, else Home. The store app's first
+        // sign-in on a phone goes through the welcome screens first (see LanyardAppWelcome).
+        private string AfterSignInRedirect(string? returnUrl)
+        {
+            string? localReturnUrl = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+            string destination = LanyardAppWelcome.AfterSignIn(Request.Headers.UserAgent.ToString(), LanyardAppWelcome.HasBeenWelcomed(Request), localReturnUrl);
+
+            if (destination.StartsWith(LanyardAppWelcome.WelcomePath, StringComparison.Ordinal))
+            {
+                LanyardAppWelcome.MarkWelcomed(Response);
+            }
+
+            return destination;
         }
 
         private static string BuildLoginErrorRedirect(string error, int? companyId)

@@ -459,6 +459,7 @@ builder.Services.AddSingleton<IDemoDirectory, DemoDirectory>();
 builder.Services.AddScoped<IDemoGuard, DemoGuard>();
 builder.Services.AddScoped<Lanyard.App.Components.Demo.DemoBrandingState>();
 builder.Services.AddScoped<Lanyard.App.Components.Notifications.CornerPromptCoordinator>();
+builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.FeedbackPanelState>();
 builder.Services.AddScoped<IWebsiteBrandingService, WebsiteBrandingService>();
 // Fetches websites demo visitors paste in: public internet only (PublicAddressGuard), briefly.
 builder.Services.AddHttpClient(WebsiteBrandingService.HttpClientName, client =>
@@ -753,6 +754,21 @@ app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// The store app opens on the sign-in page, never the public homepage that sells Lanyard to venues.
+// This covers full page loads; MainLayout covers navigating to "/" inside an open app.
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsGet(context.Request.Method)
+        && Lanyard.Application.Services.MobileApp.LanyardAppWelcome.ShouldSkipPublicHome(context.Request.Path.Value ?? string.Empty,
+            context.User.Identity?.IsAuthenticated == true, context.Request.Headers.UserAgent.ToString()))
+    {
+        context.Response.Redirect("/login");
+        return;
+    }
+
+    await next();
+});
 
 app.UseAntiforgery();
 

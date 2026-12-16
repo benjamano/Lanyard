@@ -4,6 +4,7 @@
 @implements IDisposable
 
 @inject NavigationManager NavigationManager
+@inject FeedbackPanelState FeedbackPanel
 @inject ISecurityService SecurityService
 @inject AuthenticationStateProvider AuthStateProvider
 @inject Lanyard.Application.Services.Feedback.IFeedbackService Feedback
@@ -364,6 +365,14 @@
                                IconActive="@(new Icons.Filled.Size20.QuestionCircle())">
                     Help
                 </FluentNavItem>
+                @* The iPhone and Android app has no header Feedback button (see MainLayout), so it's here. *@
+                @if (ShowFeedback)
+                {
+                    <FluentNavItem OnClick="@(() => FeedbackPanel.Open())" IconRest="@(new Icons.Regular.Size20.PersonFeedback())"
+                                   IconActive="@(new Icons.Filled.Size20.PersonFeedback())">
+                        Send feedback
+                    </FluentNavItem>
+                }
                 <FluentNavItem Href="/account/manage" IconRest="@(new Icons.Regular.Size20.Person())"
                                IconActive="@(new Icons.Filled.Size20.Person())">
                     @_displayName
@@ -386,6 +395,8 @@
 
 @code {
     [Parameter] public string? CompanyLogoUrl { get; set; }
+
+    [Parameter] public bool ShowFeedback { get; set; }
 
     private bool _isAuthenticated;
     private bool _isAdmin;

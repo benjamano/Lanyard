@@ -1,0 +1,199 @@
+.welcome-page {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+    min-height: 100%;
+    padding: 8px 0 24px;
+}
+
+.welcome-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    max-width: 460px;
+    padding: 20px 20px 24px;
+    border-radius: var(--borderRadiusXLarge, 12px);
+    background: var(--colorNeutralBackground1);
+    border: 1px solid var(--colorNeutralStroke2);
+    text-align: center;
+}
+
+.welcome-loading {
+    min-height: 240px;
+    justify-content: center;
+}
+
+.welcome-top {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 32px;
+}
+
+/* The help button sits at the right without pushing the dots off centre. */
+.welcome-top ::deep > :last-child {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+}
+
+.welcome-dots {
+    display: flex;
+    gap: 8px;
+}
+
+.welcome-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--colorNeutralStroke1);
+    transition: width 160ms ease, background-color 160ms ease;
+}
+
+.welcome-dot.is-past {
+    background: var(--colorBrandBackground);
+    opacity: 0.5;
+}
+
+.welcome-dot.is-current {
+    width: 22px;
+    border-radius: 4px;
+    background: var(--colorBrandBackground);
+}
+
+.welcome-hero {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 88px;
+    height: 88px;
+    margin-top: 8px;
+    border-radius: 50%;
+    background: var(--colorBrandBackground2);
+}
+
+.welcome-hero.is-success {
+    background: var(--colorStatusSuccessBackground1);
+}
+
+.welcome-title {
+    margin: 4px 0 0;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 600;
+}
+
+.welcome-text {
+    margin: 0;
+    max-width: 380px;
+    font-size: 15px;
+    line-height: 22px;
+}
+
+.welcome-muted {
+    color: var(--colorNeutralForeground3);
+    font-size: 14px;
+}
+
+.welcome-done {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    text-align: left;
+    padding: 12px 14px;
+    border-radius: var(--borderRadiusLarge, 8px);
+    background: var(--colorStatusSuccessBackground1);
+    border: 1px solid var(--colorStatusSuccessBorder1);
+}
+
+.welcome-done ::deep svg {
+    flex: 0 0 auto;
+    margin-top: 1px;
+}
+
+.welcome-summary {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+}
+
+.welcome-summary li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Big, full-width buttons stacked: they're tapped with a thumb on a phone. */
+.welcome-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    max-width: 340px;
+    margin-top: 8px;
+}
+
+.welcome-actions ::deep fluent-button,
+.welcome-actions ::deep .fluent-button,
+.welcome-actions > * {
+    width: 100%;
+}
+
+.welcome-enable {
+    font: inherit;
+    font-weight: 600;
+    font-size: 14px;
+    min-height: 40px;
+    padding: 8px 20px;
+    border-radius: var(--borderRadiusMedium, 4px);
+    border: 1px solid transparent;
+    background: var(--colorBrandBackground);
+    color: var(--colorNeutralForegroundOnBrand);
+    cursor: pointer;
+}
+
+.welcome-enable:hover {
+    background: var(--colorBrandBackgroundHover);
+}
+
+.welcome-enable:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.welcome-back {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--borderRadiusMedium, 4px);
+    background: transparent;
+    color: var(--colorNeutralForeground2);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.welcome-back:hover {
+    background: var(--colorSubtleBackgroundHover);
+}
+
+/* 24px icons drawn large: the icon set has no 48px hand-wave or passkey. */
+.welcome-hero ::deep svg {
+    width: 44px;
+    height: 44px;
+}

@@ -65,7 +65,7 @@
 
     // Pages where a popup would get in the way. (Kiosks and the clock-in terminal use EmptyLayout,
     // so this component isn't on them at all.)
-    private static readonly string[] ExcludedPrefixes = ["/login", "/logout", "/handlelogout", "/rota/scan", "/account", "/manage/feedback"];
+    private static readonly string[] ExcludedPrefixes = ["/login", "/logout", "/handlelogout", "/rota/scan", "/account", "/manage/feedback", "/welcome"];
 
     private readonly CancellationTokenSource _cts = new();
     private string? _userId;
