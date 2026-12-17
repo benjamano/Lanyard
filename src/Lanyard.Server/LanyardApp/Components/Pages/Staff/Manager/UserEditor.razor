@@ -514,6 +514,10 @@ else
 
         isSavingDetails = true;
 
+        // What was saved before, so a failed save leaves `user` as it was and the save bar still says
+        // something is unsaved.
+        (string? firstName, string? lastName, string? phone) = (user.FirstName, user.LastName, user.PhoneNumber);
+
         try
         {
             user.FirstName = detailsModel.FirstName;
@@ -526,6 +530,7 @@ else
         }
         catch (Exception ex)
         {
+            (user.FirstName, user.LastName, user.PhoneNumber) = (firstName, lastName, phone);
             ToastService.ShowError($"Error updating user: {ex.Message}");
         }
         finally

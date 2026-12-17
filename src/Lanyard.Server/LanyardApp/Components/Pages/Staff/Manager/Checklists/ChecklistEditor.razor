@@ -429,7 +429,9 @@
             return;
         }
 
-        savedSettings = result.Data;
+        // Show what was actually saved (trimmed, unused due values cleared), so the clean snapshot and
+        // Discard both start from it.
+        FillSettings(result.Data);
         MarkClean();
         _toastService.ShowSuccess($"{result.Data.Name} saved.");
     }

@@ -381,11 +381,21 @@
 
     private void MarkClean() => cleanSnapshot = Snapshot();
 
-    private void Discard()
+    private async Task Discard()
     {
-        if (existing is not null)
+        if (existing is null)
         {
-            ShowBooking(existing);
+            return;
+        }
+
+        int? shownLocation = locationId;
+        ShowBooking(existing);
+
+        // Changing location loaded that location's hosts and party types; put the saved location's back.
+        if (locationId != shownLocation)
+        {
+            await LoadLocationListsAsync();
+            MarkClean();
         }
     }
 

@@ -624,6 +624,12 @@ else
         }
         else
         {
+            // What the server stored (it trims the text, and a Manager's course stays at their location).
+            if (result.Data is not null)
+            {
+                ApplyDetails(course, CaptureDetails(result.Data));
+            }
+
             savedDetails = CaptureDetails(course);
             _toastService.ShowSuccess("Course details saved.");
         }

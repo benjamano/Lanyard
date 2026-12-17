@@ -223,3 +223,6 @@ html[data-look="new"] .editor-section {
     /* The jump row lands each section just under itself rather than behind it. */
     scroll-margin-top: 64px;
 }
+
+/* The jump row undoes the content area's 12px; this page adds 8px of its own. */
+.checklist-editor ::deep .ly-section-nav { margin-inline: -20px; }
