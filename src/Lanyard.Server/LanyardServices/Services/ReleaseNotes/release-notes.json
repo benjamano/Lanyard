@@ -1612,6 +1612,7 @@
       "Time off requests, Shift requests, Checklists today, checklist readings, What's on, Announcements, Operations alerts and dashboards are redesigned in the preview: a clear title with what's waiting, filters in one row, and Announcements as a list that works on a phone.",
       "The set-up pages are redesigned in the preview too: Rota settings, Positions, Staff, Time off types, Shift templates, Holidays, Clock-in terminals, Party settings, Roles, Staff set-up, Onboarding, Staff document types and Chat channels. Rota settings is grouped into sections, with a save bar that stays in view once you change something.",
       "The party, checklist, training course and user editors are redesigned in the preview too. Their save button is on a bar that says when something isn't saved and offers Discard, and on a phone a row of buttons under the title jumps to each part of a long form.",
+      "In the preview, leaving Rota settings or an editor with unsaved changes asks \"Leave without saving?\" first, and closing the tab gets the browser's warning.",
       "In both looks: saving a section or quiz question on a training course no longer undoes course details you'd changed but not saved yet.",
       "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list."
     ]

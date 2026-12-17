@@ -135,7 +135,7 @@ else
 
                         @if (Look.IsNew)
                         {
-                            <LySaveBar Dirty="@DetailsDirty" Saving="@isSavingDetails" OnSave="@SaveDetailsFromBarAsync"
+                            <LySaveBar Dirty="@DetailsDirty" GuardWhen="@(() => DetailsDirty)" Saving="@isSavingDetails" OnSave="@SaveDetailsFromBarAsync"
                                        OnDiscard="@DiscardDetails" SaveLabel="Save details" />
                         }
                         else
@@ -318,7 +318,11 @@ else
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     // The Details tab differs from what's saved on the user (blank and missing count as the same).
-    private bool DetailsDirty => user is not null
+    // Set once the account has been deleted or erased, so leaving for the Users page doesn't ask
+    // about unsaved details that no longer have anywhere to go.
+    private bool accountGone;
+
+    private bool DetailsDirty => user is not null && !accountGone
         && ((detailsModel.FirstName ?? string.Empty) != (user.FirstName ?? string.Empty)
             || (detailsModel.LastName ?? string.Empty) != (user.LastName ?? string.Empty)
             || (detailsModel.PhoneNumber ?? string.Empty) != (user.PhoneNumber ?? string.Empty));
@@ -646,6 +650,7 @@ else
 
         await _securityService.DeleteUserAsync(user.Id);
 
+        accountGone = true;
         _navigationManager.NavigateTo("/manage/users");
     }
 
@@ -688,6 +693,7 @@ else
         }
 
         ToastService.ShowSuccess("The account has been deleted.");
+        accountGone = true;
         _navigationManager.NavigateTo("/manage/users");
     }
 
@@ -745,6 +751,7 @@ else
             return;
         }
 
+        accountGone = true;
         _navigationManager.NavigateTo("/manage/users");
     }
 
