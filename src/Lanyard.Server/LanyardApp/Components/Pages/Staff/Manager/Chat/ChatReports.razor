@@ -15,6 +15,119 @@
 
 @* Messages people at this location have reported. Each shows only the reported message as it was
    when reported - never the conversation around it. *@
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Eyebrow>Communication</Eyebrow>
+        <Title>Chat reports</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.ChatModeration" Topic="reports" />
+        </Actions>
+    </LyPageHeader>
+
+    <div class="rp-new">
+        <div class="rp-toolbar">
+            @if (locationOptions.Count > 1)
+            {
+                <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              Label="Location" Width="320px" />
+            }
+            <div class="rp-seg">
+                <LySegmented TValue="bool" Options="@FilterOptions" Value="@openOnly" ValueChanged="@SetFilterAsync" AriaLabel="Which reports to show" />
+            </div>
+        </div>
+
+        @if (loadError is not null)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else if (reports is null)
+        {
+            <div class="rp-loading" aria-busy="true" aria-label="Loading reports"></div>
+        }
+        else if (reports.Count == 0)
+        {
+            <LyCard>
+                <LyEmptyState Icon="shield-check" Title="@(openOnly ? "No reports waiting" : "No reports in the last 90 days")" />
+            </LyCard>
+        }
+        else
+        {
+            @foreach (ChatReportView view in reports)
+            {
+                ChatReport report = view.Report;
+
+                <LyCard Class="rp-card">
+                    <ChildContent>
+                        <div class="rp-top">
+                            <div class="rp-who">
+                                <span class="rp-name">@view.ReportedName</span>
+                                <span class="rp-meta">Reported by @view.ReporterName · @RotaTime.ToVenueLocal(report.CreatedUtc).ToString("ddd d MMM, HH:mm", RotaFormat.Uk)</span>
+                            </div>
+                            <LyBadge Tone="@StatusColor(report.Status).ToLyTone()">@StatusLabel(report.Status)</LyBadge>
+                        </div>
+
+                        <div class="rp-reason">@ReasonLabel(report.Reason) · @view.WhereLabel</div>
+
+                        <div class="rp-snapshot">
+                            <div class="rp-meta">Sent @RotaTime.ToVenueLocal(report.MessageSentUtc).ToString("ddd d MMM, HH:mm", RotaFormat.Uk)@(view.MessageStillVisible ? string.Empty : " · no longer visible")</div>
+                            <div class="rp-snapshot-body">@((MarkupString)report.MessageHtmlSnapshot)</div>
+                        </div>
+
+                        @if (report.Details is string details)
+                        {
+                            <div class="rp-details">“@details”</div>
+                        }
+
+                        @if (report.Status != ChatReportStatus.Open && report.Outcome is string outcome)
+                        {
+                            <div class="rp-meta">Note: @outcome</div>
+                        }
+
+                        @if (report.Status == ChatReportStatus.Open)
+                        {
+                            <div class="rp-actions">
+                                <LyButton OnClick="() => ResolveAsync(view, true)">Dismiss</LyButton>
+                                <LyButton Variant="LyVariant.Primary" OnClick="() => ResolveAsync(view, false)">Take action</LyButton>
+                            </div>
+                        }
+                    </ChildContent>
+                </LyCard>
+            }
+        }
+
+        @if (suspensions is { Count: > 0 })
+        {
+            <LyCard Title="Suspended from posting" Flush="true">
+                <ul class="ly-list">
+                    @foreach (ChatSuspensionView suspension in suspensions)
+                    {
+                        <li class="ly-list-row rp-row">
+                            <div class="ly-list-main">
+                                <span class="ly-list-title">@suspension.Name</span>
+                                <span class="ly-list-meta rp-wrap">
+                                    @(suspension.Suspension.UntilUtc is DateTime until ? $"Until {RotaTime.ToVenueLocal(until).ToString("ddd d MMM, HH:mm", RotaFormat.Uk)}" : "Until lifted")
+                                    · by @suspension.ImposedByName · @suspension.Suspension.Reason
+                                </span>
+                            </div>
+                            @if (suspension.Suspension.UserId == currentUserId && scope?.IsAdmin != true)
+                            {
+                                <span class="rp-meta">Another manager needs to lift this.</span>
+                            }
+                            else
+                            {
+                                <LyButton Size="LySize.Small" OnClick="() => LiftAsync(suspension)">Lift</LyButton>
+                            }
+                        </li>
+                    }
+                </ul>
+            </LyCard>
+        }
+    </div>
+}
+else
+{
 <div class="reports-page">
     <div class="reports-toolbar">
         @if (locationOptions.Count > 1)
@@ -121,8 +234,17 @@
         </section>
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> FilterOptions =
+    [
+        (true, "Open", null),
+        (false, "Last 90 days", null)
+    ];
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 

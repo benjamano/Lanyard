@@ -102,3 +102,48 @@
         padding: 16px;
     }
 }
+
+/* Preview look ------------------------------------------------------------------------------- */
+
+html[data-look="new"] body:has(.ly-shell) .whats-new {
+    max-width: 760px;
+    margin: 0;
+    padding: 0 0 48px;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] body:has(.ly-shell) .whats-new-release {
+    padding: 18px 20px;
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+}
+
+html[data-look="new"] body:has(.ly-shell) .whats-new-meta {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+html[data-look="new"] body:has(.ly-shell) .whats-new-version {
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    color: var(--ly-text);
+    font-variant-numeric: tabular-nums;
+}
+
+html[data-look="new"] body:has(.ly-shell) .whats-new-summary { color: var(--ly-text-2); }
+
+html[data-look="new"] body:has(.ly-shell) .whats-new-more summary {
+    font-size: var(--ly-text-sm);
+    font-weight: 540;
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] body:has(.ly-shell) .whats-new-more summary:hover { color: var(--ly-text); }
+
+html[data-look="new"] body:has(.ly-shell) .whats-new-details {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] body:has(.ly-shell) .whats-new-empty { color: var(--ly-text-3); }
