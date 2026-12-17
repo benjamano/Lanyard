@@ -52,7 +52,16 @@
             <LyCard Title="Clips" Flush="true">
                 @if (clips.Count == 0)
                 {
-                    <LyEmptyState Icon="megaphone" Title="No audio clips yet" />
+                    @if (canAdd)
+                    {
+                        <LyEmptyState Icon="megaphone" Title="No audio clips yet" />
+                    }
+                    else
+                    {
+                        <LyEmptyState Icon="megaphone" Title="No audio clips yet">
+                            <Description>Ask a manager to add some.</Description>
+                        </LyEmptyState>
+                    }
                 }
                 else
                 {

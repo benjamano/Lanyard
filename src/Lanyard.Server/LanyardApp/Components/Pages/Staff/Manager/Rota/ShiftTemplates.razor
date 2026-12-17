@@ -36,6 +36,7 @@
                           AriaLabel="Location" Title="Location" Width="280px" />
         }
         <FluentCheckbox Label="Show archived" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" />
+        <LyButton Class="st-related" Variant="LyVariant.Ghost" Size="LySize.Small" IconEnd="arrow-right" Href="@HolidaysLink">Holidays</LyButton>
     </div>
 
     @if (openSuggestions is TemplateSuggestionRun newRun)
@@ -83,12 +84,7 @@
         @if (templates.Count == 0)
         {
             <LyCard>
-                <LyEmptyState Icon="calendar-clock" Title="No shift templates yet">
-                    <Description>
-                        Add one for each regular shift, for example Saturday AM 09:00 to 14:00. Then use Auto-build on the rota
-                        to fill a week or a month in one go.
-                    </Description>
-                </LyEmptyState>
+                <LyEmptyState Icon="calendar-clock" Title="No shift templates yet" />
             </LyCard>
         }
         else

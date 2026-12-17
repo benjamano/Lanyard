@@ -55,7 +55,7 @@
             @if (_announcements.Count == 0)
             {
                 <LyCard>
-                    <LyEmptyState Icon="megaphone" Title="No announcements yet" />
+                    <LyEmptyState Icon="megaphone" Title="@EmptyTitle" />
                 </LyCard>
             }
             else
@@ -232,6 +232,11 @@ else
 
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // An admin looking at one location may have announcements elsewhere, so say which location is empty.
+    private string EmptyTitle => _currentScope?.IsAdmin == true && !_allLocations
+        ? $"No announcements at {_currentScope.LocationDisplayName ?? "this location"}"
+        : "No announcements yet";
 
     private string? NewLookSummary
     {

@@ -161,6 +161,9 @@
 
 .st-filterbar ::deep fluent-field { margin: 0; }
 
+/* The related page, for this location, at the far end of the filter row. */
+.st-filterbar ::deep .st-related { margin-left: auto; }
+
 .st-suggestion-actions {
     display: flex;
     gap: 8px;

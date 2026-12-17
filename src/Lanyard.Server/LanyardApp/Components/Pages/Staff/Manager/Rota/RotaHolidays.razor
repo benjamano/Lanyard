@@ -33,6 +33,7 @@
                           AriaLabel="Location" Title="Location" Width="280px" />
         }
         <FluentCheckbox Label="Show past" Value="@showPast" ValueChanged="@OnShowPastChanged" />
+        <LyButton Class="rh-related" Variant="LyVariant.Ghost" Size="LySize.Small" IconEnd="arrow-right" Href="@TemplatesLink">Shift templates</LyButton>
     </div>
 
     @if (loadError is not null)
