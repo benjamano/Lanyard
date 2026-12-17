@@ -503,25 +503,7 @@ else
         Navigation.NavigateTo(BackLinkHref);
     }
 
-    private static string CompanyInitials(string name)
-    {
-        string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-        if (words.Length > 1)
-        {
-            return string.Concat(words.Take(3).Select(x => char.ToUpperInvariant(x[0])));
-        }
-
-        if (words.Length == 0)
-        {
-            return "?";
-        }
-
-        // One word: its capitals and digits ("Play2Day" is P2D), or else its first two letters.
-        string marks = string.Concat(words[0].Where((x, i) => i == 0 || char.IsUpper(x) || char.IsDigit(x)).Take(3));
-
-        return (marks.Length > 1 ? marks : words[0][..Math.Min(2, words[0].Length)]).ToUpperInvariant();
-    }
+    private static string CompanyInitials(string name) => BrandConstants.CompanyInitials(name);
 
     private void SelectCompany(int companyId)
     {

@@ -22,7 +22,7 @@
                             }
                         </FluentStack>
 
-                        <FluentTextInput @bind-Value="companyName" Label="Company name" Class="clm-full-width"
+                        <FluentTextInput @bind-Value="companyName" Immediate="true" ImmediateDelay="300" Label="Company name" Class="clm-full-width"
                                          Margin="@Margin.Bottom0" />
                         <FluentColorPickerInput @bind-Value="companyThemeColor" Label="Theme color"
                                                 Class="clm-full-width" View="@ColorPickerView.SwatchPalette" Margin="@Margin.Top0" />
@@ -36,6 +36,8 @@
                                 A logo is set. Upload a file to replace it, or clear it.
                             </FluentText>
                         }
+
+                        <CompanyBrandPreview ThemeColorHex="@companyThemeColor" CompanyName="@companyName" LogoUrl="@companyLogoPreviewUrl" />
 
                         <FileUploader Id="company-background-image-uploader" Accept=" image/*" MaximumFileSize="@(5 * 1024 * 1024)"
                                       OnFileUploaded="OnBackgroundImageUploaded" Label="Upload a login background image (optional)"
