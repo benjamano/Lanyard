@@ -13,6 +13,38 @@
 <PageTitle>Checklists today</PageTitle>
 
 <div class="checklists-today">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>Rota</Eyebrow>
+            <Title>Checklists today</Title>
+            <Description>What has been ticked, by whom and when, and what was missed. <a href="@SetupLink">Set up checklists</a>.</Description>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="today" />
+            </Actions>
+        </LyPageHeader>
+
+        <div class="today-filterbar">
+            @if (locationOptions.Count > 1)
+            {
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Title="Location" Width="200px" />
+            }
+            <div class="today-stepper" role="group" aria-label="Day">
+                <LyButton Icon="chevron-left" AriaLabel="Previous day" Title="Previous day" OnClick="@(() => ShowDayAsync(day.AddDays(-1)))" />
+                <FluentDatePicker TValue="DateTime?" Value="@day.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnDayChanged"
+                                  AriaLabel="Day" Culture="@RotaFormat.Uk" Width="150px" />
+                <LyButton Icon="chevron-right" AriaLabel="Next day" Title="Next day" Disabled="@(day >= today)" OnClick="@(() => ShowDayAsync(day.AddDays(1)))" />
+            </div>
+            @if (day != today)
+            {
+                <LyButton Variant="LyVariant.Ghost" OnClick="@(() => ShowDayAsync(today))">Back to today</LyButton>
+            }
+        </div>
+    }
+    else
+    {
     <div class="today-header">
         <div class="today-heading">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Checklists today</FluentText>
@@ -40,10 +72,18 @@
                           Disabled="@(day >= today)" OnClick="@(() => ShowDayAsync(day.AddDays(1)))" />
         </FluentStack>
     </div>
+    }
 
     @if (loadError is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        @if (Look.IsNew)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        }
     }
     else if (board is null)
     {
@@ -56,7 +96,13 @@
     {
         <FluentText Weight="TextWeight.Semibold" Class="today-day-title">@DayTitle</FluentText>
 
-        @if (board.Runs.Count == 0)
+        @if (board.Runs.Count == 0 && Look.IsNew)
+        {
+            <LyCard>
+                <LyEmptyState Icon="list-checks" Title="@($"No checklists ran at {board.LocationName} on this day")" />
+            </LyCard>
+        }
+        else if (board.Runs.Count == 0)
         {
             <FluentCard Height="auto">
                 <FluentText>No checklists ran at @board.LocationName on this day.</FluentText>
@@ -101,9 +147,18 @@
                                 {
                                     <span class="history-run">
                                         <span>@row.Name</span>
-                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="@ChecklistDisplay.StatusColor(row.Status)">
-                                            @ChecklistDisplay.StatusLabel(row.Status, row.VenueDate == today) @row.Done/@row.Total
-                                        </FluentBadge>
+                                        @if (Look.IsNew)
+                                        {
+                                            <LyBadge Tone="@ChecklistDisplay.StatusColor(row.Status).ToLyTone()">
+                                                @ChecklistDisplay.StatusLabel(row.Status, row.VenueDate == today) @row.Done/@row.Total
+                                            </LyBadge>
+                                        }
+                                        else
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="@ChecklistDisplay.StatusColor(row.Status)">
+                                                @ChecklistDisplay.StatusLabel(row.Status, row.VenueDate == today) @row.Done/@row.Total
+                                            </FluentBadge>
+                                        }
                                     </span>
                                 }
                             </span>
@@ -116,6 +171,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private record LocationOption(int Id, string Name);
 
     private const int HistoryDays = 14;

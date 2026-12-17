@@ -12,6 +12,45 @@
 <PageTitle>What's on</PageTitle>
 
 <div class="wo-page">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>What's on</Eyebrow>
+            <Title>
+                @RangeLabel
+                @if (!week && date == today)
+                {
+                    <LyBadge Tone="LyTone.Accent" Class="wo-today-badge">Today</LyBadge>
+                }
+            </Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.WhatsOn" Topic="@(week ? "week" : "day")" />
+                <LyButton Variant="LyVariant.Primary" Icon="plus" Href="@NewPartyHref">Book a party</LyButton>
+            </Actions>
+        </LyPageHeader>
+
+        <div class="wo-filterbar">
+            <LySegmented TValue="bool" Options="@ViewOptions" Value="@week" ValueChanged="@(w => Go(date, w))" AriaLabel="Day or week" />
+            <div class="wo-stepper" role="group" aria-label="@(week ? "Week" : "Day")">
+                <LyButton Icon="chevron-left" AriaLabel="@(week ? "Previous week" : "Previous day")" Title="@(week ? "Previous week" : "Previous day")"
+                          OnClick="@(() => Go(date.AddDays(week ? -7 : -1), week))" />
+                <LyButton Disabled="@(date == today)" OnClick="@(() => Go(today, week))">Today</LyButton>
+                <LyButton Icon="chevron-right" AriaLabel="@(week ? "Next week" : "Next day")" Title="@(week ? "Next week" : "Next day")"
+                          OnClick="@(() => Go(date.AddDays(week ? 7 : 1), week))" />
+            </div>
+            <FluentDatePicker TValue="DateTime?" Value="@date.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnDatePicked"
+                              AriaLabel="Go to date" Culture="@RotaFormat.Uk" Width="150px" />
+            @if (locationOptions.Count > 1)
+            {
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Title="Location" Width="200px" />
+            }
+            <FluentCheckbox Label="Show cancelled" Value="@includeCancelled" ValueChanged="@OnIncludeCancelledChanged" />
+        </div>
+    }
+    else
+    {
     <div class="wo-toolbar">
         @if (locationOptions.Count > 1)
         {
@@ -56,10 +95,18 @@
             </FluentAnchorButton>
         </div>
     </div>
+    }
 
     @if (loadError is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        @if (Look.IsNew)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        }
     }
     else if (range is null)
     {
@@ -72,7 +119,14 @@
     {
         @foreach (string warning in range.Warnings)
         {
-            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@warning</FluentMessageBar>
+            @if (Look.IsNew)
+            {
+                <LyAlert Tone="LyTone.Warning">@warning</LyAlert>
+            }
+            else
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@warning</FluentMessageBar>
+            }
         }
 
         @if (week)
@@ -86,7 +140,13 @@
 
             <div class="wo-day">
                 <div class="wo-day-main">
-                    @if (day.Items.Count == 0)
+                    @if (day.Items.Count == 0 && Look.IsNew)
+                    {
+                        <LyCard Class="wo-empty">
+                            <LyEmptyState Icon="calendar" Title="@($"Nothing booked on {date.ToString("dddd d MMMM", RotaFormat.Uk)}")" />
+                        </LyCard>
+                    }
+                    else if (day.Items.Count == 0)
                     {
                         <FluentCard Height="auto" Class="wo-empty">
                             <FluentText>Nothing booked on @date.ToString("dddd d MMMM", RotaFormat.Uk).</FluentText>
@@ -115,6 +175,11 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> ViewOptions =
+        [(false, "Day", null), (true, "Week", null)];
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 

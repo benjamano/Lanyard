@@ -18,6 +18,19 @@
    automation rules and (later) staff. New ones arrive without a reload, and are read out by the
    live region below. *@
 <div class="ops-page">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>Management</Eyebrow>
+            <Title>Operations alerts</Title>
+            <Description>@(_counts is null ? "Problems Lanyard has noticed at your locations." : CountsText(_counts))</Description>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.OperationsAlerts" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
     <div class="ops-header">
         <div class="ops-heading">
             <h1 class="ops-title">Operations alerts</h1>
@@ -28,9 +41,27 @@
         </div>
         <HelpButton AreaKey="@HelpRegistry.OperationsAlerts" />
     </div>
+    }
 
     <div class="visually-hidden" aria-live="polite" aria-atomic="true">@_announcement</div>
 
+    @if (Look.IsNew)
+    {
+        <div class="ops-filterbar">
+            <LySegmented TValue="bool" Options="@ViewOptions" Value="@_showHistory" ValueChanged="@ShowHistoryAsync" AriaLabel="Which alerts to show" />
+            <FluentSelect TOption="FilterOption" TValue="string" Items="@TypeOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
+                          Value="@_type" ValueChanged="@(v => SetFilterAsync(() => _type = v))" AriaLabel="Type" Title="Type" Width="180px" />
+            <FluentSelect TOption="FilterOption" TValue="string" Items="@SeverityOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
+                          Value="@_severity" ValueChanged="@(v => SetFilterAsync(() => _severity = v))" AriaLabel="Severity" Title="Severity" Width="170px" />
+            @if (_viewer?.Scope.IsAdmin == true && _locationOptions.Count > 2)
+            {
+                <FluentSelect TOption="FilterOption" TValue="string" Items="@_locationOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
+                              Value="@_location" ValueChanged="@(v => SetFilterAsync(() => _location = v))" AriaLabel="Location" Title="Location" Width="190px" />
+            }
+        </div>
+    }
+    else
+    {
     <div class="ops-toolbar">
         <div class="ops-views" role="group" aria-label="Which alerts to show">
             <FluentButton Appearance="@(_showHistory ? ButtonAppearance.Outline : ButtonAppearance.Primary)"
@@ -51,14 +82,32 @@
             }
         </div>
     </div>
+    }
 
     @if (_error is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
+        @if (Look.IsNew)
+        {
+            <LyAlert Tone="LyTone.Danger">@_error</LyAlert>
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
+        }
     }
     else if (_items is null)
     {
         <FluentProgressBar />
+    }
+    else if (_items.Count == 0 && Look.IsNew)
+    {
+        <LyCard role="status">
+            <LyEmptyState Icon="circle-check" Title="@(_showHistory ? "No alerts were resolved in the last 90 days" : "Nothing needs attention right now")">
+                <Description>
+                    @(_showHistory ? "Resolved alerts stay here for 90 days." : "Kiosks going offline, automation rules failing and other problems appear here as soon as Lanyard notices them.")
+                </Description>
+            </LyEmptyState>
+        </LyCard>
     }
     else if (_items.Count == 0)
     {
@@ -81,15 +130,27 @@
         @if (_showHistory && _items.Count < _historyTotal)
         {
             <div class="ops-more">
-                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="LoadMoreHistoryAsync">
-                    Show more (@(_historyTotal - _items.Count) left)
-                </FluentButton>
+                @if (Look.IsNew)
+                {
+                    <LyButton OnClick="LoadMoreHistoryAsync">Show more (@(_historyTotal - _items.Count) left)</LyButton>
+                }
+                else
+                {
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="LoadMoreHistoryAsync">
+                        Show more (@(_historyTotal - _items.Count) left)
+                    </FluentButton>
+                }
             </div>
         }
     }
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> ViewOptions =
+        [(false, "Open", null), (true, "History (90 days)", null)];
+
     private record FilterOption(string Value, string Label);
 
     private const string Any = "";

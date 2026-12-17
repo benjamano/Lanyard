@@ -74,3 +74,18 @@
     font-size: 0.9rem;
     overflow-wrap: anywhere;
 }
+
+/* Preview look: a plain hairline card, no coloured edge. */
+html[data-look="new"] .wo-card {
+    padding: 14px 16px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .wo-card:hover,
+html[data-look="new"] .wo-card:focus-visible {
+    border-color: var(--ly-border-strong);
+    box-shadow: none;
+    background: var(--ly-surface-2);
+}

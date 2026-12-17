@@ -11,7 +11,14 @@
             <h2 id="@HeadingId" class="run-name">@Run.Name</h2>
             <span class="run-due">@DueText</span>
         </div>
-        <FluentBadge Appearance="BadgeAppearance.Tint" Color="@ChecklistDisplay.StatusColor(Run.Status)">@ChecklistDisplay.StatusLabel(Run.Status, IsToday)</FluentBadge>
+        @if (Look.IsNew)
+        {
+            <LyBadge Tone="@ChecklistDisplay.StatusColor(Run.Status).ToLyTone()" Dot="true">@ChecklistDisplay.StatusLabel(Run.Status, IsToday)</LyBadge>
+        }
+        else
+        {
+            <FluentBadge Appearance="BadgeAppearance.Tint" Color="@ChecklistDisplay.StatusColor(Run.Status)">@ChecklistDisplay.StatusLabel(Run.Status, IsToday)</FluentBadge>
+        }
     </div>
 
     @if (!string.IsNullOrEmpty(Run.Description))
@@ -140,6 +147,8 @@
 </section>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required ChecklistRunView Run { get; set; }
 

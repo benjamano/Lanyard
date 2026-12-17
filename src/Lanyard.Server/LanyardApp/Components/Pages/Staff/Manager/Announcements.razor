@@ -11,6 +11,114 @@
 
 <PageTitle>Announcements</PageTitle>
 
+@if (Look.IsNew)
+{
+    <div class="ann-page">
+        <LyPageHeader>
+            <Eyebrow>Communication</Eyebrow>
+            <Title>Announcements</Title>
+            <Description>@NewLookSummary</Description>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Announcements" />
+                <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@_scopeFailed" OnClick="OpenAddDialogAsync">New announcement</LyButton>
+            </Actions>
+        </LyPageHeader>
+
+        @if (_currentScope?.IsAdmin == true)
+        {
+            <div class="ann-filterbar">
+                <FluentSwitch @bind-Value="_allLocations" @bind-Value:after="LoadAnnouncementsAsync" Label="Show all locations" />
+            </div>
+        }
+
+        @if (_scopeFailed)
+        {
+            <LyAlert Tone="LyTone.Danger" Title="Couldn't list your announcements">
+                We couldn't work out which location you're working in. This is usually temporary - try again, or sign out and back in.
+            </LyAlert>
+            <div>
+                <LyButton Icon="refresh-cw" OnClick="LoadAnnouncementsAsync">Reload</LyButton>
+            </div>
+        }
+        else if (_isLoading)
+        {
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+        }
+        else
+        {
+            @if (_allLocations && _currentScope?.IsAdmin == true)
+            {
+                <LyAlert Tone="LyTone.Info">
+                    Showing announcements from every location, not just @(_currentScope.LocationDisplayName ?? "the location you signed in to").
+                </LyAlert>
+            }
+
+            @if (_announcements.Count == 0)
+            {
+                <LyCard>
+                    <LyEmptyState Icon="megaphone" Title="No announcements yet">
+                        <Description>
+                            @if (_currentScope?.IsAdmin == true && !_allLocations)
+                            {
+                                <span>Nothing for @(_currentScope.LocationDisplayName ?? "this location"). Turn on Show all locations to see ones posted elsewhere, or press New announcement to post one.</span>
+                            }
+                            else
+                            {
+                                <span>Press New announcement to post one. Staff see it on their home page.</span>
+                            }
+                        </Description>
+                    </LyEmptyState>
+                </LyCard>
+            }
+            else
+            {
+                <LyCard Flush="true">
+                    <ul class="ly-list" aria-label="Announcements">
+                        @foreach (Announcement item in _announcements)
+                        {
+                            Announcement current = item;
+                            <li class="ly-list-row ann-row @(IsExpired(current) ? "is-expired" : null)">
+                                @if (current.IsPinned)
+                                {
+                                    <LyIcon Name="star" Size="16" Class="ann-pin" Label="Pinned" />
+                                }
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title">@current.Title</span>
+                                    <span class="ly-list-meta">
+                                        @(current.Location == null ? "Unassigned" : current.Location.GetDisplayName()) · Posted @current.CreateDate.ToLocalTime().ToString("d MMM yyyy")
+                                    </span>
+                                </span>
+                                @if (IsExpired(current))
+                                {
+                                    <LyBadge>Expired</LyBadge>
+                                }
+                                else if (current.ExpiryDate is DateTime expiry)
+                                {
+                                    <LyBadge Tone="LyTone.Success" Dot="true">Until @expiry.ToLocalTime().AddDays(-1).ToString("d MMM")</LyBadge>
+                                }
+                                else
+                                {
+                                    <LyBadge Tone="LyTone.Success" Dot="true">Live</LyBadge>
+                                }
+                                @if (CanWrite(current))
+                                {
+                                    <span class="ann-actions">
+                                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {current.Title}")" Title="Edit"
+                                                  OnClick="@(() => OpenEditDialogAsync(current))" />
+                                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Delete {current.Title}")" Title="Delete"
+                                                  OnClick="@(() => ConfirmDeleteAsync(current))" />
+                                    </span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </LyCard>
+            }
+        }
+    </div>
+}
+else
+{
 <FluentCard Height="auto">
     @* Wraps because "New Announcement" is a long label - without this it is pushed off the right
        edge of a phone and becomes unreachable. *@
@@ -132,8 +240,25 @@
         </div>
     }
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private string NewLookSummary
+    {
+        get
+        {
+            int live = _announcements.Count(a => !IsExpired(a));
+            return live switch
+            {
+                0 => "Nothing showing to staff right now.",
+                1 => "1 announcement showing to staff.",
+                _ => $"{live} announcements showing to staff."
+            };
+        }
+    }
+
     private List<Announcement> _announcements = [];
     private LocationScope? _currentScope;
 

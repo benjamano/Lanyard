@@ -15,6 +15,40 @@
 <PageTitle>@(history?.TaskTitle ?? "Readings")</PageTitle>
 
 <div class="checklist-readings">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>Checklist readings</Eyebrow>
+            <Title>@(history?.TaskTitle ?? "Readings")</Title>
+            <Description>
+                @if (history is not null)
+                {
+                    <span>@history.ChecklistName at @history.LocationName. <a href="@($"/manage/checklists/{history.ChecklistId}")">Edit the checklist</a>.</span>
+                }
+            </Description>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="readings" />
+                <LyButton Icon="download" Disabled="@(history is null || history.Points.Count == 0 || isExporting)" Loading="@isExporting" OnClick="@ExportAsync">
+                    Export CSV
+                </LyButton>
+            </Actions>
+        </LyPageHeader>
+
+        <div class="readings-filterbar">
+            <FluentDatePicker TValue="DateTime?" Value="@from.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnFromChanged"
+                              AriaLabel="From" Culture="@RotaFormat.Uk" Width="150px" />
+            <span class="readings-to" aria-hidden="true">to</span>
+            <FluentDatePicker TValue="DateTime?" Value="@to.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnToChanged"
+                              AriaLabel="To" Culture="@RotaFormat.Uk" Width="150px" />
+            <div class="readings-quick-new" role="group" aria-label="Quick ranges">
+                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" OnClick="@(() => ShowDaysAsync(7))">7 days</LyButton>
+                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" OnClick="@(() => ShowDaysAsync(30))">30 days</LyButton>
+                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" OnClick="@(() => ShowDaysAsync(ChecklistRunService.MaxReadingHistoryDays))">3 months</LyButton>
+            </div>
+        </div>
+    }
+    else
+    {
     <div class="readings-header">
         <div class="readings-heading">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">@(history?.TaskTitle ?? "Readings")</FluentText>
@@ -45,10 +79,18 @@
             <FluentButton OnClick="@(() => ShowDaysAsync(ChecklistRunService.MaxReadingHistoryDays))">3 months</FluentButton>
         </FluentStack>
     </div>
+    }
 
     @if (loadError is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        @if (Look.IsNew)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        }
     }
     else if (history is null)
     {
@@ -66,7 +108,13 @@
 
         <p class="readings-summary">@Summary</p>
 
-        @if (history.Points.Count == 0)
+        @if (history.Points.Count == 0 && Look.IsNew)
+        {
+            <LyCard>
+                <LyEmptyState Icon="chart-line" Title="No readings in these dates" />
+            </LyCard>
+        }
+        else if (history.Points.Count == 0)
         {
             <FluentText Class="readings-empty">No readings in these dates.</FluentText>
         }
@@ -114,6 +162,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public Guid TaskId { get; set; }
 
