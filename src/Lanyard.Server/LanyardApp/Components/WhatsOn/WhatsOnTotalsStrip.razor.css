@@ -42,3 +42,9 @@
         font-size: 1.15rem;
     }
 }
+
+html[data-look="new"] .wo-total {
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}

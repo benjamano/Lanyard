@@ -37,3 +37,21 @@ internal static class LyToneExtensions
         _ => "info"
     };
 }
+
+/// <summary>
+/// The Ly tone for a Fluent badge colour, so a status that already picks a <c>BadgeColor</c> for the
+/// classic look (TimeOffStatus.Color(), ChecklistDisplay.StatusColor()) gives the same meaning in the preview.
+/// </summary>
+public static class LyBadgeColorExtensions
+{
+    public static LyTone ToLyTone(this Microsoft.FluentUI.AspNetCore.Components.BadgeColor color) => color switch
+    {
+        Microsoft.FluentUI.AspNetCore.Components.BadgeColor.Brand => LyTone.Accent,
+        Microsoft.FluentUI.AspNetCore.Components.BadgeColor.Success => LyTone.Success,
+        Microsoft.FluentUI.AspNetCore.Components.BadgeColor.Warning => LyTone.Warning,
+        Microsoft.FluentUI.AspNetCore.Components.BadgeColor.Danger => LyTone.Danger,
+        Microsoft.FluentUI.AspNetCore.Components.BadgeColor.Important => LyTone.Danger,
+        Microsoft.FluentUI.AspNetCore.Components.BadgeColor.Informative => LyTone.Info,
+        _ => LyTone.Neutral
+    };
+}

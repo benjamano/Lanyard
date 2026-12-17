@@ -18,6 +18,40 @@
 @* Pick-ups, call-offs and swaps waiting for a manager at one location, plus the location's switch
    for whether pick-ups and swaps need approval at all. *@
 <div class="requests-page">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>Rota</Eyebrow>
+            <Title>Shift requests</Title>
+            <Description>@NewLookSummary</Description>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Rota" Topic="requests" />
+            </Actions>
+        </LyPageHeader>
+
+        <div class="requests-filterbar">
+            @if (locationOptions.Count > 1)
+            {
+                <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Title="Location" Width="200px" />
+            }
+            @if (review is not null)
+            {
+                <div class="requests-setting">
+                    <FluentSwitch Value="@review.ClaimsNeedApproval" ValueChanged="@SetApprovalAsync"
+                                  Label="Pick-ups and swaps need a manager's approval" />
+                    <div class="requests-hint">
+                        @(review.ClaimsNeedApproval
+                            ? "Staff ask for open shifts and agree swaps; you decide who gets what here."
+                            : "The first person to pick up an open shift gets it, and swaps happen as soon as both people agree. Call-offs always come here.")
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
     <div class="requests-toolbar">
         @if (locationOptions.Count > 1)
         {
@@ -43,10 +77,18 @@
             <HelpButton AreaKey="@HelpRegistry.Rota" Topic="requests" />
         </div>
     </div>
+    }
 
     @if (loadError is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        @if (Look.IsNew)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        }
     }
     else if (review is null)
     {
@@ -54,6 +96,17 @@
             <FluentSpinner />
             <FluentText>Loading...</FluentText>
         </FluentStack>
+    }
+    else if (review.Count == 0 && Look.IsNew)
+    {
+        <LyCard>
+            <LyEmptyState Icon="inbox" Title="Nothing waiting for you">
+                <Description>
+                    When someone asks for an open shift, can't make one of theirs, or agrees a swap, it appears here.
+                    To open up a shift yourself, click it on the Rota Builder and choose Open up for cover.
+                </Description>
+            </LyEmptyState>
+        </LyCard>
     }
     else if (review.Count == 0)
     {
@@ -72,7 +125,7 @@
         @if (review.Drops.Count > 0)
         {
             <section class="requests-section">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Can't make it (@review.Drops.Count)</FluentText>
+                <SectionHeading Text="Can't make it" Count="@review.Drops.Count" IsNew="@Look.IsNew" />
                 <div class="request-cards">
                     @foreach (ClaimReviewItem item in review.Drops)
                     {
@@ -82,7 +135,7 @@
                                     <div class="request-name">@item.PersonName</div>
                                     <div class="request-shift">@item.Shift.Describe()</div>
                                 </div>
-                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">Call-off</FluentBadge>
+                                <KindBadge Label="Call-off" Color="BadgeColor.Warning" IsNew="@Look.IsNew" />
                             </div>
                             @if (item.Claim.Note is string note)
                             {
@@ -102,7 +155,7 @@
         @if (review.Pickups.Count > 0)
         {
             <section class="requests-section">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Open shifts asked for (@review.Pickups.Count)</FluentText>
+                <SectionHeading Text="Open shifts asked for" Count="@review.Pickups.Count" IsNew="@Look.IsNew" />
                 <div class="request-cards">
                     @foreach (PickupGroup group in review.Pickups)
                     {
@@ -112,7 +165,7 @@
                                     <div class="request-name">@group.Shift.Describe()</div>
                                     <div class="request-meta">@group.Claims.Count @(group.Claims.Count == 1 ? "person wants" : "people want") it</div>
                                 </div>
-                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Open shift</FluentBadge>
+                                <KindBadge Label="Open shift" Color="BadgeColor.Brand" IsNew="@Look.IsNew" />
                             </div>
                             <ul class="request-people">
                                 @foreach (ClaimReviewItem item in group.Claims)
@@ -142,14 +195,14 @@
         @if (review.Swaps.Count > 0)
         {
             <section class="requests-section">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Swaps agreed (@review.Swaps.Count)</FluentText>
+                <SectionHeading Text="Swaps agreed" Count="@review.Swaps.Count" IsNew="@Look.IsNew" />
                 <div class="request-cards">
                     @foreach (ClaimReviewItem item in review.Swaps)
                     {
                         <section class="request-card">
                             <div class="request-card-top">
                                 <div class="request-name">@item.PersonName ⇄ @item.OtherPersonName</div>
-                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative">Swap</FluentBadge>
+                                <KindBadge Label="Swap" Color="BadgeColor.Informative" IsNew="@Look.IsNew" />
                             </div>
                             <div class="swap-lines">
                                 <div><span class="swap-who">@item.OtherPersonName takes</span> @item.Shift.Describe()</div>
@@ -171,6 +224,17 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private string NewLookSummary => review is null
+        ? "Pick-ups, call-offs and swaps waiting for you."
+        : review.Count switch
+        {
+            0 => "Nothing waiting for you.",
+            1 => "1 request waiting for you.",
+            _ => $"{review.Count} requests waiting for you."
+        };
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 
