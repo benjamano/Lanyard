@@ -220,12 +220,16 @@
     private IReadOnlyList<(TimeOffListFilter Value, string Label, string? Icon)> NewLookFilters =>
         Filters.Select(x => (x.Item1, x.Item1 == TimeOffListFilter.Pending && pendingCount > 0 ? $"{x.Item2} ({pendingCount})" : x.Item2, (string?)null)).ToList();
 
-    private string NewLookSummary => pendingCount switch
-    {
-        0 => "Nothing waiting for a decision.",
-        1 => "1 request waiting for a decision.",
-        _ => $"{pendingCount} requests waiting for a decision."
-    };
+    // Only count once the list and the count have both loaded: "nothing waiting" next to a load
+    // error (or before the first load) would tell a manager there's nothing to do when there may be.
+    private string NewLookSummary => views is null || loadError is not null || !pendingKnown
+        ? "Holidays and other time off your staff ask for."
+        : pendingCount switch
+        {
+            0 => "Nothing waiting for a decision.",
+            1 => "1 request waiting for a decision.",
+            _ => $"{pendingCount} requests waiting for a decision."
+        };
 
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
@@ -246,6 +250,7 @@
     private TimeOffListFilter filter = TimeOffListFilter.Pending;
     private List<TimeOffRequestView>? views;
     private int pendingCount;
+    private bool pendingKnown;
     private string? loadError;
     private int? loadedLocationId;
 
@@ -332,6 +337,8 @@
 
         Result<List<TimeOffRequestView>> result = await _timeOffService.GetRequestsForLocationAsync(scope, location, filter);
         Result<int> pending = await _timeOffService.CountPendingAsync(scope, location);
+
+        pendingKnown = pending.IsSuccess;
 
         if (!result.IsSuccess)
         {

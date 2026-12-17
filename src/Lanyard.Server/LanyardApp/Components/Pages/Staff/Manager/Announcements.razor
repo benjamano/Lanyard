@@ -249,6 +249,12 @@ else
     {
         get
         {
+            // Before the list has loaded, or when it couldn't be, a count of 0 would be wrong.
+            if (_isLoading || _scopeFailed || _loadFailed)
+            {
+                return "What staff see on their home page.";
+            }
+
             int live = _announcements.Count(a => !IsExpired(a));
             return live switch
             {
@@ -260,6 +266,7 @@ else
     }
 
     private List<Announcement> _announcements = [];
+    private bool _loadFailed;
     private LocationScope? _currentScope;
 
     private bool _isLoading;
@@ -330,6 +337,8 @@ else
         {
             return;
         }
+
+        _loadFailed = !(result.IsSuccess && result.Data is not null);
 
         if (result.IsSuccess && result.Data is not null)
         {
