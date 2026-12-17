@@ -42,6 +42,19 @@ else if (user is null)
 else
 {
     <div class="user-editor-page">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow><a class="user-editor-back" href="/manage/users"><LyIcon Name="arrow-left" Size="14" />Users</a></Eyebrow>
+            <Title>@user.GetName()</Title>
+            <Description>@(user.Email ?? "No email set") &bull; @StatusText</Description>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Users" Topic="profile" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
     <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowLeft())"
                       OnClick="@(() => _navigationManager.NavigateTo("/manage/users"))">
@@ -49,14 +62,18 @@ else
         </FluentButton>
         <HelpButton AreaKey="@HelpRegistry.Users" Topic="profile" />
     </div>
+    }
 
     <FluentCard Height="auto" Class="user-editor-card">
+        @if (!Look.IsNew)
+        {
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="2" Class="mb-3">
             <FluentText As="@TextTag.H3">@user.GetName()</FluentText>
             <FluentText Style="color: var(--neutral-foreground-hint);">
                 @(user.Email ?? "No email set") &bull; @StatusText
             </FluentText>
         </FluentStack>
+        }
 
         @if (user.AccountDeletionRequestedUtc is DateTime deletionRequested)
         {
@@ -116,10 +133,18 @@ else
                             <FluentIcon Value="@(new Icons.Regular.Size16.Phone())" Slot="start" />
                         </FluentTextInput>
 
+                        @if (Look.IsNew)
+                        {
+                            <LySaveBar Dirty="@DetailsDirty" Saving="@isSavingDetails" OnSave="@SaveDetailsFromBarAsync"
+                                       OnDiscard="@DiscardDetails" SaveLabel="Save details" />
+                        }
+                        else
+                        {
                         <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit"
                                       Disabled="@isSavingDetails" IconStart="@(new Icons.Regular.Size20.Save())">
                             @(isSavingDetails ? "Saving..." : "Save")
                         </FluentButton>
+                        }
                     </FluentStack>
                 </EditForm>
             </FluentTab>
@@ -289,6 +314,38 @@ else
     private PasswordModel passwordModel = new();
 
     private bool isSavingDetails;
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // The Details tab differs from what's saved on the user (blank and missing count as the same).
+    private bool DetailsDirty => user is not null
+        && ((detailsModel.FirstName ?? string.Empty) != (user.FirstName ?? string.Empty)
+            || (detailsModel.LastName ?? string.Empty) != (user.LastName ?? string.Empty)
+            || (detailsModel.PhoneNumber ?? string.Empty) != (user.PhoneNumber ?? string.Empty));
+
+    // The save bar's button isn't inside the form's submit path, so validate the same way a submit would.
+    private async Task SaveDetailsFromBarAsync()
+    {
+        if (_detailsEditContext.Validate())
+        {
+            await HandleSaveDetails();
+        }
+    }
+
+    private void DiscardDetails()
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        detailsModel.FirstName = user.FirstName ?? string.Empty;
+        detailsModel.LastName = user.LastName ?? string.Empty;
+        detailsModel.PhoneNumber = user.PhoneNumber;
+
+        // A fresh context drops any validation messages from the discarded values.
+        _detailsEditContext = new EditContext(detailsModel);
+    }
     private bool isChangingPassword;
     private bool isUnlocking;
     private bool isSendingEmail;
