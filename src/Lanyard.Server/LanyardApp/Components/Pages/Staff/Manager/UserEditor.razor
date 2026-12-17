@@ -16,6 +16,7 @@
 @inject IStaffDocumentService _staffDocumentService
 @inject IStaffDocumentTypeService _staffDocumentTypeService
 @inject ICompanyFeatureService _companyFeatureService
+@inject IJSRuntime JS
 
 <PageTitle>@(user?.GetName() ?? "User")</PageTitle>
 
@@ -237,7 +238,7 @@ else
                                             </div>
                                             <div class="documents-list-actions">
                                                 <FluentButton IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Title="Download"
-                                                              OnClick="@(() => DownloadDocument(doc.Id))" />
+                                                              OnClick="@(() => DownloadDocumentAsync(doc.Id))" />
                                                 <FluentButton IconStart="@(new Icons.Regular.Size16.Delete())" Title="Delete"
                                                               OnClick="@(() => DeleteDocumentAsync(doc.Id))" />
                                             </div>
@@ -482,9 +483,20 @@ else
         }
     }
 
-    private void DownloadDocument(Guid staffDocumentId)
+    // A hidden download link rather than a page navigation, so unsaved Details don't raise the
+    // browser's "Leave site?" warning for what is only a download.
+    private async Task DownloadDocumentAsync(Guid staffDocumentId)
     {
-        _navigationManager.NavigateTo($"api/staff-documents/{staffDocumentId}/file", forceLoad: true);
+        string url = $"api/staff-documents/{staffDocumentId}/file";
+
+        try
+        {
+            await using IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/lyDownload.js");
+            await module.InvokeVoidAsync("download", url);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 
     private async Task DeleteDocumentAsync(Guid staffDocumentId)
