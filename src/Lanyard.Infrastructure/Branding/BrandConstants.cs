@@ -62,6 +62,37 @@ public static class BrandConstants
         return onWhite >= onDark ? "#ffffff" : DarkTextOnColourHex;
     }
 
+    /// <summary>
+    /// True when white text on <paramref name="backgroundHex"/> falls below 3:1 contrast, the WCAG
+    /// minimum for large text: the company set-up form warns, and Lanyard puts dark text on it instead.
+    /// </summary>
+    public static bool IsTooPaleForWhiteText(string? backgroundHex) =>
+        RelativeLuminance(backgroundHex) is double luminance && 1.05 / (luminance + 0.05) < 3;
+
+    /// <summary>
+    /// A company's initials for a tile with no logo: the first letters of up to three words
+    /// ("Starlight Leisure" is SL), or one word's capitals and digits ("Play2Day" is P2D), else its
+    /// first two letters.
+    /// </summary>
+    public static string CompanyInitials(string? name)
+    {
+        string[] words = (name ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        if (words.Length > 1)
+        {
+            return string.Concat(words.Take(3).Select(x => char.ToUpperInvariant(x[0])));
+        }
+
+        if (words.Length == 0)
+        {
+            return "?";
+        }
+
+        string marks = string.Concat(words[0].Where((x, i) => i == 0 || char.IsUpper(x) || char.IsDigit(x)).Take(3));
+
+        return (marks.Length > 1 ? marks : words[0][..Math.Min(2, words[0].Length)]).ToUpperInvariant();
+    }
+
     /// <summary>WCAG relative luminance (0 = black, 1 = white) of a #rrggbb colour, or null if it can't be read.</summary>
     public static double? RelativeLuminance(string? hex)
     {

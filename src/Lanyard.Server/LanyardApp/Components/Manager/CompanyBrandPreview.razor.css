@@ -1,0 +1,268 @@
+/* Drawn with Fluent's neutral tokens, which both looks define (the preview look maps them onto its
+   own palette), so it follows light and dark in either. --bp-co is the colour being chosen and
+   --bp-on-co the text that reads on it. */
+.brand-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+}
+
+.brand-preview-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.brand-preview-title {
+    font-weight: 600;
+    color: var(--colorNeutralForeground1);
+}
+
+.brand-preview-hint {
+    font-size: 12px;
+    color: var(--colorNeutralForeground3);
+}
+
+.brand-preview-panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 10px;
+    background: var(--colorNeutralBackground2);
+}
+
+.bp-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+}
+
+.bp-panel:last-child {
+    grid-column: 1 / -1;
+    align-items: center;
+}
+
+.bp-panel figcaption {
+    font-size: 11.5px;
+    color: var(--colorNeutralForeground3);
+}
+
+.bp-panel:last-child figcaption {
+    align-self: stretch;
+}
+
+/* Top of the menu */
+.bp-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 86px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--bp-co);
+    color: var(--bp-on-co);
+}
+
+.bp-wordmark {
+    display: inline-flex;
+    align-items: baseline;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+}
+
+.bp-wordmark ::deep .bp-wordmark-l {
+    width: 0.52em;
+    height: 0.72em;
+    margin: 0 0.02em;
+    fill: currentColor;
+}
+
+.bp-logo {
+    display: grid;
+    place-items: center start;
+    height: 26px;
+}
+
+.bp-logo img {
+    max-width: 100%;
+    max-height: 26px;
+    object-fit: contain;
+}
+
+.bp-menu-name {
+    margin-top: auto;
+    font-size: 12.5px;
+    font-weight: 650;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bp-menu-place {
+    font-size: 11px;
+    opacity: 0.8;
+}
+
+/* Signing in */
+.bp-signin {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 86px;
+    padding: 10px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 10px;
+    background: var(--colorNeutralBackground1);
+}
+
+.bp-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--colorNeutralForeground1);
+}
+
+.bp-tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--bp-co);
+    color: var(--bp-on-co);
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.bp-tile.has-logo {
+    padding: 3px;
+    border: 1px solid var(--colorNeutralStroke2);
+    background: #fff;
+}
+
+.bp-tile img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.bp-row-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bp-chevron {
+    color: var(--colorNeutralForeground3);
+}
+
+.bp-button {
+    display: grid;
+    place-items: center;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--bp-co);
+    color: var(--bp-on-co);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+/* Staff badge */
+.bp-badge-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 190px;
+}
+
+.bp-clip {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin-bottom: -13px;
+    border: 3px solid var(--colorNeutralBackground2);
+    border-radius: 8px;
+    background: var(--bp-co);
+    color: var(--bp-on-co);
+}
+
+.bp-clip ::deep .bp-clip-mark {
+    width: 11px;
+    height: 13px;
+    fill: currentColor;
+}
+
+.bp-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 20px 12px 10px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 14px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+    text-align: center;
+}
+
+.bp-slot {
+    width: 26px;
+    height: 5px;
+    margin: -9px 0 10px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 3px;
+    background: var(--colorNeutralBackground2);
+}
+
+.bp-photo {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 8px;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--bp-co) 18%, var(--colorNeutralBackground1));
+    color: color-mix(in oklab, var(--bp-co) 55%, var(--colorNeutralForeground1));
+    font-size: 16px;
+    font-weight: 650;
+}
+
+.bp-badge-name {
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.bp-badge-role {
+    font-size: 12px;
+    color: var(--colorNeutralForeground2);
+}
+
+.bp-badge-company {
+    width: 100%;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--colorNeutralStroke2);
+    font-size: 11px;
+    color: var(--colorNeutralForeground3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

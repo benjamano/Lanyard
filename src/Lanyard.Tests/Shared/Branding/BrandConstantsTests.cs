@@ -40,4 +40,30 @@ public class BrandConstantsTests
         Assert.AreEqual(0.0, BrandConstants.RelativeLuminance("#000000")!.Value, 0.0001);
         Assert.AreEqual(1.0, BrandConstants.RelativeLuminance("ffffff")!.Value, 0.0001);
     }
+
+    [TestMethod]
+    [DataRow("#ffffff", true)]
+    [DataRow("#f5d90a", true)]
+    [DataRow("#9be7c4", true)]
+    [DataRow("#3b45b5", false)]
+    [DataRow("#C32C28", false)]
+    [DataRow("#767676", false)] // 4.5:1, plenty
+    [DataRow("", false)]
+    [DataRow(null, false)]
+    public void IsTooPaleForWhiteText(string? colour, bool expected)
+    {
+        Assert.AreEqual(expected, BrandConstants.IsTooPaleForWhiteText(colour));
+    }
+
+    [TestMethod]
+    [DataRow("Play2Day", "P2D")]
+    [DataRow("Starlight Leisure", "SL")]
+    [DataRow("Big Fun Arena Ltd", "BFA")]
+    [DataRow("acme", "AC")]
+    [DataRow("  ", "?")]
+    [DataRow(null, "?")]
+    public void CompanyInitials(string? name, string expected)
+    {
+        Assert.AreEqual(expected, BrandConstants.CompanyInitials(name));
+    }
 }

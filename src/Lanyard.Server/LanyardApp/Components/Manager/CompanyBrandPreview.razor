@@ -1,0 +1,88 @@
+@using Lanyard.Infrastructure.Branding
+
+@* What a company's colour and logo will look like, redrawn as the form changes: the top of the menu,
+   the company on the sign-in list and its Sign in button, and a staff badge. Shared by both looks,
+   so it's drawn with its own styles (and Fluent's neutral tokens) rather than Ly components. *@
+
+<section class="brand-preview" aria-label="Preview of your branding">
+    <div class="brand-preview-head">
+        <span class="brand-preview-title">Preview</span>
+        <span class="brand-preview-hint">How staff will see it</span>
+    </div>
+
+    <div class="brand-preview-panels" style="@($"--bp-co:{Colour}; --bp-on-co:{OnColour}")">
+        <figure class="bp-panel">
+            <div class="bp-menu">
+                @if (LogoUrl is not null)
+                {
+                    <span class="bp-logo"><img src="@LogoUrl" alt="" /></span>
+                }
+                else
+                {
+                    <span class="bp-wordmark">Lan<LyMark Class="bp-wordmark-l" />ard</span>
+                }
+                <span class="bp-menu-name">@DisplayName</span>
+                <span class="bp-menu-place">Your location</span>
+            </div>
+            <figcaption>Top of the menu</figcaption>
+        </figure>
+
+        <figure class="bp-panel">
+            <div class="bp-signin">
+                <span class="bp-row">
+                    @if (LogoUrl is not null)
+                    {
+                        <span class="bp-tile has-logo"><img src="@LogoUrl" alt="" /></span>
+                    }
+                    else
+                    {
+                        <span class="bp-tile">@Initials</span>
+                    }
+                    <span class="bp-row-name">@DisplayName</span>
+                    <span class="bp-chevron" aria-hidden="true">›</span>
+                </span>
+                <span class="bp-button">Sign in</span>
+            </div>
+            <figcaption>Signing in</figcaption>
+        </figure>
+
+        <figure class="bp-panel">
+            <div class="bp-badge-wrap">
+                <span class="bp-clip"><LyMark Class="bp-clip-mark" /></span>
+                <span class="bp-badge">
+                    <span class="bp-slot"></span>
+                    <span class="bp-photo">AM</span>
+                    <span class="bp-badge-name">Alex Morgan</span>
+                    <span class="bp-badge-role">Staff</span>
+                    <span class="bp-badge-company">@DisplayName</span>
+                </span>
+            </div>
+            <figcaption>Staff badge</figcaption>
+        </figure>
+    </div>
+
+    @if (BrandConstants.IsTooPaleForWhiteText(Colour))
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false" Class="bp-warning">
+            White text is hard to read on a colour this pale. Where it can, Lanyard uses dark text on it instead,
+            as shown above, but a darker shade reads better everywhere, including the classic look.
+        </FluentMessageBar>
+    }
+</section>
+
+@code {
+    /// <summary>The colour being chosen; empty means Lanyard's own.</summary>
+    [Parameter] public string? ThemeColorHex { get; set; }
+
+    [Parameter] public string? CompanyName { get; set; }
+
+    [Parameter] public string? LogoUrl { get; set; }
+
+    private string Colour => BrandConstants.ResolveAccentColor(ThemeColorHex);
+
+    private string OnColour => BrandConstants.ReadableTextOn(Colour);
+
+    private string DisplayName => string.IsNullOrWhiteSpace(CompanyName) ? "Your company" : CompanyName.Trim();
+
+    private string Initials => BrandConstants.CompanyInitials(DisplayName);
+}
