@@ -16,12 +16,3 @@ export function jumpTo(id) {
     }
     heading.focus({ preventScroll: true });
 }
-
-// The skip link: moves keyboard focus to the page's main area (tabindex -1), so the next Tab
-// lands on the page's own first control instead of the menu.
-export function focusMain() {
-    const main = document.getElementById('main-content');
-    if (main) {
-        main.focus();
-    }
-}

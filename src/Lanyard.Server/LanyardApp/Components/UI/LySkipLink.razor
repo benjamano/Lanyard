@@ -1,38 +1,6 @@
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+@* The first thing Tab reaches on every page with Lanyard's shell: "Skip to content" appears top-left
+   and moves focus past the menu to the page. A button, not an #id link, because the <base href>
+   would send an #id link to the home page. Plain inline script rather than @onclick, so it also
+   works before the circuit connects and while it reconnects. *@
 
-@* The first thing Tab reaches on every page: "Skip to content" appears top-left and moves focus
-   past the menu to the page. A button, not an #id link, because the <base href> would send an
-   #id link to the home page. *@
-
-<button type="button" class="ly-skip" @onclick="SkipAsync">Skip to content</button>
-
-@code {
-    private IJSObjectReference? _module;
-
-    private async Task SkipAsync()
-    {
-        try
-        {
-            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/lySectionNav.js");
-            await _module.InvokeVoidAsync("focusMain");
-        }
-        catch (JSDisconnectedException)
-        {
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_module is not null)
-        {
-            try
-            {
-                await _module.DisposeAsync();
-            }
-            catch (JSDisconnectedException)
-            {
-            }
-        }
-    }
-}
+<button type="button" class="ly-skip" onclick="document.getElementById('main-content')?.focus()">Skip to content</button>
