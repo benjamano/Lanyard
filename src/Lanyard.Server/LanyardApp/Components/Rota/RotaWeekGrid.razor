@@ -2,6 +2,9 @@
 
 <div class="rota-scroll">
     <div class="rota-week-grid" role="grid" aria-label="@($"Rota for the week of {WeekStart.DayLabel()}")">
+        @* Each row is a display: contents wrapper, so the cells still sit straight in the CSS grid
+           while screen readers get the grid > row > cell structure they expect. *@
+        <div class="rota-row" role="row">
         <div class="rota-corner" role="columnheader">Staff</div>
         @foreach (DateOnly day in Days)
         {
@@ -15,8 +18,10 @@
                 }
             </div>
         }
+        </div>
 
         @* Shifts with nobody on them yet: staff see these on My Shifts and can ask for them. *@
+        <div class="rota-row" role="row">
         <div class="rota-name-cell rota-open-name" role="rowheader">
             <div class="rota-name">Open shifts</div>
             <div class="rota-name-meta">Anyone who could work them can ask</div>
@@ -36,11 +41,13 @@
                 </button>
             </div>
         }
+        </div>
 
         @foreach (RotaStaffRow row in View.Rows)
         {
             List<ContractWarning> weekWarnings = row.Warnings.Where(w => w.WeekStart == WeekStart).ToList();
 
+            <div class="rota-row" role="row" @key="row.User.Id">
             <div class="rota-name-cell @(weekWarnings.Count > 0 ? "has-warning" : string.Empty)" role="rowheader">
                 <div class="rota-name">@row.DisplayName @if (row.IsYoungWorker) { <YoungWorkerChip /> }</div>
                 <div class="rota-name-meta">
@@ -85,6 +92,7 @@
                     }
                 </div>
             }
+            </div>
         }
     </div>
 </div>

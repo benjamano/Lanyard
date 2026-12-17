@@ -724,7 +724,9 @@ body:has(.ly-shell) .fluent-data-grid td {
     font-weight: 540;
     line-height: 1;
     white-space: nowrap;
-    color: var(--_c);
+    /* Pulled a fifth of the way towards the body text so small 12px labels clear 4.5:1 on their own
+       tint in both themes (the raw green and amber only reached 4.35 and 4.11 in light). */
+    color: color-mix(in oklab, var(--_c) 80%, var(--ly-text));
     background: color-mix(in oklab, var(--_c) 10%, var(--ly-surface));
     border: 1px solid color-mix(in oklab, var(--_c) 18%, var(--ly-surface));
 }
@@ -740,7 +742,7 @@ body:has(.ly-shell) .fluent-data-grid td {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: currentColor;
+    background: var(--_c);
 }
 
 /* Count pill used in navigation and tabs. */
@@ -2522,3 +2524,26 @@ html[data-look="new"] .app-splash-spinner::before {
 @media (min-width: 1100px) {
     .ly-section-nav { display: none; }
 }
+
+/* Skip link ----------------------------------------------------------------------------------- */
+
+/* Off screen until Tab reaches it, then top-left over everything. */
+.ly-skip {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 1000;
+    padding: 8px 14px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-weight: 600;
+    transform: translateY(calc(-100% - 16px));
+}
+
+.ly-skip:focus-visible { transform: none; }
+
+/* Focus lands here from the skip link; the page itself shouldn't get a ring. */
+#main-content:focus { box-shadow: none; outline: none; }
