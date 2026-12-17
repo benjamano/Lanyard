@@ -232,3 +232,8 @@ html[data-look="new"] .editor-section {
     .day-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
     .day-chip { min-width: 0; padding: 0; }
 }
+
+/* The narrowest phones (320px): seven chips are about 30px each, so a slightly smaller label. */
+@media (max-width: 359.98px) {
+    .day-chip { font-size: var(--ly-text-sm, 0.8125rem); }
+}
