@@ -39,9 +39,25 @@ else if (isLoading || course is null)
 }
 else
 {
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow><a class="course-back" href="/manage/training/courses"><LyIcon Name="arrow-left" Size="14" />Courses</a></Eyebrow>
+            <Title>@(savedDetails?.Name ?? course.Name)</Title>
+            <Actions>
+                <LyButton Icon="eye" OnClick="OpenPreview">Preview</LyButton>
+                <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
+            </Actions>
+        </LyPageHeader>
+
+        <LySectionNav Sections="@JumpSections" />
+    }
+    else
+    {
     <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.End" Class="mb-2">
         <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
     </FluentStack>
+    }
 
     @if (!canEditCourse)
     {
@@ -50,6 +66,11 @@ else
         </FluentMessageBar>
     }
 
+    <div id="course-details" class="course-jump-target">
+    @if (Look.IsNew)
+    {
+        <h2 class="course-section-title">Details</h2>
+    }
     <FluentCard Height="auto" Class="mb-3">
         <FluentGrid Class="w-100" Spacing="3">
             <FluentGridItem Xs="12" Sm="12" Md="6" Lg="4">
@@ -88,6 +109,18 @@ else
                 </div>
             </FluentGridItem>
         </FluentGrid>
+        @if (Look.IsNew)
+        {
+            @* Sections and questions have their own Save buttons; this bar is only for the details
+               above, so it follows the screen only once one of them has changed. *@
+            @if (canEditCourse)
+            {
+                <LySaveBar Dirty="@IsDirty" Saving="@isSavingCourse" OnSave="SaveCourseMetaAsync" OnDiscard="DiscardDetails"
+                           SaveLabel="Save details" DirtyText="Details not saved" CleanText="Details saved" Class="mt-2" />
+            }
+        }
+        else
+        {
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" Class="mt-2">
             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
                           Loading="@isSavingCourse" Disabled="@(!canEditCourse)" OnClick="SaveCourseMetaAsync">
@@ -98,7 +131,15 @@ else
                 Preview
             </FluentButton>
         </FluentStack>
+        }
     </FluentCard>
+    </div>
+
+    <div id="course-content" class="course-jump-target">
+    @if (Look.IsNew)
+    {
+        <h2 class="course-section-title">Sections and quiz</h2>
+    }
 
     @if (isNarrow)
     {
@@ -135,11 +176,50 @@ else
             </FluentMultiSplitter>
         </FluentCard>
     }
+    </div>
 }
 
 @code {
     [Parameter]
     public Guid CourseId { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static readonly IReadOnlyList<(string Id, string Label)> JumpSections =
+    [
+        ("course-details", "Details"),
+        ("course-content", "Sections and quiz")
+    ];
+
+    // The course details (the top card) as last loaded or saved. The save bar compares the form with
+    // these, Discard puts them back, and a reload after a section or question save keeps any details
+    // that were changed but not saved yet.
+    private record CourseDetails(string Name, int PassMarkPercent, string? Description, int? RecurrenceMonths, int? LocationId, bool IsShared);
+
+    private CourseDetails? savedDetails;
+
+    private bool IsDirty => course is not null && savedDetails is not null && CaptureDetails(course) != savedDetails;
+
+    private static CourseDetails CaptureDetails(Course c) =>
+        new(c.Name, c.PassMarkPercent, c.Description, c.RecurrenceMonths, c.LocationId, c.IsShared);
+
+    private static void ApplyDetails(Course c, CourseDetails d)
+    {
+        c.Name = d.Name;
+        c.PassMarkPercent = d.PassMarkPercent;
+        c.Description = d.Description;
+        c.RecurrenceMonths = d.RecurrenceMonths;
+        c.LocationId = d.LocationId;
+        c.IsShared = d.IsShared;
+    }
+
+    private void DiscardDetails()
+    {
+        if (course is not null && savedDetails is not null)
+        {
+            ApplyDetails(course, savedDetails);
+        }
+    }
 
     private Course? course;
     private CourseSection? selectedSection;
@@ -470,6 +550,8 @@ else
             return;
         }
 
+        CourseDetails? unsaved = IsDirty ? CaptureDetails(course!) : null;
+
         Result<Course> result = await _courseService.GetCourseAsync(CourseId, scope);
 
         if (!result.IsSuccess || result.Data is null)
@@ -481,6 +563,13 @@ else
         }
 
         course = result.Data;
+        savedDetails = CaptureDetails(course);
+
+        if (unsaved is not null)
+        {
+            ApplyDetails(course, unsaved);
+        }
+
         isLoading = false;
     }
 
@@ -535,6 +624,13 @@ else
         }
         else
         {
+            // What the server stored (it trims the text, and a Manager's course stays at their location).
+            if (result.Data is not null)
+            {
+                ApplyDetails(course, CaptureDetails(result.Data));
+            }
+
+            savedDetails = CaptureDetails(course);
             _toastService.ShowSuccess("Course details saved.");
         }
 
