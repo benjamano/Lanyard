@@ -36,7 +36,8 @@
         </Actions>
     </LyPageHeader>
 
-    <div class="cl-new">
+    @* Always rendered, so the session clocks keep a live root as kiosks come and go. *@
+    <div class="cl-new" @ref="_gridWrapper">
         @if (_sortedClients.Any())
         {
             int online = _sortedClients.Count(x => x.IsCurrentlyConnected);
@@ -82,7 +83,11 @@
         }
 
         <LyCard Title="Kiosks" Flush="true">
-            @if (!_sortedClients.Any())
+            @if (!_sortedClients.Any() && _loadError is not null)
+            {
+                <LyAlert Tone="LyTone.Danger" Title="Couldn't load the kiosks">@_loadError</LyAlert>
+            }
+            else if (!_sortedClients.Any())
             {
                 <LyEmptyState Icon="monitor" Title="No kiosks yet">
                     <Actions>
@@ -94,7 +99,7 @@
             {
                 @* One row per kiosk at every width: the details wrap under the name instead of being cut
                    off in fixed columns, and on a phone the buttons drop underneath. *@
-                <div @ref="_gridWrapper">
+                <div>
                     <ul class="ly-list">
                         @foreach (ClientConnectedWithCapabilitiesDTO client in _sortedClients)
                         {
@@ -414,6 +419,9 @@ else
 
     private Dictionary<Guid, KioskHealthView> _health = new();
 
+    // Why the last load failed, so the preview look doesn't call an unreadable list "No kiosks yet".
+    private string? _loadError;
+
     private sealed record ClientVersionCount(string? Version, int Count);
 
     private List<ClientVersionCount> _versionCounts = [];
@@ -589,6 +597,8 @@ else
 
         if (!result.IsSuccess)
         {
+            _loadError = result.Error ?? "Something went wrong.";
+
             if (showErrors)
             {
                 _toastService.ShowError($"Failed to load connected clients, {result.Error}");
@@ -597,6 +607,7 @@ else
             return false;
         }
 
+        _loadError = null;
         IReadOnlyList<ClientConnectedWithCapabilitiesDTO> loaded = result.Data!;
 
         Result<Dictionary<Guid, KioskHealthView>> healthResult = await _kioskHealthService.GetHealthAsync(

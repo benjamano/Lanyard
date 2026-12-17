@@ -112,7 +112,7 @@
                             <li class="ly-list-row au-row" @key="execution.Id">
                                 @if (execution.SkipReason != null)
                                 {
-                                    <span class="au-result" title="Skipped" aria-label="Skipped" role="img"><LyIcon Name="circle-dot" Size="18" /></span>
+                                    <span class="au-result" aria-hidden="true"><LyIcon Name="circle-dot" Size="18" /></span>
                                 }
                                 else if (execution.OverallSuccess)
                                 {
@@ -120,7 +120,7 @@
                                 }
                                 else
                                 {
-                                    <span class="au-result is-failed" title="Failed" aria-label="Failed" role="img"><LyIcon Name="circle-x" Size="18" /></span>
+                                    <span class="au-result is-failed" aria-hidden="true"><LyIcon Name="circle-x" Size="18" /></span>
                                 }
                                 <div class="ly-list-main">
                                     <button type="button" class="au-log-name"
