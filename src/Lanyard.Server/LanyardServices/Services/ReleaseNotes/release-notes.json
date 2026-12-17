@@ -1615,7 +1615,8 @@
       "In the preview, leaving Rota settings or an editor with unsaved changes asks \"Leave without saving?\" first, and closing the tab gets the browser's warning.",
       "In both looks: saving a section or quiz question on a training course no longer undoes course details you'd changed but not saved yet.",
       "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list.",
-      "In the preview, pressing Tab on a page with Lanyard's menu shows Skip to content, which jumps past the menu to the page. Status labels such as Completed and Due soon are easier to read, and screen readers now read the rota grid row by row and say which music playlist and Insights day are picked."
+      "In the preview, pressing Tab on a page with Lanyard's menu shows Skip to content, which jumps past the menu to the page. Status labels such as Completed and Due soon are easier to read, and screen readers now read the rota grid row by row and say which music playlist and Insights day are picked.",
+      "In the preview on a phone or tablet, buttons are easier to tap: ordinary buttons, the Week/Month style switches, Ask to swap and Can't make it, and small buttons such as the repeat days on a checklist are taller, and the small edit and delete buttons in lists have a bigger tap area. Timesheet labels are a little larger on a phone."
     ]
   }
 ]

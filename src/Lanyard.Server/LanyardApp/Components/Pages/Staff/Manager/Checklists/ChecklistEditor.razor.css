@@ -226,3 +226,14 @@ html[data-look="new"] .editor-section {
 
 /* The jump row undoes the content area's 12px; this page adds 8px of its own. */
 .checklist-editor ::deep .ly-section-nav { margin-inline: -20px; }
+
+/* On a phone the seven days share one row evenly instead of wrapping Sat and Sun underneath. */
+@media (max-width: 767.98px) {
+    .day-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .day-chip { min-width: 0; padding: 0; }
+}
+
+/* The narrowest phones (320px): seven chips are about 30px each, so a slightly smaller label. */
+@media (max-width: 359.98px) {
+    .day-chip { font-size: var(--ly-text-sm, 0.8125rem); }
+}

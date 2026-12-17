@@ -237,3 +237,8 @@ html[data-look="new"] .my-shift-request a {
     color: var(--ly-accent-text);
     font-weight: 500;
 }
+
+/* Touch screens: Ask to swap / Can't make it are pressed with a thumb. */
+@media (pointer: coarse) {
+    html[data-look="new"] .my-shift-action { height: 36px; padding: 0 12px; }
+}

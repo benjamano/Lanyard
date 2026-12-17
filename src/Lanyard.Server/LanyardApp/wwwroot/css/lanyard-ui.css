@@ -2547,3 +2547,32 @@ html[data-look="new"] .app-splash-spinner::before {
 
 /* Focus lands here from the skip link; the page itself shouldn't get a ring. */
 #main-content:focus { box-shadow: none; outline: none; }
+
+/* Touch screens -------------------------------------------------------------------------------- */
+
+/* A finger needs a bigger target than a mouse pointer. On a touch screen, ordinary buttons grow to
+   40px; small ones grow to 36px and get an invisible tap area 44px tall (the ::after below). It only
+   reaches up and down, never sideways: icon buttons in a list row sit 2px apart, and a sideways reach
+   would let a tap on the edge of Edit land on Delete. Mouse and trackpad sizes are unchanged. */
+@media (pointer: coarse) {
+    .ly-btn { --_h: 40px; }
+    .ly-btn--lg { --_h: 48px; }
+    .ly-btn--sm { --_h: 36px; }
+
+    .ly-btn--sm::after {
+        content: "";
+        position: absolute;
+        inset: -4px 0;
+    }
+
+    .ly-segmented button { height: 36px; padding: 0 14px; }
+
+    /* Fluent's small buttons (repeat days, party types, Insights days) are 24px tall. */
+    body:has(.ly-shell) fluent-button[size="small"] { min-height: 36px; }
+
+    /* "← Parties" and friends above an editor's title: a taller tap area, same look. */
+    .ly-back {
+        padding-block: 12px;
+        margin-block: -12px;
+    }
+}
