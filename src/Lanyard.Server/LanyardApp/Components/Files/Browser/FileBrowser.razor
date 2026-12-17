@@ -53,7 +53,7 @@
                 <div class="files-storage-text">
                     <strong>@FileTypeInfo.FormatSize(_storage.TotalBytes)</strong> in @FileBrowserFormat.Plural(_storage.FileCount, "file")
                 </div>
-                <div class="files-storage-bar" role="img" aria-label="@StorageTitle">
+                <div class="files-storage-bar" role="img" aria-label="@(string.IsNullOrEmpty(StorageTitle) ? "No files stored yet" : $"Storage by type: {StorageTitle}")">
                     @foreach ((FileTypeGroup group, long bytes) in _storage.BytesByGroup.Where(x => x.Value > 0))
                     {
                         <span class="files-storage-segment @FileBrowserFormat.TypeClass(group)" style="flex-grow:@bytes"></span>

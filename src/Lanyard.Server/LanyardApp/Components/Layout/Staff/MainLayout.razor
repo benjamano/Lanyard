@@ -22,6 +22,7 @@
     @* Signed out (the public homepage, privacy) and the sign-in pages: no navigation, the page owns
        the whole screen. *@
     <div class="ly-shell ly-shell--bare">
+        <LySkipLink />
         <AutoLogoutManager />
         @if (!IsLoginPage && !IsWelcomePage)
         {
@@ -38,7 +39,7 @@
                 </div>
             </header>
         }
-        <main class="ly-content ly-content--full" id="main-content">
+        <main class="ly-content ly-content--full" id="main-content" tabindex="-1">
             @if (IsWelcomePage && _isAuthenticated)
             {
                 @* Signed in, so this phone's app and notifications belong to them now (see the full shell). *@
@@ -51,6 +52,7 @@
 else
 {
     <div class="ly-shell" data-drawer="@(_drawerOpen ? "open" : "closed")">
+        <LySkipLink />
         <AppSidebar OnSearch="OpenPaletteAsync" ShowFeedback="@(IsLanyardApp == true && !_isDemoSession)" OnClose="CloseDrawerAsync" OnShown="RevealCurrentLinkAsync" ShortcutLabel="@_shortcutLabel" />
         <div class="ly-sidebar-scrim" @onclick="CloseDrawerAsync" aria-hidden="true"></div>
 
@@ -67,7 +69,7 @@ else
                 </div>
             }
 
-            <main class="ly-content" id="main-content">
+            <main class="ly-content" id="main-content" tabindex="-1">
                 <AutoLogoutManager />
                 <DeviceSync />
                 @* Nothing pops up on its own in the iPhone and Android app: it's already installed,

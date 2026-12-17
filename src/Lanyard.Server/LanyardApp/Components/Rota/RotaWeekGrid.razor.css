@@ -5,6 +5,8 @@
     overflow-x: auto;
 }
 
+.rota-row { display: contents; }
+
 .rota-week-grid {
     display: grid;
     grid-template-columns: minmax(170px, 210px) repeat(7, minmax(118px, 1fr));
