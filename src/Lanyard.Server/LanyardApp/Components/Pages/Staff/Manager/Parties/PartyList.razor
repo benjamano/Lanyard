@@ -28,10 +28,10 @@
             {
                 <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
                               OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              Title="Location" Width="200px" />
+                              AriaLabel="Location" Title="Location" Width="200px" />
             }
             <FluentSelect TOption="PaymentFilterOption" TValue="string" Items="@NewLookPaymentFilters" OptionText="@(x => x.Name)"
-                          OptionValue="@(x => x.Key)" @bind-Value="paymentFilter" Title="Payment" Width="170px" />
+                          OptionValue="@(x => x.Key)" @bind-Value="paymentFilter" AriaLabel="Payment" Title="Payment" Width="170px" />
             <FluentCheckbox Label="Show cancelled" Value="@includeCancelled" ValueChanged="@OnIncludeCancelledChanged" />
         </div>
     }
@@ -244,13 +244,24 @@
                 return "Parties from the last year, most recent first.";
             }
 
-            int nextWeek = bookings.Count(b => b.Status == PartyBookingStatus.Booked && b.LocalDate() < today.AddDays(7));
+            List<PartyBooking> nextWeek = bookings
+                .Where(b => b.Status == PartyBookingStatus.Booked && b.LocalDate() < today.AddDays(7))
+                .ToList();
+            int provisional = nextWeek.Count(b => b.ExternalIsProvisional);
+            int confirmed = nextWeek.Count - provisional;
 
-            return nextWeek switch
+            string text = confirmed switch
             {
-                0 => "No parties in the next 7 days.",
-                1 => "1 party in the next 7 days.",
-                _ => $"{nextWeek} parties in the next 7 days."
+                0 => "No parties in the next 7 days",
+                1 => "1 party in the next 7 days",
+                _ => $"{confirmed} parties in the next 7 days"
+            };
+
+            return provisional switch
+            {
+                0 => $"{text}.",
+                1 => $"{text}, plus 1 provisional hold.",
+                _ => $"{text}, plus {provisional} provisional holds."
             };
         }
     }

@@ -49,7 +49,7 @@
                                 CourseAssignment primary = group.Primary;
                                 <div role="listitem">
                                     <button type="button" class="ly-list-row training-row" @onclick="@(() => OpenAssignment(primary.Id))">
-                                        <span class="training-icon @(primary.GetStatus() == CourseAssignmentStatus.Overdue ? "is-overdue" : null)">
+                                        <span class="training-icon @(IsOverdue(primary) ? "is-overdue" : null)">
                                             <LyIcon Name="book-open" Size="18" />
                                         </span>
                                         <span class="ly-list-main">
@@ -72,19 +72,19 @@
                     <h2 class="training-section-title" id="training-done">Done <span class="ly-count">@done.Count</span></h2>
                     <LyCard Flush="true">
                         <div class="ly-list" role="list">
-                            @foreach (TrainingAssignmentGroup group in done)
+                            @foreach ((string label, CourseAssignment completed) in done)
                             {
-                                CourseAssignment primary = group.Primary;
                                 <div role="listitem" class="ly-list-row training-row is-done">
                                     <span class="training-icon is-done">
                                         <LyIcon Name="circle-check" Size="18" />
                                     </span>
                                     <span class="ly-list-main">
-                                        <button type="button" class="training-done-name" @onclick="@(() => OpenAssignment(primary.Id))">@group.Label</button>
-                                        <span class="ly-list-meta">@DoneText(primary)</span>
+                                        <button type="button" class="training-done-name" @onclick="@(() => OpenAssignment(completed.Id))">@label</button>
+                                        <span class="ly-list-meta">@DoneText(completed)</span>
                                     </span>
                                     <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="download"
-                                              OnClick="@(() => DownloadCertificate(primary.Id))">Certificate</LyButton>
+                                              AriaLabel="@($"Certificate for {label}, finished {completed.CompletedDate:d MMM yyyy}")"
+                                              OnClick="@(() => DownloadCertificate(completed.Id))">Certificate</LyButton>
                                 </div>
                             }
                         </div>
@@ -161,62 +161,66 @@ else
     private List<TrainingAssignmentGroup> groupedAssignments = [];
     private bool isLoading;
 
-    // The preview look's two lists: what's still to do (overdue first, then soonest due), and
-    // what's finished (most recent first). A course counts as done when its latest assignment is.
+    // The preview look's two lists: what's still to do (overdue first, then soonest due), and every
+    // finished assignment (most recent first), so a recurring course that's due again still shows
+    // the certificate it already earned, as do older completions of the same course.
     private List<TrainingAssignmentGroup> toDo = [];
-    private List<TrainingAssignmentGroup> done = [];
+    private List<(string Label, CourseAssignment Assignment)> done = [];
+    private DateOnly today;
 
     private void RebuildGroupedAssignments()
     {
         groupedAssignments = TrainingAssignmentGroup.BuildGroups(assignments, a => a.CourseId, g => g.First().Course?.Name ?? "Unknown Course");
+        today = RotaTime.Today(DateTime.UtcNow);
 
         toDo = groupedAssignments
             .Where(g => g.Primary.CompletedDate is null)
-            .OrderByDescending(g => g.Primary.GetStatus() == CourseAssignmentStatus.Overdue)
+            .OrderByDescending(g => IsOverdue(g.Primary))
             .ThenBy(g => g.Primary.DueDate ?? DateTime.MaxValue)
             .ThenBy(g => g.Label)
             .ToList();
 
         done = groupedAssignments
-            .Where(g => g.Primary.CompletedDate is not null)
-            .OrderByDescending(g => g.Primary.CompletedDate)
+            .SelectMany(g => g.Assignments.Where(a => a.CompletedDate is not null).Select(a => (g.Label, a)))
+            .OrderByDescending(x => x.a.CompletedDate)
             .ToList();
     }
 
-    private static string StatusText(CourseAssignment assignment) => assignment.GetStatus() switch
-    {
-        CourseAssignmentStatus.NotStarted => "Not started",
-        CourseAssignmentStatus.InProgress => "In progress",
-        CourseAssignmentStatus.Overdue => "Overdue",
-        CourseAssignmentStatus.Completed => "Done",
-        _ => "Unknown"
-    };
+    // Overdue once the due day has passed at the venue. GetStatus() says Overdue from midnight
+    // at the start of the due day, which would put "Due today" beside a red Overdue badge.
+    private bool IsOverdue(CourseAssignment assignment) =>
+        assignment.CompletedDate is null && assignment.DueDate is DateTime due && DateOnly.FromDateTime(due) < today;
 
-    private static LyTone StatusTone(CourseAssignment assignment) => assignment.GetStatus() switch
-    {
-        CourseAssignmentStatus.InProgress => LyTone.Info,
-        CourseAssignmentStatus.Overdue => LyTone.Danger,
-        CourseAssignmentStatus.Completed => LyTone.Success,
-        _ => LyTone.Neutral
-    };
+    private string StatusText(CourseAssignment assignment) =>
+        assignment.CompletedDate is not null ? "Done"
+        : IsOverdue(assignment) ? "Overdue"
+        : assignment.StartedDate is not null ? "In progress"
+        : "Not started";
 
-    private static string DueText(CourseAssignment assignment)
+    private LyTone StatusTone(CourseAssignment assignment) =>
+        assignment.CompletedDate is not null ? LyTone.Success
+        : IsOverdue(assignment) ? LyTone.Danger
+        : assignment.StartedDate is not null ? LyTone.Info
+        : LyTone.Neutral;
+
+    private string DueText(CourseAssignment assignment)
     {
         if (assignment.DueDate is not DateTime due)
         {
             return "No due date";
         }
 
-        int days = (due.Date - DateTime.UtcNow.Date).Days;
+        DateOnly dueDay = DateOnly.FromDateTime(due);
+        int days = dueDay.DayNumber - today.DayNumber;
 
         return days switch
         {
-            < -1 => $"Was due {due:d MMM yyyy}, {-days} days ago",
-            -1 => $"Was due yesterday, {due:d MMM}",
+            < -1 => $"Was due {dueDay:d MMM yyyy}, {-days} days ago",
+            -1 => $"Was due yesterday, {dueDay:d MMM}",
             0 => "Due today",
             1 => "Due tomorrow",
-            < 14 => $"Due in {days} days, {due:ddd d MMM}",
-            _ => $"Due {due:d MMM yyyy}"
+            < 14 => $"Due in {days} days, {dueDay:ddd d MMM}",
+            _ => $"Due {dueDay:d MMM yyyy}"
         };
     }
 

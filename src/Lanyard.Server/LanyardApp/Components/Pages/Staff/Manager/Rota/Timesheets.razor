@@ -151,9 +151,9 @@
                         <div class="timesheet-line @(line.IsMissed(nowUtc) ? "is-missed" : string.Empty)">
                             @if (Look.IsNew)
                             {
-                                <div class="timesheet-date ly-datetile" aria-label="@line.Date.DayLabel()">
-                                    <span class="ly-datetile-weekday">@line.Date.ToString("ddd", RotaDisplayExtensions.Uk)</span>
-                                    <span class="ly-datetile-day">@line.Date.Day</span>
+                                <div class="timesheet-date ly-datetile" role="img" aria-label="@line.Date.DayLabel()">
+                                    <span class="ly-datetile-weekday" aria-hidden="true">@line.Date.ToString("ddd", RotaDisplayExtensions.Uk)</span>
+                                    <span class="ly-datetile-day" aria-hidden="true">@line.Date.Day</span>
                                 </div>
                             }
                             else
