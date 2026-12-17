@@ -30,7 +30,7 @@
         {
             <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
                           OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                          AriaLabel="Location" Title="Location" Width="240px" />
+                          AriaLabel="Location" Title="Location" Width="280px" />
         }
         <FluentCheckbox Label="Show past" Value="@showPast" ValueChanged="@OnShowPastChanged" />
     </div>

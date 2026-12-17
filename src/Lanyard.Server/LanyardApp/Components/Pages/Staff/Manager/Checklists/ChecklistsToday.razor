@@ -29,7 +29,7 @@
             {
                 <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
                               OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="200px" />
+                              AriaLabel="Location" Title="Location" Width="280px" />
             }
             <div class="today-stepper" role="group" aria-label="Day">
                 <LyButton Icon="chevron-left" AriaLabel="Previous day" Title="Previous day" OnClick="@(() => ShowDayAsync(day.AddDays(-1)))" />

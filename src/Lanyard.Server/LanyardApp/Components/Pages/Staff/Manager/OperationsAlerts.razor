@@ -55,7 +55,7 @@
             @if (_viewer?.Scope.IsAdmin == true && _locationOptions.Count > 2)
             {
                 <FluentSelect TOption="FilterOption" TValue="string" Items="@_locationOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
-                              Value="@_location" ValueChanged="@(v => SetFilterAsync(() => _location = v))" AriaLabel="Location" Title="Location" Width="190px" />
+                              Value="@_location" ValueChanged="@(v => SetFilterAsync(() => _location = v))" AriaLabel="Location" Title="Location" Width="280px" />
             }
         </div>
     }

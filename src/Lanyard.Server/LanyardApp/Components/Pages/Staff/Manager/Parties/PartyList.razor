@@ -27,7 +27,7 @@
             {
                 <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
                               OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="200px" />
+                              AriaLabel="Location" Title="Location" Width="280px" />
             }
             <FluentSelect TOption="PaymentFilterOption" TValue="string" Items="@NewLookPaymentFilters" OptionText="@(x => x.Name)"
                           OptionValue="@(x => x.Key)" @bind-Value="paymentFilter" AriaLabel="Payment" Title="Payment" Width="170px" />
