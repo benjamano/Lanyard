@@ -1240,3 +1240,34 @@
         transition: none;
     }
 }
+
+/* ---------- Preview look (Lanyard UI) ----------
+   Flat surfaces with hairline borders: no tinted gradient behind the player, the selected kiosk
+   marked by its border alone, and the same radii as the rest of the preview. The classic look
+   above is unchanged. */
+
+html[data-look="new"] .music-page { gap: 20px; }
+
+html[data-look="new"] .music-page ::deep .music-now-playing {
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    border-color: var(--ly-border);
+}
+
+html[data-look="new"] .music-page ::deep .music-kiosk-chip {
+    border-radius: var(--ly-r-md);
+    border-color: var(--ly-border);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .music-page ::deep .music-kiosk-chip:hover {
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 4%);
+}
+
+html[data-look="new"] .music-page ::deep .music-kiosk-chip.is-selected {
+    border-color: var(--ly-accent);
+    box-shadow: inset 0 0 0 1px var(--ly-accent);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .music-page ::deep .music-kiosk-chip .music-kiosk-chip-song { font-style: normal; color: var(--ly-text-3); }

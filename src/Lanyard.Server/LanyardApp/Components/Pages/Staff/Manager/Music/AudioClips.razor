@@ -16,200 +16,293 @@
 
 <PageTitle>Audio Clips</PageTitle>
 
-<div class="audio-clips">
-    <FluentCard Height="auto">
-        <div class="audio-clips-body">
-            <div class="audio-clips-heading">
-                <div>
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Audio clips</FluentText>
-                    <FluentText Class="audio-clips-muted">
-                        Short recordings to play over the kiosk music, like a closing-time call, a birthday jingle or a safety message.
-                        Upload a recording, or type an announcement and choose a voice to say it. The music dips while a clip plays and comes back afterwards.
-                    </FluentText>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <HelpButton AreaKey="@HelpRegistry.Music" Topic="clips" />
-                    @if (canAdd)
-                    {
-                        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())"
-                                      OnClick="@AddClipAsync">
-                            Add clip
-                        </FluentButton>
-                    }
-                </div>
-            </div>
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Eyebrow>Music</Eyebrow>
+        <Title>Audio clips</Title>
+        <Description>
+            Short recordings to play over the kiosk music, like a closing-time call, a birthday jingle or a safety message.
+            Upload a recording, or type an announcement and choose a voice to say it. The music dips while a clip plays and comes back afterwards.
+        </Description>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Music" Topic="clips" />
+            @if (canAdd)
+            {
+                <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@AddClipAsync">Add clip</LyButton>
+            }
+        </Actions>
+    </LyPageHeader>
 
-            @if (switchedOff)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-                    Audio clips are switched off for this company, so nothing here will play: not the Play button,
-                    schedules or automation rules. Switch them on under Admin &gt; Companies &amp; Locations.
-                </FluentMessageBar>
-            }
+    <div class="ac-new">
+        @if (switchedOff)
+        {
+            <LyAlert Tone="LyTone.Warning" Title="Audio clips are switched off">
+                Nothing here will play for this company: not the Play button, schedules or automation rules.
+                Switch them on under Admin &gt; Companies &amp; Locations.
+            </LyAlert>
+        }
 
-            @if (loadError is not null)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
-            }
-            else if (clips is null)
-            {
-                <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
-                    <FluentSpinner />
-                    <FluentText>Loading...</FluentText>
-                </FluentStack>
-            }
-            else if (clips.Count == 0)
-            {
-                <div class="audio-clips-empty">
-                    <FluentIcon Value="@(new Icons.Regular.Size24.Speaker2())" Color="Color.Disabled" />
-                    <FluentText Weight="TextWeight.Semibold">No audio clips yet</FluentText>
-                    <FluentText Class="audio-clips-muted">
-                        @(canAdd
-                            ? "Add one to play it on your kiosks, now or whenever you need it."
-                            : "Ask a manager to add some.")
-                    </FluentText>
-                </div>
-            }
-            else
-            {
-                <div class="audio-clips-list">
-                    @foreach (AudioClip clip in clips)
-                    {
-                        AudioClip captured = clip;
-                        <div class="audio-clip">
-                            <div class="audio-clip-main">
-                                <div class="audio-clip-title">
-                                    <FluentText Weight="TextWeight.Semibold" Class="audio-clip-name">@clip.Name</FluentText>
-                                    @if (clip.Kind == AudioClipKind.Speech)
-                                    {
-                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Announcement</FluentBadge>
-                                    }
-                                </div>
-                                @if (clip.Kind == AudioClipKind.Speech && !string.IsNullOrWhiteSpace(clip.SpeechText))
-                                {
-                                    <FluentText Class="audio-clip-words">"@clip.SpeechText"</FluentText>
-                                }
-                                <FluentText Class="audio-clips-muted">@ClipSummary(clip)</FluentText>
-                                <audio class="audio-clip-preview" controls preload="none" src="@($"/api/audioclips/{clip.Id}/audio?v={clip.FileMetadataId:N}")"></audio>
-                            </div>
-                            <div class="audio-clip-actions">
-                                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Play())"
-                                              OnClick="@(() => PlayClipAsync(captured))">
-                                    Play
-                                </FluentButton>
-                                @if (scope is not null && _audioClipService.CanManage(scope, clip.LocationId))
-                                {
-                                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Edit())"
-                                                  Title="@($"Edit {clip.Name}")" OnClick="@(() => EditClipAsync(captured))" />
-                                }
-                            </div>
-                        </div>
-                    }
-                </div>
-            }
-        </div>
-    </FluentCard>
-
-    @if (canAdd && clips is not null)
-    {
-        <FluentCard Height="auto" Class="mt-3">
-            <div class="audio-clips-body">
-                <div class="audio-clips-heading">
-                    <div>
-                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Voice presets</FluentText>
-                        <FluentText Class="audio-clips-muted">
-                            Saved voices for typed announcements, such as a deep, slow voice for the arena and a bright one for parties.
-                            Change a preset and every announcement using it is spoken again.
-                        </FluentText>
-                    </div>
-                    <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.PersonVoice())"
-                                  OnClick="@AddPresetAsync">
-                        Add preset
-                    </FluentButton>
-                </div>
-
-                @if (presets.Count == 0)
+        @if (loadError is not null)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else if (clips is null)
+        {
+            <div class="ac-loading" aria-busy="true" aria-label="Loading audio clips"></div>
+        }
+        else
+        {
+            <LyCard Title="Clips" Flush="true">
+                @if (clips.Count == 0)
                 {
-                    <FluentText Class="audio-clips-muted">No presets yet. Add one to give your announcements a consistent voice.</FluentText>
+                    <LyEmptyState Icon="megaphone" Title="No audio clips yet">
+                        <Description>@(canAdd ? "Add one to play it on your kiosks, now or whenever you need it." : "Ask a manager to add some.")</Description>
+                    </LyEmptyState>
                 }
                 else
                 {
-                    <div class="audio-clips-list">
-                        @foreach (VoicePresetSummary summary in presets)
+                    <ul class="ly-list" aria-label="Audio clips">
+                        @foreach (AudioClip clip in clips)
                         {
-                            VoicePresetSummary captured = summary;
-                            <div class="audio-clip">
-                                <div class="audio-clip-main">
-                                    <FluentText Weight="TextWeight.Semibold" Class="audio-clip-name">@summary.Preset.Name</FluentText>
-                                    <FluentText Class="audio-clips-muted">@PresetSummary(summary)</FluentText>
-                                </div>
-                                @if (scope is not null && _voicePresetService.CanManage(scope, summary.Preset.LocationId))
+                            AudioClip captured = clip;
+                            <li class="ly-list-row ac-row ac-row--clip">
+                                <span class="ac-icon" aria-hidden="true"><LyIcon Name="@(clip.Kind == AudioClipKind.Speech ? "megaphone" : "eighth-notes")" Size="16" /></span>
+                                <span class="ly-list-main">
+                                    <span class="ac-title">
+                                        <span class="ly-list-title">@clip.Name</span>
+                                        @if (clip.Kind == AudioClipKind.Speech)
+                                        {
+                                            <LyBadge Tone="LyTone.Accent">Announcement</LyBadge>
+                                        }
+                                    </span>
+                                    @if (clip.Kind == AudioClipKind.Speech && !string.IsNullOrWhiteSpace(clip.SpeechText))
+                                    {
+                                        <span class="ac-words">"@clip.SpeechText"</span>
+                                    }
+                                    <span class="ly-list-meta ac-wrap">@ClipSummary(clip)</span>
+                                    <audio class="ac-preview" controls preload="none" src="@($"/api/audioclips/{clip.Id}/audio?v={clip.FileMetadataId:N}")"
+                                           aria-label="@($"Listen to {clip.Name} here")"></audio>
+                                </span>
+                                <span class="ac-actions">
+                                    <LyButton Variant="LyVariant.Primary" Icon="play" AriaLabel="@($"Play {clip.Name} on the kiosks")" OnClick="@(() => PlayClipAsync(captured))">Play</LyButton>
+                                    @if (scope is not null && _audioClipService.CanManage(scope, clip.LocationId))
+                                    {
+                                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {clip.Name}")" Title="Edit"
+                                                  OnClick="@(() => EditClipAsync(captured))" />
+                                    }
+                                    else
+                                    {
+                                        @* Keeps Play in line with the rows that have an edit button. *@
+                                        <span class="ac-edit-slot" aria-hidden="true"></span>
+                                    }
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </LyCard>
+
+            @if (canAdd && clips.Count > 0)
+            {
+                <LyCard Title="Schedules" Description="Play a clip on every kiosk at a location at a set time, or a few minutes before closing or after opening. Times are UK time." Flush="true">
+                    <Actions>
+                        <LyButton Size="LySize.Small" Icon="calendar-clock" OnClick="@AddScheduleAsync">Add schedule</LyButton>
+                    </Actions>
+                    <ChildContent>
+                        @if (schedules.Count == 0)
+                        {
+                            <p class="ac-none">No schedules yet. Add one to play a clip, such as a closing call, by itself every day.</p>
+                        }
+                        else
+                        {
+                            <ul class="ly-list" aria-label="Schedules">
+                                @foreach (AudioClipScheduleSummary summary in schedules)
                                 {
-                                    <div class="audio-clip-actions">
-                                        <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Edit())"
-                                                      Title="@($"Edit {summary.Preset.Name}")" OnClick="@(() => EditPresetAsync(captured))" />
-                                    </div>
+                                    AudioClipScheduleSummary captured = summary;
+                                    AudioClipSchedule schedule = summary.Schedule;
+                                    <li class="ly-list-row ac-row">
+                                        <span class="ly-list-main">
+                                            <span class="ly-list-title">@schedule.Name</span>
+                                            <span class="ly-list-meta ac-wrap">@AudioClipScheduleRules.Describe(schedule) · @schedule.Location?.Name · plays "@schedule.AudioClip?.Name"</span>
+                                            @if (!schedule.IsEnabled)
+                                            {
+                                                <span class="ly-list-meta">Off</span>
+                                            }
+                                            else if (schedule.Anchor != AudioClipScheduleAnchor.AtTime && !summary.LocationHasHours)
+                                            {
+                                                <span class="ac-warning">@schedule.Location?.Name has no opening hours yet, so this won't play.</span>
+                                            }
+                                            else if (summary.NextPlaysLocal.Count > 0)
+                                            {
+                                                <span class="ly-list-meta ac-wrap">Next: @string.Join(", ", summary.NextPlaysLocal.Select(NextPlayLabel))</span>
+                                            }
+                                        </span>
+                                        <span class="ac-actions">
+                                            <LyCheckbox Switch="true" Value="@schedule.IsEnabled" ValueChanged="@((bool on) => SetScheduleEnabledAsync(captured, on))"
+                                                        aria-label="@($"{schedule.Name} on")" />
+                                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {schedule.Name}")" Title="Edit"
+                                                      OnClick="@(() => EditScheduleAsync(captured))" />
+                                        </span>
+                                    </li>
                                 }
-                            </div>
+                            </ul>
+                        }
+                    </ChildContent>
+                </LyCard>
+            }
+
+            @if (canAdd)
+            {
+                <LyCard Title="Voice presets" Description="Saved voices for typed announcements, such as a deep, slow voice for the arena and a bright one for parties. Change a preset and every announcement using it is spoken again." Flush="true">
+                    <Actions>
+                        <LyButton Size="LySize.Small" Icon="user-round" OnClick="@AddPresetAsync">Add preset</LyButton>
+                    </Actions>
+                    <ChildContent>
+                        @if (presets.Count == 0)
+                        {
+                            <p class="ac-none">No presets yet. Add one to give your announcements a consistent voice.</p>
+                        }
+                        else
+                        {
+                            <ul class="ly-list" aria-label="Voice presets">
+                                @foreach (VoicePresetSummary summary in presets)
+                                {
+                                    VoicePresetSummary captured = summary;
+                                    <li class="ly-list-row ac-row">
+                                        <span class="ly-list-main">
+                                            <span class="ly-list-title">@summary.Preset.Name</span>
+                                            <span class="ly-list-meta ac-wrap">@PresetSummary(summary)</span>
+                                        </span>
+                                        @if (scope is not null && _voicePresetService.CanManage(scope, summary.Preset.LocationId))
+                                        {
+                                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {summary.Preset.Name}")" Title="Edit"
+                                                      OnClick="@(() => EditPresetAsync(captured))" />
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </ChildContent>
+                </LyCard>
+            }
+
+            @if (recentPlays.Count > 0)
+            {
+                <LyCard Title="Recently played" Flush="true">
+                    <ul class="ly-list" aria-label="Recently played">
+                        @foreach (AudioClipPlaySummary play in recentPlays)
+                        {
+                            <li class="ly-list-row ac-row">
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title">@play.ClipName</span>
+                                    @if (play.AnnouncementText is not null)
+                                    {
+                                        <span class="ac-words">"@play.AnnouncementText"</span>
+                                    }
+                                    <span class="ly-list-meta ac-wrap">@play.KioskName · @PlayedBy(play) · @RotaTime.ToVenueLocal(play.RequestedAtUtc).ToString("ddd d MMM, HH:mm")</span>
+                                    @if (play.Error is not null && play.Status is not AudioClipPlayStatus.Finished)
+                                    {
+                                        <span class="ly-list-meta ac-wrap">@play.Error</span>
+                                    }
+                                </span>
+                                <LyBadge Tone="@StatusTone(play.Status)" Dot="@(play.Status is AudioClipPlayStatus.Playing)">@StatusText(play.Status)</LyBadge>
+                            </li>
+                        }
+                    </ul>
+                </LyCard>
+            }
+        }
+    </div>
+}
+else
+{
+    <div class="audio-clips">
+        <FluentCard Height="auto">
+            <div class="audio-clips-body">
+                <div class="audio-clips-heading">
+                    <div>
+                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Audio clips</FluentText>
+                        <FluentText Class="audio-clips-muted">
+                            Short recordings to play over the kiosk music, like a closing-time call, a birthday jingle or a safety message.
+                            Upload a recording, or type an announcement and choose a voice to say it. The music dips while a clip plays and comes back afterwards.
+                        </FluentText>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <HelpButton AreaKey="@HelpRegistry.Music" Topic="clips" />
+                        @if (canAdd)
+                        {
+                            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())"
+                                          OnClick="@AddClipAsync">
+                                Add clip
+                            </FluentButton>
                         }
                     </div>
-                }
-            </div>
-        </FluentCard>
-    }
-
-    @if (canAdd && clips is { Count: > 0 })
-    {
-        <FluentCard Height="auto" Class="mt-3">
-            <div class="audio-clips-body">
-                <div class="audio-clips-heading">
-                    <div>
-                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Schedules</FluentText>
-                        <FluentText Class="audio-clips-muted">
-                            Play a clip on every kiosk at a location at a set time, or a few minutes before closing or after opening. Times are UK time.
-                        </FluentText>
-                    </div>
-                    <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.CalendarAdd())"
-                                  OnClick="@AddScheduleAsync">
-                        Add schedule
-                    </FluentButton>
                 </div>
 
-                @if (schedules.Count == 0)
+                @if (switchedOff)
                 {
-                    <FluentText Class="audio-clips-muted">No schedules yet. Add one to play a clip, such as a closing call, by itself every day.</FluentText>
+                    <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                        Audio clips are switched off for this company, so nothing here will play: not the Play button,
+                        schedules or automation rules. Switch them on under Admin &gt; Companies &amp; Locations.
+                    </FluentMessageBar>
+                }
+
+                @if (loadError is not null)
+                {
+                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+                }
+                else if (clips is null)
+                {
+                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
+                        <FluentSpinner />
+                        <FluentText>Loading...</FluentText>
+                    </FluentStack>
+                }
+                else if (clips.Count == 0)
+                {
+                    <div class="audio-clips-empty">
+                        <FluentIcon Value="@(new Icons.Regular.Size24.Speaker2())" Color="Color.Disabled" />
+                        <FluentText Weight="TextWeight.Semibold">No audio clips yet</FluentText>
+                        <FluentText Class="audio-clips-muted">
+                            @(canAdd
+                                ? "Add one to play it on your kiosks, now or whenever you need it."
+                                : "Ask a manager to add some.")
+                        </FluentText>
+                    </div>
                 }
                 else
                 {
                     <div class="audio-clips-list">
-                        @foreach (AudioClipScheduleSummary summary in schedules)
+                        @foreach (AudioClip clip in clips)
                         {
-                            AudioClipScheduleSummary captured = summary;
-                            AudioClipSchedule schedule = summary.Schedule;
+                            AudioClip captured = clip;
                             <div class="audio-clip">
                                 <div class="audio-clip-main">
-                                    <FluentText Weight="TextWeight.Semibold" Class="audio-clip-name">@schedule.Name</FluentText>
-                                    <FluentText Class="audio-clips-muted">
-                                        @AudioClipScheduleRules.Describe(schedule) · @schedule.Location?.Name · plays "@schedule.AudioClip?.Name"
-                                    </FluentText>
-                                    @if (!schedule.IsEnabled)
+                                    <div class="audio-clip-title">
+                                        <FluentText Weight="TextWeight.Semibold" Class="audio-clip-name">@clip.Name</FluentText>
+                                        @if (clip.Kind == AudioClipKind.Speech)
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Announcement</FluentBadge>
+                                        }
+                                    </div>
+                                    @if (clip.Kind == AudioClipKind.Speech && !string.IsNullOrWhiteSpace(clip.SpeechText))
                                     {
-                                        <FluentText Class="audio-clips-muted">Off</FluentText>
+                                        <FluentText Class="audio-clip-words">"@clip.SpeechText"</FluentText>
                                     }
-                                    else if (schedule.Anchor != AudioClipScheduleAnchor.AtTime && !summary.LocationHasHours)
-                                    {
-                                        <FluentText Class="audio-clips-warning">@schedule.Location?.Name has no opening hours yet, so this won't play.</FluentText>
-                                    }
-                                    else if (summary.NextPlaysLocal.Count > 0)
-                                    {
-                                        <FluentText Class="audio-clips-muted">Next: @string.Join(", ", summary.NextPlaysLocal.Select(NextPlayLabel))</FluentText>
-                                    }
+                                    <FluentText Class="audio-clips-muted">@ClipSummary(clip)</FluentText>
+                                    <audio class="audio-clip-preview" controls preload="none" src="@($"/api/audioclips/{clip.Id}/audio?v={clip.FileMetadataId:N}")"></audio>
                                 </div>
                                 <div class="audio-clip-actions">
-                                    <FluentSwitch Value="@schedule.IsEnabled" ValueChanged="@((bool on) => SetScheduleEnabledAsync(captured, on))"
-                                                  Title="@($"{(schedule.IsEnabled ? "Turn off" : "Turn on")} {schedule.Name}")" />
-                                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Edit())"
-                                                  Title="@($"Edit {schedule.Name}")" OnClick="@(() => EditScheduleAsync(captured))" />
+                                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Play())"
+                                                  OnClick="@(() => PlayClipAsync(captured))">
+                                        Play
+                                    </FluentButton>
+                                    @if (scope is not null && _audioClipService.CanManage(scope, clip.LocationId))
+                                    {
+                                        <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Edit())"
+                                                      Title="@($"Edit {clip.Name}")" OnClick="@(() => EditClipAsync(captured))" />
+                                    }
                                 </div>
                             </div>
                         }
@@ -217,41 +310,152 @@
                 }
             </div>
         </FluentCard>
-    }
 
-    @if (recentPlays.Count > 0)
-    {
-        <FluentCard Height="auto" Class="mt-3">
-            <div class="audio-clips-body">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Recently played</FluentText>
-                <div class="audio-clips-plays">
-                    @foreach (AudioClipPlaySummary play in recentPlays)
+        @if (canAdd && clips is not null)
+        {
+            <FluentCard Height="auto" Class="mt-3">
+                <div class="audio-clips-body">
+                    <div class="audio-clips-heading">
+                        <div>
+                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Voice presets</FluentText>
+                            <FluentText Class="audio-clips-muted">
+                                Saved voices for typed announcements, such as a deep, slow voice for the arena and a bright one for parties.
+                                Change a preset and every announcement using it is spoken again.
+                            </FluentText>
+                        </div>
+                        <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.PersonVoice())"
+                                      OnClick="@AddPresetAsync">
+                            Add preset
+                        </FluentButton>
+                    </div>
+
+                    @if (presets.Count == 0)
                     {
-                        <div class="audio-clip-play">
-                            <div class="audio-clip-play-main">
-                                <FluentText Weight="TextWeight.Semibold">@play.ClipName</FluentText>
-                                @if (play.AnnouncementText is not null)
-                                {
-                                    <FluentText Class="audio-clip-words">"@play.AnnouncementText"</FluentText>
-                                }
-                                <FluentText Class="audio-clips-muted">
-                                    @play.KioskName · @PlayedBy(play) · @RotaTime.ToVenueLocal(play.RequestedAtUtc).ToString("ddd d MMM, HH:mm")
-                                </FluentText>
-                                @if (play.Error is not null && play.Status is not AudioClipPlayStatus.Finished)
-                                {
-                                    <FluentText Class="audio-clips-muted">@play.Error</FluentText>
-                                }
-                            </div>
-                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="@StatusColor(play.Status)">@StatusText(play.Status)</FluentBadge>
+                        <FluentText Class="audio-clips-muted">No presets yet. Add one to give your announcements a consistent voice.</FluentText>
+                    }
+                    else
+                    {
+                        <div class="audio-clips-list">
+                            @foreach (VoicePresetSummary summary in presets)
+                            {
+                                VoicePresetSummary captured = summary;
+                                <div class="audio-clip">
+                                    <div class="audio-clip-main">
+                                        <FluentText Weight="TextWeight.Semibold" Class="audio-clip-name">@summary.Preset.Name</FluentText>
+                                        <FluentText Class="audio-clips-muted">@PresetSummary(summary)</FluentText>
+                                    </div>
+                                    @if (scope is not null && _voicePresetService.CanManage(scope, summary.Preset.LocationId))
+                                    {
+                                        <div class="audio-clip-actions">
+                                            <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Edit())"
+                                                          Title="@($"Edit {summary.Preset.Name}")" OnClick="@(() => EditPresetAsync(captured))" />
+                                        </div>
+                                    }
+                                </div>
+                            }
                         </div>
                     }
                 </div>
-            </div>
-        </FluentCard>
-    }
-</div>
+            </FluentCard>
+        }
+
+        @if (canAdd && clips is { Count: > 0 })
+        {
+            <FluentCard Height="auto" Class="mt-3">
+                <div class="audio-clips-body">
+                    <div class="audio-clips-heading">
+                        <div>
+                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Schedules</FluentText>
+                            <FluentText Class="audio-clips-muted">
+                                Play a clip on every kiosk at a location at a set time, or a few minutes before closing or after opening. Times are UK time.
+                            </FluentText>
+                        </div>
+                        <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.CalendarAdd())"
+                                      OnClick="@AddScheduleAsync">
+                            Add schedule
+                        </FluentButton>
+                    </div>
+
+                    @if (schedules.Count == 0)
+                    {
+                        <FluentText Class="audio-clips-muted">No schedules yet. Add one to play a clip, such as a closing call, by itself every day.</FluentText>
+                    }
+                    else
+                    {
+                        <div class="audio-clips-list">
+                            @foreach (AudioClipScheduleSummary summary in schedules)
+                            {
+                                AudioClipScheduleSummary captured = summary;
+                                AudioClipSchedule schedule = summary.Schedule;
+                                <div class="audio-clip">
+                                    <div class="audio-clip-main">
+                                        <FluentText Weight="TextWeight.Semibold" Class="audio-clip-name">@schedule.Name</FluentText>
+                                        <FluentText Class="audio-clips-muted">
+                                            @AudioClipScheduleRules.Describe(schedule) · @schedule.Location?.Name · plays "@schedule.AudioClip?.Name"
+                                        </FluentText>
+                                        @if (!schedule.IsEnabled)
+                                        {
+                                            <FluentText Class="audio-clips-muted">Off</FluentText>
+                                        }
+                                        else if (schedule.Anchor != AudioClipScheduleAnchor.AtTime && !summary.LocationHasHours)
+                                        {
+                                            <FluentText Class="audio-clips-warning">@schedule.Location?.Name has no opening hours yet, so this won't play.</FluentText>
+                                        }
+                                        else if (summary.NextPlaysLocal.Count > 0)
+                                        {
+                                            <FluentText Class="audio-clips-muted">Next: @string.Join(", ", summary.NextPlaysLocal.Select(NextPlayLabel))</FluentText>
+                                        }
+                                    </div>
+                                    <div class="audio-clip-actions">
+                                        <FluentSwitch Value="@schedule.IsEnabled" ValueChanged="@((bool on) => SetScheduleEnabledAsync(captured, on))"
+                                                      Title="@($"{(schedule.IsEnabled ? "Turn off" : "Turn on")} {schedule.Name}")" />
+                                        <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Edit())"
+                                                      Title="@($"Edit {schedule.Name}")" OnClick="@(() => EditScheduleAsync(captured))" />
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </FluentCard>
+        }
+
+        @if (recentPlays.Count > 0)
+        {
+            <FluentCard Height="auto" Class="mt-3">
+                <div class="audio-clips-body">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Recently played</FluentText>
+                    <div class="audio-clips-plays">
+                        @foreach (AudioClipPlaySummary play in recentPlays)
+                        {
+                            <div class="audio-clip-play">
+                                <div class="audio-clip-play-main">
+                                    <FluentText Weight="TextWeight.Semibold">@play.ClipName</FluentText>
+                                    @if (play.AnnouncementText is not null)
+                                    {
+                                        <FluentText Class="audio-clip-words">"@play.AnnouncementText"</FluentText>
+                                    }
+                                    <FluentText Class="audio-clips-muted">
+                                        @play.KioskName · @PlayedBy(play) · @RotaTime.ToVenueLocal(play.RequestedAtUtc).ToString("ddd d MMM, HH:mm")
+                                    </FluentText>
+                                    @if (play.Error is not null && play.Status is not AudioClipPlayStatus.Finished)
+                                    {
+                                        <FluentText Class="audio-clips-muted">@play.Error</FluentText>
+                                    }
+                                </div>
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="@StatusColor(play.Status)">@StatusText(play.Status)</FluentBadge>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </FluentCard>
+        }
+    </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private LocationScope? scope;
     private bool canAdd;
 
@@ -664,6 +868,14 @@
         AudioClipPlayStatus.Sent or AudioClipPlayStatus.Preparing or AudioClipPlayStatus.Playing => BadgeColor.Brand,
         AudioClipPlayStatus.Stopped => BadgeColor.Informative,
         _ => BadgeColor.Danger
+    };
+
+    private static LyTone StatusTone(AudioClipPlayStatus status) => status switch
+    {
+        AudioClipPlayStatus.Finished => LyTone.Success,
+        AudioClipPlayStatus.Sent or AudioClipPlayStatus.Preparing or AudioClipPlayStatus.Playing => LyTone.Accent,
+        AudioClipPlayStatus.Stopped => LyTone.Neutral,
+        _ => LyTone.Danger
     };
 
     public void Dispose()

@@ -18,20 +18,37 @@
 <PageTitle>Music</PageTitle>
 
 <div class="music-page" @ref="_pageRoot">
-    <header class="music-page-header">
-        <h1 class="music-page-title">Music</h1>
-        <div class="music-page-links">
-            <AuthorizeView Roles="Admin,Manager">
-                <a class="music-page-link" href="/manage/music-schedule">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.CalendarClock())" Color="Color.Default" /> Schedule
-                </a>
-                <a class="music-page-link" href="/manage/audio-clips">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.Megaphone())" Color="Color.Default" /> Audio clips
-                </a>
-            </AuthorizeView>
-            <HelpButton AreaKey="@HelpRegistry.Music" Topic="player" />
-        </div>
-    </header>
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Title>Music</Title>
+            <Description>Play music through each kiosk's speakers: pick a kiosk, then a playlist or a song.</Description>
+            <Actions>
+                <AuthorizeView Roles="Admin,Manager">
+                    <LyButton Href="/manage/music-schedule" Icon="calendar-clock">Schedule</LyButton>
+                    <LyButton Href="/manage/audio-clips" Icon="megaphone">Audio clips</LyButton>
+                </AuthorizeView>
+                <HelpButton AreaKey="@HelpRegistry.Music" Topic="player" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
+        <header class="music-page-header">
+            <h1 class="music-page-title">Music</h1>
+            <div class="music-page-links">
+                <AuthorizeView Roles="Admin,Manager">
+                    <a class="music-page-link" href="/manage/music-schedule">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.CalendarClock())" Color="Color.Default" /> Schedule
+                    </a>
+                    <a class="music-page-link" href="/manage/audio-clips">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Megaphone())" Color="Color.Default" /> Audio clips
+                    </a>
+                </AuthorizeView>
+                <HelpButton AreaKey="@HelpRegistry.Music" Topic="player" />
+            </div>
+        </header>
+    }
 
     @if (!_loaded)
     {
@@ -45,11 +62,22 @@
     }
     else if (_kiosks.Count == 0)
     {
-        <div class="music-page-empty">
-            <FluentIcon Value="@(new Icons.Regular.Size48.Speaker2())" Color="Color.Default" />
-            <h2>No kiosks yet</h2>
-            <p>Music plays through a kiosk's speakers. Once a kiosk is paired in <a href="/manage/clients">Clients</a>, you can control it here.</p>
-        </div>
+        @if (Look.IsNew)
+        {
+            <LyCard>
+                <LyEmptyState Icon="speaker" Title="No kiosks yet">
+                    <Description>Music plays through a kiosk's speakers. Once a kiosk is paired in <a href="/manage/clients">Clients</a>, you can control it here.</Description>
+                </LyEmptyState>
+            </LyCard>
+        }
+        else
+        {
+            <div class="music-page-empty">
+                <FluentIcon Value="@(new Icons.Regular.Size48.Speaker2())" Color="Color.Default" />
+                <h2>No kiosks yet</h2>
+                <p>Music plays through a kiosk's speakers. Once a kiosk is paired in <a href="/manage/clients">Clients</a>, you can control it here.</p>
+            </div>
+        }
     }
     else
     {
@@ -87,6 +115,7 @@
 
 @code {
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     private IJSObjectReference? _module;
     private bool _loaded;
