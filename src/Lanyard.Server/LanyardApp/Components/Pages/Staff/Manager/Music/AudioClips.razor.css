@@ -180,9 +180,17 @@
     font-size: var(--ly-text-sm);
 }
 
-/* On a phone the actions drop under the clip, so the name and words get the full width. */
+.ac-edit-slot { width: 28px; flex-shrink: 0; }
+
+@media (pointer: coarse) {
+    .ac-edit-slot { width: 36px; }
+}
+
+/* On a phone a clip's buttons drop under it, so the name and words get the full width. Other rows
+   (schedules, presets, plays) are short enough to keep their buttons on the right. */
 @media (max-width: 767.98px) {
-    .ac-row { flex-wrap: wrap; }
-    .ac-row .ly-list-main { flex-basis: calc(100% - 44px); }
-    .ac-actions { margin-left: 44px; }
+    .ac-row--clip { flex-wrap: wrap; }
+    .ac-row--clip .ly-list-main { flex-basis: calc(100% - 44px); }
+    .ac-row--clip .ac-actions { margin-left: 44px; }
+    .ac-row--clip .ac-edit-slot { display: none; }
 }
