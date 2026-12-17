@@ -101,3 +101,88 @@
     font-style: italic;
     overflow-wrap: anywhere;
 }
+
+/* Preview look (Lanyard UI) -------------------------------------------------------------------- */
+
+.ac-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.ac-loading {
+    height: 160px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface-sunken);
+}
+
+.ac-row { align-items: flex-start; }
+
+.ac-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-2);
+}
+
+.ac-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.ac-title .ly-list-title { min-width: 0; }
+
+/* Clip words, summaries and schedule lines wrap rather than cut off: they are the detail people read. */
+.ac-wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.ac-words {
+    display: block;
+    margin-top: 2px;
+    font-style: italic;
+    color: var(--ly-text-2);
+    overflow-wrap: anywhere;
+}
+
+.ac-warning {
+    display: block;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-warning);
+}
+
+.ac-preview {
+    display: block;
+    width: min(100%, 320px);
+    height: 32px;
+    margin-top: 8px;
+}
+
+.ac-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.ac-none {
+    margin: 0;
+    padding: 16px 20px;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+/* On a phone the actions drop under the clip, so the name and words get the full width. */
+@media (max-width: 767.98px) {
+    .ac-row { flex-wrap: wrap; }
+    .ac-row .ly-list-main { flex-basis: calc(100% - 44px); }
+    .ac-actions { margin-left: 44px; }
+}

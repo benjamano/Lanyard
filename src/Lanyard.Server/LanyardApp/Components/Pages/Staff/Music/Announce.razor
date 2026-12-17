@@ -14,13 +14,26 @@
 <PageTitle>Announce</PageTitle>
 
 <div class="announce">
-    <div class="announce-heading">
-        <div>
-            <FluentText As="@TextTag.H1" Weight="TextWeight.Semibold" Size="TextSize.Size600">Announce</FluentText>
-            <FluentText Class="announce-muted">Type something and it's spoken over the kiosk speakers straight away. The music dips while it plays.</FluentText>
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>Music</Eyebrow>
+            <Title>Announce</Title>
+            <Description>Type something and it's spoken over the kiosk speakers straight away. The music dips while it plays.</Description>
+            <Actions><HelpButton AreaKey="@HelpRegistry.Music" Topic="announce" /></Actions>
+        </LyPageHeader>
+    }
+    else
+    {
+        <div class="announce-heading">
+            <div>
+                <FluentText As="@TextTag.H1" Weight="TextWeight.Semibold" Size="TextSize.Size600">Announce</FluentText>
+                <FluentText Class="announce-muted">Type something and it's spoken over the kiosk speakers straight away. The music dips while it plays.</FluentText>
+            </div>
+            <HelpButton AreaKey="@HelpRegistry.Music" Topic="announce" />
         </div>
-        <HelpButton AreaKey="@HelpRegistry.Music" Topic="announce" />
-    </div>
+
+    }
 
     @if (loadError is not null)
     {
@@ -59,7 +72,7 @@
                 </FluentSelect>
 
                 <div class="announce-kiosks">
-                    <FluentText Weight="TextWeight.Semibold">Kiosks</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Class="announce-kiosks-title">Kiosks</FluentText>
                     @if (kiosks.Count == 0)
                     {
                         <FluentText Class="announce-muted">There are no kiosks at your location.</FluentText>
@@ -70,9 +83,18 @@
                         <div class="announce-kiosk">
                             <FluentCheckbox Value="@chosen.Contains(kiosk.Id)" ValueChanged="@((bool on) => Toggle(captured.Id, on))"
                                             Disabled="@(KioskProblem(kiosk) is not null)" Label="@kiosk.Name" />
-                            <FluentText Class="announce-muted">
-                                @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName} · ready"))
-                            </FluentText>
+                            @if (Look.IsNew)
+                            {
+                                <LyBadge Tone="@(KioskProblem(kiosk) is null ? LyTone.Success : LyTone.Neutral)" Dot="@(KioskProblem(kiosk) is null)">
+                                    @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName} · ready"))
+                                </LyBadge>
+                            }
+                            else
+                            {
+                                <FluentText Class="announce-muted">
+                                    @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName} · ready"))
+                                </FluentText>
+                            }
                         </div>
                     }
                 </div>
@@ -118,6 +140,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private const string PresetPrefix = "preset:";
 
     private LocationScope? scope;
