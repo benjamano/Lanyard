@@ -14,10 +14,9 @@
 @if (Look.IsNew)
 {
     <div class="ann-page">
-        <LyPageHeader>
+        <LyPageHeader Summary="@NewLookSummary">
             <Eyebrow>Communication</Eyebrow>
             <Title>Announcements</Title>
-            <Description>@NewLookSummary</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Announcements" />
                 <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@_scopeFailed" OnClick="OpenAddDialogAsync">New announcement</LyButton>
@@ -56,18 +55,7 @@
             @if (_announcements.Count == 0)
             {
                 <LyCard>
-                    <LyEmptyState Icon="megaphone" Title="No announcements yet">
-                        <Description>
-                            @if (_currentScope?.IsAdmin == true && !_allLocations)
-                            {
-                                <span>Nothing for @(_currentScope.LocationDisplayName ?? "this location"). Turn on Show all locations to see ones posted elsewhere, or press New announcement to post one.</span>
-                            }
-                            else
-                            {
-                                <span>Press New announcement to post one. Staff see it on their home page.</span>
-                            }
-                        </Description>
-                    </LyEmptyState>
+                    <LyEmptyState Icon="megaphone" Title="@EmptyTitle" />
                 </LyCard>
             }
             else
@@ -245,14 +233,19 @@ else
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
-    private string NewLookSummary
+    // An admin looking at one location may have announcements elsewhere, so say which location is empty.
+    private string EmptyTitle => _currentScope?.IsAdmin == true && !_allLocations
+        ? $"No announcements at {_currentScope.LocationDisplayName ?? "this location"}"
+        : "No announcements yet";
+
+    private string? NewLookSummary
     {
         get
         {
             // Before the list has loaded, or when it couldn't be, a count of 0 would be wrong.
             if (_isLoading || _scopeFailed || _loadFailed)
             {
-                return "What staff see on their home page.";
+                return null;
             }
 
             int live = _announcements.Count(a => !IsExpired(a));

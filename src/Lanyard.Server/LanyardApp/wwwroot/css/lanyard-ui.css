@@ -997,7 +997,9 @@ body[data-theme="dark"] .ly-avatar {
 
 .ly-segmented {
     display: inline-flex;
-    align-self: flex-start;
+    /* Not stretched across a column, but still centred on a row beside a dropdown. */
+    width: fit-content;
+    max-width: 100%;
     padding: 3px;
     gap: 2px;
     border-radius: var(--ly-r-md);

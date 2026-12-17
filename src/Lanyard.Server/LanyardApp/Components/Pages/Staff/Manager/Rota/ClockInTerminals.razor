@@ -19,10 +19,6 @@
     <LyPageHeader>
         <Eyebrow>Rota</Eyebrow>
         <Title>Clock-in terminals</Title>
-        <Description>
-            A terminal is a tablet at the venue where staff clock in and out. Open this page on the tablet itself and pair it;
-            staff then tap their name and enter their PIN, or scan its code with their phone.
-        </Description>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
             <LyButton Variant="LyVariant.Primary" Icon="monitor-smartphone" Disabled="@(locationOptions.Count == 0)" OnClick="@PairAsync">

@@ -20,10 +20,9 @@
 <div class="ops-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader>
+        <LyPageHeader Summary="@(_counts is null ? null : CountsText(_counts))">
             <Eyebrow>Management</Eyebrow>
             <Title>Operations alerts</Title>
-            <Description>@(_counts is null ? "Problems Lanyard has noticed at your locations." : CountsText(_counts))</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.OperationsAlerts" />
             </Actions>
@@ -56,7 +55,7 @@
             @if (_viewer?.Scope.IsAdmin == true && _locationOptions.Count > 2)
             {
                 <FluentSelect TOption="FilterOption" TValue="string" Items="@_locationOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
-                              Value="@_location" ValueChanged="@(v => SetFilterAsync(() => _location = v))" AriaLabel="Location" Title="Location" Width="190px" />
+                              Value="@_location" ValueChanged="@(v => SetFilterAsync(() => _location = v))" AriaLabel="Location" Title="Location" Width="280px" />
             }
         </div>
     }
@@ -102,11 +101,7 @@
     else if (_items.Count == 0 && Look.IsNew)
     {
         <LyCard role="status">
-            <LyEmptyState Icon="circle-check" Title="@(_showHistory ? "No alerts were resolved in the last 90 days" : "Nothing needs attention right now")">
-                <Description>
-                    @(_showHistory ? "Resolved alerts stay here for 90 days." : "Kiosks going offline, automation rules failing and other problems appear here as soon as Lanyard notices them.")
-                </Description>
-            </LyEmptyState>
+            <LyEmptyState Icon="circle-check" Title="@(_showHistory ? "No alerts were resolved in the last 90 days" : "Nothing needs attention right now")" />
         </LyCard>
     }
     else if (_items.Count == 0)

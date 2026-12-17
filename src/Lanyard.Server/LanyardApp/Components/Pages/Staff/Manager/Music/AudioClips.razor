@@ -21,10 +21,6 @@
     <LyPageHeader>
         <Eyebrow>Music</Eyebrow>
         <Title>Audio clips</Title>
-        <Description>
-            Short recordings to play over the kiosk music, like a closing-time call, a birthday jingle or a safety message.
-            Upload a recording, or type an announcement and choose a voice to say it. The music dips while a clip plays and comes back afterwards.
-        </Description>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Music" Topic="clips" />
             @if (canAdd)
@@ -56,9 +52,16 @@
             <LyCard Title="Clips" Flush="true">
                 @if (clips.Count == 0)
                 {
-                    <LyEmptyState Icon="megaphone" Title="No audio clips yet">
-                        <Description>@(canAdd ? "Add one to play it on your kiosks, now or whenever you need it." : "Ask a manager to add some.")</Description>
-                    </LyEmptyState>
+                    @if (canAdd)
+                    {
+                        <LyEmptyState Icon="megaphone" Title="No audio clips yet" />
+                    }
+                    else
+                    {
+                        <LyEmptyState Icon="megaphone" Title="No audio clips yet">
+                            <Description>Ask a manager to add some.</Description>
+                        </LyEmptyState>
+                    }
                 }
                 else
                 {
@@ -105,14 +108,14 @@
 
             @if (canAdd && clips.Count > 0)
             {
-                <LyCard Title="Schedules" Description="Play a clip on every kiosk at a location at a set time, or a few minutes before closing or after opening. Times are UK time." Flush="true">
+                <LyCard Title="Schedules" Flush="true">
                     <Actions>
                         <LyButton Size="LySize.Small" Icon="calendar-clock" OnClick="@AddScheduleAsync">Add schedule</LyButton>
                     </Actions>
                     <ChildContent>
                         @if (schedules.Count == 0)
                         {
-                            <p class="ac-none">No schedules yet. Add one to play a clip, such as a closing call, by itself every day.</p>
+                            <p class="ac-none">No schedules yet.</p>
                         }
                         else
                         {
@@ -154,14 +157,14 @@
 
             @if (canAdd)
             {
-                <LyCard Title="Voice presets" Description="Saved voices for typed announcements, such as a deep, slow voice for the arena and a bright one for parties. Change a preset and every announcement using it is spoken again." Flush="true">
+                <LyCard Title="Voice presets" Flush="true">
                     <Actions>
                         <LyButton Size="LySize.Small" Icon="user-round" OnClick="@AddPresetAsync">Add preset</LyButton>
                     </Actions>
                     <ChildContent>
                         @if (presets.Count == 0)
                         {
-                            <p class="ac-none">No presets yet. Add one to give your announcements a consistent voice.</p>
+                            <p class="ac-none">No presets yet.</p>
                         }
                         else
                         {

@@ -15,7 +15,6 @@
         <LyPageHeader>
             <Eyebrow>Parties</Eyebrow>
             <Title>Party settings</Title>
-            <Description>What a new booking starts with, the food menus, and what venue screens and announcements can say.</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Parties" Topic="settings" />
             </Actions>
@@ -26,7 +25,7 @@
             <div class="party-settings-filterbar">
                 <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
                               OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="240px" />
+                              AriaLabel="Location" Title="Location" Width="280px" />
             </div>
         }
     }

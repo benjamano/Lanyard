@@ -18,9 +18,9 @@
         <LyPageHeader>
             <Eyebrow>Rota</Eyebrow>
             <Title>Checklists today</Title>
-            <Description>What has been ticked, by whom and when, and what was missed. <a href="@SetupLink">Set up checklists</a>.</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="today" />
+                <LyButton Icon="settings" Href="@SetupLink">Set up checklists</LyButton>
             </Actions>
         </LyPageHeader>
 
@@ -29,7 +29,7 @@
             {
                 <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
                               OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="200px" />
+                              AriaLabel="Location" Title="Location" Width="280px" />
             }
             <div class="today-stepper" role="group" aria-label="Day">
                 <LyButton Icon="chevron-left" AriaLabel="Previous day" Title="Previous day" OnClick="@(() => ShowDayAsync(day.AddDays(-1)))" />

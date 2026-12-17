@@ -22,7 +22,6 @@
     else
     {
         <LySettingsSection Title="Holiday year">
-            <Description>When time-off allowances reset. The UK tax year starts on 6 April.</Description>
             <ChildContent>
                 <div class="ly-settings-fields">
                     <div class="ly-settings-field">
@@ -42,7 +41,6 @@
         </LySettingsSection>
 
         <LySettingsSection Title="Clocking in">
-            <Description>When staff can clock in on a terminal, and when a no-show is flagged.</Description>
             <ChildContent>
                 <div class="ly-settings-fields">
                     <div class="ly-settings-field">
@@ -58,7 +56,6 @@
         </LySettingsSection>
 
         <LySettingsSection Title="Shift reminders">
-            <Description>An email to each person before their shift.</Description>
             <ChildContent>
                 <div class="ly-settings-fields">
                     <div class="ly-settings-field ly-settings-wide">
@@ -74,7 +71,6 @@
         </LySettingsSection>
 
         <LySettingsSection Title="Staff under 18">
-            <Description>Young workers can't work at night. Mark who is under 18 on each person's Rota tab under People &gt; Users.</Description>
             <ChildContent>
                 <div class="ly-settings-fields">
                     <div class="ly-settings-field">
@@ -88,7 +84,6 @@
         </LySettingsSection>
 
         <LySettingsSection Title="Payroll export">
-            <Description>Used by Export on the Timesheets page: the one-click pay period dates, and whether breaks are taken off paid time.</Description>
             <ChildContent>
                 <div class="ly-settings-fields">
                     <div class="ly-settings-field">
@@ -141,7 +136,6 @@
         <LySaveBar Dirty="@IsDirty" Saving="@isSaving" OnSave="@SaveAsync" OnDiscard="@Discard" SaveLabel="Save settings" />
 
         <LySettingsSection Title="Default contract requirements">
-            <Description>It has its own Save button.</Description>
             <ChildContent>
                 <ContractRequirementEditor CompanyId="@CompanyId" />
             </ChildContent>

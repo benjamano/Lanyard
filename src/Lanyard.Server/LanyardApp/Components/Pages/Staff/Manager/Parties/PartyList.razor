@@ -12,10 +12,9 @@
 <div class="parties-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader>
+        <LyPageHeader Summary="@NewLookSummary">
             <Eyebrow>Parties</Eyebrow>
             <Title>Parties</Title>
-            <Description>@NewLookSummary</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Parties" Topic="bookings" />
                 <LyButton Variant="LyVariant.Primary" Icon="plus" Href="@NewPartyHref">Book a party</LyButton>
@@ -28,7 +27,7 @@
             {
                 <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
                               OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="200px" />
+                              AriaLabel="Location" Title="Location" Width="280px" />
             }
             <FluentSelect TOption="PaymentFilterOption" TValue="string" Items="@NewLookPaymentFilters" OptionText="@(x => x.Name)"
                           OptionValue="@(x => x.Key)" @bind-Value="paymentFilter" AriaLabel="Payment" Title="Payment" Width="170px" />
@@ -229,19 +228,19 @@
         _ => LyTone.Warning
     };
 
-    // Under the preview look's title: how busy the coming week is, or how far back Past goes.
-    private string NewLookSummary
+    // Under the preview look's title: how busy the coming week is. Nothing for Past, or before the list loads.
+    private string? NewLookSummary
     {
         get
         {
             if (bookings is null)
             {
-                return "Party bookings for your location.";
+                return null;
             }
 
             if (past)
             {
-                return "Parties from the last year, most recent first.";
+                return null;
             }
 
             List<PartyBooking> nextWeek = bookings

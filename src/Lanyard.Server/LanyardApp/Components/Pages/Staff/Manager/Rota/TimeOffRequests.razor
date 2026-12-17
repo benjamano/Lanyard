@@ -20,10 +20,9 @@
 <div class="time-off-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader>
+        <LyPageHeader Summary="@NewLookSummary">
             <Eyebrow>Rota</Eyebrow>
             <Title>Time off requests</Title>
-            <Description>@NewLookSummary</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Rota" Topic="time-off" />
                 <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(locationId is null || companyId is null)" OnClick="@OpenRecordAsync">
@@ -38,7 +37,7 @@
             {
                 <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
                               OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="200px" />
+                              AriaLabel="Location" Title="Location" Width="280px" />
             }
         </div>
     }
@@ -94,9 +93,7 @@
         @if (Look.IsNew)
         {
             <LyCard>
-                <LyEmptyState Icon="calendar-off" Title="@EmptyText">
-                    <Description>Requests staff send from My time off appear here.</Description>
-                </LyEmptyState>
+                <LyEmptyState Icon="calendar-off" Title="@EmptyText" />
             </LyCard>
         }
         else
@@ -222,8 +219,8 @@
 
     // Only count once the list and the count have both loaded: "nothing waiting" next to a load
     // error (or before the first load) would tell a manager there's nothing to do when there may be.
-    private string NewLookSummary => views is null || loadError is not null || !pendingKnown
-        ? "Holidays and other time off your staff ask for."
+    private string? NewLookSummary => views is null || loadError is not null || !pendingKnown
+        ? null
         : pendingCount switch
         {
             0 => "Nothing waiting for a decision.",
