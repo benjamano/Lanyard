@@ -530,6 +530,10 @@ a.files-crumb:hover {
     height: 1.75rem;
 }
 
+@media (pointer: coarse) {
+    .files-view-toggle .files-icon-button { width: 2.5rem; height: 2.25rem; }
+}
+
 .files-result-count {
     margin: 0;
     color: var(--colorNeutralForeground3);

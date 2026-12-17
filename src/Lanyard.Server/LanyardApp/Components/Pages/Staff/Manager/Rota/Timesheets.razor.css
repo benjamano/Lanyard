@@ -252,3 +252,8 @@ html[data-look="new"] .timesheet-note {
         width: 64px;
     }
 }
+
+/* The field labels (Rota, Clocked, Break...) are read at arm's length on a phone. */
+@media (max-width: 767.98px) {
+    html[data-look="new"] .timesheet-label { font-size: var(--ly-text-xs); }
+}

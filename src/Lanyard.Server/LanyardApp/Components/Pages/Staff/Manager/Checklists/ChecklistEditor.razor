@@ -17,7 +17,7 @@
     @if (Look.IsNew)
     {
         <LyPageHeader>
-            <Eyebrow><a class="checklist-back" href="@ListLink"><LyIcon Name="arrow-left" Size="14" />Checklists</a></Eyebrow>
+            <Eyebrow><a class="checklist-back ly-back" href="@ListLink"><LyIcon Name="arrow-left" Size="14" />Checklists</a></Eyebrow>
             <Title>@(ChecklistId is null ? "New checklist" : name)</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="setup" />

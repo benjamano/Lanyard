@@ -2547,3 +2547,31 @@ html[data-look="new"] .app-splash-spinner::before {
 
 /* Focus lands here from the skip link; the page itself shouldn't get a ring. */
 #main-content:focus { box-shadow: none; outline: none; }
+
+/* Touch screens -------------------------------------------------------------------------------- */
+
+/* A finger needs a bigger target than a mouse pointer. On a touch screen, ordinary buttons grow to
+   40px, and small ones keep their compact look but get an invisible 44px tap area round them
+   (the ::after below), so rows of icon buttons don't swell. Mouse and trackpad sizes are unchanged. */
+@media (pointer: coarse) {
+    .ly-btn { --_h: 40px; }
+    .ly-btn--lg { --_h: 48px; }
+    .ly-btn--sm { --_h: 32px; }
+
+    .ly-btn--sm::after {
+        content: "";
+        position: absolute;
+        inset: -6px;
+    }
+
+    .ly-segmented button { height: 36px; padding: 0 14px; }
+
+    /* Fluent's small buttons (repeat days, party types, Insights days) are 24px tall. */
+    body:has(.ly-shell) fluent-button[size="small"] { min-height: 36px; }
+
+    /* "← Parties" and friends above an editor's title: a taller tap area, same look. */
+    .ly-back {
+        padding-block: 12px;
+        margin-block: -12px;
+    }
+}
