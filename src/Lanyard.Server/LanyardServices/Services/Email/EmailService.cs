@@ -35,7 +35,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send a link to.");
         }
 
-        string html = BuildSetPasswordHtml(user.UserName ?? user.Email, setPasswordUrl, ResolveLogoUrl(logoUrl, setPasswordUrl), accentColorHex, locationName);
+        string html = Page("Set your password", BuildSetPasswordHtml(user.UserName ?? user.Email, setPasswordUrl, accentColorHex, locationName), logoUrl, accentColorHex, setPasswordUrl);
 
         return await SendResendEmailAsync(user.Id, user.Email, "Set your Lanyard password", html);
     }
@@ -47,7 +47,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send a link to.");
         }
 
-        string html = BuildRecurrenceReminderHtml(user.GetGreetingName(), courseName, trainingUrl, ResolveLogoUrl(logoUrl), accentColorHex);
+        string html = Page("Time to retake a course", BuildRecurrenceReminderHtml(user.GetGreetingName(), courseName, trainingUrl, accentColorHex), logoUrl, accentColorHex);
 
         return await SendResendEmailAsync(user.Id, user.Email, $"Time to retake: {courseName}", html);
     }
@@ -59,7 +59,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send a code to.");
         }
 
-        string html = BuildTwoFactorCodeHtml(code, ResolveLogoUrl(null));
+        string html = Page("Your sign-in code", BuildTwoFactorCodeHtml(code), null, null);
 
         return await SendResendEmailAsync(user.Id, user.Email, "Your Lanyard sign-in code", html);
     }
@@ -71,7 +71,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send a link to.");
         }
 
-        string html = BuildTrainingAssignedHtml(user.GetGreetingName(), courseName, dueDate, trainingUrl, ResolveLogoUrl(logoUrl), accentColorHex);
+        string html = Page("New training for you", BuildTrainingAssignedHtml(user.GetGreetingName(), courseName, dueDate, trainingUrl, accentColorHex), logoUrl, accentColorHex);
 
         return await SendResendEmailAsync(user.Id, user.Email, $"New training assigned: {courseName}", html);
     }
@@ -83,7 +83,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send a link to.");
         }
 
-        string html = BuildTrainingDueSoonHtml(user.GetGreetingName(), courseName, dueDate, trainingUrl, ResolveLogoUrl(logoUrl), accentColorHex);
+        string html = Page("Training due soon", BuildTrainingDueSoonHtml(user.GetGreetingName(), courseName, dueDate, trainingUrl, accentColorHex), logoUrl, accentColorHex);
 
         return await SendResendEmailAsync(user.Id, user.Email, $"Training due soon: {courseName}", html);
     }
@@ -95,7 +95,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send a certificate to.");
         }
 
-        string html = BuildCourseCompletionCertificateHtml(user.GetGreetingName(), courseName, ResolveLogoUrl(logoUrl), accentColorHex);
+        string html = Page("Course passed", BuildCourseCompletionCertificateHtml(user.GetGreetingName(), courseName), logoUrl, accentColorHex);
 
         EmailAttachment attachment = new(BuildCertificateFileName(courseName), certificatePdf);
 
@@ -109,7 +109,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send a link to.");
         }
 
-        string html = BuildStaffDocumentExpiryReminderHtml(user.GetGreetingName(), documentTypeName, expiryDate, daysBeforeExpiry, ResolveLogoUrl(logoUrl), accentColorHex);
+        string html = Page("Document expiring soon", BuildStaffDocumentExpiryReminderHtml(user.GetGreetingName(), documentTypeName, expiryDate, daysBeforeExpiry), logoUrl, accentColorHex);
 
         return await SendResendEmailAsync(user.Id, user.Email, $"Expiring soon: {documentTypeName}", html);
     }
@@ -121,7 +121,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send a welcome email to.");
         }
 
-        string html = BuildOnboardingWelcomeHtml(user.GetGreetingName(), bodyHtml, ResolveLogoUrl(logoUrl), accentColorHex);
+        string html = Page(subject, BuildOnboardingWelcomeHtml(user.GetGreetingName(), bodyHtml), logoUrl, accentColorHex);
 
         return await SendResendEmailAsync(user.Id, user.Email, subject, html, attachments);
     }
@@ -149,7 +149,7 @@ public class EmailService : IEmailService
             ? $"Your shifts at {locationName}"
             : $"Your rota at {locationName} has changed";
 
-        string html = BuildRotaChangedHtml(user.GetGreetingName(), locationName, added, changed, removed, onlyNew, myShiftsUrl, logoUrl, accentColorHex);
+        string html = Page(onlyNew ? "Your shifts are out" : "Your rota has changed", BuildRotaChangedHtml(user.GetGreetingName(), locationName, added, changed, removed, onlyNew, myShiftsUrl, accentColorHex), logoUrl, accentColorHex, myShiftsUrl);
 
         return await SendResendEmailAsync(user.Id, user.Email, subject, html);
     }
@@ -161,7 +161,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send a reminder to.");
         }
 
-        string html = BuildShiftReminderHtml(user.GetGreetingName(), locationName, shift, dayLabel, myShiftsUrl, logoUrl, accentColorHex);
+        string html = Page("Shift reminder", BuildShiftReminderHtml(user.GetGreetingName(), locationName, shift, dayLabel, myShiftsUrl, accentColorHex), logoUrl, accentColorHex, myShiftsUrl);
 
         return await SendResendEmailAsync(user.Id, user.Email, $"Reminder: you're working {dayLabel}, {shift.TimeRange}", html);
     }
@@ -173,7 +173,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send the request to.");
         }
 
-        string html = BuildTimeOffRequestedHtml(manager.GetGreetingName(), requesterName, typeName, start, end, amount, notes, approvalsUrl, logoUrl, accentColorHex);
+        string html = Page("Time off request", BuildTimeOffRequestedHtml(manager.GetGreetingName(), requesterName, typeName, start, end, amount, notes, approvalsUrl, accentColorHex), logoUrl, accentColorHex, approvalsUrl);
 
         return await SendResendEmailAsync(manager.Id, manager.Email, $"{requesterName} has asked for time off", html);
     }
@@ -194,7 +194,7 @@ public class EmailService : IEmailService
             _ => "Time off has been recorded for you"
         };
 
-        string html = BuildTimeOffDecisionHtml(user.GetGreetingName(), typeName, start, end, outcome, reason, decidedByName, myTimeOffUrl, logoUrl, accentColorHex);
+        string html = Page(subject, BuildTimeOffDecisionHtml(user.GetGreetingName(), typeName, start, end, outcome, reason, decidedByName, myTimeOffUrl, accentColorHex), logoUrl, accentColorHex, myTimeOffUrl);
 
         return await SendResendEmailAsync(user.Id, user.Email, subject, html);
     }
@@ -206,7 +206,7 @@ public class EmailService : IEmailService
             return Result<bool>.Fail("User has no email address to send the notification to.");
         }
 
-        string html = BuildNoticeHtml(user.GetGreetingName(), subject, lines, buttonLabel, url, logoUrl, accentColorHex);
+        string html = Page(subject, BuildNoticeHtml(user.GetGreetingName(), lines, buttonLabel, url, accentColorHex), logoUrl, accentColorHex, url);
 
         return await SendResendEmailAsync(user.Id, user.Email, subject, html);
     }
@@ -217,7 +217,7 @@ public class EmailService : IEmailService
             ? $"Lanyard enquiry from {enquiry.Name}"
             : $"Lanyard enquiry from {enquiry.Name} ({enquiry.Venue})";
 
-        return await SendResendEmailAsync(null, toEmail, subject, BuildContactEnquiryHtml(enquiry), replyTo: enquiry.Email);
+        return await SendResendEmailAsync(null, toEmail, subject, Page("New enquiry from the Lanyard homepage", BuildContactEnquiryHtml(enquiry), null, null), replyTo: enquiry.Email);
     }
 
     public async Task<Result<bool>> SendFeedbackReceivedEmailAsync(UserProfile admin, FeedbackEmail feedback)
@@ -230,7 +230,7 @@ public class EmailService : IEmailService
         string from = feedback.CompanyName is null ? feedback.SenderName : $"{feedback.SenderName} ({feedback.CompanyName})";
         string subject = $"Lanyard feedback: {FeedbackScoreText(feedback.Kind, feedback.Score)} from {from}";
 
-        return await SendResendEmailAsync(admin.Id, admin.Email, subject, BuildFeedbackReceivedHtml(feedback), replyTo: feedback.SenderEmail);
+        return await SendResendEmailAsync(admin.Id, admin.Email, subject, Page("New Lanyard feedback", BuildFeedbackReceivedHtml(feedback), null, null, feedback.InboxUrl), replyTo: feedback.SenderEmail);
     }
 
     // "Thumbs up", "Thumbs down" or "4/5 stars" - for subject lines, where an emoji may not render.
@@ -312,146 +312,97 @@ public class EmailService : IEmailService
         }
     }
 
-    // Emails carry no "Lanyard" heading - the company's own logo is the header when it has one,
-    // and the Lanyard logo (wwwroot/logo.png) stands in only when it doesn't. The fallback needs an
-    // absolute, externally reachable URL, so it comes from PublicBaseUrl, or failing that the origin
-    // of a link the caller already built (the invite email builds its link off the live request
-    // when PublicBaseUrl is unset). With neither, the email simply has no header image.
-    private string? ResolveLogoUrl(string? companyLogoUrl, string? linkUrl = null)
+    // Every email goes out in EmailLayout's badge look, with the company's logo on the band. Lanyard's
+    // own logo (wwwroot/logo.png) stands in when the company has none, and the λ icon (icon-192.png)
+    // signs off the footer. Both need an absolute, externally reachable URL, so they come from
+    // PublicBaseUrl, or failing that the origin of a link the email already carries (the invite email
+    // builds its link off the live request when PublicBaseUrl is unset). With neither, they're left out.
+    private string Page(string title, string contentHtml, string? companyLogoUrl, string? accentColorHex, string? linkUrl = null)
     {
-        if (companyLogoUrl is not null)
-        {
-            return companyLogoUrl;
-        }
+        string? origin = PublicOrigin(linkUrl);
 
+        return EmailLayout.Page(
+            title,
+            contentHtml,
+            companyLogoUrl ?? (origin is null ? null : $"{origin}/logo.png"),
+            accentColorHex,
+            origin is null ? null : $"{origin}/icon-192.png",
+            companyLogoUrl is null ? "Lanyard" : "Company logo");
+    }
+
+    private string? PublicOrigin(string? linkUrl)
+    {
         string? baseUrl = _options.Value.PublicBaseUrl;
 
-        if (string.IsNullOrWhiteSpace(baseUrl) && Uri.TryCreate(linkUrl, UriKind.Absolute, out Uri? linkUri))
+        // Only a web link counts: with no PublicBaseUrl, links are relative ("/rota"), and on Linux
+        // Uri reads those as file paths, which would give a "file:" origin and broken images.
+        if (string.IsNullOrWhiteSpace(baseUrl)
+            && Uri.TryCreate(linkUrl, UriKind.Absolute, out Uri? linkUri)
+            && (linkUri.Scheme == Uri.UriSchemeHttp || linkUri.Scheme == Uri.UriSchemeHttps))
         {
             baseUrl = linkUri.GetLeftPart(UriPartial.Authority);
         }
 
-        return string.IsNullOrWhiteSpace(baseUrl) ? null : $"{baseUrl.TrimEnd('/')}/logo.png";
+        return string.IsNullOrWhiteSpace(baseUrl) ? null : baseUrl.TrimEnd('/');
     }
 
-    private static string BuildLogoHtml(string? logoUrl)
-    {
-        return logoUrl is not null
-            ? $"""<img src="{logoUrl}" alt="Logo" style="max-height: 48px; display: block; margin-bottom: 12px;" />"""
-            : string.Empty;
-    }
+    private static string Hi(string greetingName) =>
+        $"""<p style="{EmailLayout.Paragraph}">Hi {WebUtility.HtmlEncode(greetingName)},</p>""";
 
-    private static string BuildTwoFactorCodeHtml(string code, string? logoUrl)
-    {
-        string logoHtml = BuildLogoHtml(logoUrl);
+    private static string P(string html) => $"""<p style="{EmailLayout.Paragraph}">{html}</p>""";
 
-        return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {logoHtml}
-          <p>Your sign-in code is:</p>
-          <p style="font-size: 28px; font-weight: bold; letter-spacing: 4px;">{WebUtility.HtmlEncode(code)}</p>
-          <p style="color: #666; font-size: 13px;">This code expires shortly. If you didn't try to sign in, you can ignore this email.</p>
-        </div>
+    private static string Strong(string text) => $"<strong>{WebUtility.HtmlEncode(text)}</strong>";
+
+    private static string Quote(string text) => EmailLayout.Note($"“{WebUtility.HtmlEncode(text)}”");
+
+    // Typed text with its line breaks kept, and everything in it encoded.
+    private static string MultiLine(string text) =>
+        string.Join("<br>", text.Split('\n').Select(line => WebUtility.HtmlEncode(line.TrimEnd('\r'))));
+
+    private static string BuildTwoFactorCodeHtml(string code) => $"""
+        {P("Enter this code to finish signing in:")}
+        {EmailLayout.Code(code)}
+        {EmailLayout.Small("It expires shortly. If you didn't try to sign in, you can ignore this email.")}
         """;
-    }
 
-    private static string BuildRecurrenceReminderHtml(string greetingName, string courseName, string trainingUrl, string? logoUrl, string accentColorHex)
-    {
-        string logoHtml = BuildLogoHtml(logoUrl);
-
-        return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {logoHtml}
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p>It's time to retake the training course <strong>{WebUtility.HtmlEncode(courseName)}</strong>. Your previous
-             completion has expired and needs to be renewed.</p>
-          <p>
-            <a href="{trainingUrl}" style="display: inline-block; padding: 12px 24px; background: {accentColorHex}; color: #fff; text-decoration: none; border-radius: 4px;">
-              Start Training
-            </a>
-          </p>
-        </div>
+    private static string BuildRecurrenceReminderHtml(string greetingName, string courseName, string trainingUrl, string accentColorHex) => $"""
+        {Hi(greetingName)}
+        {P($"It's time to retake {Strong(courseName)}. Your last completion has expired and needs renewing.")}
+        {EmailLayout.Button(trainingUrl, "Start training", accentColorHex)}
         """;
-    }
 
-    private static string BuildTrainingAssignedHtml(string greetingName, string courseName, DateTime? dueDate, string trainingUrl, string? logoUrl, string accentColorHex)
+    private static string BuildTrainingAssignedHtml(string greetingName, string courseName, DateTime? dueDate, string trainingUrl, string accentColorHex)
     {
-        string logoHtml = BuildLogoHtml(logoUrl);
-
-        string dueDateHtml = dueDate is not null
-            ? $"""<p>It is due by <strong>{dueDate.Value.Date:d MMMM yyyy}</strong>.</p>"""
+        string due = dueDate is not null
+            ? P($"It's due by <strong>{dueDate.Value.Date:d MMMM yyyy}</strong>.")
             : string.Empty;
 
         return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {logoHtml}
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p>You've been assigned a new training course: <strong>{WebUtility.HtmlEncode(courseName)}</strong>.</p>
-          {dueDateHtml}
-          <p>
-            <a href="{trainingUrl}" style="display: inline-block; padding: 12px 24px; background: {accentColorHex}; color: #fff; text-decoration: none; border-radius: 4px;">
-              Start Training
-            </a>
-          </p>
-        </div>
-        """;
+            {Hi(greetingName)}
+            {P($"You've been given a new training course: {Strong(courseName)}.")}
+            {due}
+            {EmailLayout.Button(trainingUrl, "Start training", accentColorHex)}
+            """;
     }
 
-    private static string BuildTrainingDueSoonHtml(string greetingName, string courseName, DateTime dueDate, string trainingUrl, string? logoUrl, string accentColorHex)
-    {
-        string logoHtml = BuildLogoHtml(logoUrl);
-
-        return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {logoHtml}
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p>Your training course <strong>{WebUtility.HtmlEncode(courseName)}</strong> is due soon, by
-             <strong>{dueDate.Date:d MMMM yyyy}</strong>.</p>
-          <p>
-            <a href="{trainingUrl}" style="display: inline-block; padding: 12px 24px; background: {accentColorHex}; color: #fff; text-decoration: none; border-radius: 4px;">
-              Continue Training
-            </a>
-          </p>
-        </div>
+    private static string BuildTrainingDueSoonHtml(string greetingName, string courseName, DateTime dueDate, string trainingUrl, string accentColorHex) => $"""
+        {Hi(greetingName)}
+        {P($"Your training course {Strong(courseName)} is due soon, by <strong>{dueDate.Date:d MMMM yyyy}</strong>.")}
+        {EmailLayout.Button(trainingUrl, "Continue training", accentColorHex)}
         """;
-    }
 
-    private static string BuildCourseCompletionCertificateHtml(string greetingName, string courseName, string? logoUrl, string accentColorHex)
-    {
-        string logoHtml = BuildLogoHtml(logoUrl);
-
-        return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {logoHtml}
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p>Congratulations - you've passed <strong>{WebUtility.HtmlEncode(courseName)}</strong>.</p>
-          <p>Your certificate of completion is attached to this email as a PDF. You can also
-             download it again at any time from the My Training page.</p>
-          <p style="border-left: 4px solid {accentColorHex}; padding-left: 12px; color: #666; font-size: 13px;">
-            No further action is needed.
-          </p>
-        </div>
+    private static string BuildCourseCompletionCertificateHtml(string greetingName, string courseName) => $"""
+        {Hi(greetingName)}
+        {P($"Well done, you've passed {Strong(courseName)}.")}
+        {P("Your certificate is attached to this email as a PDF. You can download it again at any time from My training.")}
+        {EmailLayout.Note("There's nothing else you need to do.")}
         """;
-    }
 
-    private static string BuildStaffDocumentExpiryReminderHtml(string greetingName, string documentTypeName, DateTime expiryDate, int daysBeforeExpiry, string? logoUrl, string accentColorHex)
-    {
-        string logoHtml = BuildLogoHtml(logoUrl);
-
-        return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {logoHtml}
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p>Your <strong>{WebUtility.HtmlEncode(documentTypeName)}</strong> is expiring in
-             <strong>{daysBeforeExpiry} day{(daysBeforeExpiry == 1 ? "" : "s")}</strong>, on
-             <strong>{expiryDate.Date:d MMMM yyyy}</strong>. Please arrange a renewal and upload the
-             updated document to your staff profile.</p>
-          <p style="border-left: 4px solid {accentColorHex}; padding-left: 12px; color: #666; font-size: 13px;">
-            If this has already been renewed, you can disregard this reminder once the new document is uploaded.
-          </p>
-        </div>
+    private static string BuildStaffDocumentExpiryReminderHtml(string greetingName, string documentTypeName, DateTime expiryDate, int daysBeforeExpiry) => $"""
+        {Hi(greetingName)}
+        {P($"Your {Strong(documentTypeName)} expires in <strong>{daysBeforeExpiry} day{(daysBeforeExpiry == 1 ? "" : "s")}</strong>, on <strong>{expiryDate.Date:d MMMM yyyy}</strong>. Please renew it and upload the new one to your staff profile.")}
+        {EmailLayout.Note("If you've already renewed it, upload the new document and you can ignore this reminder.")}
         """;
-    }
 
     // The admin-authored body is arbitrary Quill HTML - fundamentally untrusted the moment it's
     // read back out of storage. Sanitized here, right before it leaves the app in an email, not
@@ -460,60 +411,27 @@ public class EmailService : IEmailService
     // mail clients rather than just back into our own page.
     private static readonly Ganss.Xss.HtmlSanitizer _welcomeEmailSanitizer = new();
 
-    private static string BuildOnboardingWelcomeHtml(string greetingName, string bodyHtml, string? logoUrl, string accentColorHex)
-    {
-        string logoHtml = BuildLogoHtml(logoUrl);
-
-        string safeBodyHtml = _welcomeEmailSanitizer.Sanitize(bodyHtml);
-
-        return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {logoHtml}
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <div style="border-left: 4px solid {accentColorHex}; padding-left: 12px;">
-            {safeBodyHtml}
-          </div>
-        </div>
+    private static string BuildOnboardingWelcomeHtml(string greetingName, string bodyHtml) => $"""
+        {Hi(greetingName)}
+        <div>{_welcomeEmailSanitizer.Sanitize(bodyHtml)}</div>
         """;
-    }
 
-    private static string BuildSetPasswordHtml(string username, string setPasswordUrl, string? logoUrl, string accentColorHex, string? locationName)
+    private static string BuildSetPasswordHtml(string username, string setPasswordUrl, string accentColorHex, string? locationName)
     {
-        string logoHtml = BuildLogoHtml(logoUrl);
-
-        string locationHtml = locationName is not null
-            ? $"""<p>Log in at: <strong>{WebUtility.HtmlEncode(locationName)}</strong></p>"""
+        string location = locationName is not null
+            ? P($"Log in at: {Strong(locationName)}")
             : string.Empty;
 
         return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {logoHtml}
-          <p>Use the button below to set your password. Your username is:</p>
-          <p style="font-size: 18px; font-weight: bold;">{WebUtility.HtmlEncode(username)}</p>
-          {locationHtml}
-          <p>
-            <a href="{setPasswordUrl}" style="display: inline-block; padding: 12px 24px; background: {accentColorHex}; color: #fff; text-decoration: none; border-radius: 4px;">
-              Set Your Password
-            </a>
-          </p>
-          <p style="color: #666; font-size: 13px;">This link expires in 7 days. If it has expired, ask an administrator to send you a new one.</p>
-        </div>
-        """;
+            {P("You've been given a Lanyard account. Use the button below to set your password. Your username is:")}
+            {EmailLayout.Code(username, monospace: false)}
+            {location}
+            {EmailLayout.Button(setPasswordUrl, "Set your password", accentColorHex)}
+            {EmailLayout.Small("This link expires in 7 days. If it has run out, ask an administrator to send you a new one.")}
+            """;
     }
 
     // --- Staff scheduling emails -------------------------------------------------------------
-
-    private static string LogoHtml(string? logoUrl) => logoUrl is not null
-        ? $"""<img src="{logoUrl}" alt="Company logo" style="max-height: 48px; display: block; margin-bottom: 12px;" />"""
-        : string.Empty;
-
-    private static string ButtonHtml(string url, string label, string accentColorHex) => $"""
-        <p>
-          <a href="{url}" style="display: inline-block; padding: 12px 24px; background: {accentColorHex}; color: #fff; text-decoration: none; border-radius: 4px;">
-            {WebUtility.HtmlEncode(label)}
-          </a>
-        </p>
-        """;
 
     private static string ShiftLinesHtml(string heading, IReadOnlyList<ShiftEmailLine> lines, bool struckThrough = false)
     {
@@ -522,12 +440,12 @@ public class EmailService : IEmailService
             return string.Empty;
         }
 
-        string style = struckThrough ? " style=\"text-decoration: line-through; color: #666;\"" : string.Empty;
+        string style = struckThrough ? "text-decoration: line-through; color: #5c5c66;" : string.Empty;
         string items = string.Concat(lines
             .OrderBy(x => x.Date)
-            .Select(x => $"<li{style}>{WebUtility.HtmlEncode(ShiftLineText(x))}</li>"));
+            .Select(x => $"""<li style="margin: 0 0 4px; {style}">{WebUtility.HtmlEncode(ShiftLineText(x))}</li>"""));
 
-        return $"""<p style="margin-bottom: 4px;"><strong>{WebUtility.HtmlEncode(heading)}</strong></p><ul style="margin-top: 0;">{items}</ul>""";
+        return $"""<p style="margin: 0 0 6px;"><strong>{WebUtility.HtmlEncode(heading)}</strong></p><ul style="margin: 0 0 14px; padding-left: 20px;">{items}</ul>""";
     }
 
     // "Mon 5 Oct · 09:00–17:00 · Supervisor"
@@ -538,44 +456,32 @@ public class EmailService : IEmailService
         return line.PositionName is string position ? $"{text} · {position}" : text;
     }
 
-    private static string BuildRotaChangedHtml(string greetingName, string locationName, IReadOnlyList<ShiftEmailLine> added, IReadOnlyList<ShiftEmailLine> changed, IReadOnlyList<ShiftEmailLine> removed, bool onlyNew, string myShiftsUrl, string? logoUrl, string accentColorHex)
+    private static string BuildRotaChangedHtml(string greetingName, string locationName, IReadOnlyList<ShiftEmailLine> added, IReadOnlyList<ShiftEmailLine> changed, IReadOnlyList<ShiftEmailLine> removed, bool onlyNew, string myShiftsUrl, string accentColorHex)
     {
         string intro = onlyNew
-            ? $"Your shifts at <strong>{WebUtility.HtmlEncode(locationName)}</strong> have been published."
-            : $"Your rota at <strong>{WebUtility.HtmlEncode(locationName)}</strong> has changed.";
+            ? $"Your shifts at {Strong(locationName)} have been published."
+            : $"Your rota at {Strong(locationName)} has changed.";
 
         return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {LogoHtml(logoUrl)}
-          <h2>Lanyard</h2>
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p>{intro}</p>
-          {ShiftLinesHtml(onlyNew ? "Your shifts" : "New shifts", added)}
-          {ShiftLinesHtml("Changed (new times shown)", changed)}
-          {ShiftLinesHtml("Removed", removed, struckThrough: true)}
-          {ButtonHtml(myShiftsUrl, "See my shifts", accentColorHex)}
-          <p style="border-left: 4px solid {accentColorHex}; padding-left: 12px; color: #666; font-size: 13px;">
-            If you can't work a shift, speak to your manager as soon as you can.
-          </p>
-        </div>
-        """;
+            {Hi(greetingName)}
+            {P(intro)}
+            {ShiftLinesHtml(onlyNew ? "Your shifts" : "New shifts", added)}
+            {ShiftLinesHtml("Changed (new times shown)", changed)}
+            {ShiftLinesHtml("Removed", removed, struckThrough: true)}
+            {EmailLayout.Button(myShiftsUrl, "See my shifts", accentColorHex)}
+            {EmailLayout.Note("If you can't work a shift, speak to your manager as soon as you can.")}
+            """;
     }
 
-    private static string BuildShiftReminderHtml(string greetingName, string locationName, ShiftEmailLine shift, string dayLabel, string myShiftsUrl, string? logoUrl, string accentColorHex)
+    private static string BuildShiftReminderHtml(string greetingName, string locationName, ShiftEmailLine shift, string dayLabel, string myShiftsUrl, string accentColorHex)
     {
-        string position = shift.PositionName is string name ? $" as <strong>{WebUtility.HtmlEncode(name)}</strong>" : string.Empty;
+        string position = shift.PositionName is string name ? $" as {Strong(name)}" : string.Empty;
 
         return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {LogoHtml(logoUrl)}
-          <h2>Lanyard</h2>
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p>Just a reminder that you're working {WebUtility.HtmlEncode(dayLabel)} at
-             <strong>{WebUtility.HtmlEncode(locationName)}</strong>{position}:
-             <strong>{WebUtility.HtmlEncode(ShiftLineText(shift with { PositionName = null }))}</strong>.</p>
-          {ButtonHtml(myShiftsUrl, "See my shifts", accentColorHex)}
-        </div>
-        """;
+            {Hi(greetingName)}
+            {P($"Just a reminder that you're working {WebUtility.HtmlEncode(dayLabel)} at {Strong(locationName)}{position}: {Strong(ShiftLineText(shift with { PositionName = null }))}.")}
+            {EmailLayout.Button(myShiftsUrl, "See my shifts", accentColorHex)}
+            """;
     }
 
     // Everything in it was typed by a stranger, so all of it is encoded.
@@ -583,33 +489,26 @@ public class EmailService : IEmailService
     {
         string venue = enquiry.Venue is null
             ? string.Empty
-            : $"<p><strong>Venue:</strong> {WebUtility.HtmlEncode(enquiry.Venue)}</p>";
-
-        string message = string.Join("<br>", enquiry.Message.Split('\n').Select(line => WebUtility.HtmlEncode(line.TrimEnd('\r'))));
+            : P($"<strong>Venue:</strong> {WebUtility.HtmlEncode(enquiry.Venue)}");
 
         return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto;">
-          <h2>New enquiry from the Lanyard homepage</h2>
-          <p><strong>From:</strong> {WebUtility.HtmlEncode(enquiry.Name)} &lt;{WebUtility.HtmlEncode(enquiry.Email)}&gt;</p>
-          {venue}
-          <p style="border-left: 4px solid {Lanyard.Infrastructure.Branding.BrandConstants.PrimaryColorHex}; padding-left: 12px; color: #242424;">{message}</p>
-          <p style="color: #666; font-size: 13px;">Reply to this email to answer them.</p>
-        </div>
-        """;
+            {P($"<strong>From:</strong> {WebUtility.HtmlEncode(enquiry.Name)} &lt;{WebUtility.HtmlEncode(enquiry.Email)}&gt;")}
+            {venue}
+            {EmailLayout.Note(MultiLine(enquiry.Message))}
+            {EmailLayout.Small("Reply to this email to answer them.")}
+            """;
     }
 
     // The comment was typed by the sender, so it and every name are encoded.
     private static string BuildFeedbackReceivedHtml(FeedbackEmail feedback)
     {
-        string accent = Lanyard.Infrastructure.Branding.BrandConstants.PrimaryColorHex;
-
         string score = feedback.Kind == FeedbackKind.Thumbs
             ? feedback.Score > 0 ? "&#128077; Thumbs up" : "&#128078; Thumbs down"
             : $"""<span style="color: #f5a623; letter-spacing: 2px;">{new string('★', feedback.Score)}</span><span style="color: #c8c8c8; letter-spacing: 2px;">{new string('★', 5 - feedback.Score)}</span> {feedback.Score}/5""";
 
         string comment = string.IsNullOrWhiteSpace(feedback.Comment)
-            ? """<p style="color: #666;"><em>No comment left.</em></p>"""
-            : $"""<p style="border-left: 4px solid {accent}; padding-left: 12px; color: #242424;">{string.Join("<br>", feedback.Comment.Split('\n').Select(line => WebUtility.HtmlEncode(line.TrimEnd('\r'))))}</p>""";
+            ? EmailLayout.Note("<em>No comment left.</em>")
+            : EmailLayout.Note(MultiLine(feedback.Comment));
 
         string sender = feedback.SenderEmail is null
             ? WebUtility.HtmlEncode(feedback.SenderName)
@@ -619,61 +518,40 @@ public class EmailService : IEmailService
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => WebUtility.HtmlEncode(x!)));
 
-        string whereHtml = where.Length == 0 ? string.Empty : $"<p><strong>Where:</strong> {where}</p>";
+        string whereHtml = where.Length == 0 ? string.Empty : P($"<strong>Where:</strong> {where}");
 
         return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto;">
-          <h2>New Lanyard feedback</h2>
-          <p style="font-size: 20px; margin: 8px 0 16px;">{score}</p>
-          {comment}
-          <p><strong>From:</strong> {sender}</p>
-          {whereHtml}
-          <p><strong>Page:</strong> <a href="{WebUtility.HtmlEncode(feedback.PageUrl)}">{WebUtility.HtmlEncode(feedback.PageUrl)}</a></p>
-          {ButtonHtml(feedback.InboxUrl, "Open the feedback inbox", accent)}
-          <p style="color: #666; font-size: 13px;">Reply to this email to answer them.</p>
-        </div>
-        """;
+            <p style="margin: 0 0 12px; font-size: 20px;">{score}</p>
+            {comment}
+            {P($"<strong>From:</strong> {sender}")}
+            {whereHtml}
+            {P($"""<strong>Page:</strong> <a href="{WebUtility.HtmlEncode(feedback.PageUrl)}" style="color: {Lanyard.Infrastructure.Branding.BrandConstants.PrimaryColorHex};">{WebUtility.HtmlEncode(feedback.PageUrl)}</a>""")}
+            {EmailLayout.Button(feedback.InboxUrl, "Open the feedback inbox", null)}
+            {EmailLayout.Small("Reply to this email to answer them.")}
+            """;
     }
 
-    private static string BuildNoticeHtml(string greetingName, string heading, IReadOnlyList<string> lines, string buttonLabel, string url, string? logoUrl, string accentColorHex)
+    private static string BuildNoticeHtml(string greetingName, IReadOnlyList<string> lines, string buttonLabel, string url, string accentColorHex) => $"""
+        {Hi(greetingName)}
+        {string.Concat(lines.Select(line => P(WebUtility.HtmlEncode(line))))}
+        {EmailLayout.Button(url, buttonLabel, accentColorHex)}
+        """;
+
+    private static string BuildTimeOffRequestedHtml(string greetingName, string requesterName, string typeName, DateOnly start, DateOnly end, string amount, string? notes, string approvalsUrl, string accentColorHex)
     {
-        string body = string.Join(Environment.NewLine, lines.Select(line => $"  <p>{WebUtility.HtmlEncode(line)}</p>"));
+        string notesHtml = string.IsNullOrWhiteSpace(notes) ? string.Empty : Quote(notes);
 
         return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {LogoHtml(logoUrl)}
-          <h2>Lanyard</h2>
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p><strong>{WebUtility.HtmlEncode(heading)}</strong></p>
-        {body}
-          {ButtonHtml(url, buttonLabel, accentColorHex)}
-        </div>
-        """;
+            {Hi(greetingName)}
+            {P($"{Strong(requesterName)} has asked for {Strong(typeName.ToLower())}: {Strong(TimeOffFormat.DateRange(start, end))} ({WebUtility.HtmlEncode(amount)}).")}
+            {notesHtml}
+            {EmailLayout.Button(approvalsUrl, "Review the request", accentColorHex)}
+            """;
     }
 
-    private static string BuildTimeOffRequestedHtml(string greetingName, string requesterName, string typeName, DateOnly start, DateOnly end, string amount, string? notes, string approvalsUrl, string? logoUrl, string accentColorHex)
+    private static string BuildTimeOffDecisionHtml(string greetingName, string typeName, DateOnly start, DateOnly end, TimeOffEmailOutcome outcome, string? reason, string? decidedByName, string myTimeOffUrl, string accentColorHex)
     {
-        string notesHtml = string.IsNullOrWhiteSpace(notes)
-            ? string.Empty
-            : $"""<p style="border-left: 4px solid {accentColorHex}; padding-left: 12px; color: #444;">“{WebUtility.HtmlEncode(notes)}”</p>""";
-
-        return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {LogoHtml(logoUrl)}
-          <h2>Lanyard</h2>
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p><strong>{WebUtility.HtmlEncode(requesterName)}</strong> has asked for
-             <strong>{WebUtility.HtmlEncode(typeName.ToLower())}</strong>:
-             <strong>{WebUtility.HtmlEncode(TimeOffFormat.DateRange(start, end))}</strong> ({WebUtility.HtmlEncode(amount)}).</p>
-          {notesHtml}
-          {ButtonHtml(approvalsUrl, "Review the request", accentColorHex)}
-        </div>
-        """;
-    }
-
-    private static string BuildTimeOffDecisionHtml(string greetingName, string typeName, DateOnly start, DateOnly end, TimeOffEmailOutcome outcome, string? reason, string? decidedByName, string myTimeOffUrl, string? logoUrl, string accentColorHex)
-    {
-        string what = $"<strong>{WebUtility.HtmlEncode(typeName.ToLower())}</strong> for <strong>{WebUtility.HtmlEncode(TimeOffFormat.DateRange(start, end))}</strong>";
+        string what = $"{Strong(typeName.ToLower())} for {Strong(TimeOffFormat.DateRange(start, end))}";
         string by = string.IsNullOrWhiteSpace(decidedByName) ? string.Empty : $" by {WebUtility.HtmlEncode(decidedByName)}";
 
         string message = outcome switch
@@ -685,19 +563,13 @@ public class EmailService : IEmailService
             _ => $"Time off has been recorded for you{by}: {what}."
         };
 
-        string reasonHtml = string.IsNullOrWhiteSpace(reason)
-            ? string.Empty
-            : $"""<p style="border-left: 4px solid {accentColorHex}; padding-left: 12px; color: #444;">“{WebUtility.HtmlEncode(reason)}”</p>""";
+        string reasonHtml = string.IsNullOrWhiteSpace(reason) ? string.Empty : Quote(reason);
 
         return $"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          {LogoHtml(logoUrl)}
-          <h2>Lanyard</h2>
-          <p>Hi {WebUtility.HtmlEncode(greetingName)},</p>
-          <p>{message}</p>
-          {reasonHtml}
-          {ButtonHtml(myTimeOffUrl, "See my time off", accentColorHex)}
-        </div>
-        """;
+            {Hi(greetingName)}
+            {P(message)}
+            {reasonHtml}
+            {EmailLayout.Button(myTimeOffUrl, "See my time off", accentColorHex)}
+            """;
     }
 }

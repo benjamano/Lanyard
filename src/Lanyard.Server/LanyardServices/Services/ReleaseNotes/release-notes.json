@@ -1608,6 +1608,7 @@
       "My training, Timesheets, Users and Parties are redesigned in the preview: training split into To do and Done with certificates to hand, the timesheet week as its title with each person's clocked hours against their rota, everyone on one searchable list, and each day of parties under a date.",
       "In both looks: Companies & locations shows a live preview of your company's menu, sign-in and staff badge as you pick a colour and logo, and warns when a colour is too pale for white text.",
       "In both looks: the Lanyard app icon, browser tab icon and phone app splash screen now use the new indigo λ, and the preview's loading screen shows it too.",
+      "In both looks: Lanyard's emails have a new design, like a staff badge: your company's colour across the top with its logo, a clear heading, buttons that stay readable on pale colours, and the Lanyard λ at the bottom. Lanyard's logo has the new λ too.",
       "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list."
     ]
   }
