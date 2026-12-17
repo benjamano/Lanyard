@@ -13,16 +13,17 @@
     <div class="brand-preview-panels" style="@($"--bp-co:{Colour}; --bp-on-co:{OnColour}")">
         <figure class="bp-panel">
             <div class="bp-menu">
-                @if (LogoUrl is not null)
-                {
-                    <span class="bp-logo"><img src="@LogoUrl" alt="" /></span>
-                }
-                else
-                {
-                    <span class="bp-wordmark">Lan<LyMark Class="bp-wordmark-l" />ard</span>
-                }
-                <span class="bp-menu-name">@DisplayName</span>
-                <span class="bp-menu-place">Your location</span>
+                <span class="bp-wordmark">Lan<LyMark Class="bp-wordmark-l" />ard</span>
+                <span class="bp-menu-company">
+                    @if (LogoUrl is not null)
+                    {
+                        <span class="bp-logo"><img src="@LogoUrl" alt="" onerror="this.style.display='none'" /></span>
+                    }
+                    <span class="bp-menu-text">
+                        <span class="bp-menu-name">@DisplayName</span>
+                        <span class="bp-menu-place">Your location</span>
+                    </span>
+                </span>
             </div>
             <figcaption>Top of the menu</figcaption>
         </figure>
@@ -32,7 +33,7 @@
                 <span class="bp-row">
                     @if (LogoUrl is not null)
                     {
-                        <span class="bp-tile has-logo"><img src="@LogoUrl" alt="" /></span>
+                        <span class="bp-tile has-logo"><img src="@LogoUrl" alt="" onerror="this.style.display='none'" /></span>
                     }
                     else
                     {

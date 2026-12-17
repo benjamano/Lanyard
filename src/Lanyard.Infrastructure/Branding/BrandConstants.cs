@@ -37,8 +37,14 @@ public static class BrandConstants
 
     // Shared by every call site that resolves a company's accent color (live UI theme,
     // invite emails, recurrence reminder emails) so the fallback rule lives in one place.
+    // Anything that isn't a #rgb or #rrggbb colour falls back too: the result is written into inline
+    // styles (the public sign-in page among them), so it must never carry anything but a colour.
     public static string ResolveAccentColor(string? companyThemeColorHex) =>
-        string.IsNullOrWhiteSpace(companyThemeColorHex) ? PrimaryColorHex : companyThemeColorHex;
+        IsHexColour(companyThemeColorHex) ? companyThemeColorHex!.Trim() : PrimaryColorHex;
+
+    private static bool IsHexColour(string? value) =>
+        value is not null
+        && System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), "^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$");
 
     /// <summary>Near-black used for text on a pale company colour, where white would be unreadable.</summary>
     public const string DarkTextOnColourHex = "#16161a";
@@ -76,21 +82,29 @@ public static class BrandConstants
     /// </summary>
     public static string CompanyInitials(string? name)
     {
-        string[] words = (name ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // Letters and digits only, read as whole characters, so an emoji or symbol in the name never
+        // ends up as half a character on the tile.
+        List<List<System.Text.Rune>> words = (name ?? string.Empty)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => w.EnumerateRunes().Where(System.Text.Rune.IsLetterOrDigit).ToList())
+            .Where(w => w.Count > 0)
+            .ToList();
 
-        if (words.Length > 1)
-        {
-            return string.Concat(words.Take(3).Select(x => char.ToUpperInvariant(x[0])));
-        }
-
-        if (words.Length == 0)
+        if (words.Count == 0)
         {
             return "?";
         }
 
-        string marks = string.Concat(words[0].Where((x, i) => i == 0 || char.IsUpper(x) || char.IsDigit(x)).Take(3));
+        if (words.Count > 1)
+        {
+            return string.Concat(words.Take(3).Select(w => System.Text.Rune.ToUpperInvariant(w[0]).ToString()));
+        }
 
-        return (marks.Length > 1 ? marks : words[0][..Math.Min(2, words[0].Length)]).ToUpperInvariant();
+        List<System.Text.Rune> word = words[0];
+        List<System.Text.Rune> marks = word.Where((r, i) => i == 0 || System.Text.Rune.IsUpper(r) || System.Text.Rune.IsDigit(r)).Take(3).ToList();
+        IEnumerable<System.Text.Rune> chosen = marks.Count > 1 ? marks : word.Take(2);
+
+        return string.Concat(chosen.Select(r => System.Text.Rune.ToUpperInvariant(r).ToString()));
     }
 
     /// <summary>WCAG relative luminance (0 = black, 1 = white) of a #rrggbb colour, or null if it can't be read.</summary>
@@ -102,6 +116,11 @@ public static class BrandConstants
         }
 
         string value = hex.Trim().TrimStart('#');
+        if (value.Length == 3)
+        {
+            value = string.Concat(value.Select(c => new string(c, 2)));
+        }
+
         if (value.Length != 6 || !int.TryParse(value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out int rgb))
         {
             return null;
