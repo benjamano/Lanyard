@@ -1,0 +1,35 @@
+/* Preview look only: the classic course page is a FluentCard and has no scoped styles. */
+.course-page {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 860px;
+}
+
+.course-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-start;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+    text-decoration: none;
+}
+
+.course-back:hover {
+    color: var(--ly-text);
+}
+
+.course-runner {
+    padding: 20px 24px 24px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+@media (max-width: 767.98px) {
+    .course-runner {
+        padding: 14px 14px 18px;
+    }
+}

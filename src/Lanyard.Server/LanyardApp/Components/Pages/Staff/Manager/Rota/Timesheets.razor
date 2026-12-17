@@ -12,39 +12,73 @@
 <PageTitle>Timesheets</PageTitle>
 
 <div class="timesheets-page">
-    <div class="timesheets-toolbar">
-        @if (locationOptions.Count > 1)
-        {
-            <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                          Label="Location" Width="260px" />
-        }
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>@(view?.LocationName is string headerLocation ? $"Timesheets · {headerLocation}" : "Timesheets")</Eyebrow>
+            <Title>@RotaDisplayExtensions.RangeLabel(weekStart, weekStart.AddDays(6))</Title>
+            <Description>@NewLookSummary</Description>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Rota" Topic="timesheets" />
+                <LyButton Variant="LyVariant.Secondary" Icon="download" Disabled="@(view is null)" OnClick="@OpenExportAsync">Export</LyButton>
+                <LyButton Variant="LyVariant.Secondary" Icon="plus" Disabled="@(view is null)" OnClick="@(() => OpenEditorAsync(null, null, null))">Add time</LyButton>
+                <LyButton Variant="LyVariant.Primary" Icon="circle-check" Disabled="@(view is null || ReadyToApprove == 0 || isBusy)" OnClick="@ApproveAllAsync">
+                    @(ReadyToApprove > 0 ? $"Approve {ReadyToApprove} ready" : "Nothing to approve")
+                </LyButton>
+            </Actions>
+        </LyPageHeader>
 
-        <div class="timesheets-nav">
-            <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronLeft())" Title="Previous week" OnClick="@(() => Navigate(locationId, weekStart.AddDays(-7)))" />
-            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => Navigate(locationId, RotaTime.GetWeekStart(RotaTime.Today(DateTime.UtcNow))))">This week</FluentButton>
-            <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronRight())" Title="Next week" OnClick="@(() => Navigate(locationId, weekStart.AddDays(7)))" />
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500" Class="timesheets-range">
-                @RotaDisplayExtensions.RangeLabel(weekStart, weekStart.AddDays(6))
-            </FluentText>
+        <div class="timesheets-weekbar">
+            <div class="timesheets-weeknav">
+                <LyButton Variant="LyVariant.Secondary" Icon="chevron-left" AriaLabel="Previous week" OnClick="@(() => Navigate(locationId, weekStart.AddDays(-7)))" />
+                <LyButton Variant="LyVariant.Secondary" OnClick="@(() => Navigate(locationId, RotaTime.GetWeekStart(RotaTime.Today(DateTime.UtcNow))))">This week</LyButton>
+                <LyButton Variant="LyVariant.Secondary" Icon="chevron-right" AriaLabel="Next week" OnClick="@(() => Navigate(locationId, weekStart.AddDays(7)))" />
+            </div>
+            @if (locationOptions.Count > 1)
+            {
+                <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Width="220px" />
+            }
+        </div>
+    }
+    else
+    {
+        <div class="timesheets-toolbar">
+            @if (locationOptions.Count > 1)
+            {
+                <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              Label="Location" Width="260px" />
+            }
+
+            <div class="timesheets-nav">
+                <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronLeft())" Title="Previous week" OnClick="@(() => Navigate(locationId, weekStart.AddDays(-7)))" />
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => Navigate(locationId, RotaTime.GetWeekStart(RotaTime.Today(DateTime.UtcNow))))">This week</FluentButton>
+                <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronRight())" Title="Next week" OnClick="@(() => Navigate(locationId, weekStart.AddDays(7)))" />
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500" Class="timesheets-range">
+                    @RotaDisplayExtensions.RangeLabel(weekStart, weekStart.AddDays(6))
+                </FluentText>
+            </div>
+
+            <div class="timesheets-actions">
+                <HelpButton AreaKey="@HelpRegistry.Rota" Topic="timesheets" />
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
+                              Disabled="@(view is null)" OnClick="@OpenExportAsync">
+                    Export
+                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Add())"
+                              Disabled="@(view is null)" OnClick="@(() => OpenEditorAsync(null, null, null))">
+                    Add time
+                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.CheckmarkCircle())"
+                              Disabled="@(view is null || ReadyToApprove == 0 || isBusy)" OnClick="@ApproveAllAsync">
+                    @(ReadyToApprove > 0 ? $"Approve {ReadyToApprove} ready" : "Nothing to approve")
+                </FluentButton>
+            </div>
         </div>
 
-        <div class="timesheets-actions">
-            <HelpButton AreaKey="@HelpRegistry.Rota" Topic="timesheets" />
-            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
-                          Disabled="@(view is null)" OnClick="@OpenExportAsync">
-                Export
-            </FluentButton>
-            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Add())"
-                          Disabled="@(view is null)" OnClick="@(() => OpenEditorAsync(null, null, null))">
-                Add time
-            </FluentButton>
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.CheckmarkCircle())"
-                          Disabled="@(view is null || ReadyToApprove == 0 || isBusy)" OnClick="@ApproveAllAsync">
-                @(ReadyToApprove > 0 ? $"Approve {ReadyToApprove} ready" : "Nothing to approve")
-            </FluentButton>
-        </div>
-    </div>
+    }
 
     @if (loadError is not null)
     {
@@ -65,6 +99,8 @@
     }
     else
     {
+        @if (!Look.IsNew)
+        {
         <FluentText Class="timesheets-summary">
             @view.LocationName · @view.People.Sum(p => p.AwaitingApprovalCount) waiting for approval
             @if (view.People.Sum(p => p.NeedsReviewCount) is int review and > 0)
@@ -72,17 +108,40 @@
                 <span> · @review flagged for review</span>
             }
         </FluentText>
+        }
 
         <div class="timesheet-people">
             @foreach (TimesheetPerson person in view.People)
             {
                 <section class="timesheet-person">
-                    <div class="timesheet-person-header">
-                        <div class="timesheet-person-name">@person.DisplayName</div>
-                        <div class="timesheet-person-totals">
-                            @RotaFormat.Hours(Math.Round(person.ClockedHours, 2)) clocked · @RotaFormat.Hours(person.ScheduledHours) scheduled
+                    @if (Look.IsNew)
+                    {
+                        <div class="timesheet-person-header">
+                            <LyAvatar Name="@person.DisplayName" Size="34" />
+                            <div class="timesheet-person-text">
+                                <div class="timesheet-person-name">@person.DisplayName</div>
+                                <div class="timesheet-person-totals">
+                                    @RotaFormat.Hours(Math.Round(person.ClockedHours, 2)) clocked of @RotaFormat.Hours(person.ScheduledHours) scheduled
+                                </div>
+                            </div>
+                            @if (person.ScheduledHours > 0)
+                            {
+                                <div class="ly-progress timesheet-person-progress" role="img"
+                                     aria-label="@($"{Math.Min(100, Math.Round(person.ClockedHours / person.ScheduledHours * 100))}% of scheduled hours clocked")">
+                                    <span style="@($"width:{Math.Min(100, person.ClockedHours / person.ScheduledHours * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}%")"></span>
+                                </div>
+                            }
                         </div>
-                    </div>
+                    }
+                    else
+                    {
+                        <div class="timesheet-person-header">
+                            <div class="timesheet-person-name">@person.DisplayName</div>
+                            <div class="timesheet-person-totals">
+                                @RotaFormat.Hours(Math.Round(person.ClockedHours, 2)) clocked · @RotaFormat.Hours(person.ScheduledHours) scheduled
+                            </div>
+                        </div>
+                    }
 
                     @foreach (TimesheetLine line in person.Lines)
                     {
@@ -90,7 +149,17 @@
                         Shift? shift = line.Shift;
 
                         <div class="timesheet-line @(line.IsMissed(nowUtc) ? "is-missed" : string.Empty)">
-                            <div class="timesheet-date">@line.Date.DayLabel()</div>
+                            @if (Look.IsNew)
+                            {
+                                <div class="timesheet-date ly-datetile" aria-label="@line.Date.DayLabel()">
+                                    <span class="ly-datetile-weekday">@line.Date.ToString("ddd", RotaDisplayExtensions.Uk)</span>
+                                    <span class="ly-datetile-day">@line.Date.Day</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="timesheet-date">@line.Date.DayLabel()</div>
+                            }
                             <div class="timesheet-cell">
                                 <span class="timesheet-label">Rota</span>
                                 <span>@(shift is null ? "Not scheduled" : shift.TimeRange())</span>
@@ -137,6 +206,36 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // Under the preview look's title: what's left to do this week, in a sentence.
+    private string NewLookSummary
+    {
+        get
+        {
+            if (view is null)
+            {
+                return loadError is null ? "Loading this week's hours..." : "This week's hours couldn't be loaded.";
+            }
+
+            int waiting = view.People.Sum(p => p.AwaitingApprovalCount);
+            int review = view.People.Sum(p => p.NeedsReviewCount);
+            string text = waiting switch
+            {
+                0 => "Nothing waiting for approval.",
+                1 => "1 clocked shift waiting for approval.",
+                _ => $"{waiting} clocked shifts waiting for approval."
+            };
+
+            return review switch
+            {
+                0 => text,
+                1 => $"{text} 1 flagged for review.",
+                _ => $"{text} {review} flagged for review."
+            };
+        }
+    }
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 
@@ -428,6 +527,25 @@
             { IsApproved: true } => ("Approved", BadgeColor.Success),
             _ => ("Awaiting approval", BadgeColor.Brand)
         };
+
+        if (Look.IsNew)
+        {
+            LyTone tone = color switch
+            {
+                BadgeColor.Danger => LyTone.Danger,
+                BadgeColor.Informative => LyTone.Info,
+                BadgeColor.Warning => LyTone.Warning,
+                BadgeColor.Success => LyTone.Success,
+                BadgeColor.Brand => LyTone.Accent,
+                _ => LyTone.Neutral
+            };
+
+            builder.OpenComponent<LyBadge>(0);
+            builder.AddAttribute(1, "Tone", tone);
+            builder.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, text)));
+            builder.CloseComponent();
+            return;
+        }
 
         builder.OpenComponent<FluentBadge>(0);
         builder.AddAttribute(1, "Appearance", BadgeAppearance.Filled);
