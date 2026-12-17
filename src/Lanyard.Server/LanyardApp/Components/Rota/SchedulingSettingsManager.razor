@@ -10,6 +10,15 @@
     {
         <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
     }
+    else if (loadFailed)
+    {
+        <LyAlert Tone="LyTone.Danger" Title="Couldn't load the rota settings">
+            Nothing has been changed. Try again in a moment.
+            <div class="ly-settings-alert-actions">
+                <LyButton Size="LySize.Small" Icon="refresh-cw" OnClick="@LoadAsync">Reload</LyButton>
+            </div>
+        </LyAlert>
+    }
     else
     {
         <LySettingsSection Title="Holiday year">
@@ -132,7 +141,7 @@
         <LySaveBar Dirty="@IsDirty" Saving="@isSaving" OnSave="@SaveAsync" OnDiscard="@Discard" SaveLabel="Save settings" />
 
         <LySettingsSection Title="Default contract requirements">
-            <Description>The least each person works, unless their position or their own Rota tab says otherwise. It has its own Save button.</Description>
+            <Description>It has its own Save button.</Description>
             <ChildContent>
                 <ContractRequirementEditor CompanyId="@CompanyId" />
             </ChildContent>
@@ -273,6 +282,10 @@ else
 
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
+    // The preview look won't show the form over defaults it couldn't load: saving them would
+    // overwrite the company's real settings while the bar said everything was saved.
+    private bool loadFailed;
+
     // What the form held when it was last loaded or saved, to tell whether anything has changed.
     private string? savedSnapshot;
 
@@ -367,14 +380,16 @@ else
 
         Result<CompanySchedulingSettings> result = await _schedulingSettingsService.GetSettingsAsync(CompanyId);
 
-        if (!result.IsSuccess || result.Data is null)
+        loadFailed = !result.IsSuccess || result.Data is null;
+
+        if (loadFailed)
         {
             _toastService.ShowError($"Failed to load rota settings: {result.Error}");
             settings = new CompanySchedulingSettings { CompanyId = CompanyId };
         }
         else
         {
-            settings = result.Data;
+            settings = result.Data!;
         }
 
         Apply(settings);

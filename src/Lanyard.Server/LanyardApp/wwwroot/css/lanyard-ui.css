@@ -2466,3 +2466,5 @@ html[data-look="new"] .app-splash-spinner::before {
 @media (max-width: 767.98px) {
     .ly-savebar { bottom: 8px; }
 }
+
+.ly-settings-alert-actions { margin-top: 10px; }

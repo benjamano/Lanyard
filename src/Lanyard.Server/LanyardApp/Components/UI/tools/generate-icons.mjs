@@ -11,7 +11,7 @@ refresh-cw play pause timer mail sliders-horizontal gift briefcase coffee sunris
 palette type square-check layers grid-2x2 rows-3 copy circle-dot star heart ticket clipboard-list file-text badge-check hourglass
 corner-down-left arrow-up-down hand ban speaker radio tv-minimal disc-3 id-card scan-face book circle-user wand-sparkles keyboard
 square-pen send at-sign phone globe trending-up trending-down rotate-ccw-clock maximize minimize
-archive archive-arrow-up qr-code link pin`.split(/\s+/).filter(Boolean);
+archive archive-arrow-up pin`.split(/\s+/).filter(Boolean);
 const esc = s => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 let missing = [];
 let lines = [];
