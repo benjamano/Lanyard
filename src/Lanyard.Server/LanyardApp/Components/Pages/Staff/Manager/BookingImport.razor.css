@@ -183,3 +183,95 @@
         gap: 10px;
     }
 }
+
+/* Preview look ------------------------------------------------------------------------------- */
+
+.bi-new {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    max-width: 1080px;
+}
+
+.bi-new ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.bi-new > ::deep fluent-field {
+    max-width: 100%;
+}
+
+.bi-loading {
+    height: 240px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface-sunken);
+}
+
+.bi-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.bi-hours {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+/* The save row sits under the settings, not after the run history, so it isn't lost below a long list. */
+.bi-actions {
+    margin-top: -8px;
+}
+
+.bi-actions-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.bi-run { align-items: flex-start; }
+
+.bi-status {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    color: var(--ly-text-3);
+}
+
+.bi-status--positive { color: var(--ly-success); }
+.bi-status--caution { color: var(--ly-warning); }
+.bi-status--negative { color: var(--ly-danger); }
+
+.bi-counts {
+    font-weight: 400;
+    color: var(--ly-text-2);
+}
+
+.bi-wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.bi-error {
+    display: block;
+    margin-top: 4px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-danger);
+    overflow-wrap: anywhere;
+}
+
+.bi-none {
+    margin: 0;
+    padding: 16px 20px;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+@media (max-width: 599.98px) {
+    .bi-actions-buttons { width: 100%; }
+}

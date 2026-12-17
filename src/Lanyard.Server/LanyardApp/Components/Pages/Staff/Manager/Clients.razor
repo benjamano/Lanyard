@@ -25,6 +25,171 @@
 
 <PageTitle>Clients</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Eyebrow>Kiosks</Eyebrow>
+        <Title>Clients</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Kiosks" />
+            <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="OpenPairKioskDialogAsync">Add kiosk</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <div class="cl-new">
+        @if (_sortedClients.Any())
+        {
+            int online = _sortedClients.Count(x => x.IsCurrentlyConnected);
+
+            <LyCard Flush="true">
+                <div class="cl-summary">
+                    <div class="cl-summary-group">
+                        <span class="cl-summary-label">Online now</span>
+                        <span class="cl-summary-value">@online <span class="cl-summary-of">of @_sortedClients.Count()</span></span>
+                    </div>
+                    @if (_versionCounts.Count > 0)
+                    {
+                        <div class="cl-summary-group">
+                            <span class="cl-summary-label">Kiosk versions</span>
+                            <span class="cl-summary-badges">
+                                @foreach (ClientVersionCount versionCount in _versionCounts)
+                                {
+                                    <LyBadge Tone="@(versionCount.Version is null ? LyTone.Neutral : LyTone.Info)"
+                                             title="@($"{versionCount.Count} {(versionCount.Count == 1 ? "PC" : "PCs")} on {VersionLabel(versionCount.Version)}")">
+                                        @VersionLabel(versionCount.Version) · @versionCount.Count
+                                    </LyBadge>
+                                }
+                            </span>
+                        </div>
+                    }
+                    @if (_legacySecretCount > 0 || _credentialCount > 0)
+                    {
+                        <div class="cl-summary-group">
+                            <span class="cl-summary-label">Kiosk sign-in</span>
+                            <span class="cl-summary-badges">
+                                <LyBadge Tone="LyTone.Success" title="Kiosks that signed in with their own credential last time they connected">
+                                    Own credential · @_credentialCount
+                                </LyBadge>
+                                @if (_legacySecretCount > 0)
+                                {
+                                    <LyBadge Tone="LyTone.Warning" title="@SharedSecretTooltip">Shared secret · @_legacySecretCount</LyBadge>
+                                }
+                            </span>
+                        </div>
+                    }
+                </div>
+            </LyCard>
+        }
+
+        <LyCard Title="Kiosks" Flush="true">
+            @if (!_sortedClients.Any())
+            {
+                <LyEmptyState Icon="monitor" Title="No kiosks yet">
+                    <Actions>
+                        <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="OpenPairKioskDialogAsync">Add kiosk</LyButton>
+                    </Actions>
+                </LyEmptyState>
+            }
+            else
+            {
+                @* One row per kiosk at every width: the details wrap under the name instead of being cut
+                   off in fixed columns, and on a phone the buttons drop underneath. *@
+                <div @ref="_gridWrapper">
+                    <ul class="ly-list">
+                        @foreach (ClientConnectedWithCapabilitiesDTO client in _sortedClients)
+                        {
+                            <li class="ly-list-row cl-row" @key="client.Id">
+                                <span class="cl-icon @(client.IsCurrentlyConnected ? "is-online" : null)" aria-hidden="true">
+                                    <LyIcon Name="monitor" Size="18" />
+                                </span>
+                                <div class="ly-list-main">
+                                    <div class="cl-title">
+                                        <span class="ly-list-title cl-name">@client.Name</span>
+                                        <KioskHealthBadge Health="@_health.GetValueOrDefault(client.Id)" IsConnected="@client.IsCurrentlyConnected" />
+                                        <PacketCaptureBadge ClientId="@client.Id" />
+                                        @if (client.LastAuthMethod == ClientAuthMethod.LegacySecret)
+                                        {
+                                            <LyBadge Tone="LyTone.Warning" title="@SharedSecretTooltip">Shared secret</LyBadge>
+                                        }
+                                        @if (client.ProjectionEnabled)
+                                        {
+                                            <LyBadge>Projection</LyBadge>
+                                        }
+                                        @if (client.DmxEnabled)
+                                        {
+                                            <LyBadge>DMX</LyBadge>
+                                        }
+                                    </div>
+                                    <div class="ly-list-meta cl-meta">
+                                        <span class="cl-version">
+                                            <span title="@VersionTooltip(client)">@VersionLabel(client.ReportedClientVersion)</span>
+                                            <ClientUpdateRingBadges Target="@TargetFor(client.Id)" />
+                                        </span>
+                                        @if (!string.IsNullOrWhiteSpace(client.MostRecentIpAddress))
+                                        {
+                                            <span>@client.MostRecentIpAddress</span>
+                                        }
+                                        @if (client.IsCurrentlyConnected)
+                                        {
+                                            <span>Connected for <KioskSessionClock ConnectedSinceUtc="@client.LastLogin" /></span>
+                                        }
+                                        else if (client.LastLogin is DateTime lastLogin)
+                                        {
+                                            <span>Last signed in @FormatUkDateTime(lastLogin)</span>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="cl-actions">
+                                    <FluentButton Appearance="ButtonAppearance.Transparent" Title="Settings"
+                                                  aria-label="@($"Settings for {client.Name}")"
+                                                  IconStart="@(new Icons.Regular.Size20.Settings())"
+                                                  OnClick="() => OpenClientSettingsDialog(client.Id)" />
+                                    <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                  Title="@(client.IsCurrentlyConnected ? "Restart" : "Restart (client is offline)")"
+                                                  aria-label="@($"Restart {client.Name}")"
+                                                  IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
+                                                  Disabled="@(!client.IsCurrentlyConnected)"
+                                                  OnClick="() => OpenRestartClientDialogAsync(client)" />
+                                    <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                  Title="@(client.IsCurrentlyConnected ? "Diagnostics" : "Diagnostics (client is offline)")"
+                                                  aria-label="@($"Diagnostics for {client.Name}")"
+                                                  IconStart="@(new Icons.Regular.Size20.DocumentSearch())"
+                                                  Disabled="@(!client.IsCurrentlyConnected)"
+                                                  OnClick="() => OpenDiagnosticsDialogAsync(client)" />
+                                    <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                  Title="@(client.IsCurrentlyConnected ? "Screens" : "Screens (client is offline)")"
+                                                  aria-label="@($"Screens on {client.Name}")"
+                                                  IconStart="@(new Icons.Regular.Size20.Desktop())"
+                                                  Disabled="@(!client.IsCurrentlyConnected)"
+                                                  OnClick="() => OpenScreensDialogAsync(client)" />
+                                    @if (client.VideoDeviceCount > 0)
+                                    {
+                                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                      Title="@(client.IsCurrentlyConnected ? "Live camera" : "Live camera (client is offline)")"
+                                                      aria-label="@($"Live camera on {client.Name}")"
+                                                      IconStart="@(new Icons.Regular.Size20.Video())"
+                                                      Disabled="@(!client.IsCurrentlyConnected)"
+                                                      OnClick="() => OpenCameraDialogAsync(client)" />
+                                    }
+                                    <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                  Title="@(client.IsCurrentlyConnected ? "Self-test" : "Self-test (client is offline)")"
+                                                  aria-label="@($"Self-test {client.Name}")"
+                                                  IconStart="@(new Icons.Regular.Size20.Stethoscope())"
+                                                  Disabled="@(!client.IsCurrentlyConnected)"
+                                                  OnClick="() => OpenSelfTestDialogAsync(client)" />
+                                    <PacketCaptureButton ClientId="@client.Id" OnClick="() => OpenPacketCaptureDialogAsync(client)" />
+                                    <IdentifyDisplaysButton ClientId="@client.Id" ClientName="@client.Name" IsConnected="@client.IsCurrentlyConnected" />
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </LyCard>
+    </div>
+}
+else
+{
 <FluentCard Height="auto">
     <div class="clients-header">
         <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">
@@ -236,8 +401,11 @@
         }
     </div>
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private IEnumerable<ClientConnectedWithCapabilitiesDTO> clients = Array.Empty<ClientConnectedWithCapabilitiesDTO>();
 
     // Sorted once per load and only replaced when the kiosks themselves changed (not just their
