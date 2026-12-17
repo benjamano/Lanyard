@@ -13,6 +13,93 @@
 
 @* What staff at every company have said about Lanyard, from the header button and the star prompt.
    Platform admins only - each one is also emailed as it arrives. *@
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Eyebrow>Admin</Eyebrow>
+        <Title>Lanyard feedback</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Feedback" />
+        </Actions>
+    </LyPageHeader>
+
+    <div class="fb-new">
+        <div class="fb-toolbar">
+            <LySegmented TValue="FeedbackInboxFilter" Options="@FilterOptions" Value="@filter" ValueChanged="@SetFilterAsync" AriaLabel="Which feedback to show" />
+            <LyCheckbox Switch="true" Value="@unreviewedOnly" ValueChanged="@OnUnreviewedChanged" Label="Unreviewed only" />
+        </div>
+
+        @if (loadError is not null)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else if (items is null)
+        {
+            <div class="fb-loading" aria-busy="true" aria-label="Loading feedback"></div>
+        }
+        else
+        {
+            <LyCard Title="@(items.Count == 0 ? "Feedback" : Summary)" Flush="true">
+                @if (items.Count == 0)
+                {
+                    <LyEmptyState Icon="message-square-heart" Title="@(unreviewedOnly ? "You're all caught up" : "No feedback yet")" />
+                }
+                else
+                {
+                    <ul class="ly-list">
+                        @foreach (FeedbackInboxItem item in items)
+                        {
+                            <li class="ly-list-row fb-row" @key="item.Id">
+                                @if (item.Kind == FeedbackKind.Thumbs)
+                                {
+                                    <span class="fb-score @(item.Score > 0 ? "is-up" : "is-down")" role="img" aria-label="@(item.Score > 0 ? "Good" : "Not great")"
+                                          title="@(item.Score > 0 ? "Good" : "Not great")">
+                                        <FluentIcon Value="@(item.Score > 0 ? (Icon)new Icons.Regular.Size20.ThumbLike() : new Icons.Regular.Size20.ThumbDislike())" Color="Color.Custom" CustomColor="currentColor" />
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="fb-score fb-stars" role="img" aria-label="@($"{item.Score} out of 5 stars")">
+                                        <span aria-hidden="true">@item.Score</span><LyIcon Name="star" Size="14" />
+                                    </span>
+                                }
+                                <div class="ly-list-main">
+                                    <div class="fb-comment @(item.Comment is null ? "is-none" : null)">@(item.Comment ?? "No comment")</div>
+                                    <div class="ly-list-meta fb-meta">
+                                        <span>@item.UserName@(item.UserEmail is string email ? $" · {email}" : null)</span>
+                                        @if (Where(item) is string where)
+                                        {
+                                            <span>@where</span>
+                                        }
+                                        <span>@RotaTime.ToVenueLocal(item.CreatedUtc).ToString("d MMM yyyy, HH:mm", RotaFormat.Uk)</span>
+                                        <a href="@item.PagePath" class="fb-link">@item.PagePath</a>
+                                    </div>
+                                </div>
+                                <div class="fb-actions">
+                                    @if (item.ReviewedUtc is null)
+                                    {
+                                        <LyBadge Tone="LyTone.Accent">New</LyBadge>
+                                    }
+                                    @if (item.UserEmail is string replyTo)
+                                    {
+                                        <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="mail"
+                                                  Href="@($"mailto:{replyTo}?subject={Uri.EscapeDataString("Your Lanyard feedback")}")">Reply</LyButton>
+                                    }
+                                    <LyButton Size="LySize.Small" Variant="@(item.ReviewedUtc is null ? LyVariant.Primary : LyVariant.Secondary)"
+                                              Disabled="@(busyId == item.Id)" OnClick="() => ToggleReviewedAsync(item)">
+                                        @(item.ReviewedUtc is null ? "Mark reviewed" : "Mark unreviewed")
+                                    </LyButton>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </LyCard>
+        }
+    </div>
+}
+else
+{
 <div class="feedback-page">
     <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Top" Wrap="true">
         <div>
@@ -113,8 +200,11 @@
         </div>
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private static readonly (FeedbackInboxFilter Value, string Label)[] Filters =
     [
         (FeedbackInboxFilter.All, "All"),
@@ -122,6 +212,9 @@
         (FeedbackInboxFilter.ThumbsDown, "Not great"),
         (FeedbackInboxFilter.Stars, "Star ratings")
     ];
+
+    private static readonly IReadOnlyList<(FeedbackInboxFilter Value, string Label, string? Icon)> FilterOptions =
+        Filters.Select(x => (x.Value, x.Label, (string?)null)).ToList();
 
     private List<FeedbackInboxItem>? items;
     private FeedbackInboxFilter filter = FeedbackInboxFilter.All;
