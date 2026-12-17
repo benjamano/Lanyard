@@ -326,14 +326,19 @@ public class EmailService : IEmailService
             contentHtml,
             companyLogoUrl ?? (origin is null ? null : $"{origin}/logo.png"),
             accentColorHex,
-            origin is null ? null : $"{origin}/icon-192.png");
+            origin is null ? null : $"{origin}/icon-192.png",
+            companyLogoUrl is null ? "Lanyard" : "Company logo");
     }
 
     private string? PublicOrigin(string? linkUrl)
     {
         string? baseUrl = _options.Value.PublicBaseUrl;
 
-        if (string.IsNullOrWhiteSpace(baseUrl) && Uri.TryCreate(linkUrl, UriKind.Absolute, out Uri? linkUri))
+        // Only a web link counts: with no PublicBaseUrl, links are relative ("/rota"), and on Linux
+        // Uri reads those as file paths, which would give a "file:" origin and broken images.
+        if (string.IsNullOrWhiteSpace(baseUrl)
+            && Uri.TryCreate(linkUrl, UriKind.Absolute, out Uri? linkUri)
+            && (linkUri.Scheme == Uri.UriSchemeHttp || linkUri.Scheme == Uri.UriSchemeHttps))
         {
             baseUrl = linkUri.GetLeftPart(UriPartial.Authority);
         }
@@ -435,7 +440,7 @@ public class EmailService : IEmailService
             return string.Empty;
         }
 
-        string style = struckThrough ? "text-decoration: line-through; color: #8a8a94;" : string.Empty;
+        string style = struckThrough ? "text-decoration: line-through; color: #5c5c66;" : string.Empty;
         string items = string.Concat(lines
             .OrderBy(x => x.Date)
             .Select(x => $"""<li style="margin: 0 0 4px; {style}">{WebUtility.HtmlEncode(ShiftLineText(x))}</li>"""));

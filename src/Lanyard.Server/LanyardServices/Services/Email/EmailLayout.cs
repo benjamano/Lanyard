@@ -15,7 +15,6 @@ public static class EmailLayout
 
     private const string Ink = "#16161a";
     private const string Muted = "#5c5c66";
-    private const string Faint = "#8a8a94";
     private const string Line = "#e4e4e8";
     private const string Sunken = "#f4f4f6";
 
@@ -26,8 +25,9 @@ public static class EmailLayout
     /// The whole email around <paramref name="contentHtml"/>. <paramref name="title"/> is plain text
     /// (encoded here); the content is markup the caller has already encoded. A colour that isn't
     /// <c>#rgb</c>/<c>#rrggbb</c> becomes Lanyard's own, and the logo and icon are left out when null.
+    /// <paramref name="logoAlt"/> names the sender where images are blocked (Outlook's default).
     /// </summary>
-    public static string Page(string title, string contentHtml, string? logoUrl, string? accentColorHex, string? iconUrl)
+    public static string Page(string title, string contentHtml, string? logoUrl, string? accentColorHex, string? iconUrl, string logoAlt = "Company logo")
     {
         string accent = BrandConstants.ResolveAccentColor(accentColorHex);
         string encodedTitle = WebUtility.HtmlEncode(title);
@@ -40,7 +40,7 @@ public static class EmailLayout
             : $"""
               <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin: 14px auto 0;">
                 <tr><td style="background: #ffffff; border-radius: 10px; padding: 8px 12px;">
-                  <img src="{WebUtility.HtmlEncode(logoUrl)}" alt="" height="32" style="display: block; height: 32px; max-width: 200px; border: 0;" />
+                  <img src="{WebUtility.HtmlEncode(logoUrl)}" alt="{WebUtility.HtmlEncode(logoAlt)}" style="display: block; width: auto; height: auto; max-height: 32px; max-width: 200px; border: 0; font-family: {Font}; font-size: 14px; font-weight: 700; color: {Ink};" />
                 </td></tr>
               </table>
               """;
@@ -62,6 +62,7 @@ public static class EmailLayout
         <body style="margin: 0; padding: 0; background: {Sunken};">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background: {Sunken};">
           <tr><td align="center" style="padding: 24px 12px;">
+            <!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 520px; background: #ffffff; border: 1px solid {Line}; border-radius: 16px; border-collapse: separate; overflow: hidden;">
               <tr><td align="center" style="background: {accent}; background-color: {accent}; padding: 12px 24px 18px; border-radius: 15px 15px 0 0;">
                 <div style="width: 44px; height: 6px; margin: 0 auto; border-radius: 3px; background: {slot}; font-size: 0; line-height: 0;">&nbsp;</div>
@@ -72,9 +73,10 @@ public static class EmailLayout
                 {contentHtml}
               </td></tr>
               <tr><td style="padding: 10px 28px 22px; font-family: {Font};">
-                <div style="border-top: 1px dashed {Line}; padding-top: 14px; font-size: 12px; line-height: 1.4; color: {Faint};">{icon}Sent with Lanyard</div>
+                <div style="border-top: 1px dashed {Line}; padding-top: 14px; font-size: 12px; line-height: 1.4; color: {Muted};">{icon}Sent with Lanyard</div>
               </td></tr>
             </table>
+            <!--[if mso]></td></tr></table><![endif]-->
           </td></tr>
         </table>
         </body>

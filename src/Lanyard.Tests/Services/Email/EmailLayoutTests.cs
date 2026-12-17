@@ -84,6 +84,23 @@ public class EmailLayoutTests
         StringAssert.Contains(html, "Continue training");
     }
 
+    [TestMethod]
+    public async Task Emails_WithNoPublicAddress_AndARelativeLink_LeaveTheImagesOut()
+    {
+        CapturingHandler handler = new();
+        EmailService service = new(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.resend.com/") },
+            Options.Create(new EmailOptions { ResendApiKey = "k", FromAddress = "noreply@example.com", FromName = "Lanyard", PublicBaseUrl = "" }),
+            NullLogger<EmailService>.Instance);
+
+        await service.SendNoticeEmailAsync(new UserProfile { Id = "u", Email = "u@example.com", FirstName = "Jane" },
+            "Something happened", ["A line"], "Open it", "/rota", null, "#C32C28");
+
+        string html = JsonDocument.Parse(handler.Body!).RootElement.GetProperty("html").GetString()!;
+        Assert.IsFalse(html.Contains("file:"), "a relative link must not become a file: origin");
+        Assert.IsFalse(html.Contains("<img"), "no images without a public address");
+    }
+
     private sealed class CapturingHandler : HttpMessageHandler
     {
         public string? Body { get; private set; }
