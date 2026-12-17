@@ -17,7 +17,6 @@
         <LyPageHeader>
             <Eyebrow>My work</Eyebrow>
             <Title>My training</Title>
-            <Description>Courses you've been asked to do, most urgent first. Finish one to get its certificate.</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.MyTraining" />
             </Actions>
@@ -32,9 +31,7 @@
         }
         else if (groupedAssignments.Count == 0)
         {
-            <LyEmptyState Icon="graduation-cap" Title="No training yet">
-                <Description>When a course is assigned to you, it shows up here.</Description>
-            </LyEmptyState>
+            <LyEmptyState Icon="graduation-cap" Title="No training yet" />
         }
         else
         {

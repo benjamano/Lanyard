@@ -15,10 +15,6 @@
     <LyPageHeader>
         <Eyebrow>Music</Eyebrow>
         <Title>Music schedule</Title>
-        <Description>
-            Choose what plays, and how loud, at each time of day. The kiosks at this location switch on their own,
-            at the end of the song that's playing. Times are UK time.
-        </Description>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Music" Topic="schedule" />
             @if (schedule is not null)
@@ -83,14 +79,13 @@
             {
                 <LyCard>
                     <LyEmptyState Icon="calendar-clock" Title="No parts of the day yet">
-                        <Description>Add one, such as a quieter playlist before opening or music off after closing.</Description>
                         <Actions><LyButton Icon="plus" OnClick="@AddDaypartAsync">Add part of the day</LyButton></Actions>
                     </LyEmptyState>
                 </LyCard>
             }
             else
             {
-                <LyCard Title="The week" Description="Times with nothing scheduled leave the music as it is.">
+                <LyCard Title="The week">
                     <MusicScheduleWeek Dayparts="@schedule.Dayparts" OnEdit="@EditDaypartAsync" />
                 </LyCard>
             }

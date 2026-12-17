@@ -1619,7 +1619,8 @@
       "In the preview on a phone or tablet, buttons are easier to tap: ordinary buttons, the Week/Month style switches, Ask to swap and Can't make it, and small buttons such as the repeat days on a checklist are taller, and the small edit and delete buttons in lists have a bigger tap area. Timesheet labels are a little larger on a phone.",
       "The music pages are redesigned in the preview: Music, Audio clips, Announce and Music schedule get the same title and buttons as the rest, Audio clips is split into clips, schedules, voice presets and recent plays, Music schedule shows On or Off at a glance, and Announce shows which kiosks are ready.",
       "The kiosk pages are redesigned in the preview: Clients, Automation, Booking import and Kiosk releases list one row per kiosk, rule, import or release instead of cramped tables, Clients shows how many kiosks are online, and Automation shows whether the engine is on.",
-      "Courses, Checklists, Chat reports, Lanyard feedback, the Training dashboard, the course preview, What's new and the privacy policy are redesigned in the preview, with lists that fit a phone."
+      "Courses, Checklists, Chat reports, Lanyard feedback, the Training dashboard, the course preview, What's new and the privacy policy are redesigned in the preview, with lists that fit a phone.",
+      "In the preview, pages no longer have a paragraph of explanation under their titles, cards and empty lists, so the page starts with what you came for (the help pages still explain everything). Pages that count things, such as Time off requests and Operations alerts, still show the count. Checklists today has a Set up checklists button, the course player and course preview fit the window so Next is always on screen, and music lists jump rather than glide when your device is set to reduce motion."
     ]
   }
 ]

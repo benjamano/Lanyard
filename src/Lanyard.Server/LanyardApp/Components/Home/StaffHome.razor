@@ -126,7 +126,7 @@ else
             <div class="ly-stack">
                 @if (_showShifts)
                 {
-                    <LyCard Title="Upcoming shifts" Description="Your published shifts for the next two weeks" Flush="true">
+                    <LyCard Title="Upcoming shifts" Flush="true">
                         <Actions>
                             <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/rota" IconEnd="arrow-right">All shifts</LyButton>
                         </Actions>
@@ -140,7 +140,6 @@ else
                             else if (!Upcoming.Any())
                             {
                                 <LyEmptyState Icon="calendar" Title="No shifts coming up">
-                                    <Description>When your manager publishes the rota, your shifts appear here.</Description>
                                     <Actions>
                                         <LyButton Href="/rota/open" Size="LySize.Small" Icon="hand">Pick up a shift</LyButton>
                                     </Actions>
@@ -231,9 +230,7 @@ else
                             }
                             else if (_training.Count == 0)
                             {
-                                <LyEmptyState Icon="badge-check" Title="You're all caught up">
-                                    <Description>No outstanding training. New courses you're assigned show up here.</Description>
-                                </LyEmptyState>
+                                <LyEmptyState Icon="badge-check" Title="You're all caught up" />
                             }
                             else
                             {

@@ -14,10 +14,9 @@
 <div class="timesheets-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader>
+        <LyPageHeader Summary="@NewLookSummary">
             <Eyebrow>@(view?.LocationName is string headerLocation ? $"Timesheets · {headerLocation}" : "Timesheets")</Eyebrow>
             <Title>@RotaDisplayExtensions.RangeLabel(weekStart, weekStart.AddDays(6))</Title>
-            <Description>@NewLookSummary</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Rota" Topic="timesheets" />
                 <LyButton Variant="LyVariant.Secondary" Icon="download" Disabled="@(view is null)" OnClick="@OpenExportAsync">Export</LyButton>

@@ -11,7 +11,6 @@
         <LyPageHeader>
             <Eyebrow>People</Eyebrow>
             <Title>Users</Title>
-            <Description>Everyone who works here. Open someone to change their details, roles, locations or training.</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Users" />
                 <LyButton Variant="LyVariant.Secondary" Icon="shield-check" OnClick="OpenTwoFactorPolicyDialog">Two-factor settings</LyButton>
@@ -51,11 +50,7 @@
         }
         else if (!filteredUsers.Any())
         {
-            <LyEmptyState Icon="users" Title="@(string.IsNullOrEmpty(searchValue) ? "Nobody here yet" : "Nobody matches that search")">
-                <Description>
-                    @(string.IsNullOrEmpty(searchValue) ? "Add a user and they'll get an email to set their password." : "Try part of their name or email address.")
-                </Description>
-            </LyEmptyState>
+            <LyEmptyState Icon="users" Title="@(string.IsNullOrEmpty(searchValue) ? "Nobody here yet" : "Nobody matches that search")" />
         }
         else
         {

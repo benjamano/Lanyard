@@ -20,10 +20,9 @@
 <div class="requests-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader>
+        <LyPageHeader Summary="@NewLookSummary">
             <Eyebrow>Rota</Eyebrow>
             <Title>Shift requests</Title>
-            <Description>@NewLookSummary</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Rota" Topic="requests" />
             </Actions>
@@ -100,12 +99,7 @@
     else if (review.Count == 0 && Look.IsNew)
     {
         <LyCard>
-            <LyEmptyState Icon="inbox" Title="Nothing waiting for you">
-                <Description>
-                    When someone asks for an open shift, can't make one of theirs, or agrees a swap, it appears here.
-                    To open up a shift yourself, click it on the Rota Builder and choose Open up for cover.
-                </Description>
-            </LyEmptyState>
+            <LyEmptyState Icon="inbox" Title="Nothing waiting for you" />
         </LyCard>
     }
     else if (review.Count == 0)
@@ -226,8 +220,8 @@
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
-    private string NewLookSummary => review is null
-        ? "Pick-ups, call-offs and swaps waiting for you."
+    private string? NewLookSummary => review is null
+        ? null
         : review.Count switch
         {
             0 => "Nothing waiting for you.",

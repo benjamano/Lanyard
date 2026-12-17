@@ -18,10 +18,6 @@
     <LyPageHeader>
         <Eyebrow>Rota</Eyebrow>
         <Title>Holidays</Title>
-        <Description>
-            School holidays, bank holidays and the days you're closed. <strong>Auto-build</strong> on the <a href="@RotaLink">rota</a>
-            uses them to choose which <a href="@TemplatesLink">shift templates</a> run each day.
-        </Description>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
             <LyButton Icon="calendar-check" Disabled="@(holidays is null || isBusy)" OnClick="@AddBankHolidaysAsync">Add bank holidays</LyButton>
@@ -50,12 +46,7 @@
     else if (holidays.Count == 0)
     {
         <LyCard>
-            <LyEmptyState Icon="calendar-range" Title="@($"No holidays {(showPast ? "yet" : "coming up")}")">
-                <Description>
-                    Add your school's term breaks as school holidays, then set any shift templates that only run in the holidays
-                    (or only in term time). Add bank holidays fills in England and Wales bank holidays for you to check.
-                </Description>
-            </LyEmptyState>
+            <LyEmptyState Icon="calendar-range" Title="@($"No holidays {(showPast ? "yet" : "coming up")}")" />
         </LyCard>
     }
     else

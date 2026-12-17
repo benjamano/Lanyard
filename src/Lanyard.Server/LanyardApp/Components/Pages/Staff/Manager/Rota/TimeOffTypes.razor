@@ -8,7 +8,6 @@
 <PageTitle>Time Off Types</PageTitle>
 
 <CompanySettingsPage Eyebrow="Rota" Title="Time off types">
-    <Description>The kinds of time off staff can ask for, and how much of each everyone gets.</Description>
     <Actions><HelpButton AreaKey="@HelpRegistry.Rota" Topic="time-off" /></Actions>
     <ChildContent Context="company">
         <TimeOffTypeManager CompanyId="@company.Id" OnChanged="@(() => allowanceKey++)" />
@@ -16,7 +15,6 @@
         @if (Look.IsNew)
         {
             <LySettingsSection Title="Company default allowances">
-                <Description>Different amounts for a position go under Rota &gt; Positions; for one person, on the Rota tab of their user page.</Description>
                 <ChildContent>
                     <TimeOffAllowanceEditor @key="@($"{company.Id}-{allowanceKey}")" CompanyId="@company.Id" />
                 </ChildContent>

@@ -12,10 +12,9 @@
 <div class="parties-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader>
+        <LyPageHeader Summary="@NewLookSummary">
             <Eyebrow>Parties</Eyebrow>
             <Title>Parties</Title>
-            <Description>@NewLookSummary</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Parties" Topic="bookings" />
                 <LyButton Variant="LyVariant.Primary" Icon="plus" Href="@NewPartyHref">Book a party</LyButton>
@@ -230,18 +229,18 @@
     };
 
     // Under the preview look's title: how busy the coming week is, or how far back Past goes.
-    private string NewLookSummary
+    private string? NewLookSummary
     {
         get
         {
             if (bookings is null)
             {
-                return "Party bookings for your location.";
+                return null;
             }
 
             if (past)
             {
-                return "Parties from the last year, most recent first.";
+                return null;
             }
 
             List<PartyBooking> nextWeek = bookings

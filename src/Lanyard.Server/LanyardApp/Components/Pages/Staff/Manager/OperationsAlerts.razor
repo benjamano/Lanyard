@@ -20,10 +20,9 @@
 <div class="ops-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader>
+        <LyPageHeader Summary="@(_counts is null ? null : CountsText(_counts))">
             <Eyebrow>Management</Eyebrow>
             <Title>Operations alerts</Title>
-            <Description>@(_counts is null ? "Problems Lanyard has noticed at your locations." : CountsText(_counts))</Description>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.OperationsAlerts" />
             </Actions>
@@ -102,11 +101,7 @@
     else if (_items.Count == 0 && Look.IsNew)
     {
         <LyCard role="status">
-            <LyEmptyState Icon="circle-check" Title="@(_showHistory ? "No alerts were resolved in the last 90 days" : "Nothing needs attention right now")">
-                <Description>
-                    @(_showHistory ? "Resolved alerts stay here for 90 days." : "Kiosks going offline, automation rules failing and other problems appear here as soon as Lanyard notices them.")
-                </Description>
-            </LyEmptyState>
+            <LyEmptyState Icon="circle-check" Title="@(_showHistory ? "No alerts were resolved in the last 90 days" : "Nothing needs attention right now")" />
         </LyCard>
     }
     else if (_items.Count == 0)

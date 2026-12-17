@@ -19,10 +19,6 @@
     <LyPageHeader>
         <Eyebrow>Rota</Eyebrow>
         <Title>Shift templates</Title>
-        <Description>
-            The shifts this location needs every week and who they need. <strong>Auto-build</strong> on the
-            <a href="@RotaLink">rota</a> turns them into draft shifts. Mark holidays and closed days under <a href="@HolidaysLink">Holidays</a>.
-        </Description>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
             <LyButton Icon="lightbulb" Disabled="@(templates is null)" OnClick="@(() => LearnAsync(8))">Learn from past rota</LyButton>
