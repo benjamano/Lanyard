@@ -5,7 +5,7 @@
 }
 
 /* Preview look, inside the app: the policy reads as plain prose in Lanyard's type scale. */
-html[data-look="new"] body:has(.ly-shell) .privacy {
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .privacy {
     max-width: 720px;
     margin: 0;
     padding: 8px 0 48px;
@@ -13,7 +13,7 @@ html[data-look="new"] body:has(.ly-shell) .privacy {
     line-height: 1.65;
 }
 
-html[data-look="new"] body:has(.ly-shell) .privacy h1 {
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .privacy h1 {
     margin: 0 0 4px;
     font-size: var(--ly-text-3xl);
     line-height: 1.15;
@@ -22,13 +22,13 @@ html[data-look="new"] body:has(.ly-shell) .privacy h1 {
     color: var(--ly-text);
 }
 
-html[data-look="new"] body:has(.ly-shell) .privacy h1 + p {
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .privacy h1 + p {
     margin-top: 0;
     font-size: var(--ly-text-sm);
     color: var(--ly-text-3);
 }
 
-html[data-look="new"] body:has(.ly-shell) .privacy h2 {
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .privacy h2 {
     margin: 36px 0 8px;
     font-size: var(--ly-text-lg);
     line-height: 1.3;
@@ -37,8 +37,8 @@ html[data-look="new"] body:has(.ly-shell) .privacy h2 {
     color: var(--ly-text);
 }
 
-html[data-look="new"] body:has(.ly-shell) .privacy ul { padding-left: 20px; }
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .privacy ul { padding-left: 20px; }
 
-html[data-look="new"] body:has(.ly-shell) .privacy li + li { margin-top: 6px; }
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .privacy li + li { margin-top: 6px; }
 
-html[data-look="new"] body:has(.ly-shell) .privacy a { color: var(--ly-accent-text, var(--ly-accent)); }
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .privacy a { color: var(--ly-accent-text, var(--ly-accent)); }

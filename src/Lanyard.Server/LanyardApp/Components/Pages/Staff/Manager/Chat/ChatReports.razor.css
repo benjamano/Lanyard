@@ -223,3 +223,8 @@
 }
 
 .rp-seg ::deep .ly-segmented { align-self: center; }
+
+/* Fluent's dropdown box grows to 56px below 768px, so the switch's row grows with it. */
+@media (max-width: 767.98px) {
+    .rp-seg { min-height: 56px; }
+}
