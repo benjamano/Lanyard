@@ -11,7 +11,11 @@
 <div class="staff-bulk">
     <FluentCard Height="auto" Class="mt-2">
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Staff</FluentText>
+            @* In the preview look the page header carries the title. *@
+            @if (!Look.IsNew)
+            {
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Staff</FluentText>
+            }
             <FluentText Class="staff-bulk-muted">
                 Select people, then give them positions, contract requirements or time-off allowances all at once.
                 Anything you set here is a personal override, the same as setting it on their Rota tab.
@@ -132,6 +136,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private const string AnyPosition = "any";
     private const string NoPosition = "none";
 

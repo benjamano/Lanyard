@@ -12,6 +12,83 @@
 
 <PageTitle>Holidays</PageTitle>
 
+@if (Look.IsNew)
+{
+<div class="rh-new">
+    <LyPageHeader>
+        <Eyebrow>Rota</Eyebrow>
+        <Title>Holidays</Title>
+        <Description>
+            School holidays, bank holidays and the days you're closed. <strong>Auto-build</strong> on the <a href="@RotaLink">rota</a>
+            uses them to choose which <a href="@TemplatesLink">shift templates</a> run each day.
+        </Description>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
+            <LyButton Icon="calendar-check" Disabled="@(holidays is null || isBusy)" OnClick="@AddBankHolidaysAsync">Add bank holidays</LyButton>
+            <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(holidays is null)" OnClick="@(() => OpenDialogAsync(null))">Add holiday</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <div class="rh-filterbar">
+        @if (locationOptions.Count > 1)
+        {
+            <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                          AriaLabel="Location" Title="Location" Width="240px" />
+        }
+        <FluentCheckbox Label="Show past" Value="@showPast" ValueChanged="@OnShowPastChanged" />
+    </div>
+
+    @if (loadError is not null)
+    {
+        <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+    }
+    else if (holidays is null)
+    {
+        <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+    }
+    else if (holidays.Count == 0)
+    {
+        <LyCard>
+            <LyEmptyState Icon="calendar-range" Title="@($"No holidays {(showPast ? "yet" : "coming up")}")">
+                <Description>
+                    Add your school's term breaks as school holidays, then set any shift templates that only run in the holidays
+                    (or only in term time). Add bank holidays fills in England and Wales bank holidays for you to check.
+                </Description>
+            </LyEmptyState>
+        </LyCard>
+    }
+    else
+    {
+        <LyCard Flush="true">
+            <ul class="ly-list" aria-label="Holidays">
+                @foreach (RotaHoliday holiday in holidays)
+                {
+                    RotaHoliday current = holiday;
+                    <li class="ly-list-row rh-row @(current.EndDate < today ? "is-past" : null)">
+                        <span class="ly-list-main">
+                            <span class="rh-title">
+                                <span class="rh-name">@current.Name</span>
+                                <LyBadge Tone="@BadgeFor(current.Kind).ToLyTone()" Dot="true">@current.Kind.Label()</LyBadge>
+                            </span>
+                            <span class="rh-dates">@DatesLabel(current)</span>
+                            <span class="ly-list-meta rh-wrap">@RotaHolidayRules.Effect(current)</span>
+                        </span>
+                        <span class="rh-actions">
+                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {current.Name}")" Title="Edit"
+                                      Disabled="@isBusy" OnClick="@(() => OpenDialogAsync(current))" />
+                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Remove {current.Name}")" Title="Remove"
+                                      Disabled="@isBusy" OnClick="@(() => RemoveAsync(current))" />
+                        </span>
+                    </li>
+                }
+            </ul>
+        </LyCard>
+    }
+</div>
+}
+else
+{
 <div class="rota-holidays">
     <div class="holidays-header">
         <div class="holidays-heading">
@@ -93,8 +170,11 @@
         </div>
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private record LocationOption(int Id, string Name);
 
     [SupplyParameterFromQuery(Name = "location")]

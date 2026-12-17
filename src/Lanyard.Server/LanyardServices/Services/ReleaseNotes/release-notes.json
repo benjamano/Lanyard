@@ -1610,6 +1610,7 @@
       "In both looks: the Lanyard app icon, browser tab icon and phone app splash screen now use the new indigo λ, and the preview's loading screen shows it too.",
       "In both looks: Lanyard's emails have a new design, like a staff badge: your company's colour across the top with its logo, a clear heading, buttons that stay readable on pale colours, and the Lanyard λ at the bottom. Lanyard's logo has the new λ too.",
       "Time off requests, Shift requests, Checklists today, checklist readings, What's on, Announcements, Operations alerts and dashboards are redesigned in the preview: a clear title with what's waiting, filters in one row, and Announcements as a list that works on a phone.",
+      "The set-up pages are redesigned in the preview too: Rota settings, Positions, Staff, Time off types, Shift templates, Holidays, Clock-in terminals, Party settings, Roles, Staff set-up, Onboarding, Staff document types and Chat channels. Rota settings is grouped into sections, with a save bar that stays in view once you change something.",
       "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list."
     ]
   }

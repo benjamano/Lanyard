@@ -13,6 +13,93 @@
 
 <PageTitle>Clock-In Terminals</PageTitle>
 
+@if (Look.IsNew)
+{
+<div class="ct-new">
+    <LyPageHeader>
+        <Eyebrow>Rota</Eyebrow>
+        <Title>Clock-in terminals</Title>
+        <Description>
+            A terminal is a tablet at the venue where staff clock in and out. Open this page on the tablet itself and pair it;
+            staff then tap their name and enter their PIN, or scan its code with their phone.
+        </Description>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
+            <LyButton Variant="LyVariant.Primary" Icon="monitor-smartphone" Disabled="@(locationOptions.Count == 0)" OnClick="@PairAsync">
+                Pair this device as a terminal
+            </LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    @if (pairingMessage is not null)
+    {
+        <LyAlert Tone="LyTone.Warning">
+            @pairingMessage
+            <div class="ct-alert-actions">
+                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" OnClick="@(() => pairingMessage = null)">Dismiss</LyButton>
+            </div>
+        </LyAlert>
+    }
+
+    @if (terminals is null)
+    {
+        <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+    }
+    else if (terminals.Count == 0)
+    {
+        <LyCard>
+            <LyEmptyState Icon="monitor-smartphone" Title="No terminals yet">
+                <Description>Open this page on the tablet staff will clock in on, then press Pair this device as a terminal.</Description>
+            </LyEmptyState>
+        </LyCard>
+    }
+    else
+    {
+        <LyCard Flush="true">
+            <ul class="ly-list" aria-label="Terminals">
+                @foreach (ClockInTerminal terminal in terminals)
+                {
+                    ClockInTerminal current = terminal;
+                    <li class="ly-list-row ct-row @(current.IsActive ? null : "is-revoked")">
+                        <LyIcon Name="monitor-smartphone" Size="18" Class="ct-icon" />
+                        <span class="ly-list-main">
+                            <span class="ct-title">
+                                <span class="ct-name">@current.Name</span>
+                                <LyBadge Tone="@(current.IsActive ? LyTone.Success : LyTone.Neutral)" Dot="true">@(current.IsActive ? "Active" : "Unpaired")</LyBadge>
+                            </span>
+                            <span class="ly-list-meta ct-wrap">
+                                @if (scope?.IsAdmin == true)
+                                {
+                                    <span>@current.Location?.Name · </span>
+                                }
+                                Paired @RotaTime.ToVenueLocal(current.CreateDate).ToString("d MMM yyyy", RotaFormat.Uk)
+                                @if (current.IsActive && current.LastSeenUtc is DateTime seenAt)
+                                {
+                                    <span> · last used @LastSeenText(seenAt)</span>
+                                }
+                                @if (!current.IsActive && current.RevokedDateUtc is DateTime revokedAt)
+                                {
+                                    <span> · unpaired @RotaTime.ToVenueLocal(revokedAt).ToString("d MMM yyyy", RotaFormat.Uk)</span>
+                                }
+                            </span>
+                        </span>
+                        @if (current.IsActive)
+                        {
+                            <span class="ct-actions">
+                                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Rename {current.Name}")" Title="Rename"
+                                          OnClick="@(() => RenameAsync(current))" />
+                                <LyButton Size="LySize.Small" OnClick="@(() => RevokeAsync(current))">Unpair</LyButton>
+                            </span>
+                        }
+                    </li>
+                }
+            </ul>
+        </LyCard>
+    }
+</div>
+}
+else
+{
 <div class="terminals-page">
     <FluentCard Height="auto">
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="14">
@@ -92,8 +179,11 @@
         </FluentStack>
     </FluentCard>
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [SupplyParameterFromQuery(Name = "pairing")]
     public string? Pairing { get; set; }
 
