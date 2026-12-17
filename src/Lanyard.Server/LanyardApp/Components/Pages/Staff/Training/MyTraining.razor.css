@@ -34,3 +34,94 @@
         text-align: start;
     }
 }
+
+/* Preview look: two lists, To do and Done, in bordered cards. The classic grid above is unchanged. */
+.training-page {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    max-width: 760px;
+}
+
+.training-skeleton {
+    height: 44px;
+    margin-bottom: 10px;
+}
+
+.training-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.training-section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+.training-row {
+    gap: 14px;
+    min-height: 64px;
+}
+
+.training-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-accent-soft);
+    color: var(--ly-accent-text);
+}
+
+.training-icon.is-overdue {
+    background: color-mix(in oklab, var(--ly-danger) 12%, var(--ly-surface));
+    color: var(--ly-danger);
+}
+
+.training-icon.is-done {
+    background: color-mix(in oklab, var(--ly-success) 12%, var(--ly-surface));
+    color: var(--ly-success);
+}
+
+.training-row ::deep .training-chevron {
+    flex: none;
+    color: var(--ly-text-3);
+}
+
+.training-done-name {
+    display: block;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    font-weight: 540;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.training-done-name:hover {
+    text-decoration: underline;
+}
+
+@media (max-width: 767.98px) {
+    .training-row {
+        padding-inline: 14px;
+    }
+
+    .training-row .ly-list-title,
+    .training-row .ly-list-meta {
+        white-space: normal;
+    }
+}

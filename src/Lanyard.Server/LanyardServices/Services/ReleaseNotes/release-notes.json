@@ -1605,6 +1605,7 @@
       "In both looks: the Kiosks help page has its menu back, File manager's buttons no longer have oversized icons, and the Music mini player no longer covers the bar along the bottom of a phone.",
       "In both looks: Lanyard's own colour is now indigo instead of green, for the sign-in pages and any company that hasn't chosen a colour (companies with their own colour keep it), and the sign-in page now stays dark if you use dark mode.",
       "Pop-up windows in the preview have plain headings, larger boxes to type in and even spacing; on a phone they slide up from the bottom of the screen. Companies on the sign-in list show their initials in their own colour.",
+      "My training, Timesheets, Users and Parties are redesigned in the preview: training split into To do and Done with certificates to hand, the timesheet week as its title with each person's clocked hours against their rota, everyone on one searchable list, and each day of parties under a date.",
       "In both looks: the Lanyard app icon, browser tab icon and phone app splash screen now use the new indigo λ, and the preview's loading screen shows it too.",
       "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list."
     ]

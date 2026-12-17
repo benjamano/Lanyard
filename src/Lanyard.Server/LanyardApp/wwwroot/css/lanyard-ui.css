@@ -1260,6 +1260,7 @@ button.ly-list-row {
 .ly-list-main { flex: 1; min-width: 0; }
 
 .ly-list-title {
+    display: block;
     font-weight: 540;
     color: var(--ly-text);
     overflow: hidden;
@@ -1268,6 +1269,7 @@ button.ly-list-row {
 }
 
 .ly-list-meta {
+    display: block;
     font-size: var(--ly-text-sm);
     color: var(--ly-text-3);
     overflow: hidden;
@@ -1334,6 +1336,42 @@ button.ly-list-row {
     margin: 0;
     border: 0;
     background: var(--ly-border);
+}
+
+/* Date tile: a day as a small block (weekday, day, optional month), as on My shifts. ------------- */
+
+.ly-datetile {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: 48px;
+    height: 52px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-2);
+    line-height: 1.1;
+}
+
+.ly-datetile-weekday,
+.ly-datetile-month {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ly-text-3);
+}
+
+.ly-datetile-day {
+    font-size: var(--ly-text-lg);
+    font-weight: 650;
+    color: var(--ly-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.ly-datetile.is-today {
+    border-color: var(--ly-accent);
+    background: var(--ly-surface);
 }
 
 /* Progress ------------------------------------------------------------------------------------ */
