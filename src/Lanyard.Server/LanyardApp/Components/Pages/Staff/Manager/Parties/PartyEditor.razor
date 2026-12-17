@@ -323,6 +323,8 @@
         {
             @if (IsNew)
             {
+                @* No Discard on a new booking, but anything typed into it still counts as unsaved. *@
+                <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" />
                 <LySaveBar AlwaysSticky="true" NewText="Not booked yet" Saving="@isBusy" Class="party-savebar"
                            OnSave="@SaveAsync" SaveLabel="@(Hire ? "Book hire" : "Book party")" />
             }
@@ -719,6 +721,7 @@
             if (IsNew)
             {
                 _toastService.ShowSuccess($"{result.Data.ChildName}'s party is booked.");
+                MarkClean();
                 _navigationManager.NavigateTo($"/manage/parties/{result.Data.Id}");
                 return;
             }

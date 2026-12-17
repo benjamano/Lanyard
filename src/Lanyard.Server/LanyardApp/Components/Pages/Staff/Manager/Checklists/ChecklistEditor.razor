@@ -127,6 +127,7 @@
                    only follows the screen once a setting has changed (or before it's created). *@
                 @if (ChecklistId is null)
                 {
+                    <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" />
                     <LySaveBar AlwaysSticky="true" NewText="Not created yet" Saving="@isSaving" OnSave="@SaveAsync"
                                SaveLabel="Create checklist" />
                 }
@@ -425,6 +426,7 @@
         if (ChecklistId is null)
         {
             _toastService.ShowSuccess($"{result.Data.Name} created. Now add its tasks.");
+            MarkClean();
             _navigationManager.NavigateTo($"/manage/checklists/{result.Data.Id}", replace: true);
             return;
         }

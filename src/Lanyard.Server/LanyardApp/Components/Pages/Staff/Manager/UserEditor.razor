@@ -16,6 +16,7 @@
 @inject IStaffDocumentService _staffDocumentService
 @inject IStaffDocumentTypeService _staffDocumentTypeService
 @inject ICompanyFeatureService _companyFeatureService
+@inject IJSRuntime JS
 
 <PageTitle>@(user?.GetName() ?? "User")</PageTitle>
 
@@ -135,7 +136,7 @@ else
 
                         @if (Look.IsNew)
                         {
-                            <LySaveBar Dirty="@DetailsDirty" Saving="@isSavingDetails" OnSave="@SaveDetailsFromBarAsync"
+                            <LySaveBar Dirty="@DetailsDirty" GuardWhen="@(() => DetailsDirty)" Saving="@isSavingDetails" OnSave="@SaveDetailsFromBarAsync"
                                        OnDiscard="@DiscardDetails" SaveLabel="Save details" />
                         }
                         else
@@ -237,7 +238,7 @@ else
                                             </div>
                                             <div class="documents-list-actions">
                                                 <FluentButton IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Title="Download"
-                                                              OnClick="@(() => DownloadDocument(doc.Id))" />
+                                                              OnClick="@(() => DownloadDocumentAsync(doc.Id))" />
                                                 <FluentButton IconStart="@(new Icons.Regular.Size16.Delete())" Title="Delete"
                                                               OnClick="@(() => DeleteDocumentAsync(doc.Id))" />
                                             </div>
@@ -318,7 +319,11 @@ else
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     // The Details tab differs from what's saved on the user (blank and missing count as the same).
-    private bool DetailsDirty => user is not null
+    // Set once the account has been deleted or erased, so leaving for the Users page doesn't ask
+    // about unsaved details that no longer have anywhere to go.
+    private bool accountGone;
+
+    private bool DetailsDirty => user is not null && !accountGone
         && ((detailsModel.FirstName ?? string.Empty) != (user.FirstName ?? string.Empty)
             || (detailsModel.LastName ?? string.Empty) != (user.LastName ?? string.Empty)
             || (detailsModel.PhoneNumber ?? string.Empty) != (user.PhoneNumber ?? string.Empty));
@@ -478,9 +483,20 @@ else
         }
     }
 
-    private void DownloadDocument(Guid staffDocumentId)
+    // A hidden download link rather than a page navigation, so unsaved Details don't raise the
+    // browser's "Leave site?" warning for what is only a download.
+    private async Task DownloadDocumentAsync(Guid staffDocumentId)
     {
-        _navigationManager.NavigateTo($"api/staff-documents/{staffDocumentId}/file", forceLoad: true);
+        string url = $"api/staff-documents/{staffDocumentId}/file";
+
+        try
+        {
+            await using IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/lyDownload.js");
+            await module.InvokeVoidAsync("download", url);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 
     private async Task DeleteDocumentAsync(Guid staffDocumentId)
@@ -646,6 +662,7 @@ else
 
         await _securityService.DeleteUserAsync(user.Id);
 
+        accountGone = true;
         _navigationManager.NavigateTo("/manage/users");
     }
 
@@ -688,6 +705,7 @@ else
         }
 
         ToastService.ShowSuccess("The account has been deleted.");
+        accountGone = true;
         _navigationManager.NavigateTo("/manage/users");
     }
 
@@ -745,6 +763,7 @@ else
             return;
         }
 
+        accountGone = true;
         _navigationManager.NavigateTo("/manage/users");
     }
 
