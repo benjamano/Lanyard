@@ -10,6 +10,28 @@
 <PageTitle>Party Settings</PageTitle>
 
 <div class="party-settings">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>Parties</Eyebrow>
+            <Title>Party settings</Title>
+            <Description>What a new booking starts with, the food menus, and what venue screens and announcements can say.</Description>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Parties" Topic="settings" />
+            </Actions>
+        </LyPageHeader>
+
+        @if (locationOptions.Count > 1)
+        {
+            <div class="party-settings-filterbar">
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Title="Location" Width="240px" />
+            </div>
+        }
+    }
+    else
+    {
     <div class="party-settings-header">
         <h1>Party settings</h1>
 
@@ -24,10 +46,18 @@
             <HelpButton AreaKey="@HelpRegistry.Parties" Topic="settings" />
         </div>
     </div>
+    }
 
     @if (loadError is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        @if (Look.IsNew)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        }
     }
     else if (settings is null || scope is null || locationId is not int location)
     {
@@ -54,14 +84,28 @@
                                    Min="0" Max="1440" Step="15" Width="100%" />
 
                 <div class="settings-example">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.Info())" />
+                    @if (Look.IsNew)
+                    {
+                        <LyIcon Name="info" Size="16" />
+                    }
+                    else
+                    {
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Info())" />
+                    }
                     <span>@Example</span>
                 </div>
 
                 <div>
-                    <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" Loading="@isBusy" OnClick="@SaveTimingsAsync">
-                        Save timings
-                    </FluentButton>
+                    @if (Look.IsNew)
+                    {
+                        <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@isBusy" OnClick="@SaveTimingsAsync">Save timings</LyButton>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" Loading="@isBusy" OnClick="@SaveTimingsAsync">
+                            Save timings
+                        </FluentButton>
+                    }
                 </div>
             </section>
 
@@ -153,6 +197,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 

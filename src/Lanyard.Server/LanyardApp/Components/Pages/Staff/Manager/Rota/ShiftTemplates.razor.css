@@ -140,3 +140,85 @@
     gap: 8px;
     margin-top: 8px;
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.st-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    max-width: 960px;
+}
+
+.st-new ::deep .ly-page-header { margin-bottom: 4px; }
+
+.st-filterbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+}
+
+.st-filterbar ::deep fluent-field { margin: 0; }
+
+.st-suggestion-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.st-summary {
+    margin: 0;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.st-day .ly-section-title { margin-bottom: 8px; }
+
+.st-row { align-items: flex-start; }
+
+.st-row.is-archived .ly-list-main { opacity: 0.6; }
+
+.st-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+}
+
+.st-name {
+    font-weight: 560;
+    color: var(--ly-text);
+    overflow-wrap: anywhere;
+}
+
+.st-time {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.st-slots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 4px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.st-slot {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.st-regulars { color: var(--ly-text-3); }
+
+.st-wrap { white-space: normal; margin-top: 4px; }
+
+.st-actions {
+    display: flex;
+    flex: none;
+    gap: 2px;
+}

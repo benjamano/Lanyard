@@ -2321,3 +2321,150 @@ html[data-look="new"] .app-splash-spinner::before {
 .ly-public-brand .ly-wordmark {
     font-size: 22px;
 }
+
+/* Settings sections ------------------------------------------------------------------------- */
+
+.ly-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    max-width: 1080px;
+}
+
+.ly-settings-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+.ly-settings-section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ly-settings-section-heading { min-width: 0; }
+
+.ly-settings-section-title {
+    margin: 0;
+    font-size: var(--ly-text-md);
+    line-height: 1.45;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+.ly-settings-section-description {
+    margin: 4px 0 0;
+    max-width: 60ch;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.ly-settings-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* Fields in a settings card: two to a row where they fit, one on a phone. */
+.ly-settings-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 20px 24px;
+    align-items: start;
+}
+
+.ly-settings-fields > .ly-settings-wide { grid-column: 1 / -1; }
+
+.ly-settings-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ly-settings-field fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.ly-settings-note {
+    margin: 16px 0 0;
+    padding: 10px 12px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+@media (min-width: 1100px) {
+    .ly-settings-section {
+        grid-template-columns: 260px minmax(0, 1fr);
+        gap: 32px;
+    }
+
+    .ly-settings-section-head {
+        flex-direction: column;
+        padding-top: 4px;
+    }
+}
+
+/* Save bar ------------------------------------------------------------------------------------ */
+
+/* It sits after the form until something changes, then follows the bottom of the screen. */
+.ly-savebar {
+    position: static;
+    bottom: 16px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    max-width: 1080px;
+    margin-top: 28px;
+    padding: 10px 12px 10px 16px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.ly-savebar.is-sticky { position: sticky; }
+
+/* Lifted off the page only while there's something to save. */
+.ly-savebar.is-dirty {
+    border-color: var(--ly-border-strong);
+    box-shadow: var(--ly-shadow-md);
+    color: var(--ly-text);
+}
+
+.ly-savebar-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ly-savebar-dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-warning);
+}
+
+.ly-savebar-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+@media (max-width: 767.98px) {
+    .ly-savebar { bottom: 8px; }
+}
+
+.ly-settings-alert-actions { margin-top: 10px; }
