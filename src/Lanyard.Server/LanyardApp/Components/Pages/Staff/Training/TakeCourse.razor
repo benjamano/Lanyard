@@ -33,7 +33,7 @@ else if (Look.IsNew)
         </LyPageHeader>
 
         <div class="course-runner">
-            <CourseWizardRunner @ref="runnerRef" Course="assignment.Course" EnableScrollGate="true"
+            <CourseWizardRunner @ref="runnerRef" Course="assignment.Course" EnableScrollGate="true" ChromeHeight="420"
                                  GradeQuizAsync="GradeAsync" OnPassed="ShowCompletedDialogAsync"
                                  OnSectionTransition="HandleSectionTransition"
                                  ShowWalkthrough="showWalkthrough" OnWalkthroughFinished="HandleWalkthroughFinishedAsync" />
