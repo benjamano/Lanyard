@@ -109,6 +109,14 @@ public class ChecklistPageAuthorizationIntegrationTests
     }
 
     [TestMethod]
+    public async Task Manager_SeesTheBoard()
+    {
+        string html = await GetPageAsAsync("checklistmanager", "/manage/checklists/today");
+
+        StringAssert.Contains(html, "class=\"today-filterbar\"");
+    }
+
+    [TestMethod]
     public async Task Manager_SeesThePage()
     {
         string html = await GetPageAsAsync("checklistmanager", "/manage/checklists");
