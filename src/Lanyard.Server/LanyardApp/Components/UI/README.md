@@ -4,9 +4,9 @@ Lanyard's own design system. Pages built from it don't use Fluent UI at all; pag
 yet still render Fluent components, which a bridge layer dresses in the same palette, type and radii.
 See every token and component live at **`/design`** in the running app.
 
-## Preview: two looks side by side
+## Two looks side by side
 
-The new look is opt-in, per browser, until it replaces the classic one. `UiPreference` (cookie
+The new look is the default. A browser can still choose the classic one (cookie value `classic`) until it is removed; pages a kiosk opens by itself (`/kiosk`, `/video-publisher`) stay classic unless the cookie says `new`. `UiPreference` (cookie
 `lanyard.look`) decides which layout `Routes.razor` uses and whether `lanyard-ui.css` is loaded at all, so
 the classic look never sees any of this. Pages are shared; only these differ:
 

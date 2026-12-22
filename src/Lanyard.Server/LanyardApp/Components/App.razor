@@ -51,7 +51,7 @@
     <script src="@Assets["js/newTabLinks.js"]" defer></script>
     <link rel="stylesheet" href="@Assets["Lanyard.App.styles.css"]" />
     <link rel="stylesheet" href="@Assets["css/files.css"]" />
-    @* The new look (Lanyard UI), for browsers that have chosen it - see UiPreference. Last of the
+    @* The new look (Lanyard UI), unless this browser chose the classic one - see UiPreference. Last of the
        app's stylesheets so it wins ties. *@
     @if (UsesNewLook)
     {
@@ -377,7 +377,7 @@
     // The Lanyard iPhone app, from the build that draws edge to edge (capacitor.config.ts puts
     // "LanyardEdgeToEdge" in its user agent; earlier builds have iOS's own margins and mustn't get
     // these as well). Android's app keeps its system bars separate and doesn't send it.
-    private bool UsesNewLook => HttpContext.Request.Cookies[UiPreference.CookieName] == UiPreference.NewValue;
+    private bool UsesNewLook => UiPreference.UsesNewLook(HttpContext.Request.Cookies[UiPreference.CookieName], HttpContext.Request.Path.Value);
 
     private bool IsIosApp => HttpContext.Request.Headers.UserAgent.ToString().Contains("LanyardEdgeToEdge", StringComparison.Ordinal);
 

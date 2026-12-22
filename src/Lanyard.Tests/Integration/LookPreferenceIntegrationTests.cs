@@ -3,7 +3,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.Integration;
 
-// The new look is opt-in per browser. Everyone else must get the classic one with none of the new
+// The new look is the default. A browser that chose the classic one must get it with none of the new
 // look's styles loaded.
 [TestClass]
 public class LookPreferenceIntegrationTests
@@ -32,11 +32,9 @@ public class LookPreferenceIntegrationTests
     }
 
     [TestMethod]
-    [DataRow(null)]
-    [DataRow("anything-else")]
-    public async Task WithoutChoosingTheNewLook_GetsTheClassicOne(string? cookieValue)
+    public async Task AfterChoosingTheClassicLook_GetsIt()
     {
-        string html = await GetLoginPageAsync(cookieValue);
+        string html = await GetLoginPageAsync(UiPreference.ClassicValue);
 
         StringAssert.Contains(html, "Please select your company");
         Assert.IsFalse(html.Contains("css/lanyard-ui"), "The new look's stylesheet must not load in the classic look.");
@@ -44,12 +42,31 @@ public class LookPreferenceIntegrationTests
     }
 
     [TestMethod]
-    public async Task AfterChoosingTheNewLook_GetsIt()
+    [DataRow(null)]
+    [DataRow("new")]
+    [DataRow("anything-else")]
+    public async Task WithoutChoosingTheClassicLook_GetsTheNewOne(string? cookieValue)
     {
-        string html = await GetLoginPageAsync(UiPreference.NewValue);
+        string html = await GetLoginPageAsync(cookieValue);
 
         StringAssert.Contains(html, "css/lanyard-ui");
         StringAssert.Contains(html, "ly-shell");
         Assert.IsFalse(html.Contains("Please select your company"));
+    }
+
+    // Kiosks open these by themselves and never choose a look, so they keep the styles they were built with.
+    [TestMethod]
+    [DataRow(null, "/", true)]
+    [DataRow(null, "/rota/terminal", true)]
+    [DataRow(null, "/help/kiosks", true)]
+    [DataRow(null, "/kiosk/abc/def", false)]
+    [DataRow(null, "/KIOSK/abc/def/", false)]
+    [DataRow(null, "/video-publisher/abc", false)]
+    [DataRow("new", "/kiosk/abc/def", true)]
+    [DataRow("classic", "/", false)]
+    [DataRow("classic", "/kiosk/abc/def", false)]
+    public void UsesNewLook_FollowsTheCookieAndThePage(string? cookieValue, string path, bool expected)
+    {
+        Assert.AreEqual(expected, UiPreference.UsesNewLook(cookieValue, path));
     }
 }
