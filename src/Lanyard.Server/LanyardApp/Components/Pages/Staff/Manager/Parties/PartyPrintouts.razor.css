@@ -25,3 +25,10 @@
     flex-wrap: wrap;
     gap: 12px;
 }
+
+/* Preview look: the container sets the width and padding. */
+.printouts-new {
+    padding: 0;
+    max-width: none;
+    gap: 20px;
+}

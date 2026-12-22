@@ -296,6 +296,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     /// <summary>Admin or CanManageFiles. Everyone else gets the read-only, shared-folders-only view.</summary>
     [Parameter] public bool CanManage { get; set; }
 
@@ -1614,7 +1617,10 @@
                 case FilesView.Search:
                     <FluentIcon Value="@(new Icons.Regular.Size24.SearchInfo())" Color="Color.Default" />
                     <h2>Nothing matches “@Location.Search”</h2>
-                    <p>Search looks at file and folder names in every @(CanManage ? "" : "shared ")folder.</p>
+                    @if (!Look.IsNew)
+                    {
+                        <p>Search looks at file and folder names in every @(CanManage ? "" : "shared ")folder.</p>
+                    }
                     <FluentButton OnClick="ClearSearchAsync">Clear search</FluentButton>
                     break;
                 case FilesView.Recent:
@@ -1627,7 +1633,10 @@
                     {
                         <FluentIcon Value="@(new Icons.Regular.Size24.FolderOpen())" Color="Color.Default" />
                         <h2>@(Location.FolderId is null ? "No files yet" : "This folder is empty")</h2>
-                        <p>Upload posters, videos, music and documents here, or make folders to keep them tidy.</p>
+                        @if (!Look.IsNew)
+                        {
+                            <p>Upload posters, videos, music and documents here, or make folders to keep them tidy.</p>
+                        }
                         <FluentStack HorizontalGap="8" HorizontalAlignment="HorizontalAlignment.Center">
                             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowUpload())" OnClick="UploadAsync">Upload</FluentButton>
                             <FluentButton IconStart="@(new Icons.Regular.Size20.FolderAdd())" OnClick="NewFolderAsync">New folder</FluentButton>
@@ -1637,7 +1646,10 @@
                     {
                         <FluentIcon Value="@(new Icons.Regular.Size24.FolderPeople())" Color="Color.Default" />
                         <h2>@(Location.FolderId is null ? "Nothing shared yet" : "This folder is empty")</h2>
-                        <p>Your managers can share folders of menus, posters and guides with everyone. They'll show up here.</p>
+                        @if (!Look.IsNew)
+                        {
+                            <p>Your managers can share folders of menus, posters and guides with everyone. They'll show up here.</p>
+                        }
                     }
                     break;
             }

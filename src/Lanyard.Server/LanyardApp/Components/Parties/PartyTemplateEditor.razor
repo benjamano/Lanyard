@@ -8,10 +8,14 @@
 @* One printout's artwork and boxes. The drawing on the left is the artwork at its real proportions
    with every box on it, so positions can be checked as they're typed; Preview prints the saved
    version with a made-up party. Drawn as SVG so the boxes are placed with attributes, not styles. *@
-<section class="tpl-card">
+<section class="tpl-card @(Look.IsNew ? "tpl-new" : null)">
     <div class="tpl-heading">
         <h2>@Title</h2>
-        <p>@Intro</p>
+        @* The preview look keeps section blurbs out of the page; these facts are in the Parties help. *@
+        @if (!Look.IsNew)
+        {
+            <p>@Intro</p>
+        }
     </div>
 
     @if (loadError is not null)
@@ -181,6 +185,9 @@
 </section>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public LocationScope Scope { get; set; } = default!;
 

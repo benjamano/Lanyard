@@ -6,7 +6,19 @@
 
 <PageTitle>Printouts</PageTitle>
 
-<div class="printouts-page">
+<div class="printouts-page @(Look.IsNew ? "ly-container printouts-new" : null)">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>Parties</Eyebrow>
+            <Title>Printouts</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Parties" Topic="settings" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
     <div class="printouts-header">
         <div class="printouts-title">
             <h1>Printouts</h1>
@@ -18,6 +30,7 @@
             prints its standard design with your logo and colour. These apply at every location in your company.
         </p>
     </div>
+    }
 
     @if (loadError is not null)
     {
@@ -37,6 +50,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     private LocationScope? scope;
     private int? companyId;
     private string? loadError;

@@ -198,3 +198,43 @@
         grid-template-columns: 1fr 1fr;
     }
 }
+
+/* Preview look: Lanyard surfaces, the display face on the title, and boxes in the company colour
+   in place of Fluent blue. The selected box keeps a solid outline so it never relies on colour. */
+.tpl-new {
+    padding: 20px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+.tpl-new .tpl-heading h2 {
+    margin: 0;
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-lg);
+    letter-spacing: -0.005em;
+}
+
+.tpl-new .tpl-drawing {
+    background: var(--ly-surface-sunken);
+    border-radius: var(--ly-r-md);
+}
+
+.tpl-new .tpl-paper {
+    stroke: var(--ly-border-strong);
+}
+
+.tpl-new .tpl-box rect {
+    fill: color-mix(in oklab, var(--ly-accent) 14%, transparent);
+    stroke: var(--ly-accent);
+}
+
+.tpl-new .tpl-box text {
+    fill: var(--ly-accent-text);
+}
+
+.tpl-new .tpl-box-selected rect {
+    fill: color-mix(in oklab, var(--ly-accent) 30%, transparent);
+    stroke: var(--ly-accent);
+    stroke-width: 0.9;
+}
