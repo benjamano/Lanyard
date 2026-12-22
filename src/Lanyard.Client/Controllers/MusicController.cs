@@ -366,7 +366,7 @@ public class MusicControlHandler : IDisposable
 
         if (FollowUpSongEnd() == NextSongAction.Nothing)
         {
-            _logger.LogWarning("Cannot send song ended - connection not established. It will be sent when the server is back, unless the kiosk goes offline and plays its saved songs first");
+            _logger.LogWarning("Cannot send song ended yet. It will be sent as soon as the server can take it, unless the kiosk goes offline and plays its saved songs first");
         }
     }
 
