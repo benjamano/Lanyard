@@ -43,21 +43,36 @@
     // False when the email address isn't one; the message shows under the field.
     public bool Validate() => _editContext.Validate();
 
-    public async Task HandleSave(bool quiet = false)
+    // False when the save was refused; the reason has been shown.
+    public async Task<bool> HandleSave(bool quiet = false)
     {
         Result<UserProfile> getResult = await _securityService.GetCurrentUserProfileAsync();
 
-        if (getResult.IsSuccess && getResult.Data is not null)
+        if (!getResult.IsSuccess || getResult.Data is null)
         {
-            getResult.Data.Email = model.Email;
-
-            await _securityService.UpdateUserProfileAsync(getResult.Data);
-
-            if (!quiet)
-            {
-                ToastService.ShowSuccess("Details saved");
-            }
+            ToastService.ShowError(getResult.Error ?? "Couldn't load your details. Reload the page and try again.");
+            return false;
         }
+
+        string? previousEmail = getResult.Data.Email;
+        getResult.Data.Email = model.Email;
+
+        Result<bool> saveResult = await _securityService.UpdateUserProfileAsync(getResult.Data);
+
+        if (!saveResult.IsSuccess)
+        {
+            // The profile is a cached copy: put it back so the next read doesn't show the unsaved address.
+            getResult.Data.Email = previousEmail;
+            ToastService.ShowError(saveResult.Error ?? "Couldn't save your email address.");
+            return false;
+        }
+
+        if (!quiet)
+        {
+            ToastService.ShowSuccess("Details saved");
+        }
+
+        return true;
     }
 
     private class ContactDetailsModel

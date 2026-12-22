@@ -293,13 +293,24 @@ else
 
         if (yourDetailsCard is not null)
         {
-            reload = await yourDetailsCard.HandleSave(reloadNow: false);
+            YourDetailsCard.SaveOutcome outcome = await yourDetailsCard.HandleSave(reloadNow: false);
+
+            if (outcome == YourDetailsCard.SaveOutcome.Failed)
+            {
+                // The reason has been shown. Nothing else is saved, so the page doesn't end up half saved.
+                return;
+            }
+
+            reload = outcome == YourDetailsCard.SaveOutcome.SavedNeedsReload;
         }
 
         if (contactDetailsCard is not null)
         {
             // Your details has already said "Details saved".
-            await contactDetailsCard.HandleSave(quiet: yourDetailsCard is not null);
+            if (!await contactDetailsCard.HandleSave(quiet: yourDetailsCard is not null))
+            {
+                return;
+            }
         }
 
         if (homeScreenCard is not null)

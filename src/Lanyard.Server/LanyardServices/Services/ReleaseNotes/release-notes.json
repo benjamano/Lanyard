@@ -1632,7 +1632,8 @@
       "In the new look, the dashboard designer shows the dashboard's name in the new typeface, widgets on the canvas are outlined, and section labels use sentence case.",
       "In the new look, Roles lists roles in plain rows that read properly on a phone, and several pages lose their explanatory paragraphs (rota Staff, Availability, Announce, the dashboard designer).",
       "The DMX desk's kiosk box no longer shows a kiosk that hasn't been chosen. Scene keybinds are now called keyboard shortcuts.",
-      "More labels use sentence case: Roles, a person's details, course details, Privacy policy and Clock-in terminals."
+      "More labels use sentence case: Roles, a person's details, course details, Privacy policy and Clock-in terminals.",
+      "Fixed: saving your details or a person's details now says when the save was refused and why, where it used to say it had saved. A chat you can't open no longer shows Loading above the message."
     ]
   }
 ]

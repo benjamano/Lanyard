@@ -273,24 +273,40 @@ public class SecurityService : ISecurityService
         return await UsersInManageableCompany(ctx).AsNoTracking().TagWith("All users in the manageable company, for the user list").TagWithCallSite().ToListAsync();
     }
 
-    public async Task UpdateUserProfileAsync(UserProfile updatedUserProfile)
+    public async Task<Result<bool>> UpdateUserProfileAsync(UserProfile updatedUserProfile)
+    {
+        try
+        {
+            return await UpdateUserProfileCoreAsync(updatedUserProfile);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to update profile {UserId}", updatedUserProfile.Id);
+            return Result<bool>.Fail($"Couldn't save the details: {ex.Message}");
+        }
+    }
+
+    private async Task<Result<bool>> UpdateUserProfileCoreAsync(UserProfile updatedUserProfile)
     {
         using ApplicationDbContext ctx = _factory.CreateDbContext();
 
         UserProfile? userProfile = await ctx.Users.TagWith("User profile to update from the edit-profile form").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == updatedUserProfile.Id);
-        if (userProfile is null) return;
+        if (userProfile is null)
+        {
+            return Result<bool>.Fail("That account no longer exists.");
+        }
 
         // The demo's shared login accounts keep their seeded details for every visitor.
         if (DemoAccounts.LoginUserIds.Contains(userProfile.Id))
         {
             _logger.LogInformation("Not updating demo login account {UserId}", userProfile.Id);
-            return;
+            return Result<bool>.Fail("The demo's shared accounts can't be changed.");
         }
 
         if (userProfile.Id != (await GetCurrentUserIdAsync()).Data && await GetManageUserErrorAsync(userProfile) is string error)
         {
             _logger.LogWarning("Refused to update profile {UserId}: {Error}", userProfile.Id, error);
-            return;
+            return Result<bool>.Fail(error);
         }
 
         EntityEntry<UserProfile> entry = ctx.Entry(userProfile);
@@ -309,6 +325,8 @@ public class SecurityService : ISecurityService
         await ctx.SaveChangesAsync();
 
         _cachedCurrentProfile = null;
+
+        return Result<bool>.Ok(true);
     }
 
     public async Task<IEnumerable<UserProfile>> GetActiveUsersAsync()

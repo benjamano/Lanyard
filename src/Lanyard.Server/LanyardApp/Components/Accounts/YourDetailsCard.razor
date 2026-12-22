@@ -71,41 +71,63 @@
     // False when a required field is empty; the messages show under the fields.
     public bool Validate() => _editContext.Validate();
 
-    // Returns true when the clock format changed, so the page has to be reloaded. With reloadNow off
-    // the caller reloads once everything else on the page has been saved.
-    public async Task<bool> HandleSave(bool reloadNow = true)
+    public enum SaveOutcome
+    {
+        // The save was refused or failed; the reason has been shown.
+        Failed,
+        Saved,
+        // Saved, and the clock format changed, so the page has to be reloaded.
+        SavedNeedsReload
+    }
+
+    // With reloadNow off the caller reloads once everything else on the page has been saved.
+    public async Task<SaveOutcome> HandleSave(bool reloadNow = true)
     {
         Result<UserProfile> getResult = await _securityService.GetCurrentUserProfileAsync();
 
-        if (getResult.IsSuccess && getResult.Data is not null)
+        if (!getResult.IsSuccess || getResult.Data is null)
         {
-            string previousCulture = UserCultureCookie.Normalise(getResult.Data.PreferredCulture);
-            string newCulture = model.Use24HourFormat ? "en-GB" : "en-US";
-
-            getResult.Data.FirstName = model.FirstName;
-            getResult.Data.LastName = model.LastName;
-            getResult.Data.PreferredCulture = newCulture;
-
-            await _securityService.UpdateUserProfileAsync(getResult.Data);
-
-            ToastService.ShowSuccess("Details saved");
-
-            if (!string.Equals(previousCulture, newCulture, StringComparison.OrdinalIgnoreCase))
-            {
-                // The format is applied per request from the culture cookie, and a running
-                // circuit keeps the culture it started with - so write the cookie and reload.
-                await JS.InvokeVoidAsync("appCulture.set", UserCultureCookie.BuildDocumentCookie(newCulture));
-
-                if (reloadNow)
-                {
-                    _navigationManager.NavigateTo(_navigationManager.Uri, forceLoad: true);
-                }
-
-                return true;
-            }
+            ToastService.ShowError(getResult.Error ?? "Couldn't load your details. Reload the page and try again.");
+            return SaveOutcome.Failed;
         }
 
-        return false;
+        UserProfile profile = getResult.Data;
+        (string? firstName, string? lastName, string? culture) = (profile.FirstName, profile.LastName, profile.PreferredCulture);
+
+        string previousCulture = UserCultureCookie.Normalise(profile.PreferredCulture);
+        string newCulture = model.Use24HourFormat ? "en-GB" : "en-US";
+
+        profile.FirstName = model.FirstName;
+        profile.LastName = model.LastName;
+        profile.PreferredCulture = newCulture;
+
+        Result<bool> saveResult = await _securityService.UpdateUserProfileAsync(profile);
+
+        if (!saveResult.IsSuccess)
+        {
+            // The profile is a cached copy: put it back so the next read doesn't show what wasn't saved.
+            (profile.FirstName, profile.LastName, profile.PreferredCulture) = (firstName, lastName, culture);
+            ToastService.ShowError(saveResult.Error ?? "Couldn't save your details.");
+            return SaveOutcome.Failed;
+        }
+
+        ToastService.ShowSuccess("Details saved");
+
+        if (string.Equals(previousCulture, newCulture, StringComparison.OrdinalIgnoreCase))
+        {
+            return SaveOutcome.Saved;
+        }
+
+        // The format is applied per request from the culture cookie, and a running
+        // circuit keeps the culture it started with - so write the cookie and reload.
+        await JS.InvokeVoidAsync("appCulture.set", UserCultureCookie.BuildDocumentCookie(newCulture));
+
+        if (reloadNow)
+        {
+            _navigationManager.NavigateTo(_navigationManager.Uri, forceLoad: true);
+        }
+
+        return SaveOutcome.SavedNeedsReload;
     }
 
     private class UserDetailsModel

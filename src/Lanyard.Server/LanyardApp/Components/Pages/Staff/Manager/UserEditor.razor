@@ -540,7 +540,14 @@ else
             user.LastName = detailsModel.LastName;
             user.PhoneNumber = detailsModel.PhoneNumber;
 
-            await _securityService.UpdateUserProfileAsync(user);
+            Result<bool> saveResult = await _securityService.UpdateUserProfileAsync(user);
+
+            if (!saveResult.IsSuccess)
+            {
+                (user.FirstName, user.LastName, user.PhoneNumber) = (firstName, lastName, phone);
+                ToastService.ShowError(saveResult.Error ?? "Couldn't save the details.");
+                return;
+            }
 
             ToastService.ShowSuccess("User details updated!");
         }

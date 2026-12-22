@@ -27,7 +27,7 @@
         }
         <div class="thread-title">
             <div class="thread-name">
-                @(thread?.Title ?? "Loading...")
+                @(thread?.Title ?? (loadError is not null ? "Conversation unavailable" : "Loading..."))
                 @if (thread?.IsMuted == true)
                 {
                     <FluentIcon Value="@(new Icons.Regular.Size16.AlertOff())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" Title="Muted" />
@@ -255,9 +255,13 @@
        the reader's own messages. *@
     <div class="visually-hidden" aria-live="polite" aria-atomic="true">@announcement</div>
 
-    <ChatComposer @ref="composer" Submit="SubmitAsync" OnCancelContext="CancelContext" OnTyping="OnComposerTyping"
-                  DisabledReason="@thread?.CannotPostReason" Context="@composerContext" ContextIsEdit="@(editing is not null)"
-                  Placeholder="@(thread is null ? "Write a message" : $"Message {thread.Title}")" />
+    @* No message box for a conversation that couldn't be opened: there's nowhere to send to. *@
+    @if (thread is not null || loadError is null)
+    {
+        <ChatComposer @ref="composer" Submit="SubmitAsync" OnCancelContext="CancelContext" OnTyping="OnComposerTyping"
+                      DisabledReason="@thread?.CannotPostReason" Context="@composerContext" ContextIsEdit="@(editing is not null)"
+                      Placeholder="@(thread is null ? "Write a message" : $"Message {thread.Title}")" />
+    }
 </div>
 
 @code {
@@ -544,7 +548,7 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            loadError = result.Error;
+            loadError = result.Error ?? "Couldn't load this conversation.";
             return;
         }
 

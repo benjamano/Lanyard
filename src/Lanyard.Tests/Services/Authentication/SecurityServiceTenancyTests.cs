@@ -213,7 +213,7 @@ public class SecurityServiceTenancyTests
         await f.UserManager.SetTwoFactorEnabledAsync(tracked, true);
 
         stale.FirstName = "Renamed";
-        await service.UpdateUserProfileAsync(stale);
+        Assert.IsTrue((await service.UpdateUserProfileAsync(stale)).IsSuccess);
 
         await using ApplicationDbContext ctx = new(f.Options);
         UserProfile saved = await ctx.Users.AsNoTracking().SingleAsync(x => x.Id == f.CallerB.Id);
@@ -230,7 +230,9 @@ public class SecurityServiceTenancyTests
         Fixture f = await SeedAsync();
         SecurityService service = ServiceFor(f);
 
-        await service.UpdateUserProfileAsync(new UserProfile { Id = f.AdminA.Id, UserName = "admina", FirstName = "Hacked", LastName = "Admin" });
+        Result<bool> update = await service.UpdateUserProfileAsync(new UserProfile { Id = f.AdminA.Id, UserName = "admina", FirstName = "Hacked", LastName = "Admin" });
+        Assert.IsFalse(update.IsSuccess, "A refused save must say so, not look like it worked.");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(update.Error));
         Assert.IsFalse((await service.DeleteUserAsync(f.AdminA.Id)).IsSuccess);
         Assert.IsFalse((await service.UnlockUserAsync(f.AdminA.Id)).IsSuccess);
 
