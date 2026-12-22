@@ -20,8 +20,6 @@ internal static class Desktop
     private const int MinimiseAllCommand = 419;
     private const uint GetTextMessage = 0x000D;
     private const uint CloseMessage = 0x0010;
-    private const uint WindowMenuMessage = 0x0112;
-    private const int MinimiseChoice = 0xF020;
     private const string MessageBoxClass = "#32770";
     private const int MessageBoxTextId = 0xFFFF;
     private const string TaskbarClass = "Shell_TrayWnd";
@@ -150,8 +148,6 @@ internal static class Desktop
     }
 
     public static void Close(OpenWindow window) => PostMessage(window.Handle, CloseMessage, 0, 0);
-
-    public static void Minimise(OpenWindow window) => PostMessage(window.Handle, WindowMenuMessage, MinimiseChoice, 0);
 
     // Without this, Windows tells the test host about a smaller screen when text is scaled up.
     private static T InRealPixels<T>(Func<T> look)

@@ -29,6 +29,8 @@ The comment has what failed, in words, with a picture of the screen at that mome
 
 Line the two logs up by time first. Then decide which is wrong, the kiosk or the scenario: a scenario that's red for a reason no venue would ever see is a bug in the scenario.
 
+One failure can turn up whatever your change was: `the kiosk app's own log window is in front of it`. The kiosk app doesn't keep its show in front, and about once in 400 starts the show opens behind the app's own log window and stays there. That's a fault the app has already, so run it again (`gh run rerun <run id> --failed`). If it happens twice on one branch, the branch has made it worse. When the app keeps its show in front, delete this paragraph.
+
 ## Trying your change on it
 
 If your change is something a kiosk does and no scenario covers it, add one. A scenario is one test method:

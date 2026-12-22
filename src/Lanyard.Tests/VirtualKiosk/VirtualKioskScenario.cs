@@ -39,10 +39,10 @@ public abstract class VirtualKioskScenario
     // everything that uses it.
     private const string LightingDriverFile = "FTD2XX.DLL";
 
-    // Windows gives the kiosk app a console window with its log in it when the Watchdog starts it.
-    // About one start in sixty, the show opens behind that and stays there, with the taskbar showing.
-    // Until the kiosk app stops that, it's minimised too, and the comment says so. Once it's fixed,
-    // delete this as well.
+    // Windows gives the kiosk app a console window with its log in it when the Watchdog starts it, and
+    // the app doesn't keep its show in front of that. Now and then the show opens behind it, which
+    // fails a scenario, as it should (see the virtual-kiosk skill). This only gives that window its
+    // plain name in the failure.
     private const string LogWindowTitle = KioskProfile.ClientProcessName + ".exe";
 
     private static readonly TimeSpan SeeTimeout = TimeSpan.FromSeconds(60);
@@ -57,7 +57,6 @@ public abstract class VirtualKioskScenario
     private readonly List<string> _notes = [];
     private readonly List<IAsyncDisposable> _started = [];
     private readonly Dictionary<string, LineLog> _logs = [];
-    private readonly HashSet<nint> _movedAside = [];
     private string? _clientFolder;
     private string? _failure;
     private bool _ran;
@@ -354,8 +353,7 @@ public abstract class VirtualKioskScenario
 
                 if (inFront is not null)
                 {
-                    wrong = $"{inFront} is in front of it{(wrong is null ? "" : $", and {wrong}")}";
-                    MoveLogWindowAside(inFront, caption);
+                    wrong = $"{NameOf(inFront)} is in front of it{(wrong is null ? "" : $", and {wrong}")}";
                 }
             }
 
@@ -381,15 +379,8 @@ public abstract class VirtualKioskScenario
 
     private static bool IsAboutTheLightingDriver(OpenWindow box) => box.Words.Contains(LightingDriverFile, StringComparison.OrdinalIgnoreCase);
 
-    private void MoveLogWindowAside(OpenWindow inFront, string caption)
-    {
-        // Once each: if minimising it doesn't work, asking again won't.
-        if (inFront.Words.Contains(LogWindowTitle, StringComparison.OrdinalIgnoreCase) && _movedAside.Add(inFront.Handle))
-        {
-            Note($"The kiosk app's own log window was in front of its show, and was minimised to carry on (\"{caption}\").");
-            Desktop.Minimise(inFront);
-        }
-    }
+    private static string NameOf(OpenWindow window) =>
+        window.Words.Contains(LogWindowTitle, StringComparison.OrdinalIgnoreCase) ? "the kiosk app's own log window" : window.ToString();
 
     private protected void KeepPicture(DesktopScreenshot screen, string caption)
     {
