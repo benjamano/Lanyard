@@ -16,6 +16,73 @@
 <PageTitle>Clock in</PageTitle>
 
 <div class="scan-page">
+    @if (Look.IsNew)
+    {
+        <div class="scan-new" aria-live="polite">
+            @if (isLoading)
+            {
+                <div class="ly-skeleton scan-new-loading" aria-label="Loading"></div>
+            }
+            else if (outcome is not null)
+            {
+                <div class="scan-new-icon is-success"><LyIcon Name="@(outcome.Direction == ClockDirection.In ? "circle-check" : "log-out")" Size="28" /></div>
+                <h1 class="scan-new-title">
+                    @(outcome.Direction == ClockDirection.In ? $"You're clocked in, {outcome.GreetingName}" : $"You're clocked out, {outcome.GreetingName}")
+                </h1>
+                <p class="scan-new-detail">
+                    @(outcome.Direction == ClockDirection.In ? "Clocked in" : "Clocked out") at <span class="ly-num">@RotaFormat.LocalTime(outcome.AtUtc)</span>
+                    @if (outcome.ShiftSummary is not null)
+                    {
+                        <span> for your @outcome.ShiftSummary shift</span>
+                    }
+                    @if (outcome.ClockedHours is decimal hours)
+                    {
+                        <span> · @RotaFormat.Hours(Math.Round(hours, 2)) on the clock</span>
+                    }
+                </p>
+                <LyButton Href="/rota" Size="LySize.Large" Block="true" IconEnd="arrow-right">See my shifts</LyButton>
+            }
+            else if (userId is null)
+            {
+                <div class="scan-new-icon is-danger"><LyIcon Name="circle-exclamation-point" Size="28" /></div>
+                <h1 class="scan-new-title">We couldn't confirm who you are</h1>
+                <LyButton Href="/logout" Size="LySize.Large" Block="true">Sign in again</LyButton>
+            }
+            else if (!codeValid)
+            {
+                <div class="scan-new-icon is-warning"><LyIcon Name="hourglass" Size="28" /></div>
+                <h1 class="scan-new-title">This code has expired</h1>
+                <p class="scan-new-detail">The code on the tablet changes every 30 seconds. Scan the one showing now.</p>
+            }
+            else
+            {
+                <div class="scan-new-icon"><LyIcon Name="clock" Size="28" /></div>
+                <h1 class="scan-new-title">Hi @greetingName</h1>
+                <p class="scan-new-detail">
+                    @if (state is { IsClockedIn: true })
+                    {
+                        <span>Clocked in at @(state.LocationName ?? "work") since <span class="ly-num">@RotaFormat.LocalTime(state.SinceUtc!.Value)</span></span>
+                    }
+                    else
+                    {
+                        <span>You're not clocked in</span>
+                    }
+                </p>
+
+                @if (errorMessage is not null)
+                {
+                    <LyAlert Tone="LyTone.Danger" Class="scan-new-error">@errorMessage</LyAlert>
+                }
+
+                <LyButton Variant="LyVariant.Primary" Size="LySize.Large" Block="true" Loading="@isBusy" OnClick="@ClockAsync"
+                          Icon="@(state is { IsClockedIn: true } ? "log-out" : "clock")" Class="scan-new-action">
+                    @(state is { IsClockedIn: true } ? "Clock out" : "Clock in")
+                </LyButton>
+            }
+        </div>
+    }
+    else
+    {
     <FluentCard Height="auto">
         <div class="scan-card">
             @if (isLoading)
@@ -74,6 +141,7 @@
             }
         </div>
     </FluentCard>
+    }
 </div>
 
 @code {
@@ -88,6 +156,8 @@
     private ClockState? state;
     private ClockActionResult? outcome;
     private string? errorMessage;
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }

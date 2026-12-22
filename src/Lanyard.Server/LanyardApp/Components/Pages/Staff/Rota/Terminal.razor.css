@@ -407,3 +407,201 @@ html[data-look="new"] .banner-badge .roster-photo {
 html[data-look="new"] .terminal {
     font-family: var(--ly-font);
 }
+
+/* Preview look, the rest of the screen: a quiet neutral frame, the company colour on the λ, the
+   code's countdown and the one main button, and the display face on titles and the clock. */
+html[data-look="new"] .terminal {
+    background: var(--ly-canvas);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .terminal-header {
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--ly-border);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .terminal-where {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 16px;
+}
+
+html[data-look="new"] .terminal-where::before {
+    content: "";
+    grid-row: span 2;
+    width: 28px;
+    height: 38px;
+    background: var(--ly-accent);
+    -webkit-mask: var(--ly-mark) center / contain no-repeat;
+    mask: var(--ly-mark) center / contain no-repeat;
+}
+
+html[data-look="new"] .terminal-location {
+    font-family: var(--ly-font-display);
+    font-size: 1.6rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+}
+
+html[data-look="new"] .terminal-name,
+html[data-look="new"] .terminal-date {
+    opacity: 1;
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .terminal-time {
+    font-family: var(--ly-font-display);
+    font-size: 2.8rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+html[data-look="new"] .terminal-body {
+    gap: 28px;
+    padding: 24px 28px;
+}
+
+html[data-look="new"] .terminal-heading,
+html[data-look="new"] .terminal-message h1,
+html[data-look="new"] .banner-title {
+    font-family: var(--ly-font-display);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+html[data-look="new"] .terminal-muted {
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .terminal-qr {
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .qr-image {
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+}
+
+html[data-look="new"] .qr-countdown {
+    height: 4px;
+    background: var(--ly-surface-sunken);
+}
+
+html[data-look="new"] .qr-countdown-fill {
+    background: var(--ly-accent);
+}
+
+html[data-look="new"] .terminal-button {
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+html[data-look="new"] .terminal-button:active {
+    background: var(--ly-accent-pressed);
+}
+
+/* Checklists is the second thing to do here, so it is drawn as a second button. */
+html[data-look="new"] .checklist-open {
+    border: 1px solid var(--ly-border-strong);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .checklist-open:active {
+    background: var(--ly-surface-sunken);
+}
+
+html[data-look="new"] .roster-button:focus-visible,
+html[data-look="new"] .terminal-button:focus-visible {
+    outline: none;
+    box-shadow: var(--ly-focus);
+}
+
+html[data-look="new"] .roster-name,
+html[data-look="new"] .banner-badge .roster-photo {
+    font-family: var(--ly-font-display);
+}
+
+html[data-look="new"] .terminal-banner-overlay {
+    background: var(--ly-overlay);
+}
+
+html[data-look="new"] .terminal-banner {
+    border-radius: var(--ly-r-xl);
+}
+
+html[data-look="new"] .terminal-banner.is-error .banner-title {
+    color: var(--ly-danger);
+}
+
+html[data-look="new"] .banner-hint {
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .terminal-message h1 {
+    font-size: 1.9rem;
+}
+
+html[data-look="new"] .terminal-message p {
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .terminal-message::before {
+    content: "";
+    display: block;
+    width: 40px;
+    height: 54px;
+    margin: 0 auto 24px;
+    background: var(--ly-accent);
+    -webkit-mask: var(--ly-mark) center / contain no-repeat;
+    mask: var(--ly-mark) center / contain no-repeat;
+}
+
+@media (max-width: 860px) {
+    html[data-look="new"] .terminal-header {
+        padding: 12px 16px;
+    }
+
+    html[data-look="new"] .terminal-body {
+        padding: 16px;
+    }
+
+    html[data-look="new"] .terminal-time {
+        font-size: 2rem;
+    }
+
+    html[data-look="new"] .terminal-location {
+        font-size: 1.25rem;
+    }
+}
+
+/* On a badge the status and the shift each get a line, so a time range never breaks in two. */
+html[data-look="new"] .roster-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+html[data-look="new"] .roster-shift {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+html[data-look="new"] .roster-sep {
+    display: none;
+}
+
+/* A phone, or a small tablet held upright, fits two badges across. */
+@media (max-width: 860px) {
+    html[data-look="new"] .roster-grid {
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 12px;
+    }
+}

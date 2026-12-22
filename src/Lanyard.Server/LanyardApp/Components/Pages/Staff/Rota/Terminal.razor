@@ -77,7 +77,7 @@
                                         <span class="roster-status">@(person.IsClockedIn ? "Clocked in" : "Not clocked in")</span>
                                         @if (person.ShiftSummary is not null)
                                         {
-                                            <span> · @person.ShiftSummary</span>
+                                            <span class="roster-shift"><span class="roster-sep"> · </span>@person.ShiftSummary</span>
                                         }
                                     </span>
                                 </button>
