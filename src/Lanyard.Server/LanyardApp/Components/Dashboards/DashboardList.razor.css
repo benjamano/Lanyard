@@ -132,8 +132,3 @@ a.dashboard-card-preview:focus-visible {
     font-weight: var(--fontWeightSemibold);
     color: var(--colorNeutralForeground1);
 }
-
-/* Preview look: the shared page header, with room under it before the gallery. */
-::deep .dashboards-header-new {
-    margin-bottom: 20px;
-}

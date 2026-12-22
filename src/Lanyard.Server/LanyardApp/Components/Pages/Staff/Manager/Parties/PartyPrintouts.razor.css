@@ -26,9 +26,13 @@
     gap: 12px;
 }
 
-/* Preview look: the container sets the width and padding. */
+/* Preview look: the shared container's width, and its header's own gap swapped for the column's. */
 .printouts-new {
     padding: 0;
-    max-width: none;
+    max-width: var(--ly-content-max);
     gap: 20px;
+}
+
+.printouts-new ::deep .ly-page-header {
+    margin-bottom: 0;
 }

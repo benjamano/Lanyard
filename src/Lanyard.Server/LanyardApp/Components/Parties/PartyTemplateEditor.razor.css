@@ -224,17 +224,22 @@
     stroke: var(--ly-border-strong);
 }
 
+/* The paper is white in both themes, so the boxes use the accent as it reads on a light surface. */
+.tpl-new {
+    --tpl-ink: var(--ly-accent-on-light, color-mix(in oklab, var(--ly-accent) 92%, black));
+}
+
 .tpl-new .tpl-box rect {
-    fill: color-mix(in oklab, var(--ly-accent) 14%, transparent);
-    stroke: var(--ly-accent);
+    fill: color-mix(in oklab, var(--tpl-ink) 14%, transparent);
+    stroke: var(--tpl-ink);
 }
 
 .tpl-new .tpl-box text {
-    fill: var(--ly-accent-text);
+    fill: var(--tpl-ink);
 }
 
 .tpl-new .tpl-box-selected rect {
-    fill: color-mix(in oklab, var(--ly-accent) 30%, transparent);
-    stroke: var(--ly-accent);
+    fill: color-mix(in oklab, var(--tpl-ink) 30%, transparent);
+    stroke: var(--tpl-ink);
     stroke-width: 0.9;
 }

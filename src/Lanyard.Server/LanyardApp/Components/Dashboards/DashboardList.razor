@@ -5,7 +5,7 @@
 
 @if (Look.IsNew)
 {
-    <LyPageHeader Class="dashboards-header-new">
+    <LyPageHeader>
         <Title>Dashboards</Title>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Dashboards" />
@@ -52,14 +52,18 @@ else
 }
 else if (!Dashboards.Any() && Look.IsNew)
 {
-    <LyEmptyState Icon="layout-dashboard" Title="No dashboards yet">
-        <Actions>
-            @if (_canSetOrganisationDefault)
-            {
+    @if (_canSetOrganisationDefault)
+    {
+        <LyEmptyState Icon="layout-dashboard" Title="No dashboards yet">
+            <Actions>
                 <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="CreateDashboardAsync">New dashboard</LyButton>
-            }
-        </Actions>
-    </LyEmptyState>
+            </Actions>
+        </LyEmptyState>
+    }
+    else
+    {
+        <LyEmptyState Icon="layout-dashboard" Title="No dashboards yet" />
+    }
 }
 else if (!Dashboards.Any())
 {
