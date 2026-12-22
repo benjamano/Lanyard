@@ -6,104 +6,127 @@
 @inject IProjectionProgramRunnerService _programRunner
 @inject IClientService _clientService
 
-<FluentCard Height="auto">
-    <FluentStack Orientation="@Orientation.Horizontal"
-                 VerticalAlignment="@VerticalAlignment.Center"
-                 HorizontalAlignment="@HorizontalAlignment.SpaceBetween">
-        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">
-            Live Projection Control
-        </FluentText>
-        <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
-                      Appearance="@ButtonAppearance.Transparent"
-                      Tooltip="Refresh"
-                      OnClick="RefreshAsync" />
+@{
+    RenderFragment runList = @<text>
+    <FluentStack Orientation="@Orientation.Vertical" VerticalGap="10">
+        @foreach (ProjectionRunState run in runs)
+        {
+            <FluentCard Height="auto" Class="w-100">
+                <FluentStack Orientation="@Orientation.Horizontal"
+                             VerticalAlignment="@VerticalAlignment.Center"
+                             HorizontalAlignment="@HorizontalAlignment.SpaceBetween"
+                             Wrap="true">
+                    <FluentStack Orientation="@Orientation.Vertical" VerticalGap="4" Width="auto">
+                        <FluentStack Orientation="@Orientation.Horizontal" HorizontalGap="8"
+                                     VerticalAlignment="@VerticalAlignment.Center" Width="auto">
+                            <FluentText Size="@TextSize.Size500">@run.ProgramName</FluentText>
+
+                            <FluentBadge Appearance="@BadgeAppearance.Filled">
+                                @(run.IsPaused ? "Paused" : "Playing")
+                            </FluentBadge>
+
+                            @if (run.IsTemporaryTrigger)
+                            {
+                                <FluentBadge Appearance="@BadgeAppearance.Outline">Triggered</FluentBadge>
+                            }
+                        </FluentStack>
+
+                        <FluentText Color="@Color.Info">
+                            @ClientName(run.ClientId) &mdash; display @run.DisplayIndex
+                        </FluentText>
+
+                        <FluentText Size="@TextSize.Size300">
+                            @ShowRunText.SceneLine(run)
+                        </FluentText>
+
+                        @if (run.GameWait is { } gameWait)
+                        {
+                            <ProjectionGameWaitLine Wait="gameWait" />
+                        }
+                        else if (ShowRunText.AdvanceNote(run) is string note)
+                        {
+                            <FluentText Size="@TextSize.Size200">@note</FluentText>
+                        }
+
+                        <FluentProgressBar Min="0" Max="100" Value="@ShowRunText.Progress(run)" Width="240px" />
+                    </FluentStack>
+
+                    <FluentStack Orientation="@Orientation.Horizontal" HorizontalGap="4"
+                                 VerticalAlignment="@VerticalAlignment.Center" Width="auto">
+                        <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowPrevious())"
+                                      Appearance="@ButtonAppearance.Transparent"
+                                      Tooltip="Previous scene"
+                                      OnClick="@(() => Handle(_programRunner.SkipToPreviousStep(run.ClientId, run.DisplayIndex)))" />
+
+                        <FluentButton IconStart="@(run.IsPaused ? new Icons.Regular.Size20.Play() : new Icons.Regular.Size20.Pause())"
+                                      Appearance="@ButtonAppearance.Primary"
+                                      Tooltip="@(run.IsPaused ? "Resume" : "Pause")"
+                                      OnClick="@(() => Handle(run.IsPaused
+                                                    ? _programRunner.Resume(run.ClientId, run.DisplayIndex)
+                                                    : _programRunner.Pause(run.ClientId, run.DisplayIndex)))" />
+
+                        <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowNext())"
+                                      Appearance="@ButtonAppearance.Transparent"
+                                      Tooltip="Next scene"
+                                      OnClick="@(() => Handle(_programRunner.SkipToNextStep(run.ClientId, run.DisplayIndex)))" />
+
+                        <FluentButton IconStart="@(new Icons.Filled.Size20.Stop())"
+                                      Appearance="@ButtonAppearance.Transparent"
+                                      Tooltip="Stop"
+                                      OnClick="@(() => StopAsync(run.ClientId, run.DisplayIndex))" />
+                    </FluentStack>
+                </FluentStack>
+            </FluentCard>
+        }
     </FluentStack>
+    </text>;
+}
 
-    <FluentDivider Class="my-3" />
-
+@if (Look.IsNew)
+{
     @if (runs.Count == 0)
     {
-        <FluentText Size="@TextSize.Size400">
-            No projection programs are currently running.
-        </FluentText>
+        <LyEmptyState Icon="monitor" Title="Nothing is playing" />
     }
     else
     {
-        <FluentStack Orientation="@Orientation.Vertical" VerticalGap="10">
-            @foreach (ProjectionRunState run in runs)
-            {
-                <FluentCard Height="auto" Class="w-100">
-                    <FluentStack Orientation="@Orientation.Horizontal"
-                                 VerticalAlignment="@VerticalAlignment.Center"
-                                 HorizontalAlignment="@HorizontalAlignment.SpaceBetween"
-                                 Wrap="true">
-                        <FluentStack Orientation="@Orientation.Vertical" VerticalGap="4" Width="auto">
-                            <FluentStack Orientation="@Orientation.Horizontal" HorizontalGap="8"
-                                         VerticalAlignment="@VerticalAlignment.Center" Width="auto">
-                                <FluentText Size="@TextSize.Size500">@run.ProgramName</FluentText>
-
-                                <FluentBadge Appearance="@BadgeAppearance.Filled">
-                                    @(run.IsPaused ? "Paused" : "Playing")
-                                </FluentBadge>
-
-                                @if (run.IsTemporaryTrigger)
-                                {
-                                    <FluentBadge Appearance="@BadgeAppearance.Outline">Triggered</FluentBadge>
-                                }
-                            </FluentStack>
-
-                            <FluentText Color="@Color.Info">
-                                @ClientName(run.ClientId) &mdash; display @run.DisplayIndex
-                            </FluentText>
-
-                            <FluentText Size="@TextSize.Size300">
-                                @ShowRunText.SceneLine(run)
-                            </FluentText>
-
-                            @if (run.GameWait is { } gameWait)
-                            {
-                                <ProjectionGameWaitLine Wait="gameWait" />
-                            }
-                            else if (ShowRunText.AdvanceNote(run) is string note)
-                            {
-                                <FluentText Size="@TextSize.Size200">@note</FluentText>
-                            }
-
-                            <FluentProgressBar Min="0" Max="100" Value="@ShowRunText.Progress(run)" Width="240px" />
-                        </FluentStack>
-
-                        <FluentStack Orientation="@Orientation.Horizontal" HorizontalGap="4"
-                                     VerticalAlignment="@VerticalAlignment.Center" Width="auto">
-                            <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowPrevious())"
-                                          Appearance="@ButtonAppearance.Transparent"
-                                          Tooltip="Previous scene"
-                                          OnClick="@(() => Handle(_programRunner.SkipToPreviousStep(run.ClientId, run.DisplayIndex)))" />
-
-                            <FluentButton IconStart="@(run.IsPaused ? new Icons.Regular.Size20.Play() : new Icons.Regular.Size20.Pause())"
-                                          Appearance="@ButtonAppearance.Primary"
-                                          Tooltip="@(run.IsPaused ? "Resume" : "Pause")"
-                                          OnClick="@(() => Handle(run.IsPaused
-                                                        ? _programRunner.Resume(run.ClientId, run.DisplayIndex)
-                                                        : _programRunner.Pause(run.ClientId, run.DisplayIndex)))" />
-
-                            <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowNext())"
-                                          Appearance="@ButtonAppearance.Transparent"
-                                          Tooltip="Next scene"
-                                          OnClick="@(() => Handle(_programRunner.SkipToNextStep(run.ClientId, run.DisplayIndex)))" />
-
-                            <FluentButton IconStart="@(new Icons.Filled.Size20.Stop())"
-                                          Appearance="@ButtonAppearance.Transparent"
-                                          Tooltip="Stop"
-                                          OnClick="@(() => StopAsync(run.ClientId, run.DisplayIndex))" />
-                        </FluentStack>
-                    </FluentStack>
-                </FluentCard>
-            }
-        </FluentStack>
+        @runList
     }
-</FluentCard>
+}
+else
+{
+    <FluentCard Height="auto">
+        <FluentStack Orientation="@Orientation.Horizontal"
+                     VerticalAlignment="@VerticalAlignment.Center"
+                     HorizontalAlignment="@HorizontalAlignment.SpaceBetween">
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">
+                Live Projection Control
+            </FluentText>
+            <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
+                          Appearance="@ButtonAppearance.Transparent"
+                          Tooltip="Refresh"
+                          OnClick="RefreshAsync" />
+        </FluentStack>
+
+        <FluentDivider Class="my-3" />
+
+        @if (runs.Count == 0)
+        {
+            <FluentText Size="@TextSize.Size400">
+                No projection programs are currently running.
+            </FluentText>
+        }
+        else
+        {
+            @runList
+        }
+    </FluentCard>
+}
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     private List<ProjectionRunState> runs = [];
 
     // Client id -> display name, so each row can name the machine rather than show a raw GUID.
