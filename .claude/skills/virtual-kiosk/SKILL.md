@@ -63,14 +63,15 @@ What there is to use, all in `VirtualKioskScenario`:
 - `kiosk.Output.WaitForAsync("words from its log", timeout, after)` is for timing, not for proof. The log says what the kiosk thinks it did.
 - `Note(...)` puts a measurement in the comment.
 
-Two rules keep scenarios worth having:
+Three rules keep scenarios worth having:
 
 - **Judge by the screen, the speakers or what the server was told**, never only by a log line or by nothing having thrown.
 - **See it fail.** Run it once with the fix taken out, or with the thing it checks broken on purpose. An early version of the server-release scenario passed while the music had stopped for good.
+- **Look at the pictures when it passes, too.** The first `SeeAsync` was happy with a Windows notice in the middle of the show.
 
 Do what an Admin does through services, not by clicking through pages. The pages change often; the kiosk doesn't care.
 
-Every scenario also fails if the kiosk app ends up with a message box open, because nobody at a venue is there to press OK. There is one exception for now: on a PC that has never had a lighting adapter, the lighting driver's own library opens boxes naming `FTD2XX.DLL`. `SeeAsync` closes those before it looks at the screen, so they don't hide what a scenario is really about. When the kiosk app stops opening them, delete `CloseLightingDriverMessages` so that they fail a scenario like any other box.
+Every scenario also fails if the kiosk app ends up with a message box open, because nobody at a venue is there to press OK. There is one exception for now: on a PC that has never had a lighting adapter, the lighting driver's own library opens boxes naming `FTD2XX.DLL`. `SeeAsync` closes those when the screen isn't right yet, so they don't hide what a scenario is really about. When the kiosk app stops opening them, delete `CloseLightingDriverMessages` so that they fail a scenario like any other box.
 
 ## Scenarios that are switched off
 
@@ -78,7 +79,7 @@ A scenario marked `[Ignore]` is a fault the kiosk app has today, not a flaky tes
 
 ## What it can't see
 
-The machine has one 1920x1080 screen, a pretend sound card and a real network, but no lighting adapter, laser tag system, camera or second screen, and its graphics are done in software. So DMX lights, game data, video publishing, several displays and how smooth animation looks still need trying at a venue. Say so in the PR when your change touches them.
+The machine has one 1920x1080 screen and a pretend sound card, with the server on the same PC. It has no lighting adapter, laser tag system, camera or second screen, and its graphics are done in software. So DMX lights, game data, video publishing, several displays and how smooth animation looks still need trying at a venue. Say so in the PR when your change touches them.
 
 It also starts from an empty PC each time, with the kiosk app built from the branch. It doesn't update from the last release the way a venue's kiosk does.
 

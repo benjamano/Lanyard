@@ -23,11 +23,12 @@ $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Write-Host "The screen is $($bounds.Width)x$($bounds.Height)"
 if ($bounds.Width -ne 1920 -or $bounds.Height -ne 1080) { throw 'The screen should be 1920x1080.' }
 
-# Windows greets some of these machines with a notice about their paging file, which the show can end
-# up behind. No venue PC would have it.
-foreach ($notice in Get-Process | Where-Object { $_.MainWindowTitle -eq 'System Properties' }) {
-    Write-Host "Closing a Windows notice ($($notice.ProcessName))"
+# On about a third of these machines, Windows opens a notice about its paging file when it starts, and
+# the show can end up behind it. No venue PC would have it.
+$notice = Get-Process SystemPropertiesPerformance -ErrorAction SilentlyContinue
+if ($notice) {
     Stop-Process $notice
+    Write-Host "Closed Windows' notice about its paging file"
 }
 Write-Host '::endgroup::'
 
