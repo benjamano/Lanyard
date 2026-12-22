@@ -13,13 +13,26 @@
 
 <PageTitle>Compliance</PageTitle>
 
-<div class="compliance-page">
-    <div class="compliance-intro">
-        <h1 class="compliance-title">Compliance</h1>
-        <p class="compliance-subtitle">
-            Overdue training, and staff documents that have expired or expire soon@(_summary is null ? "." : $", for {_summary.LocationName}.")
-        </p>
-    </div>
+<div class="compliance-page @(Look.IsNew ? "ly-container compliance-new" : null)">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader Summary="@_summary?.LocationName">
+            <Eyebrow>People</Eyebrow>
+            <Title>Compliance</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Compliance" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
+        <div class="compliance-intro">
+            <h1 class="compliance-title">Compliance</h1>
+            <p class="compliance-subtitle">
+                Overdue training, and staff documents that have expired or expire soon@(_summary is null ? "." : $", for {_summary.LocationName}.")
+            </p>
+        </div>
+    }
 
     <div class="compliance-toolbar">
         @if (_isAdmin)
@@ -33,9 +46,12 @@
                            Min="ComplianceQuery.MinExpiryWindowDays" Max="ComplianceQuery.MaxExpiryWindowDays"
                            Label="Documents expiring within (days)" />
 
-        <div class="compliance-help">
-            <HelpButton AreaKey="@HelpRegistry.Compliance" />
-        </div>
+        @if (!Look.IsNew)
+        {
+            <div class="compliance-help">
+                <HelpButton AreaKey="@HelpRegistry.Compliance" />
+            </div>
+        }
     </div>
 
     @if (_error is not null)
@@ -65,9 +81,16 @@
                 <section class="compliance-section @(section.Kind == _focusedSection ? "is-focused" : null)" aria-labelledby="@headingId">
                     <div class="compliance-section-head">
                         <h2 id="@headingId" class="compliance-section-title">@ComplianceDisplay.Label(section.Kind)</h2>
-                        <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@ComplianceDisplay.Color(section.Kind, section.ItemCount)">
-                            @section.ItemCount
-                        </FluentBadge>
+                        @if (Look.IsNew)
+                        {
+                            <span class="compliance-count @(section.ItemCount == 0 ? "is-clear" : section.Kind == ComplianceSectionKind.ExpiringDocuments ? "is-soon" : null)">@section.ItemCount</span>
+                        }
+                        else
+                        {
+                            <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@ComplianceDisplay.Color(section.Kind, section.ItemCount)">
+                                @section.ItemCount
+                            </FluentBadge>
+                        }
                     </div>
 
                     @if (section.Rows.Count == 0)
@@ -99,6 +122,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     private const string AllLocationsValue = "all";
 
     private record LocationOption(string Value, string Name);

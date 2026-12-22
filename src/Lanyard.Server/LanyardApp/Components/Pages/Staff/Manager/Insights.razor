@@ -17,13 +17,26 @@
 
 <PageTitle>Insights</PageTitle>
 
-<div class="insights-page">
-    <div class="insights-intro">
-        <h1 class="insights-title">Insights</h1>
-        <p class="insights-subtitle">
-            Busy hours against staffing@(_summary is null ? "." : $" at {_summary.LocationName}, {RotaDisplayExtensions.RangeLabel(_summary.From, _summary.To)}.")
-        </p>
-    </div>
+<div class="insights-page @(Look.IsNew ? "ly-container insights-new" : null)">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader Summary="@(_summary is null ? null : $"{_summary.LocationName} · {RotaDisplayExtensions.RangeLabel(_summary.From, _summary.To)}")">
+            <Title>Insights</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Insights" />
+                <LyButton Icon="download" Disabled="@(_summary is null || _isExporting)" Loading="@_isExporting" OnClick="@ExportAsync">Export CSV</LyButton>
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
+        <div class="insights-intro">
+            <h1 class="insights-title">Insights</h1>
+            <p class="insights-subtitle">
+                Busy hours against staffing@(_summary is null ? "." : $" at {_summary.LocationName}, {RotaDisplayExtensions.RangeLabel(_summary.From, _summary.To)}.")
+            </p>
+        </div>
+    }
 
     <div class="insights-toolbar">
         @if (_locationOptions.Count > 1)
@@ -51,14 +64,17 @@
             }
         </div>
 
-        <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
-                      Disabled="@(_summary is null || _isExporting)" OnClick="@ExportAsync" Class="insights-export">
-            Export CSV
-        </FluentButton>
-    
-        <div class="ms-auto">
-            <HelpButton AreaKey="@HelpRegistry.Insights" />
-        </div>
+        @if (!Look.IsNew)
+        {
+            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
+                          Disabled="@(_summary is null || _isExporting)" OnClick="@ExportAsync" Class="insights-export">
+                Export CSV
+            </FluentButton>
+
+            <div class="ms-auto">
+                <HelpButton AreaKey="@HelpRegistry.Insights" />
+            </div>
+        }
     </div>
 
     @if (_error is not null)
@@ -267,8 +283,10 @@
                 }
                 else
                 {
-                    <FluentAreaChart ChartData="@GamesSeries" Mode="AreaChartMode.Tozeroy" Width="100%" Height="240px"
-                                     TickFormat="%d %b" RotateXAxisLabels="true" HideTickOverlap="true" YAxisTitle="Games" HideLegends="@(!_summary.HasPartyData)" />
+                    <div class="insights-chart @(_summary.HasPartyData ? "has-legend" : null)">
+                        <FluentAreaChart ChartData="@GamesSeries" Mode="AreaChartMode.Tozeroy" Width="100%" Height="240px"
+                                         TickFormat="%d %b" RotateXAxisLabels="true" HideTickOverlap="true" YAxisTitle="Games" HideLegends="@(!_summary.HasPartyData)" />
+                    </div>
                 }
             </section>
 
@@ -280,8 +298,10 @@
                 }
                 else
                 {
-                    <FluentAreaChart ChartData="@HoursSeries" Mode="AreaChartMode.Tozeroy" Width="100%" Height="240px"
-                                     TickFormat="%d %b" RotateXAxisLabels="true" HideTickOverlap="true" YAxisTitle="Hours" />
+                    <div class="insights-chart has-legend">
+                        <FluentAreaChart ChartData="@HoursSeries" Mode="AreaChartMode.Tozeroy" Width="100%" Height="240px"
+                                         TickFormat="%d %b" RotateXAxisLabels="true" HideTickOverlap="true" YAxisTitle="Hours" />
+                    </div>
                 }
             </section>
         </div>
@@ -289,6 +309,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     private const int MaxFlags = 8;
     private const int MaxPartyHours = 6;
     private static readonly int[] PresetWeeks = [4, 8, 13];
