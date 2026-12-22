@@ -127,6 +127,91 @@ public class PublicHomepageIntegrationTests
         StringAssert.Contains(html, "href=\"#contact\"");
     }
 
+    // The preview look (the lanyard.look cookie) has its own homepage; the tests above are the classic one.
+    private static async Task<string> GetNewLookHomepageAsync(WebApplicationFactory<Program> factory, string baseAddress = "http://localhost")
+    {
+        HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri(baseAddress) });
+        using HttpRequestMessage request = new(HttpMethod.Get, "/");
+        request.Headers.Add("Cookie", $"{Lanyard.App.Components.Layout.UiPreference.CookieName}={Lanyard.App.Components.Layout.UiPreference.NewValue}");
+
+        HttpResponseMessage response = await client.SendAsync(request);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    [TestMethod]
+    public async Task NewLook_AnonymousVisitor_GetsItsOwnHomepage_WithTheSameTitleAndTags()
+    {
+        string html = await GetNewLookHomepageAsync(_factory, PublicHost);
+
+        StringAssert.Contains(html, "class=\"npl\"");
+        Assert.IsFalse(html.Contains("landing-hero"), "The classic page must not be rendered as well.");
+        StringAssert.Contains(html, "Run your whole venue from one app.");
+        StringAssert.Contains(html, "href=\"/login\"");
+        StringAssert.Contains(html, "Sign in");
+        Assert.AreEqual(1, Regex.Matches(html, "<title>").Count);
+        StringAssert.Contains(html, "<title>Lanyard - run your whole venue from one app</title>");
+        Assert.AreEqual(1, Regex.Matches(html, "<meta name=\"description\"").Count);
+        Assert.AreEqual(1, Regex.Matches(html, "\"@type\":\"FAQPage\"").Count);
+    }
+
+    [TestMethod]
+    public async Task NewLook_DemoBadges_ShowOnlyWhileTheDemoIsEnabled()
+    {
+        string html = await GetNewLookHomepageAsync(_factory);
+
+        Assert.IsFalse(html.Contains("/api/auth/demo-login"), "No badges should show while Demo:Enabled is off.");
+        Assert.IsFalse(html.Contains("Pick up a badge"));
+        StringAssert.Contains(html, "/images/landing/new/chat-light.webp");
+
+        using WebApplicationFactory<Program> demoFactory = _factory.WithWebHostBuilder(b => b.UseSetting("Demo:Enabled", "true"));
+        string demoHtml = await GetNewLookHomepageAsync(demoFactory);
+
+        // A real link on each badge, so the demo opens even before the page is interactive.
+        StringAssert.Contains(demoHtml, "href=\"/api/auth/demo-login?role=admin\"");
+        StringAssert.Contains(demoHtml, "href=\"/api/auth/demo-login?role=manager\"");
+        StringAssert.Contains(demoHtml, "href=\"/api/auth/demo-login?role=staff\"");
+        StringAssert.Contains(demoHtml, "Alex Morgan");
+        StringAssert.Contains(demoHtml, "Priya Patel");
+        StringAssert.Contains(demoHtml, "Jordan Lee");
+    }
+
+    [TestMethod]
+    public async Task NewLook_EveryPictureOnThePage_Exists()
+    {
+        using WebApplicationFactory<Program> demoFactory = _factory.WithWebHostBuilder(b => b.UseSetting("Demo:Enabled", "true"));
+        string html = await GetNewLookHomepageAsync(demoFactory);
+        HttpClient client = demoFactory.CreateClient();
+
+        List<string> pictures = Regex.Matches(html, "src=\"(/images/landing/new/[^\"]+)\"").Select(m => m.Groups[1].Value).Distinct().ToList();
+
+        // Six tabs, one of them three phones, each in light and in dark.
+        Assert.AreEqual(16, pictures.Count);
+
+        foreach (string picture in pictures)
+        {
+            HttpResponseMessage response = await client.GetAsync(picture);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, picture);
+        }
+    }
+
+    [TestMethod]
+    public async Task NewLook_ContactSection_FollowsTheConfiguredAddress()
+    {
+        string html = await GetNewLookHomepageAsync(_factory);
+
+        StringAssert.Contains(html, "href=\"mailto:benmercer76@btinternet.com?subject=Lanyard%20enquiry\"");
+        StringAssert.Contains(html, "id=\"contact\"");
+
+        using WebApplicationFactory<Program> noContact = _factory.WithWebHostBuilder(b => b.UseSetting("PublicSite:ContactEmail", ""));
+        string without = await GetNewLookHomepageAsync(noContact);
+
+        Assert.IsFalse(without.Contains("mailto:"), "No address configured, so no contact section.");
+        Assert.IsFalse(without.Contains("href=\"#contact\""), "Nothing may link to a section that isn't there.");
+        StringAssert.Contains(without, "How to get started");
+    }
+
     [TestMethod]
     public async Task ContactSection_IsLeftOutWithoutAnAddress()
     {
