@@ -255,7 +255,7 @@ else
                         }
                     </div>
                 </TemplateColumn>
-                <PropertyColumn Property="x => x.MostRecentIpAddress" Title="IP Address" Class="clients-col-ip"/>
+                <PropertyColumn Property="x => x.MostRecentIpAddress" Title="IP address" Class="clients-col-ip"/>
                 <TemplateColumn Title="Version" Class="clients-col-version">
                     <div class="clients-version-cell">
                         <span class="@(context.ReportedClientVersion is null ? "clients-muted" : null)"
@@ -266,7 +266,7 @@ else
                     </div>
                 </TemplateColumn>
                 <PropertyColumn IsDefaultSortColumn="true" InitialSortDirection="DataGridSortDirection.Descending" Sortable="true"
-                                Property="x => x.LastLogin" Title="Last Login" Class="clients-col-lastlogin" />
+                                Property="x => x.LastLogin" Title="Last signed in" Class="clients-col-lastlogin" />
                 <TemplateColumn Title="Capabilities" Class="clients-col-capabilities">
                     @if (context.ProjectionEnabled)
                     {
@@ -281,7 +281,7 @@ else
                 <TemplateColumn Title="Health" Class="clients-col-health">
                     <KioskHealthBadge Health="@_health.GetValueOrDefault(context.Id)" IsConnected="@context.IsCurrentlyConnected" />
                 </TemplateColumn>
-                <TemplateColumn Title="Session Length" Class="clients-col-session">
+                <TemplateColumn Title="Session length" Class="clients-col-session">
                     <KioskSessionClock ConnectedSinceUtc="@(context.IsCurrentlyConnected ? context.LastLogin : null)" />
                 </TemplateColumn>
                 <TemplateColumn Title="Actions">
@@ -349,7 +349,7 @@ else
                         @if (client.LastLogin is DateTime lastLogin)
                         {
                             <span>·</span>
-                            <span>Last login @FormatUkDateTime(lastLogin)</span>
+                            <span>Last signed in @FormatUkDateTime(lastLogin)</span>
                         }
                     </div>
                     @if (client.ProjectionEnabled || client.DmxEnabled)
@@ -729,7 +729,7 @@ else
     {
         DialogResult result = await _dialogService.ShowDialogAsync<RestartClientDialog>(options =>
         {
-            options.Header.Title = "Restart Client";
+            options.Header.Title = "Restart client";
             options.Width = "min(480px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(RestartClientDialog.ClientName), client.Name);
@@ -836,7 +836,7 @@ else
     {
         await _dialogService.ShowDialogAsync<ClientSettingsDialog>(options =>
         {
-            options.Header.Title = "Client Settings";
+            options.Header.Title = "Client settings";
             // Wide enough for every tab heading on one line: when they overflow, the tab strip
             // scrolls and drags the open tab's content sideways with it.
             options.Width = "min(1000px, 95vw)";

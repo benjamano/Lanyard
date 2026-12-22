@@ -817,7 +817,7 @@ public class SecurityService : ISecurityService
         {
             if (!await IsUserLoggedIn())
             {
-                return Result<bool>.Fail("You must be logged in to perform this action!");
+                return Result<bool>.Fail("You need to be signed in to do this.");
             }
 
             UserProfile? user = await _userManager.FindByIdAsync(userId);

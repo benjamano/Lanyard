@@ -45,7 +45,7 @@ public static class ClientTargetVersionResolver
             default:
                 return Newest(
                     eligible.Where(IsStable),
-                    "There's no stable release yet. Promote one on the Kiosk Releases page.");
+                    "There's no stable release yet. Promote one on the Kiosk releases page.");
         }
     }
 

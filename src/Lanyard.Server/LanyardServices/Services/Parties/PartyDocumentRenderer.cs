@@ -404,7 +404,7 @@ public static partial class PartyDocumentRenderer
             .Text(label.ToUpper(Uk)).FontSize(8).SemiBold().FontColor(Colors.Grey.Darken1);
 
     private static void NoMenuNote(IContainer container) =>
-        container.Text("No menu has been set up for this location yet - add it under Parties > Party Settings.")
+        container.Text("No menu has been set up for this location yet - add it under Parties > Party settings.")
             .FontSize(8).Italic().FontColor(Colors.Grey.Darken1);
 
     private static string LocalTime(DateTime utc) => RotaTime.LocalTime(utc).ToString("HH:mm", Uk);

@@ -465,7 +465,7 @@
     "details": [
       "Managers can put a shift on the rota with nobody on it yet: choose \"Open shift\" as the staff member, or use the new Open shifts row at the top of the Rota Builder. When it's published, everyone who could work it (right position, not already working, not booked off) gets a notification.",
       "If someone calls in sick, click their shift on the Rota Builder and choose \"Open up for cover\". They're taken off it and told, and it's offered to everyone who could cover.",
-      "Staff see open shifts under My Shifts > Up for grabs and can ask for one. By default a manager decides who gets it; each location can switch that off so the first person to pick it up gets it.",
+      "Staff see open shifts under My Shifts > Open shifts and can ask for one. By default a manager decides who gets it; each location can switch that off so the first person to pick it up gets it.",
       "Staff can say \"Can't make it\" on one of their shifts, with a reason. A manager decides; if they agree, the shift becomes open and is offered to everyone who could cover it.",
       "Staff can ask to swap a shift. Colleagues who could work it are told and can offer one of their own shifts in return; the person picks the offer they want. Where the location needs approval, a manager then approves the swap, and both shifts change hands at once.",
       "New Manage > Rota > Shift Requests page for managers, with pick-ups, call-offs and agreed swaps waiting at their location, and the switch for whether pick-ups and swaps need approval. The Rota menu badge now counts these as well as time-off requests. Managers can't approve requests involving their own shifts.",
@@ -493,7 +493,7 @@
       "Every location now has a team channel (for example \"Peterborough team\") and every company an everyone channel. You're in the channels for wherever you work, and they update by themselves when that changes. New starters can read back through the channel's history.",
       "Managers can pin posts in their location's channel, either an existing message or a new post written under Manage > Chat Channels; admins can do this in any channel. Pinned posts stay at the top of the channel and at the top of the Chat page, and everyone in the channel gets a notification.",
       "Managers can remove any message in their location's channel (it shows as \"Removed by a manager\"), and can switch off staff posting there if a channel is being misused. Manage > Chat Channels lists recent removals.",
-      "When a shift is opened up for cover or someone asks for a swap, a card appears in that location's channel showing whether it's still up for grabs, with a link to pick it up or offer a swap.",
+      "When a shift is opened up for cover or someone asks for a swap, a card appears in that location's channel showing whether it is still available, with a link to pick it up or offer a swap.",
       "New notification settings for channel messages (off by default) and pinned posts (on by default).",
       "Only the person who started a group, or a manager or admin in it, can now rename the group or add people to it. Everyone else can still post, mute it or leave.",
       "Chat is now kept for two years. Messages older than that are deleted automatically (pinned posts stay until they're unpinned), along with reports two years after they were dealt with.",
@@ -573,7 +573,7 @@
     "releaseDate": "2026-09-29",
     "summary": "Managers can now update positions, contract requirements and time-off allowances for many staff at once.",
     "details": [
-      "On a phone, the Shifts button in the bottom bar now stays highlighted when you open your time off or shifts up for grabs, not just your upcoming shifts.",
+      "On a phone, the Shifts button in the bottom bar now stays highlighted when you open your time off or open shifts, not just your upcoming shifts.",
       "Added a new Staff page under Manage > Rota that lists everyone at your company with their positions, contract and personal allowances.",
       "Tick people (or \"Select everyone\"), then add, remove or replace their positions and choose their primary position in one go.",
       "Set, keep or reset (inherit) each contract requirement for everyone selected, such as minimum and maximum hours per week.",
@@ -656,7 +656,7 @@
     "details": [
       "Positions can now require training. Under Manage > Rota > Positions, open a position's settings and tick the courses someone must pass before they can work it, such as Laser Arena Marshalling for Marshals.",
       "Staff can't pick up an open shift, or take one in a swap, for a position until they've passed its required courses. For a course that has to be renewed, the pass must still be in date on the day of the shift.",
-      "Up for grabs still shows those shifts, with the reason and a button that goes straight to the course.",
+      "Open shifts still shows those shifts, with the reason and a button that goes straight to the course.",
       "Open-shift and swap notifications only go to people who have the training. A pending request from someone without it can't be approved until they've done the course.",
       "Managers can still put anyone on the rota. Saving a shift for someone who is missing the training shows a warning instead of stopping you.",
       "The rota builder marks upcoming shifts whose person is missing the position's training with a graduation-cap icon. Hover over it, or on a phone read the line under the shift, to see which course. Opening the shift explains it too.",

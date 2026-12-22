@@ -52,7 +52,7 @@
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8" VerticalAlignment="VerticalAlignment.Center">
             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
                           Disabled="@isSaving" OnClick="@SaveAsync">
-                @(isSaving ? "Saving..." : "Save Requirements")
+                @(isSaving ? "Saving..." : "Save requirements")
             </FluentButton>
             @if (Tier != ContractTier.Company && hasOverrideRow)
             {

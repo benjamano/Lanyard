@@ -35,7 +35,7 @@ else if (user is null)
             </FluentMessageBar>
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowLeft())"
                           OnClick="@(() => _navigationManager.NavigateTo("/manage/users"))">
-                Back to Users
+                Back to users
             </FluentButton>
         </FluentStack>
     </FluentCard>
@@ -59,7 +59,7 @@ else
     <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowLeft())"
                       OnClick="@(() => _navigationManager.NavigateTo("/manage/users"))">
-            Back to Users
+            Back to users
         </FluentButton>
         <HelpButton AreaKey="@HelpRegistry.Users" Topic="profile" />
     </div>
@@ -78,7 +78,7 @@ else
 
         @if (user.AccountDeletionRequestedUtc is DateTime deletionRequested)
         {
-            @* Asked for from their Account Management page (AccountDeletionService). *@
+            @* Asked for from their Account management page (AccountDeletionService). *@
             <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false" Class="mb-3">
                 <div class="user-editor-deletion">
                     <span>@user.GetName() asked for their account to be deleted on @RotaFormat.DayAndTime(deletionRequested).</span>
@@ -154,12 +154,12 @@ else
                 <EditForm Model="@passwordModel" OnValidSubmit="HandleChangePassword">
                     <DataAnnotationsValidator />
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="6" Class="user-editor-tab-content">
-                        <FluentTextInput @bind-Value="passwordModel.NewPassword" Label="New Password" Required="true"
+                        <FluentTextInput @bind-Value="passwordModel.NewPassword" Label="New password" Required="true"
                                          TextInputType="TextInputType.Password"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Key())" Slot="start" />
                         </FluentTextInput>
-                        <FluentTextInput @bind-Value="passwordModel.ConfirmPassword" Label="Confirm Password" Required="true"
+                        <FluentTextInput @bind-Value="passwordModel.ConfirmPassword" Label="Confirm password" Required="true"
                                          TextInputType="TextInputType.Password"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Key())" Slot="start" />
@@ -167,7 +167,7 @@ else
 
                         <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit"
                                       Disabled="@isChangingPassword" IconStart="@(new Icons.Regular.Size20.Key())">
-                            @(isChangingPassword ? "Changing..." : "Change Password")
+                            @(isChangingPassword ? "Changing..." : "Change password")
                         </FluentButton>
                     </FluentStack>
                 </EditForm>
@@ -181,13 +181,13 @@ else
                     {
                         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.LockOpen()"
                                       Disabled="@isUnlocking" OnClick="@UnlockAsync">
-                            @(isUnlocking ? "Unlocking..." : "Unlock Account")
+                            @(isUnlocking ? "Unlocking..." : "Unlock account")
                         </FluentButton>
                     }
 
                     <FluentButton Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.MailArrowClockwise()"
                                   Disabled="@isSendingEmail" OnClick="@SendSetPasswordLinkAsync">
-                        @(isSendingEmail ? "Sending..." : (user.PasswordSetDate is null ? "Resend Invite" : "Send Password Reset Email"))
+                        @(isSendingEmail ? "Sending..." : (user.PasswordSetDate is null ? "Resend invite" : "Send password reset email"))
                     </FluentButton>
                 </FluentStack>
             </FluentTab>
@@ -207,7 +207,7 @@ else
                         {
                             <FluentText Style="color: var(--neutral-foreground-hint);">
                                 No document types have been configured yet. An admin or manager can add some under
-                                People &gt; Staff Document Types.
+                                People &gt; Staff document types.
                             </FluentText>
                         }
                         else
@@ -249,7 +249,7 @@ else
 
                             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowUpload())"
                                           OnClick="OpenUploadDialog">
-                                Upload Document
+                                Upload document
                             </FluentButton>
                         }
                     </div>
@@ -279,7 +279,7 @@ else
                             <FluentButton Appearance="ButtonAppearance.Outline" Color="Color.Error"
                                           IconStart="new Icons.Regular.Size20.PersonDelete()"
                                           Disabled="@isErasing" OnClick="@ConfirmGdprEraseAsync">
-                                @(isErasing ? "Erasing..." : "Delete User Data (GDPR)")
+                                @(isErasing ? "Erasing..." : "Delete user Data (GDPR)")
                             </FluentButton>
                         </Authorized>
                     </AuthorizeView>
@@ -287,7 +287,7 @@ else
                     <FluentButton Appearance="ButtonAppearance.Outline" Color="Color.Error"
                                   IconStart="new Icons.Regular.Size20.Delete()"
                                   Disabled="@isDeleting" OnClick="@ConfirmDeleteAsync">
-                        @(isDeleting ? "Deleting..." : "Delete User")
+                        @(isDeleting ? "Deleting..." : "Delete user")
                     </FluentButton>
                 </FluentStack>
             </FluentTab>
@@ -369,7 +369,7 @@ else
         user is not null && user.LockoutEnabled && user.LockoutEnd is DateTimeOffset end && end > DateTimeOffset.UtcNow;
 
     private string StatusText =>
-        IsLockedOut ? "Locked" : user?.PasswordSetDate is null ? "Invite Pending" : "Active";
+        IsLockedOut ? "Locked" : user?.PasswordSetDate is null ? "Invite pending" : "Active";
 
     // Tabs for modules this company doesn't have (see CompanyFeatureService). Admins get none hidden.
     private IReadOnlySet<CompanyFeature> _hiddenFeatures = new HashSet<CompanyFeature>();
@@ -542,7 +542,7 @@ else
 
             await _securityService.UpdateUserProfileAsync(user);
 
-            ToastService.ShowSuccess("User details updated!");
+            ToastService.ShowSuccess("User details updated.");
         }
         catch (Exception ex)
         {
@@ -570,7 +570,7 @@ else
 
             if (result.IsSuccess)
             {
-                ToastService.ShowSuccess($"Password changed successfully for '{user.GetName()}'!");
+                ToastService.ShowSuccess($"Password changed for {user.GetName()}.");
                 passwordModel = new();
             }
             else
@@ -669,7 +669,7 @@ else
     // Viewing your own page: your own deletion request needs another Admin.
     private bool isOwnAccount;
 
-    // The person's own request, from Account Management. Approving is the GDPR erase.
+    // The person's own request, from Account management. Approving is the GDPR erase.
     private async Task ApproveDeletionAsync()
     {
         if (user is null)
@@ -744,7 +744,7 @@ else
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
                 $"This will permanently remove {user.GetName()}'s personal data and delete their account. " +
                 "Content they authored will be kept but no longer attributed to them. This cannot be undone.");
-            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Erase Data");
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Erase data");
         });
 
         if (result.Cancelled)

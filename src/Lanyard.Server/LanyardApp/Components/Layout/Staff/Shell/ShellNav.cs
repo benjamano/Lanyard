@@ -54,7 +54,7 @@ public sealed class ShellNavState
         CompanyName = companyName;
         LogoUrl = logoUrl;
 
-        // Location display names are "Company Location"; the company is already shown above it.
+        // Location display names are "Company location"; the company is already shown above it.
         LocationName = companyName is not null && locationDisplayName is not null
             && locationDisplayName.StartsWith(companyName + " ", StringComparison.OrdinalIgnoreCase)
                 ? locationDisplayName[(companyName.Length + 1)..]

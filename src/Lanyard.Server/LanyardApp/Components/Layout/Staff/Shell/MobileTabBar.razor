@@ -40,7 +40,7 @@
 
             yield return new NavItem("Home", "/", "house", NavLinkMatch.All);
 
-            // Prefix, not All: /rota/time-off and /rota/open are the same My Shifts page opened
+            // Prefix, not All: /rota/time-off and /rota/open are the same My shifts page opened
             // on another tab.
             if (Find("/rota") is not null)
             {

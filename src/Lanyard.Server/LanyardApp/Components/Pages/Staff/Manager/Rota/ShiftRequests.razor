@@ -13,7 +13,7 @@
 @inject IShiftClaimService _shiftClaimService
 @inject IShiftClaimEventBus _shiftClaimEventBus
 
-<PageTitle>Shift Requests</PageTitle>
+<PageTitle>Shift requests</PageTitle>
 
 @* Pick-ups, call-offs and swaps waiting for a manager at one location, plus the location's switch
    for whether pick-ups and swaps need approval at all. *@
@@ -39,11 +39,6 @@
                 <div class="requests-setting">
                     <FluentSwitch Value="@review.ClaimsNeedApproval" ValueChanged="@SetApprovalAsync"
                                   Label="Pick-ups and swaps need a manager's approval" />
-                    <div class="requests-hint">
-                        @(review.ClaimsNeedApproval
-                            ? "Staff ask for open shifts and agree swaps; you decide who gets what here."
-                            : "The first person to pick up an open shift gets it, and swaps happen as soon as both people agree. Call-offs always come here.")
-                    </div>
                 </div>
             }
         </div>
@@ -63,11 +58,6 @@
             <div class="requests-setting">
                 <FluentSwitch Value="@review.ClaimsNeedApproval" ValueChanged="@SetApprovalAsync"
                               Label="Pick-ups and swaps need a manager's approval" />
-                <div class="requests-hint">
-                    @(review.ClaimsNeedApproval
-                        ? "Staff ask for open shifts and agree swaps; you decide who gets what here."
-                        : "The first person to pick up an open shift gets it, and swaps happen as soon as both people agree. Call-offs always come here.")
-                </div>
             </div>
         }
 
@@ -108,7 +98,7 @@
                 <FluentText Weight="TextWeight.Semibold">Nothing waiting for you</FluentText>
                 <FluentText Style="color: var(--colorNeutralForeground3);">
                     When someone asks for an open shift, can't make one of theirs, or agrees a swap, it appears here.
-                    To open up a shift yourself, click it on the Rota Builder and choose Open up for cover.
+                    To open up a shift yourself, click it on the Rota builder and choose Open up for cover.
                 </FluentText>
             </FluentStack>
         </FluentCard>
@@ -118,7 +108,7 @@
         @if (review.Drops.Count > 0)
         {
             <section class="requests-section">
-                <SectionHeading Text="Can't make it" Count="@review.Drops.Count" IsNew="@Look.IsNew" />
+                <SectionHeading Text="Call-offs" Count="@review.Drops.Count" IsNew="@Look.IsNew" />
                 <div class="request-cards">
                     @foreach (ClaimReviewItem item in review.Drops)
                     {

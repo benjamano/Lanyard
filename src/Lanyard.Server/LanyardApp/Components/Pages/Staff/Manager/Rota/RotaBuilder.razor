@@ -622,7 +622,7 @@
 
         bool confirmed = await ConfirmAsync("Publish rota",
             $"Publish {view.UnpublishedChangeCount} {(view.UnpublishedChangeCount == 1 ? "change" : "changes")} {WhoIsAffected(view.PeopleWithUnpublishedChanges, view.UnpublishedOpenShiftCount)} in {RangeLabel}? " +
-            (view.PeopleWithUnpublishedChanges > 0 ? "Their shifts appear on My Shifts straight away, and each person gets an email listing just their own changes. " : string.Empty) +
+            (view.PeopleWithUnpublishedChanges > 0 ? "Their shifts appear on My shifts straight away, and each person gets an email listing just their own changes. " : string.Empty) +
             (view.UnpublishedOpenShiftCount > 0 ? "Open shifts are offered to everyone who could work them." : string.Empty),
             "Publish");
 

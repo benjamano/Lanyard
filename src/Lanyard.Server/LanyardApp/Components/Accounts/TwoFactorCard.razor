@@ -153,7 +153,7 @@
     {
         await _dialogService.ShowDialogAsync<RecoveryCodesDialog>(options =>
         {
-            options.Header.Title = "Save Your Recovery Codes";
+            options.Header.Title = "Save your recovery codes";
             options.Width = "460px";
             options.Modal = true;
             options.Parameters.Add(nameof(RecoveryCodesDialog.Codes), codes);
@@ -164,7 +164,7 @@
     {
         DialogResult result = await _dialogService.ShowDialogAsync<DisableTwoFactorDialog>(options =>
         {
-            options.Header.Title = "Disable Two-Factor Authentication";
+            options.Header.Title = "Disable two-factor authentication";
             options.Width = "420px";
             options.Modal = true;
         });

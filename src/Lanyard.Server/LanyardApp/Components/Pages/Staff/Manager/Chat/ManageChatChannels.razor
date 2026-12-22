@@ -10,7 +10,7 @@
 
 @inject IChatModerationService Moderation
 
-<PageTitle>Chat Channels</PageTitle>
+<PageTitle>Chat channels</PageTitle>
 
 @* The channels a manager looks after: their location's (Managers), or every location's and the
    company's (Admins). Pinned posts, whether staff can post, and what's been removed lately. *@
@@ -47,7 +47,6 @@
                     </Actions>
                     <ChildContent>
                         <FluentSwitch Value="@channel.StaffCanPost" ValueChanged="@((bool v) => SetPostingAsync(current, v))" Label="Staff can post" />
-                        <p class="cc-hint">@(channel.StaffCanPost ? "Everyone in the channel can post." : "Only managers can post. Staff can still read it.")</p>
                         <LyButton Icon="pin" OnClick="@(() => WritePinnedAsync(current))">Write a pinned post</LyButton>
                     </ChildContent>
                 </LyCard>

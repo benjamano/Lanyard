@@ -63,7 +63,7 @@ public sealed class LiveAnnouncementService(
 
             if (SpeechTemplate.HasParts(text))
             {
-                return Result<List<AudioClipKioskOutcome>>.Fail("Live parts like {party.child-name} only work in saved announcements on Audio Clips.");
+                return Result<List<AudioClipKioskOutcome>>.Fail("Live parts like {party.child-name} only work in saved announcements on Audio clips.");
             }
 
             // Claimed here, before anything is awaited, so two taps at once can't both get through.

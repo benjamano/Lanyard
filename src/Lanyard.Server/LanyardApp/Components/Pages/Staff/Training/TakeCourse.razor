@@ -233,7 +233,7 @@ else
     {
         await _dialogService.ShowDialogAsync<CourseCompletedDialog>(options =>
         {
-            options.Header.Title = "Course Completed";
+            options.Header.Title = "Course completed";
             options.Width = "min(420px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(CourseCompletedDialog.CourseName), assignment!.Course!.Name);

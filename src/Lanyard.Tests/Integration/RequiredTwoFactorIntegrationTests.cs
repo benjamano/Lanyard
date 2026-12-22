@@ -114,7 +114,7 @@ public class RequiredTwoFactorIntegrationTests
         string html = await client.GetStringAsync("/manage/users");
 
         Assert.IsFalse(html.Contains(SetUpScreenHeading), "A user who already has 2FA shouldn't be held on the set-up screen.");
-        StringAssert.Contains(html, "User Management");
+        StringAssert.Contains(html, "User management");
     }
 
     [TestMethod]

@@ -182,7 +182,7 @@
 
         await LoadRoles();
 
-        ToastService.ShowSuccess("Role Created - Role Created Successfully!");
+        ToastService.ShowSuccess("Role created.");
 
         model.RoleName = "";
         isCreatingARole = false;
@@ -230,12 +230,12 @@
 
         if (result.Data is not null && getResult.Data is not null && result.Data.Contains(getResult.Data))
         {
-            ToastService.ShowWarning("Your roles have changed. Please log out and log back in for changes to take effect.");
+            ToastService.ShowWarning("Your roles have changed. Sign out and back in for the changes to take effect.");
         }
 
         await LoadRoles();
 
-        ToastService.ShowSuccess("Role Deleted - Role Deleted Successfully!");
+        ToastService.ShowSuccess("Role deleted.");
 
         if (roles is not null)
         {

@@ -2,7 +2,7 @@
 @inject IThemeService ThemeService
 @inject IJSRuntime JSRuntime
 
-<PageTitle>Login</PageTitle>
+<PageTitle>Sign in</PageTitle>
 
 @if (CompanyId is null)
 {
@@ -45,7 +45,7 @@
 }
 else
 {
-    <ClassicAuthPageShell Title="Please Login" BackgroundImageUrl="@BackgroundImageUrl">
+    <ClassicAuthPageShell Title="Sign in" BackgroundImageUrl="@BackgroundImageUrl">
         <HeaderContent>
             <a href="@BackLinkHref" class="login-back-link" title="Choose a different company"
                aria-label="Choose a different company">
@@ -77,7 +77,7 @@ else
 
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="6"
                                  HorizontalAlignment="HorizontalAlignment.Center">
-                        <FluentTextInput Name="username" Label="Username or Email" Required="true"
+                        <FluentTextInput Name="username" Label="Username or email" Required="true"
                                          Placeholder="Enter your username or email" Class="login-full-width">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Person())" Slot="start" />
                         </FluentTextInput>
@@ -97,7 +97,7 @@ else
                         }
                         else
                         {
-                            <FluentText>Loading Companies...</FluentText>
+                            <FluentText>Loading companies...</FluentText>
                         }
 
                         @* The checkbox has no Name, so it isn't posted itself - the hidden input carries its
@@ -112,7 +112,7 @@ else
                                           BackgroundColor="@SelectedAccentColor"
                                           Color="@(SelectedAccentColor is null ? null : "white")">
                                 <FluentIcon Icon="Icons.Filled.Size20.ArrowEnter" Slot="start" />
-                                Login
+                                Sign in
                             </FluentButton>
                         </FluentStack>
 
@@ -141,7 +141,7 @@ else
                 </form>
 
                 <FluentText Align="TextAlign.Center" Size="TextSize.Size200" Class="login-privacy-link">
-                    <a href="/privacy">Privacy Policy</a>
+                    <a href="/privacy">Privacy policy</a>
                 </FluentText>
             </div>
         </ChildContent>

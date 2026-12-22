@@ -15,11 +15,11 @@
 
     <HelpSection Title="Making a rule">
         <ol>
-            <li>Select <strong>New Rule</strong> (<strong>New rule</strong> in the preview look) and give it a <strong>Rule Name</strong>.</li>
-            <li>Choose the <strong>Trigger Client</strong>: the kiosk whose game it watches. For <strong>Scheduled</strong> and
-                <strong>Party time</strong> rules it's called <strong>Associated Client</strong>: it only labels the rule in the
+            <li>Select <strong>New rule</strong> (<strong>New rule</strong> in the preview look) and give it a <strong>Rule name</strong>.</li>
+            <li>Choose the <strong>Trigger client</strong>: the kiosk whose game it watches. For <strong>Scheduled</strong> and
+                <strong>Party time</strong> rules it's called <strong>Associated client</strong>: it only labels the rule in the
                 log, and its location is where an alert goes if the rule fails.</li>
-            <li>Choose the <strong>Trigger Type</strong> (see below).</li>
+            <li>Choose the <strong>Trigger type</strong> (see below).</li>
             <li>Optionally add conditions under <strong>Only if</strong>.</li>
             <li>Add one or more actions. At least one is required.</li>
         </ol>
@@ -62,14 +62,14 @@
         <HelpNote>
             A test works even with the engine switched off, and it doesn't change when the rule next runs by itself: a
             scheduled rule tested in the morning still runs at its time, and a failed test doesn't raise an alert.
-            The test is listed in the Execution Log with a <strong>Test</strong> badge.
+            The test is listed in the Execution log with a <strong>Test</strong> badge.
         </HelpNote>
     </HelpSection>
 
     <HelpSection Title="Trigger types">
         <ul>
-            <li><strong>Game Status Change</strong>: when the kiosk's game goes <strong>In Game</strong> or <strong>Not Started</strong>.</li>
-            <li><strong>Client Idle</strong>: when the kiosk has stayed at the same game status for <strong>Idle for (minutes)</strong>.</li>
+            <li><strong>Game status change</strong>: when the kiosk's game goes <strong>In game</strong> or <strong>Not started</strong>.</li>
+            <li><strong>Client idle</strong>: when the kiosk has stayed at the same game status for <strong>Idle for (minutes)</strong>.</li>
             <li><strong>Scheduled</strong>: at a time of day (UK time) on the days you tick, or every day if you tick none.</li>
             <li><strong>Time remaining drops below</strong>: once per game, when the countdown passes that many seconds.</li>
             <li><strong>Score reaches</strong>: once per game, when any one player's score or a team's total reaches a value.</li>
@@ -86,7 +86,7 @@
             party lights when the children arrive, or a "laser tag is next" screen before their game.
         </FluentText>
         <ol>
-            <li>Choose <strong>Party time</strong> as the <strong>Trigger Type</strong>.</li>
+            <li>Choose <strong>Party time</strong> as the <strong>Trigger type</strong>.</li>
             <li>Under <strong>Parties at</strong>, choose the location whose parties it's for.</li>
             <li>Under <strong>When</strong>, choose <strong>Party starts</strong>, <strong>Eat time</strong>,
                 <strong>Laser tag time</strong> or <strong>Party ends</strong>.</li>

@@ -3,7 +3,7 @@
 @using Lanyard.App.Components.Manager
 @using Lanyard.Application.Services.Authentication
 
-<PageTitle>User Management</PageTitle>
+<PageTitle>User management</PageTitle>
 
 @if (Look.IsNew)
 {
@@ -98,11 +98,11 @@ else
                                      @bind-Value:after=HandleSearchInput />
 
                     <FluentButton Appearance="ButtonAppearance.Outline" IconEnd="new Icons.Regular.Size20.ShieldLock()"
-                                  OnClick="OpenTwoFactorPolicyDialog">Two-Factor Settings
+                                  OnClick="OpenTwoFactorPolicyDialog">Two-factor settings
                     </FluentButton>
 
                     <FluentButton Appearance="ButtonAppearance.Outline" IconEnd="new Icons.Regular.Size20.PersonAdd()"
-                                  OnClick="OpenRegisterUserDialog">Register a New User
+                                  OnClick="OpenRegisterUserDialog">Register a new user
                     </FluentButton>
 
                     <HelpButton AreaKey="@HelpRegistry.Users" />
@@ -112,7 +112,7 @@ else
 
         @if (deletionRequests.Count > 0)
         {
-            @* Asked for from Account Management; an Admin approves or declines on the person's page. *@
+            @* Asked for from Account management; an Admin approves or declines on the person's page. *@
             <div class="users-deletion-requests">
             <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
                 @(deletionRequests.Count == 1 ? "1 person has" : $"{deletionRequests.Count} people have") asked for their
@@ -132,16 +132,16 @@ else
                             OnRowClick="@((row) => _navigationManager.NavigateTo($"/manage/users/{row.Item!.Id}"))"
                             Style="width: 100%;" Class="users-grid">
                 <EmptyContent>
-                    No Users Found
+                    No users found
                 </EmptyContent>
                 <ChildContent>
                     <PropertyColumn Property="@(r => r.UserName ?? string.Empty)" Title="Username" Sortable="true"
                                     Class="users-col-username" />
                     <PropertyColumn Property="@(r => r.GetName() ?? string.Empty)" Title="Name" Sortable="true"
                                     IsDefaultSortColumn="true" />
-                    <PropertyColumn Property="@(r => r.Email ?? "Not Set")" Title="Email Address" Sortable="true"
+                    <PropertyColumn Property="@(r => r.Email ?? "Not set")" Title="Email address" Sortable="true"
                                     Class="users-col-email" />
-                    <PropertyColumn Property="@(r => IsLockedOut(r) ? "Locked" : r.PasswordSetDate == null ? "Invite Pending" : "Active")"
+                    <PropertyColumn Property="@(r => IsLockedOut(r) ? "Locked" : r.PasswordSetDate == null ? "Invite pending" : "Active")"
                                     Title="Status" Sortable="true" />
                 </ChildContent>
             </FluentDataGrid>

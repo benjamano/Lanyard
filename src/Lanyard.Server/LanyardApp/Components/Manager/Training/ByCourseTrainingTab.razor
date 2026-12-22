@@ -61,10 +61,10 @@
                         <FluentBadge Content="@context.Primary.GetStatusLabel()" Color="@context.Primary.GetStatusColor()"
                                      Appearance="BadgeAppearance.Filled" />
                     </TemplateColumn>
-                    <TemplateColumn Title="Latest Score">
+                    <TemplateColumn Title="Latest score">
                         @GetLatestScore(context.Primary)
                     </TemplateColumn>
-                    <TemplateColumn Title="Due Date">
+                    <TemplateColumn Title="Due date">
                         @(context.Primary.DueDate?.ToString("d MMM yyyy") ?? "-")
                     </TemplateColumn>
                     <TemplateColumn Title="">
@@ -257,7 +257,7 @@
     {
         DialogResult result = await _dialogService.ShowDialogAsync<BulkAssignDialog>(options =>
         {
-            options.Header.Title = "Bulk Assign Course";
+            options.Header.Title = "Bulk assign course";
             options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(BulkAssignDialog.CourseId), selectedCourseId);
@@ -273,7 +273,7 @@
     {
         DialogResult result = await _dialogService.ShowDialogAsync<EditDueDateDialog>(options =>
         {
-            options.Header.Title = "Edit Due Date";
+            options.Header.Title = "Edit due date";
             options.Width = "min(400px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(EditDueDateDialog.AssignmentId), assignment.Id);
@@ -290,7 +290,7 @@
     {
         await _dialogService.ShowDialogAsync<AssignmentTimingDialog>(options =>
         {
-            options.Header.Title = "Training Timing";
+            options.Header.Title = "Training timing";
             options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(AssignmentTimingDialog.AssignmentId), assignment.Id);

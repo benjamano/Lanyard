@@ -5,7 +5,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using Lanyard.App.Components.Manager.Training
 
-<PageTitle>Training Dashboard</PageTitle>
+<PageTitle>Training dashboard</PageTitle>
 
 @if (Look.IsNew)
 {
@@ -43,16 +43,16 @@ else
 <FluentCard Height="auto">
     <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center"
                  Wrap="true">
-        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training Dashboard</FluentText>
+        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training dashboard</FluentText>
         <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="@HelpTopicForActiveTab" />
     </FluentStack>
 
     <div class="training-tabs-host">
         <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
-            <FluentTab Id="dash-by-course" Header="By Course" IconStart="@(new Icons.Regular.Size16.Board())">
+            <FluentTab Id="dash-by-course" Header="By course" IconStart="@(new Icons.Regular.Size16.Board())">
                 <ByCourseTrainingTab />
             </FluentTab>
-            <FluentTab Id="dash-by-person" Header="By Person" IconStart="@(new Icons.Regular.Size16.Person())" DeferredLoading="true">
+            <FluentTab Id="dash-by-person" Header="By person" IconStart="@(new Icons.Regular.Size16.Person())" DeferredLoading="true">
                 <ByPersonTrainingTab />
             </FluentTab>
             <FluentTab Id="dash-auto-assign" Header="Auto-assign rules" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" DeferredLoading="true">

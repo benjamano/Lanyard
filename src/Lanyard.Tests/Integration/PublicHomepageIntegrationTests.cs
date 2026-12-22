@@ -72,7 +72,7 @@ public class PublicHomepageIntegrationTests
         string html = await client.GetStringAsync("/");
 
         Assert.IsFalse(html.Contains("Run your whole venue from one app."));
-        StringAssert.Contains(html, "<title>Staff Home</title>");
+        StringAssert.Contains(html, "<title>Staff home</title>");
     }
 
     private const string PublicHost = "https://lanyard.benjaminmercer.co.uk";

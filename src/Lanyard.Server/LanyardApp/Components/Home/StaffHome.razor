@@ -19,7 +19,7 @@
 @inject ICourseAssignmentService _courseAssignmentService
 @inject ShellNavState _shell
 
-<PageTitle>Staff Home</PageTitle>
+<PageTitle>Staff home</PageTitle>
 
 @if (_homeScreenDashboard is not null)
 {
@@ -110,7 +110,7 @@ else
             {
                 <LyStat Label="Training to do" Icon="graduation-cap" Href="/training" Loading="_loading">
                     <Value>@_training.Count</Value>
-                    <Hint>@(OverdueTraining > 0 ? $"{OverdueTraining} overdue" : _training.Count == 0 ? "All caught up" : "None overdue")</Hint>
+                    <Hint>@(OverdueTraining > 0 ? $"{OverdueTraining} overdue" : _training.Count == 0 ? "None to do" : "None overdue")</Hint>
                 </LyStat>
             }
             @if (ChatLink is NavItem chat)
@@ -178,7 +178,7 @@ else
                 @if (QuickLinks.Count > 0)
                 {
                     <section aria-labelledby="home-jump">
-                        <h2 class="ly-section-title" id="home-jump">Jump back in</h2>
+                        <h2 class="ly-section-title" id="home-jump">Shortcuts</h2>
                         <div class="ly-grid ly-grid--3">
                             @foreach (NavItem link in QuickLinks)
                             {
@@ -230,7 +230,7 @@ else
                             }
                             else if (_training.Count == 0)
                             {
-                                <LyEmptyState Icon="badge-check" Title="You're all caught up" />
+                                <LyEmptyState Icon="badge-check" Title="No training to do" />
                             }
                             else
                             {
@@ -358,7 +358,7 @@ else
         {
             if (_loading)
             {
-                return "Here's your day at a glance.";
+                return "\u00A0";
             }
 
             List<string> parts = [];
@@ -385,7 +385,7 @@ else
                 parts.Add($"{waiting} {(waiting == 1 ? "thing needs" : "things need")} your attention");
             }
 
-            return parts.Count == 0 ? "Here's your day at a glance." : string.Join(". ", parts) + ".";
+            return parts.Count == 0 ? "Nothing needs your attention today." : string.Join(". ", parts) + ".";
         }
     }
 

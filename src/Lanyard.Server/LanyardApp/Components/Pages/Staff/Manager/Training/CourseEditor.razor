@@ -14,7 +14,7 @@
 @inject NavigationManager _navigationManager
 @inject IJSRuntime JS
 
-<PageTitle>Edit Course</PageTitle>
+<PageTitle>Edit course</PageTitle>
 
 @if (scopeFailed)
 {
@@ -127,7 +127,7 @@ else
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" Class="mt-2">
             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
                           Loading="@isSavingCourse" Disabled="@(!canEditCourse)" OnClick="SaveCourseMetaAsync">
-                Save Course Details
+                Save course details
             </FluentButton>
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Eye())"
                           OnClick="OpenPreview">
@@ -242,7 +242,7 @@ else
 
         CourseSection? saved = course.Sections.FirstOrDefault(x => x.Id == selectedSection.Id);
 
-        if (selectedSection.Title != (saved?.Title ?? "New Section"))
+        if (selectedSection.Title != (saved?.Title ?? "New section"))
         {
             return true;
         }
@@ -339,12 +339,12 @@ else
             }
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.FormNew())"
                           Disabled="@(!canEditCourse)" OnClick="StartNewSection">
-                Add Section
+                Add section
             </FluentButton>
 
             <FluentDivider Class="my-3" />
 
-            <FluentText As="TextTag.H4" Size="TextSize.Size500">Quiz Questions</FluentText>
+            <FluentText As="TextTag.H4" Size="TextSize.Size500">Quiz questions</FluentText>
             @foreach (CourseQuestion question in course!.Questions.OrderBy(x => x.SortOrder))
             {
                 <div class="reorder-item" draggable="@(canEditCourse ? "true" : "false")"
@@ -360,7 +360,7 @@ else
             }
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.FormNew())"
                           Disabled="@(!canEditCourse)" OnClick="StartNewQuestion">
-                Add Question
+                Add question
             </FluentButton>
         </FluentStack>
     </text>;
@@ -369,7 +369,7 @@ else
         @if (selectedSection is not null)
         {
             <FluentStack Orientation="Orientation.Vertical" Class="h-100 overflow-y-auto" VerticalGap="18px">
-                <FluentTextInput Class="w-100" @bind-Value="selectedSection.Title" Label="Section Title"
+                <FluentTextInput Class="w-100" @bind-Value="selectedSection.Title" Label="Section title"
                                  Appearance="TextInputAppearance.Outline" Required="true" />
                 <QuillGate OnReady="OnSectionEditorReadyAsync">
                     <div class="quill-editor-host" @ref="quillEditorHostRef">
@@ -448,7 +448,7 @@ else
                         <FluentButton Appearance="ButtonAppearance.Outline"
                                       IconStart="@(new Icons.Regular.Size20.FormNew())" Disabled="@(!canEditCourse)"
                                       OnClick="AddOption">
-                            Add Option
+                            Add option
                         </FluentButton>
                     </div>
 
@@ -652,7 +652,7 @@ else
     {
         DialogResult result = await _dialogService.ShowDialogAsync<ImagePickerDialog>(options =>
         {
-            options.Header.Title = "Insert Image";
+            options.Header.Title = "Insert image";
             options.Width = "min(900px, 95vw)";
             options.Modal = true;
         });
@@ -818,7 +818,7 @@ currentScope!);
         {
             Id = Guid.Empty,
             CourseId = CourseId,
-            Title = "New Section",
+            Title = "New section",
             BodyHtml =
 string.Empty
         };

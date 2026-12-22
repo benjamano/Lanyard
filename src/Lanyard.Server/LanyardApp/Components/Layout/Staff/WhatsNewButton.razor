@@ -129,7 +129,7 @@
 
         await _dialogService.ShowDialogAsync<ReleaseNotesDialog>(options =>
         {
-            options.Header.Title = "What's New";
+            options.Header.Title = "What's new";
             options.Width = "600px";
             options.Modal = true;
             options.Parameters.Add(nameof(ReleaseNotesDialog.Releases), _releaseNotes);

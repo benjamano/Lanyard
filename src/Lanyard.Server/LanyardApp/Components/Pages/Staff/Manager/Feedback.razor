@@ -9,7 +9,7 @@
 
 @inject IFeedbackService FeedbackService
 
-<PageTitle>Lanyard Feedback</PageTitle>
+<PageTitle>Lanyard feedback</PageTitle>
 
 @* What staff at every company have said about Lanyard, from the header button and the star prompt.
    Platform admins only - each one is also emailed as it arrives. *@
@@ -41,7 +41,7 @@
             <LyCard Title="@(items.Count == 0 ? "Feedback" : Summary)" Flush="true">
                 @if (items.Count == 0)
                 {
-                    <LyEmptyState Icon="message-square-heart" Title="@(unreviewedOnly ? "You're all caught up" : "No feedback yet")" />
+                    <LyEmptyState Icon="message-square-heart" Title="@(unreviewedOnly ? "No feedback to review" : "No feedback yet")" />
                 }
                 else
                 {
@@ -51,8 +51,8 @@
                             <li class="ly-list-row fb-row" @key="item.Id">
                                 @if (item.Kind == FeedbackKind.Thumbs)
                                 {
-                                    <span class="fb-score @(item.Score > 0 ? "is-up" : "is-down")" role="img" aria-label="@(item.Score > 0 ? "Good" : "Not great")"
-                                          title="@(item.Score > 0 ? "Good" : "Not great")">
+                                    <span class="fb-score @(item.Score > 0 ? "is-up" : "is-down")" role="img" aria-label="@(item.Score > 0 ? "Good" : "Not good")"
+                                          title="@(item.Score > 0 ? "Good" : "Not good")">
                                         <FluentIcon Value="@(item.Score > 0 ? (Icon)new Icons.Regular.Size20.ThumbLike() : new Icons.Regular.Size20.ThumbDislike())" Color="Color.Custom" CustomColor="currentColor" />
                                     </span>
                                 }
@@ -102,7 +102,7 @@ else
 <div class="feedback-page">
     <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Top" Wrap="true">
         <div>
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Lanyard Feedback</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Lanyard feedback</FluentText>
             <p class="feedback-intro">Thumbs up/down from the header and star ratings from the occasional prompt, across every company.</p>
         </div>
         <HelpButton AreaKey="@HelpRegistry.Feedback" />
@@ -130,7 +130,7 @@ else
     else if (items.Count == 0)
     {
         <FluentCard Height="auto">
-            <FluentText>@(unreviewedOnly ? "Nothing waiting - you're all caught up." : "No feedback yet.")</FluentText>
+            <FluentText>@(unreviewedOnly ? "No feedback to review." : "No feedback yet.")</FluentText>
         </FluentCard>
     }
     else
@@ -146,7 +146,7 @@ else
                         {
                             <span class="feedback-score @(item.Score > 0 ? "up" : "down")">
                                 <FluentIcon Value="@(item.Score > 0 ? (Icon)new Icons.Filled.Size20.ThumbLike() : new Icons.Filled.Size20.ThumbDislike())" Color="Color.Custom" CustomColor="currentColor" />
-                                @(item.Score > 0 ? "Good" : "Not great")
+                                @(item.Score > 0 ? "Good" : "Not good")
                             </span>
                         }
                         else
@@ -208,7 +208,7 @@ else
     [
         (FeedbackInboxFilter.All, "All"),
         (FeedbackInboxFilter.ThumbsUp, "Good"),
-        (FeedbackInboxFilter.ThumbsDown, "Not great"),
+        (FeedbackInboxFilter.ThumbsDown, "Not good"),
         (FeedbackInboxFilter.Stars, "Star ratings")
     ];
 

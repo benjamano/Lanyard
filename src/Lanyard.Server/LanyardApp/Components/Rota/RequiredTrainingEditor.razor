@@ -81,7 +81,7 @@
             <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
                 <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
                               Disabled="@(isSaving || !HasChanges)" OnClick="@SaveAsync">
-                    @(isSaving ? "Saving..." : "Save Training")
+                    @(isSaving ? "Saving..." : "Save training")
                 </FluentButton>
                 @if (HasChanges)
                 {

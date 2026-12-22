@@ -70,13 +70,13 @@ else
     <div class="user-locations-manager">
         <FluentCard Height="auto" Class="ulm-root-card">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
-                <FluentText As="@TextTag.H4">Staff Locations</FluentText>
+                <FluentText As="@TextTag.H4">Staff locations</FluentText>
 
                 <FluentGrid Class="w-100" Margin="@Margin.Start2" Spacing="1">
                     <FluentGridItem Xs="12" Sm="2">
                         <FluentSelect TOption="UserProfile" TValue="string" Items="@userProfiles.OrderBy(x => x.GetName())"
                                       OptionText="@(i => i?.GetName() ?? string.Empty)" OptionValue="@(i => i?.Id)"
-                                      Placeholder="Select a User..." Label="Select User" Value="@selectedUserId"
+                                      Placeholder="Select a user..." Label="Select user" Value="@selectedUserId"
                                       ValueChanged="SetUserAndLoadLocations" Width="100%" Margin="@Margin.Top0">
                         </FluentSelect>
                     </FluentGridItem>
@@ -86,7 +86,7 @@ else
                         {
                             <FluentCard Height="100%">
                                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
-                                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Assigned Locations</FluentText>
+                                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Assigned locations</FluentText>
 
                                     @if (!assignedLocations.Any())
                                     {
@@ -117,7 +117,7 @@ else
                         {
                             <FluentCard Height="100%">
                                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
-                                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Add Location</FluentText>
+                                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Add location</FluentText>
 
                                     @if (!availableLocations.Any())
                                     {

@@ -297,7 +297,7 @@ else
 
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Everyone's Home Screen";
+            options.Header.Title = "Everyone's home screen";
             options.Width = "450px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), message);

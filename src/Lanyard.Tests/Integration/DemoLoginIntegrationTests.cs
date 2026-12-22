@@ -94,7 +94,7 @@ public class DemoLoginIntegrationTests
 
         string home = await client.GetStringAsync("/");
 
-        StringAssert.Contains(home, "<title>Staff Home</title>");
+        StringAssert.Contains(home, "<title>Staff home</title>");
         StringAssert.Contains(home, "exploring the Lanyard demo");
     }
 

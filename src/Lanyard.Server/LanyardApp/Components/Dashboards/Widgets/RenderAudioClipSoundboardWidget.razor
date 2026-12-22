@@ -9,7 +9,7 @@
 @inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
 
 @* A button per clip. The kiosk plays it with the clip's own volume and ducking, the same as the
-   Play button on the Audio Clips page. Results show in the widget: a kiosk screen has no toasts. *@
+   Play button on the Audio clips page. Results show in the widget: a kiosk screen has no toasts. *@
 <FluentCard Height="100%">
     <div class="soundboard-widget">
         @if (TargetClientId is null && Widget.PlayOnScreenKiosk && Kiosk is null)

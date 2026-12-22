@@ -9,7 +9,7 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.PersonAdd())" />
-            <FluentText As="@TextTag.H3">Register a New User</FluentText>
+            <FluentText As="@TextTag.H3">Register a new user</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
@@ -103,7 +103,7 @@
                             }
                             else
                             {
-                                <span>Create User</span>
+                                <span>Create user</span>
                             }
                         </FluentButton>
                         <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelDialog"
@@ -127,7 +127,7 @@
                 {
                     <FluentMessageBar Intent="MessageBarIntent.Warning">
                         User '@createdUserResult.User.UserName' was created, but the invite email couldn't be sent
-                        (@createdUserResult.EmailError). Use "Resend Invite" from the user list to try again.
+                        (@createdUserResult.EmailError). Use "Resend invite" from the user list to try again.
                     </FluentMessageBar>
                 }
                 <FluentStack Orientation="Orientation.Horizontal">

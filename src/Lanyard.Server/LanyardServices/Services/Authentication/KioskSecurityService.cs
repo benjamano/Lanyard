@@ -215,7 +215,7 @@ public class KioskSecurityService(
                 return Result<bool>.Fail(NotFoundError);
             }
 
-            string why = string.IsNullOrWhiteSpace(reason) ? "Revoked by an Admin" : reason.Trim();
+            string why = string.IsNullOrWhiteSpace(reason) ? "Revoked by an admin" : reason.Trim();
 
             Result<int> revoked = await _credentialService.RevokeAllAsync(clientId, admin.Data!, why);
 

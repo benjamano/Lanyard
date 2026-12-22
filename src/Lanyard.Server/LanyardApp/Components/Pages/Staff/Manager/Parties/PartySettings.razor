@@ -7,7 +7,7 @@
 
 @inject IPartySettingsService _partySettingsService
 
-<PageTitle>Party Settings</PageTitle>
+<PageTitle>Party settings</PageTitle>
 
 <div class="party-settings">
     @if (Look.IsNew)
@@ -69,11 +69,6 @@
         <div class="party-settings-grid">
             <section class="settings-card">
                 <h2>Timings</h2>
-                <p class="settings-intro">
-                    When you book a party, Lanyard fills these in from the arrival time. You can still change them on
-                    any party. Leave a time blank and that box is left empty.
-                </p>
-
                 <FluentNumberInput TValue="int" @bind-Value="settings.DefaultLengthMinutes" Label="Party length (minutes)"
                                    Min="15" Max="1440" Step="15" Width="100%" />
                 <FluentNumberInput TValue="int?" @bind-Value="settings.EatTimeOffsetMinutes" Label="Eating time (minutes after arrival)"
@@ -111,8 +106,6 @@
 
             <section class="settings-card">
                 <h2>Hot food menu</h2>
-                <p class="settings-intro">Printed on the hot food sheet: each meal with its allergens, and a row per side to tally.</p>
-
                 <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.HotMain" Title="Meals"
                                   AddLabel="Add a meal" NamePlaceholder="e.g. Chicken nuggets" ShowDescription="true"
                                   Items="@ItemsOf(PartyMenuItemKind.HotMain)" OnChanged="@LoadMenuAsync" />
@@ -124,8 +117,6 @@
 
             <section class="settings-card">
                 <h2>Cold food menu</h2>
-                <p class="settings-intro">Printed on the cold food sheet, with an allergy panel listing everything below.</p>
-
                 <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.Sandwich" Title="Sandwiches"
                                   AddLabel="Add a sandwich" NamePlaceholder="e.g. Ham"
                                   Items="@ItemsOf(PartyMenuItemKind.Sandwich)" OnChanged="@LoadMenuAsync" />
@@ -137,57 +128,27 @@
 
             <section class="settings-card">
                 <h2>Venue screens</h2>
-                <p class="settings-intro">
-                    Projection programs can show live party details, such as "Happy 7th birthday, Ava!", on the screen in the
-                    party's room. This applies to every location in your company.
-                </p>
-
                 @if (showNamesOnScreens is bool show)
                 {
                     <FluentSwitch Value="@show" ValueChanged="@SetShowNamesAsync" Disabled="@(!scope.IsAdmin || isSavingScreens)"
                                   Label="Show the birthday child's first name on screens" />
-                    <p class="settings-intro">
-                        @if (show)
-                        {
-                            <span>Screens show the first name only, never a surname, from 15 minutes before the party until it ends.</span>
-                        }
-                        else
-                        {
-                            <span>Off: screens show your fallback text instead of a name. Party times such as "Laser tag at 14:30" still show.</span>
-                        }
-                        @if (!scope.IsAdmin)
-                        {
-                            <span> Only an Admin can change this.</span>
-                        }
-                    </p>
+                    @if (!scope.IsAdmin)
+                    {
+                        <p class="settings-intro">Only an Admin can change this.</p>
+                    }
                 }
             </section>
 
             <section class="settings-card">
                 <h2>Announcements</h2>
-                <p class="settings-intro">
-                    Typed announcements on Audio Clips can include live party details, such as "Ava's party, please come to the
-                    arena." Speakers reach the whole venue, so this has its own switch. It applies to every location in your company.
-                </p>
-
                 @if (speakNamesAloud is bool speak)
                 {
                     <FluentSwitch Value="@speak" ValueChanged="@SetSpeakNamesAsync" Disabled="@(!scope.IsAdmin || isSavingSpeech)"
                                   Label="Speak the birthday child's first name in announcements" />
-                    <p class="settings-intro">
-                        @if (speak)
-                        {
-                            <span>Announcements say the first name only, never a surname. Nothing they say is kept.</span>
-                        }
-                        else
-                        {
-                            <span>Off: an announcement with the child's name says its fallback sentence instead. Party times are still said.</span>
-                        }
-                        @if (!scope.IsAdmin)
-                        {
-                            <span> Only an Admin can change this.</span>
-                        }
-                    </p>
+                    @if (!scope.IsAdmin)
+                    {
+                        <p class="settings-intro">Only an Admin can change this.</p>
+                    }
                 }
             </section>
         </div>

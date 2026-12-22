@@ -43,7 +43,7 @@ public static class NotificationTopics
         new(NotificationTopic.ShiftReminder, NotificationTopicGroup.Shifts,
             "Shift reminders", "A reminder before each shift you're working.", DefaultPush: true, DefaultEmail: true, ManagerOnly: false),
         new(NotificationTopic.OpenShift, NotificationTopicGroup.Cover,
-            "Open shifts", "A shift you could work is up for grabs.", DefaultPush: true, DefaultEmail: false, ManagerOnly: false),
+            "Open shifts", "A shift you could work is open.", DefaultPush: true, DefaultEmail: false, ManagerOnly: false),
         new(NotificationTopic.SwapRequest, NotificationTopicGroup.Cover,
             "Swaps", "A colleague is looking for a swap, or has offered you one.", DefaultPush: true, DefaultEmail: false, ManagerOnly: false),
         new(NotificationTopic.ShiftClaimDecided, NotificationTopicGroup.Cover,

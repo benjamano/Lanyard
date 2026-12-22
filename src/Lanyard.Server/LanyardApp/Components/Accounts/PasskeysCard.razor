@@ -85,7 +85,7 @@
 @code {
     private static readonly CultureInfo UkCulture = CultureInfo.GetCultureInfo("en-GB");
 
-    // Tells a host page (Get Started) how many passkeys there are after each load.
+    // Tells a host page (Get started) how many passkeys there are after each load.
     [Parameter] public EventCallback<int> OnCountChanged { get; set; }
 
     // Raised once the first load has finished, whether or not it worked.
@@ -168,7 +168,7 @@
     {
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Remove Passkey";
+            options.Header.Title = "Remove passkey";
             options.Width = "420px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
