@@ -137,3 +137,9 @@
     justify-content: flex-end;
     gap: 12px;
 }
+
+/* The jump row sticks to the top on a phone; land each section just under it. */
+.account-new .ly-settings > div[id],
+.account-new .account-row[id] {
+    scroll-margin-top: 64px;
+}

@@ -279,19 +279,38 @@ else
 
     private async Task SaveCardsAsync()
     {
+        // Check both forms before saving either, so a blank name or a mistyped email saves nothing.
+        bool detailsValid = yourDetailsCard?.Validate() ?? true;
+        bool contactValid = contactDetailsCard?.Validate() ?? true;
+
+        if (!detailsValid || !contactValid)
+        {
+            ToastService.ShowError("Check your name and email address, then save again.");
+            return;
+        }
+
+        bool reload = false;
+
         if (yourDetailsCard is not null)
         {
-            await yourDetailsCard.HandleSave();
+            reload = await yourDetailsCard.HandleSave(reloadNow: false);
         }
 
         if (contactDetailsCard is not null)
         {
-            await contactDetailsCard.HandleSave();
+            // Your details has already said "Details saved".
+            await contactDetailsCard.HandleSave(quiet: yourDetailsCard is not null);
         }
 
         if (homeScreenCard is not null)
         {
             await homeScreenCard.HandleSave();
+        }
+
+        if (reload)
+        {
+            // The clock format changed: reload last, once everything else is saved.
+            _navigationManager.NavigateTo(_navigationManager.Uri, forceLoad: true);
         }
     }
 
@@ -307,7 +326,7 @@ else
 
         await _dialogService.ShowDialogAsync<ChangePasswordDialog>(options =>
         {
-            options.Header.Title = "Change Password";
+            options.Header.Title = "Change password";
             options.Width = "500px";
             options.Modal = true;
             options.Parameters.Add(nameof(ChangePasswordDialog.Content), getResult.Data);

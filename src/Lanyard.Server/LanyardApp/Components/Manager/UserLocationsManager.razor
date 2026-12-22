@@ -176,6 +176,10 @@ else
         {
             ToastService.ShowError($"Failed to load locations: {result.Error}");
         }
+
+        // The page calls this through a reference when a location is added or removed above, which
+        // doesn't redraw this component by itself.
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task SetUserAndLoadLocations(string? userId)

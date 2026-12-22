@@ -40,7 +40,10 @@
         }
     }
 
-    public async Task HandleSave()
+    // False when the email address isn't one; the message shows under the field.
+    public bool Validate() => _editContext.Validate();
+
+    public async Task HandleSave(bool quiet = false)
     {
         Result<UserProfile> getResult = await _securityService.GetCurrentUserProfileAsync();
 
@@ -50,7 +53,10 @@
 
             await _securityService.UpdateUserProfileAsync(getResult.Data);
 
-            ToastService.ShowSuccess("Details Saved!");
+            if (!quiet)
+            {
+                ToastService.ShowSuccess("Details saved");
+            }
         }
     }
 

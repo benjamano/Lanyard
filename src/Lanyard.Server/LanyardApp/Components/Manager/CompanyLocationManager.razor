@@ -1,3 +1,4 @@
+@using Lanyard.App.Components.Dialogs
 @using Lanyard.Infrastructure.Branding
 @using Lanyard.Application.Services.Locations
 @using Lanyard.App.Components.Files
@@ -31,56 +32,60 @@
         }
 
         <div class="ly-settings">
-            <LySettingsSection Title="@(selectedCompany is null ? "New company" : "Branding")">
-                <div class="clm-brand">
-                    <div class="clm-brand-fields">
-                        <FluentTextInput @bind-Value="companyName" Immediate="true" ImmediateDelay="300" Label="Company name" Class="clm-full-width" />
-                        <FluentColorPickerInput @bind-Value="companyThemeColor" Label="Theme colour"
-                                                Class="clm-full-width" View="@ColorPickerView.SwatchPalette" />
+            @* A company's own admin edits their company and can't add another, so they never get the blank form. *@
+            @if (selectedCompany is not null || Tenant.ManageableCompanyId is null)
+            {
+                <LySettingsSection Title="@(selectedCompany is null ? "New company" : "Branding")">
+                    <div class="clm-brand">
+                        <div class="clm-brand-fields">
+                            <FluentTextInput @bind-Value="companyName" Immediate="true" ImmediateDelay="300" Label="Company name" Class="clm-full-width" />
+                            <FluentColorPickerInput @bind-Value="companyThemeColor" Label="Theme colour"
+                                                    Class="clm-full-width" View="@ColorPickerView.SwatchPalette" />
 
-                        <div class="clm-upload">
-                            <FileUploader Id="company-logo-uploader" Accept=" image/*" MaximumFileSize="@(5 * 1024 * 1024)"
-                                          OnFileUploaded="OnLogoUploaded" Label="Upload a logo" MaximumFileCount="1"
-                                          PreviewUrl="@companyLogoPreviewUrl" />
-                            @if (companyLogoFileId is not null)
-                            {
-                                <LyButton Size="LySize.Small" Icon="x" OnClick="@ClearLogo">Clear logo</LyButton>
-                            }
+                            <div class="clm-upload">
+                                <FileUploader Id="company-logo-uploader" Accept=" image/*" MaximumFileSize="@(5 * 1024 * 1024)"
+                                              OnFileUploaded="OnLogoUploaded" Label="Upload a logo" MaximumFileCount="1"
+                                              PreviewUrl="@companyLogoPreviewUrl" />
+                                @if (companyLogoFileId is not null)
+                                {
+                                    <LyButton Size="LySize.Small" Icon="x" OnClick="@ClearLogo">Clear logo</LyButton>
+                                }
+                            </div>
+
+                            <div class="clm-upload">
+                                <FileUploader Id="company-background-image-uploader" Accept=" image/*" MaximumFileSize="@(5 * 1024 * 1024)"
+                                              OnFileUploaded="OnBackgroundImageUploaded" Label="Upload a login background image (optional)"
+                                              MaximumFileCount="1" PreviewUrl="@companyBackgroundImagePreviewUrl" />
+                                @if (companyBackgroundImageFileId is not null)
+                                {
+                                    <LyButton Size="LySize.Small" Icon="x" OnClick="@ClearBackgroundImage">Clear background image</LyButton>
+                                }
+                            </div>
                         </div>
 
-                        <div class="clm-upload">
-                            <FileUploader Id="company-background-image-uploader" Accept=" image/*" MaximumFileSize="@(5 * 1024 * 1024)"
-                                          OnFileUploaded="OnBackgroundImageUploaded" Label="Upload a login background image (optional)"
-                                          MaximumFileCount="1" PreviewUrl="@companyBackgroundImagePreviewUrl" />
-                            @if (companyBackgroundImageFileId is not null)
-                            {
-                                <LyButton Size="LySize.Small" Icon="x" OnClick="@ClearBackgroundImage">Clear background image</LyButton>
-                            }
-                        </div>
+                        <CompanyBrandPreview ThemeColorHex="@companyThemeColor" CompanyName="@companyName" LogoUrl="@companyLogoPreviewUrl" />
                     </div>
+                </LySettingsSection>
 
-                    <CompanyBrandPreview ThemeColorHex="@companyThemeColor" CompanyName="@companyName" LogoUrl="@companyLogoPreviewUrl" />
-                </div>
-            </LySettingsSection>
-
-            <LySettingsSection Title="Seasonal themes">
-                <ChildContent>
-                    @* FluentSelect doesn't redraw its chosen option when Value changes from code, so
-                       @key rebuilds it whenever a different company is loaded into the form. *@
-                    <FluentSelect @key="@(selectedCompany?.Id ?? 0)" TOption="string" TValue="string" AriaLabel="Seasonal themes"
-                                  @bind-Value="SeasonalThemesValue" Width="320px">
-                        <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Automatic)">Automatic (follow the calendar)</FluentOption>
-                        <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Off)">Off</FluentOption>
-                        <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Christmas)">Christmas (always on)</FluentOption>
-                        <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Halloween)">Halloween (always on)</FluentOption>
-                    </FluentSelect>
-                </ChildContent>
-                <Footer>
-                    <LyButton Variant="LyVariant.Primary" Icon="@(selectedCompany is null ? "plus" : "check")" Disabled="@string.IsNullOrWhiteSpace(companyName)" OnClick="@SaveCompany">
-                        @(selectedCompany is null ? "Add company" : "Save changes")
-                    </LyButton>
-                </Footer>
-            </LySettingsSection>
+                <LySettingsSection Title="Seasonal themes">
+                    <ChildContent>
+                        @* FluentSelect doesn't redraw its chosen option when Value changes from code, so
+                           @key rebuilds it whenever a different company is loaded into the form. *@
+                        <FluentSelect @key="@(selectedCompany?.Id ?? 0)" TOption="string" TValue="string" AriaLabel="Seasonal themes"
+                                      @bind-Value="SeasonalThemesValue" Width="320px">
+                            <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Automatic)">Automatic (follow the calendar)</FluentOption>
+                            <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Off)">Off</FluentOption>
+                            <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Christmas)">Christmas (always on)</FluentOption>
+                            <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Halloween)">Halloween (always on)</FluentOption>
+                        </FluentSelect>
+                    </ChildContent>
+                    <Footer>
+                        <LyButton Variant="LyVariant.Primary" Icon="@(selectedCompany is null ? "plus" : "check")" Disabled="@string.IsNullOrWhiteSpace(companyName)" OnClick="@SaveCompany">
+                            @(selectedCompany is null ? "Add company" : "Save changes")
+                        </LyButton>
+                    </Footer>
+                </LySettingsSection>
+            }
 
             @if (selectedCompany is not null)
             {
@@ -186,7 +191,7 @@ else
                             <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8">
                                 @if (selectedCompany is not null)
                                 {
-                                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveCompany">Save Changes
+                                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveCompany">Save changes
                                     </FluentButton>
                                     @if (Tenant.ManageableCompanyId is null)
                                     {
@@ -506,6 +511,23 @@ else
 
     private async Task DeactivateLocation(int locationId)
     {
+        string name = locationsForSelectedCompany.FirstOrDefault(l => l.Id == locationId)?.GetDisplayName() ?? "this location";
+
+        DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = "Deactivate location";
+            options.Width = "420px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message),
+                $"Deactivate {name}? Staff won't be able to sign in to it, and it can't be switched back on from this page.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Deactivate");
+        });
+
+        if (confirm.Cancelled || confirm.Value is not true)
+        {
+            return;
+        }
+
         Result<bool> result = await _companyLocationService.DeactivateLocationAsync(locationId);
 
         if (!result.IsSuccess)
