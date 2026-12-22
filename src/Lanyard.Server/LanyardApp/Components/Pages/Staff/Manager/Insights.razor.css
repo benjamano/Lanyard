@@ -299,9 +299,10 @@
     color: var(--ly-warning);
 }
 
-/* Eight figures: four across, twice, so no row is left two-thirds empty. */
+/* Eight figures (with party data): four across, twice, so no row is left two-thirds empty.
+   Six figures keep their single row. */
 @media (min-width: 1200px) {
-    html[data-look="new"] .insights-kpis {
+    html[data-look="new"] .insights-kpis:has(> :nth-child(7)) {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }

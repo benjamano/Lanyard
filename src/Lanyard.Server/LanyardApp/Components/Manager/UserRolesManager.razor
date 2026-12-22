@@ -39,7 +39,7 @@
                             @if (!filteredUserRoles.Any())
                             {
                                 <FluentText Style="text-align: center; color: var(--neutral-foreground-hint);">
-                                    No roles match.
+                                    @(string.IsNullOrWhiteSpace(searchForRolesAlreadyAssignedValue) ? "No roles yet" : "No roles match.")
                                 </FluentText>
                             }
                             else
@@ -52,7 +52,7 @@
                                             <li @key="role.Id">
                                                 <div class="roles-list-main">
                                                     <span class="roles-list-name">@role.Name</span>
-                                                    <span class="roles-list-meta">Added @role.CreateDate.ToString("d MMM yyyy") by @(role.CreatedByUser?.GetName() ?? "N/A")</span>
+                                                    <span class="roles-list-meta">Created by @(role.CreatedByUser?.GetName() ?? "N/A") · @role.CreateDate.ToString("d MMM yyyy")</span>
                                                 </div>
                                                 @if (isAdmin || !string.Equals(role.Name, "Admin", StringComparison.OrdinalIgnoreCase))
                                                 {
@@ -323,7 +323,7 @@
     {
         if (string.IsNullOrWhiteSpace(searchForRolesAlreadyAssignedValue))
         {
-            GetAvailableRolesToAdd();
+            filteredUserRoles = userRoles;
 
             searchForRolesAlreadyAssignedValue = string.Empty;
         }

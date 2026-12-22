@@ -23,7 +23,7 @@
             <option value="" disabled="disabled" selected="@(selectedClientId == null)">Choose a kiosk</option>
             @foreach (ClientConnectedDTO client in clients)
             {
-                <option value="@client.Id" selected="@(client.Id == selectedClientId)">@client.Name@(client.IsCurrentlyConnected ? string.Empty : " (offline)")</option>
+                <option @key="client.Id" value="@client.Id" selected="@(client.Id == selectedClientId)">@client.Name@(client.IsCurrentlyConnected ? string.Empty : " (offline)")</option>
             }
         }
     </select>
@@ -93,7 +93,7 @@
         if (!result.IsSuccess || result.Data == null)
         {
             _toastService.ShowError("Couldn't load the kiosks.");
-            await OnClientsLoaded.InvokeAsync(0);
+            await OnClientsLoaded.InvokeAsync(clients.Count);
             return;
         }
 
