@@ -175,9 +175,9 @@ internal static class Desktop
     }
 
     // To the top of the pile of ordinary windows, without moving it, sizing it or giving it the
-    // keyboard. Windows only does this for the program somebody is using, which with a kiosk
-    // running is the kiosk app, so it works for the app's own log window and not for another
-    // program's.
+    // keyboard. Measured on GitHub's machines: this works for the kiosk app's own log window, which
+    // is the active window while a kiosk runs, and does nothing for a window of some other program
+    // that nobody is using. PutAboveEverything is for those.
     public static void PutOnTop(nint window) => SetWindowPos(window, 0, 0, 0, 0, 0, KeepSizeAndPlace | WithoutTheKeyboard);
 
     // Always-on-top, and in front of the other always-on-top windows: as far forward as any
