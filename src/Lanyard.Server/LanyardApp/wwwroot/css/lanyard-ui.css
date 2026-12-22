@@ -2424,16 +2424,6 @@ html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }
     .ly-topbar .whats-new-dot {
         box-shadow: 0 0 0 2px var(--ly-accent);
     }
-
-    /* The preview switch on the colour: white when on. */
-    .ly-topbar .preview-switch input:checked {
-        border-color: var(--ly-on-accent);
-        background: var(--ly-on-accent);
-    }
-
-    .ly-topbar .preview-switch input:checked::after {
-        background: var(--ly-accent);
-    }
 }
 
 /* The loading screen: the λ on the company's colour, breathing, in place of the plain ring. */

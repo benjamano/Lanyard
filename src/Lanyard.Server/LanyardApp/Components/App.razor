@@ -51,7 +51,7 @@
     <script src="@Assets["js/newTabLinks.js"]" defer></script>
     <link rel="stylesheet" href="@Assets["Lanyard.App.styles.css"]" />
     <link rel="stylesheet" href="@Assets["css/files.css"]" />
-    @* The new look (Lanyard UI), for browsers that have chosen it - see UiPreference. Last of the
+    @* The new look (Lanyard UI), unless this browser chose the classic one - see UiPreference. Last of the
        app's stylesheets so it wins ties. *@
     @if (UsesNewLook)
     {
@@ -377,7 +377,27 @@
     // The Lanyard iPhone app, from the build that draws edge to edge (capacitor.config.ts puts
     // "LanyardEdgeToEdge" in its user agent; earlier builds have iOS's own margins and mustn't get
     // these as well). Android's app keeps its system bars separate and doesn't send it.
-    private bool UsesNewLook => HttpContext.Request.Cookies[UiPreference.CookieName] == UiPreference.NewValue;
+    private bool UsesNewLook => UiPreference.UsesNewLook(HttpContext.Request.Cookies[UiPreference.CookieName], HttpContext.Request.Path.Value);
+
+    // The switch writes the classic choice from script, and Safari drops script-written cookies after a
+    // week. Sending it back from the server on each page load keeps it for the year the switch asked for.
+    private void KeepClassicLookChoice()
+    {
+        if (HttpContext.Response.HasStarted
+            || HttpContext.Request.Cookies[UiPreference.CookieName] != UiPreference.ClassicValue)
+        {
+            return;
+        }
+
+        HttpContext.Response.Cookies.Append(UiPreference.CookieName, UiPreference.ClassicValue, new CookieOptions
+        {
+            Path = "/",
+            MaxAge = TimeSpan.FromDays(365),
+            SameSite = SameSiteMode.Lax,
+            Secure = HttpContext.Request.IsHttps,
+            IsEssential = true
+        });
+    }
 
     private bool IsIosApp => HttpContext.Request.Headers.UserAgent.ToString().Contains("LanyardEdgeToEdge", StringComparison.Ordinal);
 
@@ -388,6 +408,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        KeepClassicLookChoice();
+
         try
         {
             _installLinks = await ResolveInstallLinksAsync();
