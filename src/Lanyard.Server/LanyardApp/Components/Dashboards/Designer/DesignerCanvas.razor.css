@@ -239,3 +239,19 @@
     font-weight: var(--fontWeightSemibold);
     color: var(--colorNeutralForeground2);
 }
+
+/* Preview look: widgets on the canvas are outlined, not lifted, like cards elsewhere. A widget
+   being dragged keeps its shadow, since it really is above the page then. */
+html[data-look="new"] .designer-item {
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    box-shadow: 0 0 0 1px var(--ly-border);
+}
+
+html[data-look="new"] .designer-item:hover {
+    box-shadow: 0 0 0 1px var(--ly-border-strong);
+}
+
+html[data-look="new"] .designer-item.is-dragging {
+    box-shadow: var(--ly-shadow-md);
+}

@@ -112,3 +112,9 @@
     color: var(--colorNeutralForeground3);
     text-align: center;
 }
+
+html[data-look="new"] .widget-palette-group-name {
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ly-text-2);
+}

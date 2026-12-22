@@ -279,3 +279,13 @@
         border-radius: var(--borderRadiusXLarge) var(--borderRadiusXLarge) 0 0;
     }
 }
+
+/* Preview look */
+html[data-look="new"] .designer-title-name {
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-lg);
+}
+
+html[data-look="new"] .designer-page.device-tablet .designer-canvas-frame {
+    box-shadow: 0 0 0 1px var(--ly-border);
+}
