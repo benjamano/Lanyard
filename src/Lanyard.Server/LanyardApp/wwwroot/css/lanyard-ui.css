@@ -1518,7 +1518,10 @@ button.ly-list-row {
 }
 
 .ly-roll-wheel[data-ly-was]::before {
+    /* The old value is for the eye only: the second line gives it no text for a screen reader,
+       and browsers that don't know that form keep the first. */
     content: attr(data-ly-was);
+    content: attr(data-ly-was) / "";
     position: absolute;
     bottom: calc(100% + 0.3em);
     left: 50%;
@@ -1774,6 +1777,8 @@ button.ly-list-row {
 }
 
 .ly-nav-group[data-open="true"] .ly-nav-children { display: flex; }
+/* An open group shows each count on its own line, so the total on the heading steps aside. */
+.ly-nav-group[data-open="true"] > .ly-nav-link > .ly-count { display: none; }
 
 .ly-nav-children .ly-nav-link {
     height: 30px;

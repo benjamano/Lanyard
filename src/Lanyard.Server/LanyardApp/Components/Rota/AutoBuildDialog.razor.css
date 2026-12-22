@@ -6,6 +6,11 @@
     min-width: 0;
 }
 
+.auto-build-working {
+    margin: 0;
+    color: var(--colorNeutralForeground2);
+}
+
 .auto-build-summary {
     display: grid;
     grid-template-columns: 1fr 1fr;

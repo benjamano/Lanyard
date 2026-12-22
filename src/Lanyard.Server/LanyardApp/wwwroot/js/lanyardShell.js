@@ -166,6 +166,7 @@ function flow(list) {
 
     const after = measure(list);
     flows.set(list, after);
+    welcomeBack([...after.places.keys()].filter(row => !before.places.has(row)));
 
     // Nothing that was here is still here: this is a different list, not a change to the old one.
     if (!moving() || ![...after.places.keys()].some(row => before.places.has(row))) {
@@ -197,10 +198,12 @@ function flow(list) {
     }
 
     // The list closes up (or opens) in step with its rows, and takes what's below it along. It is
-    // clipped while it does: a new last row would otherwise be drawn below the list's edge.
+    // clipped along its bottom edge while it does: a new last row would otherwise be drawn below
+    // it. The other three sides are left room, for a focus ring that sits just outside a row.
     if (fromHeight !== after.height && fromHeight.endsWith('px') && after.height.endsWith('px')) {
+        const clipPath = 'inset(-6px -6px 0 -6px)';
         const resize = list.animate(
-            [{ height: fromHeight, clipPath: 'inset(0)' }, { height: after.height, clipPath: 'inset(0)' }],
+            [{ height: fromHeight, clipPath }, { height: after.height, clipPath }],
             { duration: FlowMs, easing: FlowEase });
 
         resizing.set(list, resize);
@@ -219,6 +222,8 @@ let focusLostAt = 0;      // when it left that for nowhere; 0 if it hasn't, or d
 let switchedOff = false;  // ...because the page switched the control off while it worked
 let putDown = false;      // ...because someone clicked or tapped somewhere else
 let pressing = false;     // a click or a tap is being dealt with this very moment
+let removedAction = null; // what the button did that the keyboard was on when its row left
+let undoneAt = 0;         // when Undo was pressed with the keyboard on it; 0 once that is dealt with
 
 const off = ':disabled, [disabled], [aria-disabled="true"]';
 const controls = 'a[href], button, input, select, textarea, summary, fluent-button, fluent-anchor-button, fluent-menu-button';
@@ -234,6 +239,7 @@ const onFocusIn = event => {
     focusLostAt = 0;
     switchedOff = false;
     putDown = false;
+    undoneAt = 0;
 };
 
 const onFocusOut = event => {
@@ -253,6 +259,34 @@ const onPress = () => {
     setTimeout(() => { pressing = false; }, 0);
 };
 
+// Undo takes its button off the toast as it is pressed, and the keyboard's place goes with it.
+// (Ctrl+Z presses it from wherever the keyboard is, which then stays where it was.)
+const onUndo = event => {
+    const button = event.target instanceof Element ? event.target.closest('.ly-undo-btn') : null;
+
+    if (button && button === document.activeElement) {
+        undoneAt = performance.now();
+    }
+};
+
+// The row Undo brought back is where the keyboard was before the row left, so it goes back
+// there: to the button that removed it when the row has one, or to the first thing in it. Only
+// for a single row, soon after Undo, and only if the keyboard is still on nothing.
+function welcomeBack(rows) {
+    if (rows.length !== 1 || !undoneAt || performance.now() - undoneAt > 5000
+        || (document.activeElement && document.activeElement !== document.body)) {
+        return;
+    }
+
+    undoneAt = 0;
+
+    const [row] = rows;
+    const theirs = [...row.querySelectorAll(controls)].filter(control => !control.matches(off));
+    const target = theirs.find(control => actionOf(control) === removedAction) ?? (row.matches(controls) ? row : theirs[0]);
+
+    target?.focus({ preventScroll: true });
+}
+
 // Whether the keyboard's place is the page's to give back. It is when it went missing in the
 // same breath as the list changed, and when the page switched its button off while it worked (a
 // button that says "busy" drops the keyboard) and that was a moment ago, not this morning.
@@ -267,6 +301,11 @@ const mislaid = () =>
 // Someone working down a list with the keyboard expects to stay in it: on the same button of the
 // row that moved up into the gap, or still on the row they are moving.
 function handOver(list, left) {
+    // Kept whether or not the keyboard is passed on, for Undo to find its way back by.
+    if (lastFocus && !lastFocus.isConnected && left.some(change => change.row.contains(lastFocus))) {
+        removedAction = lastAction;
+    }
+
     if (!mislaid()) {
         return;
     }
@@ -368,8 +407,12 @@ function adopt() {
     for (const element of document.querySelectorAll('[data-ly-flow], [data-ly-roll]')) {
         if (element.hasAttribute('data-ly-flow')) {
             if (!flows.has(element)) {
-                flows.set(element, measure(element));
+                const first = measure(element);
+                flows.set(element, first);
                 motion.sizes.observe(element);
+
+                // The list's only row left, the list went with it, and Undo has brought both back.
+                welcomeBack([...first.places.keys()]);
             }
         } else if (!rolls.has(element)) {
             rolls.set(element, element.textContent.trim());
@@ -466,6 +509,7 @@ function startMotion() {
     document.addEventListener('focusout', onFocusOut);
     document.addEventListener('pointerdown', onPress, true);
     document.addEventListener('mousedown', onPress, true);
+    document.addEventListener('click', onUndo, true);
     adopt();
     setTimeout(() => { settled = true; }, 1500);
 }
@@ -478,10 +522,13 @@ function stopMotion() {
     settled = false;
     lastFocus = null;
     lastAction = null;
+    removedAction = null;
+    undoneAt = 0;
     document.removeEventListener('focusin', onFocusIn);
     document.removeEventListener('focusout', onFocusOut);
     document.removeEventListener('pointerdown', onPress, true);
     document.removeEventListener('mousedown', onPress, true);
+    document.removeEventListener('click', onUndo, true);
 }
 
 // Returns whether this is an Apple device, so the shortcut hint can read "⌘K" rather than "Ctrl K".

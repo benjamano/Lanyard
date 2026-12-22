@@ -76,7 +76,9 @@
                                         title="@item.CountLabel" @onclick="() => ToggleGroup(item)">
                                     <LyIcon Name="@item.Icon" Size="16" />
                                     <span class="ly-nav-label">@item.Label</span>
-                                    @if (!open && item.TotalCount > 0)
+                                    @* Hidden by CSS while the group is open, not taken out: a pill that came back
+                                       each time the group closed would arrive like a new count. *@
+                                    @if (item.TotalCount > 0)
                                     {
                                         <span class="ly-count" aria-label="@item.CountLabel"><LyRoll Pop="true">@CountText(item.TotalCount)</LyRoll></span>
                                     }
