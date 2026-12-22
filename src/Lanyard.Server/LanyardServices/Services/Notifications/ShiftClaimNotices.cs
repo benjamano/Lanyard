@@ -48,7 +48,7 @@ public static class ShiftClaimNotices
         (string title, List<string> lines) = p.Kind switch
         {
             ShiftClaimKind.Pickup => ($"{p.PersonName} wants to pick up a shift", new List<string> { Line(p.Shift) }),
-            ShiftClaimKind.Drop => ($"{p.PersonName} can't make a shift", new List<string> { Line(p.Shift) }),
+            ShiftClaimKind.Drop => ($"{p.PersonName} can't work a shift", new List<string> { Line(p.Shift) }),
             _ => ($"{p.PersonName} and {p.OtherPersonName} want to swap",
                   new List<string> { $"{p.PersonName}: {Line(p.Shift)}", $"{p.OtherPersonName}: {(p.OtherShift is null ? "" : Line(p.OtherShift))}" })
         };

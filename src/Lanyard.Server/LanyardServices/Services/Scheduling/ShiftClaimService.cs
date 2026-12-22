@@ -316,7 +316,7 @@ public class ShiftClaimService(
         {
             if (string.IsNullOrWhiteSpace(reason))
             {
-                return Result<ShiftClaim>.Fail("Say why you can't make it, so your manager can find cover.");
+                return Result<ShiftClaim>.Fail("Say why you can't work this shift, so your manager can find cover.");
             }
 
             DateTime now = Now;

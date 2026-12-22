@@ -329,7 +329,7 @@ window.lanyardMobile = (() => {
         const updated = snapshot?.fetchedLabel ? ` Last updated ${escape(snapshot.fetchedLabel)}.` : '';
         return `<style>${STYLE}</style>
             <div class="lsm-page" role="main">
-                <h1 class="lsm-title" tabindex="-1" autofocus>My Shifts</h1>
+                <h1 class="lsm-title" tabindex="-1" autofocus>My shifts</h1>
                 <div class="lsm-note" role="status">
                     ${CLOUD_OFF}
                     <div class="lsm-note-body">
@@ -420,7 +420,7 @@ window.lanyardMobile = (() => {
         }
         const dialog = document.createElement('dialog');
         dialog.id = OVERLAY_ID;
-        dialog.setAttribute('aria-label', 'My Shifts (saved on this phone)');
+        dialog.setAttribute('aria-label', 'My shifts (saved on this phone)');
         dialog.addEventListener('cancel', event => event.preventDefault()); // Back/Esc can't reveal a dead page.
         document.body.appendChild(dialog);
         await renderSaved(dialog, async setStatus => {
