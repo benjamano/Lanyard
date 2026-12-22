@@ -1,0 +1,813 @@
+/* The public homepage in the preview look. Everything is under .npl; ::deep reaches the icons and the
+   sections this page shares with the classic one (Faq, GettingStarted, VenueTypes, ContactForm,
+   LandingFooter), which keep their own styles for the classic page and are redrawn here. */
+
+.npl {
+    font-size: 16px;
+    line-height: 1.55;
+    color: var(--ly-text);
+    background: var(--ly-canvas);
+}
+
+/* :where() so the rules below, which set the gaps, still win. */
+.npl ::deep :where(.npl-kicker, .npl-hero h1, .npl-lede, .npl-fine, .npl-title, .npl-panel > p, .npl-for h3) {
+    margin: 0;
+}
+
+.npl ::deep .npl-wrap {
+    width: 100%;
+    max-width: 1168px;
+    margin: 0 auto;
+    padding: 0 24px;
+}
+
+.npl ::deep .npl-sec {
+    padding: 88px 0;
+    border-top: 1px solid var(--ly-border);
+    scroll-margin-top: 60px;
+}
+
+.npl ::deep .npl-title {
+    font-size: 34px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+    text-wrap: balance;
+}
+
+/* Hero: the headline, and the demo's three sign-ins as badges hanging from the bar. */
+
+.npl ::deep .npl-hero .npl-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 9fr) minmax(0, 14fr);
+    gap: 48px;
+}
+
+.npl ::deep .npl-hero-text {
+    align-self: center;
+    padding: 72px 0;
+}
+
+.npl ::deep .npl-kicker {
+    color: var(--ly-text-2);
+    font-weight: 500;
+}
+
+.npl ::deep .npl-hero h1 {
+    margin-top: 14px;
+    font-size: clamp(40px, 4vw, 58px);
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.03;
+    text-wrap: balance;
+}
+
+.npl ::deep .npl-lede {
+    margin-top: 22px;
+    max-width: 40ch;
+    font-size: 19px;
+    line-height: 1.5;
+    color: var(--ly-text-2);
+}
+
+.npl ::deep .npl-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin-top: 28px;
+    font-weight: 550;
+}
+
+.npl ::deep .npl-cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 32px;
+}
+
+.npl ::deep .npl-badges {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
+    padding-bottom: 64px;
+}
+
+.npl ::deep .npl-hang {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform-origin: 50% 0;
+    animation: npl-swing 1.5s var(--ly-ease-out) both;
+}
+
+.npl ::deep .npl-hang:nth-child(2) { animation-delay: 0.12s; }
+.npl ::deep .npl-hang:nth-child(3) { animation-delay: 0.24s; }
+
+/* The hover nudge is a transition on rotate, not a second animation: swapping animations would replay
+   the entrance each time the mouse left. */
+@media (hover: hover) {
+    .npl ::deep .npl-hang {
+        transition: rotate 0.5s var(--ly-ease-out);
+    }
+
+    .npl ::deep .npl-hang:hover {
+        rotate: 1.2deg;
+    }
+}
+
+/* Once the page is interactive its elements are new ones, and the entrance must not play again. */
+.npl ::deep .npl-still .npl-hang {
+    animation: none;
+}
+
+@keyframes npl-swing {
+    0% { transform: rotate(5deg); }
+    30% { transform: rotate(-3deg); }
+    55% { transform: rotate(1.6deg); }
+    78% { transform: rotate(-0.6deg); }
+    100% { transform: none; }
+}
+
+@keyframes npl-drop {
+    0% { opacity: 0; transform: translateY(-10px); }
+    100% { opacity: 1; transform: none; }
+}
+
+.npl ::deep .npl-strap {
+    width: 14px;
+    height: var(--npl-drop);
+    background: var(--ly-accent);
+}
+
+.npl ::deep .npl-clip {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    margin-bottom: -17px;
+    border: 3px solid var(--ly-canvas);
+    border-radius: 10px;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.npl ::deep .npl-clip .ly-mark {
+    width: 16px;
+    height: 16px;
+}
+
+.npl ::deep .npl-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 28px 18px 18px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-surface);
+    text-align: center;
+}
+
+.npl ::deep .npl-slot {
+    width: 36px;
+    height: 6px;
+    margin: -12px 0 16px;
+    border: 1px solid var(--ly-border);
+    border-radius: 3px;
+    background: var(--ly-canvas);
+}
+
+.npl ::deep .npl-photo {
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    margin-bottom: 12px;
+    border-radius: 50%;
+    background: var(--ly-accent-soft-2);
+    color: var(--ly-accent-text);
+    font-size: 26px;
+    font-weight: 650;
+}
+
+.npl ::deep .npl-who {
+    font-size: 20px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+}
+
+.npl ::deep .npl-pos {
+    color: var(--ly-text-2);
+    font-size: 15px;
+}
+
+.npl ::deep .npl-can {
+    width: 100%;
+    min-height: 96px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--ly-border);
+    color: var(--ly-text-2);
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.npl ::deep .npl-badge .ly-btn {
+    width: 100%;
+    margin-top: 14px;
+}
+
+.npl ::deep .npl-fine {
+    grid-column: 1 / -1;
+    margin-top: 28px;
+    color: var(--ly-text-3);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* With the demo off: the headline beside a picture of the app. */
+.npl ::deep .npl-hero--plain .npl-wrap {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    padding-bottom: 72px;
+}
+
+.npl ::deep .npl-hero--plain .npl-hero-text {
+    padding-bottom: 0;
+}
+
+.npl ::deep .npl-hero-shot {
+    align-self: center;
+    margin-top: 72px;
+}
+
+.npl ::deep :is(.npl-frame, .npl-hero-shot) {
+    overflow: hidden;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    line-height: 0;
+}
+
+/* No display here: lanyard-ui.css hides the picture for the other theme (.ly-only-light / .ly-only-dark). */
+.npl ::deep :is(.npl-frame, .npl-hero-shot) img {
+    width: 100%;
+    height: auto;
+}
+
+.npl ::deep .npl-frame--phone {
+    padding: 5px;
+    border-radius: 30px;
+}
+
+.npl ::deep .npl-frame--phone img {
+    border-radius: 25px;
+    aspect-ratio: 390 / 760;
+    object-fit: cover;
+    object-position: top;
+}
+
+/* Look inside: one picture at a time. Radio buttons, so it works without the page being interactive. */
+
+.npl ::deep .npl-tabs {
+    margin-top: 28px;
+}
+
+.npl ::deep .npl-tabs > input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.npl ::deep .npl-seg {
+    display: inline-flex;
+    gap: 2px;
+    max-width: 100%;
+    padding: 3px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface-sunken);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.npl ::deep .npl-seg label {
+    flex: none;
+    padding: 8px 14px;
+    border: 1px solid transparent;
+    border-radius: var(--ly-r-md);
+    color: var(--ly-text-2);
+    font-size: 15px;
+    font-weight: 540;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.npl ::deep .npl-seg label:hover {
+    color: var(--ly-text);
+}
+
+.npl ::deep .npl-panel {
+    display: none;
+    margin-top: 24px;
+}
+
+.npl ::deep .npl-panel > p {
+    margin-bottom: 18px;
+    max-width: 64ch;
+    font-size: 17px;
+    color: var(--ly-text-2);
+}
+
+.npl ::deep .npl-panel > p strong {
+    color: var(--ly-text);
+    font-weight: 600;
+}
+
+.npl ::deep .npl-phones {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+    max-width: 860px;
+}
+
+.npl ::deep #npl-tab-1:checked ~ .npl-seg label[for="npl-tab-1"],
+.npl ::deep #npl-tab-2:checked ~ .npl-seg label[for="npl-tab-2"],
+.npl ::deep #npl-tab-3:checked ~ .npl-seg label[for="npl-tab-3"],
+.npl ::deep #npl-tab-4:checked ~ .npl-seg label[for="npl-tab-4"],
+.npl ::deep #npl-tab-5:checked ~ .npl-seg label[for="npl-tab-5"],
+.npl ::deep #npl-tab-6:checked ~ .npl-seg label[for="npl-tab-6"] {
+    border-color: var(--ly-border-strong);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+.npl ::deep #npl-tab-1:focus-visible ~ .npl-seg label[for="npl-tab-1"],
+.npl ::deep #npl-tab-2:focus-visible ~ .npl-seg label[for="npl-tab-2"],
+.npl ::deep #npl-tab-3:focus-visible ~ .npl-seg label[for="npl-tab-3"],
+.npl ::deep #npl-tab-4:focus-visible ~ .npl-seg label[for="npl-tab-4"],
+.npl ::deep #npl-tab-5:focus-visible ~ .npl-seg label[for="npl-tab-5"],
+.npl ::deep #npl-tab-6:focus-visible ~ .npl-seg label[for="npl-tab-6"] {
+    box-shadow: var(--ly-focus);
+}
+
+.npl ::deep #npl-tab-1:checked ~ .npl-panel-1,
+.npl ::deep #npl-tab-2:checked ~ .npl-panel-2,
+.npl ::deep #npl-tab-3:checked ~ .npl-panel-3,
+.npl ::deep #npl-tab-4:checked ~ .npl-panel-4,
+.npl ::deep #npl-tab-5:checked ~ .npl-panel-5,
+.npl ::deep #npl-tab-6:checked ~ .npl-panel-6 {
+    display: block;
+}
+
+/* Everything the venue runs on */
+
+.npl ::deep .npl-all {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 40px;
+    margin: 32px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.npl ::deep .npl-all li {
+    padding: 18px 0;
+    border-top: 1px solid var(--ly-border);
+}
+
+.npl ::deep .npl-all strong {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+}
+
+.npl ::deep .npl-all strong .ly-icon {
+    color: var(--ly-text-2);
+}
+
+.npl ::deep .npl-all span {
+    display: block;
+    margin-top: 6px;
+    color: var(--ly-text-2);
+    font-size: 15px;
+}
+
+.npl ::deep .npl-for {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: 64px;
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 1px solid var(--ly-border);
+}
+
+.npl ::deep .npl-for h3 {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.npl ::deep .venue-types {
+    gap: 8px;
+    margin: 0;
+}
+
+.npl ::deep .venue-type {
+    padding: 6px 12px;
+    border-color: var(--ly-border-strong);
+    background: none;
+    color: var(--ly-text);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.npl ::deep .venue-type svg {
+    color: var(--ly-text-2);
+}
+
+.npl ::deep .venue-types-note {
+    margin-top: 14px;
+    max-width: none;
+    color: var(--ly-text-2);
+    font-size: 15px;
+}
+
+/* Questions */
+
+.npl ::deep .npl-qa {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: 64px;
+    align-items: start;
+}
+
+.npl ::deep .faq {
+    gap: 0;
+    max-width: none;
+    border-top: 1px solid var(--ly-border);
+}
+
+.npl ::deep .faq-item {
+    border: 0;
+    border-bottom: 1px solid var(--ly-border);
+    border-radius: 0;
+    background: none;
+}
+
+.npl ::deep .faq-question {
+    padding: 18px 4px 18px 0;
+    font-size: 17px;
+    font-weight: 560;
+    color: var(--ly-text);
+}
+
+.npl ::deep .faq-question::after {
+    border-color: var(--ly-text-3);
+}
+
+.npl ::deep .faq-question:focus-visible {
+    outline: none;
+    border-radius: var(--ly-r-sm);
+    box-shadow: var(--ly-focus);
+}
+
+.npl ::deep .faq-answer {
+    padding: 0 40px 20px 0;
+    max-width: 68ch;
+    color: var(--ly-text-2);
+    line-height: 1.55;
+}
+
+/* Get in touch: the three steps beside the form. */
+
+.npl ::deep .npl-contact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 64px;
+    align-items: start;
+}
+
+.npl ::deep .steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    margin-top: 32px;
+}
+
+.npl ::deep .npl-qa .steps {
+    margin-top: 0;
+}
+
+.npl ::deep .step {
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+.npl ::deep .step-number {
+    align-items: flex-start;
+    justify-content: flex-start;
+    width: 24px;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    color: var(--ly-text-3);
+    font-family: var(--ly-font-display);
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1.1;
+}
+
+.npl ::deep .step-body {
+    gap: 4px;
+}
+
+.npl ::deep .step-title {
+    margin: 0;
+    font-size: 17px;
+}
+
+.npl ::deep .step-text {
+    color: var(--ly-text-2);
+}
+
+.npl ::deep .npl-mail {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 28px;
+    font-weight: 560;
+    overflow-wrap: anywhere;
+}
+
+.npl ::deep .contact-form {
+    padding: 28px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-surface);
+}
+
+/* Footer */
+
+.npl ::deep .landing-footer {
+    border-top-color: var(--ly-border);
+    background: var(--ly-surface);
+    color: var(--ly-text-2);
+}
+
+.npl ::deep :is(.landing-footer-inner, .landing-footer-bottom) {
+    max-width: 1168px;
+}
+
+.npl ::deep .landing-footer-inner {
+    padding: 48px 24px 32px;
+}
+
+.npl ::deep .landing-footer-name {
+    color: var(--ly-text);
+}
+
+.npl ::deep .landing-footer-tagline {
+    font-size: 14px;
+}
+
+.npl ::deep .landing-footer-group {
+    font-size: 14px;
+    gap: 8px;
+}
+
+.npl ::deep .landing-footer-heading {
+    color: var(--ly-text);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.npl ::deep .landing-footer-group a {
+    color: var(--ly-text-2);
+}
+
+.npl ::deep .landing-footer-group a:is(:hover, :focus-visible) {
+    color: var(--ly-text);
+    text-decoration: none;
+}
+
+/* The preview look has no app-wide footer under this one, so the copyright line always shows. */
+.npl ::deep .landing-footer-bottom {
+    display: block;
+    padding: 16px 24px 28px;
+    border-top: 0;
+    color: var(--ly-text-3);
+    font-size: 13px;
+}
+
+@media (max-width: 767.98px) {
+    .npl {
+        font-size: 15.5px;
+    }
+
+    .npl ::deep .npl-wrap {
+        padding: 0 20px;
+    }
+
+    .npl ::deep .npl-sec {
+        padding: 56px 0;
+    }
+
+    .npl ::deep .npl-title {
+        font-size: 27px;
+    }
+
+    .npl ::deep .npl-hero .npl-wrap {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+    }
+
+    .npl ::deep .npl-hero-text {
+        padding: 40px 0 30px;
+    }
+
+    .npl ::deep .npl-hero h1 {
+        font-size: 38px;
+    }
+
+    .npl ::deep .npl-lede {
+        font-size: 17px;
+    }
+
+    .npl ::deep .npl-links {
+        margin-top: 20px;
+    }
+
+    .npl ::deep .npl-cta .ly-btn {
+        flex: 1 1 100%;
+    }
+
+    /* Badges become rows: no strap, the clip on the corner, the button at the end. */
+    .npl ::deep .npl-badges {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 26px;
+        padding-bottom: 48px;
+    }
+
+    .npl ::deep .npl-strap,
+    .npl ::deep .npl-slot,
+    .npl ::deep .npl-can,
+    .npl ::deep .npl-wide {
+        display: none;
+    }
+
+    .npl ::deep .npl-hang {
+        align-items: flex-start;
+        animation-name: npl-drop;
+        animation-duration: 0.5s;
+    }
+
+    .npl ::deep .npl-clip {
+        width: 30px;
+        height: 30px;
+        margin: 0 0 -15px 22px;
+        border-radius: 9px;
+    }
+
+    .npl ::deep .npl-clip .ly-mark {
+        width: 14px;
+        height: 14px;
+    }
+
+    .npl ::deep .npl-badge {
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr) auto;
+        gap: 0 14px;
+        align-items: center;
+        padding: 24px 14px 14px;
+        text-align: left;
+    }
+
+    .npl ::deep .npl-photo {
+        grid-row: 1 / 3;
+        width: 52px;
+        height: 52px;
+        margin: 0;
+        font-size: 18px;
+    }
+
+    .npl ::deep .npl-who {
+        grid-column: 2;
+        font-size: 18px;
+    }
+
+    .npl ::deep .npl-pos {
+        grid-column: 2;
+        font-size: 14px;
+    }
+
+    .npl ::deep .npl-badge .ly-btn {
+        grid-column: 3;
+        grid-row: 1 / 3;
+        width: auto;
+        min-height: 40px;
+        margin: 0;
+    }
+
+    .npl ::deep .npl-fine {
+        margin-top: 0;
+    }
+
+    .npl ::deep .npl-hero--plain .npl-wrap {
+        padding-bottom: 48px;
+    }
+
+    .npl ::deep .npl-hero-shot {
+        margin-top: 8px;
+    }
+
+    /* A whole desktop screen is unreadable this small: show its content area, closer up. */
+    .npl ::deep :is(.npl-frame:not(.npl-frame--phone), .npl-hero-shot) {
+        aspect-ratio: 5 / 4;
+    }
+
+    .npl ::deep :is(.npl-frame:not(.npl-frame--phone), .npl-hero-shot) img {
+        width: 215%;
+        max-width: none;
+        margin-left: -44%;
+    }
+
+    .npl ::deep .npl-seg {
+        display: flex;
+    }
+
+    .npl ::deep .npl-seg label {
+        padding: 10px 14px;
+    }
+
+    .npl ::deep .npl-phones {
+        display: flex;
+        gap: 14px;
+        max-width: none;
+        margin: 0 -20px;
+        padding: 0 20px 4px;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+    }
+
+    .npl ::deep .npl-phones .npl-frame {
+        flex: none;
+        width: 68%;
+        scroll-snap-align: center;
+    }
+
+    .npl ::deep .npl-all {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .npl ::deep :is(.npl-for, .npl-qa) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+    }
+
+    .npl ::deep .npl-contact {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 36px;
+    }
+
+    .npl ::deep .faq-question {
+        font-size: 16px;
+        padding: 16px 4px 16px 0;
+    }
+
+    .npl ::deep .faq-answer {
+        padding-right: 0;
+    }
+
+    .npl ::deep .contact-form {
+        padding: 20px;
+    }
+
+    .npl ::deep .landing-footer-inner {
+        padding: 36px 20px 20px;
+    }
+
+    .npl ::deep .landing-footer-bottom {
+        padding: 14px 20px 24px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .npl ::deep .npl-hang {
+        animation: none;
+        transition: none;
+    }
+
+    .npl ::deep .npl-hang:hover {
+        rotate: none;
+    }
+}

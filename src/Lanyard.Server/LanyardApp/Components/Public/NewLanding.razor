@@ -1,0 +1,257 @@
+@* The public homepage in the preview look. PublicLanding renders it in place of the classic page and
+   keeps what the two share: the page title, the tags for search engines and the settings. With the
+   demo on, the three demo sign-ins are the top of the page, as staff badges to pick up. *@
+
+@using Lanyard.App.Components.Public.Sections
+
+<div class="npl">
+    <section class="npl-hero @(DemoEnabled ? null : "npl-hero--plain")" id="demo" aria-labelledby="npl-title">
+        <div class="npl-wrap">
+            <div class="npl-hero-text">
+                <p class="npl-kicker">Venue operations for entertainment centres</p>
+                <h1 id="npl-title">Run your whole venue from one app.</h1>
+                @if (DemoEnabled)
+                {
+                    <p class="npl-lede">Pick up a badge and look around Starlight Leisure, a made-up venue. No sign-up.</p>
+                    <div class="npl-links">
+                        <a href="#inside">See what's inside</a>
+                        @if (ContactEmail is not null)
+                        {
+                            <a href="#contact">Get in touch</a>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="npl-lede">
+                        The rota, training and team chat for your staff. The music, lighting, screens and laser tag
+                        scoring for your building. On any phone or desktop.
+                    </p>
+                    <div class="npl-cta">
+                        <LyButton Href="/login" Variant="LyVariant.Primary" Size="LySize.Large" Icon="log-in">Sign in</LyButton>
+                        @if (ContactEmail is not null)
+                        {
+                            <LyButton Href="#contact" Size="LySize.Large">Get in touch</LyButton>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (DemoEnabled)
+            {
+                <div class="npl-badges @(RendererInfo.IsInteractive ? "npl-still" : null)">
+                    @foreach (DemoBadge badge in Badges)
+                    {
+                        string href = $"/api/auth/demo-login?role={badge.Role}";
+                        <div class="npl-hang" style="@($"--npl-drop:{badge.Drop}px")">
+                            <span class="npl-strap" aria-hidden="true"></span>
+                            <span class="npl-clip" aria-hidden="true"><LyMark /></span>
+                            <div class="npl-badge">
+                                <span class="npl-slot" aria-hidden="true"></span>
+                                <span class="npl-photo" aria-hidden="true">@badge.Initials</span>
+                                <span class="npl-who ly-display">@badge.Name</span>
+                                <span class="npl-pos">@badge.Position</span>
+                                <span class="npl-can">@badge.Can</span>
+                                @* A plain link the browser follows itself (the target keeps Blazor's router
+                                   off it: the address is a controller endpoint, not a page), so it works
+                                   before the page is interactive and opens in a new tab when asked to. *@
+                                <a class="ly-btn ly-btn--primary" href="@href" target="_top"
+                                   aria-label="@($"Explore as {badge.As}: {badge.Name}, {badge.Position}")">
+                                    <span class="ly-btn-label">Explore<span class="npl-wide"> as @badge.As</span></span>
+                                </a>
+                            </div>
+                        </div>
+                    }
+                    <p class="npl-fine">
+                        The demo is shared by everyone trying it and resets to fresh sample data every night at
+                        04:00 UK time. Emails aren't sent from it, and there is no kiosk hardware attached, so music
+                        and lighting controls won't play anything. Please don't enter real personal details.
+                    </p>
+                </div>
+            }
+            else
+            {
+                <div class="npl-hero-shot">
+                    @* Not the rota: that is the first picture under "Look inside", just below. *@
+                    @Shot("chat", "Team chat: a site's channel with a pinned message, beside the list of channels and groups.", eager: true)
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="npl-sec" id="inside" aria-labelledby="npl-inside">
+        <div class="npl-wrap">
+            <h2 id="npl-inside" class="npl-title ly-display">Look inside</h2>
+            <div class="npl-tabs">
+                @for (int i = 0; i < Tabs.Length; i++)
+                {
+                    <input type="radio" name="npl-tab" id="@($"npl-tab-{i + 1}")" checked="@(i == 0)" />
+                }
+                <div class="npl-seg">
+                    @for (int i = 0; i < Tabs.Length; i++)
+                    {
+                        <label for="@($"npl-tab-{i + 1}")">@Tabs[i].Label</label>
+                    }
+                </div>
+                @for (int i = 0; i < Tabs.Length; i++)
+                {
+                    LandingTab tab = Tabs[i];
+                    <div class="npl-panel @($"npl-panel-{i + 1}")">
+                        <p><strong>@tab.Title</strong> @tab.Text</p>
+                        @if (tab.Phones is not null)
+                        {
+                            <div class="npl-phones">
+                                @foreach ((string name, string alt) in tab.Phones)
+                                {
+                                    <div class="npl-frame npl-frame--phone">@Shot(name, alt, eager: false)</div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="npl-frame">@Shot(tab.Image!, tab.Alt!, eager: false)</div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section class="npl-sec" id="features" aria-labelledby="features-heading">
+        <div class="npl-wrap">
+            <h2 id="features-heading" class="npl-title ly-display">Everything the venue runs on</h2>
+            <ul class="npl-all">
+                @foreach (Feature feature in Features)
+                {
+                    <li>
+                        <strong><LyIcon Name="@feature.Icon" Size="18" />@feature.Title</strong>
+                        <span>@feature.Description</span>
+                    </li>
+                }
+            </ul>
+            <div class="npl-for">
+                <h3 id="venues-heading">Built for venues like yours</h3>
+                <div role="group" aria-labelledby="venues-heading"><VenueTypes /></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="npl-sec" id="faq" aria-labelledby="faq-heading">
+        <div class="npl-wrap npl-qa">
+            <h2 id="faq-heading" class="npl-title ly-display">Questions venues ask</h2>
+            <Faq />
+        </div>
+    </section>
+
+    @if (ContactEmail is not null)
+    {
+        <section class="npl-sec" id="contact" aria-labelledby="contact-heading">
+            <div class="npl-wrap npl-contact">
+                <div>
+                    <h2 id="contact-heading" class="npl-title ly-display">Get in touch</h2>
+                    <GettingStarted />
+                    <a class="npl-mail" href="@MailTo"><LyIcon Name="mail" Size="16" />@ContactEmail</a>
+                </div>
+                <ContactForm />
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="npl-sec" aria-labelledby="getting-started-heading">
+            <div class="npl-wrap npl-qa">
+                <h2 id="getting-started-heading" class="npl-title ly-display">How to get started</h2>
+                <GettingStarted />
+            </div>
+        </section>
+    }
+
+    <LandingFooter ShowDemo="DemoEnabled" ContactEmail="@ContactEmail" Description="@Description" NewLook="true" />
+</div>
+
+@code {
+    [Parameter] public bool DemoEnabled { get; set; }
+
+    // The homepage's contact address, or null when it has none: then there is no "Get in touch".
+    [Parameter] public string? ContactEmail { get; set; }
+
+    [Parameter] public string? MailTo { get; set; }
+
+    [Parameter, EditorRequired] public required string Description { get; set; }
+
+    private sealed record DemoBadge(string Role, string As, string Initials, string Name, string Position, string Can, int Drop);
+
+    private sealed record LandingTab(string Label, string Title, string Text, string? Image = null, string? Alt = null, (string Name, string Alt)[]? Phones = null);
+
+    private sealed record Feature(string Icon, string Title, string Description);
+
+    // The people the three demo accounts sign in as (DemoSeeder), so the badge a visitor picks is the
+    // person they then are. Drop is how far down each badge hangs.
+    private static readonly DemoBadge[] Badges =
+    [
+        new("admin", "admin", "AM", "Alex Morgan", "Admin",
+            "Everything: company settings, users and roles, the rota, training and the venue controls.", 72),
+        new("manager", "manager", "PP", "Priya Patel", "Duty manager",
+            "Run the rota, approve time off, assign training and manage the team at a location.", 128),
+        new("staff", "staff", "JL", "Jordan Lee", "Marshal",
+            "See your shifts, do your training, request time off and chat with the team.", 44),
+    ];
+
+    // Pictures of the real app from the demo company, in light and in dark, taken by
+    // .claude/scripts/record-video/landing-screenshots.mjs --look new. Re-run it when these screens change.
+    private static readonly LandingTab[] Tabs =
+    [
+        new("Rota", "Rota builder.", "Plan the week for each site, copy last week, and publish when it's ready.",
+            "rota", "The rota builder: a week of shifts for each member of staff, coloured by position."),
+        new("On a phone", "For staff.", "Their badge, their shifts and their training, on their own phone.", Phones:
+        [
+            ("phone-home", "Home on a phone: a member of staff's badge, their next shift and their hours this week."),
+            ("phone-shifts", "My shifts on a phone: this week's shifts, each with Ask to swap and Can't make it."),
+            ("phone-training", "My training on a phone: the courses to do and when each is due."),
+        ]),
+        new("Chat", "Team chat.", "Channels for each site, groups and direct messages.",
+            "chat", "Team chat: a site's channel with a pinned message, beside the list of channels and groups."),
+        new("Automation", "Automation.", "When a game starts, switch the lights and change the playlist.",
+            "automation", "Automation: a rule that changes the lights when a laser tag game starts."),
+        new("Timesheets", "Timesheets.", "Rota hours beside clocked hours, ready to approve and export.",
+            "timesheets", "Timesheets: each person's rota hours beside the hours they clocked."),
+        new("Dashboards", "Dashboards.", "Home screens and venue TVs built from widgets.",
+            "dashboards", "Dashboards: a home screen for the team and a control screen for the venue."),
+    ];
+
+    // The same nine as the classic page (PublicLanding), with Lanyard's own icons.
+    private static readonly Feature[] Features =
+    [
+        new("calendar", "Rotas and clock-in",
+            "Build and publish the rota, let staff swap and pick up open shifts, and clock in on a shared tablet with a PIN."),
+        new("graduation-cap", "Training and compliance",
+            "Write courses with quizzes, assign them by location, track completion and send reminders when they're due."),
+        new("file-text", "Onboarding and documents",
+            "Welcome new starters automatically and keep certificates and right-to-work checks with expiry reminders."),
+        new("messages-square", "Team chat",
+            "Direct messages, group chats and team channels, with pinned posts and shift swap cards."),
+        new("eighth-notes", "Music",
+            "Playlists and a song library played through the venue's speakers, controlled from any phone."),
+        new("lightbulb", "DMX lighting",
+            "A lighting desk in the browser with fixtures, scenes and BPM-synced chases."),
+        new("tv-minimal", "Projection and scoreboards",
+            "Run scoreboards, live camera feeds and media on the venue's screens, with live laser tag scores."),
+        new("workflow", "Automation",
+            "When a game starts, switch the lights and change the playlist: rules that run the venue for you."),
+        new("layout-dashboard", "Dashboards",
+            "Build home screens from widgets: who's on today, training progress, announcements and more."),
+    ];
+
+    // One picture in both themes; the page's theme decides which is shown (and so which is fetched).
+    private static RenderFragment Shot(string name, string alt, bool eager) => __builder =>
+    {
+        <img class="ly-only-light" src="@($"/images/landing/new/{name}-light.webp")" alt="@alt"
+             width="@Width(name)" height="@Height(name)" loading="@(eager ? "eager" : "lazy")" decoding="async" />
+        <img class="ly-only-dark" src="@($"/images/landing/new/{name}-dark.webp")" alt="@alt"
+             width="@Width(name)" height="@Height(name)" loading="lazy" decoding="async" />
+    };
+
+    private static int Width(string name) => name.StartsWith("phone-", StringComparison.Ordinal) ? 780 : 1280;
+
+    private static int Height(string name) => name.StartsWith("phone-", StringComparison.Ordinal) ? 1688 : 800;
+}
