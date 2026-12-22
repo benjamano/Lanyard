@@ -12,7 +12,7 @@ namespace Lanyard.Tests.VirtualKiosk;
 public class PairAndShowScenario : VirtualKioskScenario
 {
     [TestMethod(DisplayName = "Pairs with a code, then fills the screen with its show")]
-    public Task PairAndShow() => RunStepAsync(async () =>
+    public Task PairAndShow() => RunAsync(async () =>
     {
         KioskProcess kiosk = StartKiosk();
 

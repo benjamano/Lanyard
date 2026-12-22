@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
@@ -80,17 +81,36 @@ internal sealed class SoundRecording
         return stretches;
     }
 
-    // Every silence between the first sound and the last one.
-    public IReadOnlyList<SoundStretch> Gaps()
+    // The same in words, from the first sound on. It can end on a silence, which matters as much as
+    // one in the middle: that's music that stopped and never came back.
+    public string Describe(params int[] tones)
     {
-        List<(int Start, int End, bool Silent)> runs = [.. Runs()];
-        int first = runs.FindIndex(x => !x.Silent);
-        int last = runs.FindLastIndex(x => !x.Silent);
-
-        return [.. runs
-            .Where((x, index) => x.Silent && index > first && index < last)
-            .Select(x => new SoundStretch(null, x.Start * SliceLength, x.End * SliceLength))];
+        IReadOnlyList<SoundStretch> heard = FromTheFirstSound(tones);
+        return heard.Count == 0 ? "nothing at all" : string.Join(", ", heard);
     }
+
+    // Fails unless these songs were heard in this order, each right through in one piece with next to
+    // nothing between them, and the last one still playing when the recording stopped.
+    public void AssertPlayedThrough(TimeSpan songLength, params int[] tones)
+    {
+        int[] different = [.. tones.Distinct()];
+        IReadOnlyList<SoundStretch> heard = FromTheFirstSound(different);
+        IReadOnlyList<SoundStretch> songs = [.. heard.Where(x => x.Tone is not null)];
+        string butHeard = $"but this was heard: {Describe(different)}";
+
+        CollectionAssert.AreEqual(tones, songs.Select(x => x.Tone!.Value).ToArray(), $"The music should have been {string.Join(", then ", tones.Select(x => $"{x} Hz"))}, {butHeard}");
+
+        foreach (SoundStretch song in songs.SkipLast(1))
+        {
+            Assert.AreEqual(songLength.TotalSeconds, song.Length.TotalSeconds, 0.25, $"Each song should have played right through, {butHeard}");
+        }
+
+        double longestSilence = heard.Where(x => x.Tone is null).Select(x => x.Length.TotalSeconds).DefaultIfEmpty(0).Max();
+        Assert.IsLessThan(1, longestSilence, $"The music should never have stopped for as long as a second, {butHeard}");
+        Assert.IsGreaterThan(3, songs[^1].Length.TotalSeconds, $"The last song should have kept playing, {butHeard}");
+    }
+
+    private IReadOnlyList<SoundStretch> FromTheFirstSound(int[] tones) => [.. Stretches(tones).SkipWhile(x => x.Tone is null)];
 
     private IEnumerable<(int Start, int End, bool Silent)> Runs()
     {

@@ -22,7 +22,6 @@ public class VirtualKioskHarnessTests
         string[] stretches = [.. recording.Stretches(440, 660).Select(x => x.ToString())];
 
         CollectionAssert.AreEqual(new[] { "silence 0.00-0.50 s", "440 Hz 0.50-2.50 s", "silence 2.50-2.80 s", "660 Hz 2.80-4.80 s", "silence 4.80-5.30 s" }, stretches);
-        Assert.AreEqual("silence 2.50-2.80 s", recording.Gaps().Single().ToString());
     }
 
     [TestMethod]
@@ -31,7 +30,7 @@ public class VirtualKioskHarnessTests
         // 60 ms is one of the kiosk's sound buffers.
         SoundRecording recording = new([.. Tone(440, 1), .. Silence(0.06), .. Tone(440, 1)], SampleRate);
 
-        Assert.AreEqual(0.06, recording.Gaps().Single().Length.TotalSeconds, 0.011);
+        Assert.AreEqual(0.06, recording.Stretches(440, 660).Single(x => x.Tone is null).Length.TotalSeconds, 0.011);
     }
 
     [TestMethod]
@@ -40,7 +39,6 @@ public class VirtualKioskHarnessTests
         SoundRecording recording = new([.. Tone(440, 1), .. Tone(660, 1)], SampleRate);
 
         CollectionAssert.AreEqual(new int?[] { 440, 660 }, recording.Stretches(440, 660).Select(x => x.Tone).ToArray());
-        Assert.IsEmpty(recording.Gaps());
     }
 
     [TestMethod]
@@ -57,7 +55,49 @@ public class VirtualKioskHarnessTests
         SoundRecording recording = new([.. Silence(2)], SampleRate);
 
         Assert.IsNull(recording.Stretches(440, 660).Single().Tone);
-        Assert.IsEmpty(recording.Gaps());
+    }
+
+    [TestMethod]
+    public void Sound_PlaylistPlayedThrough_Passes()
+    {
+        SoundRecording recording = new([.. Silence(1), .. Tone(440, 2), .. Silence(0.1), .. Tone(660, 2), .. Silence(0.1), .. Tone(440, 4)], SampleRate);
+
+        recording.AssertPlayedThrough(TimeSpan.FromSeconds(2), 440, 660, 440);
+    }
+
+    // What the kiosk did when its server came back just before a song ended.
+    [TestMethod]
+    public void Sound_NextSongStopsStraightAwayAndNothingFollows_Fails()
+    {
+        SoundRecording recording = new([.. Tone(440, 2), .. Silence(0.1), .. Tone(660, 0.3), .. Silence(14)], SampleRate);
+
+        AssertFailedException failure = Assert.ThrowsExactly<AssertFailedException>(() => recording.AssertPlayedThrough(TimeSpan.FromSeconds(2), 440, 660));
+        StringAssert.Contains(failure.Message, "660 Hz 2.10-2.40 s, silence 2.40-16.40 s");
+    }
+
+    [TestMethod]
+    public void Sound_SkipInTheMiddleOfASong_Fails()
+    {
+        SoundRecording recording = new([.. Tone(440, 1), .. Silence(0.06), .. Tone(440, 1), .. Tone(660, 4)], SampleRate);
+
+        Assert.ThrowsExactly<AssertFailedException>(() => recording.AssertPlayedThrough(TimeSpan.FromSeconds(2), 440, 660));
+    }
+
+    [TestMethod]
+    public void Sound_SongCutShort_Fails()
+    {
+        SoundRecording recording = new([.. Tone(440, 1), .. Tone(660, 4)], SampleRate);
+
+        Assert.ThrowsExactly<AssertFailedException>(() => recording.AssertPlayedThrough(TimeSpan.FromSeconds(2), 440, 660));
+    }
+
+    [TestMethod]
+    public void Sound_NothingPlayed_Fails()
+    {
+        SoundRecording recording = new([.. Silence(5)], SampleRate);
+
+        AssertFailedException failure = Assert.ThrowsExactly<AssertFailedException>(() => recording.AssertPlayedThrough(TimeSpan.FromSeconds(2), 440));
+        StringAssert.Contains(failure.Message, "nothing at all");
     }
 
     [TestMethod]

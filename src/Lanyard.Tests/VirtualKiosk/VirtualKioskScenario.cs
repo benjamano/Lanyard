@@ -32,6 +32,9 @@ public abstract class VirtualKioskScenario
     public const string ClientFolderVariable = "LANYARD_VIRTUAL_KIOSK_CLIENT";
     public const string OutputFolderVariable = "LANYARD_VIRTUAL_KIOSK_OUTPUT";
 
+    // FTD2XX_NET opens this by itself on a PC that has never had a lighting adapter plugged in.
+    private const string LightingDriverMessage = "Attempting to load FTD2XX.DLL";
+
     // PairingWindow.xaml's background.
     private protected static readonly SKColor PairingScreenColour = SKColor.Parse("#111111");
 
@@ -81,7 +84,7 @@ public abstract class VirtualKioskScenario
             Directory.Delete(Folder, recursive: true);
         }
 
-        await RunStepAsync(async () =>
+        await KeepingFailureAsync(async () =>
         {
             KioskProfile.StartEmpty();
             Desktop.MinimiseEverything();
@@ -148,17 +151,23 @@ public abstract class VirtualKioskScenario
         return kiosk;
     }
 
-    // Stops the server and starts a new one on the same database, as releasing a new version does.
-    // Nothing it kept in memory survives: what's playing, which screens are showing what.
-    private protected async Task RestartServerAsync()
+    // What a release does to a kiosk: every connection drops at once, there's no server while the new
+    // version starts, and it remembers nothing about what was playing or showing.
+    private protected async Task ReleaseNewServerAsync(TimeSpan away)
     {
+        DateTime back = DateTime.UtcNow + away;
+        Cable.Cut();
+
         VirtualKioskServer old = Server;
         await old.DisposeAsync();
         _started.Remove(old);
 
         _server = VirtualKioskServer.Start(_database!, NewLog("server"));
         _started.Insert(_started.IndexOf(Cable), _server);
+
+        await WaitUntilTimeAsync(back);
         Cable.MoveTo(_server.Port);
+        Cable.PlugIn();
     }
 
     // Pairs a new kiosk the way it's done at a venue: read the code off it, approve it as an Admin.
@@ -283,6 +292,18 @@ public abstract class VirtualKioskScenario
 
         Result<bool> playing = await Server.Services.GetRequiredService<IMusicPlayerService>().Play(clientId, playlist.Id);
         Require(playing, "Playing the playlist");
+
+        // The kiosk saves the song it's playing and the one after, which is all it has without a server.
+        await WaitUntilAsync("the songs to be saved on the kiosk", TimeSpan.FromSeconds(30), () => Task.FromResult(KioskProfile.SavedSongs() >= Math.Min(tones.Length, 2)));
+    }
+
+    // Stops recording, keeps it with the pictures, and notes what was heard.
+    private protected SoundRecording StopListening(SoundRecorder recorder)
+    {
+        SoundRecording recording = recorder.Stop(Path.Combine(Folder, "sound.wav"));
+        Note($"Heard: {recording.Describe(TestSongs.LowTone, TestSongs.HighTone)}");
+
+        return recording;
     }
 
     // Waits for the screen to be filled edge to edge with a colour, then keeps a picture of it.
@@ -342,6 +363,16 @@ public abstract class VirtualKioskScenario
         }
     }
 
+    private protected static async Task WaitUntilTimeAsync(DateTime time)
+    {
+        TimeSpan left = time - DateTime.UtcNow;
+
+        if (left > TimeSpan.Zero)
+        {
+            await Task.Delay(left);
+        }
+    }
+
     private protected static T Require<T>(Result<T> result, string doing) =>
         result.IsSuccess ? result.Data! : throw new VirtualKioskException($"{doing} failed: {result.Error}");
 
@@ -358,9 +389,25 @@ public abstract class VirtualKioskScenario
         return _logs[unused] = new LineLog(Path.Combine(Folder, $"{unused}.log"));
     }
 
-    // Runs a scenario's steps, keeping what went wrong for the report: MSTest doesn't give a test's
-    // clean-up the exception. Every scenario's test method is one call to this.
-    private protected async Task RunStepAsync(Func<Task> steps)
+    // Every scenario's test method is one call to this. Whatever the steps check, the kiosk mustn't
+    // end up with a message box open: nobody at a venue is there to press OK.
+    private protected Task RunAsync(Func<Task> steps) => KeepingFailureAsync(async () =>
+    {
+        await steps();
+
+        foreach (string box in Desktop.MessageBoxesOf(KioskProfile.ClientProcessName))
+        {
+            if (!box.StartsWith(LightingDriverMessage, StringComparison.Ordinal))
+            {
+                throw new VirtualKioskException($"The kiosk app has a message box open, which nobody at a venue would be there to close: \"{box}\"");
+            }
+
+            Note($"The kiosk app left a message box open behind its show: \"{box}\"");
+        }
+    });
+
+    // Keeps what went wrong for the report: MSTest doesn't give a test's clean-up the exception.
+    private async Task KeepingFailureAsync(Func<Task> steps)
     {
         try
         {
@@ -401,7 +448,7 @@ public abstract class VirtualKioskScenario
         TestContext.WriteLine($"Pictures, logs and recordings: {Folder}");
     }
 
-    // report.json, which .github/scripts/virtual-kiosk-comment.mjs turns into the pull request comment.
+    // report.json, which .github/scripts/virtual-kiosk/comment.mjs turns into the pull request comment.
     private sealed record ReportPicture(string File, string Small, string Caption, string Size);
 
     private sealed record ReportScenario(string Name, bool Passed, double Seconds, string? Failure, IReadOnlyList<string> Notes, IReadOnlyList<ReportPicture> Pictures);

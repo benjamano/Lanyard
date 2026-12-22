@@ -38,7 +38,7 @@ internal sealed class SoundRecorder : IDisposable
         catch (Exception ex)
         {
             recorder.Dispose();
-            throw new VirtualKioskException($"Couldn't record the sound card ({ex.Message}). The virtual kiosk needs one; on GitHub, setup-sound-card.ps1 adds it.");
+            throw new VirtualKioskException($"Couldn't record the sound card ({ex.Message}). The virtual kiosk needs one; on GitHub, prepare-pc.ps1 adds one.");
         }
     }
 

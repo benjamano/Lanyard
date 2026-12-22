@@ -10,12 +10,14 @@ internal sealed class KioskProcess : IAsyncDisposable
     private readonly nint _job;
 
     public LineLog Output { get; }
+    public int Id { get; }
 
     private KioskProcess(Process process, nint job, LineLog output)
     {
         _process = process;
         _job = job;
         Output = output;
+        Id = process.Id;
     }
 
     public static KioskProcess Start(string program, Uri server, LineLog output)
