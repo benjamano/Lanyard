@@ -28,9 +28,10 @@ To retire it, delete the Classic column, `UiPreference` and the `Look.IsNew` bra
 - **Hairlines, not shadows.** Cards are separated by 1px borders; shadows are for things that float
   (menus, the search palette, dialogs).
 - **Quiet type.** Inter, 14px body, sentence case everywhere, tight tracking on headings, tabular
-  figures for numbers (`.ly-num`). Page titles and big numbers, and nothing else, are in the display
-  face, Outfit (`--ly-font-display`): `LyPageHeader` and `LyStat` use it already, any `<h1>` gets it,
-  and `.ly-display` puts it on a title or figure that is neither.
+  figures for numbers (`.ly-num`). Titles (pages and dialogs), big numbers and the name on a badge,
+  and nothing else, are in the display face, Outfit (`--ly-font-display`): `LyPageHeader`, `LyStat`
+  and dialog titles use it already, any `<h1>` gets it, and `.ly-display` puts it on a title or
+  figure that is none of those. Titles are 650 at -0.02em, numbers 600 at -0.015em.
 - **Phone is a first-class layout,** not a squashed desktop one. Check both, in light and dark.
 
 ## Where things live

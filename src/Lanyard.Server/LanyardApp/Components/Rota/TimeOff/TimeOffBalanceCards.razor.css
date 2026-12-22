@@ -51,3 +51,9 @@
     font-size: 0.85rem;
     color: var(--colorNeutralForeground3);
 }
+
+/* Preview look: big numbers share one weight (see .ly-stat-value). */
+html[data-look="new"] .balance-figure {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+}

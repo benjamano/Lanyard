@@ -55,8 +55,11 @@
        app's stylesheets so it wins ties. *@
     @if (UsesNewLook)
     {
-        <link rel="preload" href="@Assets["lib/inter/5.3.0/inter-latin-opsz-normal.woff2"]" as="font" type="font/woff2" crossorigin />
-        <link rel="preload" href="@Assets["lib/outfit/5.3.1/outfit-latin-wght-normal.woff2"]" as="font" type="font/woff2" crossorigin />
+        @* Plain paths, not @Assets: a preload only counts if the stylesheet asks for the very same URL,
+           and lanyard-ui.css can't carry fingerprinted names. A fingerprinted preload is downloaded,
+           thrown away, and the font is fetched a second time. *@
+        <link rel="preload" href="lib/inter/5.3.0/inter-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href="lib/outfit/5.3.1/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="stylesheet" href="@Assets["css/lanyard-ui.css"]" />
     }
     @* Quill's content styles (lists, alignment, indents) for saved rich text shown read-only in .ql-editor

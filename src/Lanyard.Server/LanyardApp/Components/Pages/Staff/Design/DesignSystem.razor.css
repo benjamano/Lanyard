@@ -94,6 +94,15 @@
     padding-top: 0;
 }
 
+/* One class per step of the type scale: its size token and the weight it is normally set in. */
+.design-type-3xl { font-size: var(--ly-text-3xl); font-weight: 650; letter-spacing: -0.02em; }
+.design-type-2xl { font-size: var(--ly-text-2xl); font-weight: 600; letter-spacing: -0.015em; }
+.design-type-xl { font-size: var(--ly-text-xl); font-weight: 600; }
+.design-type-lg { font-size: var(--ly-text-lg); font-weight: 500; }
+.design-type-md { font-size: var(--ly-text-md); font-weight: 400; }
+.design-type-sm { font-size: var(--ly-text-sm); font-weight: 500; }
+.design-type-xs { font-size: var(--ly-text-xs); font-weight: 500; }
+
 .design-icons {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));

@@ -288,3 +288,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* Preview look: the same weight as the real badge on Home. */
+html[data-look="new"] .bp-badge-name {
+    font-weight: 650;
+    letter-spacing: -0.015em;
+}

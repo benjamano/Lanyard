@@ -1272,3 +1272,8 @@ html[data-look="new"] .music-page ::deep .music-kiosk-chip.is-selected {
 }
 
 html[data-look="new"] .music-page ::deep .music-kiosk-chip .music-kiosk-chip-song { font-style: normal; color: var(--ly-text-3); }
+
+html[data-look="new"] .music-page ::deep .music-tracks-title {
+    font-weight: 650;
+    letter-spacing: -0.02em;
+}

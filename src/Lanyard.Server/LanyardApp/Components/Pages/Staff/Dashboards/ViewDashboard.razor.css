@@ -81,7 +81,7 @@ html[data-look="new"] .view-dashboard-header {
 
 html[data-look="new"] .view-dashboard-title {
     font-size: var(--ly-text-2xl);
-    font-weight: 700;
+    font-weight: 650;
     letter-spacing: -0.02em;
     color: var(--ly-text);
 }

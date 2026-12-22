@@ -240,7 +240,7 @@ body:has(.ly-shell) {
 /* A page's title is in the display face wherever it is written, including pages still drawn with
    Fluent text (its title sizes are 28px and up). Headings inside text people wrote - course
    sections, dashboard text - stay in the text face. */
-:where(body:has(.ly-shell)) h1:not(.ql-editor h1),
+:where(body:has(.ly-shell)) h1:where(:not(.ql-editor h1)),
 :where(body:has(.ly-shell)) fluent-text:is([size="700"], [size="800"], [size="900"], [size="1000"]) {
     font-family: var(--ly-font-display);
 }
@@ -750,6 +750,9 @@ body:has(.ly-shell) .fluent-data-grid td {
 .ly-badge {
     --_c: var(--ly-text-2);
     display: inline-flex;
+    /* A badge can sit inside a page title, which is in the display face with tight tracking. */
+    font-family: var(--ly-font);
+    letter-spacing: normal;
     align-items: center;
     gap: 6px;
     height: 22px;

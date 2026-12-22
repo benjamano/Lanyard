@@ -163,9 +163,9 @@
 .cl-summary-value {
     font-family: var(--ly-font-display);
     font-size: var(--ly-text-2xl);
-    font-weight: 620;
+    font-weight: 600;
     line-height: 1.1;
-    letter-spacing: -0.024em;
+    letter-spacing: -0.015em;
     font-variant-numeric: tabular-nums;
     color: var(--ly-text);
 }
