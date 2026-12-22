@@ -12,7 +12,7 @@
 
 .show-stage {
     position: absolute;
-    inset: 0;
+    inset: 0 0 12px 0;
     visibility: hidden;
     --show-transition: 600ms;
 }
