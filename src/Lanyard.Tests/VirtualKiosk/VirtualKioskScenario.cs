@@ -366,7 +366,7 @@ public abstract class VirtualKioskScenario
         }
     }
 
-    private static string NameOf(OpenWindow window) =>
+    private protected static string NameOf(OpenWindow window) =>
         window.Words.Contains(LogWindowTitle, StringComparison.OrdinalIgnoreCase) ? "the kiosk app's own log window" : window.ToString();
 
     private protected void KeepPicture(DesktopScreenshot screen, string caption)

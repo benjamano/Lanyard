@@ -10,10 +10,16 @@ public class InFrontScenario : VirtualKioskScenario
 {
     private const string PopUpWords = "Not the kiosk";
 
+    // ProjectionWindow.xaml's title.
+    private const string ShowWindowTitle = "Lanyard Projection";
+
     private static readonly SKColor Teal = SKColor.Parse("#0E6B6B");
 
     // The kiosk app looks at what's in front once a second.
     private static readonly TimeSpan LongEnoughToNotice = TimeSpan.FromSeconds(3);
+
+    // Long enough for Windows to have put its taskbar back, if it were going to.
+    private static readonly TimeSpan LongEnoughToSettle = TimeSpan.FromSeconds(8);
 
     // How long the kiosk app goes on counting the PC as in use after the last touch.
     private static readonly TimeSpan InUseFor = TimeSpan.FromMinutes(2);
@@ -24,17 +30,7 @@ public class InFrontScenario : VirtualKioskScenario
     [TestMethod(DisplayName = "Other windows open over the show: it stays in front, and steps back while somebody uses the PC")]
     public Task StaysInFront() => RunAsync(async () =>
     {
-        // Paired on its own first, as in WatchdogScenario, then started as a venue PC starts it,
-        // which is what gives the kiosk app a log window.
-        KioskProcess kiosk = StartKiosk();
-        Guid clientId = await PairAsync(kiosk);
-        await ShowAsync(clientId, new TestScene(Teal, "On all day", TimeSpan.FromMinutes(10)));
-        await SeeAsync(Teal, "Paired and showing its show");
-        await kiosk.KillAsync();
-
-        Stopwatch sinceItStarted = Stopwatch.StartNew();
-        StartKiosk("LanyardClient.Watchdog.exe");
-        await SeeAsync(Teal, "Started as a venue PC starts it");
+        Stopwatch sinceItStarted = await StartAsAVenuePcAsync();
 
         nint logWindow = 0;
         await WaitUntilAsync("the kiosk app's log window to open", TimeSpan.FromSeconds(30), () => Task.FromResult((logWindow = Desktop.WindowTitled(LogWindowTitle)) != 0));
@@ -61,10 +57,7 @@ public class InFrontScenario : VirtualKioskScenario
             await Task.Delay(LongEnoughToNotice);
             await SeeAsync(Teal, "The app's own log window put on top of the pile: the show is still in front");
 
-            if (Desktop.SinceLastUsed() < sinceItStarted.Elapsed)
-            {
-                throw new VirtualKioskException("Somebody used this PC's mouse or keyboard while this was running, which lets other windows in front of the show, as it's meant to. Run it again with hands off.");
-            }
+            RequireHandsOff(sinceItStarted);
 
             // Somebody sits down at the PC.
             Desktop.MoveTheMouse();
@@ -119,6 +112,95 @@ public class InFrontScenario : VirtualKioskScenario
             }
         }
     });
+
+    // Nobody is at a venue's PC, but its mouse gets knocked, or somebody dusts the keyboard. Windows
+    // counts that as the PC being used, so the show stops being always-on-top for two minutes. With
+    // nothing else open there's nothing to let through, and the people watching the screen
+    // shouldn't be able to tell: no taskbar, no log window.
+    [TestMethod(DisplayName = "The mouse gets knocked with nothing else open: the show stays as it is")]
+    public Task MouseKnocked() => RunAsync(async () =>
+    {
+        Stopwatch sinceItStarted = await StartAsAVenuePcAsync();
+
+        nint show = 0;
+        await WaitUntilAsync("the show's window to open", TimeSpan.FromSeconds(30), () => Task.FromResult((show = Desktop.WindowTitled(ShowWindowTitle)) != 0));
+
+        RequireHandsOff(sinceItStarted);
+        await KnockTheMouseAsync(show, "first");
+        await SeeAsync(Teal, "The mouse gets knocked: nothing on the screen changes");
+
+        // By the second knock the show has stepped back and come forward once already, which is
+        // how a venue's screen spends most of its day.
+        await KnockTheMouseAsync(show, "second");
+        await SeeAsync(Teal, "Knocked again two minutes later: still nothing changes");
+    });
+
+    // Waits for the show to be always-on-top, as it is while nobody is using the PC, knocks the
+    // mouse, and watches what's in front of the show until Windows has had time to react.
+    private async Task KnockTheMouseAsync(nint show, string which)
+    {
+        await WaitUntilAsync("the show to be always-on-top while nobody is using the PC", InUseFor + TimeSpan.FromSeconds(30), () => Task.FromResult(Desktop.IsAlwaysOnTop(show)));
+
+        Desktop.MoveTheMouse();
+
+        Stopwatch sinceTheKnock = Stopwatch.StartNew();
+        TimeSpan? steppedBackAfter = null;
+        OpenWindow? inFrontLastTime = null;
+
+        while (sinceTheKnock.Elapsed < LongEnoughToSettle)
+        {
+            OpenWindow? inFront = Desktop.InFrontOf(KioskProfile.ClientProcessName);
+
+            // Twice running, so it's something a person would see and not one odd reading.
+            if (inFront is not null && inFrontLastTime is not null)
+            {
+                throw new VirtualKioskException($"With nothing else open, {NameOf(inFront)} was in front of the show {sinceTheKnock.Elapsed.TotalSeconds:0.0} seconds after the mouse was knocked the {which} time.");
+            }
+
+            inFrontLastTime = inFront;
+
+            if (steppedBackAfter is null && !Desktop.IsAlwaysOnTop(show))
+            {
+                steppedBackAfter = sinceTheKnock.Elapsed;
+            }
+
+            await Task.Delay(200);
+        }
+
+        // Otherwise the kiosk app never noticed the mouse, and this showed nothing.
+        if (steppedBackAfter is not TimeSpan after)
+        {
+            throw new VirtualKioskException($"The show was still always-on-top {LongEnoughToSettle.TotalSeconds:0} seconds after the mouse was knocked the {which} time, so this didn't see what a knocked mouse does.");
+        }
+
+        Note($"The {which} knock: the show stopped being always-on-top {after.TotalSeconds:0.0} seconds later, and nothing came in front of it.");
+    }
+
+    // Paired on its own first, as in WatchdogScenario, then started as a venue PC starts it, which
+    // is what gives the kiosk app a log window. Returns a clock started just before that.
+    private async Task<Stopwatch> StartAsAVenuePcAsync()
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        await ShowAsync(clientId, new TestScene(Teal, "On all day", TimeSpan.FromMinutes(10)));
+        await SeeAsync(Teal, "Paired and showing its show");
+        await kiosk.KillAsync();
+
+        Stopwatch sinceItStarted = Stopwatch.StartNew();
+        StartKiosk("LanyardClient.Watchdog.exe");
+        await SeeAsync(Teal, "Started as a venue PC starts it");
+
+        return sinceItStarted;
+    }
+
+    // The kiosk app only keeps its show always-on-top while nobody has touched the PC.
+    private static void RequireHandsOff(Stopwatch sinceItStarted)
+    {
+        if (Desktop.SinceLastUsed() < sinceItStarted.Elapsed)
+        {
+            throw new VirtualKioskException("Somebody used this PC's mouse or keyboard while this was running, which lets other windows in front of the show, as it's meant to. Run it again with hands off.");
+        }
+    }
 
     private void KeepPictureOfTheScreen(string caption)
     {
