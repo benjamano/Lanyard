@@ -168,7 +168,7 @@ public class MusicControlHandler : IDisposable
             });
         });
 
-        connection.On("LoadPlaylist", (Dictionary<Guid, Guid> songList) =>
+        connection.On("LoadPlaylists", (Dictionary<Guid, Guid> songList) =>
         {
             _logger.LogInformation("Received LOADPLAYLIST command");
             _commands.EnqueueLoad("LoadPlaylist", ct => LoadPlaylistAsync(songList, ct));
