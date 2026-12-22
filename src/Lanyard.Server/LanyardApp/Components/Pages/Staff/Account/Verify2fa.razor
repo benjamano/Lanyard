@@ -31,11 +31,11 @@
                     <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6">
                         <FluentButton Appearance="@(selectedProvider == TokenOptions.DefaultAuthenticatorProvider ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
                                       OnClick="@(() => selectedProvider = TokenOptions.DefaultAuthenticatorProvider)">
-                            Authenticator App
+                            Authenticator app
                         </FluentButton>
                         <FluentButton Appearance="@(selectedProvider == TokenOptions.DefaultEmailProvider ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
                                       OnClick="@(() => selectedProvider = TokenOptions.DefaultEmailProvider)">
-                            Email Code
+                            Email code
                         </FluentButton>
                     </FluentStack>
                 }

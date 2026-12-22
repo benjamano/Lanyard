@@ -4,7 +4,7 @@
 @inject IClockInPinService _clockInPinService
 
 <div class="pin-editor">
-    <FluentText Style="color: var(--colorNeutralForeground3);">
+    <FluentText Class="account-intro" Style="color: var(--colorNeutralForeground3);">
         @if (SetByManager)
         {
             <text>The 4-6 digit PIN this person types on the clock-in terminal after tapping their name. Only the person and their managers should know it.</text>

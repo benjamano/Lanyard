@@ -1,7 +1,7 @@
 ﻿@inject IDashboardService DashboardService
 
 <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Start" VerticalGap="8" Width="100%">
-    <FluentText>
+    <FluentText Class="account-intro">
         Choose a dashboard to show when you open Lanyard. It replaces the standard home page and its widgets stay live, so
         you can use them without leaving this screen.
     </FluentText>
@@ -14,7 +14,7 @@
     {
         <FluentSelect TOption="string"
                       TValue="string"
-                      Label="Home Screen"
+                      Label="Home screen"
                       Value="@_selectedValue"
                       ValueChanged="OnSelectionChanged"
                       Disabled="@(!_dashboards.Any())"
