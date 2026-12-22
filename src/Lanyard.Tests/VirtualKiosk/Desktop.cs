@@ -24,6 +24,9 @@ internal static class Desktop
     private const int MessageBoxTextId = 0xFFFF;
     private const string TaskbarClass = "Shell_TrayWnd";
     private const uint WholeWindow = 2;
+    private const uint KeepSizeAndPlace = 0x0001 | 0x0002;
+    private const uint WithoutTheKeyboard = 0x0010;
+    private const uint MouseMoved = 0x0001;
     private static readonly nint PerMonitorAwareV2 = -4;
 
     // How far apart to look, in pixels: no window worth worrying about fits in between.
@@ -149,6 +152,51 @@ internal static class Desktop
 
     public static void Close(OpenWindow window) => PostMessage(window.Handle, CloseMessage, 0, 0);
 
+    // The first window anybody can see with these words in its title, or 0. A program's log window is
+    // titled with the program's path.
+    public static nint WindowTitled(string words)
+    {
+        nint found = 0;
+
+        EnumWindows((window, _) =>
+        {
+            if (IsWindowVisible(window) && TextOf(window).Contains(words, StringComparison.OrdinalIgnoreCase))
+            {
+                found = window;
+            }
+
+            return found == 0;
+        }, 0);
+
+        return found;
+    }
+
+    // To the top of the pile of ordinary windows, without moving it, sizing it or giving it the
+    // keyboard: where Windows now and then leaves a window nobody asked for.
+    public static void PutOnTop(nint window) => SetWindowPos(window, 0, 0, 0, 0, 0, KeepSizeAndPlace | WithoutTheKeyboard);
+
+    // A nudge of the mouse and back, which is all it takes for Windows to count the PC as in use.
+    public static void MoveTheMouse()
+    {
+        Input[] nudges = [Nudge(1), Nudge(-1)];
+
+        if (SendInput((uint)nudges.Length, nudges, Marshal.SizeOf<Input>()) != nudges.Length)
+        {
+            throw new VirtualKioskException("Windows wouldn't take a mouse movement from the test, so it couldn't act as somebody using the PC.");
+        }
+    }
+
+    // How long since anybody used this PC's keyboard or mouse.
+    public static TimeSpan SinceLastUsed()
+    {
+        LastInput last = new() { Size = (uint)Marshal.SizeOf<LastInput>() };
+
+        // Both count milliseconds since Windows started, and wrap round together.
+        return GetLastInputInfo(ref last) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - last.Time)) : TimeSpan.MaxValue;
+    }
+
+    private static Input Nudge(int right) => new() { Type = 0, Mouse = new MouseInput { X = right, Flags = MouseMoved } };
+
     // Without this, Windows tells the test host about a smaller screen when text is scaled up.
     private static T InRealPixels<T>(Func<T> look)
     {
@@ -237,6 +285,43 @@ internal static class Desktop
         public int Right;
         public int Bottom;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int X;
+        public int Y;
+        public uint Data;
+        public uint Flags;
+        public uint Time;
+        public nuint ExtraInfo;
+    }
+
+    // INPUT, with only the mouse's part of it: the biggest, so the size is right for all three.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint Type;
+        public MouseInput Mouse;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInput
+    {
+        public uint Size;
+        public uint Time;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint SendInput(uint count, [In] Input[] inputs, int size);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInput last);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
 
     [DllImport("user32.dll")]
     private static extern nint SetThreadDpiAwarenessContext(nint context);
