@@ -20,7 +20,9 @@
             @if (preview is null && errorMessage is null)
             {
                 <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                    <FluentSpinner />
+                    <LyLoading Shape="LySkeletonShape.Lines" Count="4">
+                        <FluentSpinner />
+                    </LyLoading>
                     <FluentText>Working out who could work each shift...</FluentText>
                 </FluentStack>
             }

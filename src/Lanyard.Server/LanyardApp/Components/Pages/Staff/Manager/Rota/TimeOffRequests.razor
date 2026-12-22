@@ -83,10 +83,12 @@
     }
     else if (views is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Tiles" Count="3">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else if (views.Count == 0)
     {
@@ -105,12 +107,12 @@
     }
     else
     {
-        <div class="request-cards">
+        <div class="request-cards" data-ly-flow>
             @foreach (TimeOffRequestView view in views)
             {
                 TimeOffRequest request = view.Request;
 
-                <section class="request-card">
+                <section @key="request.Id" class="request-card">
                     <div class="request-card-top">
                         <div class="request-who">
                             <div class="request-name">@view.DisplayName</div>

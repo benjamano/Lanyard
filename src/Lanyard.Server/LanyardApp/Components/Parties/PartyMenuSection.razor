@@ -19,19 +19,22 @@
         <div class="menu-empty">Nothing added yet.</div>
     }
 
-    <ul class="menu-items">
+    @* One <li> for each item whether it is being edited or not, so the row keeps its place (and
+       its @key) when the form opens in it. *@
+    <ul class="menu-items" data-ly-flow>
         @for (int i = 0; i < shown.Count; i++)
         {
             PartyMenuItem item = shown[i];
             int index = i;
+            bool isEditing = editing is not null && editing.Id == item.Id;
 
-            @if (editing is not null && editing.Id == item.Id)
-            {
-                <li class="menu-item menu-item-editing">@EditForm()</li>
-            }
-            else
-            {
-                <li class="menu-item">
+            <li @key="item.Id" class="menu-item @(isEditing ? "menu-item-editing" : null)">
+                @if (isEditing)
+                {
+                    @EditForm()
+                }
+                else
+                {
                     <div class="menu-item-text">
                         <div class="menu-item-name">
                             @item.Name
@@ -59,13 +62,13 @@
                         <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Delete())" Title="@($"Remove {item.Name}")"
                                       Disabled="@isBusy" OnClick="@(() => RemoveAsync(item))" />
                     </div>
-                </li>
-            }
+                }
+            </li>
         }
 
         @if (editing is not null && editing.Id == Guid.Empty)
         {
-            <li class="menu-item menu-item-editing">@EditForm()</li>
+            <li @key="Guid.Empty" class="menu-item menu-item-editing">@EditForm()</li>
         }
     </ul>
 

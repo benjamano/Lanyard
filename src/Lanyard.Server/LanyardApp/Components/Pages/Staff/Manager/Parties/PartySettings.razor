@@ -60,10 +60,12 @@
     }
     else if (settings is null || scope is null || locationId is not int location)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {

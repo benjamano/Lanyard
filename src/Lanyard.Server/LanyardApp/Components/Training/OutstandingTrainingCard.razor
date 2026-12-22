@@ -10,9 +10,11 @@
 
     @if (isLoading)
     {
-        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-            <FluentSpinner />
-        </FluentStack>
+        <LyLoading Count="3">
+            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+                <FluentSpinner />
+            </FluentStack>
+        </LyLoading>
     }
     else if (outstandingAssignments.Count == 0)
     {

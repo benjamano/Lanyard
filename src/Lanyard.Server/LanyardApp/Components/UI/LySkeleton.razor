@@ -1,0 +1,80 @@
+@* What is on its way, drawn as flat blocks in its shape, while a page or a card loads: Rows for a
+   list, Fields for a form, Table for a grid, Tiles for cards, Lines for anything else. Card draws
+   the card the content will arrive in. *@
+
+<div class="@CssClass" role="status" @attributes="AdditionalAttributes">
+    @switch (Shape)
+    {
+        case LySkeletonShape.Rows:
+            @for (int i = 0; i < Count; i++)
+            {
+                <div class="ly-skel-row" aria-hidden="true">
+                    @if (Leading)
+                    {
+                        <span class="ly-skeleton ly-skel-lead"></span>
+                    }
+                    <span class="ly-skel-main">
+                        <span class="ly-skeleton ly-skel-title"></span>
+                        <span class="ly-skeleton ly-skel-meta"></span>
+                    </span>
+                    <span class="ly-skeleton ly-skel-end"></span>
+                </div>
+            }
+            break;
+
+        case LySkeletonShape.Fields:
+            @for (int i = 0; i < Count; i++)
+            {
+                <div class="ly-skel-field" aria-hidden="true">
+                    <span class="ly-skeleton ly-skel-label"></span>
+                    <span class="ly-skeleton ly-skel-input"></span>
+                </div>
+            }
+            break;
+
+        case LySkeletonShape.Table:
+            @for (int i = 0; i <= Count; i++)
+            {
+                <div class="ly-skel-tr" aria-hidden="true">
+                    <span class="ly-skeleton"></span><span class="ly-skeleton"></span><span class="ly-skeleton"></span><span class="ly-skeleton"></span>
+                </div>
+            }
+            break;
+
+        case LySkeletonShape.Tiles:
+            @for (int i = 0; i < Count; i++)
+            {
+                <span class="ly-skeleton ly-skel-tile" aria-hidden="true"></span>
+            }
+            break;
+
+        default:
+            @for (int i = 0; i < Count; i++)
+            {
+                <span class="ly-skeleton" aria-hidden="true"></span>
+            }
+            break;
+    }
+    @* Last, so the blocks above can be counted from the first child. *@
+    <span class="ly-sr-only">@Label</span>
+</div>
+
+@code {
+    [Parameter] public LySkeletonShape Shape { get; set; } = LySkeletonShape.Rows;
+
+    // How many rows, fields, tiles or lines. A table also gets its header.
+    [Parameter] public int Count { get; set; } = 4;
+
+    // Rows only: a round block at the start of each row, where an avatar or an icon will be.
+    [Parameter] public bool Leading { get; set; }
+
+    [Parameter] public bool Card { get; set; }
+
+    // What a screen reader hears instead of the blocks.
+    [Parameter] public string Label { get; set; } = "Loading";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string CssClass =>
+        $"ly-skel ly-skel--{Shape.ToString().ToLowerInvariant()}{(Card ? Shape is LySkeletonShape.Rows or LySkeletonShape.Table ? " ly-card ly-card--flush" : " ly-card" : "")} {Class}".TrimEnd();
+}

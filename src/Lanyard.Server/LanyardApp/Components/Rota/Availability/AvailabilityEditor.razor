@@ -9,10 +9,12 @@
     }
     else if (rows is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Count="3">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {
@@ -65,10 +67,10 @@
         }
         else
         {
-            <ul class="availability-list">
+            <ul class="availability-list" data-ly-flow>
                 @foreach (StaffAvailability row in rows)
                 {
-                    <li class="availability-item">
+                    <li @key="row.Id" class="availability-item">
                         <div class="availability-main">
                             <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(row.Kind == AvailabilityKind.Unavailable ? BadgeColor.Warning : BadgeColor.Success)">
                                 @(row.Kind == AvailabilityKind.Unavailable ? "Can't work" : "Prefers")

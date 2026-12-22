@@ -30,7 +30,9 @@
             @if (result is null && errorMessage is null)
             {
                 <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
-                    <FluentSpinner />
+                    <LyLoading Shape="LySkeletonShape.Lines" Count="4">
+                        <FluentSpinner />
+                    </LyLoading>
                     <FluentText>Reading the rota and trying the templates out...</FluentText>
                 </FluentStack>
             }

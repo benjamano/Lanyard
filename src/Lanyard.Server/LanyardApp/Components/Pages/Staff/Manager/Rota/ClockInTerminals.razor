@@ -39,7 +39,7 @@
 
     @if (terminals is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+        <LySkeleton Card="true" Count="3" />
     }
     else if (terminals.Count == 0)
     {

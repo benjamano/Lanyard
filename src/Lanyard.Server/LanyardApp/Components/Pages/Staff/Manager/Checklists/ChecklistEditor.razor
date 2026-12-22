@@ -45,10 +45,12 @@
     }
     else if (!loaded)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {
@@ -162,12 +164,12 @@
                 }
                 else
                 {
-                    <ol class="task-list" aria-label="Tasks">
+                    <ol class="task-list" aria-label="Tasks" data-ly-flow>
                         @for (int i = 0; i < tasks.Count; i++)
                         {
                             ChecklistTask task = tasks[i];
                             int index = i;
-                            <li class="task-item">
+                            <li @key="task.Id" class="task-item">
                                 <span class="task-number" aria-hidden="true">@(index + 1)</span>
                                 <div class="task-info">
                                     <span class="task-title">@task.Title</span>

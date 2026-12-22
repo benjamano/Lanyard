@@ -7,21 +7,23 @@
    could answer, and their own requests still in progress. Refreshes live as requests change. *@
 @if (market is null)
 {
-    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-        <FluentSpinner />
-        <FluentText>Loading...</FluentText>
-    </FluentStack>
+    <LyLoading Card="true" Count="3">
+        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+            <FluentSpinner />
+            <FluentText>Loading...</FluentText>
+        </FluentStack>
+    </LyLoading>
 }
 else
 {
     <div class="grabs">
         @if (market.MyClaims.Count > 0)
         {
-            <section class="grabs-section">
+            <section class="grabs-section" data-ly-flow>
                 <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Your requests</FluentText>
                 @foreach (MyClaimView mine in market.MyClaims)
                 {
-                    <div class="grab-card">
+                    <div @key="mine.Claim.Id" class="grab-card">
                         <div class="grab-card-top">
                             <div>
                                 <div class="grab-kind">@KindLabel(mine.Claim)</div>
@@ -72,7 +74,7 @@ else
             </section>
         }
 
-        <section class="grabs-section">
+        <section class="grabs-section" data-ly-flow>
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Open shifts</FluentText>
             @if (market.OpenShifts.Count == 0)
             {
@@ -80,7 +82,7 @@ else
             }
             @foreach (OpenShiftView open in market.OpenShifts)
             {
-                <div class="grab-card @(open.NotEligibleReason is not null ? "is-unavailable" : string.Empty)">
+                <div @key="open.Shift.Id" class="grab-card @(open.NotEligibleReason is not null ? "is-unavailable" : string.Empty)">
                     <div class="grab-card-top">
                         <div>
                             <div class="grab-shift">@open.Shift.Describe()</div>
@@ -154,7 +156,7 @@ else
             }
         </section>
 
-        <section class="grabs-section">
+        <section class="grabs-section" data-ly-flow>
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Swaps you could help with</FluentText>
             @if (market.SwapRequests.Count == 0)
             {
@@ -162,7 +164,7 @@ else
             }
             @foreach (SwapRequestView swap in market.SwapRequests)
             {
-                <div class="grab-card">
+                <div @key="swap.Swap.Id" class="grab-card">
                     <div class="grab-card-top">
                         <div>
                             <div class="grab-kind">@swap.RequesterName wants to swap</div>

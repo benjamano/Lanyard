@@ -64,9 +64,14 @@ theme service) and `html[data-app-theme]` (set before first paint by `bootCloak.
 | `LySegmented` | A small set of mutually exclusive options (Week / Day / List). |
 | `LyAvatar`, `LyKbd` | Initials on a stable colour; a keyboard key. |
 | `LyUndoToast` | "Deleted. Undo", once, in the shell. Pages never render it: they call `_undoService` (see below). |
+| `LySkeleton` | What is on its way while a page, a card or a dialog loads, as flat blocks in its shape. `Shape` Rows / Table / Fields / Lines / Tiles, `Count`, `Leading` (rows with an avatar or icon), `Card` (draws the card too). See Motion. |
+| `LyLoading` | The same, in a component both looks share: the skeleton in the new look, its own content (the classic spinner) in the classic one. |
+| `LyRoll` | A number that rolls to its next value when it changes. `Pop` for a count that isn't always there. See Motion. |
+| `LyReconnect` | "Reconnecting…" along the top when the connection drops. Once, in `App.razor`. |
 
 CSS-only patterns: `.ly-list` / `.ly-list-row` (rows in a card), `.ly-table`, `.ly-grid--2/3/4`,
-`.ly-stack`, `.ly-row`, `.ly-skeleton`, `.ly-progress`, `.ly-count`, `.ly-container` (max-width page body).
+`.ly-stack`, `.ly-row`, `.ly-skeleton` (one block of a skeleton), `.ly-progress`, `.ly-count`,
+`.ly-container` (max-width page body).
 
 ## Undo instead of "Are you sure?"
 
@@ -133,6 +138,57 @@ Resting the pointer or the keyboard on the toast stops its clock, and so does an
 toast while it is asking "Leave without saving?", so choosing Stay keeps Undo. `UndoService.Window`
 and `--ly-undo-window` in `lanyard-ui.css` have to match. The toast lifts itself above a save bar and above the Music page's small player; anything else
 that sits along the bottom of a page needs a line beside those two in the CSS.
+
+## Motion
+
+Blazor changes a page in one step: a row is there, then it isn't. `lanyardShell.js` shows the step
+instead, so a page only marks what should move. All of it stands still when the device asks for
+reduced motion. `/design` has each one to try.
+
+**Rows slide.** `data-ly-flow` on a list's container and `@key` on each row:
+
+```razor
+<ul class="ly-list" data-ly-flow>
+    @foreach (RotaHoliday holiday in holidays)
+    {
+        <li @key="holiday.Id" class="ly-list-row">...</li>
+    }
+</ul>
+```
+
+When a row leaves, arrives or changes place, the rows that are still there slide to where they now
+belong, a new row fades in, and the list's height follows, so whatever is under the list moves with
+it. Three things to know:
+
+- **No `@key`, no slide.** Without one Blazor reuses the first rows for the contents of the next
+  ones, and nothing in the page says which row moved. The key is the thing's id, never its index.
+- **The rows are the container's own children.** A wrapper between the list and its rows hides them.
+- **Not on** a virtualized list, a list filtered as you type (every keystroke would shuffle it), a
+  `FluentDataGrid`, or a page's outer container (it would animate every load).
+
+The keyboard goes with it. If the row that left had the focus, the button that does the same thing
+on the row that moved up gets it. It is found by what it shows (its words and its icon), not by
+counting, because rows don't all have the same buttons; if that row has no such button, the
+keyboard is left where the browser puts it rather than on a button that does something else. A row
+that is moved keeps the focus, also when its buttons were switched off while the move was saved.
+A held Enter or Space presses a button in one of these lists once. Focus that was put down with a
+click stays down.
+
+**Counts roll.** `<LyRoll>@count</LyRoll>` around a number that changes while the page is open: it
+rolls up when it rose and down when it fell. Inside a pill that comes and goes, `Pop="true"` makes
+the pill arrive with a small pop: `<span class="ly-count"><LyRoll Pop="true">@count</LyRoll></span>`.
+A number that only changes when the page is loaded again has nothing to roll.
+
+**Loading is the shape of what's coming.** A page, card or dialog that is waiting for its data shows
+`LySkeleton`, not a spinner: `Rows` for a list, `Table` for a grid, `Fields` for a form, `Tiles` for
+cards, `Lines` for anything else. It holds back for 140ms, so a load that is quick never shows it.
+In markup the classic look also draws, wrap the classic spinner in `LyLoading` with the same
+parameters. A spinner is still right inside a button that is busy (`LyButton Loading`).
+
+**The page says when it is cut off.** `LyReconnect` (once, in `App.razor`) is the framework's
+reconnect dialog drawn as a strip along the top: "Reconnecting…" after three seconds without the
+server, then "Couldn't reconnect" with Retry. An error the page can't carry on from shows
+"Something went wrong" with Reload in the same place (`#blazor-error-ui`).
 
 ## Moving a page off Fluent
 

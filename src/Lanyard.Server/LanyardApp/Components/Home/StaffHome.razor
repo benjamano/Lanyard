@@ -116,7 +116,7 @@ else
             @if (ChatLink is NavItem chat)
             {
                 <LyStat Label="Unread messages" Icon="messages-square" Href="/chat">
-                    <Value>@chat.Count</Value>
+                    <Value><LyRoll>@chat.Count</LyRoll></Value>
                     <Hint>@(chat.Count == 0 ? "You're up to date" : "Across your channels")</Hint>
                 </LyStat>
             }

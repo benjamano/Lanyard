@@ -87,10 +87,12 @@
     }
     else if (board is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Card="true">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {
@@ -126,7 +128,9 @@
 
         @if (history is null)
         {
-            <FluentText>Loading...</FluentText>
+            <LyLoading Shape="LySkeletonShape.Lines" Count="3">
+                <FluentText>Loading...</FluentText>
+            </LyLoading>
         }
         else if (history.Count == 0)
         {

@@ -16,7 +16,7 @@
             @tab.Label
             @if (tab.Count > 0)
             {
-                <span class="ly-count" aria-label="@tab.CountLabel">@(tab.Count > 99 ? "99+" : tab.Count.ToString())</span>
+                <span class="ly-count" aria-label="@tab.CountLabel"><LyRoll Pop="true">@(tab.Count > 99 ? "99+" : tab.Count.ToString())</LyRoll></span>
             }
         </a>
     }

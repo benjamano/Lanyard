@@ -96,7 +96,9 @@
     }
     else if (_items is null)
     {
-        <FluentProgressBar />
+        <LyLoading Card="true" Count="3">
+            <FluentProgressBar />
+        </LyLoading>
     }
     else if (_items.Count == 0 && Look.IsNew)
     {
@@ -113,7 +115,7 @@
     }
     else
     {
-        <div class="ops-list">
+        <div class="ops-list" data-ly-flow>
             @foreach (OperationsAlertView alert in _items)
             {
                 <OperationsAlertCard @key="alert.Id" Alert="alert" NowUtc="_now" Busy="_busyId == alert.Id"

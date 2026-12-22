@@ -1,7 +1,7 @@
 // lanyardShell.js
-// Keyboard and focus plumbing for the staff app shell (Components/Layout/Staff/MainLayout.razor),
-// imported as a module by the layout. Blazor can't conditionally preventDefault per key, or listen
-// on the whole document, so those two jobs live here.
+// Keyboard, focus and motion plumbing for the staff app shell (Components/Layout/Staff/MainLayout.razor),
+// imported as a module by the layout. Blazor can't conditionally preventDefault per key, listen on
+// the whole document, or see where a row was before it moved it, so those jobs live here.
 
 let shell = null;
 
@@ -75,16 +75,414 @@ const onKeyDown = event => {
 // A key held down repeats, and on a button every repeat is another press. With Undo on offer the
 // list has just moved up under the keyboard's place, so a held Enter would remove row after row,
 // each one settling the row before it. While the toast is up, a held key presses a button once.
+// The same goes, toast or not, for a button in a list that moves (data-ly-flow, below): the row
+// under the keyboard changes with each press, and the keyboard is handed on to the next row or
+// back to the one that moved, so a held key would work its way down the list.
 // On the way down (capture), so it gets there before the button's own handling.
 const isButton = element =>
     element instanceof HTMLElement && element.matches('button, a[href], summary, [role="button"], fluent-button, fluent-anchor-button, fluent-menu-item');
 
+const isFlow = element => element instanceof Element && element.hasAttribute('data-ly-flow');
+
 const onHeldKey = event => {
-    if (event.repeat && (event.key === 'Enter' || event.key === ' ') && document.querySelector('.ly-undo-btn') && event.composedPath().some(isButton)) {
+    if (!event.repeat || (event.key !== 'Enter' && event.key !== ' ')) {
+        return;
+    }
+
+    const path = event.composedPath();
+
+    if (path.some(isButton) && (document.querySelector('.ly-undo-btn') || path.some(isFlow))) {
         event.preventDefault();
         event.stopImmediatePropagation();
     }
 };
+
+// ---- Motion ----------------------------------------------------------------------------------
+// Blazor changes the page in one step: a row is there, then it isn't. Two attributes ask for the
+// step to be shown instead.
+//
+//   data-ly-flow  on a list. When a row leaves, arrives or changes place, the rows that are still
+//                 there slide to where they now belong, a new row fades in, and the list's height
+//                 follows, so whatever is under the list moves with it. The rows need @key:
+//                 without one Blazor reuses the first rows for the contents of the next ones, and
+//                 as far as the page can tell nothing has moved.
+//   data-ly-roll  on a number (LyRoll renders it). A new value rolls in from below when it went
+//                 up and from above when it went down, with the old one rolling out ahead of it.
+//
+// Positions are only read here, and the movement is a Web Animation, which leaves nothing behind
+// once it has played. So the page Blazor thinks it has is still the page there is.
+
+const FlowMs = 220;
+const FlowEase = 'cubic-bezier(0.2, 0, 0, 1)';     // --ly-ease
+const RollMs = 280;
+const RollEase = 'cubic-bezier(0.16, 1, 0.3, 1)';  // --ly-ease-out
+
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+const moving = () => !calm.matches && !document.hidden;
+
+const flows = new Map();        // list -> { places: row -> { x, y }, height }
+const resizing = new WeakMap(); // list -> its height animation, while that runs
+const rolls = new WeakMap();    // number -> the text it last showed
+let motion = null;              // { changes, sizes } while the shell is up
+let settled = false;            // the first page is drawn: a count that turns up after this is news
+
+// Where a row sits in its list. offsetTop and offsetLeft take no notice of transforms or of how
+// far the page is scrolled, so a row that is still sliding reports where it is going.
+function placeOf(list, row) {
+    const parent = row.offsetParent;
+
+    if (parent === list) {
+        return { x: row.offsetLeft, y: row.offsetTop };
+    }
+
+    // Hidden rows have no parent to measure from; neither do rows in a hidden list.
+    return parent && parent === list.offsetParent
+        ? { x: row.offsetLeft - list.offsetLeft, y: row.offsetTop - list.offsetTop }
+        : null;
+}
+
+function measure(list) {
+    const places = new Map();
+
+    for (const row of list.children) {
+        const place = placeOf(list, row);
+
+        if (place) {
+            places.set(row, place);
+        }
+    }
+
+    return { places, height: getComputedStyle(list).height };
+}
+
+function flow(list) {
+    const before = flows.get(list);
+    const running = resizing.get(list);
+
+    // Part-way through the last change, the height on screen is where this one starts from.
+    const fromHeight = running ? getComputedStyle(list).height : before.height;
+    running?.cancel();
+    resizing.delete(list);
+
+    const after = measure(list);
+    flows.set(list, after);
+
+    // Nothing that was here is still here: this is a different list, not a change to the old one.
+    if (!moving() || ![...after.places.keys()].some(row => before.places.has(row))) {
+        return;
+    }
+
+    const top = list.getBoundingClientRect().top;
+    const onScreen = y => top + y > -window.innerHeight && top + y < window.innerHeight * 2;
+
+    for (const [row, to] of after.places) {
+        const from = before.places.get(row);
+
+        if (!from) {
+            // New. It waits for the rows that were in its place to start getting out of the way.
+            row.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], { duration: FlowMs });
+            continue;
+        }
+
+        const dx = from.x - to.x;
+        const dy = from.y - to.y;
+
+        // Added on top of whatever is still playing, so a second change mid-slide carries on from
+        // where the row is on screen rather than from where it was heading.
+        if ((dx || dy) && (onScreen(from.y) || onScreen(to.y))) {
+            row.animate(
+                [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+                { duration: FlowMs, easing: FlowEase, composite: 'add' });
+        }
+    }
+
+    // The list closes up (or opens) in step with its rows, and takes what's below it along. It is
+    // clipped while it does: a new last row would otherwise be drawn below the list's edge.
+    if (fromHeight !== after.height && fromHeight.endsWith('px') && after.height.endsWith('px')) {
+        const resize = list.animate(
+            [{ height: fromHeight, clipPath: 'inset(0)' }, { height: after.height, clipPath: 'inset(0)' }],
+            { duration: FlowMs, easing: FlowEase });
+
+        resizing.set(list, resize);
+        resize.onfinish = () => {
+            if (resizing.get(list) === resize) {
+                resizing.delete(list);
+            }
+        };
+    }
+}
+
+// Where the keyboard was, so a row that leaves can pass it on.
+let lastFocus = null;
+let lastAction = null;    // what that control does, when it is in a list that moves
+let focusLostAt = 0;      // when it left that for nowhere; 0 if it hasn't, or didn't say (taking the focused element away doesn't always)
+let switchedOff = false;  // ...because the page switched the control off while it worked
+let putDown = false;      // ...because someone clicked or tapped somewhere else
+let pressing = false;     // a click or a tap is being dealt with this very moment
+
+const off = ':disabled, [disabled], [aria-disabled="true"]';
+const controls = 'a[href], button, input, select, textarea, summary, fluent-button, fluent-anchor-button, fluent-menu-button';
+
+// What a control does, as far as the page shows it: its words and its icon. Not its name for a
+// screen reader, which usually has the row's own name in it ("Remove Tom").
+const actionOf = control => `${control.localName}|${control.textContent.trim()}|${control.querySelector('svg')?.innerHTML ?? ''}`;
+
+// Read while the control is at rest: by the time its row leaves it may be showing a spinner.
+const onFocusIn = event => {
+    lastFocus = event.target instanceof Element ? event.target : null;
+    lastAction = lastFocus?.matches(controls) && lastFocus.closest('[data-ly-flow]') ? actionOf(lastFocus) : null;
+    focusLostAt = 0;
+    switchedOff = false;
+    putDown = false;
+};
+
+const onFocusOut = event => {
+    if (!event.relatedTarget) {
+        focusLostAt = performance.now();
+        switchedOff = event.target instanceof Element && event.target.matches(off);
+        putDown = !switchedOff && pressing;
+    }
+};
+
+// A press moves the keyboard's place there and then, before the page hears of the click. So
+// focus that goes nowhere while the press is still being dealt with was put down on purpose;
+// focus that goes when a row leaves, a moment after the click that removed it, was not.
+// (mousedown as well as pointerdown: after a tap it is the one that comes just before.)
+const onPress = () => {
+    pressing = true;
+    setTimeout(() => { pressing = false; }, 0);
+};
+
+// Whether the keyboard's place is the page's to give back. It is when it went missing in the
+// same breath as the list changed, and when the page switched its button off while it worked (a
+// button that says "busy" drops the keyboard) and that was a moment ago, not this morning.
+// Focus that was put down on purpose, by a click on nothing in particular, stays down.
+const mislaid = () =>
+    lastFocus !== null
+    && !putDown
+    && (!document.activeElement || document.activeElement === document.body)
+    && (!focusLostAt || performance.now() - focusLostAt < (switchedOff ? 5000 : 250));
+
+// A row that leaves takes the keyboard's place with it, and one that changes place drops it.
+// Someone working down a list with the keyboard expects to stay in it: on the same button of the
+// row that moved up into the gap, or still on the row they are moving.
+function handOver(list, left) {
+    if (!mislaid()) {
+        return;
+    }
+
+    if (lastFocus.isConnected) {
+        // Still switched off? giveBack gets it when the page switches it back on.
+        if (list.contains(lastFocus) && !lastFocus.matches(off)) {
+            lastFocus.focus({ preventScroll: true });
+        }
+
+        return;
+    }
+
+    const gone = left.find(change => !change.row.isConnected && change.row.contains(lastFocus));
+
+    if (!gone) {
+        return;
+    }
+
+    // The row that moved up into the gap, or the one before it when the last row left. Blazor
+    // leaves comments and text between rows, so the nearest sibling isn't always a row.
+    const rowFrom = (node, step) => {
+        while (node && !(node instanceof Element && node.parentNode === list)) {
+            node = node[step];
+        }
+
+        return node;
+    };
+
+    const neighbour = rowFrom(gone.next, 'nextSibling') ?? rowFrom(gone.previous, 'previousSibling');
+
+    if (!neighbour) {
+        return;
+    }
+
+    // The button that does the same thing in that row. Rows don't all have the same buttons (a
+    // task that takes a reading has one more than the task after it), so it is found by what it
+    // shows and not by counting: the keyboard must not land on Edit where Remove was. Failing
+    // that, a row with one thing to press (a list of links) passes on to the next row's one
+    // thing, and a row that is itself the link passes on to the row.
+    const theirs = [...neighbour.querySelectorAll(controls)];
+    const target = gone.row === lastFocus
+        ? neighbour
+        : theirs.find(control => actionOf(control) === lastAction)
+            ?? (theirs.length === 1 && gone.row.querySelectorAll(controls).length === 1 ? theirs[0] : null);
+
+    if (target && !target.matches(off)) {
+        target.focus({ preventScroll: true });
+    }
+}
+
+// The button the keyboard was on has been switched back on. In a list that moves, the page was
+// only busy with that row (saving its new place, say), so the keyboard goes back to it. Only to
+// that button: when it stays off (the first row can't move up any further) the keyboard is not
+// passed to the one beside it, which does something else.
+function giveBack() {
+    if (switchedOff && mislaid() && lastFocus.isConnected && !lastFocus.matches(off) && lastFocus.closest('[data-ly-flow]')) {
+        lastFocus.focus({ preventScroll: true });
+    }
+}
+
+function roll(number) {
+    const now = number.textContent.trim();
+    const was = rolls.get(number);
+    const wheel = number.firstElementChild;
+    rolls.set(number, now);
+
+    // offsetParent: not for a number nobody can see, such as the menu's while it is closed.
+    if (was === now || !wheel || !moving() || !number.offsetParent) {
+        return;
+    }
+
+    const down = parseFloat(now) < parseFloat(was);
+
+    // The old value sits one step above the new one (below, when the number went down), and the
+    // two travel together like a counter's wheel. LyRoll's window hides whichever is outside it.
+    wheel.getAnimations().forEach(animation => animation.cancel());
+    wheel.dataset.lyWas = was;
+    wheel.dataset.lyDir = down ? 'down' : 'up';
+
+    const step = 'calc(100% + 0.3em)';
+    const turn = wheel.animate(
+        [{ transform: `translateY(${down ? `calc(-1 * ${step})` : step})` }, { transform: 'none' }],
+        { duration: RollMs, easing: RollEase });
+
+    const done = () => {
+        if (wheel.dataset.lyWas === was) {
+            delete wheel.dataset.lyWas;
+            delete wheel.dataset.lyDir;
+        }
+    };
+
+    turn.onfinish = done;
+    turn.oncancel = done;
+}
+
+// Lists and numbers that have just arrived on the page, and lists that have left it.
+function adopt() {
+    for (const element of document.querySelectorAll('[data-ly-flow], [data-ly-roll]')) {
+        if (element.hasAttribute('data-ly-flow')) {
+            if (!flows.has(element)) {
+                flows.set(element, measure(element));
+                motion.sizes.observe(element);
+            }
+        } else if (!rolls.has(element)) {
+            rolls.set(element, element.textContent.trim());
+
+            // A count that wasn't there a moment ago (the first unread message): its pill arrives.
+            if (settled && element.dataset.lyRoll === 'pop' && element.offsetParent && moving()) {
+                (element.closest('.ly-count') ?? element).animate(
+                    [{ transform: 'scale(0.5)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+                    { duration: RollMs, easing: RollEase });
+            }
+        }
+    }
+
+    for (const list of flows.keys()) {
+        if (!list.isConnected) {
+            flows.delete(list);
+            motion.sizes.unobserve(list);
+        }
+    }
+}
+
+function onChanges(records) {
+    const lists = new Map();  // list -> the rows that left it
+    const numbers = new Set();
+    let arrived = false;
+    let switchedOn = false;
+
+    for (const record of records) {
+        if (record.type === 'attributes') {
+            switchedOn ||= record.target === lastFocus;
+            continue;
+        }
+
+        if (record.type === 'characterData') {
+            const number = record.target.parentElement?.closest('[data-ly-roll]');
+
+            if (number && rolls.has(number)) {
+                numbers.add(number);
+            }
+
+            continue;
+        }
+
+        arrived ||= record.addedNodes.length > 0;
+
+        if (flows.has(record.target)) {
+            const left = lists.get(record.target) ?? [];
+
+            for (const row of record.removedNodes) {
+                left.push({ row, next: record.nextSibling, previous: record.previousSibling });
+            }
+
+            lists.set(record.target, left);
+        } else if (rolls.has(record.target)) {
+            numbers.add(record.target);
+        } else if (record.target.parentElement && rolls.has(record.target.parentElement)) {
+            // LyRoll is number > wheel > text, and Blazor sometimes swaps the text node itself.
+            numbers.add(record.target.parentElement);
+        }
+    }
+
+    for (const [list, left] of lists) {
+        if (list.isConnected) {
+            handOver(list, left);
+            flow(list);
+        }
+    }
+
+    if (switchedOn) {
+        giveBack();
+    }
+
+    numbers.forEach(roll);
+
+    if (arrived || lists.size > 0) {
+        adopt();
+    }
+}
+
+// A list that changes size without gaining or losing a row (the window, a row that grows) has
+// its rows in new places. Not while its own height is being animated: that isn't its real size.
+function onResize(entries) {
+    for (const { target } of entries) {
+        if (flows.has(target) && !resizing.has(target)) {
+            flows.set(target, measure(target));
+        }
+    }
+}
+
+function startMotion() {
+    motion = { changes: new MutationObserver(onChanges), sizes: new ResizeObserver(onResize) };
+    motion.changes.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    document.addEventListener('pointerdown', onPress, true);
+    document.addEventListener('mousedown', onPress, true);
+    adopt();
+    setTimeout(() => { settled = true; }, 1500);
+}
+
+function stopMotion() {
+    motion?.changes.disconnect();
+    motion?.sizes.disconnect();
+    motion = null;
+    flows.clear();
+    settled = false;
+    lastFocus = null;
+    lastAction = null;
+    document.removeEventListener('focusin', onFocusIn);
+    document.removeEventListener('focusout', onFocusOut);
+    document.removeEventListener('pointerdown', onPress, true);
+    document.removeEventListener('mousedown', onPress, true);
+}
 
 // Returns whether this is an Apple device, so the shortcut hint can read "⌘K" rather than "Ctrl K".
 export function init(dotnetRef) {
@@ -93,6 +491,7 @@ export function init(dotnetRef) {
     document.addEventListener('keydown', onHeldKey, true);
     desktop.addEventListener('change', onWidthChange);
     syncTheme();
+    startMotion();
 
     const platform = navigator.userAgentData?.platform ?? navigator.platform ?? '';
     return /mac|iphone|ipad/i.test(platform);
@@ -103,6 +502,7 @@ export function dispose() {
     document.removeEventListener('keydown', onHeldKey, true);
     clearInterval(undoWatch);
     desktop.removeEventListener('change', onWidthChange);
+    stopMotion();
     shell = null;
 }
 

@@ -18,10 +18,12 @@
 
             @if (rows is null)
             {
-                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                    <FluentSpinner />
-                    <FluentText>Loading...</FluentText>
-                </FluentStack>
+                <LyLoading Shape="LySkeletonShape.Table" Count="5">
+                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                        <FluentSpinner />
+                        <FluentText>Loading...</FluentText>
+                    </FluentStack>
+                </LyLoading>
             }
             else if (rows.Count == 0)
             {

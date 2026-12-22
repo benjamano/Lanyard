@@ -41,7 +41,7 @@
         }
         else if (_isLoading)
         {
-            <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+            <LySkeleton Card="true" />
         }
         else
         {
@@ -61,11 +61,11 @@
             else
             {
                 <LyCard Flush="true">
-                    <ul class="ly-list" aria-label="Announcements">
+                    <ul class="ly-list" aria-label="Announcements" data-ly-flow>
                         @foreach (Announcement item in _announcements)
                         {
                             Announcement current = item;
-                            <li class="ly-list-row ann-row @(IsExpired(current) ? "is-expired" : null)">
+                            <li @key="current.Id" class="ly-list-row ann-row @(IsExpired(current) ? "is-expired" : null)">
                                 @if (current.IsPinned)
                                 {
                                     <LyIcon Name="star" Size="16" Class="ann-pin" Label="Pinned" />

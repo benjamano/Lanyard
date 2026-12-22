@@ -42,7 +42,7 @@
     }
     else if (holidays is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+        <LySkeleton Card="true" />
     }
     else if (holidays.Count == 0)
     {
@@ -53,11 +53,11 @@
     else
     {
         <LyCard Flush="true">
-            <ul class="ly-list" aria-label="Holidays">
+            <ul class="ly-list" aria-label="Holidays" data-ly-flow>
                 @foreach (RotaHoliday holiday in holidays)
                 {
                     RotaHoliday current = holiday;
-                    <li class="ly-list-row rh-row @(current.EndDate < today ? "is-past" : null)">
+                    <li @key="current.Id" class="ly-list-row rh-row @(current.EndDate < today ? "is-past" : null)">
                         <span class="ly-list-main">
                             <span class="rh-title">
                                 <span class="rh-name">@current.Name</span>

@@ -91,10 +91,12 @@
     }
     else if (review is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Tiles" Count="3">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else if (review.Count == 0 && Look.IsNew)
     {
@@ -120,10 +122,10 @@
         {
             <section class="requests-section">
                 <SectionHeading Text="Can't make it" Count="@review.Drops.Count" IsNew="@Look.IsNew" />
-                <div class="request-cards">
+                <div class="request-cards" data-ly-flow>
                     @foreach (ClaimReviewItem item in review.Drops)
                     {
-                        <section class="request-card">
+                        <section @key="item.Claim.Id" class="request-card">
                             <div class="request-card-top">
                                 <div>
                                     <div class="request-name">@item.PersonName</div>
@@ -150,10 +152,10 @@
         {
             <section class="requests-section">
                 <SectionHeading Text="Open shifts asked for" Count="@review.Pickups.Count" IsNew="@Look.IsNew" />
-                <div class="request-cards">
+                <div class="request-cards" data-ly-flow>
                     @foreach (PickupGroup group in review.Pickups)
                     {
-                        <section class="request-card">
+                        <section @key="group.Shift.Id" class="request-card">
                             <div class="request-card-top">
                                 <div>
                                     <div class="request-name">@group.Shift.Describe()</div>
@@ -161,10 +163,10 @@
                                 </div>
                                 <KindBadge Label="Open shift" Color="BadgeColor.Brand" IsNew="@Look.IsNew" />
                             </div>
-                            <ul class="request-people">
+                            <ul class="request-people" data-ly-flow>
                                 @foreach (ClaimReviewItem item in group.Claims)
                                 {
-                                    <li>
+                                    <li @key="item.Claim.Id">
                                         <div class="request-person">
                                             <span class="request-person-name">@item.PersonName</span>
                                             <span class="request-meta">Asked @RequestedLabel(item.Claim)</span>
@@ -190,10 +192,10 @@
         {
             <section class="requests-section">
                 <SectionHeading Text="Swaps agreed" Count="@review.Swaps.Count" IsNew="@Look.IsNew" />
-                <div class="request-cards">
+                <div class="request-cards" data-ly-flow>
                     @foreach (ClaimReviewItem item in review.Swaps)
                     {
-                        <section class="request-card">
+                        <section @key="item.Claim.Id" class="request-card">
                             <div class="request-card-top">
                                 <div class="request-name">@item.PersonName ⇄ @item.OtherPersonName</div>
                                 <KindBadge Label="Swap" Color="BadgeColor.Informative" IsNew="@Look.IsNew" />

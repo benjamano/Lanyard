@@ -33,9 +33,11 @@
 }
 else if (isLoading || course is null)
 {
-    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-        <FluentSpinner />
-    </FluentStack>
+    <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+            <FluentSpinner />
+        </FluentStack>
+    </LyLoading>
 }
 else
 {

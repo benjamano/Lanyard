@@ -23,10 +23,12 @@
     }
     else if (rules is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Count="3">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {
@@ -45,12 +47,12 @@
         {
             @foreach (IGrouping<(PrivateHireKind? Hire, string? Type), PartyStaffingRule> group in rules.GroupBy(x => (x.HireKind, x.PartyType)))
             {
-                <div class="staffing-group">
+                <div @key="group.Key" class="staffing-group">
                     <div class="staffing-type">@GroupLabel(group.Key.Hire, group.Key.Type)</div>
-                    <ul>
+                    <ul data-ly-flow>
                         @foreach (PartyStaffingRule rule in group)
                         {
-                            <li>
+                            <li @key="rule.Id">
                                 <span class="staffing-rule">
                                     <strong>+@rule.StaffCount @(rule.StaffPosition?.Name ?? "Position")</strong>
                                     <span class="staffing-when">for the whole shift the @(rule.HireKind is null ? "party" : "hire") is in</span>

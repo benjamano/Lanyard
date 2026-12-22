@@ -26,7 +26,7 @@
 
     @if (rows is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+        <LySkeleton Shape="LySkeletonShape.Table" Count="6" Card="true" />
     }
     else if (loadError is not null)
     {

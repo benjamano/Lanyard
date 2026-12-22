@@ -32,10 +32,12 @@
 
         @if (settings is null)
         {
-            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                <FluentSpinner />
-                <FluentText>Loading...</FluentText>
-            </FluentStack>
+            <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                    <FluentSpinner />
+                    <FluentText>Loading...</FluentText>
+                </FluentStack>
+            </LyLoading>
         }
         else
         {
@@ -74,7 +76,9 @@
 
                     @if (attachments is null)
                     {
-                        <FluentSpinner />
+                        <LyLoading Count="2">
+                            <FluentSpinner />
+                        </LyLoading>
                     }
                     else if (attachments.Count == 0)
                     {

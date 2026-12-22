@@ -18,9 +18,11 @@
     }
     else if (isLoading)
     {
-        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-            <FluentSpinner />
-        </FluentStack>
+        <LyLoading Card="true">
+            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+                <FluentSpinner />
+            </FluentStack>
+        </LyLoading>
     }
     else if (courses.Count == 0)
     {

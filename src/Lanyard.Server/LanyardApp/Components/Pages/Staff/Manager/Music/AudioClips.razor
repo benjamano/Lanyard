@@ -65,11 +65,11 @@
                 }
                 else
                 {
-                    <ul class="ly-list" aria-label="Audio clips">
+                    <ul class="ly-list" aria-label="Audio clips" data-ly-flow>
                         @foreach (AudioClip clip in clips)
                         {
                             AudioClip captured = clip;
-                            <li class="ly-list-row ac-row ac-row--clip">
+                            <li @key="clip.Id" class="ly-list-row ac-row ac-row--clip">
                                 <span class="ac-icon" aria-hidden="true"><LyIcon Name="@(clip.Kind == AudioClipKind.Speech ? "megaphone" : "eighth-notes")" Size="16" /></span>
                                 <span class="ly-list-main">
                                     <span class="ac-title">
@@ -119,12 +119,12 @@
                         }
                         else
                         {
-                            <ul class="ly-list" aria-label="Schedules">
+                            <ul class="ly-list" aria-label="Schedules" data-ly-flow>
                                 @foreach (AudioClipScheduleSummary summary in schedules)
                                 {
                                     AudioClipScheduleSummary captured = summary;
                                     AudioClipSchedule schedule = summary.Schedule;
-                                    <li class="ly-list-row ac-row">
+                                    <li @key="schedule.Id" class="ly-list-row ac-row">
                                         <span class="ly-list-main">
                                             <span class="ly-list-title">@schedule.Name</span>
                                             <span class="ly-list-meta ac-wrap">@AudioClipScheduleRules.Describe(schedule) · @schedule.Location?.Name · plays "@schedule.AudioClip?.Name"</span>
@@ -168,11 +168,11 @@
                         }
                         else
                         {
-                            <ul class="ly-list" aria-label="Voice presets">
+                            <ul class="ly-list" aria-label="Voice presets" data-ly-flow>
                                 @foreach (VoicePresetSummary summary in presets)
                                 {
                                     VoicePresetSummary captured = summary;
-                                    <li class="ly-list-row ac-row">
+                                    <li @key="summary.Preset.Id" class="ly-list-row ac-row">
                                         <span class="ly-list-main">
                                             <span class="ly-list-title">@summary.Preset.Name</span>
                                             <span class="ly-list-meta ac-wrap">@PresetSummary(summary)</span>

@@ -360,14 +360,37 @@
         <script src="/_framework/aspnetcore-browser-refresh.js" defer></script>
     }
 
-    <ReconnectModal />
+    @* Both are the dialog Blazor looks for by id, so only one may be on the page. *@
+    @if (UsesNewLook)
+    {
+        <LyReconnect />
+    }
+    else
+    {
+        <ReconnectModal />
+    }
     <script src="@Assets["js/registerServiceWorker.js"]" defer></script>
 
-    <div id="blazor-error-ui" data-nosnippet>
-        An unhandled error has occurred.
-        <a href="." class="reload">Reload</a>
-        <span class="dismiss">🗙</span>
-    </div>
+    @* What Blazor shows when a page hits an error it can't carry on from: it finds this by its id,
+       shows it, and makes .reload reload the page. The preview look draws it as the same strip
+       as the connection one (lanyard-ui.css); there is one on the page at a time. *@
+    @if (UsesNewLook)
+    {
+        <div id="blazor-error-ui" class="ly-error-ui" role="alert" data-nosnippet>
+            <div class="ly-error-strip">
+                <span>Something went wrong</span>
+                <a href="." class="reload ly-reconnect-btn">Reload</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div id="blazor-error-ui" data-nosnippet>
+            An unhandled error has occurred.
+            <a href="." class="reload">Reload</a>
+            <span class="dismiss">🗙</span>
+        </div>
+    }
 </body>
 
 </html>
