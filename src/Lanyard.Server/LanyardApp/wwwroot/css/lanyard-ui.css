@@ -3160,6 +3160,8 @@ html[data-look="new"] .app-splash-spinner::before {
     }
 
     .ly-main:has(.ly-content .ly-page-title) .ly-topbar-venue { display: block; }
+    /* A page the menu has no name for (the no-access screen): the venue, not an empty line. */
+    .ly-topbar:not(:has(.ly-crumbs-current)) .ly-topbar-venue { display: block; }
     .ly-topbar[data-title="back"] .ly-topbar-venue { animation: ly-bar-down var(--ly-base) var(--ly-ease-out); }
 
     .ly-main .ly-topbar[data-title="away"] .ly-topbar-venue { display: none; }
