@@ -4,8 +4,11 @@ using SkiaSharp;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
-// A message box some program has open, and what it says.
-internal sealed record OpenMessageBox(nint Window, string Text);
+// A window some program has open: what it says if it's a message box, or else its title.
+internal sealed record OpenWindow(nint Handle, string Words, string Program)
+{
+    public override string ToString() => $"\"{Words}\" ({Program})";
+}
 
 // The signed-in user's Windows desktop. Only works on Windows, in a session with a real desktop.
 internal static class Desktop
@@ -17,8 +20,11 @@ internal static class Desktop
     private const int MinimiseAllCommand = 419;
     private const uint GetTextMessage = 0x000D;
     private const uint CloseMessage = 0x0010;
+    private const uint WindowMenuMessage = 0x0112;
+    private const int MinimiseChoice = 0xF020;
     private const string MessageBoxClass = "#32770";
     private const int MessageBoxTextId = 0xFFFF;
+    private const string TaskbarClass = "Shell_TrayWnd";
     private const uint WholeWindow = 2;
     private static readonly nint PerMonitorAwareV2 = -4;
 
@@ -83,7 +89,7 @@ internal static class Desktop
 
     // Null if all there is to see is one window of this program's, filling the screen, or else what's
     // in front of it. A message box in the middle of a show leaves its edges just as they should be.
-    public static string? InFrontOf(string processName) => InRealPixels(() =>
+    public static OpenWindow? InFrontOf(string processName) => InRealPixels(() =>
     {
         HashSet<uint> processes = IdsOf(processName);
         int width = GetSystemMetrics(ScreenWidthMetric);
@@ -102,18 +108,18 @@ internal static class Desktop
 
                 if (!processes.Contains(process) || !fillsTheScreen)
                 {
-                    return $"\"{WordsOn(window)}\" ({NameOf(process)}) is in front of it";
+                    return new OpenWindow(window, WordsOn(window), NameOf(process));
                 }
             }
         }
 
-        return null;
+        return (OpenWindow?)null;
     });
 
     // A venue PC has nothing else open. Only minimises, so a developer's windows are still there.
     public static void MinimiseEverything()
     {
-        nint taskbar = FindWindow("Shell_TrayWnd", null);
+        nint taskbar = FindWindow(TaskbarClass, null);
 
         if (taskbar != 0)
         {
@@ -123,10 +129,10 @@ internal static class Desktop
 
     // Every message box a program has open, in front of the show or behind it. Even one nobody can see
     // holds up whatever opened it until somebody presses OK.
-    public static IReadOnlyList<OpenMessageBox> MessageBoxesOf(string processName)
+    public static IReadOnlyList<OpenWindow> MessageBoxesOf(string processName)
     {
         HashSet<uint> processes = IdsOf(processName);
-        List<OpenMessageBox> boxes = [];
+        List<OpenWindow> boxes = [];
 
         EnumWindows((window, _) =>
         {
@@ -134,7 +140,7 @@ internal static class Desktop
 
             if (processes.Contains(process) && IsWindowVisible(window) && ClassOf(window) == MessageBoxClass)
             {
-                boxes.Add(new OpenMessageBox(window, WordsOn(window)));
+                boxes.Add(new OpenWindow(window, WordsOn(window), processName));
             }
 
             return true;
@@ -143,7 +149,9 @@ internal static class Desktop
         return boxes;
     }
 
-    public static void Close(OpenMessageBox box) => PostMessage(box.Window, CloseMessage, 0, 0);
+    public static void Close(OpenWindow window) => PostMessage(window.Handle, CloseMessage, 0, 0);
+
+    public static void Minimise(OpenWindow window) => PostMessage(window.Handle, WindowMenuMessage, MinimiseChoice, 0);
 
     // Without this, Windows tells the test host about a smaller screen when text is scaled up.
     private static T InRealPixels<T>(Func<T> look)
@@ -174,10 +182,16 @@ internal static class Desktop
         }
     }
 
-    // What a message box says, or any other window's title.
     private static string WordsOn(nint window)
     {
-        string words = ClassOf(window) == MessageBoxClass ? TextOf(GetDlgItem(window, MessageBoxTextId)) : string.Empty;
+        string kind = ClassOf(window);
+
+        if (kind == TaskbarClass)
+        {
+            return "the taskbar";
+        }
+
+        string words = kind == MessageBoxClass ? TextOf(GetDlgItem(window, MessageBoxTextId)) : string.Empty;
         return words.Length > 0 ? words : TextOf(window);
     }
 

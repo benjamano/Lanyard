@@ -135,6 +135,14 @@ public class VirtualKioskHarnessTests
     }
 
     [TestMethod]
+    public void Screen_WithSomethingElseInsideTheRightEdges_SaysSo()
+    {
+        using DesktopScreenshot screen = Screen(canvas => canvas.DrawRect(160, 90, 1600, 900, Paint(SKColors.White)));
+
+        Assert.AreEqual("only 31% of it is #008080", screen.WrongWith(SKColors.Teal));
+    }
+
+    [TestMethod]
     public async Task Cable_Unplugged_GoesQuietThenCarriesOnWhenPluggedBackIn()
     {
         using TcpListener server = StartEchoServer();

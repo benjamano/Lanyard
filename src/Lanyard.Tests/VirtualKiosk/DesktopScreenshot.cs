@@ -21,11 +21,17 @@ internal sealed class DesktopScreenshot : IDisposable
     public int Height => _bitmap.Height;
 
     // Null if this is what a scene with this background should look like, or else what's wrong with it.
-    // The right edges aren't enough: a broken page can have nothing inside them, or words nobody could
-    // read. (They're tiny until showPlayer.js has loaded and fitted them. After that, a test scene's
-    // fill nearly a fifth of the screen, and the pairing code's box fills a thirteenth.)
-    public string? WrongWith(SKColor background) =>
-        FirstEdgeThatIsNot(background) ?? (ShareOf(background) > 0.98 ? "its words are missing or tiny" : null);
+    // The right edges aren't enough: a broken page can have nothing inside them, or the wrong thing, or
+    // words nobody could read. (They're tiny until showPlayer.js has loaded and fitted them. After that,
+    // a test scene's fill nearly a fifth of the screen, and the pairing code's box fills a thirteenth.)
+    public string? WrongWith(SKColor background)
+    {
+        double share = ShareOf(background);
+
+        return FirstEdgeThatIsNot(background)
+            ?? (share < 0.6 ? $"only {share * 100:0}% of it is {Describe(background)}" : null)
+            ?? (share > 0.98 ? "its words are missing or tiny" : null);
+    }
 
     // Null if the screen's outermost pixels are all this colour, right round, or else what isn't. A
     // show that fills the screen passes; a taskbar, a window border, a scroll bar or a gap at one
