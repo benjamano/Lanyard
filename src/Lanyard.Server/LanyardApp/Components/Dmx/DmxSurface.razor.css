@@ -788,3 +788,47 @@
         width: 100%;
     }
 }
+
+/* Preview look ---------------------------------------------------------------------------------
+   The desk already takes its colours from the shared tokens. These are the parts that still
+   stood out: banner colours in dark mode, the scene name, and toolbars that wrapped their last
+   button onto a row of its own. */
+
+html[data-look="new"] .dmx-page ::deep .dmx-toolbar {
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .dmx-page ::deep .dmx-banner {
+    border-radius: var(--ly-r-md);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .dmx-page ::deep .dmx-banner--danger {
+    background: color-mix(in oklab, var(--ly-danger) 12%, var(--ly-surface));
+    border-color: color-mix(in oklab, var(--ly-danger) 45%, var(--ly-surface));
+}
+
+html[data-look="new"] .dmx-page ::deep .dmx-banner--warning {
+    background: color-mix(in oklab, var(--ly-warning) 14%, var(--ly-surface));
+    border-color: color-mix(in oklab, var(--ly-warning) 50%, var(--ly-surface));
+}
+
+html[data-look="new"] .dmx-page ::deep .dmx-editor-name {
+    flex-basis: 140px;
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-xl);
+}
+
+@media (max-width: 600px) {
+    html[data-look="new"] .dmx-page ::deep .dmx-toolbar {
+        gap: 6px;
+    }
+
+    html[data-look="new"] .dmx-page ::deep .dmx-toolbar fluent-button {
+        min-width: 40px;
+        --ly-btn-pad: 8px;
+        padding-inline: 8px;
+    }
+}

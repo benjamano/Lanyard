@@ -13,21 +13,21 @@
                             Appearance="@(OpenScene.Loop ? ButtonAppearance.Primary : ButtonAppearance.Default)"
                             OnClick="@(() => ToggleLoop(OpenScene))" Disabled="@Disabled"
                             Style="width: 100%;">
-                            Loop @(OpenScene.Loop ? "On" : "Off")
+                            Loop @(OpenScene.Loop ? "on" : "off")
             </FluentButton>
             <FluentButton IconStart="@(OpenScene.IsMomentary ? new Icons.Filled.Size20.Flash() : new Icons.Regular.Size20.Flash())"
                             Tooltip="Momentary - hold the scene's play button to run it"
                             Appearance="@(OpenScene.IsMomentary ? ButtonAppearance.Primary : ButtonAppearance.Default)"
                             OnClick="@(() => ToggleMomentary(OpenScene))" Disabled="@Disabled"
                             Style="width: 100%;">
-                            Momentary @(OpenScene.IsMomentary ? "On" : "Off")
+                            Momentary @(OpenScene.IsMomentary ? "on" : "off")
             </FluentButton>
             <FluentButton IconStart="@(OpenScene.BpmSyncEnabled ? new Icons.Filled.Size20.MusicNote2() : new Icons.Regular.Size20.MusicNote2())"
                             Tooltip="Sync step changes to the beat of the playing song; steps use their fixed duration when nothing is playing"
                             Appearance="@(OpenScene.BpmSyncEnabled ? ButtonAppearance.Primary : ButtonAppearance.Default)"
                             OnClick="@(() => ToggleBpmSync(OpenScene))" Disabled="@Disabled"
                             Style="width: 100%;">
-                            BPM Sync @(OpenScene.BpmSyncEnabled ? "On" : "Off")
+                            BPM sync @(OpenScene.BpmSyncEnabled ? "on" : "off")
             </FluentButton>
         </FluentStack>
 
