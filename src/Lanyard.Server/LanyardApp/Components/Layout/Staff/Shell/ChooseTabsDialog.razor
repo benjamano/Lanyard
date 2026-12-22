@@ -9,25 +9,28 @@
     </TitleTemplate>
     <ChildContent>
         <div class="tabs-dialog">
-            <div class="tabs-preview" aria-hidden="true">
-                @foreach (NavItem tab in Picked)
-                {
-                    <span class="tabs-preview-tab">
-                        <LyIcon Name="@tab.Icon" Size="20" />
-                        <span>@PhoneTabs.ShortLabel(tab.Label)</span>
+            @* Stays in view: the list under it is what scrolls. *@
+            <div class="tabs-head">
+                <div class="tabs-preview" aria-hidden="true">
+                    @foreach (NavItem tab in Picked)
+                    {
+                        <span class="tabs-preview-tab">
+                            <LyIcon Name="@tab.Icon" Size="20" />
+                            <span>@PhoneTabs.ShortLabel(tab.Label)</span>
+                        </span>
+                    }
+                    @for (int i = Picked.Count; i < PhoneTabs.Max; i++)
+                    {
+                        <span class="tabs-preview-tab tabs-preview-empty"></span>
+                    }
+                    <span class="tabs-preview-tab tabs-preview-fixed">
+                        <LyIcon Name="menu" Size="20" />
+                        <span>Menu</span>
                     </span>
-                }
-                @for (int i = Picked.Count; i < PhoneTabs.Max; i++)
-                {
-                    <span class="tabs-preview-tab tabs-preview-empty"></span>
-                }
-                <span class="tabs-preview-tab tabs-preview-fixed">
-                    <LyIcon Name="menu" Size="20" />
-                    <span>Menu</span>
-                </span>
-            </div>
+                </div>
 
-            <p class="tabs-count" role="status">@_picked.Count of @PhoneTabs.Max chosen</p>
+                <p class="tabs-count" role="status">@_picked.Count of @PhoneTabs.Max chosen</p>
+            </div>
 
             <ul class="tabs-choices">
                 @foreach (TabChoice choice in Choices)

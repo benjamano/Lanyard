@@ -1,9 +1,16 @@
 .tabs-dialog {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 4px;
     width: 100%;
     min-width: 0;
+}
+
+.tabs-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 8px;
 }
 
 /* The bar as it will be. */
@@ -58,12 +65,17 @@
     color: var(--ly-text-3);
 }
 
+/* The list scrolls and the window doesn't, so the bar above it stays in view. */
 .tabs-choices {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    max-height: min(380px, 100dvh - 430px);
+    min-height: 140px;
     margin: 0;
-    padding: 0;
+    padding: 2px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     list-style: none;
 }
 
