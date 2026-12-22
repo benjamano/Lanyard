@@ -13,7 +13,7 @@ It runs by itself on pull requests into `dev` and `main` that touch kiosk code (
 gh workflow run virtual-kiosk.yml --ref <branch>
 ```
 
-It isn't a required check, so a red one doesn't block merging. It does mean a kiosk would misbehave.
+It isn't a required check, so a red one doesn't block merging. Take it as a kiosk misbehaving until you've shown it isn't.
 
 ## Reading a result
 

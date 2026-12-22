@@ -14,6 +14,7 @@ on:
       - 'src/Lanyard.Client.Watchdog/**'
       - 'src/Lanyard.Shared/**'
       # What it talks to
+      - 'src/Lanyard.Infrastructure/DTO/ClientDTO.cs'
       - 'src/Lanyard.Server/LanyardAPI/Controllers/ClientUpdatesController.cs'
       - 'src/Lanyard.Server/LanyardAPI/Controllers/Kiosk*'
       - 'src/Lanyard.Server/LanyardAPI/Controllers/MusicController.cs'

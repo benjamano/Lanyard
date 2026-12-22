@@ -96,8 +96,8 @@ internal sealed class KioskProcess : IAsyncDisposable
         }
     }
 
-    // A kiosk covers the whole screen, on top of everything. If the test run is stopped half way,
-    // Windows closes everything in this job with it, rather than leave that on a developer's PC.
+    // A kiosk covers the whole screen. If the test run is stopped half way, Windows closes everything
+    // in this job with it, rather than leave that on a developer's PC.
     private static nint CreateJobThatClosesItsPrograms()
     {
         nint job = CreateJobObject(0, null);

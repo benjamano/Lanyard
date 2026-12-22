@@ -73,7 +73,7 @@ public class OfflineScenario : VirtualKioskScenario
 
     // The kiosk carries on choosing the songs until it has been connected for ten seconds, but the
     // server chooses too from the moment it's back. A song that ends in between has both after it.
-    [Ignore("The kiosk app gets this wrong: the server and OfflineMusicService both start the next song on one player, which crashes and sometimes stays silent. Take this off with the fix.")]
+    [Ignore("The kiosk app gets this wrong: the server and OfflineMusicService both start the next song on one player, which crashes, and more often than not the music stops there. Take this off with the fix.")]
     [TestMethod(DisplayName = "Network comes back just before a song ends: one song follows it and plays on")]
     public Task SongEndsAsNetworkReturns() => RunAsync(async () =>
     {

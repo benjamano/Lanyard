@@ -22,7 +22,7 @@ internal static class Desktop
     private const uint WholeWindow = 2;
     private static readonly nint PerMonitorAwareV2 = -4;
 
-    // Every so many pixels, which is closer together than any window is small.
+    // How far apart to look, in pixels: no window worth worrying about fits in between.
     private const int LookEvery = 40;
 
     public static DesktopScreenshot TakeScreenshot() => InRealPixels(() =>
