@@ -64,49 +64,77 @@
             model.FirstName = getResult.Data.FirstName;
             model.LastName = getResult.Data.LastName;
 
-            model.Use24HourFormat = getResult.Data.PreferredCulture == "en-GB";
+            // What this device shows, so the box matches the times on screen even where the profile
+            // couldn't be changed.
+            model.Use24HourFormat = ShownCulture == "en-GB";
         }
     }
 
     // False when a required field is empty; the messages show under the fields.
     public bool Validate() => _editContext.Validate();
 
-    // Returns true when the clock format changed, so the page has to be reloaded. With reloadNow off
-    // the caller reloads once everything else on the page has been saved.
-    public async Task<bool> HandleSave(bool reloadNow = true)
+    // Error is null when everything this card holds was saved. NeedsReload is set when the clock
+    // format on this device changed, which only shows after the page is loaded again.
+    public sealed record SaveResult(string? Error, bool NeedsReload);
+
+    // Shows nothing itself: the page saves several cards and says once how it went.
+    public async Task<SaveResult> HandleSave()
     {
         Result<UserProfile> getResult = await _securityService.GetCurrentUserProfileAsync();
 
-        if (getResult.IsSuccess && getResult.Data is not null)
+        if (!getResult.IsSuccess || getResult.Data is null)
         {
-            string previousCulture = UserCultureCookie.Normalise(getResult.Data.PreferredCulture);
-            string newCulture = model.Use24HourFormat ? "en-GB" : "en-US";
+            return new SaveResult(getResult.Error ?? "Couldn't load your details. Reload the page and try again.", false);
+        }
 
-            getResult.Data.FirstName = model.FirstName;
-            getResult.Data.LastName = model.LastName;
-            getResult.Data.PreferredCulture = newCulture;
+        UserProfile profile = getResult.Data;
+        (string? firstName, string? lastName, string? culture) = (profile.FirstName, profile.LastName, profile.PreferredCulture);
 
-            await _securityService.UpdateUserProfileAsync(getResult.Data);
+        string newCulture = model.Use24HourFormat ? "en-GB" : "en-US";
 
-            ToastService.ShowSuccess("Details saved");
+        bool nameChanged = (model.FirstName ?? string.Empty) != (firstName ?? string.Empty)
+            || (model.LastName ?? string.Empty) != (lastName ?? string.Empty);
+        bool cultureOnProfileChanged = !string.Equals(UserCultureCookie.Normalise(culture), newCulture, StringComparison.OrdinalIgnoreCase);
 
-            if (!string.Equals(previousCulture, newCulture, StringComparison.OrdinalIgnoreCase))
+        string? error = null;
+
+        // Nothing to save means nothing to refuse: pressing Save for another card's sake (the home
+        // screen, say) mustn't fail on an account whose details can't be changed, such as the demo's.
+        if (nameChanged || cultureOnProfileChanged)
+        {
+            profile.FirstName = model.FirstName;
+            profile.LastName = model.LastName;
+            profile.PreferredCulture = newCulture;
+
+            Result<bool> saveResult = await _securityService.UpdateUserProfileAsync(profile);
+
+            if (!saveResult.IsSuccess)
             {
-                // The format is applied per request from the culture cookie, and a running
-                // circuit keeps the culture it started with - so write the cookie and reload.
-                await JS.InvokeVoidAsync("appCulture.set", UserCultureCookie.BuildDocumentCookie(newCulture));
+                // The profile is a cached copy: put it back so the next read doesn't show what wasn't saved.
+                (profile.FirstName, profile.LastName, profile.PreferredCulture) = (firstName, lastName, culture);
 
-                if (reloadNow)
+                // A refused clock format alone isn't an error: this device keeps it in its cookie (below).
+                if (nameChanged)
                 {
-                    _navigationManager.NavigateTo(_navigationManager.Uri, forceLoad: true);
+                    error = saveResult.Error ?? "Couldn't save your details.";
                 }
-
-                return true;
             }
         }
 
-        return false;
+        // The format is applied per request from the culture cookie, and a running circuit keeps the
+        // culture it started with - so write the cookie and have the page reloaded. Compared with what
+        // this device shows now, which is not always what the profile says.
+        if (!string.Equals(ShownCulture, newCulture, StringComparison.OrdinalIgnoreCase))
+        {
+            await JS.InvokeVoidAsync("appCulture.set", UserCultureCookie.BuildDocumentCookie(newCulture));
+            return new SaveResult(error, true);
+        }
+
+        return new SaveResult(error, false);
     }
+
+    // The clock format this device is using right now.
+    private static string ShownCulture => UserCultureCookie.Normalise(System.Globalization.CultureInfo.CurrentCulture.Name);
 
     private class UserDetailsModel
     {

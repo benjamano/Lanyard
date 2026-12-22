@@ -289,22 +289,48 @@ else
             return;
         }
 
+        // Every card is saved even when one is refused, so a name that can't be changed (the demo's
+        // shared accounts) doesn't stop the home screen being saved.
+        List<string> errors = [];
         bool reload = false;
 
         if (yourDetailsCard is not null)
         {
-            reload = await yourDetailsCard.HandleSave(reloadNow: false);
+            YourDetailsCard.SaveResult details = await yourDetailsCard.HandleSave();
+
+            if (details.Error is not null)
+            {
+                errors.Add(details.Error);
+            }
+
+            reload = details.NeedsReload;
         }
 
-        if (contactDetailsCard is not null)
+        if (contactDetailsCard is not null && await contactDetailsCard.HandleSave() is string contactError && !errors.Contains(contactError))
         {
-            // Your details has already said "Details saved".
-            await contactDetailsCard.HandleSave(quiet: yourDetailsCard is not null);
+            errors.Add(contactError);
         }
 
         if (homeScreenCard is not null)
         {
             await homeScreenCard.HandleSave();
+        }
+
+        if (errors.Count > 0)
+        {
+            foreach (string error in errors)
+            {
+                ToastService.ShowError(error);
+            }
+
+            // No reload: it would take the reason off the screen. A changed clock format shows from
+            // the next page load.
+            return;
+        }
+
+        if (yourDetailsCard is not null || contactDetailsCard is not null)
+        {
+            ToastService.ShowSuccess("Details saved");
         }
 
         if (reload)
