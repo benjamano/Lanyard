@@ -30,9 +30,10 @@
     margin: 0;
     color: inherit;
     font-size: var(--ly-text-4xl);
-    font-weight: 700;
-    letter-spacing: -0.035em;
+    font-weight: 650;
+    letter-spacing: -0.02em;
     line-height: 1.1;
+    text-wrap: balance;
 }
 
 .home-hero-summary {
@@ -44,9 +45,10 @@
 
 .home-hero-clock {
     flex: none;
+    font-family: var(--ly-font-display);
     font-size: 52px;
     font-weight: 300;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.02em;
     line-height: 0.9;
     opacity: 0.95;
 }
@@ -269,9 +271,10 @@
 }
 
 .home-badge-name {
+    font-family: var(--ly-font-display);
     font-size: var(--ly-text-xl);
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 650;
+    letter-spacing: -0.015em;
 }
 
 .home-badge-role {

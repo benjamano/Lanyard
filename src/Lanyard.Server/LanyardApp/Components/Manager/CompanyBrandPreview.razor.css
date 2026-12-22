@@ -267,6 +267,7 @@
 }
 
 .bp-badge-name {
+    font-family: var(--ly-font-display);
     font-size: 14px;
     font-weight: 700;
 }

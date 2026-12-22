@@ -253,8 +253,8 @@
 .fr-title {
     margin: 6px 0 4px;
     font-size: 27px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
+    font-weight: 650;
+    letter-spacing: -0.02em;
     line-height: 1.15;
 }
 
@@ -331,8 +331,9 @@
 }
 
 .fr-name {
+    font-family: var(--ly-font-display);
     font-size: 18px;
-    font-weight: 700;
+    font-weight: 650;
     letter-spacing: -0.015em;
 }
 
@@ -628,7 +629,7 @@ button.fr-step:disabled {
 .fr-done-title {
     margin: 28px 0 6px;
     font-size: 26px;
-    font-weight: 700;
+    font-weight: 650;
     letter-spacing: -0.02em;
 }
 

@@ -693,6 +693,7 @@
 }
 
 .music-page ::deep .music-tracks-title {
+    font-family: var(--ly-font-display);
     margin: 0;
     font-size: var(--fontSizeBase600);
     line-height: 1.2;

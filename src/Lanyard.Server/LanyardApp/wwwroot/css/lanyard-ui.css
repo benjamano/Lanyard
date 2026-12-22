@@ -35,6 +35,25 @@
     unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/* Outfit: page titles and big numbers only (--ly-font-display). Everything people read stays in Inter. */
+@font-face {
+    font-family: 'Outfit Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/outfit/5.3.1/outfit-latin-wght-normal.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Outfit Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/outfit/5.3.1/outfit-latin-ext-wght-normal.woff2') format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 /* 2. Tokens ------------------------------------------------------------------------------ */
 
 /* Light is the default. Dark is chosen by bootCloak.js on <html> before first paint
@@ -126,6 +145,8 @@ body[data-theme="dark"] {
     --ly-on-accent: #ffffff;
 
     --ly-font: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    /* Page titles and big numbers. Falls back to the text face, so a title is never in a third typeface. */
+    --ly-font-display: 'Outfit Variable', 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     --ly-font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
 
     --ly-text-xs: 0.75rem;     /* 12 */
@@ -214,6 +235,19 @@ body:has(.ly-shell) {
 :where(body:has(.ly-shell)) :is(h1, h2, h3, h4) {
     font-weight: 600;
     letter-spacing: -0.018em;
+}
+
+/* A page's title is in the display face wherever it is written, including pages still drawn with
+   Fluent text (its title sizes are 28px and up). Headings inside text people wrote - course
+   sections, dashboard text - stay in the text face. */
+:where(body:has(.ly-shell)) h1:not(.ql-editor h1),
+:where(body:has(.ly-shell)) fluent-text:is([size="700"], [size="800"], [size="900"], [size="1000"]) {
+    font-family: var(--ly-font-display);
+}
+
+/* For a title or a big number that is neither of those: the display face on its own. */
+.ly-display {
+    font-family: var(--ly-font-display);
 }
 
 :where(body:has(.ly-shell)) code {
@@ -364,9 +398,10 @@ body:has(.ly-shell) fluent-dialog [slot="title"] > .fluent-stack-horizontal > sv
 
 body:has(.ly-shell) fluent-dialog [slot="title"] :is(h1, h2, h3, h4, fluent-text) {
     margin: 0;
-    font-size: 1.1875rem; /* 19 */
-    font-weight: 650;
-    letter-spacing: -0.018em;
+    font-family: var(--ly-font-display);
+    font-size: 1.25rem; /* 20 */
+    font-weight: 600;
+    letter-spacing: -0.012em;
     line-height: 1.3;
     color: var(--ly-text);
 }
@@ -1097,10 +1132,12 @@ body[data-theme="dark"] .ly-avatar {
 
 .ly-page-title {
     margin: 0;
+    font-family: var(--ly-font-display);
     font-size: var(--ly-text-3xl);
     line-height: 1.15;
-    font-weight: 620;
-    letter-spacing: -0.026em;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
     color: var(--ly-text);
 }
 
@@ -1163,10 +1200,11 @@ body[data-theme="dark"] .ly-avatar {
 .ly-stat-label .ly-icon { color: var(--ly-text-3); }
 
 .ly-stat-value {
+    font-family: var(--ly-font-display);
     font-size: var(--ly-text-2xl);
-    font-weight: 620;
+    font-weight: 600;
     line-height: 1.1;
-    letter-spacing: -0.024em;
+    letter-spacing: -0.015em;
     font-variant-numeric: tabular-nums;
     color: var(--ly-text);
 }
@@ -2227,12 +2265,6 @@ html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }
 .ly-brand .ly-btn--ghost:hover,
 .ly-on-brand .ly-btn--ghost:hover {
     color: var(--ly-on-accent);
-}
-
-/* Bolder page titles. */
-.ly-page-title {
-    font-weight: 700;
-    letter-spacing: -0.03em;
 }
 
 /* Below desktop width the top bar is the only chrome, so it carries the colour, like the classic header. */

@@ -11,6 +11,7 @@ browser never keeps an old copy after an upgrade.
 | `imask/7.6.1` | [imask@7.6.1](https://www.npmjs.com/package/imask/v/7.6.1) `dist/` | `imask.min.js` | Fluent UI's masked inputs (FluentNumberInput, date/time inputs) read `window.IMask`; without it they try unpkg.com, which the CSP blocks |
 | `bootstrap` | Bootstrap | `dist/css` | Global stylesheet |
 | `inter/5.3.0` | [@fontsource-variable/inter@5.3.0](https://www.npmjs.com/package/@fontsource-variable/inter/v/5.3.0) `files/` | `inter-latin-opsz-normal.woff2`, `inter-latin-ext-opsz-normal.woff2` | Lanyard UI's typeface, declared in `css/lanyard-ui.css` and preloaded from App.razor |
+| `outfit/5.3.1` | [@fontsource-variable/outfit@5.3.1](https://www.npmjs.com/package/@fontsource-variable/outfit/v/5.3.1) `files/` | `outfit-latin-wght-normal.woff2`, `outfit-latin-ext-wght-normal.woff2` | Lanyard UI's display face, for page titles and big numbers only (`--ly-font-display`). Declared in `css/lanyard-ui.css`; the latin file is preloaded from App.razor |
 
 SHA-256 of the vendored files:
 
@@ -21,6 +22,8 @@ f6157c72ac9b3f51cdead426335688a027b12405d9d6a4daadd38a676b2d7ff2  quill/2.0.3/qu
 7fcd7b0428e446cb8fc10a9acde63838a2af5a1cf5e1d90596e326431e489610  imask/7.6.1/imask.min.js
 2c295d99e26dcf357d4d01bcf270fd6924b600c9a13dd8c363ef114f4c6976fa  inter/5.3.0/inter-latin-opsz-normal.woff2
 5e6d4fe9d9f4bff8b2a2469d25ab19576bb85331e22c6ed51398e16f95d56a9c  inter/5.3.0/inter-latin-ext-opsz-normal.woff2
+6c18d579fd87c3776be068b762cbc83fde3acb543d49eabd3ade842eb987e887  outfit/5.3.1/outfit-latin-wght-normal.woff2
+0f53d1c03b3918d744a843b5039001ee31695ca1e255e3914188df81beb461e9  outfit/5.3.1/outfit-latin-ext-wght-normal.woff2
 ```
 
 To upgrade: download the package tarball (`https://registry.npmjs.org/<name>/-/<name>-<version>.tgz`),

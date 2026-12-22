@@ -81,7 +81,7 @@
 
 .design-type-row {
     display: grid;
-    grid-template-columns: 120px minmax(0, 1fr);
+    grid-template-columns: 140px minmax(0, 1fr);
     align-items: baseline;
     gap: 16px;
     padding: 12px 0;

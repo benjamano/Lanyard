@@ -54,6 +54,7 @@
 }
 
 .staff-setup-count-number {
+    font-family: var(--ly-font-display);
     font-size: 24px;
     font-weight: 600;
 }

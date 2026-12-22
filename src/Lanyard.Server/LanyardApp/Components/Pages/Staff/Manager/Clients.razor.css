@@ -161,6 +161,7 @@
 }
 
 .cl-summary-value {
+    font-family: var(--ly-font-display);
     font-size: var(--ly-text-2xl);
     font-weight: 620;
     line-height: 1.1;

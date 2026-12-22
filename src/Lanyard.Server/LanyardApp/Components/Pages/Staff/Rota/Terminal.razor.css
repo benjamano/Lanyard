@@ -336,6 +336,7 @@ html[data-look="new"] .roster-photo {
 }
 
 html[data-look="new"] .roster-name {
+    font-family: var(--ly-font-display);
     font-size: 1.15rem;
 }
 

@@ -28,7 +28,9 @@ To retire it, delete the Classic column, `UiPreference` and the `Look.IsNew` bra
 - **Hairlines, not shadows.** Cards are separated by 1px borders; shadows are for things that float
   (menus, the search palette, dialogs).
 - **Quiet type.** Inter, 14px body, sentence case everywhere, tight tracking on headings, tabular
-  figures for numbers (`.ly-num`).
+  figures for numbers (`.ly-num`). Page titles and big numbers, and nothing else, are in the display
+  face, Outfit (`--ly-font-display`): `LyPageHeader` and `LyStat` use it already, any `<h1>` gets it,
+  and `.ly-display` puts it on a title or figure that is neither.
 - **Phone is a first-class layout,** not a squashed desktop one. Check both, in light and dark.
 
 ## Where things live
@@ -39,7 +41,7 @@ To retire it, delete the Classic column, `UiPreference` and the `Look.IsNew` bra
 | Components (`Ly*`) | `Components/UI/` (imported everywhere through `_Imports.razor`) |
 | Icons | `LyIcons.cs`, generated from Lucide - see below |
 | App shell: sidebar, top bar, search palette, phone tab bar | `Components/Layout/Staff/Shell/` |
-| Typeface | `wwwroot/lib/inter/5.3.0/` (Inter, OFL) |
+| Typefaces | `wwwroot/lib/inter/5.3.0/` (Inter, text) and `wwwroot/lib/outfit/5.3.1/` (Outfit, titles and big numbers); both OFL |
 
 The accent is set at runtime: `statusBarColor.js` writes `--ly-accent` and a readable `--ly-on-accent`
 onto `<html>` whenever the company colour is applied. Dark mode follows `body[data-theme]` (set by the

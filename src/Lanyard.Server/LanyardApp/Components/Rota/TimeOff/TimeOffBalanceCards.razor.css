@@ -30,6 +30,7 @@
 }
 
 .balance-figure {
+    font-family: var(--ly-font-display);
     font-size: 1.6rem;
     font-weight: 700;
     line-height: 1.2;
