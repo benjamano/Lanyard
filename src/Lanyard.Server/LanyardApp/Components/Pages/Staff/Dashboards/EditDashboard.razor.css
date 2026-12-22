@@ -286,6 +286,8 @@ html[data-look="new"] .designer-title-name {
     font-size: var(--ly-text-lg);
 }
 
+/* The frame fills the pane's height, so only its sides can show. */
 html[data-look="new"] .designer-page.device-tablet .designer-canvas-frame {
-    box-shadow: 0 0 0 1px var(--ly-border);
+    box-shadow: none;
+    border-inline: 1px solid var(--ly-border);
 }
