@@ -21,7 +21,7 @@
         @if (Look.IsNew)
         {
             <LyPageHeader Class="rota-ly-header">
-                <Eyebrow>Rota builder@(view is not null ? $" · {view.LocationName}" : string.Empty)</Eyebrow>
+                <Context>Rota builder@(view is not null ? $" · {view.LocationName}" : string.Empty)</Context>
                 <Title>@RangeLabel</Title>
                 <Description>
                     @if (justPublished)

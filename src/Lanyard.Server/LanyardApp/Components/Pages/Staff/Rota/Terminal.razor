@@ -493,8 +493,8 @@
             // A wrong PIN keeps the pad open for another go; anything else closes it.
             if (error.Contains("PIN isn't right", StringComparison.Ordinal))
             {
-                pinPad?.Reset();
-                ShowBanner(false, "That PIN isn't right", "Try again.");
+                banner = null;
+                pinPad?.ShowWrongPin();
             }
             else
             {

@@ -5,7 +5,7 @@
 
 @if (Look.IsNew)
 {
-    <LyPageHeader Eyebrow="@EyebrowFragment" Description="@Description" Actions="@Actions">
+    <LyPageHeader Description="@Description" Actions="@Actions">
         <Title>@Title</Title>
     </LyPageHeader>
 
@@ -79,11 +79,8 @@ else
 
     // The preview look's header. The classic look keeps each page's own heading, inside its content.
     [Parameter, EditorRequired] public required string Title { get; set; }
-    [Parameter] public string? Eyebrow { get; set; }
     [Parameter] public RenderFragment? Description { get; set; }
     [Parameter] public RenderFragment? Actions { get; set; }
-
-    private RenderFragment? EyebrowFragment => Eyebrow is null ? null : builder => builder.AddContent(0, Eyebrow);
 
     private List<Company>? companies;
     private string? selectedCompanyId;

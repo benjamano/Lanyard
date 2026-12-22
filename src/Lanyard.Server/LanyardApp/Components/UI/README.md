@@ -54,7 +54,7 @@ theme service) and `html[data-app-theme]` (set before first paint by `bootCloak.
 | `LyButton` | Every button and button-styled link (`Href`). `Variant` Primary / Secondary / Ghost / Danger, `Size`, `Icon`, `IconEnd`, `Loading`. Icon-only buttons need `AriaLabel`. |
 | `LyIcon` | A Lucide icon by name, inheriting text colour. |
 | `LyCard` | A surface. `Title`, `Description`, `Actions`, `Footer`; `Flush` for lists and tables; `Href` to make the card a link. |
-| `LyPageHeader` | The top of a page: `Eyebrow`, `Title`, `Description`, `Actions`. |
+| `LyPageHeader` | The top of a page: `Title`, `Description`, `Actions`, and `Context` (a back link, or the page name when the title is data). |
 | `LyStat` | One number with its label and hint. |
 | `LyBadge` | Short status text. `Tone`, `Dot`. |
 | `LyAlert` | An inline message. `Tone`, `Title`. |

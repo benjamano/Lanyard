@@ -99,6 +99,15 @@ public class ChecklistPageAuthorizationIntegrationTests
     }
 
     [TestMethod]
+    public async Task StaffWithoutTheManagerRole_AreToldTheyHaveNoAccess_NotAskedToSignInAgain()
+    {
+        string html = await GetPageAsAsync("checkliststaff", "/manage/checklists");
+
+        StringAssert.Contains(html, "You don&#x27;t have access to this page");
+        Assert.IsFalse(html.Contains("Choose your company"), "A signed-in member of staff was sent back to the sign-in page.");
+    }
+
+    [TestMethod]
     public async Task StaffWithoutTheManagerRole_CantSeeTheManagersBoard_ButGetTheirOwnPage()
     {
         string board = await GetPageAsAsync("checkliststaff", "/manage/checklists/today");

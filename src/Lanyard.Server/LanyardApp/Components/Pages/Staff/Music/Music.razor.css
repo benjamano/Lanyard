@@ -140,10 +140,8 @@
 /* ---------- Shared bits ---------- */
 
 .music-page ::deep .music-section-label {
-    font-size: var(--fontSizeBase100, 10px);
+    font-size: var(--fontSizeBase200, 12px);
     font-weight: var(--fontWeightSemibold);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--colorNeutralForeground3);
 }
 

@@ -42,7 +42,7 @@ else
     @if (Look.IsNew)
     {
         <LyPageHeader>
-            <Eyebrow><a class="course-back ly-back" href="/manage/training/courses"><LyIcon Name="arrow-left" Size="14" />Courses</a></Eyebrow>
+            <Context><a class="course-back ly-back" href="/manage/training/courses"><LyIcon Name="arrow-left" Size="14" />Courses</a></Context>
             <Title>@(savedDetails?.Name ?? course.Name)</Title>
             <Actions>
                 <LyButton Icon="eye" OnClick="OpenPreview">Preview</LyButton>

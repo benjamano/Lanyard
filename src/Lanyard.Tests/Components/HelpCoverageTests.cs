@@ -29,6 +29,7 @@ public class HelpCoverageTests
         ["/set-password"] = "Reached from an invite email, explains itself",
         ["/privacy"] = "Legal text",
         ["/not-found"] = "Error page",
+        ["/no-access"] = "Error page",
         ["/whats-new"] = "Release notes",
         ["/design"] = "Lanyard UI reference: the design system's tokens and components, for whoever builds pages",
         ["/kiosk"] = "Rendered on kiosk screens, not by people",

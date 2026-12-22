@@ -14,7 +14,6 @@
 @if (Look.IsNew)
 {
     <LyPageHeader>
-        <Eyebrow>Kiosks</Eyebrow>
         <Title>Kiosk releases</Title>
         <Actions>
             <LyButton Icon="refresh-cw" Loading="@_loading" Disabled="@_loading" OnClick="@(() => LoadAsync(forceRefresh: true))">

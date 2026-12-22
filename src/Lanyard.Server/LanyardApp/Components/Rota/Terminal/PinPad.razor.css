@@ -33,6 +33,11 @@
     color: var(--colorNeutralForeground3);
 }
 
+.pin-prompt.is-error {
+    color: var(--colorStatusDangerForeground1, var(--colorPaletteRedForeground1));
+    font-weight: 600;
+}
+
 .pin-dots {
     display: flex;
     gap: 14px;
@@ -143,6 +148,10 @@ html[data-look="new"] .pin-name {
 
 html[data-look="new"] .pin-prompt {
     color: var(--ly-text-3);
+}
+
+html[data-look="new"] .pin-prompt.is-error {
+    color: var(--ly-danger);
 }
 
 html[data-look="new"] .pin-dot {

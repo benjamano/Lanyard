@@ -34,7 +34,7 @@ else if ((_allowAnonymous || _isAuthenticated) && !_featureCheckPending)
 {
     <AuthorizeRouteView RouteData="@RouteData">
         <NotAuthorized>
-            <p class="p-4">You don't have permission to view this page.</p>
+            <NoAccessMessage />
         </NotAuthorized>
         <Authorizing>
             <p class="p-4">Checking access&hellip;</p>

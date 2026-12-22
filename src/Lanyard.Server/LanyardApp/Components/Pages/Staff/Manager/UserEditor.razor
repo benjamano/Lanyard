@@ -46,7 +46,7 @@ else
     @if (Look.IsNew)
     {
         <LyPageHeader>
-            <Eyebrow><a class="user-editor-back ly-back" href="/manage/users"><LyIcon Name="arrow-left" Size="14" />Users</a></Eyebrow>
+            <Context><a class="user-editor-back ly-back" href="/manage/users"><LyIcon Name="arrow-left" Size="14" />Users</a></Context>
             <Title>@user.GetName()</Title>
             <Description>@(user.Email ?? "No email set") &bull; @StatusText</Description>
             <Actions>

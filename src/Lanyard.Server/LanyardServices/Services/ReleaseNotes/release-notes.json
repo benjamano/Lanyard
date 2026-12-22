@@ -1632,7 +1632,12 @@
       "In the preview, the dashboard designer shows the dashboard's name in the new typeface, widgets on the canvas are outlined, and section labels use sentence case.",
       "In the preview, Roles lists roles in plain rows that read properly on a phone, and several pages lose their explanatory paragraphs (rota Staff, Availability, Announce, the dashboard designer).",
       "The DMX desk's kiosk box no longer shows a kiosk that hasn't been chosen. Scene keybinds are now called keyboard shortcuts.",
-      "More labels use sentence case: Roles, a person's details, course details, Privacy policy and Clock-in terminals."
+      "More labels use sentence case: Roles, a person's details, course details, Privacy policy and Clock-in terminals.",
+      "In the preview, cards, buttons and the side menu are flat (no drop shadows or fade), pages no longer repeat their menu section above the title, and playlists show a plain colour tile.",
+      "In the preview, every pop-up window has its buttons in one place at the bottom right, and a long one scrolls inside instead of running off the screen. Dropdowns are the same height as text boxes, and status labels, notices, switches and tabs match the rest of the new design.",
+      "If you open a page your role doesn't allow, Lanyard now says you don't have access instead of showing the sign-in page.",
+      "On the clock-in terminal, a wrong PIN is shown above the keypad so you can try again straight away.",
+      "In the rota's month view, shift times with minutes (such as 09:30) stay inside their own day."
     ]
   }
 ]

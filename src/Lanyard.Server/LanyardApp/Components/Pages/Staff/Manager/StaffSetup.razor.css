@@ -78,16 +78,12 @@
     gap: 8px 16px;
     padding: 12px 16px;
     background: var(--colorNeutralBackground1);
-    border-left: 4px solid var(--colorStatusDangerBorder2, var(--colorPaletteRedBorder2));
 }
 
 .staff-setup-row + .staff-setup-row {
     border-top: 1px solid var(--colorNeutralStroke2);
 }
 
-.staff-setup-row.is-ready {
-    border-left-color: var(--colorStatusSuccessBorder2, var(--colorPaletteGreenBorder2));
-}
 
 .staff-setup-person {
     display: flex;
