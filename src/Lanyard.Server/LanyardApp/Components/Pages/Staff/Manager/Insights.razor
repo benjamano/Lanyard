@@ -20,7 +20,7 @@
 <div class="insights-page @(Look.IsNew ? "ly-container insights-new" : null)">
     @if (Look.IsNew)
     {
-        <LyPageHeader Summary="@(_summary is null ? null : $"{_summary.LocationName} · {RotaDisplayExtensions.RangeLabel(_summary.From, _summary.To)}")">
+        <LyPageHeader Summary="@(_summary is null ? RotaDisplayExtensions.RangeLabel(_from, _to) : $"{_summary.LocationName} · {RotaDisplayExtensions.RangeLabel(_summary.From, _summary.To)}")">
             <Title>Insights</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Insights" />
@@ -217,7 +217,7 @@
                         @foreach (InsightsCell cell in flagged)
                         {
                             <li class="insights-flag @(cell.Flag == StaffingFlag.Understaffed ? "is-understaffed" : "is-overstaffed")">
-                                <span class="insights-flag-title">@InsightsDisplay.FlagGlyph(cell.Flag) @InsightsDisplay.CellName(cell) · @InsightsDisplay.FlagLabel(cell.Flag)</span>
+                                <span class="insights-flag-title"><span class="insights-flag-glyph" aria-hidden="true">@InsightsDisplay.FlagGlyph(cell.Flag)</span> @InsightsDisplay.CellName(cell) · @InsightsDisplay.FlagLabel(cell.Flag)</span>
                                 <span class="insights-flag-detail">
                                     @InsightsDisplay.Format(cell.AverageGames) games with @(cell.ClockedHours > 0 ? $"{InsightsDisplay.Format(cell.AverageStaff)} staff on" : "nobody clocked in")
                                     @if (cell.GamesPerStaffHour is decimal rate)
@@ -404,10 +404,17 @@
             return;
         }
 
-        _loadedKey = $"{_locationId}|{_from}|{_to}";
+        string key = $"{_locationId}|{_from}|{_to}";
+        _loadedKey = key;
         _exportError = null;
 
         Result<InsightsSummary> result = await _insightsService.GetSummaryAsync(_scope, new InsightsQuery(_locationId, _from, _to));
+
+        // A newer choice was made while this one loaded; its own load will fill the page.
+        if (_loadedKey != key)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {

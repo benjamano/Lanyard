@@ -16,7 +16,8 @@
 <div class="compliance-page @(Look.IsNew ? "ly-container compliance-new" : null)">
     @if (Look.IsNew)
     {
-        <LyPageHeader Summary="@_summary?.LocationName">
+        @* A non-breaking space holds the line until the name is known, so the filters don't jump. *@
+        <LyPageHeader Summary="@(_summary?.LocationName ?? "\u00A0")">
             <Eyebrow>People</Eyebrow>
             <Title>Compliance</Title>
             <Actions>
@@ -83,7 +84,7 @@
                         <h2 id="@headingId" class="compliance-section-title">@ComplianceDisplay.Label(section.Kind)</h2>
                         @if (Look.IsNew)
                         {
-                            <span class="compliance-count @(section.ItemCount == 0 ? "is-clear" : section.Kind == ComplianceSectionKind.ExpiringDocuments ? "is-soon" : null)">@section.ItemCount</span>
+                            <span class="compliance-count @ComplianceDisplay.CountClass(section.Kind, section.ItemCount)">@section.ItemCount</span>
                         }
                         else
                         {
@@ -147,6 +148,7 @@
     private IReadOnlySet<CompanyFeature> _hiddenFeatures = new HashSet<CompanyFeature>();
     private ComplianceSummary? _summary;
     private string? _error;
+    private string? _appliedQuery;
 
     // The section the widget link was for goes first, so on a phone it's what you land on.
     private List<ComplianceSection> OrderedSections => _summary is null
@@ -167,11 +169,6 @@
 
         _scope = scope.Data;
         _isAdmin = _scope.IsAdmin;
-        _focusedSection = ComplianceDisplay.FromQueryKey(Section);
-        _days = Math.Clamp(Days ?? ComplianceQuery.DefaultExpiryWindowDays, ComplianceQuery.MinExpiryWindowDays, ComplianceQuery.MaxExpiryWindowDays);
-
-        // Only an Admin chooses; a Manager's location comes from their session, whatever the URL says.
-        _locationId = _isAdmin ? Location : null;
 
         _hiddenFeatures = await _companyFeatureService.GetHiddenFeaturesForCurrentUserAsync();
 
@@ -185,6 +182,25 @@
                 .. (locations.Data ?? []).OrderBy(x => x.GetDisplayName()).Select(x => new LocationOption(x.Id.ToString(), x.GetDisplayName()))
             ];
         }
+    }
+
+    // Runs after OnInitializedAsync, and again when a link changes the query string while the page
+    // is already open (a dashboard widget's link to another section, say).
+    protected override async Task OnParametersSetAsync()
+    {
+        string query = $"{Section}|{Days}|{Location}";
+
+        if (_scope is null || query == _appliedQuery)
+        {
+            return;
+        }
+
+        _appliedQuery = query;
+        _focusedSection = ComplianceDisplay.FromQueryKey(Section);
+        _days = Math.Clamp(Days ?? ComplianceQuery.DefaultExpiryWindowDays, ComplianceQuery.MinExpiryWindowDays, ComplianceQuery.MaxExpiryWindowDays);
+
+        // Only an Admin chooses; a Manager's location comes from their session, whatever the URL says.
+        _locationId = _isAdmin ? Location : null;
 
         await LoadAsync();
     }

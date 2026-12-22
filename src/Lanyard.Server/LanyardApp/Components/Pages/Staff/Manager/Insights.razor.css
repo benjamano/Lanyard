@@ -211,6 +211,13 @@
     padding-bottom: 92px;
 }
 
+/* Side by side, both cards keep the same height whether or not the first has a legend. */
+@media (min-width: 1024px) {
+    .insights-chart {
+        padding-bottom: 92px;
+    }
+}
+
 /* Preview look. The container sets the width; tiles and cards use Lanyard surfaces; the hints
    under card titles go (they're in Insights help); flagged hours are plain rows with the ▲ / ▼
    glyph in the status colour, in place of a coloured edge. */
@@ -282,4 +289,12 @@
 .insights-new .insights-table th,
 .insights-new .insights-table td {
     border-bottom-color: var(--ly-border-subtle);
+}
+
+.insights-new .is-understaffed .insights-flag-glyph {
+    color: var(--ly-danger);
+}
+
+.insights-new .is-overstaffed .insights-flag-glyph {
+    color: var(--ly-warning);
 }

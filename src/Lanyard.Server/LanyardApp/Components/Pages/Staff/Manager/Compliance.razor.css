@@ -147,7 +147,7 @@
 }
 
 /* Preview look. Each section's count is a big number in the display face: plain when it's zero,
-   in the danger colour when something is outstanding. */
+   the warning colour for documents expiring soon, the danger colour for anything overdue or expired. */
 .compliance-new {
     padding: 0;
     gap: 20px;
