@@ -90,7 +90,7 @@
                                 <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size20.Edit())"
                                               Title="@($"Edit {StaffAvailabilityRules.Describe(row)}")" OnClick="@(() => OpenAsync(row))" />
                                 <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size20.Delete())"
-                                              Title="@($"Remove {StaffAvailabilityRules.Describe(row)}")" OnClick="@(() => confirmingRemoveId = row.Id)" />
+                                              Title="@($"Remove {StaffAvailabilityRules.Describe(row)}")" OnClick="@(() => StartRemove(row))" />
                             }
                         </div>
                     </li>
@@ -144,16 +144,10 @@
 
     private async Task LoadAsync()
     {
-        Result<List<StaffAvailability>> result = await _availabilityService.GetAsync(scope!, UserId, actingUserId!);
-
-        if (!result.IsSuccess || result.Data is null)
+        if (!await LoadRowsAsync())
         {
-            loadError = result.Error;
             return;
         }
-
-        loadError = null;
-        rows = result.Data;
 
         Result<StaffWorkPreference?> wish = await _availabilityService.GetPreferenceAsync(scope!, UserId, actingUserId!);
 
@@ -162,6 +156,25 @@
             savedShifts = wishShifts = wish.Data?.MaxShiftsPerWeek;
             savedHours = wishHours = wish.Data?.MaxHoursPerWeek is decimal hours ? (double)hours : null;
         }
+    }
+
+    // The times on their own, leaving alone whatever is typed in the boxes above them.
+    private async Task<bool> LoadRowsAsync()
+    {
+        Result<List<StaffAvailability>> result = await _availabilityService.GetAsync(scope!, UserId, actingUserId!);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            loadError = result.Error;
+            return false;
+        }
+
+        loadError = null;
+
+        // A time waiting out its Undo toast is as good as removed.
+        rows = result.Data.Where(x => !_undoService.IsHeld(UndoKey.For<StaffAvailability>(x.Id))).ToList();
+
+        return true;
     }
 
     private async Task SaveWishAsync()
@@ -190,6 +203,9 @@
     {
         actionError = null;
 
+        // A time that's on its way out would still clash with the one about to be added.
+        await _undoService.FlushAsync();
+
         DialogResult result = await _dialogService.ShowDialogAsync<AvailabilityDialog>(options =>
         {
             options.Width = "440px";
@@ -203,6 +219,31 @@
         {
             await LoadAsync();
         }
+    }
+
+    // The preview look removes it at once and offers Undo; the classic look asks on the row first.
+    private void StartRemove(StaffAvailability row)
+    {
+        if (!_undoService.IsAvailable)
+        {
+            confirmingRemoveId = row.Id;
+            return;
+        }
+
+        LocationScope removeScope = scope!;
+        string removedBy = actingUserId!;
+        string when = StaffAvailabilityRules.Describe(row);
+
+        actionError = null;
+
+        _undoService.Hold(
+            $"Removed {when}",
+            UndoKey.For<StaffAvailability>(row.Id),
+            () => _availabilityService.RemoveAsync(removeScope, row.Id, removedBy),
+            $"Couldn't remove {when}",
+            EventCallback.Factory.Create(this, async () => { await LoadRowsAsync(); }));
+
+        rows?.Remove(row);
     }
 
     private async Task RemoveAsync(Guid id)

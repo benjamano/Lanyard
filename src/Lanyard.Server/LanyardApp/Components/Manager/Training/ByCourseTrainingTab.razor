@@ -193,7 +193,11 @@
         await LoadAssignmentsAsync();
     }
 
-    private async Task LoadAssignmentsAsync()
+    private Task LoadAssignmentsAsync() => LoadAssignmentsAsync(showLoading: true);
+
+    // showLoading is off when someone comes back after Undo: the grid changes in place instead of
+    // giving way to a spinner.
+    private async Task LoadAssignmentsAsync(bool showLoading)
     {
         if (selectedCourseId == Guid.Empty)
         {
@@ -202,7 +206,7 @@
             return;
         }
 
-        isLoadingAssignments = true;
+        isLoadingAssignments = showLoading;
 
         LocationScope? scope = await ResolveScopeAsync();
 
@@ -223,7 +227,8 @@
         }
         else
         {
-            assignments = result.Data;
+            // Someone waiting out their Undo toast is as good as unassigned.
+            assignments = result.Data.Where(x => !_undoService.IsHeld(UndoKey.For<CourseAssignment>(x.Id))).ToList();
         }
 
         RebuildGroupedAssignments();
@@ -255,6 +260,9 @@
 
     private async Task OpenBulkAssignDialogAsync()
     {
+        // Someone who's on their way off the course would still count as assigned.
+        await _undoService.FlushAsync();
+
         DialogResult result = await _dialogService.ShowDialogAsync<BulkAssignDialog>(options =>
         {
             options.Header.Title = "Bulk Assign Course";
@@ -303,6 +311,24 @@
 
     private async Task UnassignAsync(CourseAssignment assignment)
     {
+        // The preview look doesn't ask first: they leave the grid at once, and lose the course when
+        // the Undo toast goes.
+        if (_undoService.IsAvailable)
+        {
+            string person = GetUserName(assignment.UserId);
+
+            _undoService.Hold(
+                $"Unassigned {person}",
+                UndoKey.For<CourseAssignment>(assignment.Id),
+                () => _courseAssignmentService.UnassignAsync(assignment.Id),
+                $"Couldn't unassign {person}",
+                EventCallback.Factory.Create(this, () => LoadAssignmentsAsync(showLoading: false)));
+
+            assignments.Remove(assignment);
+            RebuildGroupedAssignments();
+            return;
+        }
+
         DialogResult confirmResult = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
             options.Header.Title = "Unassign course?";

@@ -63,9 +63,65 @@ theme service) and `html[data-app-theme]` (set before first paint by `bootCloak.
 | `LyTextField`, `LySelect`, `LyCheckbox` | Native form controls: they post with plain HTML forms and autofill. `LyCheckbox Switch="true"` for toggles. |
 | `LySegmented` | A small set of mutually exclusive options (Week / Day / List). |
 | `LyAvatar`, `LyKbd` | Initials on a stable colour; a keyboard key. |
+| `LyUndoToast` | "Deleted. Undo", once, in the shell. Pages never render it: they call `_undoService` (see below). |
 
 CSS-only patterns: `.ly-list` / `.ly-list-row` (rows in a card), `.ly-table`, `.ly-grid--2/3/4`,
 `.ly-stack`, `.ly-row`, `.ly-skeleton`, `.ly-progress`, `.ly-count`, `.ly-container` (max-width page body).
+
+## Undo instead of "Are you sure?"
+
+Taking one small thing off a list (an announcement, a song from a playlist, a holiday) doesn't ask
+first. The row leaves the screen, the toast says what happened and offers **Undo** for eight seconds
+(Ctrl+Z presses it too), and the change is only saved when the toast goes. Nothing is saved and nobody
+is told in between, so Undo never has anything to reverse: the action simply doesn't happen.
+
+| Undo toast | Dialog first |
+|---|---|
+| One row, and nothing else goes with it | It takes other things with it (a course and its assignments, a playlist, a user) |
+| Someone could add it again in a minute | It can't be got back (files, accounts, passkeys, messages erased for everyone) |
+| | It starts something or tells people (publish the rota, copy a week) |
+| | The dialog explains a consequence instead of only asking |
+
+Nothing inside a dialog can use it: a modal dialog switches off everything behind it, the toast
+included. Close the dialog with a result and let the page do it, as `AddEditMusicDaypartDialog` does.
+
+The recipe (`RotaHolidays.razor` is the shortest real one):
+
+```csharp
+if (_undoService.IsAvailable)   // false in the classic look and on kiosk and clock-in screens
+{
+    _undoService.Hold(
+        $"Removed {holiday.Name}",                                         // what the toast says
+        UndoKey.For<RotaHoliday>(holiday.Id),                              // marks the row as on its way out
+        () => _holidayService.RemoveHolidayAsync(scope, holiday.Id, userId), // runs when the toast goes
+        $"Couldn't remove {holiday.Name}",                                 // shown with the service's reason if that fails
+        EventCallback.Factory.Create(this, LoadAsync));                    // after Undo, or a failure: load the list again
+
+    holidays.Remove(holiday);                                              // off the screen now
+    return;
+}
+
+// ...then whatever the classic look has always done: a dialog, or asking on the row.
+```
+
+Three rules keep it honest:
+
+1. **Loads leave held rows out**, or a reload inside the eight seconds brings the row back:
+   `.Where(x => !_undoService.IsHeld(UndoKey.For<RotaHoliday>(x.Id)))`.
+2. **Flush before anything else changes the same list**: `await _undoService.FlushAsync();` at the top
+   of the add, edit, move and bulk handlers. Until it is saved the row still exists, so it would
+   count towards an order, a clash check or a limit.
+3. **The held call only touches services**, with everything it needs captured beforehand. It can run
+   after the page has gone: leaving the page, closing the tab and stopping the server all carry it
+   out instead of dropping it.
+
+If the service can refuse for a reason the page can already see (a voice preset announcements still
+use), check that first and take the dialog path, so the refusal isn't news eight seconds later.
+
+Resting the pointer or the keyboard on the toast stops its clock, for a minute at most
+(`UndoService.LongestPause`). `UndoService.Window` and `--ly-undo-window` in `lanyard-ui.css` have to
+match. The toast lifts itself above a save bar and above the Music page's small player; anything else
+that sits along the bottom of a page needs a line beside those two in the CSS.
 
 ## Moving a page off Fluent
 
@@ -76,7 +132,7 @@ CSS-only patterns: `.ly-list` / `.ly-list-row` (rows in a card), `.ly-table`, `.
 4. When nothing renders a Fluent component any more, delete its lines from the bridge (section 4 of
    `lanyard-ui.css`).
 
-Dialogs, toasts, the data grid and the date picker still come from Fluent; the bridge styles them.
+Dialogs, toasts (all but the Undo toast), the data grid and the date picker still come from Fluent; the bridge styles them.
 
 ## Icons
 

@@ -78,6 +78,10 @@ body[data-theme="light"] {
     --ly-text-3: #5f5f67;
     --ly-text-disabled: #8c8c94;
 
+    /* The page's colours the other way round, for the one thing that floats over it (the Undo toast). */
+    --ly-inverse: #1c1c21;
+    --ly-on-inverse: #f4f4f6;
+
     --ly-success: #13804b;
     --ly-warning: #b25e09;
     --ly-danger: #c9302c;
@@ -115,6 +119,9 @@ body[data-theme="dark"] {
     --ly-text-2: #a3a3ab;
     --ly-text-3: #8f8f98;
     --ly-text-disabled: #74747d;
+
+    --ly-inverse: #ececef;
+    --ly-on-inverse: #16161a;
 
     --ly-success: #3fbf7f;
     --ly-warning: #e7a23b;
@@ -1452,6 +1459,8 @@ button.ly-list-row {
 }
 
 .ly-main {
+    /* The Undo toast is placed against it. */
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -1894,6 +1903,132 @@ button.ly-list-row {
         left: calc(50% + 6px);
         box-shadow: 0 0 0 2px var(--ly-surface);
     }
+}
+
+/* Undo ------------------------------------------------------------------------------------------ */
+
+/* "Deleted. Undo" (LyUndoToast): one pill at the bottom of the page, in the page's colours the
+   other way round so it reads as apart from it. The ring empties over the time Undo is on offer,
+   which UndoService.Window sets on the server: keep the two the same. */
+.ly-undo-region {
+    --ly-undo-window: 8s;
+    position: absolute;
+    inset: auto 0 20px;
+    z-index: 30;
+    display: flex;
+    justify-content: center;
+    padding: 0 16px;
+    pointer-events: none;
+    transition: bottom var(--ly-fast) var(--ly-ease);
+}
+
+/* Two things can already be along the bottom, and the toast goes above them, not over them: a save
+   bar that is following the screen, and the Music page's small player. */
+.ly-main:has(.ly-savebar.is-sticky) .ly-undo-region,
+.ly-main:has(.music-compact-bar.is-visible) .ly-undo-region { bottom: 88px; }
+
+.ly-undo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    max-width: min(560px, 100%);
+    min-height: 44px;
+    padding: 6px 6px 6px 14px;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-inverse);
+    color: var(--ly-on-inverse);
+    box-shadow: var(--ly-shadow-md);
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    line-height: 1.3;
+    pointer-events: auto;
+    animation: ly-rise var(--ly-slow) var(--ly-ease-out);
+}
+
+/* Without a button the text needs the same room on the right as on the left. */
+.ly-undo:not(:has(.ly-undo-btn)) { padding-right: 16px; }
+
+.ly-undo > .ly-icon { flex: none; }
+
+.ly-undo-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-undo-ring {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.25;
+    stroke-linecap: round;
+}
+
+.ly-undo-ring-track { opacity: 0.22; }
+
+.ly-undo-ring-left {
+    stroke-dasharray: 100;
+    animation: ly-undo-empty var(--ly-undo-window) linear forwards;
+}
+
+/* The pointer or the keyboard is on it: the clock has stopped on the server too. */
+.ly-undo.is-paused .ly-undo-ring-left { animation-play-state: paused; }
+
+.ly-undo-btn {
+    flex: none;
+    height: 32px;
+    margin-left: 4px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--ly-r-full);
+    background: color-mix(in oklab, var(--ly-on-inverse) 14%, transparent);
+    color: inherit;
+    font: inherit;
+    font-weight: 620;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background var(--ly-fast) var(--ly-ease);
+}
+
+.ly-undo-btn:hover { background: color-mix(in oklab, var(--ly-on-inverse) 24%, transparent); }
+.ly-undo-btn:active { background: color-mix(in oklab, var(--ly-on-inverse) 32%, transparent); }
+
+/* The usual ring is drawn against the page; this one sits on the pill. */
+.ly-undo-btn:focus-visible { box-shadow: 0 0 0 2px var(--ly-inverse), 0 0 0 4px var(--ly-on-inverse); }
+
+@keyframes ly-undo-empty {
+    to { stroke-dashoffset: 100; }
+}
+
+/* How long is left is information, not decoration, so the ring keeps its time when motion is
+   turned down. The pill itself arrives without the rise. */
+@media (prefers-reduced-motion: reduce) {
+    .ly-undo .ly-undo-ring-left { animation-duration: var(--ly-undo-window) !important; }
+}
+
+@media (pointer: coarse) {
+    .ly-undo { min-height: 48px; }
+    .ly-undo-btn { height: 36px; padding: 0 16px; }
+
+    /* No Ctrl+Z to tell a screen reader about on a phone. */
+    .ly-undo-hint { display: none; }
+}
+
+/* Above the phone's tab bar, and above whatever else is sitting on that. */
+@media (max-width: 767.98px) {
+    .ly-undo-region {
+        bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 10px);
+        padding: 0 10px;
+    }
+
+    /* A save bar wraps onto two lines at this width. */
+    .ly-main:has(.ly-savebar.is-sticky) .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 108px); }
+    .ly-main:has(.music-compact-bar.is-visible) .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 82px); }
 }
 
 /* Search is at the top of the sidebar when that's on screen. */

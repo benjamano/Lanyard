@@ -66,7 +66,7 @@
                                         <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size20.Edit())"
                                                       Title="@($"Edit {rule.StaffPosition?.Name}")" OnClick="@(() => OpenAsync(rule))" />
                                         <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size20.Delete())"
-                                                      Title="@($"Remove {rule.StaffPosition?.Name}")" OnClick="@(() => confirmingRemoveId = rule.Id)" />
+                                                      Title="@($"Remove {rule.StaffPosition?.Name}")" OnClick="@(() => StartRemoveAsync(rule))" />
                                     }
                                 </span>
                             </li>
@@ -140,11 +140,15 @@
             return;
         }
 
-        rules = result.Data;
+        // A line waiting out its Undo toast is as good as removed.
+        rules = result.Data.Where(x => !_undoService.IsHeld(UndoKey.For<PartyStaffingRule>(x.Id))).ToList();
     }
 
     private async Task OpenAsync(PartyStaffingRule? existing)
     {
+        // A line that's on its way out would still count as there for the one about to be added.
+        await _undoService.FlushAsync();
+
         DialogResult result = await _dialogService.ShowDialogAsync<PartyStaffingRuleDialog>(options =>
         {
             options.Width = "460px";
@@ -160,6 +164,37 @@
         {
             await LoadAsync();
         }
+    }
+
+    // The preview look removes it at once and offers Undo; the classic look asks on the row first.
+    private async Task StartRemoveAsync(PartyStaffingRule rule)
+    {
+        if (!_undoService.IsAvailable)
+        {
+            confirmingRemoveId = rule.Id;
+            return;
+        }
+
+        Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+        if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
+        {
+            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            return;
+        }
+
+        LocationScope removeScope = Scope;
+        string removedBy = actingUser.Data;
+        string what = $"“+{rule.StaffCount} {rule.StaffPosition?.Name ?? "Position"}”";
+
+        _undoService.Hold(
+            $"Removed {what} from {GroupLabel(rule.HireKind, rule.PartyType)}",
+            UndoKey.For<PartyStaffingRule>(rule.Id),
+            () => _partyStaffingService.RemoveRuleAsync(removeScope, rule.Id, removedBy),
+            $"Couldn't remove {what}",
+            EventCallback.Factory.Create(this, LoadAsync));
+
+        rules?.Remove(rule);
     }
 
     private async Task RemoveAsync(PartyStaffingRule rule)

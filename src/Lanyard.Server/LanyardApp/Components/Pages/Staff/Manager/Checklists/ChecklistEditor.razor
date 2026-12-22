@@ -312,8 +312,12 @@
     private void Fill(Checklist checklist)
     {
         FillSettings(checklist);
-        tasks = [.. checklist.Tasks.OrderBy(x => x.SortOrder)];
+        tasks = TasksOf(checklist);
     }
+
+    // In order, without a task that is being removed (the Undo toast is still up).
+    private List<ChecklistTask> TasksOf(Checklist checklist) =>
+        [.. checklist.Tasks.Where(x => !_undoService.IsHeld(UndoKey.For<ChecklistTask>(x.Id))).OrderBy(x => x.SortOrder)];
 
     private void FillSettings(Checklist checklist)
     {
@@ -449,7 +453,7 @@
 
         if (result.IsSuccess && result.Data is not null)
         {
-            tasks = [.. result.Data.Tasks.OrderBy(x => x.SortOrder)];
+            tasks = TasksOf(result.Data);
         }
     }
 
@@ -459,6 +463,9 @@
         {
             return;
         }
+
+        // A new task goes on the end of the saved list, so a task on its way out goes first.
+        await _undoService.FlushAsync();
 
         DialogResult result = await _dialogService.ShowDialogAsync<AddEditChecklistTaskDialog>(options =>
         {
@@ -488,6 +495,9 @@
             return;
         }
 
+        // The order is counted along the saved list, so a task on its way out goes first.
+        await _undoService.FlushAsync();
+
         isBusy = true;
         Result<bool> result = await _checklistService.MoveTaskAsync(scope, task.Id, direction, actingUser.Data);
         isBusy = false;
@@ -512,6 +522,24 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
+            return;
+        }
+
+        // The preview look takes it off the list at once and offers Undo; it is removed when the
+        // toast goes. The classic look removes it straight away, as it always has.
+        if (_undoService.IsAvailable)
+        {
+            LocationScope removeScope = scope;
+            string removedBy = actingUser.Data;
+
+            _undoService.Hold(
+                $"Removed {task.Title}",
+                UndoKey.For<ChecklistTask>(task.Id),
+                () => _checklistService.RemoveTaskAsync(removeScope, task.Id, removedBy),
+                $"Couldn't remove {task.Title}",
+                EventCallback.Factory.Create(this, ReloadTasksAsync));
+
+            tasks.Remove(task);
             return;
         }
 

@@ -13,6 +13,14 @@ const isTyping = target =>
     target instanceof HTMLElement &&
     (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || /^FLUENT-/.test(target.tagName));
 
+// Narrower than isTyping: only where Ctrl+Z already means "undo what I typed". A button or a
+// dropdown having focus doesn't count.
+const isEditingText = target =>
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+        target.tagName === 'TEXTAREA' ||
+        (target.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset|file|color|image)$/i.test(target.type)));
+
 const drawerOpen = () => document.querySelector('.ly-shell')?.dataset.drawer === 'open';
 
 // The drawer only exists below desktop width; widening the window past it closes it, or the page
@@ -42,6 +50,18 @@ const onKeyDown = event => {
     }
 
     const target = typingTarget(event);
+
+    // Ctrl+Z / Cmd+Z presses Undo on the toast (LyUndoToast) while it's offered.
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && !isEditingText(target)) {
+        const undo = document.querySelector('.ly-undo-btn');
+
+        if (undo) {
+            event.preventDefault();
+            undo.click();
+            return;
+        }
+    }
+
     const inRichText = target instanceof HTMLElement && target.isContentEditable;
     const isShortcut = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k' && !inRichText;
     const isSlash = event.key === '/' && !event.ctrlKey && !event.metaKey && !isTyping(target);
@@ -90,6 +110,17 @@ export function focusPalette(input) {
 
 export function reveal(id) {
     document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
+}
+
+// A row that is deleted takes the button the keyboard was on with it, and pressing Undo takes the
+// toast's button. Carry on from the page instead of from nowhere. It waits a moment, because the
+// row can leave in the update after the one that brought the toast.
+export function restoreFocus() {
+    setTimeout(() => {
+        if (!document.activeElement || document.activeElement === document.body) {
+            document.getElementById('main-content')?.focus({ preventScroll: true });
+        }
+    }, 80);
 }
 
 // bootCloak.js marks <html> with the theme before first paint; the theme service only updates

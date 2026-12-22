@@ -526,11 +526,16 @@ else
 
         if (canAdd)
         {
+            // A schedule or preset waiting out its Undo toast is as good as deleted.
             Result<List<AudioClipScheduleSummary>> scheduleResult = await _audioClipScheduleService.ListAsync(scope);
-            schedules = scheduleResult.IsSuccess ? scheduleResult.Data ?? [] : [];
+            schedules = (scheduleResult.IsSuccess ? scheduleResult.Data ?? [] : [])
+                .Where(x => !_undoService.IsHeld(UndoKey.For<AudioClipSchedule>(x.Schedule.Id)))
+                .ToList();
 
             Result<List<VoicePresetSummary>> presetResult = await _voicePresetService.ListAsync(scope);
-            presets = presetResult.IsSuccess ? presetResult.Data ?? [] : [];
+            presets = (presetResult.IsSuccess ? presetResult.Data ?? [] : [])
+                .Where(x => !_undoService.IsHeld(UndoKey.For<VoicePreset>(x.Preset.Id)))
+                .ToList();
         }
 
         await LoadRecentPlaysAsync();
@@ -568,6 +573,9 @@ else
             return;
         }
 
+        // A preset on its way out mustn't be offered to this clip.
+        await _undoService.FlushAsync();
+
         List<AudioClipFileOption> files = [];
         if (clip is null)
         {
@@ -603,6 +611,9 @@ else
         {
             return;
         }
+
+        // Its schedules go with it, so one of them on its way out goes first.
+        await _undoService.FlushAsync();
 
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
@@ -668,6 +679,24 @@ else
     {
         if (scope is null)
         {
+            return;
+        }
+
+        // The preview look doesn't ask first: the preset goes at once, and is deleted when the Undo
+        // toast goes. One that announcements still use can't be deleted, which is better heard now
+        // than when the toast goes, so that one takes the question-first path below.
+        if (_undoService.IsAvailable && presets.FirstOrDefault(x => x.Preset.Id == preset.Id) is { UsedBy: 0 } unused)
+        {
+            LocationScope deleteScope = scope;
+
+            _undoService.Hold(
+                $"Deleted “{preset.Name}”",
+                UndoKey.For<VoicePreset>(preset.Id),
+                () => _voicePresetService.DeleteAsync(deleteScope, preset.Id),
+                $"Couldn't delete “{preset.Name}”",
+                EventCallback.Factory.Create(this, LoadAsync));
+
+            presets.Remove(unused);
             return;
         }
 
@@ -772,6 +801,23 @@ else
     {
         if (scope is null)
         {
+            return;
+        }
+
+        // As for presets: gone at once, deleted when the Undo toast goes. The clip keeps to this
+        // schedule until then.
+        if (_undoService.IsAvailable)
+        {
+            LocationScope deleteScope = scope;
+
+            _undoService.Hold(
+                $"Deleted the schedule “{schedule.Name}”",
+                UndoKey.For<AudioClipSchedule>(schedule.Id),
+                () => _audioClipScheduleService.DeleteAsync(deleteScope, schedule.Id),
+                $"Couldn't delete the schedule “{schedule.Name}”",
+                EventCallback.Factory.Create(this, LoadAsync));
+
+            schedules.RemoveAll(x => x.Schedule.Id == schedule.Id);
             return;
         }
 
