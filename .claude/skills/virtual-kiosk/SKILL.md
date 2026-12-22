@@ -57,7 +57,7 @@ What there is to use, all in `VirtualKioskScenario`:
 
 - `StartKiosk()` starts the kiosk app, and `StartKiosk("LanyardClient.Watchdog.exe")` starts it the way a venue PC does. `kiosk.KillAsync()` is a power cut.
 - `PairAsync`, `ShowAsync` and `PlayAsync` pair it, give it a show and start a playlist. For anything else, `Server.AsAdminAsync(services => ...)` runs any server service signed in as the Admin.
-- `SeeAsync(colour, caption)` waits until the screen is filled edge to edge with a colour and nothing is in front of it, then keeps a picture. Give each scene its own plain colour, so there's no doubt which one is showing.
+- `SeeAsync(colour, caption)` waits until the screen is filled edge to edge with a colour, with words on it and nothing in front of it, then keeps a picture. Give each scene its own plain colour, so there's no doubt which one is showing.
 - `SoundRecorder.Start()`, then `StopListening(recorder).AssertPlayedThrough(...)`. Each test song is one steady tone, so the recording says which song played when, and a single missed sound buffer (60 ms) shows up as a gap.
 - `Cable.Unplug()` is the network going quiet, which takes the kiosk up to 30 seconds to notice. `Cable.Cut()` drops every connection at once. `Cable.PlugIn()` puts it back. `ReleaseNewServerAsync` swaps the server for a new one.
 - `kiosk.Output.WaitForAsync("words from its log", timeout, after)` is for timing, not for proof. The log says what the kiosk thinks it did.
@@ -67,7 +67,7 @@ Three rules keep scenarios worth having:
 
 - **Judge by the screen, the speakers or what the server was told**, never only by a log line or by nothing having thrown.
 - **See it fail.** Run it once with the fix taken out, or with the thing it checks broken on purpose. An early version of the server-release scenario passed while the music had stopped for good.
-- **Look at the pictures when it passes, too.** The first `SeeAsync` was happy with a Windows notice in the middle of the show.
+- **Look at the pictures when it passes, too.** The first `SeeAsync` was happy with a Windows notice in the middle of the show, and the second with words too small to read.
 
 Do what an Admin does through services, not by clicking through pages. The pages change often; the kiosk doesn't care.
 

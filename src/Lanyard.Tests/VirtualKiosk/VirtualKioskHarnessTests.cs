@@ -105,7 +105,7 @@ public class VirtualKioskHarnessTests
     {
         using DesktopScreenshot screen = Screen(canvas => canvas.DrawRect(600, 400, 700, 200, Paint(SKColors.White)));
 
-        Assert.IsNull(screen.FirstEdgeThatIsNot(SKColors.Teal));
+        Assert.IsNull(screen.WrongWith(SKColors.Teal));
         Assert.IsGreaterThan(0.9, screen.ShareOf(SKColors.Teal));
     }
 
@@ -114,7 +114,7 @@ public class VirtualKioskHarnessTests
     {
         using DesktopScreenshot screen = Screen(canvas => canvas.DrawRect(0, 1032, 1920, 48, Paint(SKColors.Black)));
 
-        StringAssert.StartsWith(screen.FirstEdgeThatIsNot(SKColors.Teal), "the bottom edge is #000000");
+        StringAssert.StartsWith(screen.WrongWith(SKColors.Teal), "the bottom edge is #000000");
     }
 
     [TestMethod]
@@ -122,7 +122,16 @@ public class VirtualKioskHarnessTests
     {
         using DesktopScreenshot screen = Screen(canvas => canvas.DrawRect(1919, 0, 1, 1080, Paint(SKColors.White)));
 
-        StringAssert.Contains(screen.FirstEdgeThatIsNot(SKColors.Teal), "is #FFFFFF at 1919,0");
+        StringAssert.Contains(screen.WrongWith(SKColors.Teal), "is #FFFFFF at 1919,0");
+    }
+
+    // How big a scene's title is before showPlayer.js has fitted it to the screen.
+    [TestMethod]
+    public void Screen_WithWordsTooSmallToRead_SaysSo()
+    {
+        using DesktopScreenshot screen = Screen(canvas => canvas.DrawRect(890, 755, 140, 50, Paint(SKColors.White)));
+
+        Assert.AreEqual("its words are missing or tiny", screen.WrongWith(SKColors.Teal));
     }
 
     [TestMethod]

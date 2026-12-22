@@ -317,24 +317,25 @@ public abstract class VirtualKioskScenario
         return recording;
     }
 
-    // Waits for the screen to be filled edge to edge with a colour and nothing to be in front of it,
-    // then keeps a picture.
+    // Waits for the screen to be filled edge to edge with a colour, with words on it and nothing in
+    // front of it, then keeps a picture.
     private protected async Task SeeAsync(SKColor colour, string caption)
     {
         DateTime giveUpAt = DateTime.UtcNow + SeeTimeout;
-        double closest = -1;
-        string? wrongAtClosest = null;
+        double most = 0;
+        string? wrong = null;
 
         while (true)
         {
             using DesktopScreenshot screen = Desktop.TakeScreenshot();
-            string? wrong = screen.FirstEdgeThatIsNot(colour);
             double share = screen.ShareOf(colour);
+            most = Math.Max(most, share);
 
-            // Mostly that colour too: a broken page can have the right edges and nothing inside.
-            if (wrong is null && share > 0.6)
+            // Whatever else is on the screen by the time this gives up, such as the show's next scene,
+            // what was wrong the last time this one was showing is what there is to say.
+            if (share > 0.6)
             {
-                wrong = Desktop.InFrontOf(KioskProfile.ClientProcessName);
+                wrong = screen.WrongWith(colour) ?? Desktop.InFrontOf(KioskProfile.ClientProcessName);
 
                 if (wrong is null)
                 {
@@ -343,16 +344,10 @@ public abstract class VirtualKioskScenario
                 }
             }
 
-            // The show may be on another scene by the time this gives up, so say how near it came.
-            if (share > closest)
-            {
-                closest = share;
-                wrongAtClosest = wrong;
-            }
-
             if (DateTime.UtcNow > giveUpAt)
             {
-                throw new VirtualKioskException($"Waited {SeeTimeout.TotalSeconds:0} seconds to see \"{caption}\". At best {closest:P0} of the screen was {DesktopScreenshot.Describe(colour)}{(wrongAtClosest is null ? "" : $", and {wrongAtClosest}")}.");
+                string instead = wrong is null ? $"At most {most:P0} of the screen was ever {DesktopScreenshot.Describe(colour)}" : $"It was showing, but {wrong}";
+                throw new VirtualKioskException($"Waited {SeeTimeout.TotalSeconds:0} seconds to see \"{caption}\". {instead}.");
             }
 
             CloseLightingDriverMessages();
