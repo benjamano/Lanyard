@@ -1,4 +1,5 @@
-@* Approve / turn down buttons for one request, or why it can't be decided here. *@
+@* Approve / turn down buttons for one request, or why it can't be decided here. On a phone the
+   row they sit in can be swiped instead (data-ly-swipe-go; see lanyardShell.js). *@
 @if (Item.Problem is string problem)
 {
     <div class="claim-problem">
@@ -10,7 +11,7 @@
         <div class="claim-actions">
             @if (Look.IsNew)
             {
-                <LyButton Icon="x" OnClick="@OnReject">@RejectLabel</LyButton>
+                <LyButton Icon="x" OnClick="@OnReject" data-ly-swipe-go="left">@RejectLabel</LyButton>
             }
             else
             {
@@ -24,8 +25,8 @@ else
     <div class="claim-actions">
         @if (Look.IsNew)
         {
-            <LyButton Variant="LyVariant.Primary" Icon="check" OnClick="@OnApprove">@ApproveLabel</LyButton>
-            <LyButton Icon="x" OnClick="@OnReject">@RejectLabel</LyButton>
+            <LyButton Variant="LyVariant.Primary" Icon="check" OnClick="@OnApprove" data-ly-swipe-go="right">@ApproveLabel</LyButton>
+            <LyButton Icon="x" OnClick="@OnReject" data-ly-swipe-go="left">@RejectLabel</LyButton>
         }
         else
         {

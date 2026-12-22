@@ -115,6 +115,13 @@
                     </button>
                 </li>
             }
+            @* Only where the bar along the bottom is: a phone. *@
+            <li class="ly-only-tabbar">
+                <button type="button" class="ly-nav-link" @onclick="OnChooseTabs">
+                    <LyIcon Name="sliders-horizontal" Size="16" />
+                    <span class="ly-nav-label">Change tabs</span>
+                </button>
+            </li>
         </ul>
 
         <div class="ly-user">
@@ -142,6 +149,9 @@
     // The phone drawer's close button, and following a link to the page you're already on (which
     // isn't a navigation, so wouldn't otherwise close it).
     [Parameter] public EventCallback OnClose { get; set; }
+
+    // "Change tabs", at the foot of the phone's menu.
+    [Parameter] public EventCallback OnChooseTabs { get; set; }
 
     // Raised after the menu has rendered with a different current page, so it can be scrolled into view.
     [Parameter] public EventCallback OnShown { get; set; }

@@ -490,6 +490,11 @@ function onChanges(records) {
     if (arrived || lists.size > 0) {
         adopt();
     }
+
+    // A page that has come or gone took its title with it.
+    if (arrived || (titled && !titled.title.isConnected)) {
+        watchTitle();
+    }
 }
 
 // A list that changes size without gaining or losing a row (the window, a row that grows) has
@@ -531,6 +536,265 @@ function stopMotion() {
     document.removeEventListener('click', onUndo, true);
 }
 
+// ---- The phone -------------------------------------------------------------------------------
+// What a finger does that a mouse doesn't. None of it is the only way to do anything: the title is
+// still on the page, the buttons are still on the row, and a refresh is only a refresh.
+//
+//   The bar's one line   A page with a title of its own (ly-page-title) has the venue in the bar.
+//                        When the title has scrolled off the top it is written into the bar
+//                        instead (ly-topbar-title, which nothing else writes to), and a tap on it
+//                        goes back to the top.
+//   Pull to refresh      Pulling the page down from its top brings the badge down on its cord
+//                        (ly-pull). Let go past the mark and the page starts again.
+//   Swipe a row          A row with data-ly-swipe-right or data-ly-swipe-left (what the panel
+//                        behind it says) follows a sideways finger, and letting go past the mark
+//                        presses the button inside it marked data-ly-swipe-go="right" or "left".
+//                        The button does whatever it always does, questions included.
+
+const PullBy = 64;    // how far the badge comes down before letting go refreshes
+const SwipeBy = 88;   // how far a row travels before letting go presses its button
+const Slack = 10;     // a finger moves this far before it has said which way it is going
+
+let titled = null;      // { title, watch }: the page title being watched, if the page has one
+let touch = null;       // the one finger that is down, while it might be a pull or a swipe
+let refreshing = false;
+
+function watchTitle() {
+    const bar = document.querySelector('.ly-topbar');
+    const area = document.querySelector('.ly-content');
+    const slot = bar?.querySelector('.ly-topbar-title');
+    const title = area?.querySelector('.ly-page-title') ?? null;
+
+    if (titled?.title === title) {
+        return;
+    }
+
+    titled?.watch.disconnect();
+    titled = null;
+
+    if (bar) {
+        delete bar.dataset.title;
+    }
+
+    if (!bar || !slot || !title) {
+        return;
+    }
+
+    const watch = new IntersectionObserver(([entry]) => {
+        // Off the top. A title that is off the bottom hasn't been reached yet.
+        if (!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0)) {
+            const text = title.textContent.trim();
+
+            if (slot.textContent !== text) {
+                slot.textContent = text;
+            }
+
+            bar.dataset.title = 'away';
+        } else if (bar.dataset.title === 'away') {
+            // "back", not nothing: the venue slides back in, which it doesn't do when a page opens.
+            bar.dataset.title = 'back';
+        }
+    }, { root: area });
+
+    watch.observe(title);
+    titled = { title, watch };
+}
+
+const onBarTap = event => {
+    const where = event.target instanceof Element ? event.target.closest('.ly-topbar[data-title="away"] .ly-crumbs') : null;
+
+    if (where) {
+        document.querySelector('.ly-content')?.scrollTo({ top: 0, behavior: moving() ? 'smooth' : 'auto' });
+    }
+};
+
+// Things that want the drag for themselves.
+const takesDrag = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [draggable="true"], canvas, fluent-slider, [data-ly-no-pull]';
+
+// Whether something between the finger and the page scrolls by itself (Chat's messages, a wide
+// table), or takes drags. Pulling down on those belongs to them.
+function hasOwnDrag(from, area) {
+    for (let node = from; node && node !== area; node = node.parentElement) {
+        if (node.matches(takesDrag)
+            || (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY))) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+const goButton = (row, side) => row.querySelector(`[data-ly-swipe-go="${side}"]:not(:disabled):not([aria-disabled="true"])`);
+
+const onTouchStart = event => {
+    endTouch(false);
+
+    if (event.touches.length !== 1 || !(event.target instanceof Element)) {
+        return;
+    }
+
+    const { clientX: x, clientY: y } = event.touches[0];
+    const area = document.querySelector('.ly-content');
+    const cord = document.querySelector('.ly-pull');
+
+    // Not from the screen's edge, which is the phone's own "back".
+    const row = x > 24 && x < window.innerWidth - 24 && !event.target.closest(takesDrag)
+        ? event.target.closest('[data-ly-swipe-right], [data-ly-swipe-left]')
+        : null;
+
+    const pull = !refreshing && cord && cord.offsetParent && area?.contains(event.target) && area.scrollTop <= 0 && !hasOwnDrag(event.target, area)
+        ? { area, cord }
+        : null;
+
+    if (row || pull) {
+        touch = { x, y, row, pull, kind: null, by: 0, side: null, ready: false };
+        document.addEventListener('touchmove', onTouchMove, { passive: false });
+    }
+};
+
+const onTouchMove = event => {
+    if (!touch) {
+        return;
+    }
+
+    if (event.touches.length !== 1) {
+        endTouch(false);
+        return;
+    }
+
+    const dx = event.touches[0].clientX - touch.x;
+    const dy = event.touches[0].clientY - touch.y;
+
+    if (!touch.kind) {
+        if (Math.abs(dx) < Slack && Math.abs(dy) < Slack) {
+            return;
+        }
+
+        if (touch.row && Math.abs(dx) > Math.abs(dy) * 1.5 && goButton(touch.row, dx > 0 ? 'right' : 'left')) {
+            touch.kind = 'swipe';
+        } else if (touch.pull && dy > 0 && dy > Math.abs(dx) * 1.5 && touch.pull.area.scrollTop <= 0) {
+            touch.kind = 'pull';
+        } else {
+            // Scrolling, or a row with nothing on that side: the page has it.
+            endTouch(false);
+            return;
+        }
+    }
+
+    if (event.cancelable) {
+        event.preventDefault();
+    }
+
+    if (touch.kind === 'pull') {
+        const { cord } = touch.pull;
+
+        // It gives less the further it comes, like something on elastic.
+        touch.by = Math.max(0, Math.min(124, (dy - Slack) * 0.55));
+        cord.style.setProperty('--ly-pull', `${touch.by}px`);
+        cord.dataset.pull = touch.by >= PullBy ? 'ready' : 'pulling';
+        return;
+    }
+
+    const side = dx > 0 ? 'right' : 'left';
+    const reach = Math.abs(dx) - Slack;
+    const button = goButton(touch.row, side);
+
+    // Past the mark it barely moves, and a side with no button gives a little and stops.
+    touch.by = button ? Math.min(reach, SwipeBy) + Math.max(0, reach - SwipeBy) * 0.2 : Math.min(reach * 0.2, 14);
+    touch.side = side;
+    touch.ready = !!button && reach >= SwipeBy;
+    touch.row.style.transform = `translateX(${side === 'right' ? touch.by : -touch.by}px)`;
+    touch.row.dataset.lySwiping = button ? (touch.ready ? `${side} ready` : side) : 'none';
+};
+
+// The finger has gone. act: it was lifted (and not taken away by a second finger or a phone call).
+function endTouch(act) {
+    document.removeEventListener('touchmove', onTouchMove);
+
+    const ended = touch;
+    touch = null;
+
+    if (!ended?.kind) {
+        return;
+    }
+
+    if (ended.kind === 'pull') {
+        const { cord } = ended.pull;
+
+        if (act && ended.by >= PullBy && shell) {
+            // Held where it is, swinging, while the page starts again; then let go.
+            refreshing = true;
+            cord.dataset.pull = 'refreshing';
+            cord.style.setProperty('--ly-pull', `${PullBy - 8}px`);
+
+            const done = () => setTimeout(() => {
+                refreshing = false;
+                letGo(cord);
+            }, 800);
+
+            shell.invokeMethodAsync('Refresh').then(done, done);
+        } else {
+            letGo(cord);
+        }
+
+        return;
+    }
+
+    const { row } = ended;
+    const from = row.style.transform;
+    const settle = () => { delete row.dataset.lySwiping; };
+
+    row.style.transform = '';
+
+    if (from && moving()) {
+        const back = row.animate([{ transform: from }, { transform: 'none' }], { duration: 180, easing: FlowEase });
+        back.onfinish = settle;
+        back.oncancel = settle;
+    } else {
+        settle();
+    }
+
+    if (act && ended.ready) {
+        goButton(row, ended.side)?.click();
+    }
+}
+
+function letGo(cord) {
+    delete cord.dataset.pull;
+    cord.style.removeProperty('--ly-pull');
+}
+
+const onTouchEnd = () => endTouch(true);
+const onTouchCancel = () => endTouch(false);
+
+function startPhone() {
+    document.addEventListener('touchstart', onTouchStart, { passive: true });
+    document.addEventListener('touchend', onTouchEnd);
+    document.addEventListener('touchcancel', onTouchCancel);
+    document.addEventListener('click', onBarTap);
+    watchTitle();
+}
+
+function stopPhone() {
+    endTouch(false);
+    document.removeEventListener('touchstart', onTouchStart);
+    document.removeEventListener('touchend', onTouchEnd);
+    document.removeEventListener('touchcancel', onTouchCancel);
+    document.removeEventListener('click', onBarTap);
+    titled?.watch.disconnect();
+    titled = null;
+    refreshing = false;
+}
+
+// The phone bar's tabs (PhoneTabs.cs), kept where the server can read them as it draws the page.
+export function saveTabs(value) {
+    const secure = location.protocol === 'https:' ? '; secure' : '';
+
+    document.cookie = value
+        ? `lanyard.tabs=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax${secure}`
+        : `lanyard.tabs=; path=/; max-age=0; samesite=lax${secure}`;
+}
+
 // Returns whether this is an Apple device, so the shortcut hint can read "⌘K" rather than "Ctrl K".
 export function init(dotnetRef) {
     shell = dotnetRef;
@@ -539,6 +803,7 @@ export function init(dotnetRef) {
     desktop.addEventListener('change', onWidthChange);
     syncTheme();
     startMotion();
+    startPhone();
 
     const platform = navigator.userAgentData?.platform ?? navigator.platform ?? '';
     return /mac|iphone|ipad/i.test(platform);
@@ -550,6 +815,7 @@ export function dispose() {
     clearInterval(undoWatch);
     desktop.removeEventListener('change', onWidthChange);
     stopMotion();
+    stopPhone();
     shell = null;
 }
 

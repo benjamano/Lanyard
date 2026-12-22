@@ -125,7 +125,7 @@
                 <div class="request-cards" data-ly-flow>
                     @foreach (ClaimReviewItem item in review.Drops)
                     {
-                        <section @key="item.Claim.Id" class="request-card">
+                        <section @key="item.Claim.Id" class="request-card" data-ly-swipe-right="Let them off" data-ly-swipe-left="Keep them on">
                             <div class="request-card-top">
                                 <div>
                                     <div class="request-name">@item.PersonName</div>
@@ -155,7 +155,7 @@
                 <div class="request-cards" data-ly-flow>
                     @foreach (PickupGroup group in review.Pickups)
                     {
-                        <section @key="group.Shift.Id" class="request-card">
+                        <section @key="group.Shift.Id" class="request-card" data-ly-swipe-within>
                             <div class="request-card-top">
                                 <div>
                                     <div class="request-name">@group.Shift.Describe()</div>
@@ -166,7 +166,7 @@
                             <ul class="request-people" data-ly-flow>
                                 @foreach (ClaimReviewItem item in group.Claims)
                                 {
-                                    <li @key="item.Claim.Id">
+                                    <li @key="item.Claim.Id" data-ly-swipe-right="Give it to them" data-ly-swipe-left="No">
                                         <div class="request-person">
                                             <span class="request-person-name">@item.PersonName</span>
                                             <span class="request-meta">Asked @RequestedLabel(item.Claim)</span>
@@ -195,7 +195,7 @@
                 <div class="request-cards" data-ly-flow>
                     @foreach (ClaimReviewItem item in review.Swaps)
                     {
-                        <section @key="item.Claim.Id" class="request-card">
+                        <section @key="item.Claim.Id" class="request-card" data-ly-swipe-right="Approve swap" data-ly-swipe-left="Turn down">
                             <div class="request-card-top">
                                 <div class="request-name">@item.PersonName ⇄ @item.OtherPersonName</div>
                                 <KindBadge Label="Swap" Color="BadgeColor.Informative" IsNew="@Look.IsNew" />

@@ -112,7 +112,7 @@
             {
                 TimeOffRequest request = view.Request;
 
-                <section @key="request.Id" class="request-card">
+                <section @key="request.Id" class="request-card" data-ly-swipe-right="Approve" data-ly-swipe-left="Reject">
                     <div class="request-card-top">
                         <div class="request-who">
                             <div class="request-name">@view.DisplayName</div>
@@ -184,8 +184,8 @@
                         <div class="request-actions">
                             @if (Look.IsNew)
                             {
-                                <LyButton Variant="LyVariant.Primary" Icon="check" OnClick="@(() => DecideAsync(view, true))">Approve</LyButton>
-                                <LyButton Icon="x" OnClick="@(() => DecideAsync(view, false))">Reject</LyButton>
+                                <LyButton Variant="LyVariant.Primary" Icon="check" OnClick="@(() => DecideAsync(view, true))" data-ly-swipe-go="right">Approve</LyButton>
+                                <LyButton Icon="x" OnClick="@(() => DecideAsync(view, false))" data-ly-swipe-go="left">Reject</LyButton>
                             }
                             else
                             {

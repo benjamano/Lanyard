@@ -1,0 +1,115 @@
+.tabs-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+}
+
+/* The bar as it will be. */
+.tabs-preview {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+}
+
+.tabs-preview-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 3px;
+    height: 56px;
+    padding: 8px 2px 0;
+    font-size: 11px;
+    font-weight: 520;
+    color: var(--ly-text);
+}
+
+.tabs-preview-tab > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    max-width: 100%;
+    overflow: hidden;
+    line-height: 1.1;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.tabs-preview-fixed { color: var(--ly-text-3); }
+
+.tabs-preview-empty::before {
+    content: "";
+    width: 20px;
+    height: 20px;
+    border: 1px dashed var(--ly-border-strong);
+    border-radius: 6px;
+}
+
+.tabs-count {
+    margin: 0;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.tabs-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tabs-choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.tabs-choice:hover { background: var(--ly-hover); }
+.tabs-choice[aria-pressed="true"] { background: var(--ly-accent-soft); }
+.tabs-choice:disabled { color: var(--ly-text-3); cursor: default; background: none; }
+.tabs-choice:focus-visible { outline: 0; box-shadow: var(--ly-focus); }
+
+.tabs-choice-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.tabs-choice-where {
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.tabs-choice-place {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    font-size: var(--ly-text-xs);
+    font-weight: 600;
+}

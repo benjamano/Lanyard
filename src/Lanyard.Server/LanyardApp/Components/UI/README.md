@@ -190,6 +190,40 @@ reconnect dialog drawn as a strip along the top: "Reconnecting…" after three s
 server, then "Couldn't reconnect" with Retry. An error the page can't carry on from shows
 "Something went wrong" with Reload in the same place (`#blazor-error-ui`).
 
+## The phone
+
+Four things only a phone has, all in `lanyardShell.js` under "The phone". None is the only way to
+do anything.
+
+**The bar says a thing once.** Below desktop width, a page with a `.ly-page-title` (every
+`LyPageHeader`) has the company in the top bar instead of the page's name; when the title scrolls
+off the top, its text is written into the bar and a tap on it scrolls back up. A page without a
+title keeps its menu name in the bar. Nothing to do per page.
+
+**Pull to refresh.** Pulling the content down from its top brings the badge down on its cord
+(`.ly-pull` in `MainLayout`); letting go past the mark calls `MainLayout.Refresh`, which navigates
+to the page it is on (so `LyLeaveGuard` gets to ask) and then re-keys the page so it starts again.
+Anything that scrolls by itself or takes drags is left alone; mark something else that needs the
+drag with `data-ly-no-pull`.
+
+**Swipe a row.** Put what each side says on the row and mark the buttons it stands for:
+
+```razor
+<section class="request-card" data-ly-swipe-right="Approve" data-ly-swipe-left="Reject">
+    …
+    <LyButton OnClick="Approve" data-ly-swipe-go="right">Approve</LyButton>
+    <LyButton OnClick="Reject" data-ly-swipe-go="left">Reject</LyButton>
+</section>
+```
+
+A swipe past the mark presses that button, so it does exactly what the button does, questions
+included. A side whose button isn't there (or is disabled) doesn't swipe. Use it only where the
+button asks first or can be undone. When the rows are inside a card, put `data-ly-swipe-within`
+on the card so a sliding row is cut off at its edge.
+
+**The tab bar's tabs** are `PhoneTabs` (the usual four, or the ones in the `lanyard.tabs` cookie,
+chosen in Menu > Change tabs). A chosen page that has left the person's menu is left out.
+
 ## Moving a page off Fluent
 
 1. Replace `FluentCard`, `FluentButton`, `FluentText`, `FluentStack`, `FluentBadge`, `FluentMessageBar`

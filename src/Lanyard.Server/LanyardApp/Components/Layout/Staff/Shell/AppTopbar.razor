@@ -27,6 +27,12 @@
         {
             <span class="ly-crumbs-current" aria-current="page">@label</span>
         }
+        @* Below desktop width the bar has one line for a name, and it says a thing once. A page
+           with its own title has the venue here (the menu that names it is shut away); when the
+           title has scrolled off the top, lanyardShell.js writes it into ly-topbar-title and the
+           bar shows that. A page with no title of its own keeps its name here, as before. *@
+        <span class="ly-topbar-venue">@(Shell.CompanyName ?? "Lanyard")</span>
+        <span class="ly-topbar-title" aria-hidden="true"></span>
         @if (Shell.LocationName is not null)
         {
             <span class="ly-topbar-location" title="@($"You are signed in to {Shell.LocationName}")">
