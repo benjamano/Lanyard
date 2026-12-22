@@ -33,13 +33,13 @@
 
         <FluentDivider />
 
-        <FluentText Size="TextSize.Size200">Keybinds</FluentText>
+        <FluentText Size="TextSize.Size200">Keyboard shortcuts</FluentText>
         <FluentStack Orientation="Orientation.Horizontal" Wrap="true" HorizontalGap="4" VerticalGap="4">
             @foreach (string key in OpenScene.KeyBindings)
             {
                 <FluentButton Appearance="ButtonAppearance.Outline"
                                 IconEnd="new Icons.Regular.Size16.Dismiss()"
-                                Title="@($"Remove keybind '{DisplayKey(key)}'")"
+                                Title="@($"Remove shortcut '{DisplayKey(key)}'")"
                                 Disabled="@Disabled"
                                 OnClick="@(() => RemoveKeybind(key))">
                     @DisplayKey(key)
@@ -63,7 +63,7 @@
                                 IconStart="new Icons.Regular.Size16.Add()"
                                 Disabled="@Disabled"
                                 OnClick="StartCapture">
-                    Add keybind
+                    Add shortcut
                 </FluentButton>
             }
         </FluentStack>
@@ -73,13 +73,19 @@
             <FluentText Size="TextSize.Size200" Style="color: var(--colorStatusWarningForeground1);">@captureMessage</FluentText>
         }
 
-        <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
-            Keybinds work on the DMX desk while it's open, as long as you're not typing in a box.
-        </FluentText>
+        @if (!Look.IsNew)
+        {
+            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                Shortcuts work on the DMX desk while it's open, as long as you're not typing in a box.
+            </FluentText>
+        }
     </FluentStack>
 </FluentCard>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public required DmxScene OpenScene { get; set; }
 
@@ -162,7 +168,7 @@
         // every time someone used the keyboard to get about.
         if (e.Key is "Tab" or "Enter")
         {
-            captureMessage = $"{e.Key} can't be a keybind: it's needed to move around the page.";
+            captureMessage = $"{e.Key} can't be a shortcut: it's needed to move around the page.";
             return;
         }
 
@@ -187,7 +193,7 @@
     {
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Remove keybind";
+            options.Header.Title = "Remove shortcut";
             options.Width = "min(420px, calc(100vw - 32px))";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Stop {DisplayKey(key)} running '{OpenScene.Name}'?");

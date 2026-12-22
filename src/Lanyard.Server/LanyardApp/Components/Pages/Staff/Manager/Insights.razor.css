@@ -298,3 +298,10 @@
 .insights-new .is-overstaffed .insights-flag-glyph {
     color: var(--ly-warning);
 }
+
+/* Eight figures: four across, twice, so no row is left two-thirds empty. */
+@media (min-width: 1200px) {
+    html[data-look="new"] .insights-kpis {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}

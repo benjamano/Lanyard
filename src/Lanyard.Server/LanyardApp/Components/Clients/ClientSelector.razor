@@ -18,10 +18,12 @@
         }
         else
         {
-            <option value="" disabled="disabled">Choose a kiosk</option>
+            @* Marked selected by hand: with only value="" on the select, the browser skips a disabled
+               option and shows the first kiosk as if it were chosen. *@
+            <option value="" disabled="disabled" selected="@(selectedClientId == null)">Choose a kiosk</option>
             @foreach (ClientConnectedDTO client in clients)
             {
-                <option value="@client.Id">@client.Name@(client.IsCurrentlyConnected ? string.Empty : " (offline)")</option>
+                <option value="@client.Id" selected="@(client.Id == selectedClientId)">@client.Name@(client.IsCurrentlyConnected ? string.Empty : " (offline)")</option>
             }
         }
     </select>

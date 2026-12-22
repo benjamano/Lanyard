@@ -12,11 +12,11 @@
 <FluentCard Height="auto" Class="mt-2">
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
         <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Role Manager</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Role manager</FluentText>
 
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArchiveArrowBack())"
                           OnClick="OpenDisabledRolesDialogAsync">
-                Disabled Roles
+                Disabled roles
             </FluentButton>
         </FluentStack>
 
@@ -28,24 +28,42 @@
                         if (roles.Count() == 0)
                         {
                             <FluentText Style="text-align: center; color: var(--neutral-foreground-hint);">
-                                No Roles Exist Yet
+                                No roles yet
                             </FluentText>
                         }
                         else
                         {
+                            @if (Look.IsNew)
+                            {
+                                <ul class="roles-list">
+                                    @foreach (ApplicationRole role in roles.OrderBy(x => x.Name))
+                                    {
+                                        <li @key="role.Id">
+                                            <div class="roles-list-main">
+                                                <span class="roles-list-name">@role.Name</span>
+                                                <span class="roles-list-meta">Created by @(role.CreatedByUser?.GetName() ?? "N/A") · @role.CreateDate.ToString("d MMM yyyy")</span>
+                                            </div>
+                                            <LyButton Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Delete the {role.Name} role")" Title="Delete" OnClick="@(() => DeleteRole(role.Id))" />
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            else
+                            {
                             <FluentDataGrid ShowHover="true" Items="@roles.OrderBy(x => x.Name).AsQueryable()" GridTemplateColumns="2fr 1fr 1fr 1fr" Style="width: 100%;" AutoItemsPerPage="true" ItemSize="46" Virtualize="true">
                                 <PropertyColumn Property="@(r => r.Name ?? string.Empty)" Title="Name" />
-                                <TemplateColumn Title="Created By">
+                                <TemplateColumn Title="Created by">
                                     @{
                                         string? createdBy = context.CreatedByUser?.GetName() ?? "N/A";
                                     }
                                     @createdBy
                                 </TemplateColumn>
-                                <PropertyColumn Property="@(r => r.CreateDate)" Title="Created Date" Format="g" />
+                                <PropertyColumn Property="@(r => r.CreateDate)" Title="Created date" Format="g" />
                                 <TemplateColumn Title="Actions">
                                     <FluentButton IconEnd="@(new Icons.Regular.Size20.Delete())" OnClick="@(() => DeleteRole(context.Id))"></FluentButton>
                                 </TemplateColumn>
                             </FluentDataGrid>
+                            }
                         }
                     }
                     else
@@ -63,13 +81,13 @@
                 <FluentGridItem Xs="12" Sm="3">
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
                         <FluentCard Appearance="CardAppearance.Subtle">
-                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400" Class="mb-2">Create a New Role</FluentText>
+                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400" Class="mb-2">Create a new role</FluentText>
 
                             <EditForm EditContext="@_editContext" OnValidSubmit="HandleCreateNewRole">
                                 <DataAnnotationsValidator />
                                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
                                     <FluentTextInput @bind-Value="model.RoleName"
-                                                     Label="Role Name"
+                                                     Label="Role name"
                                                      Required="true"
                                                      Style="width: 100%;"
                                                      Message="@_editContext.GetValidationMessage(() => model.RoleName)"
@@ -92,6 +110,9 @@
 </FluentCard>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public EventCallback<IEnumerable<ApplicationRole>> OnRolesChanged { get; set; }
 
@@ -178,7 +199,7 @@
     {
         await _dialogService.ShowDialogAsync<DisabledRolesDialog>(options =>
         {
-            options.Header.Title = "Disabled Roles";
+            options.Header.Title = "Disabled roles";
             options.Width = "700px";
             options.Modal = true;
             options.Parameters.Add(nameof(DisabledRolesDialog.OnRoleRestored), EventCallback.Factory.Create(this, HandleRoleRestoredAsync));

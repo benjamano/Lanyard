@@ -1629,7 +1629,10 @@
       "In the preview, Insights and Compliance have the new look: Help and Export CSV sit beside the title, the hours to look at are a plain list, and each Compliance section shows its count as a large number. In both looks, the legends under the Insights charts no longer overlap the chart below on a phone.",
       "In the preview, Projection control has a proper page title and says Nothing is playing when no show is running, and the Show studio's panels, titles and selected scenes match the rest of the new look.",
       "In the preview, the DMX desk and scene editor keep their buttons on one row where they fit, the Blackout and Blind banners are easier to read in dark mode, and empty lists use the shared design. In both looks, DMX labels such as Manage fixtures and Loop on use sentence case.",
-      "In the preview, the dashboard designer shows the dashboard's name in the new typeface, widgets on the canvas are outlined, and section labels use sentence case."
+      "In the preview, the dashboard designer shows the dashboard's name in the new typeface, widgets on the canvas are outlined, and section labels use sentence case.",
+      "In the preview, Roles lists roles in plain rows that read properly on a phone, and several pages lose their explanatory paragraphs (rota Staff, Availability, Announce, the dashboard designer).",
+      "The DMX desk's kiosk box no longer shows a kiosk that hasn't been chosen. Scene keybinds are now called keyboard shortcuts.",
+      "More labels use sentence case: Roles, a person's details, course details, Privacy policy and Clock-in terminals."
     ]
   }
 ]

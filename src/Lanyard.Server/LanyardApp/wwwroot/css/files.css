@@ -1971,3 +1971,8 @@ button.files-crumb:hover:not(.is-current) {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+html[data-look="new"] .files-rail-heading {
+    text-transform: none;
+    letter-spacing: 0;
+}

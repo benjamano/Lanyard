@@ -24,7 +24,10 @@
                 }
                 else
                 {
-                    <text>Tell your managers when you can't work, or would rather work, each week. They see it when they build the rota.</text>
+                    @if (!Look.IsNew)
+                    {
+                        <text>Tell your managers when you can't work, or would rather work, each week. They see it when they build the rota.</text>
+                    }
                 }
             </FluentText>
             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="@(() => OpenAsync(null))">
@@ -38,7 +41,9 @@
                 <span class="availability-wish-hint">
                     @(ForManager
                         ? "Optional. Suggestions and Auto-build put people who'd go past this behind everyone else, but they can still be picked. Their contract maximum still applies."
-                        : "Optional. Your managers try not to give you more than this each week, but it isn't a promise. Leave a box empty for no limit.")
+                        : Look.IsNew
+                            ? "Optional. Leave a box empty for no limit."
+                            : "Optional. Your managers try not to give you more than this each week, but it isn't a promise. Leave a box empty for no limit.")
                 </span>
             </div>
             <div class="availability-wish-fields">
@@ -101,6 +106,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     // Whose availability. Their own unless ForManager.
     [Parameter, EditorRequired]
     public required string UserId { get; set; }

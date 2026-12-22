@@ -118,3 +118,7 @@ html[data-look="new"] .widget-palette-group-name {
     letter-spacing: 0;
     color: var(--ly-text-2);
 }
+
+html[data-look="new"] .widget-palette-hint {
+    display: none;
+}

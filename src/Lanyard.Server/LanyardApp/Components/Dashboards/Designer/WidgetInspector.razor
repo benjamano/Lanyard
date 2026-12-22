@@ -102,7 +102,7 @@
             <span class="inspector-heading-icon"><FluentIcon Value="@(new Icons.Regular.Size20.Grid())" /></span>
             <div class="inspector-heading-text">
                 <div class="inspector-heading-name">Dashboard</div>
-                <div class="inspector-heading-description">Select a widget to change it.</div>
+                <div class="inspector-heading-description is-help-note">Select a widget to change it.</div>
             </div>
         </div>
 
@@ -135,9 +135,9 @@
             <h3 class="inspector-section-title">Row height</h3>
             <FluentRadioGroup TValue="int" Value="@DensityValue" ValueChanged="@(v => ChangeAsync(() => Dashboard.RowHeight = v, "Changed row height"))"
                               Orientation="Orientation.Vertical" aria-label="Row height">
-                <FluentRadio Value="90" Label="Compact (90px)" />
-                <FluentRadio Value="Dashboard.DefaultRowHeight" Label="Comfortable (120px)" />
-                <FluentRadio Value="160" Label="Spacious (160px)" />
+                <FluentRadio Value="90" Label="Compact" />
+                <FluentRadio Value="Dashboard.DefaultRowHeight" Label="Comfortable" />
+                <FluentRadio Value="160" Label="Spacious" />
             </FluentRadioGroup>
         </section>
 

@@ -102,3 +102,7 @@ html[data-look="new"] .inspector-section-title {
 html[data-look="new"] .inspector-hint.is-help-note {
     display: none;
 }
+
+html[data-look="new"] .inspector-heading-description.is-help-note {
+    display: none;
+}
