@@ -1,12 +1,12 @@
 @inject IJSRuntime JS
 
-@* In the header of both looks: turns the new one on or off for this browser (see UiPreference). A plain
+@* In the header of both looks: turns the classic one on or off for this browser (see UiPreference). A plain
    checkbox, styled here, because the two looks share no component styles. *@
 
 <label class="preview-switch">
-    <span class="preview-switch-long">Try the preview experience</span>
-    <span class="preview-switch-short" aria-hidden="true">Preview</span>
-    <input type="checkbox" role="switch" aria-label="Try the preview experience" checked="@Look.IsNew" @onchange="SwitchAsync" />
+    <span class="preview-switch-long">Use the classic look</span>
+    <span class="preview-switch-short" aria-hidden="true">Classic</span>
+    <input type="checkbox" role="switch" aria-label="Use the classic look" checked="@(!Look.IsNew)" @onchange="SwitchAsync" />
 </label>
 
 @code {
@@ -17,7 +17,7 @@
     {
         try
         {
-            await JS.InvokeVoidAsync("lanyardSetLook", e.Value is true ? UiPreference.NewValue : "classic");
+            await JS.InvokeVoidAsync("lanyardSetLook", e.Value is true ? UiPreference.ClassicValue : UiPreference.NewValue);
         }
         catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
         {

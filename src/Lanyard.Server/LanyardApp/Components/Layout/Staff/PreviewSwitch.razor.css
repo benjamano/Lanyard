@@ -42,14 +42,16 @@
     transition: left 120ms ease;
 }
 
+/* On only shows in the classic header, which is the brand colour: a filled track in the text colour
+   with the knob in the brand colour, so the switch reads as on there. */
 .preview-switch input:checked {
-    border-color: var(--colorBrandBackground);
-    background: var(--colorBrandBackground);
+    border-color: currentColor;
+    background: currentColor;
 }
 
 .preview-switch input:checked::after {
     left: 17px;
-    background: var(--colorNeutralForegroundOnBrand, #fff);
+    background: var(--colorBrandBackground);
 }
 
 .preview-switch input:focus-visible {

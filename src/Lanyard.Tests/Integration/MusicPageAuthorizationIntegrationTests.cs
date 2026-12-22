@@ -16,7 +16,7 @@ namespace Lanyard.Tests.Integration;
 public class MusicPageAuthorizationIntegrationTests
 {
     private const string Password = "Music-Page-Pw1!";
-    private const string PageText = "music-page-title";
+    private const string PageText = "class=\"music-page\"";
 
     private CustomWebApplicationFactory _factory = null!;
 
