@@ -487,6 +487,26 @@ window.lanyardMobile = (() => {
         }
     }
 
+    // ---- The shortcuts under the app's icon (hold the icon down). The site sets them from the
+    // person's tabs (lanyardShell.js, AppTouches.cs), each with its page's address as its id. A tap
+    // on one arrives here, whichever page the app happens to be on, and the phone keeps it until
+    // this is listening, so one that started the app isn't lost. Only an address inside Lanyard is
+    // followed.
+    const sitePath = /^\/(?!\/)[A-Za-z0-9/_-]{0,119}$/;
+
+    function followShortcuts() {
+        try {
+            capacitor()?.Plugins?.AppShortcuts?.addListener?.('click', event => {
+                const id = event?.shortcutId;
+                if (typeof id === 'string' && sitePath.test(id)) {
+                    openLink(location.origin + id);
+                }
+            });
+        } catch {
+            // An app from before shortcuts: nothing to follow.
+        }
+    }
+
     // Follows the page's theme from when bootCloak.js reveals it, and again whenever it's switched.
     // The offline screen sets its own while it's up.
     function keepClockReadable() {
@@ -509,6 +529,7 @@ window.lanyardMobile = (() => {
         }
 
         followLaunchLink();
+        followShortcuts();
         keepClockReadable();
         refresh();
         window.addEventListener('load', () => setTimeout(saveLook, 2000));

@@ -3,6 +3,7 @@ package uk.co.benjaminmercer.lanyard;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
@@ -17,14 +18,35 @@ public class MainActivity extends BridgeActivity {
     private static final String PREFERENCES_GROUP = "CapacitorStorage";
     private static final String SAVED_SHIFTS_KEY = "lanyard.savedShifts";
 
+    // What the shortcuts plugin puts on a shortcut's intent (its INTENT_EXTRA_ITEM_NAME).
+    private static final String SHORTCUT_ID = "shortcutId";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Before the bridge starts, so the site can ask it from its first page.
         registerPlugin(LanyardAppPlugin.class);
+        forgetLinkOnShortcut(getIntent());
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         createNotificationChannel();
         shareSavedShiftsWithOfflinePage();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        forgetLinkOnShortcut(intent);
+        super.onNewIntent(intent);
+    }
+
+    // A shortcut under the app's icon (hold the icon down) arrives as a VIEW intent, the same
+    // kind a Lanyard link does, and the shortcuts plugin gives it whatever address the app was
+    // started with when the shortcut was made. If that was a link from an email, every tap on the
+    // shortcut would open that email's page as well. A shortcut says where to go by its id alone
+    // (lanyardMobile.js follows it), so the address comes off before anything reads the intent.
+    private static void forgetLinkOnShortcut(Intent intent) {
+        if (intent != null && intent.hasExtra(SHORTCUT_ID)) {
+            intent.setData(null);
+        }
     }
 
     // The one channel Lanyard's notifications arrive on, so phone settings name it properly

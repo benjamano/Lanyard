@@ -536,6 +536,134 @@ function stopMotion() {
     document.removeEventListener('click', onUndo, true);
 }
 
+// ---- App touches ------------------------------------------------------------------------------
+// What the iPhone and Android apps (src/Lanyard.Mobile) can do that a page can't: a tick under the
+// finger, a number on the app's icon, and shortcuts when the icon is held down. The page asks
+// Capacitor's plugins for each, and every one of them is extra: in a browser, or in an app that
+// was installed before these plugins went in, there is nothing to ask and nothing happens.
+//
+//   A tick      when a pull or a swipe reaches the point where letting go will act, and a firmer
+//               one when something has been done and Undo is on offer.
+//   The count   the menu's counts added up (AppTouches.BadgeCount). An installed web app gets it
+//               too, where the browser can badge an icon. It is as fresh as the last time the app
+//               was open.
+//   Shortcuts   the phone's tabs (AppTouches.Shortcuts). lanyardMobile.js opens the one tapped,
+//               because that can happen on any page, signed in or not.
+
+let lastBadge = null;       // what the icon was last told, so it is only told when that changes
+let lastShortcuts = null;
+let badgeWanted = 0;        // what it is about to be told
+let badgeTimer = 0;
+
+function plugin(name) {
+    try {
+        return window.Capacitor?.Plugins?.[name] ?? null;
+    } catch {
+        return null;
+    }
+}
+
+function inApp() {
+    try {
+        return !!window.Capacitor?.isNativePlatform?.();
+    } catch {
+        return false;
+    }
+}
+
+// kind: 'tick' (you have reached the mark) or 'done' (it happened).
+function buzz(kind) {
+    const haptics = plugin('Haptics');
+
+    if (!haptics) {
+        return;
+    }
+
+    try {
+        const asked = kind === 'done' ? haptics.notification?.({ type: 'SUCCESS' }) : haptics.impact?.({ style: 'LIGHT' });
+        asked?.catch?.(() => { });
+    } catch {
+        // No tick this time.
+    }
+}
+
+// The menu's counts arrive one after another as a page starts (unread chat, then the requests
+// waiting), so the icon is told once they have stopped changing for a moment.
+export function setAppBadge(count) {
+    badgeWanted = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+    clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(sendAppBadge, 600);
+}
+
+async function sendAppBadge() {
+    const count = badgeWanted;
+
+    if (count === lastBadge) {
+        return;
+    }
+
+    try {
+        const badge = plugin('Badge');
+
+        if (badge) {
+            if (count === 0) {
+                await badge.clear();
+            } else {
+                // An iPhone only shows a number once notifications are allowed, and the plugin
+                // would ask for that itself on the spot. Asking belongs to the Notifications card,
+                // inside a tap, so until someone has said yes there the icon stays bare.
+                const allowed = await badge.checkPermissions();
+
+                if (allowed?.display !== 'granted') {
+                    return;
+                }
+
+                await badge.set({ count });
+            }
+        } else if (inApp()) {
+            return;
+        } else if (count > 0) {
+            await navigator.setAppBadge?.(count);
+        } else {
+            await navigator.clearAppBadge?.();
+        }
+
+        lastBadge = count;
+    } catch {
+        // The icon keeps what it had.
+    }
+}
+
+// shortcuts: [{ id, title, iosIcon, androidIcon }], the id being the page's address.
+export async function setAppShortcuts(shortcuts) {
+    const appShortcuts = plugin('AppShortcuts');
+    const wanted = Array.isArray(shortcuts) ? shortcuts.filter(x => x?.id && x.title) : [];
+    const key = JSON.stringify(wanted);
+
+    if (!appShortcuts || key === lastShortcuts) {
+        return;
+    }
+
+    try {
+        if (wanted.length === 0) {
+            await appShortcuts.clear();
+        } else {
+            await appShortcuts.set({
+                shortcuts: wanted.map(x => ({
+                    id: x.id,
+                    title: x.title,
+                    ...(x.iosIcon ? { iosIcon: x.iosIcon } : {}),
+                    ...(x.androidIcon ? { androidIcon: x.androidIcon } : {})
+                }))
+            });
+        }
+
+        lastShortcuts = key;
+    } catch {
+        // The icon keeps the shortcuts it had.
+    }
+}
+
 // ---- The phone -------------------------------------------------------------------------------
 // What a finger does that a mouse doesn't. None of it is the only way to do anything: the title is
 // still on the page, the buttons are still on the row, and a refresh is only a refresh.
@@ -714,7 +842,15 @@ const onTouchMove = event => {
         // It gives less the further it comes, like something on elastic.
         touch.by = Math.max(0, Math.min(124, (dy - Slack) * 0.55));
         cord.style.setProperty('--ly-pull', `${touch.by}px`);
-        cord.dataset.pull = touch.by >= PullBy ? 'ready' : 'pulling';
+
+        const ready = touch.by >= PullBy;
+
+        if (ready && !touch.ready) {
+            buzz('tick');
+        }
+
+        touch.ready = ready;
+        cord.dataset.pull = ready ? 'ready' : 'pulling';
         return;
     }
 
@@ -724,8 +860,14 @@ const onTouchMove = event => {
 
     // Past the mark it barely moves, and a side with no button gives a little and stops.
     touch.by = button ? Math.min(reach, SwipeBy) + Math.max(0, reach - SwipeBy) * 0.2 : Math.min(reach * 0.2, 14);
+    const ready = !!button && reach >= SwipeBy;
+
+    if (ready && !touch.ready) {
+        buzz('tick');
+    }
+
     touch.side = side;
-    touch.ready = !!button && reach >= SwipeBy;
+    touch.ready = ready;
     touch.row.style.transform = `translateX(${side === 'right' ? touch.by : -touch.by}px)`;
     touch.row.dataset.lySwiping = button ? (touch.ready ? `${side} ready` : side) : 'none';
 };
@@ -836,6 +978,7 @@ export function dispose() {
     document.removeEventListener('keydown', onKeyDown);
     document.removeEventListener('keydown', onHeldKey, true);
     clearInterval(undoWatch);
+    clearTimeout(badgeTimer);
     desktop.removeEventListener('change', onWidthChange);
     stopMotion();
     stopPhone();
@@ -883,6 +1026,7 @@ let undoWatch = 0;
 
 export function watchUndo(toast, id) {
     clearInterval(undoWatch);
+    buzz('done');
 
     let covered = false;
 

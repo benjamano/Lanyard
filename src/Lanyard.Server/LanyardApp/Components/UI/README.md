@@ -224,6 +224,31 @@ on the card so a sliding row is cut off at its edge.
 **The tab bar's tabs** are `PhoneTabs` (the usual four, or the ones in the `lanyard.tabs` cookie,
 chosen in Menu > Change tabs). A chosen page that isn't in the person's menu gives its place to one of the usual four.
 
+## App touches
+
+Three things only the iPhone and Android apps (`src/Lanyard.Mobile`) can do, in `lanyardShell.js`
+under "App touches". Each asks a Capacitor plugin, and does nothing in a browser or in an app
+installed before the plugin went in, so none of it may be the only sign that something happened.
+
+**A tick.** `buzz('tick')` when a pull or a swipe reaches its mark, `buzz('done')` when the Undo
+toast appears. Add one only where a finger has just done something; never for something that
+arrives by itself.
+
+**The number on the icon** is `AppTouches.BadgeCount`: every count in the person's menu, added up.
+`MainLayout` sends it whenever the menu changes. An iPhone needs notifications allowed before it
+shows a number, and the script never asks for that (the Notifications card does, inside a tap). An
+installed web app gets the same number through `navigator.setAppBadge`. It is only as fresh as the
+last time the app was open; a count in the push message itself would be the next step.
+
+**Shortcuts under the icon** are `AppTouches.Shortcuts`: the phone's tabs without Home. A shortcut's
+id is its page's address, and `lanyardMobile.js` opens the one tapped (on any page, in either look).
+Each wears its menu icon: an SF Symbol on iPhone, named in `AppTouches.IosIcons`, and a drawable in
+the Android app, drawn from `LyIcons` by `npm run shortcut-icons` in `src/Lanyard.Mobile`. A new menu
+icon needs both, and `AppTouchesTests` fails until it has them.
+
+Signing out clears the number and the shortcuts (`PushSignOut`); a session that timed out loses
+only the number.
+
 ## Moving a page off Fluent
 
 1. Replace `FluentCard`, `FluentButton`, `FluentText`, `FluentStack`, `FluentBadge`, `FluentMessageBar`
