@@ -28,7 +28,7 @@
     <div class="get-started-header">
         <div class="get-started-title">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size700" role="heading" aria-level="1">
-                @(string.IsNullOrEmpty(firstName) ? "Get set up on Lanyard" : $"Hi {firstName}, let's get you set up")
+                @(Look.IsNew ? "Get started" : string.IsNullOrEmpty(firstName) ? "Get set up on Lanyard" : $"Hi {firstName}, let's get you set up")
             </FluentText>
             @if (status is not null)
             {
@@ -281,6 +281,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     public const string GetStartedPath = "/get-started";
 
     private enum TestState

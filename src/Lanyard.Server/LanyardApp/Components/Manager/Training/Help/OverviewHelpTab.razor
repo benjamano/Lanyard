@@ -1,11 +1,11 @@
-<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Class="my-2">
+<HelpTab>
     <FluentText>
         The Training system lets Managers and Admins build courses, assign them to staff, and
         track who has completed what. This page covers the pieces that make it up and how they
         fit together.
     </FluentText>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Key terms</FluentText>
+    <HelpSection Title="Key terms">
     <ul>
         <li><strong>Course</strong>, the top-level unit of training. Has a name, description,
             pass mark, and belongs to a location.</li>
@@ -21,7 +21,9 @@
             "retake").</li>
     </ul>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Assignment status</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Assignment status">
     <FluentText>
         Every assignment is always in exactly one of these states, worked out automatically,
         there's nothing to set manually:
@@ -45,7 +47,9 @@
         </FluentStack>
     </FluentStack>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Manager vs Admin</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Manager vs Admin">
     <ul>
         <li><strong>Managers</strong> can create/edit courses for their own location, assign
             training to individuals or by role, and view reports for their location.</li>
@@ -53,11 +57,13 @@
             course belongs to, and manage courses/assignments across every location.</li>
     </ul>
     <FluentText>
-        See the <strong>Multi-Location Training Rules</strong> tab for more on how location
+        See the <strong>Multi-location rules</strong> tab for more on how location
         ownership and sharing works.
     </FluentText>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Where to find things</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Where to find things">
     <FluentText>
         The <a href="/manage/training">Training Dashboard</a> has five tabs: <strong>By
         Course</strong> and <strong>By Person</strong> for viewing and managing assignments,
@@ -65,4 +71,5 @@
         <strong>Analytics</strong> for reports. Courses themselves are created and edited from the
         separate <a href="/manage/training/courses">Courses</a> page.
     </FluentText>
-</FluentStack>
+    </HelpSection>
+</HelpTab>

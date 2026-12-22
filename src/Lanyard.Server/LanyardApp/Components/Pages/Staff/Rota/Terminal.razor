@@ -25,6 +25,8 @@
 @inject IHttpContextAccessor _httpContextAccessor
 @inject IDataProtectionProvider _dataProtectionProvider
 @inject PersistentComponentState _applicationState
+@inject IThemeService ThemeService
+@inject IJSRuntime JSRuntime
 
 <PageTitle>Clock in</PageTitle>
 
@@ -77,7 +79,7 @@
                                         <span class="roster-status">@(person.IsClockedIn ? "Clocked in" : "Not clocked in")</span>
                                         @if (person.ShiftSummary is not null)
                                         {
-                                            <span> · @person.ShiftSummary</span>
+                                            <span class="roster-shift"><span class="roster-sep"> · </span>@person.ShiftSummary</span>
                                         }
                                     </span>
                                 </button>
@@ -165,8 +167,8 @@
         default:
             <div class="terminal-message">
                 <h1>@(mode == TerminalMode.Unpaired ? "This tablet has been unpaired" : "This tablet isn't a clock-in terminal yet")</h1>
-                <p>A manager can pair it by signing in on this tablet and going to Rota &gt; Clock-In Terminals.</p>
-                <a class="terminal-button" href="/manage/rota/terminals">Go to Clock-In Terminals</a>
+                <p>A manager can pair it by signing in on this tablet and opening Clock-in terminals, under Rota.</p>
+                <a class="terminal-button" href="/manage/rota/terminals">Go to Clock-in terminals</a>
             </div>
             break;
     }
@@ -326,11 +328,30 @@
             }
 
             _live = true;
+            await ApplyCompanyColourAsync(session.CompanyId);
             _eventBus.OnClock += HandleClockEvent;
             IssueQrCode();
             await LoadRosterAsync();
             _ticker = new System.Threading.Timer(_ => InvokeAsync(TickAsync), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
             StateHasChanged();
+        }
+    }
+
+    // Nobody signs in here, so nothing else sets the company's colour on this screen: without this
+    // the tablet keeps whatever colour was last used in its browser, or Lanyard's own.
+    private async Task ApplyCompanyColourAsync(int companyId)
+    {
+        try
+        {
+            Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
+            string accent = BrandConstants.ResolveAccentColor(branding.IsSuccess ? branding.Data?.ThemeColorHex : null);
+
+            await Lanyard.App.Components.Layout.Staff.ThemeAccent.ApplyAsync(ThemeService, JSRuntime, accent);
+            await JSRuntime.InvokeVoidAsync("lanyardSetStatusBarColor", accent);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // The colour is cosmetic; the terminal works without it.
         }
     }
 

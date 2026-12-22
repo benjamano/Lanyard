@@ -57,3 +57,43 @@
     outline: 3px solid var(--colorStrokeFocus2);
     outline-offset: 2px;
 }
+
+/* Preview look: no coloured edge; the seconds carry the warning colour instead. */
+html[data-look="new"] .idle-warning {
+    padding: 16px 16px 16px 22px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    box-shadow: var(--ly-shadow-lg);
+    font-family: var(--ly-font);
+}
+
+html[data-look="new"] .idle-title {
+    font-family: var(--ly-font-display);
+    font-weight: 600;
+}
+
+html[data-look="new"] .idle-text > span:last-child {
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .idle-text [aria-hidden="true"] {
+    color: var(--ly-warning);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+html[data-look="new"] .idle-keep {
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    font-weight: 600;
+}
+
+html[data-look="new"] .idle-keep:focus-visible {
+    /* Transparent rather than none, so forced-colours mode still draws a focus outline. */
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: var(--ly-focus);
+}

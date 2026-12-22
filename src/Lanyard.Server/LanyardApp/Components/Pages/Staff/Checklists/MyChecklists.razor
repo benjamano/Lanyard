@@ -14,7 +14,14 @@
 <div class="my-checklists">
     <div class="my-checklists-header">
         <div class="my-checklists-heading">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Today's checklists</FluentText>
+            @if (Look.IsNew)
+            {
+                <h1 class="ly-page-title">Today's checklists</h1>
+            }
+            else
+            {
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Today's checklists</FluentText>
+            }
             @if (day is not null)
             {
                 <FluentText Class="my-checklists-sub">@day.LocationName · @day.VenueDate.ToString("dddd d MMMM", RotaFormat.Uk)</FluentText>

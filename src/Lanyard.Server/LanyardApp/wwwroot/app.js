@@ -10,8 +10,9 @@ window.appCulture = {
 // different layouts and stylesheets, so the page reloads.
 window.lanyardSetLook = look => {
     const secure = location.protocol === 'https:' ? '; secure' : '';
-    document.cookie = look === 'new'
-        ? `lanyard.look=new; path=/; max-age=31536000; samesite=lax${secure}`
+    // The new look is the default, so choosing it just clears the choice.
+    document.cookie = look === 'classic'
+        ? `lanyard.look=classic; path=/; max-age=31536000; samesite=lax${secure}`
         : `lanyard.look=; path=/; max-age=0; samesite=lax${secure}`;
 
     // The number on the app's icon is kept up to date by the new look alone (lanyardShell.js), so

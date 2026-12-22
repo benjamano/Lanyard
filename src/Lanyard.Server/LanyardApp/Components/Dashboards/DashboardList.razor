@@ -3,27 +3,43 @@
 @inject IDashboardService DashboardService
 @inject ILogger<DashboardList> Logger
 
-<div class="dashboards-header">
-    <div class="dashboards-header-text">
-        <h1 class="dashboards-title">Dashboards</h1>
-        <div class="dashboards-subtitle">
-            Screens for home pages and kiosk TVs. Pick yours with the house button.
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Title>Dashboards</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Dashboards" />
+            @if (_canSetOrganisationDefault)
+            {
+                <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="CreateDashboardAsync">New dashboard</LyButton>
+            }
+        </Actions>
+    </LyPageHeader>
+}
+else
+{
+    <div class="dashboards-header">
+        <div class="dashboards-header-text">
+            <h1 class="dashboards-title">Dashboards</h1>
+            <div class="dashboards-subtitle">
+                Screens for home pages and kiosk TVs. Pick yours with the house button.
+            </div>
+        </div>
+        <div class="dashboards-header-actions">
+            @* Creating and editing dashboards is for Admins and Managers - the same people who can set
+               everyone's home screen, so one role check covers both. *@
+            @if (_canSetOrganisationDefault)
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary"
+                              IconStart="@(new Icons.Regular.Size20.Add())"
+                              OnClick="CreateDashboardAsync">
+                    New dashboard
+                </FluentButton>
+            }
+            <HelpButton AreaKey="@HelpRegistry.Dashboards" Compact="true" />
         </div>
     </div>
-    <div class="dashboards-header-actions">
-        @* Creating and editing dashboards is for Admins and Managers - the same people who can set
-           everyone's home screen, so one role check covers both. *@
-        @if (_canSetOrganisationDefault)
-        {
-            <FluentButton Appearance="ButtonAppearance.Primary"
-                          IconStart="@(new Icons.Regular.Size20.Add())"
-                          OnClick="CreateDashboardAsync">
-                New dashboard
-            </FluentButton>
-        }
-        <HelpButton AreaKey="@HelpRegistry.Dashboards" Compact="true" />
-    </div>
-</div>
+}
 
 @if (IsLoading)
 {
@@ -33,6 +49,21 @@
             <div class="dashboard-card"><FluentSkeleton Height="220px" Width="100%" /></div>
         }
     </div>
+}
+else if (!Dashboards.Any() && Look.IsNew)
+{
+    @if (_canSetOrganisationDefault)
+    {
+        <LyEmptyState Icon="layout-dashboard" Title="No dashboards yet">
+            <Actions>
+                <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="CreateDashboardAsync">New dashboard</LyButton>
+            </Actions>
+        </LyEmptyState>
+    }
+    else
+    {
+        <LyEmptyState Icon="layout-dashboard" Title="No dashboards yet" />
+    }
 }
 else if (!Dashboards.Any())
 {
@@ -168,7 +199,8 @@ else
     </div>
 }
 
-@if (_canSetOrganisationDefault && !IsLoading)
+@* The preview look leaves this out: the card's own badge says which one is everyone's home screen. *@
+@if (_canSetOrganisationDefault && !IsLoading && !Look.IsNew)
 {
     <FluentText Color="Color.Disabled" Class="mt-3 d-block">
         @(_organisationDefaultDashboardName is null
@@ -178,6 +210,9 @@ else
 }
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     public IEnumerable<DashboardCard> Dashboards { get; set; } = [];
 
     public bool IsLoading { get; set; } = true;

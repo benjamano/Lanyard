@@ -16,11 +16,14 @@
 <PageTitle>Video Publisher</PageTitle>
 
 <FluentStack Orientation="Orientation.Vertical" Class="p-4" VerticalGap="8">
-    <FluentText Size="TextSize.Size500">Video publisher for client @ClientId</FluentText>
+    @if (!_rejected)
+    {
+        <FluentText Size="TextSize.Size500">Video publisher for client @ClientId</FluentText>
+    }
 
     @if (_rejected)
     {
-        <FluentText Color="@Color.Error">Not authorised: this publisher was not started by the server.</FluentText>
+        <FluentText>This page only works when a kiosk opens it with a valid link.</FluentText>
     }
     else if (!_registered)
     {

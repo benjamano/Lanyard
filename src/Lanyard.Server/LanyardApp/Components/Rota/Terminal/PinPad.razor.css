@@ -117,3 +117,102 @@
     opacity: 0.45;
     cursor: default;
 }
+
+/* Preview look. */
+html[data-look="new"] .pin-overlay {
+    background: var(--ly-overlay);
+}
+
+html[data-look="new"] .pin-card {
+    gap: 12px;
+    padding: 28px 24px 24px;
+    border: 1px solid var(--ly-border);
+    border-radius: 20px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    box-shadow: var(--ly-shadow-lg);
+    font-family: var(--ly-font);
+}
+
+html[data-look="new"] .pin-name {
+    font-family: var(--ly-font-display);
+    font-size: 1.7rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+html[data-look="new"] .pin-prompt {
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .pin-dot {
+    width: 16px;
+    height: 16px;
+    border-color: var(--ly-border-strong);
+    transition: background var(--ly-fast) var(--ly-ease), border-color var(--ly-fast) var(--ly-ease), transform var(--ly-fast) var(--ly-ease);
+}
+
+html[data-look="new"] .pin-dot.is-filled {
+    background: var(--ly-accent);
+    border-color: var(--ly-accent);
+    transform: scale(1.12);
+}
+
+html[data-look="new"] .pin-key {
+    min-height: 72px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-surface-2);
+    font-family: var(--ly-font-display);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+html[data-look="new"] .pin-key:active:not(:disabled) {
+    background: var(--ly-accent-soft-2);
+    border-color: var(--ly-accent);
+}
+
+html[data-look="new"] .pin-key-muted {
+    font-family: var(--ly-font);
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .pin-action {
+    border-radius: var(--ly-r-xl);
+    font-family: var(--ly-font);
+}
+
+html[data-look="new"] .pin-cancel {
+    border-color: var(--ly-border-strong);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .pin-go {
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+html[data-look="new"] .pin-go:disabled {
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-disabled);
+    opacity: 1;
+}
+
+html[data-look="new"] .pin-key:focus-visible,
+html[data-look="new"] .pin-action:focus-visible {
+    /* Transparent rather than none, so forced-colours mode still draws a focus outline. */
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: var(--ly-focus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-look="new"] .pin-dot {
+        transition: none;
+    }
+
+    html[data-look="new"] .pin-dot.is-filled {
+        transform: none;
+    }
+}

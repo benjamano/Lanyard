@@ -1,4 +1,4 @@
-<div class="ly-alert ly-alert--@Tone.CssSuffix() @Class" role="@(Tone is LyTone.Danger or LyTone.Warning ? "alert" : "status")">
+<div class="ly-alert ly-alert--@Tone.CssSuffix() @Class" role="@(Role ?? (Tone is LyTone.Danger or LyTone.Warning ? "alert" : "status"))">
     <LyIcon Name="@(Icon ?? Tone.Icon())" Size="16" />
     <div class="ly-alert-body">
         @if (Title is not null)
@@ -15,4 +15,8 @@
     [Parameter] public LyTone Tone { get; set; } = LyTone.Info;
     [Parameter] public string? Icon { get; set; }
     [Parameter] public string? Class { get; set; }
+
+    // Overrides the live-region role, for text that was always on the page ("note") and shouldn't
+    // be read out as if it had just happened.
+    [Parameter] public string? Role { get; set; }
 }

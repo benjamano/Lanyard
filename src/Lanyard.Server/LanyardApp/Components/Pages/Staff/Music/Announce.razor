@@ -55,8 +55,7 @@
                                 Maxlength="@LiveAnnouncementService.MaxLength"
                                 Placeholder="e.g. The blue car in the car park has its lights on." />
                 <FluentText Class="announce-muted">
-                    @(words?.Length ?? 0) of @LiveAnnouncementService.MaxLength characters. What you type is kept for 30 days, with your name,
-                    so managers can see who announced what.
+                    @(words?.Length ?? 0) of @LiveAnnouncementService.MaxLength characters@(Look.IsNew ? "" : ". What you type is kept for 30 days, with your name, so managers can see who announced what.")
                 </FluentText>
 
                 <FluentSelect TOption="string" TValue="string" @bind-Value="voiceValue" Label="Voice" Width="100%">

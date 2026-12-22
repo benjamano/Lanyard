@@ -13,13 +13,27 @@
 
 <PageTitle>Compliance</PageTitle>
 
-<div class="compliance-page">
-    <div class="compliance-intro">
-        <h1 class="compliance-title">Compliance</h1>
-        <p class="compliance-subtitle">
-            Overdue training, and staff documents that have expired or expire soon@(_summary is null ? "." : $", for {_summary.LocationName}.")
-        </p>
-    </div>
+<div class="compliance-page @(Look.IsNew ? "ly-container compliance-new" : null)">
+    @if (Look.IsNew)
+    {
+        @* A non-breaking space holds the line until the name is known, so the filters don't jump. *@
+        <LyPageHeader Summary="@(_summary?.LocationName ?? "\u00A0")">
+            <Eyebrow>People</Eyebrow>
+            <Title>Compliance</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Compliance" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
+        <div class="compliance-intro">
+            <h1 class="compliance-title">Compliance</h1>
+            <p class="compliance-subtitle">
+                Overdue training, and staff documents that have expired or expire soon@(_summary is null ? "." : $", for {_summary.LocationName}.")
+            </p>
+        </div>
+    }
 
     <div class="compliance-toolbar">
         @if (_isAdmin)
@@ -33,9 +47,12 @@
                            Min="ComplianceQuery.MinExpiryWindowDays" Max="ComplianceQuery.MaxExpiryWindowDays"
                            Label="Documents expiring within (days)" />
 
-        <div class="compliance-help">
-            <HelpButton AreaKey="@HelpRegistry.Compliance" />
-        </div>
+        @if (!Look.IsNew)
+        {
+            <div class="compliance-help">
+                <HelpButton AreaKey="@HelpRegistry.Compliance" />
+            </div>
+        }
     </div>
 
     @if (_error is not null)
@@ -65,9 +82,16 @@
                 <section class="compliance-section @(section.Kind == _focusedSection ? "is-focused" : null)" aria-labelledby="@headingId">
                     <div class="compliance-section-head">
                         <h2 id="@headingId" class="compliance-section-title">@ComplianceDisplay.Label(section.Kind)</h2>
-                        <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@ComplianceDisplay.Color(section.Kind, section.ItemCount)">
-                            @section.ItemCount
-                        </FluentBadge>
+                        @if (Look.IsNew)
+                        {
+                            <span class="compliance-count @ComplianceDisplay.CountClass(section.Kind, section.ItemCount)">@section.ItemCount</span>
+                        }
+                        else
+                        {
+                            <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@ComplianceDisplay.Color(section.Kind, section.ItemCount)">
+                                @section.ItemCount
+                            </FluentBadge>
+                        }
                     </div>
 
                     @if (section.Rows.Count == 0)
@@ -99,6 +123,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     private const string AllLocationsValue = "all";
 
     private record LocationOption(string Value, string Name);
@@ -121,6 +148,7 @@
     private IReadOnlySet<CompanyFeature> _hiddenFeatures = new HashSet<CompanyFeature>();
     private ComplianceSummary? _summary;
     private string? _error;
+    private string? _appliedQuery;
 
     // The section the widget link was for goes first, so on a phone it's what you land on.
     private List<ComplianceSection> OrderedSections => _summary is null
@@ -141,11 +169,6 @@
 
         _scope = scope.Data;
         _isAdmin = _scope.IsAdmin;
-        _focusedSection = ComplianceDisplay.FromQueryKey(Section);
-        _days = Math.Clamp(Days ?? ComplianceQuery.DefaultExpiryWindowDays, ComplianceQuery.MinExpiryWindowDays, ComplianceQuery.MaxExpiryWindowDays);
-
-        // Only an Admin chooses; a Manager's location comes from their session, whatever the URL says.
-        _locationId = _isAdmin ? Location : null;
 
         _hiddenFeatures = await _companyFeatureService.GetHiddenFeaturesForCurrentUserAsync();
 
@@ -159,6 +182,25 @@
                 .. (locations.Data ?? []).OrderBy(x => x.GetDisplayName()).Select(x => new LocationOption(x.Id.ToString(), x.GetDisplayName()))
             ];
         }
+    }
+
+    // Runs after OnInitializedAsync, and again when a link changes the query string while the page
+    // is already open (a dashboard widget's link to another section, say).
+    protected override async Task OnParametersSetAsync()
+    {
+        string query = $"{Section}|{Days}|{Location}";
+
+        if (_scope is null || query == _appliedQuery)
+        {
+            return;
+        }
+
+        _appliedQuery = query;
+        _focusedSection = ComplianceDisplay.FromQueryKey(Section);
+        _days = Math.Clamp(Days ?? ComplianceQuery.DefaultExpiryWindowDays, ComplianceQuery.MinExpiryWindowDays, ComplianceQuery.MaxExpiryWindowDays);
+
+        // Only an Admin chooses; a Manager's location comes from their session, whatever the URL says.
+        _locationId = _isAdmin ? Location : null;
 
         await LoadAsync();
     }
