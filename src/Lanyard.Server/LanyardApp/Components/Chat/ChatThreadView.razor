@@ -497,6 +497,8 @@
 
         loadedId = ConversationId;
         thread = null;
+        // The last conversation's failure says nothing about this one.
+        loadError = null;
         messages = [];
         typingLabel = null;
         announcement = null;
@@ -549,6 +551,13 @@
         if (!result.IsSuccess || result.Data is null)
         {
             loadError = result.Error ?? "Couldn't load this conversation.";
+
+            if (thread is null)
+            {
+                // The message box is taken away with nothing to send to; drop the reference with it.
+                composer = null;
+            }
+
             return;
         }
 

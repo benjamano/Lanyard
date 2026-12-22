@@ -312,6 +312,10 @@ public class SecurityService : ISecurityService
         EntityEntry<UserProfile> entry = ctx.Entry(userProfile);
         entry.CurrentValues.SetValues(updatedUserProfile);
 
+        // Sign-in and password reset look people up by the normalised address, which the caller's
+        // copy still has from before the change.
+        userProfile.NormalizedEmail = string.IsNullOrWhiteSpace(userProfile.Email) ? null : _userManager.NormalizeEmail(userProfile.Email);
+
         // Callers pass back a profile they loaded earlier (the cached current profile, or the one
         // UserEditor loaded when the page opened). Password and 2FA changes go through UserManager
         // in the meantime, so copying these columns from that snapshot would restore an old
