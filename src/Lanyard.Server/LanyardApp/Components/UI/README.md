@@ -247,7 +247,7 @@ the Android app, drawn from `LyIcons` by `npm run shortcut-icons` in `src/Lanyar
 icon needs both, and `AppTouchesTests` fails until it has them.
 
 Signing out clears the number and the shortcuts (`PushSignOut`); a session that timed out loses
-only the number. The number also goes when the preview is switched off (`lanyardSetLook`, since
+only the number. The number also goes when the classic look is switched on (`lanyardSetLook`, since
 nothing would keep it up to date) and whenever the app is on the sign-in page (`lanyardMobile.js`).
 
 ## Moving a page off Fluent
