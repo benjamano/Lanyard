@@ -9,9 +9,9 @@
     <div class="client-dmx-grid-wrapper">
         <FluentDataGrid Loading="_availableDevices == null" RowSize="DataGridRowSize.Medium" Items="_availableDevices?.AsQueryable()" TGridItem="ClientAvailableDmxDevice" GridTemplateColumns="1fr 2fr 1fr" Style="width: 100%;">
             <ChildContent>
-                <PropertyColumn Property="x=> x.DeviceIndex" Title="Device Index" />
-                <PropertyColumn Property="x => x.Name" Title="Device Name" />
-                <TemplateColumn Title="Use this Device">
+                <PropertyColumn Property="x=> x.DeviceIndex" Title="Device index" />
+                <PropertyColumn Property="x => x.Name" Title="Device name" />
+                <TemplateColumn Title="Use this device">
                     <FluentStack>
                         <FluentSwitch Value="@(context.IsPrimaryDevice)" ValueChanged="@(e => OnPrimaryDeviceChanged(context, e))" />
                     </FluentStack>

@@ -47,6 +47,11 @@
     [Parameter]
     public EventCallback<Guid?> OnClientSelected { get; set; }
 
+    // Raised once the list has loaded (and any automatic selection has been made), with how many
+    // kiosks there are, so the page can tell "none to choose" from "none chosen".
+    [Parameter]
+    public EventCallback<int> OnClientsLoaded { get; set; }
+
     private List<ClientConnectedDTO> clients = [];
     private bool isLoading = true;
     private Guid? selectedClientId;
@@ -86,6 +91,7 @@
         if (!result.IsSuccess || result.Data == null)
         {
             _toastService.ShowError("Couldn't load the kiosks.");
+            await OnClientsLoaded.InvokeAsync(0);
             return;
         }
 
@@ -109,6 +115,8 @@
             // The kiosk we had was removed.
             await SelectAsync(null);
         }
+
+        await OnClientsLoaded.InvokeAsync(clients.Count);
     }
 
     private async Task OnSelectedClientChanged(ChangeEventArgs e)

@@ -465,7 +465,7 @@
     {
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Delete Fixture Type";
+            options.Header.Title = "Delete fixture type";
             options.Width = "450px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete {definition.Manufacturer} {definition.Model} from your saved types? Fixtures already using it must be changed first.");
@@ -582,7 +582,7 @@
     {
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Delete Fixture";
+            options.Header.Title = "Delete fixture";
             options.Width = "450px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Are you sure you want to delete '{fixture.Name}'? This action cannot be undone.");

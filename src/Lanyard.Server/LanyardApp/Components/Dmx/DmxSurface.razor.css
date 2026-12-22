@@ -816,9 +816,16 @@ html[data-look="new"] .dmx-page ::deep .dmx-banner--warning {
 }
 
 html[data-look="new"] .dmx-page ::deep .dmx-editor-name {
-    flex-basis: 140px;
     font-family: var(--ly-font-display);
     font-size: var(--ly-text-xl);
+}
+
+/* A narrower starting width lets the whole scene toolbar share one row on a desktop. On a phone the
+   name keeps its own row so long names aren't cut off. */
+@media (min-width: 601px) {
+    html[data-look="new"] .dmx-page ::deep .dmx-editor-name {
+        flex-basis: 140px;
+    }
 }
 
 @media (max-width: 600px) {
@@ -828,7 +835,6 @@ html[data-look="new"] .dmx-page ::deep .dmx-editor-name {
 
     html[data-look="new"] .dmx-page ::deep .dmx-toolbar fluent-button {
         min-width: 40px;
-        --ly-btn-pad: 8px;
         padding-inline: 8px;
     }
 }
