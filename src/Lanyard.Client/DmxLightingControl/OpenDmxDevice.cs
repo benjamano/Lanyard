@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
 using FTD2XX_NET;
 using Lanyard.Shared.Dmx;
 using Microsoft.Extensions.Logging;
@@ -28,6 +30,10 @@ public class OpenDmxDevice : IDisposable
     // every caller (including the SignalR settings handler) another 5 s wait.
     private Task<FTDI>? _ftdiConstruction;
     private bool _ftdiFailed;
+
+    // Whether the FTDI driver was there the last time it was looked for (see TryGetFtdi), so a
+    // change is logged once rather than on every look.
+    private bool? _driverFound;
 
     private bool _disposed;
 
@@ -68,7 +74,38 @@ public class OpenDmxDevice : IDisposable
                 return false;
             }
 
-            _ftdiConstruction ??= Task.Run(() => new FTDI());
+            if (_ftdiConstruction is null)
+            {
+                // On a PC without the FTDI driver, FTD2XX_NET's constructor puts up two message
+                // boxes ("Attempting to load FTD2XX.DLL from..." and "Failed to load FTD2XX.DLL"),
+                // in front of whatever the kiosk is showing, and waits for somebody to press OK.
+                // So the driver is looked for first and the constructor is left alone until it is
+                // there. Looked for again on every call: it's cheap, and DMX then starts working
+                // without a restart once the driver has been installed.
+                bool driverFound = FtdiDriver.TryLoad();
+
+                if (driverFound != _driverFound)
+                {
+                    if (!driverFound)
+                    {
+                        _logger.LogWarning("The FTDI driver (FTD2XX.DLL) isn't installed on this PC, so DMX is unavailable until it is.");
+                    }
+                    else if (_driverFound == false)
+                    {
+                        _logger.LogInformation("The FTDI driver (FTD2XX.DLL) is installed now; DMX is available.");
+                    }
+
+                    _driverFound = driverFound;
+                }
+
+                if (!driverFound)
+                {
+                    ftdi = null!;
+                    return false;
+                }
+
+                _ftdiConstruction = Task.Run(() => new FTDI());
+            }
         }
 
         try
@@ -213,6 +250,32 @@ public class OpenDmxDevice : IDisposable
             _output.Dispose();
             _disposed = true;
         }
+    }
+
+    /// <summary>
+    /// Loads the FTDI driver's library from the two places FTD2XX_NET's constructor looks for it,
+    /// in the same order: wherever Windows finds it by name (the driver's installer puts it in
+    /// System32), then the folder FTD2XX_NET.dll is in. Once loaded it stays loaded, so the
+    /// constructor's own load by name finds it too.
+    /// </summary>
+    private static class FtdiDriver
+    {
+        private const string FileName = "FTD2XX.DLL";
+
+        public static bool TryLoad()
+        {
+            if (LoadLibraryW(FileName) != IntPtr.Zero)
+            {
+                return true;
+            }
+
+            string? folder = Path.GetDirectoryName(typeof(FTDI).Assembly.Location);
+
+            return !string.IsNullOrEmpty(folder) && LoadLibraryW(Path.Combine(folder, FileName)) != IntPtr.Zero;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibraryW(string fileName);
     }
 
     /// <summary>The FTDI driver as a <see cref="IDmxPort"/>. Never throws; returns the failing status.</summary>
