@@ -1168,3 +1168,20 @@ new MutationObserver(records => {
         requestAnimationFrame(() => tabs.forEach(revealTab));
     }
 }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
+
+const revealSelectedTabs = () => document.querySelectorAll('fluent-tab[aria-selected="true"]').forEach(revealTab);
+
+// Tabs that were already on the page when this module loaded make no change for the observer to
+// see: a page opened on a later tab by its address, or reloaded. One pass for them.
+requestAnimationFrame(revealSelectedTabs);
+
+// A row that fitted can stop fitting when the page gets narrower (a phone turned upright), which
+// changes nothing the observer watches either. Width only: a phone browser's address bar sliding
+// away changes the height on every scroll, and must not pull back a row someone has scrolled.
+let tabsWidthSeen = window.innerWidth;
+window.addEventListener('resize', () => {
+    if (window.innerWidth !== tabsWidthSeen) {
+        tabsWidthSeen = window.innerWidth;
+        requestAnimationFrame(revealSelectedTabs);
+    }
+});
