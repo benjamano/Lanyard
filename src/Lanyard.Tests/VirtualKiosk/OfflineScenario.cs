@@ -52,7 +52,7 @@ public class OfflineScenario : VirtualKioskScenario
 
     // While the network is down but the kiosk hasn't noticed, nobody is choosing what to play next:
     // the kiosk still leaves it to a server that can't hear it.
-    [Ignore("The kiosk app gets this wrong: OfflineMusicService takes the silence for a venue with its music off, and stays quiet until the network is back. Take this off with the fix.")]
+    [Ignore("The kiosk app gets this wrong: OfflineMusicService takes the silence for a venue with its music off, and it stays off until somebody presses play, even once the network is back. Take this off with the fix.")]
     [TestMethod(DisplayName = "Song ends before the kiosk notices the network is down: the music comes back with the saved show")]
     public Task SongEndsUnnoticed() => RunAsync(async () =>
     {
