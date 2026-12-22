@@ -26,6 +26,9 @@ internal static class Desktop
     private const uint WholeWindow = 2;
     private const uint KeepSizeAndPlace = 0x0001 | 0x0002;
     private const uint WithoutTheKeyboard = 0x0010;
+    private const nint AboveEverything = -1;
+    private const int ExtendedStyle = -20;
+    private const int AlwaysOnTopStyle = 0x0008;
     private const uint MouseMoved = 0x0001;
     private static readonly nint PerMonitorAwareV2 = -4;
 
@@ -172,8 +175,48 @@ internal static class Desktop
     }
 
     // To the top of the pile of ordinary windows, without moving it, sizing it or giving it the
-    // keyboard: where Windows now and then leaves a window nobody asked for.
+    // keyboard. Windows only does this for the program somebody is using, which with a kiosk
+    // running is the kiosk app, so it works for the app's own log window and not for another
+    // program's.
     public static void PutOnTop(nint window) => SetWindowPos(window, 0, 0, 0, 0, 0, KeepSizeAndPlace | WithoutTheKeyboard);
+
+    // Always-on-top, and in front of the other always-on-top windows: as far forward as any
+    // program can put a window of its own, with nobody at the PC to click on it.
+    public static void PutAboveEverything(nint window) => SetWindowPos(window, AboveEverything, 0, 0, 0, 0, KeepSizeAndPlace | WithoutTheKeyboard);
+
+    public static bool IsAlwaysOnTop(nint window) => (GetWindowLong(window, ExtendedStyle) & AlwaysOnTopStyle) != 0;
+
+    // True when nearly all of a window can be seen, with nothing in front of it.
+    public static bool CanBeSeen(nint window) => InRealPixels(() =>
+    {
+        const int across = 6;
+
+        if (!IsWindowVisible(window) || !GetWindowRect(window, out ScreenArea area) || area.Right <= area.Left || area.Bottom <= area.Top)
+        {
+            return false;
+        }
+
+        int seen = 0;
+
+        for (int row = 0; row < across; row++)
+        {
+            for (int column = 0; column < across; column++)
+            {
+                ScreenPoint point = new()
+                {
+                    X = area.Left + (area.Right - area.Left) * (2 * column + 1) / (2 * across),
+                    Y = area.Top + (area.Bottom - area.Top) * (2 * row + 1) / (2 * across)
+                };
+
+                if (GetAncestor(WindowFromPoint(point), WholeWindow) == window)
+                {
+                    seen++;
+                }
+            }
+        }
+
+        return seen >= across * across * 9 / 10;
+    });
 
     // A nudge of the mouse and back, which is all it takes for Windows to count the PC as in use.
     public static void MoveTheMouse()
@@ -322,6 +365,9 @@ internal static class Desktop
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(nint window, int index);
 
     [DllImport("user32.dll")]
     private static extern nint SetThreadDpiAwarenessContext(nint context);
