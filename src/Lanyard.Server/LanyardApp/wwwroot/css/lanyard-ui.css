@@ -2181,6 +2181,11 @@ button.ly-list-row {
     .ly-tab.active { color: var(--ly-text); }
     .ly-tab.active .ly-icon { color: var(--ly-accent-text); }
 
+    /* A touch screen leaves :hover on whatever was tapped last, so without this a tab that was
+       tapped and then left with Back kept the link hover colour and read as a second lit tab.
+       No tab has a hover colour of its own: Menu, which is a button, never had one. */
+    .ly-tab:not(.active):hover { color: var(--ly-text-2); }
+
     .ly-tab .ly-count {
         position: absolute;
         top: 4px;

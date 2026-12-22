@@ -18,20 +18,22 @@
     }
     else
     {
-        <div class="availability-header">
-            <FluentText Class="availability-intro">
-                @if (ForManager)
-                {
-                    <text>When they can't work, or would rather work, each week. Rota suggestions leave them out at times they can't work, and you're warned if you put them on one.</text>
-                }
-                else
-                {
-                    @if (!Look.IsNew)
+        <div class="availability-header @(Look.IsNew ? "is-bare" : null)">
+            @* The new look has no paragraph of explanation here, for staff or for a manager: it is in the
+               help. The button is then alone on its row (is-bare). *@
+            @if (!Look.IsNew)
+            {
+                <FluentText Class="availability-intro">
+                    @if (ForManager)
+                    {
+                        <text>When they can't work, or would rather work, each week. Rota suggestions leave them out at times they can't work, and you're warned if you put them on one.</text>
+                    }
+                    else
                     {
                         <text>Tell your managers when you can't work, or would rather work, each week. They see it when they build the rota.</text>
                     }
-                }
-            </FluentText>
+                </FluentText>
+            }
             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="@(() => OpenAsync(null))">
                 Add a time
             </FluentButton>
@@ -41,10 +43,10 @@
             <div class="availability-wish-text">
                 <span id="availability-wish-title" class="availability-wish-title">@(ForManager ? "How much they'd like to work" : "How much I'd like to work")</span>
                 <span class="availability-wish-hint">
-                    @(ForManager
-                        ? "Optional. Suggestions and Auto-build put people who'd go past this behind everyone else, but they can still be picked. Their contract maximum still applies."
-                        : Look.IsNew
-                            ? "Optional. Leave a box empty for no limit."
+                    @(Look.IsNew
+                        ? "Optional. Leave a box empty for no limit."
+                        : ForManager
+                            ? "Optional. Suggestions and Auto-build put people who'd go past this behind everyone else, but they can still be picked. Their contract maximum still applies."
                             : "Optional. Your managers try not to give you more than this each week, but it isn't a promise. Leave a box empty for no limit.")
                 </span>
             </div>
