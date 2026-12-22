@@ -9,3 +9,58 @@
     margin-top: 4px;
     margin-bottom: 8px;
 }
+
+/* Preview look. The tabs stay on one line and scroll sideways; the text keeps to a readable
+   measure however wide the window is. HelpTab, HelpSection and HelpNote are drawn inside the
+   tabs, so they're reached with ::deep from here. */
+.help-new .help-tabs-host ::deep fluent-tablist {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--ly-border);
+}
+
+.help-new .help-tabs-host ::deep fluent-tab {
+    flex: none;
+    white-space: nowrap;
+}
+
+.help-new .help-tabs-host ::deep .help-tab {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 74ch;
+    padding: 20px 0 8px;
+    font-size: var(--ly-text-md);
+    line-height: 1.6;
+    color: var(--ly-text);
+}
+
+.help-new .help-tabs-host ::deep .help-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+}
+
+.help-new .help-tabs-host ::deep .help-section-title {
+    margin: 0;
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-lg);
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    color: var(--ly-text);
+}
+
+.help-new .help-tabs-host ::deep ul,
+.help-new .help-tabs-host ::deep ol {
+    margin: 0;
+    padding-left: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.help-new .help-tabs-host ::deep a {
+    color: var(--ly-accent-text);
+}

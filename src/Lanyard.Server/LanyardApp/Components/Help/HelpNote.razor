@@ -1,11 +1,29 @@
 @* A highlighted tip or warning inside a help tab. *@
 
-<FluentMessageBar Intent="@Intent">
-    @ChildContent
-</FluentMessageBar>
+@if (Look.IsNew)
+{
+    <LyAlert Tone="@Tone">@ChildContent</LyAlert>
+}
+else
+{
+    <FluentMessageBar Intent="@Intent">
+        @ChildContent
+    </FluentMessageBar>
+}
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter] public MessageBarIntent Intent { get; set; } = MessageBarIntent.Info;
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private LyTone Tone => Intent switch
+    {
+        MessageBarIntent.Warning => LyTone.Warning,
+        MessageBarIntent.Error => LyTone.Danger,
+        MessageBarIntent.Success => LyTone.Success,
+        _ => LyTone.Info
+    };
 }
