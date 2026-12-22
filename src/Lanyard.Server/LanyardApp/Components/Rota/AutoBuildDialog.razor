@@ -99,7 +99,7 @@
                                 <ul>
                                     @foreach (AutoBuildLine line in day)
                                     {
-                                        <li class="auto-build-line @(line.IsOpen ? "auto-build-line-open" : "")">
+                                        <li class="auto-build-line">
                                             <div class="auto-build-line-what">
                                                 <span class="auto-build-time">@RotaFormat.TimeRange(line.StartUtc, line.EndUtc)</span>
                                                 <span>@line.Name · @line.PositionName</span>

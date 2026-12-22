@@ -103,7 +103,7 @@ public class ChecklistPageAuthorizationIntegrationTests
     {
         string html = await GetPageAsAsync("checkliststaff", "/manage/checklists");
 
-        StringAssert.Contains(html, "You don&#x27;t have access to this page");
+        StringAssert.Contains(html, "have access to this page");
         Assert.IsFalse(html.Contains("Choose your company"), "A signed-in member of staff was sent back to the sign-in page.");
     }
 

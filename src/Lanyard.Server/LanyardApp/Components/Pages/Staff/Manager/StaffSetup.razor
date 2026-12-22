@@ -134,7 +134,7 @@ else
             <ul class="staff-setup-list">
                 @foreach (StaffReadinessRow row in Shown)
                 {
-                    <li class="staff-setup-row @(row.IsReady ? "is-ready" : "")">
+                    <li class="staff-setup-row">
                         <div class="staff-setup-person">
                             <a href="@($"/manage/users/{row.UserId}")">@row.Name</a>
                             <span class="staff-setup-muted">

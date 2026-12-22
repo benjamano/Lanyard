@@ -149,3 +149,42 @@ export function revealActive() {
 export function scrollToTop() {
     document.querySelector('.ly-content')?.scrollTo({ top: 0, behavior: 'instant' });
 }
+
+// A row of Fluent tabs scrolls sideways when it's wider than the page (lanyard-ui.css), so the
+// current tab is brought into view whenever it changes or a tab list is added: a page can open on
+// a later tab, which would otherwise sit out of sight on a phone.
+const revealTab = tab => {
+    const list = tab.closest('fluent-tablist');
+    if (!list || list.scrollWidth <= list.clientWidth) {
+        return;
+    }
+
+    const box = list.getBoundingClientRect();
+    const own = tab.getBoundingClientRect();
+    if (own.left < box.left || own.right > box.right) {
+        list.scrollLeft += own.left - box.left - (box.width - own.width) / 2;
+    }
+};
+
+new MutationObserver(records => {
+    const tabs = new Set();
+    for (const record of records) {
+        if (record.type === 'attributes') {
+            if (record.target.localName === 'fluent-tab' && record.target.getAttribute('aria-selected') === 'true') {
+                tabs.add(record.target);
+            }
+            continue;
+        }
+
+        for (const node of record.addedNodes) {
+            if (node instanceof Element) {
+                const found = node.matches('fluent-tab[aria-selected="true"]') ? [node] : node.querySelectorAll('fluent-tab[aria-selected="true"]');
+                found.forEach(tab => tabs.add(tab));
+            }
+        }
+    }
+
+    if (tabs.size > 0) {
+        requestAnimationFrame(() => tabs.forEach(revealTab));
+    }
+}).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });

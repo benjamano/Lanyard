@@ -140,7 +140,7 @@ else
         <div class="feedback-cards">
             @foreach (FeedbackInboxItem item in items)
             {
-                <section class="feedback-card @(item.ReviewedUtc is null ? "unreviewed" : null)">
+                <section class="feedback-card">
                     <div class="feedback-card-top">
                         @if (item.Kind == FeedbackKind.Thumbs)
                         {
