@@ -7,7 +7,6 @@ namespace Lanyard.Tests.VirtualKiosk;
 // is given this address instead of the server's, and everything it sends goes through here.
 internal sealed class NetworkCable : IAsyncDisposable
 {
-    private readonly int _serverPort;
     private readonly List<TcpListener> _listeners = [];
     private readonly HashSet<Socket> _sockets = [];
     private readonly object _lock = new();
@@ -16,6 +15,7 @@ internal sealed class NetworkCable : IAsyncDisposable
     // Completed while the cable is in; replaced by one that isn't while it's out.
     private TaskCompletionSource _pluggedIn = Completed();
     private bool _refusing;
+    private volatile int _serverPort;
 
     public int Port { get; }
 
@@ -101,6 +101,10 @@ internal sealed class NetworkCable : IAsyncDisposable
 
         waiting.TrySetResult();
     }
+
+    // The server has come back somewhere else: new connections go there, at the same address as far
+    // as the kiosk can tell.
+    public void MoveTo(int serverPort) => _serverPort = serverPort;
 
     public async ValueTask DisposeAsync()
     {

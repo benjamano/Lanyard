@@ -41,10 +41,11 @@ public abstract class VirtualKioskScenario
     private readonly List<ReportPicture> _pictures = [];
     private readonly List<string> _notes = [];
     private readonly List<IAsyncDisposable> _started = [];
-    private readonly List<LineLog> _logs = [];
+    private readonly Dictionary<string, LineLog> _logs = [];
     private string? _clientFolder;
     private string? _failure;
     private bool _ran;
+    private PostgresTestDatabase? _database;
     private VirtualKioskServer? _server;
     private NetworkCable? _cable;
 
@@ -85,10 +86,10 @@ public abstract class VirtualKioskScenario
             KioskProfile.StartEmpty();
             Desktop.MinimiseEverything();
 
-            PostgresTestDatabase database = await PostgresTestDatabase.CreateAsync();
-            _started.Add(database);
+            _database = await PostgresTestDatabase.CreateAsync();
+            _started.Add(_database);
 
-            _server = VirtualKioskServer.Start(database, NewLog("server"));
+            _server = VirtualKioskServer.Start(_database, NewLog("server"));
             _started.Add(_server);
 
             _cable = NetworkCable.To(_server.Port);
@@ -121,7 +122,11 @@ public abstract class VirtualKioskScenario
         }
         finally
         {
-            _logs.ForEach(x => x.Dispose());
+            foreach (LineLog log in _logs.Values)
+            {
+                log.Dispose();
+            }
+
             WriteReport();
         }
     }
@@ -141,6 +146,19 @@ public abstract class VirtualKioskScenario
         _started.Add(kiosk);
 
         return kiosk;
+    }
+
+    // Stops the server and starts a new one on the same database, as releasing a new version does.
+    // Nothing it kept in memory survives: what's playing, which screens are showing what.
+    private protected async Task RestartServerAsync()
+    {
+        VirtualKioskServer old = Server;
+        await old.DisposeAsync();
+        _started.Remove(old);
+
+        _server = VirtualKioskServer.Start(_database!, NewLog("server"));
+        _started.Insert(_started.IndexOf(Cable), _server);
+        Cable.MoveTo(_server.Port);
     }
 
     // Pairs a new kiosk the way it's done at a venue: read the code off it, approve it as an Admin.
@@ -327,11 +345,17 @@ public abstract class VirtualKioskScenario
     private protected static T Require<T>(Result<T> result, string doing) =>
         result.IsSuccess ? result.Data! : throw new VirtualKioskException($"{doing} failed: {result.Error}");
 
-    private protected LineLog NewLog(string name)
+    // kiosk.log, then kiosk-2.log for a second kiosk in the same scenario, and so on.
+    private LineLog NewLog(string name)
     {
-        LineLog log = new(Path.Combine(Folder, $"{name}.log"));
-        _logs.Add(log);
-        return log;
+        string unused = name;
+
+        for (int number = 2; _logs.ContainsKey(unused); number++)
+        {
+            unused = $"{name}-{number}";
+        }
+
+        return _logs[unused] = new LineLog(Path.Combine(Folder, $"{unused}.log"));
     }
 
     // Runs a scenario's steps, keeping what went wrong for the report: MSTest doesn't give a test's

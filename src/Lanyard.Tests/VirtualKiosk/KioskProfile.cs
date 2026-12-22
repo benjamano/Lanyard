@@ -12,12 +12,14 @@ internal static class KioskProfile
     private static readonly string Identity = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "lanyardClient");
     private static readonly string Marker = Path.Combine(Identity, "made-by-the-virtual-kiosk-tests.txt");
 
+    private static readonly string Songs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "LanyardCache");
+
     private static readonly string[] Folders =
     [
         Identity,
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LanyardClient"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LanyardCache"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "LanyardCache"),
+        Songs,
         Path.Combine(Path.GetTempPath(), "LanyardKiosk")
     ];
 
@@ -46,6 +48,9 @@ internal static class KioskProfile
         Directory.CreateDirectory(Identity);
         File.WriteAllText(Marker, "The virtual kiosk tests made this folder and will delete it.");
     }
+
+    // How many songs the kiosk has a copy of, which is all it can play without the server.
+    public static int SavedSongs() => Directory.Exists(Songs) ? Directory.GetFiles(Songs, "*.mp3").Length : 0;
 
     public static void Delete()
     {
