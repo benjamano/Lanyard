@@ -10,7 +10,7 @@
 }
 
 /* :where() so the rules below, which set the gaps, still win. */
-.npl ::deep :where(.npl-kicker, .npl-hero h1, .npl-lede, .npl-fine, .npl-title, .npl-panel > p, .npl-for h3) {
+.npl ::deep :where(.npl-hero h1, .npl-lede, .npl-fine, .npl-title, .npl-panel > p, .npl-for h3, .npl-groups h3, .npl-all, .npl-all dd) {
     margin: 0;
 }
 
@@ -48,13 +48,7 @@
     padding: 72px 0;
 }
 
-.npl ::deep .npl-kicker {
-    color: var(--ly-text-2);
-    font-weight: 500;
-}
-
 .npl ::deep .npl-hero h1 {
-    margin-top: 14px;
     font-size: clamp(40px, 4vw, 58px);
     font-weight: 650;
     letter-spacing: -0.02em;
@@ -224,6 +218,7 @@
 .npl ::deep .npl-fine {
     grid-column: 1 / -1;
     margin-top: 28px;
+    max-width: 75ch;
     color: var(--ly-text-3);
     font-size: 13px;
     line-height: 1.5;
@@ -364,36 +359,34 @@
     display: block;
 }
 
-/* Everything the venue runs on */
+/* What Lanyard does: two plain lists, staff and building. */
 
-.npl ::deep .npl-all {
+.npl ::deep .npl-groups {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0 40px;
-    margin: 32px 0 0;
-    padding: 0;
-    list-style: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 64px;
+    margin-top: 32px;
 }
 
-.npl ::deep .npl-all li {
-    padding: 18px 0;
-    border-top: 1px solid var(--ly-border);
-}
-
-.npl ::deep .npl-all strong {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+.npl ::deep .npl-groups h3 {
+    padding-bottom: 12px;
+    font-size: 18px;
     font-weight: 600;
 }
 
-.npl ::deep .npl-all strong .ly-icon {
-    color: var(--ly-text-2);
+.npl ::deep .npl-all > div {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 4px 20px;
+    padding: 14px 0;
+    border-top: 1px solid var(--ly-border);
 }
 
-.npl ::deep .npl-all span {
-    display: block;
-    margin-top: 6px;
+.npl ::deep .npl-all dt {
+    font-weight: 600;
+}
+
+.npl ::deep .npl-all dd {
     color: var(--ly-text-2);
     font-size: 15px;
 }
@@ -426,8 +419,9 @@
     font-weight: 500;
 }
 
+/* Names only: the classic page's icons are from another set and say nothing the name doesn't. */
 .npl ::deep .venue-type svg {
-    color: var(--ly-text-2);
+    display: none;
 }
 
 .npl ::deep .venue-types-note {
@@ -740,12 +734,15 @@
         margin-left: -44%;
     }
 
+    /* All six tabs in view, three to a row: a strip that scrolls sideways would hide half of them. */
     .npl ::deep .npl-seg {
-        display: flex;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     .npl ::deep .npl-seg label {
-        padding: 10px 14px;
+        padding: 10px 4px;
+        text-align: center;
     }
 
     .npl ::deep .npl-phones {
@@ -765,7 +762,12 @@
         scroll-snap-align: center;
     }
 
-    .npl ::deep .npl-all {
+    .npl ::deep .npl-groups {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 32px;
+    }
+
+    .npl ::deep .npl-all > div {
         grid-template-columns: minmax(0, 1fr);
     }
 

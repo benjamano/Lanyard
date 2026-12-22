@@ -8,11 +8,14 @@
     <section class="npl-hero @(DemoEnabled ? null : "npl-hero--plain")" id="demo" aria-labelledby="npl-title">
         <div class="npl-wrap">
             <div class="npl-hero-text">
-                <p class="npl-kicker">Venue operations for entertainment centres</p>
                 <h1 id="npl-title">Run your whole venue from one app.</h1>
                 @if (DemoEnabled)
                 {
-                    <p class="npl-lede">Pick up a badge and look around Starlight Leisure, a made-up venue. No sign-up.</p>
+                    <p class="npl-lede">
+                        Lanyard is the rota, training and chat for an entertainment centre's staff, and the music,
+                        lighting and screens for its building. Pick up a badge to look around Starlight Leisure,
+                        a made-up venue, without signing up.
+                    </p>
                     <div class="npl-links">
                         <a href="#inside">See what's inside</a>
                         @if (ContactEmail is not null)
@@ -24,8 +27,9 @@
                 else
                 {
                     <p class="npl-lede">
-                        The rota, training and team chat for your staff. The music, lighting, screens and laser tag
-                        scoring for your building. On any phone or desktop.
+                        Lanyard is the rota, training and team chat for an entertainment centre's staff, and the
+                        music, lighting, screens and laser tag scoring for its building. It works on any phone or
+                        computer.
                     </p>
                     <div class="npl-cta">
                         <LyButton Href="/login" Variant="LyVariant.Primary" Size="LySize.Large" Icon="log-in">Sign in</LyButton>
@@ -119,18 +123,26 @@
 
     <section class="npl-sec" id="features" aria-labelledby="features-heading">
         <div class="npl-wrap">
-            <h2 id="features-heading" class="npl-title ly-display">Everything the venue runs on</h2>
-            <ul class="npl-all">
-                @foreach (Feature feature in Features)
+            <h2 id="features-heading" class="npl-title ly-display">What Lanyard does</h2>
+            <div class="npl-groups">
+                @foreach (FeatureGroup group in Groups)
                 {
-                    <li>
-                        <strong><LyIcon Name="@feature.Icon" Size="18" />@feature.Title</strong>
-                        <span>@feature.Description</span>
-                    </li>
+                    <div>
+                        <h3>@group.Title</h3>
+                        <dl class="npl-all">
+                            @foreach (Feature feature in group.Features)
+                            {
+                                <div>
+                                    <dt>@feature.Title</dt>
+                                    <dd>@feature.Description</dd>
+                                </div>
+                            }
+                        </dl>
+                    </div>
                 }
-            </ul>
+            </div>
             <div class="npl-for">
-                <h3 id="venues-heading">Built for venues like yours</h3>
+                <h3 id="venues-heading">Who it's for</h3>
                 <div role="group" aria-labelledby="venues-heading"><VenueTypes /></div>
             </div>
         </div>
@@ -183,7 +195,9 @@
 
     private sealed record LandingTab(string Label, string Title, string Text, string? Image = null, string? Alt = null, (string Name, string Alt)[]? Phones = null);
 
-    private sealed record Feature(string Icon, string Title, string Description);
+    private sealed record Feature(string Title, string Description);
+
+    private sealed record FeatureGroup(string Title, Feature[] Features);
 
     // The people the three demo accounts sign in as (DemoSeeder), so the badge a visitor picks is the
     // person they then are. Drop is how far down each badge hangs.
@@ -219,27 +233,33 @@
             "dashboards", "Dashboards: a home screen for the team and a control screen for the venue."),
     ];
 
-    // The same nine as the classic page (PublicLanding), with Lanyard's own icons.
-    private static readonly Feature[] Features =
+    // The same nine as the classic page (PublicLanding), in the two halves the top of the page names.
+    private static readonly FeatureGroup[] Groups =
     [
-        new("calendar", "Rotas and clock-in",
-            "Build and publish the rota, let staff swap and pick up open shifts, and clock in on a shared tablet with a PIN."),
-        new("graduation-cap", "Training and compliance",
-            "Write courses with quizzes, assign them by location, track completion and send reminders when they're due."),
-        new("file-text", "Onboarding and documents",
-            "Welcome new starters automatically and keep certificates and right-to-work checks with expiry reminders."),
-        new("messages-square", "Team chat",
-            "Direct messages, group chats and team channels, with pinned posts and shift swap cards."),
-        new("eighth-notes", "Music",
-            "Playlists and a song library played through the venue's speakers, controlled from any phone."),
-        new("lightbulb", "DMX lighting",
-            "A lighting desk in the browser with fixtures, scenes and BPM-synced chases."),
-        new("tv-minimal", "Projection and scoreboards",
-            "Run scoreboards, live camera feeds and media on the venue's screens, with live laser tag scores."),
-        new("workflow", "Automation",
-            "When a game starts, switch the lights and change the playlist: rules that run the venue for you."),
-        new("layout-dashboard", "Dashboards",
-            "Build home screens from widgets: who's on today, training progress, announcements and more."),
+        new("For your staff",
+        [
+            new("Rotas and clock-in",
+                "Build and publish the rota, let staff swap and pick up open shifts, and clock in on a shared tablet with a PIN."),
+            new("Training and compliance",
+                "Write courses with quizzes, assign them by location, track completion and send reminders when they're due."),
+            new("Onboarding and documents",
+                "Welcome new starters automatically and keep certificates and right-to-work checks with expiry reminders."),
+            new("Team chat",
+                "Direct messages, group chats and team channels, with pinned posts and shift swap cards."),
+            new("Dashboards",
+                "Build home screens from widgets: who's on today, training progress and announcements."),
+        ]),
+        new("For your building",
+        [
+            new("Music",
+                "Playlists and a song library played through the venue's speakers, controlled from any phone."),
+            new("DMX lighting",
+                "A lighting desk in the browser with fixtures, scenes and BPM-synced chases."),
+            new("Projection and scoreboards",
+                "Run scoreboards, live camera feeds and media on the venue's screens, with live laser tag scores."),
+            new("Automation",
+                "Rules you write, such as: when a game starts, switch the lights and change the playlist."),
+        ]),
     ];
 
     // One picture in both themes; the page's theme decides which is shown (and so which is fetched).
