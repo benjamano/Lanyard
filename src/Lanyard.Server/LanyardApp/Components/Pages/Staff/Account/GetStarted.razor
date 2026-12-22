@@ -313,7 +313,6 @@
     private bool HasStoreApp => MobileStoreLinks.For(device, MobileApp.Value) is not null;
     private string? browserEndpoint;
     private string? userId;
-    private string? firstName;
     private bool isManager;
     private bool isBusy;
     private bool canPromptNatively;
@@ -367,7 +366,6 @@
             }
 
             userId = user.Data.Id;
-            firstName = user.Data.FirstName;
             isManager = await _securityService.IsCurrentUserInRoleAsync("Admin") || await _securityService.IsCurrentUserInRoleAsync("Manager");
             shareUrl = _navigationManager.ToAbsoluteUri(GetStartedPath).ToString();
 
