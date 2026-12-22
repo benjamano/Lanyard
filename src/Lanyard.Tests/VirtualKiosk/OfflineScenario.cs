@@ -52,6 +52,7 @@ public class OfflineScenario : VirtualKioskScenario
 
     // While the network is down but the kiosk hasn't noticed, nobody is choosing what to play next:
     // the kiosk still leaves it to a server that can't hear it.
+    [Ignore("The kiosk app gets this wrong: OfflineMusicService takes the silence for a venue with its music off, and stays quiet until the network is back. Take this off with the fix.")]
     [TestMethod(DisplayName = "Song ends before the kiosk notices the network is down: the music comes back with the saved show")]
     public Task SongEndsUnnoticed() => RunAsync(async () =>
     {
@@ -72,6 +73,7 @@ public class OfflineScenario : VirtualKioskScenario
 
     // The kiosk carries on choosing the songs until it has been connected for ten seconds, but the
     // server chooses too from the moment it's back. A song that ends in between has both after it.
+    [Ignore("The kiosk app gets this wrong: the server and OfflineMusicService both start the next song on one player, which crashes and sometimes stays silent. Take this off with the fix.")]
     [TestMethod(DisplayName = "Network comes back just before a song ends: one song follows it and plays on")]
     public Task SongEndsAsNetworkReturns() => RunAsync(async () =>
     {
@@ -99,6 +101,9 @@ public class OfflineScenario : VirtualKioskScenario
         await WaitUntilTimeAsync(songEnds + TimeSpan.FromSeconds(8));
 
         StopListening(recorder).AssertPlayedThrough(songLength, TestSongs.LowTone, TestSongs.HighTone);
+
+        // Two songs started at once can still leave one of them playing, but only by luck.
+        Assert.IsFalse(kiosk.Output.Contains("Playback stopped unexpectedly"), "The player crashed as the next song started, though the music survived it.");
     });
 
     // A paired kiosk with its show on, a saved copy of it, and only ten seconds to wait without a

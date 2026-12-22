@@ -22,9 +22,9 @@ internal sealed record TestScene(SKColor Colour, string Title, TimeSpan Length);
 // on this PC, a cable between them that can be pulled out, and eyes and ears on what the PC shows
 // and plays. Each scenario gets all of it fresh.
 //
-// Only runs where LANYARD_VIRTUAL_KIOSK_CLIENT says where the published kiosk app is, on a Windows
-// PC that isn't a kiosk already. Everywhere else the scenarios are skipped as inconclusive. See the
-// virtual-kiosk skill for how to run them and how to write one.
+// Only runs on Windows, where LANYARD_VIRTUAL_KIOSK_CLIENT says where the published kiosk app is.
+// Everywhere else the scenarios are skipped as inconclusive, and on a PC that's a kiosk already they
+// refuse. See the virtual-kiosk skill for how to run them and how to write one.
 [DoNotParallelize]
 public abstract class VirtualKioskScenario
 {
@@ -32,8 +32,14 @@ public abstract class VirtualKioskScenario
     public const string ClientFolderVariable = "LANYARD_VIRTUAL_KIOSK_CLIENT";
     public const string OutputFolderVariable = "LANYARD_VIRTUAL_KIOSK_OUTPUT";
 
-    // FTD2XX_NET opens this by itself on a PC that has never had a lighting adapter plugged in.
-    private const string LightingDriverMessage = "Attempting to load FTD2XX.DLL";
+    // On a PC that has never had a lighting adapter plugged in, the kiosk app's FTD2XX_NET library
+    // opens two message boxes in a row naming this file, sometimes in front of the show. Until the
+    // kiosk app stops that, they're closed when they're in the way, as somebody at the venue would.
+    // Any other message box fails the scenario, and once it's fixed so should these: delete this and
+    // everything that uses it.
+    private const string LightingDriverFile = "FTD2XX.DLL";
+
+    private static readonly TimeSpan SeeTimeout = TimeSpan.FromSeconds(60);
 
     // PairingWindow.xaml's background.
     private protected static readonly SKColor PairingScreenColour = SKColor.Parse("#111111");
@@ -70,7 +76,7 @@ public abstract class VirtualKioskScenario
             Assert.Inconclusive($"{ClientFolderVariable} isn't set to a published kiosk app on a Windows PC, so the virtual kiosk was skipped. See the virtual-kiosk skill for how to run it.");
         }
 
-        KioskProfile.RequireSpareWindowsPc();
+        KioskProfile.RequireSparePc();
         _ran = true;
 
         string output = Environment.GetEnvironmentVariable(OutputFolderVariable) is { Length: > 0 } chosen
@@ -152,7 +158,9 @@ public abstract class VirtualKioskScenario
     }
 
     // What a release does to a kiosk: every connection drops at once, there's no server while the new
-    // version starts, and it remembers nothing about what was playing or showing.
+    // version starts, and it remembers nothing about what was playing or showing. (Both servers run
+    // in this process, so a static field would survive. The only one that matters to a kiosk is the
+    // hub's list of connections, and that empties as they drop.)
     private protected async Task ReleaseNewServerAsync(TimeSpan away)
     {
         DateTime back = DateTime.UtcNow + away;
@@ -307,31 +315,52 @@ public abstract class VirtualKioskScenario
     }
 
     // Waits for the screen to be filled edge to edge with a colour, then keeps a picture of it.
-    private protected async Task SeeAsync(SKColor colour, string caption, TimeSpan? timeout = null)
+    private protected async Task SeeAsync(SKColor colour, string caption)
     {
-        TimeSpan wait = timeout ?? TimeSpan.FromSeconds(60);
-        DateTime giveUpAt = DateTime.UtcNow + wait;
+        DateTime giveUpAt = DateTime.UtcNow + SeeTimeout;
+        double closest = -1;
+        string? wrongAtClosest = null;
 
         while (true)
         {
             using DesktopScreenshot screen = Desktop.TakeScreenshot();
             string? wrong = screen.FirstEdgeThatIsNot(colour);
+            double share = screen.ShareOf(colour);
 
             // Mostly that colour too: a broken page can have the right edges and nothing inside.
-            if (wrong is null && screen.ShareOf(colour) > 0.6)
+            if (wrong is null && share > 0.6)
             {
                 KeepPicture(screen, caption);
                 return;
             }
 
-            if (DateTime.UtcNow > giveUpAt)
+            // The show may be on another scene by the time this gives up, so say how near it came.
+            if (share > closest)
             {
-                throw new VirtualKioskException($"Waited {wait.TotalSeconds:0} seconds to see \"{caption}\", but {wrong ?? $"only {screen.ShareOf(colour):P0} of the screen is {DesktopScreenshot.Describe(colour)}"}.");
+                closest = share;
+                wrongAtClosest = wrong;
             }
 
+            if (DateTime.UtcNow > giveUpAt)
+            {
+                throw new VirtualKioskException($"Waited {SeeTimeout.TotalSeconds:0} seconds to see \"{caption}\". At best {closest:P0} of the screen was {DesktopScreenshot.Describe(colour)}{(wrongAtClosest is null ? "" : $", and {wrongAtClosest}")}.");
+            }
+
+            CloseLightingDriverMessages();
             await Task.Delay(250);
         }
     }
+
+    private void CloseLightingDriverMessages()
+    {
+        foreach (OpenMessageBox box in Desktop.MessageBoxesOf(KioskProfile.ClientProcessName).Where(IsAboutTheLightingDriver))
+        {
+            TestContext.WriteLine($"Closed a message box from the kiosk app: \"{box.Text}\"");
+            Desktop.Close(box);
+        }
+    }
+
+    private static bool IsAboutTheLightingDriver(OpenMessageBox box) => box.Text.Contains(LightingDriverFile, StringComparison.OrdinalIgnoreCase);
 
     private protected void KeepPicture(DesktopScreenshot screen, string caption)
     {
@@ -395,14 +424,11 @@ public abstract class VirtualKioskScenario
     {
         await steps();
 
-        foreach (string box in Desktop.MessageBoxesOf(KioskProfile.ClientProcessName))
-        {
-            if (!box.StartsWith(LightingDriverMessage, StringComparison.Ordinal))
-            {
-                throw new VirtualKioskException($"The kiosk app has a message box open, which nobody at a venue would be there to close: \"{box}\"");
-            }
+        OpenMessageBox? unexpected = Desktop.MessageBoxesOf(KioskProfile.ClientProcessName).FirstOrDefault(x => !IsAboutTheLightingDriver(x));
 
-            Note($"The kiosk app left a message box open behind its show: \"{box}\"");
+        if (unexpected is not null)
+        {
+            throw new VirtualKioskException($"The kiosk app has a message box open, which nobody at a venue would be there to close: \"{unexpected.Text}\"");
         }
     });
 
@@ -426,6 +452,12 @@ public abstract class VirtualKioskScenario
         {
             using DesktopScreenshot screen = Desktop.TakeScreenshot();
             KeepPicture(screen, "What the screen looked like when it failed");
+
+            // Which can be the reason, and can be behind something else on the screen.
+            foreach (OpenMessageBox box in Desktop.MessageBoxesOf(KioskProfile.ClientProcessName))
+            {
+                Note($"The kiosk app had a message box open: \"{box.Text}\"");
+            }
         }
         catch (Exception ex)
         {

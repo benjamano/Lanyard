@@ -20,12 +20,9 @@ internal sealed class DesktopScreenshot : IDisposable
     public int Width => _bitmap.Width;
     public int Height => _bitmap.Height;
 
-    public SKColor At(int x, int y) => _bitmap.GetPixel(x, y);
-
-    // Whether the screen's outermost pixels are all this colour, right round. A show that fills the
-    // screen passes; a taskbar, a window border, a scroll bar or a gap at one edge doesn't.
-    public bool IsEdgedWith(SKColor colour) => FirstEdgeThatIsNot(colour) is null;
-
+    // Null if the screen's outermost pixels are all this colour, right round, or else what isn't. A
+    // show that fills the screen passes; a taskbar, a window border, a scroll bar or a gap at one
+    // edge doesn't.
     public string? FirstEdgeThatIsNot(SKColor colour)
     {
         const int steps = 64;
@@ -37,7 +34,7 @@ internal sealed class DesktopScreenshot : IDisposable
 
             foreach ((string edge, int px, int py) in new[] { ("top", x, 0), ("bottom", x, Height - 1), ("left", 0, y), ("right", Width - 1, y) })
             {
-                SKColor actual = At(px, py);
+                SKColor actual = _bitmap.GetPixel(px, py);
 
                 if (!IsClose(actual, colour))
                 {
@@ -61,7 +58,7 @@ internal sealed class DesktopScreenshot : IDisposable
             {
                 looked++;
 
-                if (IsClose(At(x, y), colour))
+                if (IsClose(_bitmap.GetPixel(x, y), colour))
                 {
                     matching++;
                 }

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
@@ -25,19 +24,19 @@ internal static class KioskProfile
 
     public const string ClientProcessName = "Lanyard.Client";
 
-    // Stops the scenario (as inconclusive) on a PC that's a real kiosk, or a developer's own one.
-    public static void RequireSpareWindowsPc()
+    // Refuses to go any further on a PC that's a real kiosk, or a developer's own one.
+    public static void RequireSparePc()
     {
         if (Process.GetProcessesByName(ClientProcessName).Length > 0)
         {
-            Assert.Inconclusive("The Lanyard kiosk app is already running on this PC, so the virtual kiosk won't start.");
+            throw new VirtualKioskException("The Lanyard kiosk app is already running on this PC, so the virtual kiosk won't start.");
         }
 
         string? inUse = File.Exists(Marker) ? null : Folders.FirstOrDefault(Directory.Exists);
 
         if (inUse is not null)
         {
-            Assert.Inconclusive($"This PC already has a Lanyard kiosk set up ({inUse}). The virtual kiosk starts from an empty one each time and would wipe it, so it won't run here.");
+            throw new VirtualKioskException($"This PC already has a Lanyard kiosk set up ({inUse}). The virtual kiosk starts from an empty one each time and would wipe it, so it won't run here.");
         }
     }
 

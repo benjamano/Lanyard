@@ -122,7 +122,7 @@ public class VirtualKioskHarnessTests
     {
         using DesktopScreenshot screen = Screen(canvas => canvas.DrawRect(1919, 0, 1, 1080, Paint(SKColors.White)));
 
-        Assert.IsFalse(screen.IsEdgedWith(SKColors.Teal));
+        StringAssert.Contains(screen.FirstEdgeThatIsNot(SKColors.Teal), "is #FFFFFF at 1919,0");
     }
 
     [TestMethod]

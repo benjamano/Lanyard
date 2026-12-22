@@ -1,7 +1,9 @@
-// Turns the virtual kiosk's report.json files into the comment on the pull request (and the same
-// thing without pictures for the run's summary page).
+// Turns the virtual kiosk's report.json files (see VirtualKioskScenario.cs) into one comment on the
+// pull request, and the same thing without pictures for the run's own page:
+//   node comment.mjs <folder> <link to the run> <success, or how else the job is going>
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const marker = '<!-- lanyard-virtual-kiosk -->';
 
@@ -24,7 +26,55 @@ export const manifest = (folder, reports) => reports.flatMap(report => report.pi
     caption: picture.caption,
 })));
 
-export function buildComment({ reports, pictureUrl = () => null, runUrl, commit }) {
+// Publishes the pictures, then writes the comment, or rewrites the one it left on an earlier push.
+// Called from actions/github-script, which passes the first four.
+export async function commentOnPullRequest({ github, context, core, exec, folder, finished }) {
+    const { owner, repo } = context.repo;
+    const issue_number = context.issue.number;
+    const reports = readReports(folder);
+    const urls = await publishPictures({ core, exec, folder, reports });
+
+    const body = buildComment({
+        reports,
+        finished,
+        pictureUrl: (report, picture) => urls.get(publishedName(report, picture)),
+        runUrl: `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
+        commit: context.payload.pull_request.head.sha,
+    });
+
+    const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+    const existing = comments.find(comment => comment.body?.includes(marker));
+
+    if (existing) {
+        await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+    } else {
+        await github.rest.issues.createComment({ owner, repo, issue_number, body });
+    }
+}
+
+// Where each picture ended up, by its published name. A comment without pictures beats no comment.
+async function publishPictures({ core, exec, folder, reports }) {
+    const pictures = manifest(folder, reports);
+    if (pictures.length === 0) return new Map();
+
+    try {
+        reports.forEach(report => report.pictures.forEach(picture =>
+            fs.copyFileSync(path.join(folder, report.id, picture.small), path.join(folder, publishedName(report, picture)))));
+
+        const list = path.join(folder, 'pictures.json');
+        fs.writeFileSync(list, JSON.stringify(pictures));
+
+        const { stdout } = await exec.getExecOutput('bash', ['.claude/scripts/publish-screenshots.sh', '--manifest', list, '--emit-markdown']);
+        return new Map([...stdout.matchAll(/src="([^"]*\/([^"/?]+)\?v=[^"]*)"/g)].map(([, url, name]) => [name, url]));
+    } catch (error) {
+        core.warning(`The virtual kiosk's pictures couldn't be published: ${error.message}`);
+        return new Map();
+    }
+}
+
+// finished: whether the run itself succeeded. If it didn't and yet no scenario failed, it stopped
+// part of the way, and the ones it never got to have no report to say so.
+export function buildComment({ reports, finished, pictureUrl = () => null, runUrl, commit }) {
     const failed = reports.filter(report => !report.passed);
     const footer = `[Full-size pictures, sound recordings and logs](${runUrl}#artifacts)${commit ? ` · ${commit.slice(0, 7)}` : ''}`;
 
@@ -33,11 +83,16 @@ export function buildComment({ reports, pictureUrl = () => null, runUrl, commit 
             `Nothing was tested. [See what went wrong](${runUrl}).`].join('\n');
     }
 
+    const stopped = failed.length === 0 && !finished;
+
     const lines = [
         marker,
-        failed.length === 0 ? `## Virtual kiosk: all ${reports.length} passed` : `## Virtual kiosk: ${failed.length} of ${reports.length} failed`,
+        stopped ? '## Virtual kiosk: it stopped before it finished'
+            : failed.length === 0 ? `## Virtual kiosk: all ${reports.length} passed`
+            : `## Virtual kiosk: ${failed.length} of ${reports.length} failed`,
         '',
-        'The kiosk app built from this branch, on a real Windows PC with a screen and a sound card.',
+        stopped ? `These ran, but anything not listed didn't. [See what went wrong](${runUrl}).`
+            : 'The kiosk app built from this branch, on a real Windows PC with a screen and a sound card.',
         '',
         '| | Scenario | Took |',
         '|---|---|---|',
@@ -78,3 +133,12 @@ const text = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const cell = value => text(value).replace(/\|/g, '\\|');
 const attribute = value => text(value).replace(/"/g, '&quot;');
 const fence = value => String(value).replace(/```/g, "'''").slice(0, 4000);
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+    const [folder, runUrl, status] = process.argv.slice(2);
+    const reports = readReports(folder);
+    console.log(buildComment({ reports, finished: status === 'success', runUrl }));
+
+    // The scenarios skip themselves on a machine that isn't set up for them, which counts as a pass.
+    if (reports.length === 0) process.exitCode = 1;
+}

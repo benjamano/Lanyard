@@ -4,6 +4,9 @@ using SkiaSharp;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
+// A message box some program has open, and what it says.
+internal sealed record OpenMessageBox(nint Window, string Text);
+
 // The signed-in user's Windows desktop. Only works on Windows, in a session with a real desktop.
 internal static class Desktop
 {
@@ -13,6 +16,7 @@ internal static class Desktop
     private const uint CommandMessage = 0x0111;
     private const int MinimiseAllCommand = 419;
     private const uint GetTextMessage = 0x000D;
+    private const uint CloseMessage = 0x0010;
     private const string MessageBoxClass = "#32770";
     private const int MessageBoxTextId = 0xFFFF;
     private static readonly nint PerMonitorAwareV2 = -4;
@@ -87,12 +91,12 @@ internal static class Desktop
         }
     }
 
-    // The text of every message box a program has open. A box behind the show can't be seen in a
-    // screenshot, but it still holds up whatever opened it until somebody presses OK.
-    public static IReadOnlyList<string> MessageBoxesOf(string processName)
+    // Every message box a program has open, in front of the show or behind it. Even one nobody can see
+    // holds up whatever opened it until somebody presses OK.
+    public static IReadOnlyList<OpenMessageBox> MessageBoxesOf(string processName)
     {
         HashSet<uint> processes = [.. Process.GetProcessesByName(processName).Select(x => (uint)x.Id)];
-        List<string> boxes = [];
+        List<OpenMessageBox> boxes = [];
 
         EnumWindows((window, _) =>
         {
@@ -101,7 +105,7 @@ internal static class Desktop
             if (processes.Contains(process) && IsWindowVisible(window) && ClassOf(window) == MessageBoxClass)
             {
                 string words = TextOf(GetDlgItem(window, MessageBoxTextId));
-                boxes.Add(words.Length > 0 ? words : TextOf(window));
+                boxes.Add(new OpenMessageBox(window, words.Length > 0 ? words : TextOf(window)));
             }
 
             return true;
@@ -109,6 +113,8 @@ internal static class Desktop
 
         return boxes;
     }
+
+    public static void Close(OpenMessageBox box) => PostMessage(box.Window, CloseMessage, 0, 0);
 
     private static string ClassOf(nint window)
     {
