@@ -39,11 +39,10 @@ public abstract class VirtualKioskScenario
     // everything that uses it.
     private const string LightingDriverFile = "FTD2XX.DLL";
 
-    // Windows gives the kiosk app a console window with its log in it when the Watchdog starts it, and
-    // the app doesn't keep its show in front of that. Now and then the show opens behind it, which
-    // fails a scenario, as it should (see the virtual-kiosk skill). This only gives that window its
-    // plain name in the failure.
-    private const string LogWindowTitle = KioskProfile.ClientProcessName + ".exe";
+    // Windows gives the kiosk app a console window with its log in it when the Watchdog starts it. About
+    // once in 400 starts the show used to open behind that and stay there, until the app began keeping
+    // its show in front (see InFrontScenario). This gives that window its plain name if it ever is.
+    private protected const string LogWindowTitle = KioskProfile.ClientProcessName + ".exe";
 
     private static readonly TimeSpan SeeTimeout = TimeSpan.FromSeconds(60);
 
@@ -170,9 +169,16 @@ public abstract class VirtualKioskScenario
     // version starts, and it remembers nothing about what was playing or showing. (Both servers run
     // in this process, so a static field would survive. The only one that matters to a kiosk is the
     // hub's list of connections, and that empties as they drop.)
-    private protected async Task ReleaseNewServerAsync(TimeSpan away)
+    private protected Task ReleaseNewServerAsync(TimeSpan away)
     {
         DateTime back = DateTime.UtcNow + away;
+
+        return ReleaseNewServerAsync(() => WaitUntilTimeAsync(back));
+    }
+
+    // The same, with the new server kept away until something has happened on the kiosk without one.
+    private protected async Task ReleaseNewServerAsync(Func<Task> untilItIsBack)
+    {
         Cable.Cut();
 
         VirtualKioskServer old = Server;
@@ -182,7 +188,7 @@ public abstract class VirtualKioskScenario
         _server = VirtualKioskServer.Start(_database!, NewLog("server"));
         _started.Insert(_started.IndexOf(Cable), _server);
 
-        await WaitUntilTimeAsync(back);
+        await untilItIsBack();
         Cable.MoveTo(_server.Port);
         Cable.PlugIn();
     }
