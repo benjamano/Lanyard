@@ -13,5 +13,17 @@ window.lanyardSetLook = look => {
     document.cookie = look === 'new'
         ? `lanyard.look=new; path=/; max-age=31536000; samesite=lax${secure}`
         : `lanyard.look=; path=/; max-age=0; samesite=lax${secure}`;
+
+    // The number on the app's icon is kept up to date by the new look alone (lanyardShell.js), so
+    // it leaves with it; otherwise it would sit there, never changing.
+    if (look !== 'new') {
+        try {
+            const badge = window.Capacitor?.Plugins?.Badge;
+            (badge ? badge.clear() : navigator.clearAppBadge?.())?.catch?.(() => { });
+        } catch {
+            // Nothing to clear.
+        }
+    }
+
     location.reload();
 };

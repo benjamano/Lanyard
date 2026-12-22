@@ -553,7 +553,8 @@ function stopMotion() {
 let lastBadge = null;       // what the icon was last told, so it is only told when that changes
 let lastShortcuts = null;
 let badgeWanted = 0;        // what it is about to be told
-let badgeTimer = 0;
+let badgeTimer = 0;         // ...once the count has stopped changing; 0 when nothing is waiting
+let badgeSending = Promise.resolve();
 
 function plugin(name) {
     try {
@@ -592,8 +593,23 @@ function buzz(kind) {
 export function setAppBadge(count) {
     badgeWanted = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
     clearTimeout(badgeTimer);
-    badgeTimer = setTimeout(sendAppBadge, 600);
+    badgeTimer = setTimeout(queueAppBadge, 600);
 }
+
+// One at a time, so a slow answer about an old count can't land after a newer one.
+function queueAppBadge() {
+    clearTimeout(badgeTimer);
+    badgeTimer = 0;
+    badgeSending = badgeSending.then(sendAppBadge, sendAppBadge);
+}
+
+// A phone stops a page's timers the moment the app is put away, which is exactly when the icon
+// is next looked at: a count still waiting to settle goes now.
+const onPutAway = () => {
+    if (document.visibilityState === 'hidden' && badgeTimer) {
+        queueAppBadge();
+    }
+};
 
 async function sendAppBadge() {
     const count = badgeWanted;
@@ -969,6 +985,7 @@ export function init(dotnetRef) {
     syncTheme();
     startMotion();
     startPhone();
+    document.addEventListener('visibilitychange', onPutAway);
 
     const platform = navigator.userAgentData?.platform ?? navigator.platform ?? '';
     return /mac|iphone|ipad/i.test(platform);
@@ -979,6 +996,8 @@ export function dispose() {
     document.removeEventListener('keydown', onHeldKey, true);
     clearInterval(undoWatch);
     clearTimeout(badgeTimer);
+    badgeTimer = 0;
+    document.removeEventListener('visibilitychange', onPutAway);
     desktop.removeEventListener('change', onWidthChange);
     stopMotion();
     stopPhone();

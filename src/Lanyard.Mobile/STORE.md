@@ -111,5 +111,8 @@ the site does nothing. After installing the new build, with the preview look on:
   with it open. Use Menu > Change tabs and look again. Sign out: the shortcuts and the number are gone.
 - Android: open the app from a link in an email, then use a shortcut. It should open the shortcut's page,
   not the email's.
+- Android: use a shortcut, swipe the app away, then open it again from the recent apps list. It should open
+  on Home, not on the shortcut's page again.
+- Read the last unread message and go straight to the home screen: the number should drop at once.
 
 No new store answers are needed: Android gains the ordinary vibrate permission, and nothing new is collected.

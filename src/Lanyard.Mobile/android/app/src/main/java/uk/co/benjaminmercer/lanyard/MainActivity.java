@@ -10,6 +10,7 @@ import androidx.activity.EdgeToEdge;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
+import io.capawesome.capacitorjs.plugins.appshortcuts.AppShortcutsPlugin;
 import java.util.Collections;
 
 public class MainActivity extends BridgeActivity {
@@ -17,9 +18,6 @@ public class MainActivity extends BridgeActivity {
     // Where lanyardMobile.js keeps the shifts saved for offline viewing (Capacitor Preferences).
     private static final String PREFERENCES_GROUP = "CapacitorStorage";
     private static final String SAVED_SHIFTS_KEY = "lanyard.savedShifts";
-
-    // What the shortcuts plugin puts on a shortcut's intent (its INTENT_EXTRA_ITEM_NAME).
-    private static final String SHORTCUT_ID = "shortcutId";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,9 +41,19 @@ public class MainActivity extends BridgeActivity {
     // started with when the shortcut was made. If that was a link from an email, every tap on the
     // shortcut would open that email's page as well. A shortcut says where to go by its id alone
     // (lanyardMobile.js follows it), so the address comes off before anything reads the intent.
+    //
+    // Opening the app again from the recent apps list hands back the intent it was first started
+    // with. A shortcut tapped then was followed then; this time the id comes off too, so the app
+    // opens where it normally does.
     private static void forgetLinkOnShortcut(Intent intent) {
-        if (intent != null && intent.hasExtra(SHORTCUT_ID)) {
-            intent.setData(null);
+        if (intent == null || !intent.hasExtra(AppShortcutsPlugin.INTENT_EXTRA_ITEM_NAME)) {
+            return;
+        }
+
+        intent.setData(null);
+
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            intent.removeExtra(AppShortcutsPlugin.INTENT_EXTRA_ITEM_NAME);
         }
     }
 

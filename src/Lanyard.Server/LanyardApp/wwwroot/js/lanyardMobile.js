@@ -507,6 +507,20 @@ window.lanyardMobile = (() => {
         }
     }
 
+    // The number on the app's icon (lanyardShell.js) is the signed-in person's. Signing out takes it
+    // off, but a session can also end with the app closed, or from somewhere else; either way the
+    // app next opens on the sign-in page, with nobody to count for.
+    function clearCountWhenSignedOut() {
+        if (location.pathname !== '/login' && !location.pathname.startsWith('/login/')) {
+            return;
+        }
+        try {
+            capacitor()?.Plugins?.Badge?.clear?.()?.catch?.(() => { });
+        } catch {
+            // An app from before the count: nothing to clear.
+        }
+    }
+
     // Follows the page's theme from when bootCloak.js reveals it, and again whenever it's switched.
     // The offline screen sets its own while it's up.
     function keepClockReadable() {
@@ -530,6 +544,7 @@ window.lanyardMobile = (() => {
 
         followLaunchLink();
         followShortcuts();
+        clearCountWhenSignedOut();
         keepClockReadable();
         refresh();
         window.addEventListener('load', () => setTimeout(saveLook, 2000));
