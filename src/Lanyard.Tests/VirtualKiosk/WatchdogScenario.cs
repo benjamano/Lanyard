@@ -1,0 +1,60 @@
+using System.Diagnostics;
+using Lanyard.Application.Services;
+using Lanyard.Shared.Enum;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SkiaSharp;
+
+namespace Lanyard.Tests.VirtualKiosk;
+
+[TestClass]
+[TestCategory(Category)]
+public class WatchdogScenario : VirtualKioskScenario
+{
+    private static readonly SKColor Purple = SKColor.Parse("#5B2A86");
+
+    [TestMethod(DisplayName = "Comes back by itself after a crash, and after a restart from the server")]
+    public Task ComesBack() => RunAsync(async () =>
+    {
+        // Paired on its own first: started by the Watchdog, the app prints its code in a window of
+        // its own, where the test can't read it.
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        await ShowAsync(clientId, new TestScene(Purple, "Open today", TimeSpan.FromSeconds(30)));
+        await SeeAsync(Purple, "Paired and showing its show");
+        await kiosk.KillAsync();
+
+        // From here on it's a venue PC being switched on.
+        StartKiosk("LanyardClient.Watchdog.exe");
+        int first = await WaitForNextClientAsync(kiosk.Id);
+        await SeeAsync(Purple, "Switched on again: straight back to its show, without pairing");
+
+        DateTime crashed = DateTime.UtcNow;
+        Process.GetProcessById(first).Kill();
+        int second = await WaitForNextClientAsync(first);
+        await SeeAsync(Purple, "After a crash: the Watchdog has brought it back");
+        Note($"Back on screen {(DateTime.UtcNow - crashed).TotalSeconds:0} seconds after a crash.");
+
+        await WaitUntilConnectedAsync(clientId);
+        DateTime restarted = DateTime.UtcNow;
+        Require(await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().RestartClientAsync(clientId, ClientRestartType.Application)), "Restarting the kiosk from the server");
+        await WaitForNextClientAsync(second);
+        await SeeAsync(Purple, "After a restart from the server");
+        Note($"Back on screen {(DateTime.UtcNow - restarted).TotalSeconds:0} seconds after a restart from the server.");
+    });
+
+    // The process id of the kiosk app once it's not the one before, which Windows can go on listing
+    // for a moment after it has closed.
+    private static async Task<int> WaitForNextClientAsync(int previous)
+    {
+        int found = 0;
+
+        await WaitUntilAsync("the Watchdog to start the kiosk app", TimeSpan.FromSeconds(30), () =>
+        {
+            found = Process.GetProcessesByName(KioskProfile.ClientProcessName).Select(x => x.Id).FirstOrDefault(x => x != previous);
+            return Task.FromResult(found != 0);
+        });
+
+        return found;
+    }
+}

@@ -215,6 +215,7 @@ If troubleshooting local auth, inspect `src/Lanyard.Server/LanyardApp/Data/Devel
    ```
 
    Each test gets its own throwaway database copied from a migrated template; nothing touches `lanyarddb`. See the `service-testing-patterns` skill.
+6. What a kiosk shows and plays is checked by the virtual kiosk: CI runs the real kiosk app on a Windows PC, looks at its screen, listens to its speakers and comments on the PR with pictures. It runs by itself on PRs that touch kiosk code. When a change to the kiosk app, its shows, music, pairing or offline mode isn't covered yet, add a scenario under `src/Lanyard.Tests/VirtualKiosk/` — see the `virtual-kiosk` skill, which also says what still needs a real venue.
 
 ### When a service-level unit test isn't enough
 
@@ -242,4 +243,4 @@ When you do need one, reuse `src/Lanyard.Tests/Integration/CustomWebApplicationF
 
 ## Deep-Dive Skills
 
-Area-specific gotchas — Fluent UI v5, charting, route authorization history, the email/invite system, client build troubleshooting, the kiosk dev stack, dashboard widgets, location scoping, the DMX/automation engines, service testing patterns, and API controller conventions — live in skills rather than in this file. See the table in `CLAUDE.md`'s "Deep-Dive Skills" section for the full list.
+Area-specific gotchas — Fluent UI v5, charting, route authorization history, the email/invite system, client build troubleshooting, the kiosk dev stack, the virtual kiosk, dashboard widgets, location scoping, the DMX/automation engines, service testing patterns, and API controller conventions — live in skills rather than in this file. See the table in `CLAUDE.md`'s "Deep-Dive Skills" section for the full list.
