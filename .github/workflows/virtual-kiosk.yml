@@ -1,0 +1,51 @@
+name: Virtual kiosk
+on:
+  push:
+    branches:
+      - F-Virtual-Kiosk
+
+permissions:
+  contents: read
+
+concurrency:
+  group: virtual-kiosk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kiosk:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      LANYARD_VIRTUAL_KIOSK_CLIENT: ${{ github.workspace }}\publish
+      LANYARD_VIRTUAL_KIOSK_OUTPUT: ${{ github.workspace }}\virtual-kiosk
+      LANYARD_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=postgres;Password=root;Database=postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Make this machine a venue PC
+        shell: powershell
+        timeout-minutes: 5
+        run: .github/scripts/virtual-kiosk/prepare-pc.ps1
+
+      - name: Build the kiosk app the way a release does
+        run: dotnet publish src/Lanyard.Client/Lanyard.Client.csproj -c Release -r win-x64 --self-contained -o ./publish
+
+      - name: Build the server and the scenarios
+        run: dotnet build src/Lanyard.Tests/Lanyard.Tests.csproj -c Release
+
+      - name: Run the scenarios
+        timeout-minutes: 20
+        run: dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj -c Release --no-build --filter "TestCategory=VirtualKiosk" --logger "console;verbosity=detailed" --blame-hang-timeout 10m
+
+      - name: Keep the pictures, logs and recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: virtual-kiosk
+          path: virtual-kiosk
+          if-no-files-found: ignore

@@ -1,0 +1,384 @@
+using System.Diagnostics;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Lanyard.Application.Services;
+using Lanyard.Application.Services.Authentication;
+using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.Projection.Shows;
+using Lanyard.Tests.Integration;
+using Lanyard.Tests.Postgres;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SkiaSharp;
+
+namespace Lanyard.Tests.VirtualKiosk;
+
+// One full-screen colour with a title on it, which is easy to recognise in a photo of the screen.
+internal sealed record TestScene(SKColor Colour, string Title, TimeSpan Length);
+
+// The base of every virtual kiosk scenario: a real Lanyard server and database, the real kiosk app
+// on this PC, a cable between them that can be pulled out, and eyes and ears on what the PC shows
+// and plays. Each scenario gets all of it fresh.
+//
+// Only runs where LANYARD_VIRTUAL_KIOSK_CLIENT says where the published kiosk app is, on a Windows
+// PC that isn't a kiosk already. Everywhere else the scenarios are skipped as inconclusive. See the
+// virtual-kiosk skill for how to run them and how to write one.
+[DoNotParallelize]
+public abstract class VirtualKioskScenario
+{
+    public const string Category = "VirtualKiosk";
+    public const string ClientFolderVariable = "LANYARD_VIRTUAL_KIOSK_CLIENT";
+    public const string OutputFolderVariable = "LANYARD_VIRTUAL_KIOSK_OUTPUT";
+
+    // PairingWindow.xaml's background.
+    private protected static readonly SKColor PairingScreenColour = SKColor.Parse("#111111");
+
+    private static readonly JsonSerializerOptions ReportJson = new(JsonSerializerDefaults.Web) { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly List<ReportPicture> _pictures = [];
+    private readonly List<string> _notes = [];
+    private readonly List<IAsyncDisposable> _started = [];
+    private readonly List<LineLog> _logs = [];
+    private string? _clientFolder;
+    private string? _failure;
+    private bool _ran;
+    private VirtualKioskServer? _server;
+    private NetworkCable? _cable;
+
+    public TestContext TestContext { get; set; } = null!;
+
+    private protected VirtualKioskServer Server => _server ?? throw new InvalidOperationException("The server starts in SetUpAsync.");
+    private protected NetworkCable Cable => _cable ?? throw new InvalidOperationException("The cable is plugged in in SetUpAsync.");
+
+    // Everything the scenario leaves behind to look at: pictures, logs, recordings and a report.
+    private protected string Folder { get; private set; } = string.Empty;
+
+    [TestInitialize]
+    public async Task SetUpAsync()
+    {
+        _clientFolder = Environment.GetEnvironmentVariable(ClientFolderVariable);
+
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(_clientFolder))
+        {
+            Assert.Inconclusive($"{ClientFolderVariable} isn't set to a published kiosk app on a Windows PC, so the virtual kiosk was skipped. See the virtual-kiosk skill for how to run it.");
+        }
+
+        KioskProfile.RequireSpareWindowsPc();
+        _ran = true;
+
+        string output = Environment.GetEnvironmentVariable(OutputFolderVariable) is { Length: > 0 } chosen
+            ? chosen
+            : Path.Combine(AppContext.BaseDirectory, "virtual-kiosk");
+
+        Folder = Path.Combine(output, TestContext.TestName!);
+
+        if (Directory.Exists(Folder))
+        {
+            Directory.Delete(Folder, recursive: true);
+        }
+
+        await RunStepAsync(async () =>
+        {
+            KioskProfile.StartEmpty();
+            Desktop.MinimiseEverything();
+
+            PostgresTestDatabase database = await PostgresTestDatabase.CreateAsync();
+            _started.Add(database);
+
+            _server = VirtualKioskServer.Start(database, NewLog("server"));
+            _started.Add(_server);
+
+            _cable = NetworkCable.To(_server.Port);
+            _started.Add(_cable);
+        });
+    }
+
+    [TestCleanup]
+    public async Task CleanUpAsync()
+    {
+        if (!_ran)
+        {
+            return;
+        }
+
+        try
+        {
+            if (TestContext.CurrentTestOutcome != UnitTestOutcome.Passed)
+            {
+                TakeFailurePicture();
+            }
+
+            // Newest first: the kiosk goes before the server it talks to, and that before its database.
+            foreach (IAsyncDisposable started in Enumerable.Reverse(_started))
+            {
+                await started.DisposeAsync();
+            }
+
+            KioskProfile.Delete();
+        }
+        finally
+        {
+            _logs.ForEach(x => x.Dispose());
+            WriteReport();
+        }
+    }
+
+    // The kiosk app on its own. Pass LanyardClient.Watchdog.exe to start it through the Watchdog, as
+    // a venue PC does at logon.
+    private protected KioskProcess StartKiosk(string program = "Lanyard.Client.exe")
+    {
+        string path = Path.Combine(_clientFolder!, program);
+
+        if (!File.Exists(path))
+        {
+            throw new VirtualKioskException($"There's no {program} in {_clientFolder}. {ClientFolderVariable} should be the folder the kiosk app was published to.");
+        }
+
+        KioskProcess kiosk = KioskProcess.Start(path, Cable.Url, NewLog("kiosk"));
+        _started.Add(kiosk);
+
+        return kiosk;
+    }
+
+    // Pairs a new kiosk the way it's done at a venue: read the code off it, approve it as an Admin.
+    // Returns the kiosk's id once it's connected.
+    private protected async Task<Guid> PairAsync(KioskProcess kiosk)
+    {
+        string line = await kiosk.Output.WaitForAsync("Pairing code: ", TimeSpan.FromSeconds(60));
+        string code = line.Split("Pairing code: ")[1][..9];
+
+        return await ApproveAsync(code);
+    }
+
+    private protected async Task<Guid> ApproveAsync(string pairingCode)
+    {
+        Result<Guid> approved = await Server.AsAdminAsync(services =>
+            services.GetRequiredService<IKioskEnrolmentService>().ApproveAsync(pairingCode, "Virtual kiosk", locationId: null));
+
+        Guid clientId = Require(approved, "Approving the pairing code");
+        await WaitUntilConnectedAsync(clientId);
+
+        return clientId;
+    }
+
+    private protected async Task WaitUntilConnectedAsync(Guid clientId)
+    {
+        await WaitUntilAsync("the kiosk to connect to the server", TimeSpan.FromSeconds(60), async () =>
+            (await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().IsClientConnectedAsync(clientId))).Data);
+    }
+
+    // Gives the kiosk's main screen a show, as assigning one on the Clients page does.
+    private protected async Task ShowAsync(Guid clientId, params TestScene[] scenes)
+    {
+        DateTime now = DateTime.UtcNow;
+
+        ProjectionProgram program = new()
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = await KioskTestSupport.GetSeedCompanyIdAsync(Server),
+            Name = "Virtual kiosk show",
+            IsActive = true,
+            Revisions =
+            [
+                new ShowRevision
+                {
+                    State = ShowRevisionState.Published,
+                    RevisionNumber = 1,
+                    CreatedUtc = now,
+                    UpdatedUtc = now,
+                    PublishedUtc = now,
+                    Scenes = [.. scenes.Select((scene, index) => new ShowScene
+                    {
+                        SortOrder = index,
+                        Name = scene.Title,
+                        Layout = SceneLayout.Full,
+                        BackgroundKind = SceneBackgroundKind.Colour,
+                        BackgroundColour = DesktopScreenshot.Describe(scene.Colour),
+                        Transition = SceneTransition.Cut,
+                        AdvanceKind = SceneAdvanceKind.AfterTime,
+                        DurationMilliseconds = (int)scene.Length.TotalMilliseconds,
+                        Layers =
+                        [
+                            new ShowSceneLayer
+                            {
+                                Kind = SceneLayerKind.Title,
+                                SettingsJson = SceneLayerSettingsJson.Serialize(new TitleLayerSettings { Title = scene.Title, Subtitle = "Lanyard's virtual kiosk", Colour = "#ffffff" })
+                            }
+                        ]
+                    })]
+                }
+            ]
+        };
+
+        await using (ApplicationDbContext db = await Server.OpenDatabaseAsync())
+        {
+            db.Add(program);
+            await db.SaveChangesAsync();
+        }
+
+        Result<Guid> assigned = await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().AddClientProjectionAsync(
+            new ClientProjectionSettings { ClientId = clientId, ProjectionProgramId = program.Id, DisplayIndex = 0, Width = 1920, Height = 1080 }));
+
+        Require(assigned, "Giving the kiosk its show");
+    }
+
+    // Makes a playlist of steady tones, one song each, and presses play on it.
+    private protected async Task PlayAsync(Guid clientId, TimeSpan songLength, params int[] tones)
+    {
+        int companyId = await KioskTestSupport.GetSeedCompanyIdAsync(Server);
+        DateTime now = DateTime.UtcNow;
+
+        Playlist playlist = new()
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = companyId,
+            Name = "Virtual kiosk songs",
+            CreateDate = now,
+            Members = [.. tones.Select((tone, index) => new PlaylistSongMember
+            {
+                Position = index,
+                CreateDate = now,
+                Song = new Song
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = companyId,
+                    Name = $"{tone} Hz",
+                    AlbumName = "Test tones",
+                    FilePath = TestSongs.Create(Path.Combine(Folder, "songs"), tone, songLength),
+                    DurationSeconds = songLength.TotalSeconds,
+                    CreateDate = now,
+                    IsDownloaded = true,
+                    IsActive = true,
+                    BpmAnalysisStatus = BpmAnalysisStatus.Failed
+                }
+            })]
+        };
+
+        await using (ApplicationDbContext db = await Server.OpenDatabaseAsync())
+        {
+            db.Add(playlist);
+            await db.SaveChangesAsync();
+        }
+
+        Result<bool> playing = await Server.Services.GetRequiredService<IMusicPlayerService>().Play(clientId, playlist.Id);
+        Require(playing, "Playing the playlist");
+    }
+
+    // Waits for the screen to be filled edge to edge with a colour, then keeps a picture of it.
+    private protected async Task SeeAsync(SKColor colour, string caption, TimeSpan? timeout = null)
+    {
+        TimeSpan wait = timeout ?? TimeSpan.FromSeconds(60);
+        DateTime giveUpAt = DateTime.UtcNow + wait;
+
+        while (true)
+        {
+            using DesktopScreenshot screen = Desktop.TakeScreenshot();
+            string? wrong = screen.FirstEdgeThatIsNot(colour);
+
+            // Mostly that colour too: a broken page can have the right edges and nothing inside.
+            if (wrong is null && screen.ShareOf(colour) > 0.6)
+            {
+                KeepPicture(screen, caption);
+                return;
+            }
+
+            if (DateTime.UtcNow > giveUpAt)
+            {
+                throw new VirtualKioskException($"Waited {wait.TotalSeconds:0} seconds to see \"{caption}\", but {wrong ?? $"only {screen.ShareOf(colour):P0} of the screen is {DesktopScreenshot.Describe(colour)}"}.");
+            }
+
+            await Task.Delay(250);
+        }
+    }
+
+    private protected void KeepPicture(DesktopScreenshot screen, string caption)
+    {
+        string name = $"{_pictures.Count + 1:00}";
+        screen.SavePng(Path.Combine(Folder, $"{name}.png"));
+        screen.SaveSmallCopy(Path.Combine(Folder, $"{name}.webp"));
+        _pictures.Add(new ReportPicture($"{name}.png", $"{name}.webp", caption, $"{screen.Width}x{screen.Height}"));
+    }
+
+    // Something measured that's worth reading even when it passed, such as how long a gap was.
+    private protected void Note(string note)
+    {
+        TestContext.WriteLine(note);
+        _notes.Add(note);
+    }
+
+    private protected static async Task WaitUntilAsync(string what, TimeSpan timeout, Func<Task<bool>> condition)
+    {
+        DateTime giveUpAt = DateTime.UtcNow + timeout;
+
+        while (!await condition())
+        {
+            if (DateTime.UtcNow > giveUpAt)
+            {
+                throw new VirtualKioskException($"Waited {timeout.TotalSeconds:0} seconds for {what}, which never happened.");
+            }
+
+            await Task.Delay(250);
+        }
+    }
+
+    private protected static T Require<T>(Result<T> result, string doing) =>
+        result.IsSuccess ? result.Data! : throw new VirtualKioskException($"{doing} failed: {result.Error}");
+
+    private protected LineLog NewLog(string name)
+    {
+        LineLog log = new(Path.Combine(Folder, $"{name}.log"));
+        _logs.Add(log);
+        return log;
+    }
+
+    // Runs a scenario's steps, keeping what went wrong for the report: MSTest doesn't give a test's
+    // clean-up the exception. Every scenario's test method is one call to this.
+    private protected async Task RunStepAsync(Func<Task> steps)
+    {
+        try
+        {
+            await steps();
+        }
+        catch (Exception ex) when (ex is not AssertInconclusiveException)
+        {
+            _failure = ex is VirtualKioskException or AssertFailedException ? ex.Message : ex.ToString();
+            throw;
+        }
+    }
+
+    private void TakeFailurePicture()
+    {
+        try
+        {
+            using DesktopScreenshot screen = Desktop.TakeScreenshot();
+            KeepPicture(screen, "What the screen looked like when it failed");
+        }
+        catch (Exception ex)
+        {
+            TestContext.WriteLine($"Couldn't take a picture of the failure: {ex.Message}");
+        }
+    }
+
+    private void WriteReport()
+    {
+        ReportScenario report = new(
+            TestContext.TestDisplayName ?? TestContext.TestName!,
+            TestContext.CurrentTestOutcome == UnitTestOutcome.Passed,
+            _clock.Elapsed.TotalSeconds,
+            _failure,
+            _notes,
+            _pictures);
+
+        Directory.CreateDirectory(Folder);
+        File.WriteAllText(Path.Combine(Folder, "report.json"), JsonSerializer.Serialize(report, ReportJson));
+        TestContext.WriteLine($"Pictures, logs and recordings: {Folder}");
+    }
+
+    // report.json, which .github/scripts/virtual-kiosk-comment.mjs turns into the pull request comment.
+    private sealed record ReportPicture(string File, string Small, string Caption, string Size);
+
+    private sealed record ReportScenario(string Name, bool Passed, double Seconds, string? Failure, IReadOnlyList<string> Notes, IReadOnlyList<ReportPicture> Pictures);
+}
