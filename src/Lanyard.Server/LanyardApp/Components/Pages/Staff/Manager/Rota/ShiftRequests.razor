@@ -97,7 +97,7 @@
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="6">
                 <FluentText Weight="TextWeight.Semibold">Nothing waiting for you</FluentText>
                 <FluentText Style="color: var(--colorNeutralForeground3);">
-                    When someone asks for an open shift, can't make one of theirs, or agrees a swap, it appears here.
+                    When someone asks for an open shift, can't work one of theirs, or agrees a swap, it appears here.
                     To open up a shift yourself, click it on the Rota builder and choose Open up for cover.
                 </FluentText>
             </FluentStack>
@@ -361,7 +361,7 @@
         List<string> summary = item.Claim.Kind switch
         {
             ShiftClaimKind.Swap => [$"{item.OtherPersonName} takes {item.Shift.Describe()}", $"{item.PersonName} takes {item.OtherShift?.Describe()}"],
-            ShiftClaimKind.Drop => [$"{item.PersonName} can't make {item.Shift.Describe()}"],
+            ShiftClaimKind.Drop => [$"{item.PersonName} can't work {item.Shift.Describe()}"],
             _ => [$"{item.PersonName} wants {item.Shift.Describe()}"]
         };
 

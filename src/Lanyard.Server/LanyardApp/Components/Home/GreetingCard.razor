@@ -7,7 +7,7 @@
         <FluentText Size="TextSize.Size800" Class="my-auto">
             @if (string.IsNullOrWhiteSpace(_currentUserName))
             {
-                @($"{_greeting}!")
+                @_greeting
             }
             else
             {

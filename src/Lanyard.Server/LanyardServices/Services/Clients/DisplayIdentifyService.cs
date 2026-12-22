@@ -255,6 +255,6 @@ public class DisplayIdentifyService(
             ? "an older Lanyard Client"
             : $"Lanyard Client {reportedVersion}";
 
-        return $"This kiosk runs {runs}, which can't identify its displays (that needs {DisplayIdentifyRules.MinimumClientVersion} or later). Use Restart, then Restart Lanyard Client, to update it and try again.";
+        return $"This kiosk runs {runs}, which can't identify its displays (that needs {DisplayIdentifyRules.MinimumClientVersion} or later). Use Restart, then Restart Lanyard client, to update it and try again.";
     }
 }
