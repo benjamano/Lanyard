@@ -526,18 +526,19 @@ body:has(.ly-shell) fluent-dialog form .fluent-stack-horizontal:has(> fluent-but
     margin-top: 16px;
 }
 
-/* A long dialog never runs off the screen: the body scrolls between a fixed title and footer. */
+/* A long dialog never runs off the screen: the body scrolls between a fixed title and footer.
+   The cap is on the body, not on the dialog part: a display set on the part would also lay out a
+   closed dialog that stays in the page (the file picker), which only the browser's own
+   dialog:not([open]) rule hides. */
 body:has(.ly-shell) fluent-dialog::part(dialog) {
-    display: flex;
-    flex-direction: column;
     max-height: calc(100dvh - 48px);
     overflow: hidden;
 }
 
 body:has(.ly-shell) fluent-dialog-body {
-    flex: 1 1 auto;
+    box-sizing: border-box;
     min-height: 0;
-    max-height: 100%;
+    max-height: calc(100dvh - 48px);
     grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
@@ -564,6 +565,10 @@ body:has(.ly-shell) fluent-dialog fluent-field.my-3-o {
         border-radius: 18px 18px 0 0;
         padding-bottom: env(safe-area-inset-bottom);
         animation: ly-sheet-up 260ms var(--ly-ease-out) backwards;
+    }
+
+    body:has(.ly-shell) fluent-dialog-body {
+        max-height: calc(92dvh - env(safe-area-inset-bottom));
     }
 
     /* On a phone the footer buttons share the width and are tall enough to tap. */
