@@ -94,10 +94,12 @@
     }
     else if (history is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Table" Count="6" Card="true">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {

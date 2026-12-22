@@ -29,10 +29,18 @@
 
             @if (result is null && errorMessage is null)
             {
-                <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
-                    <FluentSpinner />
-                    <FluentText>Reading the rota and trying the templates out...</FluentText>
-                </FluentStack>
+                @if (Look.IsNew)
+                {
+                    <p class="learn-read">Reading the rota and trying the templates out...</p>
+                    <LySkeleton Shape="LySkeletonShape.Lines" Count="4" />
+                }
+                else
+                {
+                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
+                        <FluentSpinner />
+                        <FluentText>Reading the rota and trying the templates out...</FluentText>
+                    </FluentStack>
+                }
             }
             else if (result is not null)
             {
@@ -164,6 +172,8 @@
 @code {
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     [Parameter, EditorRequired]
     public required int LocationId { get; set; }

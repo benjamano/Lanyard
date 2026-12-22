@@ -209,6 +209,11 @@ html[data-look="new"] .inbox-list {
     padding: 6px 8px 8px;
 }
 
+/* The loading rows start where the conversations will: the list's padding plus a row's own. */
+html[data-look="new"] .inbox ::deep .ly-skel {
+    padding: 6px 18px 8px;
+}
+
 html[data-look="new"] .inbox-item {
     position: relative;
     gap: 12px;

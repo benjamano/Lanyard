@@ -19,10 +19,18 @@
 
             @if (preview is null && errorMessage is null)
             {
-                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                    <FluentSpinner />
-                    <FluentText>Working out who could work each shift...</FluentText>
-                </FluentStack>
+                @if (Look.IsNew)
+                {
+                    <p class="auto-build-working">Working out who could work each shift...</p>
+                    <LySkeleton Shape="LySkeletonShape.Lines" Count="4" />
+                }
+                else
+                {
+                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                        <FluentSpinner />
+                        <FluentText>Working out who could work each shift...</FluentText>
+                    </FluentStack>
+                }
             }
             else if (preview is not null)
             {
@@ -145,6 +153,8 @@
 @code {
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     [Parameter, EditorRequired]
     public required int LocationId { get; set; }

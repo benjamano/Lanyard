@@ -24,9 +24,11 @@
 
             @if (isLoading)
             {
-                <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-2">
-                    <FluentSpinner />
-                </FluentStack>
+                <LyLoading Shape="LySkeletonShape.Fields" Count="2">
+                    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-2">
+                        <FluentSpinner />
+                    </FluentStack>
+                </LyLoading>
             }
             else if (timings.Count == 0)
             {

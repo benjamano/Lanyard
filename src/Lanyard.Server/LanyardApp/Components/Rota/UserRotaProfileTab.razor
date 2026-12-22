@@ -12,10 +12,12 @@
 <div class="rota-profile">
     @if (isLoading)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else if (CompanyId is null)
     {

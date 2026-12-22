@@ -186,6 +186,67 @@
         </LyCard>
     </section>
 
+    @* Loading -------------------------------------------------------------------------------- *@
+    <section id="loading" class="design-section">
+        <h2 class="ly-section-title">Loading</h2>
+        <div class="design-skeletons">
+            @foreach ((LySkeletonShape shape, int count) in Skeletons)
+            {
+                <div>
+                    <code>LySkeletonShape.@shape</code>
+                    <LySkeleton Shape="shape" Count="count" Leading="shape is LySkeletonShape.Rows"
+                                Card="shape is not LySkeletonShape.Tiles" Label="@($"{shape}, loading")" />
+                </div>
+            }
+        </div>
+    </section>
+
+    @* Motion --------------------------------------------------------------------------------- *@
+    <section id="motion" class="design-section">
+        <h2 class="ly-section-title">Motion</h2>
+        <div class="ly-grid ly-grid--2">
+            <LyCard Title="On shift" Flush="true">
+                <Actions>
+                    <LyButton Size="LySize.Small" Icon="plus" Disabled="_onShift.Count == Team.Length" OnClick="AddToShift">Add</LyButton>
+                </Actions>
+                <ChildContent>
+                    <ul class="ly-list" data-ly-flow>
+                        @foreach ((string name, string position) in _onShift)
+                        {
+                            <li @key="name">
+                                <div class="ly-list-row">
+                                    <LyAvatar Name="@name" Size="32" />
+                                    <div class="ly-list-main">
+                                        <div class="ly-list-title">@name</div>
+                                        <div class="ly-list-meta">@position</div>
+                                    </div>
+                                    <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="arrow-up" AriaLabel="@($"Move {name} up")" Title="Move up"
+                                              Disabled="_onShift[0].Name == name" OnClick="() => MoveUp((name, position))" />
+                                    <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" AriaLabel="@($"Remove {name}")" Title="Remove"
+                                              OnClick="() => _onShift.Remove((name, position))" />
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </ChildContent>
+            </LyCard>
+            <LyCard Title="Unread messages">
+                <div class="design-row">
+                    <LyButton Icon="minus" AriaLabel="One fewer" Title="One fewer" Disabled="_unread == 0" OnClick="() => _unread--" />
+                    <span class="design-roll ly-display"><LyRoll>@_unread</LyRoll></span>
+                    <LyButton Icon="plus" AriaLabel="One more" Title="One more" OnClick="() => _unread++" />
+                    <span class="design-roll-pill">
+                        Chat
+                        @if (_unread > 0)
+                        {
+                            <span class="ly-count"><LyRoll Pop="true">@_unread</LyRoll></span>
+                        }
+                    </span>
+                </div>
+            </LyCard>
+        </div>
+    </section>
+
     @* Icons ---------------------------------------------------------------------------------- *@
     <section id="icons" class="design-section">
         <h2 class="ly-section-title">Icons <span class="ly-muted">@LyIcons.Paths.Count included</span></h2>
@@ -211,7 +272,9 @@
     private bool _check = true;
     private bool _switch;
 
-    private static readonly string[] Sections = ["Colour", "Type", "Buttons", "Inputs", "Feedback", "Surfaces", "Icons"];
+    private int _unread = 3;
+
+    private static readonly string[] Sections = ["Colour", "Type", "Buttons", "Inputs", "Feedback", "Surfaces", "Loading", "Motion", "Icons"];
     private static readonly string[] Rooms = ["Party Room 1", "Party Room 2", "Laser arena", "Café"];
 
     private static string Slug(string section) => section.ToLowerInvariant();
@@ -246,6 +309,45 @@
         ("--ly-text-sm", "Secondary text and labels", false),
         ("--ly-text-xs", "Captions, metadata, 12 Dec 2026 · 09:00–17:00", false)
     ];
+
+    private static readonly (LySkeletonShape Shape, int Count)[] Skeletons =
+    [
+        (LySkeletonShape.Rows, 3),
+        (LySkeletonShape.Table, 3),
+        (LySkeletonShape.Fields, 2),
+        (LySkeletonShape.Lines, 4),
+        (LySkeletonShape.Tiles, 2)
+    ];
+
+    private static readonly (string Name, string Position)[] Team =
+    [
+        ("Amy Clarke", "Host"),
+        ("Priya Shah", "Laser marshal"),
+        ("Tom Reed", "Café"),
+        ("Sam Okafor", "Host")
+    ];
+
+    // The demo list under Motion: remove a row, add one back or move one up, and the rows that
+    // stay slide to their new places.
+    private readonly List<(string Name, string Position)> _onShift = [.. Team];
+
+    private void AddToShift()
+    {
+        (string Name, string Position)? next = Team.Cast<(string Name, string Position)?>().FirstOrDefault(x => !_onShift.Contains(x!.Value));
+        if (next is not null)
+        {
+            _onShift.Insert(0, next.Value);
+        }
+    }
+
+    private void MoveUp((string Name, string Position) row)
+    {
+        int index = _onShift.IndexOf(row);
+        if (index > 0)
+        {
+            (_onShift[index - 1], _onShift[index]) = (_onShift[index], _onShift[index - 1]);
+        }
+    }
 
     private static readonly (string Name, string Time, string Room, LyTone Tone, string Status)[] Parties =
     [

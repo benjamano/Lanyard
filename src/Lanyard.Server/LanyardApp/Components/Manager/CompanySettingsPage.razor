@@ -11,7 +11,7 @@
 
     @if (companies is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+        <LySkeleton Shape="LySkeletonShape.Fields" Count="5" Card="true" />
     }
     else if (companies.Count == 0)
     {

@@ -52,6 +52,7 @@ using Microsoft.Extensions.Options;
 using System.Reflection;
 using System.Security.Claims;
 using Lanyard.App.Services;
+using Lanyard.App.Services.Undo;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
@@ -288,6 +289,12 @@ builder.Services.AddHostedService<YoungWorkerCleanupHostedService>();
 builder.Services.AddScoped<ChatUnreadTracker>();
 // What the staff app shell (sidebar, top bar, search, tab bar) shows - one per circuit.
 builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.Shell.ShellNavState>();
+// "Deleted. Undo" in place of "Are you sure?" (see IUndoService) - one per circuit. What's held back
+// for Undo is carried out when its circuit closes or the app stops, not dropped.
+builder.Services.AddScoped<IUndoService, UndoService>();
+builder.Services.AddScoped<CircuitHandler, UndoCircuitHandler>();
+builder.Services.AddSingleton<UndoShutdownFlush>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<UndoShutdownFlush>());
 builder.Services.AddScoped<IClockInTerminalService, ClockInTerminalService>();
 builder.Services.AddScoped<ICalendarFeedService, CalendarFeedService>();
 builder.Services.AddScoped<ITimeEntryService, TimeEntryService>();

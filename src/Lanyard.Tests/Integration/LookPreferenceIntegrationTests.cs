@@ -52,4 +52,44 @@ public class LookPreferenceIntegrationTests
         StringAssert.Contains(html, "ly-shell");
         Assert.IsFalse(html.Contains("Please select your company"));
     }
+
+    private static int Count(string html, string text) => html.Split(text).Length - 1;
+
+    // Blazor finds the reconnect dialog and the error bar by their ids, and ReconnectModal.razor.js
+    // stops dead if a button it wires up is missing. So each look has exactly one of each: the two
+    // strips in the new look, the box and the bar in the classic one.
+    [TestMethod]
+    public async Task NewLook_SaysItIsCutOffWithAStripAlongTheTop()
+    {
+        string html = await GetLoginPageAsync(UiPreference.NewValue);
+
+        Assert.AreEqual(1, Count(html, "id=\"components-reconnect-modal\""));
+        StringAssert.Contains(html, "<dialog id=\"components-reconnect-modal\" class=\"ly-reconnect\"");
+        StringAssert.Contains(html, "Reconnecting…");
+
+        foreach (string button in new[] { "components-reconnect-button", "components-resume-button", "components-reload-button" })
+        {
+            Assert.AreEqual(1, Count(html, $"id=\"{button}\""), $"{button} is wired up by ReconnectModal.razor.js.");
+        }
+
+        Assert.AreEqual(1, Count(html, "id=\"blazor-error-ui\""));
+        StringAssert.Contains(html, "ly-error-strip");
+        StringAssert.Contains(html, "Something went wrong");
+    }
+
+    [TestMethod]
+    public async Task ClassicLook_KeepsItsReconnectBoxAndErrorBar()
+    {
+        string html = await GetLoginPageAsync(null);
+
+        Assert.AreEqual(1, Count(html, "id=\"components-reconnect-modal\""));
+        Assert.IsFalse(html.Contains("ly-reconnect"), "The strip belongs to the new look.");
+        StringAssert.Contains(html, "Connection lost. Reconnecting...");
+        Assert.AreEqual(1, Count(html, "id=\"components-reconnect-button\""));
+        Assert.AreEqual(1, Count(html, "id=\"components-resume-button\""));
+
+        Assert.AreEqual(1, Count(html, "id=\"blazor-error-ui\""));
+        StringAssert.Contains(html, "An unhandled error has occurred.");
+        Assert.IsFalse(html.Contains("ly-error-strip"));
+    }
 }

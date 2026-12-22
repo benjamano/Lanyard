@@ -42,7 +42,7 @@
     }
     else if (holidays is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+        <LySkeleton Card="true" />
     }
     else if (holidays.Count == 0)
     {
@@ -53,11 +53,11 @@
     else
     {
         <LyCard Flush="true">
-            <ul class="ly-list" aria-label="Holidays">
+            <ul class="ly-list" aria-label="Holidays" data-ly-flow>
                 @foreach (RotaHoliday holiday in holidays)
                 {
                     RotaHoliday current = holiday;
-                    <li class="ly-list-row rh-row @(current.EndDate < today ? "is-past" : null)">
+                    <li @key="current.Id" class="ly-list-row rh-row @(current.EndDate < today ? "is-past" : null)">
                         <span class="ly-list-main">
                             <span class="rh-title">
                                 <span class="rh-name">@current.Name</span>
@@ -246,7 +246,9 @@ else
         }
 
         loadError = null;
-        holidays = result.Data;
+
+        // A holiday waiting out its Undo toast is as good as removed.
+        holidays = result.Data.Where(x => !_undoService.IsHeld(UndoKey.For<RotaHoliday>(x.Id))).ToList();
     }
 
     private async Task OnLocationChanged(string? value)
@@ -273,6 +275,9 @@ else
             return;
         }
 
+        // A holiday that's on its way out would still count as there for the one about to be saved.
+        await _undoService.FlushAsync();
+
         DialogResult result = await _dialogService.ShowDialogAsync<AddEditRotaHolidayDialog>(options =>
         {
             options.Width = "480px";
@@ -295,6 +300,8 @@ else
         {
             return;
         }
+
+        await _undoService.FlushAsync();
 
         DateOnly until = new(today.Year + 1, 12, 31);
 
@@ -360,6 +367,12 @@ else
             return;
         }
 
+        if (_undoService.IsAvailable)
+        {
+            await RemoveWithUndoAsync(scope, holiday);
+            return;
+        }
+
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Remove holiday";
@@ -395,6 +408,33 @@ else
 
         _toastService.ShowSuccess($"{holiday.Name} removed.");
         await LoadAsync();
+    }
+
+    // The preview look doesn't ask first: the holiday leaves the list at once, and is removed when
+    // the Undo toast goes. Auto-build counts it until then.
+    private async Task RemoveWithUndoAsync(LocationScope removeScope, RotaHoliday holiday)
+    {
+        Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+        if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
+        {
+            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            return;
+        }
+
+        string removedBy = actingUser.Data;
+
+        if (!_undoService.Hold(
+            $"Removed {holiday.Name}",
+            UndoKey.For<RotaHoliday>(holiday.Id),
+            () => _holidayService.RemoveHolidayAsync(removeScope, holiday.Id, removedBy),
+            $"Couldn't remove {holiday.Name}",
+            EventCallback.Factory.Create(this, LoadAsync)))
+        {
+            return;
+        }
+
+        holidays?.Remove(holiday);
     }
 
     private static string DatesLabel(RotaHoliday holiday) => holiday.StartDate == holiday.EndDate

@@ -41,7 +41,7 @@
         }
         else if (_isLoading)
         {
-            <FluentStack HorizontalAlignment="HorizontalAlignment.Center"><FluentSpinner /></FluentStack>
+            <LySkeleton Card="true" />
         }
         else
         {
@@ -61,11 +61,11 @@
             else
             {
                 <LyCard Flush="true">
-                    <ul class="ly-list" aria-label="Announcements">
+                    <ul class="ly-list" aria-label="Announcements" data-ly-flow>
                         @foreach (Announcement item in _announcements)
                         {
                             Announcement current = item;
-                            <li class="ly-list-row ann-row @(IsExpired(current) ? "is-expired" : null)">
+                            <li @key="current.Id" class="ly-list-row ann-row @(IsExpired(current) ? "is-expired" : null)">
                                 @if (current.IsPinned)
                                 {
                                     <LyIcon Name="star" Size="16" Class="ann-pin" Label="Pinned" />
@@ -302,13 +302,17 @@ else
         return _currentScope;
     }
 
-    private async Task LoadAnnouncementsAsync()
+    private Task LoadAnnouncementsAsync() => LoadAnnouncementsAsync(showLoading: true);
+
+    // showLoading is off when a row comes back after Undo: the list changes in place instead of
+    // giving way to a spinner.
+    private async Task LoadAnnouncementsAsync(bool showLoading)
     {
         // Flipping the switch twice in quick succession starts a second load before the first has
         // returned; only the most recent load is allowed to publish its result.
         int sequence = ++_loadSequence;
 
-        _isLoading = true;
+        _isLoading = showLoading;
 
         LocationScope? scope = await ResolveScopeAsync();
 
@@ -335,7 +339,8 @@ else
 
         if (result.IsSuccess && result.Data is not null)
         {
-            _announcements = result.Data;
+            // One waiting out its Undo toast is as good as deleted.
+            _announcements = result.Data.Where(x => !_undoService.IsHeld(UndoKey.For<Announcement>(x.Id))).ToList();
         }
         else
         {
@@ -378,6 +383,12 @@ else
 
     private async Task ConfirmDeleteAsync(Announcement announcement)
     {
+        if (_undoService.IsAvailable)
+        {
+            DeleteWithUndo(announcement);
+            return;
+        }
+
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
             options.Header.Title = "Are you sure?";
@@ -403,5 +414,27 @@ else
         {
             _toastService.ShowError(deleteResult.Error ?? "Delete failed.");
         }
+    }
+
+    // The preview look doesn't ask first. The row goes at once, and the announcement is deleted
+    // when the Undo toast goes: staff keep seeing it until then.
+    private void DeleteWithUndo(Announcement announcement)
+    {
+        if (_currentScope is not LocationScope scope)
+        {
+            return;
+        }
+
+        if (!_undoService.Hold(
+            $"Deleted “{announcement.Title}”",
+            UndoKey.For<Announcement>(announcement.Id),
+            () => _announcementService.DeleteAnnouncementAsync(announcement.Id, scope),
+            $"Couldn't delete “{announcement.Title}”",
+            EventCallback.Factory.Create(this, () => LoadAnnouncementsAsync(showLoading: false))))
+        {
+            return;
+        }
+
+        _announcements.Remove(announcement);
     }
 }

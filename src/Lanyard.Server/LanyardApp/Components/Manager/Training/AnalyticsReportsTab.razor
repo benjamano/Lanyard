@@ -34,9 +34,11 @@
     {
         @if (isLoading)
         {
-            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-                <FluentSpinner />
-            </FluentStack>
+            <LyLoading Shape="LySkeletonShape.Table" Count="6" Card="true">
+                <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+                    <FluentSpinner />
+                </FluentStack>
+            </LyLoading>
         }
         else
         {

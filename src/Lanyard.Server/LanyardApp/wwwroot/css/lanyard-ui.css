@@ -78,6 +78,10 @@ body[data-theme="light"] {
     --ly-text-3: #5f5f67;
     --ly-text-disabled: #8c8c94;
 
+    /* The page's colours the other way round, for the one thing that floats over it (the Undo toast). */
+    --ly-inverse: #1c1c21;
+    --ly-on-inverse: #f4f4f6;
+
     --ly-success: #13804b;
     --ly-warning: #b25e09;
     --ly-danger: #c9302c;
@@ -115,6 +119,9 @@ body[data-theme="dark"] {
     --ly-text-2: #a3a3ab;
     --ly-text-3: #8f8f98;
     --ly-text-disabled: #74747d;
+
+    --ly-inverse: #ececef;
+    --ly-on-inverse: #16161a;
 
     --ly-success: #3fbf7f;
     --ly-warning: #e7a23b;
@@ -1360,20 +1367,171 @@ button.ly-list-row {
 .ly-table tbody tr:hover td { background: var(--ly-hover); }
 .ly-table .ly-num { text-align: right; }
 
-/* Skeleton / divider ------------------------------------------------------------------------ */
+/* Skeleton ------------------------------------------------------------------------------------
+   A flat block where something is on its way. It breathes rather than shimmers (no gradient), and
+   keeps still when motion is turned down. The colour is mixed from the text colour, so it shows on
+   a card and on the page behind it, light or dark. */
 
 .ly-skeleton {
     display: block;
     height: 12px;
     border-radius: var(--ly-r-xs);
-    background: linear-gradient(90deg, var(--ly-surface-sunken) 0%, var(--ly-hover) 50%, var(--ly-surface-sunken) 100%);
-    background-size: 200% 100%;
-    animation: ly-shimmer 1.4s var(--ly-ease) infinite;
+    background: color-mix(in oklab, var(--ly-text) 9%, transparent);
+    animation: ly-skeleton 1.6s ease-in-out infinite;
 }
 
-@keyframes ly-shimmer {
-    from { background-position: 100% 0; }
-    to { background-position: -100% 0; }
+@keyframes ly-skeleton {
+    50% { opacity: 0.45; }
+}
+
+/* LySkeleton: those blocks laid out in the shape of what is loading. It holds back for a moment,
+   so a page that loads straight away never shows it, but it takes its room from the start. */
+.ly-skel {
+    display: flex;
+    flex-direction: column;
+    /* As wide as the content will be, also inside a stack that would shrink it to nothing. */
+    width: 100%;
+    min-width: 0;
+    animation: ly-fade var(--ly-slow) var(--ly-ease) 140ms backwards;
+}
+
+/* Rows: a list. Inside its own card the rows run to the edges, as .ly-list-row does. */
+.ly-skel-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 10px 0;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.ly-skel-row:first-child { border-top: 0; }
+.ly-skel.ly-card .ly-skel-row { padding: 10px 20px; }
+
+.ly-skel-lead {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--ly-r-full);
+}
+
+.ly-skel-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ly-skel-title { width: 46%; }
+.ly-skel-meta { width: 28%; height: 10px; }
+.ly-skel-row:nth-child(3n + 2) .ly-skel-title { width: 58%; }
+.ly-skel-row:nth-child(3n + 2) .ly-skel-meta { width: 36%; }
+.ly-skel-row:nth-child(3n) .ly-skel-title { width: 38%; }
+.ly-skel-row:nth-child(3n) .ly-skel-meta { width: 22%; }
+
+.ly-skel-end {
+    flex: none;
+    width: 56px;
+    height: 20px;
+    border-radius: var(--ly-r-full);
+}
+
+/* Lines: a paragraph, or anything without a shape of its own. */
+.ly-skel--lines { gap: 12px; }
+.ly-skel--lines > .ly-skeleton:nth-child(4n + 1) { width: 92%; }
+.ly-skel--lines > .ly-skeleton:nth-child(4n + 2) { width: 78%; }
+.ly-skel--lines > .ly-skeleton:nth-child(4n + 3) { width: 86%; }
+.ly-skel--lines > .ly-skeleton:nth-child(4n) { width: 54%; }
+
+/* Fields: a form. */
+.ly-skel--fields {
+    gap: 20px;
+    max-width: 520px;
+}
+
+.ly-skel-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ly-skel-label { width: 120px; height: 10px; }
+.ly-skel-field:nth-child(even) .ly-skel-label { width: 88px; }
+.ly-skel-input { height: 38px; border-radius: var(--ly-r-md); }
+
+/* Table: a header and rows of cells. */
+.ly-skel-tr {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr 1fr 0.7fr;
+    gap: 16px;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 16px;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.ly-skel-tr:first-child {
+    min-height: 40px;
+    border-top: 0;
+    border-bottom: 1px solid var(--ly-border);
+}
+
+.ly-skel-tr:nth-child(2) { border-top: 0; }
+.ly-skel-tr > .ly-skeleton { width: 72%; height: 10px; }
+.ly-skel-tr:first-child > .ly-skeleton { width: 48%; height: 8px; }
+.ly-skel-tr:nth-child(odd) > .ly-skeleton:first-child { width: 56%; }
+
+/* Tiles: a grid of cards, in the columns the request cards use. */
+.ly-skel--tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 12px;
+}
+
+.ly-skel-tile { height: 132px; border-radius: var(--ly-r-lg); }
+
+/* With Card set it draws the card the content will arrive in. */
+.ly-skel.ly-card:is(.ly-skel--lines, .ly-skel--fields) { padding: 20px; }
+.ly-skel.ly-card.ly-skel--fields { max-width: none; }
+
+@media (max-width: 767.98px) {
+    .ly-skel-input { height: 44px; }
+    .ly-skel-tr { grid-template-columns: 1.6fr 1fr 0.7fr; }
+    .ly-skel-tr > .ly-skeleton:nth-child(3) { display: none; }
+}
+
+/* LyRoll: a number that rolls to its next value. lanyardShell.js turns the wheel; this is the
+   window it is seen through and the old value riding one step ahead of the new one. The window
+   clips by painting only (clip-path), so the number keeps its place on the text's baseline, and
+   it is one line of the number's own size whatever the line height around it, so the step from
+   one value to the next is the same in a pill as in a heading. */
+.ly-roll {
+    display: inline-block;
+    line-height: 1;
+    clip-path: inset(-0.15em -1ch);
+}
+
+.ly-roll-wheel {
+    position: relative;
+    display: inline-block;
+}
+
+.ly-roll-wheel[data-ly-was]::before {
+    /* The old value is for the eye only: the second line gives it no text for a screen reader,
+       and browsers that don't know that form keep the first. */
+    content: attr(data-ly-was);
+    content: attr(data-ly-was) / "";
+    position: absolute;
+    bottom: calc(100% + 0.3em);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+.ly-roll-wheel[data-ly-was][data-ly-dir="down"]::before {
+    top: calc(100% + 0.3em);
+    bottom: auto;
 }
 
 .ly-divider {
@@ -1452,6 +1610,8 @@ button.ly-list-row {
 }
 
 .ly-main {
+    /* The Undo toast is placed against it. */
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -1617,6 +1777,8 @@ button.ly-list-row {
 }
 
 .ly-nav-group[data-open="true"] .ly-nav-children { display: flex; }
+/* An open group shows each count on its own line, so the total on the heading steps aside. */
+.ly-nav-group[data-open="true"] > .ly-nav-link > .ly-count { display: none; }
 
 .ly-nav-children .ly-nav-link {
     height: 30px;
@@ -1894,6 +2056,241 @@ button.ly-list-row {
         left: calc(50% + 6px);
         box-shadow: 0 0 0 2px var(--ly-surface);
     }
+}
+
+/* Undo ------------------------------------------------------------------------------------------ */
+
+/* "Deleted. Undo" (LyUndoToast): one pill at the bottom of the page, in the page's colours the
+   other way round so it reads as apart from it. The ring empties over the time Undo is on offer,
+   which UndoService.Window sets on the server: keep the two the same. */
+.ly-undo-region {
+    --ly-undo-window: 8s;
+    position: absolute;
+    inset: auto 0 20px;
+    z-index: 30;
+    display: flex;
+    justify-content: center;
+    padding: 0 16px;
+    pointer-events: none;
+    transition: bottom var(--ly-fast) var(--ly-ease);
+}
+
+/* Two things can already be along the bottom, and the toast goes above them, not over them: a save
+   bar that is following the screen, and the Music page's small player. */
+.ly-main:has(.ly-savebar.is-sticky) .ly-undo-region,
+.ly-main:has(.music-compact-bar.is-visible) .ly-undo-region { bottom: 88px; }
+
+.ly-undo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    max-width: min(560px, 100%);
+    min-height: 44px;
+    padding: 6px 6px 6px 14px;
+    /* Fully round at one line. With a second line it keeps these corners and stops being a pill. */
+    border-radius: 24px;
+    background: var(--ly-inverse);
+    color: var(--ly-on-inverse);
+    box-shadow: var(--ly-shadow-md);
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    line-height: 1.3;
+    pointer-events: auto;
+    animation: ly-rise var(--ly-slow) var(--ly-ease-out);
+}
+
+/* Without a button the text needs the same room on the right as on the left. */
+.ly-undo:not(:has(.ly-undo-btn)) { padding-right: 16px; }
+
+.ly-undo > .ly-icon { flex: none; }
+
+/* A long name takes a second line before it is cut short: on a phone one line is about thirty
+   characters, which most "Removed X from Y" messages are longer than. */
+.ly-undo-text {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.ly-undo-ring {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.25;
+    stroke-linecap: round;
+}
+
+.ly-undo-ring-track { opacity: 0.22; }
+
+.ly-undo-ring-left {
+    stroke-dasharray: 100;
+    animation: ly-undo-empty var(--ly-undo-window) linear forwards;
+}
+
+/* The pointer or the keyboard is on it: the clock has stopped on the server too. */
+.ly-undo.is-paused .ly-undo-ring-left { animation-play-state: paused; }
+
+/* The button on a pill in the page's colours the other way round: Undo, and the connection
+   strip's Retry. */
+.ly-undo-btn,
+.ly-reconnect-btn {
+    flex: none;
+    height: 32px;
+    margin-left: 4px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--ly-r-full);
+    background: color-mix(in oklab, var(--ly-on-inverse) 14%, transparent);
+    color: inherit;
+    font: inherit;
+    font-weight: 620;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background var(--ly-fast) var(--ly-ease);
+}
+
+:is(.ly-undo-btn, .ly-reconnect-btn):hover { background: color-mix(in oklab, var(--ly-on-inverse) 24%, transparent); }
+:is(.ly-undo-btn, .ly-reconnect-btn):active { background: color-mix(in oklab, var(--ly-on-inverse) 32%, transparent); }
+
+/* The usual ring is drawn against the page; this one sits on the pill. */
+:is(.ly-undo-btn, .ly-reconnect-btn):focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--ly-inverse), 0 0 0 4px var(--ly-on-inverse); }
+
+@keyframes ly-undo-empty {
+    to { stroke-dashoffset: 100; }
+}
+
+/* How long is left is information, not decoration, so the ring keeps its time when motion is
+   turned down. The pill itself arrives without the rise. */
+@media (prefers-reduced-motion: reduce) {
+    .ly-undo .ly-undo-ring-left { animation-duration: var(--ly-undo-window) !important; }
+}
+
+@media (pointer: coarse) {
+    .ly-undo { min-height: 48px; }
+    .ly-undo-btn,
+    .ly-reconnect-btn { height: 36px; padding: 0 16px; }
+
+    /* No Ctrl+Z to tell a screen reader about on a phone. */
+    .ly-undo-hint { display: none; }
+}
+
+/* Above the phone's tab bar, and above whatever else is sitting on that. */
+@media (max-width: 767.98px) {
+    .ly-undo-region {
+        bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 10px);
+        padding: 0 10px;
+    }
+
+    /* A save bar wraps onto two lines at this width. */
+    .ly-main:has(.ly-savebar.is-sticky) .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 108px); }
+    .ly-main:has(.music-compact-bar.is-visible) .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 82px); }
+}
+
+/* Connection strip (LyReconnect) and error strip --------------------------------------------------
+   Two things the page has to say about itself, in the same place and the same dress: an inverse
+   pill at the top, in the middle.
+
+   The connection strip shows when the page has lost its connection to the server for more than a
+   moment. It is a modal dialog, because nothing clicked or typed while it is up would reach the
+   server, but the page stays readable behind a pale wash instead of a box sitting in the middle of
+   it. Blazor sets the components-reconnect-* state classes; ReconnectModal.razor.js opens and
+   closes it.
+
+   The error strip is Blazor's #blazor-error-ui, shown (display: block, set by Blazor) when a page
+   hits an error it can't carry on from. App.razor has its markup. */
+dialog.ly-reconnect,
+.ly-error-strip {
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100vw - 24px);
+    min-height: 44px;
+    border: 0;
+    border-radius: 24px;
+    background: var(--ly-inverse);
+    color: var(--ly-on-inverse);
+    box-shadow: var(--ly-shadow-md);
+    font-family: var(--ly-font);
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    line-height: 1.3;
+    animation: ly-drop var(--ly-slow) var(--ly-ease-out);
+}
+
+dialog.ly-reconnect {
+    position: fixed;
+    inset: calc(var(--ly-safe-top) + 12px) auto auto 50%;
+    /* Not transform: that is the arriving animation's. */
+    translate: -50% 0;
+    width: max-content;
+    margin: 0;
+    padding: 6px 18px 6px 16px;
+}
+
+dialog.ly-reconnect[open] { display: flex; }
+dialog.ly-reconnect:focus { outline: 0; }
+/* The states that end in a button: it sits closer to the edge than text does. */
+dialog.ly-reconnect:is(.components-reconnect-failed, .components-reconnect-paused, .components-reconnect-resume-failed) { padding-right: 6px; }
+
+dialog.ly-reconnect::backdrop {
+    background: color-mix(in oklab, var(--ly-canvas) 55%, transparent);
+    animation: ly-fade var(--ly-slow) var(--ly-ease);
+}
+
+/* One state's parts at a time. */
+.ly-reconnect > * { display: none; }
+
+.ly-reconnect.components-reconnect-show > :is(.components-reconnect-first-attempt-visible, .components-reconnect-spinner),
+.ly-reconnect.components-reconnect-retrying > :is(.components-reconnect-repeated-attempt-visible, .components-reconnect-spinner),
+.ly-reconnect.components-reconnect-failed > .components-reconnect-failed-visible,
+.ly-reconnect.components-reconnect-paused > .components-pause-visible,
+.ly-reconnect.components-reconnect-resume-failed > .components-resume-failed-visible { display: inline-flex; }
+
+.ly-reconnect > .ly-spinner { flex: none; }
+
+/* The id's own rules (App.razor.css) are the classic look's bar along the bottom, so each of them
+   is answered here. The row only places the pill: clicks beside it go to the page. */
+div#blazor-error-ui.ly-error-ui {
+    inset: calc(var(--ly-safe-top) + 12px) 0 auto;
+    width: auto;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    text-align: center;
+    pointer-events: none;
+}
+
+.ly-error-strip {
+    display: inline-flex;
+    padding: 6px 6px 6px 18px;
+    text-align: left;
+    pointer-events: auto;
+}
+
+/* The strips' buttons are flex boxes (the connection strip shows and hides its parts that way), so
+   the label is centred by hand. Reload on the error strip is a link, so that it works when nothing
+   else on the page does. */
+.ly-reconnect-btn {
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+a.ly-reconnect-btn { display: inline-flex; }
+
+@keyframes ly-drop {
+    from { opacity: 0; transform: translateY(-8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    dialog.ly-reconnect::backdrop { animation: none; }
 }
 
 /* Search is at the top of the sidebar when that's on screen. */
@@ -2611,5 +3008,214 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-back {
         padding-block: 12px;
         margin-block: -12px;
+    }
+}
+
+/* The phone ------------------------------------------------------------------------------------- */
+
+/* The bar's one line (AppTopbar, lanyardShell.js). A page with a title of its own has the venue in
+   the bar, and its name stays for screen readers only; once the title has scrolled off the top
+   the bar shows that instead. A page with no title keeps its name in the bar. */
+.ly-topbar-venue,
+.ly-topbar-title { display: none; }
+
+@media (max-width: 1199.98px) {
+    .ly-topbar-venue,
+    .ly-topbar-title {
+        max-width: 100%;
+        color: var(--ly-on-accent);
+        font-weight: 550;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .ly-main:has(.ly-content .ly-page-title) .ly-crumbs-current {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .ly-main:has(.ly-content .ly-page-title) .ly-topbar-venue { display: block; }
+    .ly-topbar[data-title="back"] .ly-topbar-venue { animation: ly-bar-down var(--ly-base) var(--ly-ease-out); }
+
+    .ly-main .ly-topbar[data-title="away"] .ly-topbar-venue { display: none; }
+
+    .ly-topbar[data-title="away"] .ly-topbar-title {
+        display: block;
+        animation: ly-bar-up var(--ly-base) var(--ly-ease-out);
+    }
+
+    /* The page is the only thing that scrolls, so pulling it past its top is ours to answer (the
+       cord below) and not the browser's own reload. */
+    .ly-content { overscroll-behavior-y: contain; }
+}
+
+@keyframes ly-bar-up {
+    from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes ly-bar-down {
+    from { opacity: 0; transform: translateY(-8px); }
+}
+
+/* Pull to refresh: the badge comes down from under the bar on its cord as far as the page is
+   pulled (--ly-pull, set by lanyardShell.js), fills in when letting go would refresh, and swings
+   while the page starts again. The window it is seen through starts at the bar's lower edge, so
+   the cord always runs up out of sight. */
+.ly-pull { display: none; }
+
+@media (max-width: 1199.98px) {
+    .ly-pull {
+        --ly-pull: 0px;
+        position: absolute;
+        top: calc(var(--ly-topbar-h) + var(--ly-safe-top));
+        left: 0;
+        right: 0;
+        z-index: 5;
+        display: block;
+        height: 190px;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .ly-pull-drop {
+        position: absolute;
+        left: 50%;
+        bottom: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 36px;
+        margin-left: -18px;
+        transform: translateY(var(--ly-pull));
+        transform-origin: 50% 0;
+        transition: transform var(--ly-slow) var(--ly-ease-out);
+    }
+
+    .ly-pull:is([data-pull="pulling"], [data-pull="ready"]) .ly-pull-drop { transition: none; }
+
+    .ly-pull-cord {
+        width: 3px;
+        height: 150px;
+        background: var(--ly-accent);
+    }
+
+    .ly-pull-badge {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 36px;
+        margin-bottom: 4px;
+        border: 1px solid var(--ly-border-strong);
+        border-radius: 7px;
+        background: var(--ly-surface);
+        color: var(--ly-text-3);
+        transition: background-color var(--ly-fast) var(--ly-ease), border-color var(--ly-fast) var(--ly-ease), color var(--ly-fast) var(--ly-ease), scale var(--ly-fast) var(--ly-ease);
+    }
+
+    .ly-pull-badge .ly-mark { width: 12px; height: 16px; }
+
+    .ly-pull:is([data-pull="ready"], [data-pull="refreshing"]) .ly-pull-badge {
+        border-color: var(--ly-accent);
+        background: var(--ly-accent);
+        color: var(--ly-on-accent);
+    }
+
+    .ly-pull[data-pull="ready"] .ly-pull-badge { scale: 1.1; }
+    .ly-pull[data-pull="refreshing"] .ly-pull-drop { animation: ly-pull-swing 800ms ease-in-out; }
+}
+
+@keyframes ly-pull-swing {
+    20% { rotate: 5deg; }
+    45% { rotate: -4deg; }
+    70% { rotate: 2deg; }
+}
+
+/* Swipe a row (lanyardShell.js). The row follows the finger, and what letting go would do is
+   written on a panel that follows it in: tinted on the way, solid once it is far enough. */
+:is([data-ly-swipe-right], [data-ly-swipe-left]) { touch-action: pan-y; }
+
+[data-ly-swiping] {
+    position: relative;
+    z-index: 1;
+}
+
+/* A row inside a card slides within it: the card cuts it off, as the screen's edge does for a card. */
+[data-ly-swipe-within]:has([data-ly-swiping]) { overflow: clip; }
+
+[data-ly-swiping~="right"]::before,
+[data-ly-swiping~="left"]::after {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    display: flex;
+    align-items: center;
+    width: 280px;
+    padding: 0 18px;
+    border-radius: var(--ly-r-md);
+    font-size: var(--ly-text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+[data-ly-swiping~="right"]::before {
+    content: attr(data-ly-swipe-right);
+    right: calc(100% + 8px);
+    justify-content: flex-end;
+    background: color-mix(in oklab, var(--ly-success) 14%, var(--ly-surface));
+    color: var(--ly-success);
+}
+
+[data-ly-swiping~="left"]::after {
+    content: attr(data-ly-swipe-left);
+    left: calc(100% + 8px);
+    justify-content: flex-start;
+    background: color-mix(in oklab, var(--ly-danger) 12%, var(--ly-surface));
+    color: var(--ly-danger);
+}
+
+[data-ly-swiping~="right"][data-ly-swiping~="ready"]::before {
+    background: var(--ly-success);
+    color: var(--ly-surface);
+}
+
+[data-ly-swiping~="left"][data-ly-swiping~="ready"]::after {
+    background: var(--ly-danger);
+    color: var(--ly-surface);
+}
+
+/* The tab bar's own tabs (PhoneTabs): any page's name has to fit under its icon, so a long one
+   ("Time off requests") takes a second line. A bar with one of those hangs its icons from the top,
+   so they stay in a row; a bar without is centred as it always was. */
+.ly-tab-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    max-width: 100%;
+    overflow: hidden;
+    line-height: 1.1;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+/* "Change tabs" in the menu, only where there is a tab bar. */
+.ly-only-tabbar { display: none; }
+
+@media (max-width: 767.98px) {
+    .ly-only-tabbar { display: block; }
+
+    .ly-tab {
+        min-width: 0;
+        padding: 0 2px;
+    }
+
+    .ly-tabbar:has(.ly-tab-label[data-long]) .ly-tab {
+        justify-content: flex-start;
+        gap: 3px;
+        padding-top: 5px;
     }
 }

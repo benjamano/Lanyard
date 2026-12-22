@@ -25,6 +25,16 @@ public enum LyTone
     Info
 }
 
+/// <summary>The shape <c>LySkeleton</c> draws while something loads.</summary>
+public enum LySkeletonShape
+{
+    Rows,
+    Lines,
+    Fields,
+    Table,
+    Tiles
+}
+
 internal static class LyToneExtensions
 {
     public static string CssSuffix(this LyTone tone) => tone.ToString().ToLowerInvariant();

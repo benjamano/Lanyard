@@ -45,10 +45,12 @@
     }
     else if (!loaded)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {
@@ -162,12 +164,12 @@
                 }
                 else
                 {
-                    <ol class="task-list" aria-label="Tasks">
+                    <ol class="task-list" aria-label="Tasks" data-ly-flow>
                         @for (int i = 0; i < tasks.Count; i++)
                         {
                             ChecklistTask task = tasks[i];
                             int index = i;
-                            <li class="task-item">
+                            <li @key="task.Id" class="task-item">
                                 <span class="task-number" aria-hidden="true">@(index + 1)</span>
                                 <div class="task-info">
                                     <span class="task-title">@task.Title</span>
@@ -312,8 +314,12 @@
     private void Fill(Checklist checklist)
     {
         FillSettings(checklist);
-        tasks = [.. checklist.Tasks.OrderBy(x => x.SortOrder)];
+        tasks = TasksOf(checklist);
     }
+
+    // In order, without a task that is being removed (the Undo toast is still up).
+    private List<ChecklistTask> TasksOf(Checklist checklist) =>
+        [.. checklist.Tasks.Where(x => !_undoService.IsHeld(UndoKey.For<ChecklistTask>(x.Id))).OrderBy(x => x.SortOrder)];
 
     private void FillSettings(Checklist checklist)
     {
@@ -449,7 +455,7 @@
 
         if (result.IsSuccess && result.Data is not null)
         {
-            tasks = [.. result.Data.Tasks.OrderBy(x => x.SortOrder)];
+            tasks = TasksOf(result.Data);
         }
     }
 
@@ -459,6 +465,9 @@
         {
             return;
         }
+
+        // A new task goes on the end of the saved list, so a task on its way out goes first.
+        await _undoService.FlushAsync();
 
         DialogResult result = await _dialogService.ShowDialogAsync<AddEditChecklistTaskDialog>(options =>
         {
@@ -488,6 +497,9 @@
             return;
         }
 
+        // The order is counted along the saved list, so a task on its way out goes first.
+        await _undoService.FlushAsync();
+
         isBusy = true;
         Result<bool> result = await _checklistService.MoveTaskAsync(scope, task.Id, direction, actingUser.Data);
         isBusy = false;
@@ -512,6 +524,27 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
+            return;
+        }
+
+        // The preview look takes it off the list at once and offers Undo; it is removed when the
+        // toast goes. The classic look removes it straight away, as it always has.
+        if (_undoService.IsAvailable)
+        {
+            LocationScope removeScope = scope;
+            string removedBy = actingUser.Data;
+
+            if (!_undoService.Hold(
+                $"Removed {task.Title}",
+                UndoKey.For<ChecklistTask>(task.Id),
+                () => _checklistService.RemoveTaskAsync(removeScope, task.Id, removedBy),
+                $"Couldn't remove {task.Title}",
+                EventCallback.Factory.Create(this, ReloadTasksAsync)))
+            {
+                return;
+            }
+
+            tasks.Remove(task);
             return;
         }
 

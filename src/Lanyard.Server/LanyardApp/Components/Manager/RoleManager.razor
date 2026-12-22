@@ -50,10 +50,12 @@
                     }
                     else
                     {
-                        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                            <FluentSpinner />
-                            <FluentText>Loading...</FluentText>
-                        </FluentStack>
+                        <LyLoading Shape="LySkeletonShape.Table" Count="4">
+                            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                                <FluentSpinner />
+                                <FluentText>Loading...</FluentText>
+                            </FluentStack>
+                        </LyLoading>
                     }
                 </FluentStack>
             </FluentGridItem>

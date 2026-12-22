@@ -63,9 +63,192 @@ theme service) and `html[data-app-theme]` (set before first paint by `bootCloak.
 | `LyTextField`, `LySelect`, `LyCheckbox` | Native form controls: they post with plain HTML forms and autofill. `LyCheckbox Switch="true"` for toggles. |
 | `LySegmented` | A small set of mutually exclusive options (Week / Day / List). |
 | `LyAvatar`, `LyKbd` | Initials on a stable colour; a keyboard key. |
+| `LyUndoToast` | "Deleted. Undo", once, in the shell. Pages never render it: they call `_undoService` (see below). |
+| `LySkeleton` | What is on its way while a page, a card or a dialog loads, as flat blocks in its shape. `Shape` Rows / Table / Fields / Lines / Tiles, `Count`, `Leading` (rows with an avatar or icon), `Card` (draws the card too). See Motion. |
+| `LyLoading` | The same, in a component both looks share: the skeleton in the new look, its own content (the classic spinner) in the classic one. |
+| `LyRoll` | A number that rolls to its next value when it changes. `Pop` for a count that isn't always there. See Motion. |
+| `LyReconnect` | "Reconnecting…" along the top when the connection drops. Once, in `App.razor`. |
 
 CSS-only patterns: `.ly-list` / `.ly-list-row` (rows in a card), `.ly-table`, `.ly-grid--2/3/4`,
-`.ly-stack`, `.ly-row`, `.ly-skeleton`, `.ly-progress`, `.ly-count`, `.ly-container` (max-width page body).
+`.ly-stack`, `.ly-row`, `.ly-skeleton` (one block of a skeleton), `.ly-progress`, `.ly-count`,
+`.ly-container` (max-width page body).
+
+## Undo instead of "Are you sure?"
+
+Taking one small thing off a list (an announcement, a song from a playlist, a holiday) doesn't ask
+first. The row leaves the screen, the toast says what happened and offers **Undo** for eight seconds
+(Ctrl+Z presses it too), and the change is only saved when the toast goes. Nothing is saved and nobody
+is told in between, so Undo never has anything to reverse: the action simply doesn't happen.
+
+| Undo toast | Dialog first |
+|---|---|
+| One row, and nothing else goes with it | It takes other things with it (a course and its assignments, a playlist, a user) |
+| Someone could add it again in a minute | It can't be got back (files, accounts, passkeys, messages erased for everyone) |
+| | It starts something or tells people (publish the rota, copy a week) |
+| | The dialog explains a consequence instead of only asking |
+
+Nothing inside a dialog can use it: a modal dialog switches off everything behind it, the toast
+included. Close the dialog with a result and let the page do it, as `AddEditMusicDaypartDialog` does.
+
+The recipe (`RotaHolidays.razor` is the shortest real one):
+
+```csharp
+if (_undoService.IsAvailable)   // false in the classic look and on kiosk and clock-in screens
+{
+    if (!_undoService.Hold(
+        $"Removed {holiday.Name}",                                         // what the toast says
+        UndoKey.For<RotaHoliday>(holiday.Id),                              // marks the row as on its way out
+        () => _holidayService.RemoveHolidayAsync(scope, holiday.Id, userId), // runs when the toast goes
+        $"Couldn't remove {holiday.Name}",                                 // shown with the service's reason if that fails
+        EventCallback.Factory.Create(this, LoadAsync)))                    // after Undo, or a failure: load the list again
+    {
+        return;                                                            // a double-click: see rule 4
+    }
+
+    holidays.Remove(holiday);                                              // off the screen now
+    return;
+}
+
+// ...then whatever the classic look has always done: a dialog, or asking on the row.
+```
+
+Four rules keep it honest:
+
+1. **Loads leave held rows out**, or a reload inside the eight seconds brings the row back:
+   `.Where(x => !_undoService.IsHeld(UndoKey.For<RotaHoliday>(x.Id)))`.
+2. **Flush before anything else changes the same list**: `await _undoService.FlushAsync();` at the top
+   of the add, edit, move and bulk handlers. Until it is saved the row still exists, so it would
+   count towards an order, a clash check or a limit.
+3. **The held call only touches services**, with everything it needs captured beforehand. It can run
+   after the page has gone: leaving the page, closing the tab and stopping the server all carry it
+   out instead of dropping it.
+4. **When `Hold` returns false, leave the row where it is.** It does for one click or key press
+   landing twice: the row is already on its way out, or this is a second removal within half a second
+   of the last (`UndoService.RepeatGuard`). The list has moved up by then, so the second click of a
+   double-click lands on the next row, and taking it would save the first removal for good.
+
+A page whose tabs read the same rows flushes when the tab changes, as `TrainingDashboard.razor` does:
+changing tab isn't a navigation, so nothing else would.
+
+If the service can refuse for a reason the page can already see (a voice preset announcements still
+use), check that first and take the dialog path, so the refusal isn't news eight seconds later.
+
+Resting the pointer or the keyboard on the toast stops its clock, and so does anything that covers it
+(an open dialog), for a minute at most in all (`UndoService.LongestPause`). `LyLeaveGuard` tells the
+toast while it is asking "Leave without saving?", so choosing Stay keeps Undo. `UndoService.Window`
+and `--ly-undo-window` in `lanyard-ui.css` have to match. The toast lifts itself above a save bar and above the Music page's small player; anything else
+that sits along the bottom of a page needs a line beside those two in the CSS.
+
+## Motion
+
+Blazor changes a page in one step: a row is there, then it isn't. `lanyardShell.js` shows the step
+instead, so a page only marks what should move. All of it stands still when the device asks for
+reduced motion. `/design` has each one to try.
+
+**Rows slide.** `data-ly-flow` on a list's container and `@key` on each row:
+
+```razor
+<ul class="ly-list" data-ly-flow>
+    @foreach (RotaHoliday holiday in holidays)
+    {
+        <li @key="holiday.Id" class="ly-list-row">...</li>
+    }
+</ul>
+```
+
+When a row leaves, arrives or changes place, the rows that are still there slide to where they now
+belong, a new row fades in, and the list's height follows, so whatever is under the list moves with
+it. Three things to know:
+
+- **No `@key`, no slide.** Without one Blazor reuses the first rows for the contents of the next
+  ones, and nothing in the page says which row moved. The key is the thing's id, never its index.
+- **The rows are the container's own children.** A wrapper between the list and its rows hides them.
+- **Not on** a virtualized list, a list filtered as you type (every keystroke would shuffle it), a
+  `FluentDataGrid`, or a page's outer container (it would animate every load).
+
+The keyboard goes with it. If the row that left had the focus, the button that does the same thing
+on the row that moved up gets it. It is found by what it shows (its words and its icon), not by
+counting, because rows don't all have the same buttons; if that row has no such button, the
+keyboard is left where the browser puts it rather than on a button that does something else. A row
+that is moved keeps the focus, also when its buttons were switched off while the move was saved.
+A held Enter or Space presses a button in one of these lists once. Focus that was put down with a
+click stays down.
+
+**Counts roll.** `<LyRoll>@count</LyRoll>` around a number that changes while the page is open: it
+rolls up when it rose and down when it fell. Inside a pill that comes and goes, `Pop="true"` makes
+the pill arrive with a small pop: `<span class="ly-count"><LyRoll Pop="true">@count</LyRoll></span>`.
+A number that only changes when the page is loaded again has nothing to roll.
+
+**Loading is the shape of what's coming.** A page, card or dialog that is waiting for its data shows
+`LySkeleton`, not a spinner: `Rows` for a list, `Table` for a grid, `Fields` for a form, `Tiles` for
+cards, `Lines` for anything else. It holds back for 140ms, so a load that is quick never shows it.
+In markup the classic look also draws, wrap the classic spinner in `LyLoading` with the same
+parameters. A spinner is still right inside a button that is busy (`LyButton Loading`).
+
+**The page says when it is cut off.** `LyReconnect` (once, in `App.razor`) is the framework's
+reconnect dialog drawn as a strip along the top: "Reconnecting…" after three seconds without the
+server, then "Couldn't reconnect" with Retry. An error the page can't carry on from shows
+"Something went wrong" with Reload in the same place (`#blazor-error-ui`).
+
+## The phone
+
+Four things only a phone has, all in `lanyardShell.js` under "The phone". None is the only way to
+do anything.
+
+**The bar says a thing once.** Below desktop width, a page with a `.ly-page-title` (every
+`LyPageHeader`) has the company in the top bar instead of the page's name; when the title scrolls
+off the top, its text is written into the bar and a tap on it scrolls back up. A page without a
+title keeps its menu name in the bar. Nothing to do per page.
+
+**Pull to refresh.** Pulling the content down from its top brings the badge down on its cord
+(`.ly-pull` in `MainLayout`); letting go past the mark calls `MainLayout.Refresh`, which navigates
+to the page it is on (so `LyLeaveGuard` gets to ask) and then re-keys the page so it starts again.
+Anything that scrolls by itself or takes drags is left alone; mark something else that needs the
+drag with `data-ly-no-pull`.
+
+**Swipe a row.** Put what each side says on the row and mark the buttons it stands for:
+
+```razor
+<section class="request-card" data-ly-swipe-right="Approve" data-ly-swipe-left="Reject">
+    …
+    <LyButton OnClick="Approve" data-ly-swipe-go="right">Approve</LyButton>
+    <LyButton OnClick="Reject" data-ly-swipe-go="left">Reject</LyButton>
+</section>
+```
+
+A swipe past the mark presses that button, so it does exactly what the button does, questions
+included. A side whose button isn't there (or is disabled) doesn't swipe. Use it only where the
+button asks first or can be undone. When the rows are inside a card, put `data-ly-swipe-within`
+on the card so a sliding row is cut off at its edge.
+
+**The tab bar's tabs** are `PhoneTabs` (the usual four, or the ones in the `lanyard.tabs` cookie,
+chosen in Menu > Change tabs). A chosen page that isn't in the person's menu gives its place to one of the usual four.
+
+## App touches
+
+Three things only the iPhone and Android apps (`src/Lanyard.Mobile`) can do, in `lanyardShell.js`
+under "App touches". Each asks a Capacitor plugin, and does nothing in a browser or in an app
+installed before the plugin went in, so none of it may be the only sign that something happened.
+
+**A tick.** `buzz('tick')` when a pull or a swipe reaches its mark, `buzz('done')` when the Undo
+toast appears. Add one only where a finger has just done something; never for something that
+arrives by itself.
+
+**The number on the icon** is `AppTouches.BadgeCount`: every count in the person's menu, added up.
+`MainLayout` sends it whenever the menu changes. An iPhone needs notifications allowed before it
+shows a number, and the script never asks for that (the Notifications card does, inside a tap). An
+installed web app gets the same number through `navigator.setAppBadge`. It is only as fresh as the
+last time the app was open; a count in the push message itself would be the next step.
+
+**Shortcuts under the icon** are `AppTouches.Shortcuts`: the phone's tabs without Home. A shortcut's
+id is its page's address, and `lanyardMobile.js` opens the one tapped (on any page, in either look).
+Each wears its menu icon: an SF Symbol on iPhone, named in `AppTouches.IosIcons`, and a drawable in
+the Android app, drawn from `LyIcons` by `npm run shortcut-icons` in `src/Lanyard.Mobile`. A new menu
+icon needs both, and `AppTouchesTests` fails until it has them.
+
+Signing out clears the number and the shortcuts (`PushSignOut`); a session that timed out loses
+only the number. The number also goes when the preview is switched off (`lanyardSetLook`, since
+nothing would keep it up to date) and whenever the app is on the sign-in page (`lanyardMobile.js`).
 
 ## Moving a page off Fluent
 
@@ -76,7 +259,7 @@ CSS-only patterns: `.ly-list` / `.ly-list-row` (rows in a card), `.ly-table`, `.
 4. When nothing renders a Fluent component any more, delete its lines from the bridge (section 4 of
    `lanyard-ui.css`).
 
-Dialogs, toasts, the data grid and the date picker still come from Fluent; the bridge styles them.
+Dialogs, toasts (all but the Undo toast), the data grid and the date picker still come from Fluent; the bridge styles them.
 
 ## Icons
 

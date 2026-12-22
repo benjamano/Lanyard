@@ -468,7 +468,7 @@ namespace Lanyard.API.Controllers
                             <button type="submit">Continue</button>
                         </noscript>
                     </form>
-                    {(keepNotifications ? PushSignOut.PlainSubmitScript("signOutForm") : PushSignOut.SubmitScript("signOutForm"))}
+                    {(keepNotifications ? PushSignOut.TimedOutSubmitScript("signOutForm") : PushSignOut.SubmitScript("signOutForm"))}
                 </body>
                 </html>
                 """;

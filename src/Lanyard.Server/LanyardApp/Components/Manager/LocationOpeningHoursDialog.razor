@@ -18,7 +18,9 @@
 
             @if (_days is null)
             {
-                <div class="opening-hours-hint">Loading...</div>
+                <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+                    <div class="opening-hours-hint">Loading...</div>
+                </LyLoading>
             }
             else
             {

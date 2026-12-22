@@ -110,10 +110,12 @@
                             }
                             else
                             {
-                                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                                    <FluentSpinner />
-                                    <FluentText>Loading...</FluentText>
-                                </FluentStack>
+                                <LyLoading Count="3">
+                                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                                        <FluentSpinner />
+                                        <FluentText>Loading...</FluentText>
+                                    </FluentStack>
+                                </LyLoading>
                             }
                         </FluentStack>
                     </FluentCard>

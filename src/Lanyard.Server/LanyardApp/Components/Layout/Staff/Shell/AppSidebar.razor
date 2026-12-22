@@ -76,9 +76,11 @@
                                         title="@item.CountLabel" @onclick="() => ToggleGroup(item)">
                                     <LyIcon Name="@item.Icon" Size="16" />
                                     <span class="ly-nav-label">@item.Label</span>
-                                    @if (!open && item.TotalCount > 0)
+                                    @* Hidden by CSS while the group is open, not taken out: a pill that came back
+                                       each time the group closed would arrive like a new count. *@
+                                    @if (item.TotalCount > 0)
                                     {
-                                        <span class="ly-count" aria-label="@item.CountLabel">@CountText(item.TotalCount)</span>
+                                        <span class="ly-count" aria-label="@item.CountLabel"><LyRoll Pop="true">@CountText(item.TotalCount)</LyRoll></span>
                                     }
                                     <LyIcon Name="chevron-right" Size="14" Class="ly-nav-chevron" />
                                 </button>
@@ -113,6 +115,13 @@
                     </button>
                 </li>
             }
+            @* Only where the bar along the bottom is: a phone. *@
+            <li class="ly-only-tabbar">
+                <button type="button" class="ly-nav-link" @onclick="OnChooseTabs">
+                    <LyIcon Name="sliders-horizontal" Size="16" />
+                    <span class="ly-nav-label">Change tabs</span>
+                </button>
+            </li>
         </ul>
 
         <div class="ly-user">
@@ -140,6 +149,9 @@
     // The phone drawer's close button, and following a link to the page you're already on (which
     // isn't a navigation, so wouldn't otherwise close it).
     [Parameter] public EventCallback OnClose { get; set; }
+
+    // "Change tabs", at the foot of the phone's menu.
+    [Parameter] public EventCallback OnChooseTabs { get; set; }
 
     // Raised after the menu has rendered with a different current page, so it can be scrolled into view.
     [Parameter] public EventCallback OnShown { get; set; }
@@ -565,7 +577,7 @@
             <span class="ly-nav-label">@item.Label</span>
             @if (item.Count > 0)
             {
-                <span class="ly-count" aria-label="@item.CountLabel">@CountText(item.Count)</span>
+                <span class="ly-count" aria-label="@item.CountLabel"><LyRoll Pop="true">@CountText(item.Count)</LyRoll></span>
             }
         </a>
     };

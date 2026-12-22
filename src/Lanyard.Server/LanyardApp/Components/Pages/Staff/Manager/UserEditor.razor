@@ -22,9 +22,11 @@
 
 @if (isLoadingUser)
 {
-    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-        <FluentSpinner />
-    </FluentStack>
+    <LyLoading Shape="LySkeletonShape.Fields" Count="5">
+        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+            <FluentSpinner />
+        </FluentStack>
+    </LyLoading>
 }
 else if (user is null)
 {
@@ -198,10 +200,12 @@ else
                     <div class="documents-tab-content">
                         @if (isLoadingDocuments)
                         {
-                            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                                <FluentSpinner />
-                                <FluentText>Loading...</FluentText>
-                            </FluentStack>
+                            <LyLoading Shape="LySkeletonShape.Fields" Count="3">
+                                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                                    <FluentSpinner />
+                                    <FluentText>Loading...</FluentText>
+                                </FluentStack>
+                            </LyLoading>
                         }
                         else if (documentTypes is null || documentTypes.Count == 0)
                         {
@@ -262,7 +266,9 @@ else
                     <div class="rota-tab-content">
                         @if (isLoadingDocuments)
                         {
-                            <FluentSpinner />
+                            <LyLoading Count="2">
+                                <FluentSpinner />
+                            </LyLoading>
                         }
                         else
                         {

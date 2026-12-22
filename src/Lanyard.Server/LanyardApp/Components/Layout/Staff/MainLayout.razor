@@ -53,11 +53,20 @@ else
 {
     <div class="ly-shell" data-drawer="@(_drawerOpen ? "open" : "closed")">
         <LySkipLink />
-        <AppSidebar OnSearch="OpenPaletteAsync" ShowFeedback="@(IsLanyardApp == true && !_isDemoSession)" OnClose="CloseDrawerAsync" OnShown="RevealCurrentLinkAsync" ShortcutLabel="@_shortcutLabel" />
+        <AppSidebar OnSearch="OpenPaletteAsync" ShowFeedback="@(IsLanyardApp == true && !_isDemoSession)" OnClose="CloseDrawerAsync" OnShown="RevealCurrentLinkAsync" ShortcutLabel="@_shortcutLabel" OnChooseTabs="ChooseTabsAsync" />
         <div class="ly-sidebar-scrim" @onclick="CloseDrawerAsync" aria-hidden="true"></div>
 
         <div class="ly-main" inert="@_drawerOpen">
             <AppTopbar OnMenu="ToggleMenuAsync" OnSearch="OpenPaletteAsync" OnThemeChanged="SyncThemeAsync" ShowFeedback="!_isDemoSession" ShowFeedbackButton="@(IsLanyardApp == false)" />
+
+            @* Pull to refresh on a phone: the badge comes down from under the bar on its cord as
+               the page is pulled (lanyardShell.js moves it). Nothing to see or hear otherwise. *@
+            <div class="ly-pull" aria-hidden="true">
+                <div class="ly-pull-drop">
+                    <span class="ly-pull-cord"></span>
+                    <span class="ly-pull-badge"><LyMark /></span>
+                </div>
+            </div>
 
             @if (_isDemoSession)
             {
@@ -89,9 +98,11 @@ else
                 }
                 @PageBody
             </main>
+
+            <LyUndoToast Module="_shellModule" />
         </div>
 
-        <MobileTabBar OnMenu="OpenDrawerAsync" />
+        <MobileTabBar OnMenu="OpenDrawerAsync" Chosen="_chosenTabs" />
         <CommandPalette @bind-Open="_paletteOpen" Module="_shellModule" OnToggleTheme="ToggleThemeAsync" />
     </div>
 }
@@ -114,7 +125,8 @@ else
 
     private RenderFragment PageBody => __builder =>
     {
-        <ErrorBoundary @ref="_errorBoundary">
+        @* Keyed, so a refresh (pull down on a phone) starts the page again from nothing. *@
+        <ErrorBoundary @key="_refresh" @ref="_errorBoundary">
             <ChildContent>
                 @* The store app never shows the public homepage; it's on its way to /login. Held
                    back too while it isn't yet known whether this is the app. *@
@@ -162,6 +174,85 @@ else
         await CloseDrawerAsync();
         StateHasChanged();
     });
+
+    // Pull to refresh on a phone (lanyardShell.js). Asked for as a move to the page they are
+    // already on, so a page with unsaved changes gets to ask first (LyLeaveGuard); if they stay,
+    // nothing happens. OnLocationChanged does the rest.
+    [JSInvokable]
+    public Task Refresh() => InvokeAsync(() =>
+    {
+        if (IsBare)
+        {
+            return;
+        }
+
+        _refreshAsked = NavigationManager.Uri;
+        NavigationManager.NavigateTo(NavigationManager.Uri, replace: true);
+    });
+
+    private int _refresh;
+    private string? _refreshAsked;
+
+    // The phone bar's four tabs (PhoneTabs). Read from the cookie while prerendering and carried
+    // into the interactive circuit, which has no request of its own.
+    [PersistentState]
+    public string? PhoneTabsCookie { get; set; }
+
+    private IReadOnlyList<string>? _chosenTabs;
+
+    private async Task ChooseTabsAsync()
+    {
+        await CloseDrawerAsync();
+
+        List<(NavSection Section, NavItem? Group, NavItem Item)> links = Shell.AllLinks().ToList();
+
+        // Each with the menu group it sits in ("Rota"), which Home doesn't have.
+        List<ChooseTabsDialog.TabChoice> choices = PhoneTabs.Choices(links.Select(x => x.Item))
+            .Select(item => new ChooseTabsDialog.TabChoice(item,
+                links.Where(x => ReferenceEquals(x.Item, item)).Select(x => x.Group?.Label ?? x.Section.Title).FirstOrDefault()))
+            .ToList();
+
+        List<string> current = PhoneTabs.Resolve(_chosenTabs, links.Select(x => x.Item).ToList()).Select(x => x.Href).ToList();
+
+        DialogResult result = await _dialogService.ShowDialogAsync<ChooseTabsDialog>(options =>
+        {
+            options.Width = "420px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ChooseTabsDialog.Choices), choices);
+            options.Parameters.Add(nameof(ChooseTabsDialog.Current), current);
+        });
+
+        if (result.Value is not ChooseTabsDialog.ChosenTabs chosen)
+        {
+            return;
+        }
+
+        string value = PhoneTabs.Format(chosen.Hrefs);
+        PhoneTabsCookie = value.Length > 0 ? value : null;
+        _chosenTabs = PhoneTabs.Parse(PhoneTabsCookie);
+        StateHasChanged();
+        await InvokeShellAsync("saveTabs", value);
+        await SendAppTouchesAsync();
+    }
+
+    // The phone app's icon (AppTouches): its number is what the menu is counting, and the shortcuts
+    // under it are this phone's tabs. Sent whenever the menu changes; the script only passes on
+    // what is new, and does nothing at all outside the app.
+    private void OnShellChanged() => _ = InvokeAsync(SendAppTouchesAsync);
+
+    private async Task SendAppTouchesAsync()
+    {
+        // No menu yet: nothing is known, which is not the same as nothing to show.
+        if (_shellModule is null || Shell.Sections.Count == 0)
+        {
+            return;
+        }
+
+        List<NavItem> links = Shell.AllLinks().Select(x => x.Item).ToList();
+
+        await InvokeShellAsync("setAppBadge", AppTouches.BadgeCount(links));
+        await InvokeShellAsync("setAppShortcuts", AppTouches.Shortcuts(PhoneTabs.Resolve(_chosenTabs, links)));
+    }
 
     private async Task OpenPaletteAsync()
     {
@@ -310,7 +401,10 @@ else
         if (HttpContext is not null)
         {
             IsLanyardApp = Lanyard.Application.Services.MobileApp.LanyardAppWelcome.IsLanyardApp(HttpContext.Request.Headers.UserAgent.ToString());
+            PhoneTabsCookie = HttpContext.Request.Cookies[PhoneTabs.CookieName];
         }
+
+        _chosenTabs = PhoneTabs.Parse(PhoneTabsCookie);
 
         _lastPath = ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
 
@@ -318,6 +412,7 @@ else
         DemoBranding.Changed += OnDemoBrandingChanged;
         SeasonalThemeState.Changed += OnSeasonalThemeChanged;
         NavigationManager.LocationChanged += OnLocationChanged;
+        Shell.Changed += OnShellChanged;
     }
 
     private Task OnSeasonalThemeChanged() => InvokeAsync(ApplyBrandingAsync);
@@ -333,6 +428,23 @@ else
         StateHasChanged();
 
         string path = ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(e.Location));
+
+        if (_refreshAsked is string asked)
+        {
+            // Only the move the pull asked for: if a leave guard kept them here and they then went
+            // somewhere else, that isn't a refresh.
+            _refreshAsked = null;
+
+            if (string.Equals(asked, e.Location, StringComparison.Ordinal))
+            {
+                // The page reads everything again, so a removal still waiting behind Undo is
+                // saved first, as it is when they go to another page.
+                await _undoService.FlushAsync();
+
+                _refresh++;
+                StateHasChanged();
+            }
+        }
 
         if (path != _lastPath)
         {
@@ -374,6 +486,7 @@ else
             bool isApple = await _shellModule.InvokeAsync<bool>("init", _shellRef);
             _shortcutLabel = isApple ? "⌘K" : "Ctrl K";
             await RevealCurrentLinkAsync();
+            await SendAppTouchesAsync();
         }
         catch (JSDisconnectedException) { }
 
@@ -560,6 +673,7 @@ else
         DemoBranding.Changed -= OnDemoBrandingChanged;
         SeasonalThemeState.Changed -= OnSeasonalThemeChanged;
         NavigationManager.LocationChanged -= OnLocationChanged;
+        Shell.Changed -= OnShellChanged;
 
         if (_shellModule is not null)
         {

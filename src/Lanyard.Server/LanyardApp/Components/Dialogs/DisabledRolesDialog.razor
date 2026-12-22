@@ -14,10 +14,12 @@
     <ChildContent>
         @if (_roles is null)
         {
-            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                <FluentSpinner />
-                <FluentText>Loading...</FluentText>
-            </FluentStack>
+            <LyLoading Count="3">
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                    <FluentSpinner />
+                    <FluentText>Loading...</FluentText>
+                </FluentStack>
+            </LyLoading>
         }
         else if (!_roles.Any())
         {

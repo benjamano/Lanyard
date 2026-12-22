@@ -285,6 +285,9 @@ else
         conflictingRules = ruleResult.IsSuccess ? ruleResult.Data ?? [] : [];
 
         schedule = scheduleResult.Data;
+
+        // A part of the day waiting out its Undo toast is as good as deleted.
+        schedule.Dayparts.RemoveAll(x => _undoService.IsHeld(UndoKey.For<MusicDaypart>(x.Id)));
     }
 
     private async Task SetEnabledAsync(bool isEnabled)
@@ -317,6 +320,9 @@ else
             return;
         }
 
+        // A part of the day that's on its way out would still clash with the times about to be saved.
+        await _undoService.FlushAsync();
+
         DialogResult result = await _dialogService.ShowDialogAsync<AddEditMusicDaypartDialog>(options =>
         {
             options.Width = "520px";
@@ -341,6 +347,27 @@ else
     {
         if (scope is null || locationId is not int location || currentUserId is null)
         {
+            return;
+        }
+
+        // The preview look doesn't ask first: it leaves the week at once, and is deleted when the
+        // Undo toast goes. The kiosks keep to it until then.
+        if (_undoService.IsAvailable)
+        {
+            LocationScope deleteScope = scope;
+            string deletedBy = currentUserId;
+
+            if (!_undoService.Hold(
+                $"Deleted “{daypart.Name}”",
+                UndoKey.For<MusicDaypart>(daypart.Id),
+                () => _musicScheduleService.DeleteDaypartAsync(deleteScope, location, daypart.Id, deletedBy),
+                $"Couldn't delete “{daypart.Name}”",
+                EventCallback.Factory.Create(this, LoadAsync)))
+            {
+                return;
+            }
+
+            schedule?.Dayparts.RemoveAll(x => x.Id == daypart.Id);
             return;
         }
 

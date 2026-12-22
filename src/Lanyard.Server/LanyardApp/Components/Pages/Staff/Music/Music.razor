@@ -259,7 +259,8 @@
             return;
         }
 
-        _playlists = result.Data;
+        _loadedPlaylists = result.Data;
+        _playlists = WithoutSongsBeingRemoved(_loadedPlaylists);
 
         if (_selectedPlaylistId is Guid id && _playlists.All(x => x.Id != id))
         {
@@ -286,8 +287,45 @@
             return;
         }
 
-        _tracks = result.Data;
+        _tracks = result.Data.Where(x => !_undoService.IsHeld(RemovalKey(id, x.SongId))).ToList();
     }
+
+    #region Songs waiting out an Undo
+
+    // Songs taken off a playlist whose Undo toast is still up. Until it goes they're still in the
+    // playlist as far as the database knows, so every load leaves them out, here and in the
+    // playlist's count and running time.
+    private readonly List<(Guid PlaylistId, PlaylistTrack Track)> _removing = [];
+
+    // The playlists as last loaded, before those songs are taken off their totals.
+    private IReadOnlyList<PlaylistOverview> _loadedPlaylists = [];
+
+    private static string RemovalKey(Guid playlistId, Guid songId) => UndoKey.For<PlaylistTrack>(playlistId, songId);
+
+    private IReadOnlyList<PlaylistOverview> WithoutSongsBeingRemoved(IReadOnlyList<PlaylistOverview> playlists)
+    {
+        _removing.RemoveAll(x => !_undoService.IsHeld(RemovalKey(x.PlaylistId, x.Track.SongId)));
+
+        if (_removing.Count == 0)
+        {
+            return playlists;
+        }
+
+        return playlists.Select(playlist =>
+        {
+            List<PlaylistTrack> gone = _removing.Where(x => x.PlaylistId == playlist.Id).Select(x => x.Track).ToList();
+
+            return gone.Count == 0
+                ? playlist
+                : playlist with
+                {
+                    SongCount = Math.Max(0, playlist.SongCount - gone.Count),
+                    TotalSeconds = Math.Max(0, playlist.TotalSeconds - gone.Sum(x => x.DurationSeconds))
+                };
+        }).ToList();
+    }
+
+    #endregion
 
     #region Live updates
 
@@ -466,6 +504,9 @@
             return;
         }
 
+        // The kiosk plays the playlist as it is saved, which has to be the one on screen.
+        await _undoService.FlushAsync();
+
         Result<bool> result;
         if (shuffle)
         {
@@ -532,6 +573,8 @@
             return;
         }
 
+        await _undoService.FlushAsync();
+
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Delete playlist";
@@ -562,6 +605,10 @@
 
     private async Task AddToPlaylistAsync(MusicTrackList.MusicRow row)
     {
+        // A song that's on its way out of a playlist is still in it until its Undo toast goes, so
+        // settle that first: adding, moving and deleting all work on what the playlist really holds.
+        await _undoService.FlushAsync();
+
         await _dialogService.ShowDialogAsync<AddToPlaylistDialog>(options =>
         {
             options.Width = "min(440px, 95vw)";
@@ -576,6 +623,12 @@
     {
         if (SelectedPlaylist is not { } playlist)
         {
+            return;
+        }
+
+        if (_undoService.IsAvailable)
+        {
+            RemoveWithUndo(playlist, row);
             return;
         }
 
@@ -605,12 +658,43 @@
         await LoadPlaylistsAsync();
     }
 
+    // The preview look doesn't ask first. The song leaves the list at once and the playlist when
+    // the Undo toast goes; a kiosk playing the playlist keeps it until then.
+    private void RemoveWithUndo(PlaylistOverview playlist, MusicTrackList.MusicRow row)
+    {
+        if (_tracks?.FirstOrDefault(x => x.SongId == row.SongId) is not PlaylistTrack track)
+        {
+            return;
+        }
+
+        if (!_undoService.Hold(
+            $"Removed “{row.Name}” from “{playlist.Name}”",
+            RemovalKey(playlist.Id, row.SongId),
+            () => _playlistService.RemoveSongFromPlaylistAsync(playlist.Id, row.SongId),
+            $"Couldn't remove “{row.Name}”",
+            EventCallback.Factory.Create(this, async () =>
+            {
+                await LoadPlaylistsAsync();
+                await LoadTracksAsync();
+            })))
+        {
+            return;
+        }
+
+        _removing.Add((playlist.Id, track));
+        _tracks = _tracks.Where(x => x.SongId != row.SongId).ToList();
+        _playlists = WithoutSongsBeingRemoved(_loadedPlaylists);
+    }
+
     private async Task MoveSongAsync((Guid SongId, int Index) move)
     {
         if (_selectedPlaylistId is not Guid playlistId || _tracks is null)
         {
             return;
         }
+
+        // The position is counted along the list on screen, which has to match the saved one.
+        await _undoService.FlushAsync();
 
         // Show the new order straight away; the saved order follows via the library event.
         List<PlaylistTrack> reordered = _tracks.ToList();
