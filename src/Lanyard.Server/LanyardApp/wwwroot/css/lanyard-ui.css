@@ -1935,7 +1935,8 @@ button.ly-list-row {
     max-width: min(560px, 100%);
     min-height: 44px;
     padding: 6px 6px 6px 14px;
-    border-radius: var(--ly-r-full);
+    /* Fully round at one line. With a second line it keeps these corners and stops being a pill. */
+    border-radius: 24px;
     background: var(--ly-inverse);
     color: var(--ly-on-inverse);
     box-shadow: var(--ly-shadow-md);
@@ -1951,11 +1952,16 @@ button.ly-list-row {
 
 .ly-undo > .ly-icon { flex: none; }
 
+/* A long name takes a second line before it is cut short: on a phone one line is about thirty
+   characters, which most "Removed X from Y" messages are longer than. */
 .ly-undo-text {
+    display: -webkit-box;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
 }
 
 .ly-undo-ring {
