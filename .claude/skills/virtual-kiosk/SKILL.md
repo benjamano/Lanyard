@@ -57,7 +57,7 @@ What there is to use, all in `VirtualKioskScenario`:
 
 - `StartKiosk()` starts the kiosk app, and `StartKiosk("LanyardClient.Watchdog.exe")` starts it the way a venue PC does. `kiosk.KillAsync()` is a power cut.
 - `PairAsync`, `ShowAsync` and `PlayAsync` pair it, give it a show and start a playlist. For anything else, `Server.AsAdminAsync(services => ...)` runs any server service signed in as the Admin.
-- `SeeAsync(colour, caption)` waits until the screen is filled edge to edge with a colour and keeps a picture. Give each scene its own plain colour, so there's no doubt which one is showing.
+- `SeeAsync(colour, caption)` waits until the screen is filled edge to edge with a colour and nothing is in front of it, then keeps a picture. Give each scene its own plain colour, so there's no doubt which one is showing.
 - `SoundRecorder.Start()`, then `StopListening(recorder).AssertPlayedThrough(...)`. Each test song is one steady tone, so the recording says which song played when, and a single missed sound buffer (60 ms) shows up as a gap.
 - `Cable.Unplug()` is the network going quiet, which takes the kiosk up to 30 seconds to notice. `Cable.Cut()` drops every connection at once. `Cable.PlugIn()` puts it back. `ReleaseNewServerAsync` swaps the server for a new one.
 - `kiosk.Output.WaitForAsync("words from its log", timeout, after)` is for timing, not for proof. The log says what the kiosk thinks it did.
@@ -70,7 +70,11 @@ Two rules keep scenarios worth having:
 
 Do what an Admin does through services, not by clicking through pages. The pages change often; the kiosk doesn't care.
 
-Every scenario also fails if the kiosk app ends up with a message box open, because nobody at a venue is there to press OK.
+Every scenario also fails if the kiosk app ends up with a message box open, because nobody at a venue is there to press OK. There is one exception for now: on a PC that has never had a lighting adapter, the lighting driver's own library opens boxes naming `FTD2XX.DLL`. `SeeAsync` closes those before it looks at the screen, so they don't hide what a scenario is really about. When the kiosk app stops opening them, delete `CloseLightingDriverMessages` so that they fail a scenario like any other box.
+
+## Scenarios that are switched off
+
+A scenario marked `[Ignore]` is a fault the kiosk app has today, not a flaky test. Its reason says what goes wrong. If you fix that fault, take the `[Ignore]` off in the same PR, and the run proves the fix. Don't switch off a scenario just because it went red.
 
 ## What it can't see
 

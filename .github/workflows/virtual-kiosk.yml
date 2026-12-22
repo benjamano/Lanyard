@@ -57,17 +57,18 @@ jobs:
         with:
           dotnet-version: '10.x'
 
-      - name: Make this machine a venue PC
-        shell: powershell
-        timeout-minutes: 5
-        run: .github/scripts/virtual-kiosk/prepare-pc.ps1
-
       # The same as release.yml.
       - name: Build the kiosk app the way a release does
         run: dotnet publish src/Lanyard.Client/Lanyard.Client.csproj -c Release -r win-x64 --self-contained -o ./publish
 
       - name: Build the server and the scenarios
         run: dotnet build src/Lanyard.Tests/Lanyard.Tests.csproj -c Release
+
+      # After the builds, by which time Windows has finished starting and shown any notices it has.
+      - name: Make this machine a venue PC
+        shell: powershell
+        timeout-minutes: 5
+        run: .github/scripts/virtual-kiosk/prepare-pc.ps1
 
       - name: Run the scenarios
         timeout-minutes: 25

@@ -19,12 +19,14 @@ internal static class Desktop
     private const uint CloseMessage = 0x0010;
     private const string MessageBoxClass = "#32770";
     private const int MessageBoxTextId = 0xFFFF;
+    private const uint WholeWindow = 2;
     private static readonly nint PerMonitorAwareV2 = -4;
 
-    public static DesktopScreenshot TakeScreenshot()
+    // Every so many pixels, which is closer together than any window is small.
+    private const int LookEvery = 40;
+
+    public static DesktopScreenshot TakeScreenshot() => InRealPixels(() =>
     {
-        // Without this, Windows tells the test host about a smaller screen when text is scaled up.
-        nint previousAwareness = SetThreadDpiAwarenessContext(PerMonitorAwareV2);
         nint screen = 0;
         nint memory = 0;
         nint picture = 0;
@@ -76,9 +78,37 @@ internal static class Desktop
             if (memory != 0) DeleteDC(memory);
             if (picture != 0) DeleteObject(picture);
             if (screen != 0) ReleaseDC(0, screen);
-            SetThreadDpiAwarenessContext(previousAwareness);
         }
-    }
+    });
+
+    // Null if all there is to see is one window of this program's, filling the screen, or else what's
+    // in front of it. A message box in the middle of a show leaves its edges just as they should be.
+    public static string? InFrontOf(string processName) => InRealPixels(() =>
+    {
+        HashSet<uint> processes = IdsOf(processName);
+        int width = GetSystemMetrics(ScreenWidthMetric);
+        int height = GetSystemMetrics(ScreenHeightMetric);
+
+        for (int y = LookEvery / 2; y < height; y += LookEvery)
+        {
+            for (int x = LookEvery / 2; x < width; x += LookEvery)
+            {
+                // The point is usually in some part of a window: a button, or the browser in the kiosk's.
+                nint window = GetAncestor(WindowFromPoint(new ScreenPoint { X = x, Y = y }), WholeWindow);
+                GetWindowThreadProcessId(window, out uint process);
+                GetWindowRect(window, out ScreenArea area);
+
+                bool fillsTheScreen = area.Left <= 0 && area.Top <= 0 && area.Right >= width && area.Bottom >= height;
+
+                if (!processes.Contains(process) || !fillsTheScreen)
+                {
+                    return $"\"{WordsOn(window)}\" ({NameOf(process)}) is in front of it";
+                }
+            }
+        }
+
+        return null;
+    });
 
     // A venue PC has nothing else open. Only minimises, so a developer's windows are still there.
     public static void MinimiseEverything()
@@ -95,7 +125,7 @@ internal static class Desktop
     // holds up whatever opened it until somebody presses OK.
     public static IReadOnlyList<OpenMessageBox> MessageBoxesOf(string processName)
     {
-        HashSet<uint> processes = [.. Process.GetProcessesByName(processName).Select(x => (uint)x.Id)];
+        HashSet<uint> processes = IdsOf(processName);
         List<OpenMessageBox> boxes = [];
 
         EnumWindows((window, _) =>
@@ -104,8 +134,7 @@ internal static class Desktop
 
             if (processes.Contains(process) && IsWindowVisible(window) && ClassOf(window) == MessageBoxClass)
             {
-                string words = TextOf(GetDlgItem(window, MessageBoxTextId));
-                boxes.Add(new OpenMessageBox(window, words.Length > 0 ? words : TextOf(window)));
+                boxes.Add(new OpenMessageBox(window, WordsOn(window)));
             }
 
             return true;
@@ -115,6 +144,42 @@ internal static class Desktop
     }
 
     public static void Close(OpenMessageBox box) => PostMessage(box.Window, CloseMessage, 0, 0);
+
+    // Without this, Windows tells the test host about a smaller screen when text is scaled up.
+    private static T InRealPixels<T>(Func<T> look)
+    {
+        nint previousAwareness = SetThreadDpiAwarenessContext(PerMonitorAwareV2);
+
+        try
+        {
+            return look();
+        }
+        finally
+        {
+            SetThreadDpiAwarenessContext(previousAwareness);
+        }
+    }
+
+    private static HashSet<uint> IdsOf(string processName) => [.. Process.GetProcessesByName(processName).Select(x => (uint)x.Id)];
+
+    private static string NameOf(uint process)
+    {
+        try
+        {
+            return Process.GetProcessById((int)process).ProcessName;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return "a program that has closed since";
+        }
+    }
+
+    // What a message box says, or any other window's title.
+    private static string WordsOn(nint window)
+    {
+        string words = ClassOf(window) == MessageBoxClass ? TextOf(GetDlgItem(window, MessageBoxTextId)) : string.Empty;
+        return words.Length > 0 ? words : TextOf(window);
+    }
 
     private static string ClassOf(nint window)
     {
@@ -147,6 +212,22 @@ internal static class Desktop
         public uint ColoursImportant;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScreenPoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScreenArea
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
     [DllImport("user32.dll")]
     private static extern nint SetThreadDpiAwarenessContext(nint context);
 
@@ -172,6 +253,16 @@ internal static class Desktop
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+
+    [DllImport("user32.dll")]
+    private static extern nint WindowFromPoint(ScreenPoint point);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetAncestor(nint window, uint which);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(nint window, out ScreenArea area);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

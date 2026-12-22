@@ -1,6 +1,6 @@
 # Turns one of GitHub's Windows machines into something like a venue PC, for the virtual kiosk: a
-# full HD screen, a sound card, and a Postgres server for Lanyard. Run it with Windows PowerShell
-# (Set-DisplayResolution isn't in PowerShell 7).
+# full HD screen with no notices on it, a sound card, and a Postgres server for Lanyard. Run it with
+# Windows PowerShell (Set-DisplayResolution isn't in PowerShell 7).
 #
 # Only for a machine that's thrown away afterwards, and it checks: it makes the machine trust a
 # certificate made here, so that Windows will install the sound driver without asking anyone.
@@ -22,6 +22,13 @@ Add-Type -AssemblyName System.Windows.Forms
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Write-Host "The screen is $($bounds.Width)x$($bounds.Height)"
 if ($bounds.Width -ne 1920 -or $bounds.Height -ne 1080) { throw 'The screen should be 1920x1080.' }
+
+# Windows greets some of these machines with a notice about their paging file, which the show can end
+# up behind. No venue PC would have it.
+foreach ($notice in Get-Process | Where-Object { $_.MainWindowTitle -eq 'System Properties' }) {
+    Write-Host "Closing a Windows notice ($($notice.ProcessName))"
+    Stop-Process $notice
+}
 Write-Host '::endgroup::'
 
 # Scream is a sound card that exists only in software. Its publisher's certificate ran out in 2023,

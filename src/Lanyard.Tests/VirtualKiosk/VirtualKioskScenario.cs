@@ -121,13 +121,16 @@ public abstract class VirtualKioskScenario
                 TakeFailurePicture();
             }
 
-            // Newest first: the kiosk goes before the server it talks to, and that before its database.
-            foreach (IAsyncDisposable started in Enumerable.Reverse(_started))
+            await KeepingFailureAsync(async () =>
             {
-                await started.DisposeAsync();
-            }
+                // Newest first: the kiosk goes before the server it talks to, and that before its database.
+                foreach (IAsyncDisposable started in Enumerable.Reverse(_started))
+                {
+                    await started.DisposeAsync();
+                }
 
-            KioskProfile.Delete();
+                KioskProfile.Delete();
+            });
         }
         finally
         {
@@ -314,7 +317,8 @@ public abstract class VirtualKioskScenario
         return recording;
     }
 
-    // Waits for the screen to be filled edge to edge with a colour, then keeps a picture of it.
+    // Waits for the screen to be filled edge to edge with a colour and nothing to be in front of it,
+    // then keeps a picture.
     private protected async Task SeeAsync(SKColor colour, string caption)
     {
         DateTime giveUpAt = DateTime.UtcNow + SeeTimeout;
@@ -330,8 +334,13 @@ public abstract class VirtualKioskScenario
             // Mostly that colour too: a broken page can have the right edges and nothing inside.
             if (wrong is null && share > 0.6)
             {
-                KeepPicture(screen, caption);
-                return;
+                wrong = Desktop.InFrontOf(KioskProfile.ClientProcessName);
+
+                if (wrong is null)
+                {
+                    KeepPicture(screen, caption);
+                    return;
+                }
             }
 
             // The show may be on another scene by the time this gives up, so say how near it came.
@@ -441,7 +450,8 @@ public abstract class VirtualKioskScenario
         }
         catch (Exception ex) when (ex is not AssertInconclusiveException)
         {
-            _failure = ex is VirtualKioskException or AssertFailedException ? ex.Message : ex.ToString();
+            // The first one is what went wrong; a clean-up that fails after it is only the result.
+            _failure ??= ex is VirtualKioskException or AssertFailedException ? ex.Message : ex.ToString();
             throw;
         }
     }
@@ -469,7 +479,7 @@ public abstract class VirtualKioskScenario
     {
         ReportScenario report = new(
             TestContext.TestDisplayName ?? TestContext.TestName!,
-            TestContext.CurrentTestOutcome == UnitTestOutcome.Passed,
+            _failure is null && TestContext.CurrentTestOutcome == UnitTestOutcome.Passed,
             _clock.Elapsed.TotalSeconds,
             _failure,
             _notes,
