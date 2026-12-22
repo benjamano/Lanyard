@@ -90,12 +90,15 @@ The recipe (`RotaHolidays.razor` is the shortest real one):
 ```csharp
 if (_undoService.IsAvailable)   // false in the classic look and on kiosk and clock-in screens
 {
-    _undoService.Hold(
+    if (!_undoService.Hold(
         $"Removed {holiday.Name}",                                         // what the toast says
         UndoKey.For<RotaHoliday>(holiday.Id),                              // marks the row as on its way out
         () => _holidayService.RemoveHolidayAsync(scope, holiday.Id, userId), // runs when the toast goes
         $"Couldn't remove {holiday.Name}",                                 // shown with the service's reason if that fails
-        EventCallback.Factory.Create(this, LoadAsync));                    // after Undo, or a failure: load the list again
+        EventCallback.Factory.Create(this, LoadAsync)))                    // after Undo, or a failure: load the list again
+    {
+        return;                                                            // a double-click: see rule 4
+    }
 
     holidays.Remove(holiday);                                              // off the screen now
     return;
@@ -104,7 +107,7 @@ if (_undoService.IsAvailable)   // false in the classic look and on kiosk and cl
 // ...then whatever the classic look has always done: a dialog, or asking on the row.
 ```
 
-Three rules keep it honest:
+Four rules keep it honest:
 
 1. **Loads leave held rows out**, or a reload inside the eight seconds brings the row back:
    `.Where(x => !_undoService.IsHeld(UndoKey.For<RotaHoliday>(x.Id)))`.
@@ -114,13 +117,21 @@ Three rules keep it honest:
 3. **The held call only touches services**, with everything it needs captured beforehand. It can run
    after the page has gone: leaving the page, closing the tab and stopping the server all carry it
    out instead of dropping it.
+4. **When `Hold` returns false, leave the row where it is.** It does for one click or key press
+   landing twice: the row is already on its way out, or this is a second removal within half a second
+   of the last (`UndoService.RepeatGuard`). The list has moved up by then, so the second click of a
+   double-click lands on the next row, and taking it would save the first removal for good.
+
+A page whose tabs read the same rows flushes when the tab changes, as `TrainingDashboard.razor` does:
+changing tab isn't a navigation, so nothing else would.
 
 If the service can refuse for a reason the page can already see (a voice preset announcements still
 use), check that first and take the dialog path, so the refusal isn't news eight seconds later.
 
-Resting the pointer or the keyboard on the toast stops its clock, for a minute at most
-(`UndoService.LongestPause`). `UndoService.Window` and `--ly-undo-window` in `lanyard-ui.css` have to
-match. The toast lifts itself above a save bar and above the Music page's small player; anything else
+Resting the pointer or the keyboard on the toast stops its clock, and so does anything that covers it
+(an open dialog), for a minute at most in all (`UndoService.LongestPause`). `LyLeaveGuard` tells the
+toast while it is asking "Leave without saving?", so choosing Stay keeps Undo. `UndoService.Window`
+and `--ly-undo-window` in `lanyard-ui.css` have to match. The toast lifts itself above a save bar and above the Music page's small player; anything else
 that sits along the bottom of a page needs a line beside those two in the CSS.
 
 ## Moving a page off Fluent

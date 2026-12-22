@@ -19,7 +19,7 @@
 
     <LyCard Class="td-card">
         <div class="training-tabs-host">
-            <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
+            <FluentTabs ActiveTabId="@activeTabId" ActiveTabIdChanged="@OnTabChangedAsync" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
                 <FluentTab Id="dash-by-course" Header="By course" IconStart="@(new Icons.Regular.Size16.Board())">
                     <ByCourseTrainingTab />
                 </FluentTab>
@@ -49,7 +49,7 @@ else
     </FluentStack>
 
     <div class="training-tabs-host">
-        <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
+        <FluentTabs ActiveTabId="@activeTabId" ActiveTabIdChanged="@OnTabChangedAsync" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
             <FluentTab Id="dash-by-course" Header="By Course" IconStart="@(new Icons.Regular.Size16.Board())">
                 <ByCourseTrainingTab />
             </FluentTab>
@@ -81,7 +81,7 @@ else
 
     protected override void OnParametersSet()
     {
-        // Seeded once - after that, tab clicks own this via @bind-ActiveTabId.
+        // Seeded once - after that, tab clicks own this via OnTabChangedAsync.
         activeTabId ??= Tab switch
         {
             "by-person" => "dash-by-person",
@@ -90,6 +90,14 @@ else
             "analytics" => "dash-analytics",
             _ => "dash-by-course"
         };
+    }
+
+    // The other tabs read the same assignments as "By course", so one that is still waiting out its
+    // Undo toast is settled before they do. Changing tab isn't a navigation, which would settle it.
+    private async Task OnTabChangedAsync(string? id)
+    {
+        activeTabId = id;
+        await _undoService.FlushAsync();
     }
 
     // Maps each dashboard tab to the Training Help topic that documents it.

@@ -317,12 +317,15 @@
         {
             string person = GetUserName(assignment.UserId);
 
-            _undoService.Hold(
+            if (!_undoService.Hold(
                 $"Unassigned {person}",
                 UndoKey.For<CourseAssignment>(assignment.Id),
                 () => _courseAssignmentService.UnassignAsync(assignment.Id),
                 $"Couldn't unassign {person}",
-                EventCallback.Factory.Create(this, () => LoadAssignmentsAsync(showLoading: false)));
+                EventCallback.Factory.Create(this, () => LoadAssignmentsAsync(showLoading: false))))
+            {
+                return;
+            }
 
             assignments.Remove(assignment);
             RebuildGroupedAssignments();

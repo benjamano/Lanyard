@@ -142,6 +142,121 @@ public class UndoServiceTests
     }
 
     [TestMethod]
+    public async Task Offer_ForARowAlreadyOnItsWayOut_IsIgnored_AndTheFirstCanStillBeUndone()
+    {
+        // The click that removed it arriving twice: a slow connection hasn't taken the row off
+        // their screen yet, so they press again.
+        UndoService undo = CreateService();
+        Probe first = new();
+        Probe again = new();
+        Assert.IsTrue(undo.Offer(first.Hold()));
+        long shown = undo.Current!.Id;
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        Assert.IsFalse(undo.Offer(again.Hold()));
+
+        Assert.AreEqual(0, first.Commits, "The first must not be settled by its own echo.");
+        Assert.AreEqual(shown, undo.Current?.Id, "Still the first toast, with the time it had left.");
+        Assert.IsTrue(undo.IsHeld(Key));
+
+        _time.Advance(UndoService.Window - TimeSpan.FromSeconds(2) - TimeSpan.FromMilliseconds(1));
+        Assert.AreEqual(0, first.Commits);
+
+        Assert.IsTrue(await undo.UndoAsync());
+        _time.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.AreEqual(0, first.Commits);
+        Assert.AreEqual(0, again.Commits);
+        Assert.IsFalse(undo.IsHeld(Key));
+    }
+
+    [TestMethod]
+    public async Task Offer_ForARowStillBeingSaved_IsIgnored_UntilItHasLanded()
+    {
+        UndoService undo = CreateService();
+        TaskCompletionSource<string?> saving = new();
+        Probe again = new();
+        undo.Offer(new UndoRequest { Message = "Deleted “Fire drill”", Keys = [Key], Commit = () => saving.Task });
+        _time.Advance(UndoService.Window);
+        Assert.IsTrue(undo.IsHeld(Key), "Held until the save has landed.");
+
+        Assert.IsFalse(undo.Offer(again.Hold()));
+        Assert.IsNull(undo.Current);
+
+        saving.SetResult("It's pinned to Home.");
+        await undo.FlushAsync();
+
+        // It failed, so the row is back on the page and can be removed again.
+        Assert.IsTrue(undo.Offer(again.Hold()));
+    }
+
+    [TestMethod]
+    public void Offer_RightAfterAnother_IsIgnored_SoADoubleClickCannotSettleTheFirst()
+    {
+        // The first click takes the row away and the next row moves up under the pointer, so the
+        // second click of a double-click lands on a different row.
+        UndoService undo = CreateService();
+        Probe first = new();
+        Probe second = new();
+        undo.Offer(first.Hold("Deleted “One”", "Announcement:1"));
+        _time.Advance(UndoService.RepeatGuard - TimeSpan.FromMilliseconds(1));
+
+        Assert.IsFalse(undo.Offer(second.Hold("Deleted “Two”", "Announcement:2")));
+
+        Assert.AreEqual(0, first.Commits);
+        Assert.AreEqual("Deleted “One”", undo.Current?.Message);
+        Assert.IsFalse(undo.IsHeld("Announcement:2"), "The page leaves the second row where it is.");
+
+        // A deliberate second removal still goes through, and settles the first as before.
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.IsTrue(undo.Offer(second.Hold("Deleted “Two”", "Announcement:2")));
+        Assert.AreEqual(1, first.Commits);
+        Assert.AreEqual("Deleted “Two”", undo.Current?.Message);
+    }
+
+    [TestMethod]
+    public void Offer_ThatWasIgnored_DoesNotMoveTheGuardOn()
+    {
+        // Someone clicking steadily, a little too fast, still gets every other click through.
+        UndoService undo = CreateService();
+        undo.Offer(new Probe().Hold(key: "Announcement:1"));
+
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        Assert.IsFalse(undo.Offer(new Probe().Hold(key: "Announcement:2")));
+
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        Assert.IsTrue(undo.Offer(new Probe().Hold(key: "Announcement:3")));
+    }
+
+    [TestMethod]
+    public void Hold_SaysWhetherItWasTakenUp()
+    {
+        UndoService undo = CreateService();
+        Func<Task<Result<bool>>> delete = () => Task.FromResult(Result<bool>.Ok(true));
+
+        Assert.IsTrue(undo.Hold("Deleted “One”", "Announcement:1", delete, "Couldn't delete “One”", default));
+        Assert.IsFalse(undo.Hold("Deleted “Two”", "Announcement:2", delete, "Couldn't delete “Two”", default));
+    }
+
+    [TestMethod]
+    public void DecidingToLeave_LastsUntilEveryLeaveGuardHasAnswered()
+    {
+        UndoService undo = CreateService();
+        Assert.IsFalse(undo.IsDecidingToLeave);
+
+        IDisposable one = undo.DecidingToLeave();
+        IDisposable two = undo.DecidingToLeave();
+        Assert.IsTrue(undo.IsDecidingToLeave);
+
+        one.Dispose();
+        one.Dispose();
+        Assert.IsTrue(undo.IsDecidingToLeave, "Answering twice doesn't answer for the other guard.");
+
+        two.Dispose();
+        Assert.IsFalse(undo.IsDecidingToLeave);
+    }
+
+    [TestMethod]
     public async Task Flush_DoesItNow_AndWaitsUntilItIsDone()
     {
         UndoService undo = CreateService();
@@ -367,6 +482,7 @@ public class UndoServiceTests
                 return firstSaving.Task;
             }
         });
+        _time.Advance(UndoService.RepeatGuard);
         undo.Offer(new UndoRequest
         {
             Message = "Deleted “Two”",
@@ -485,6 +601,7 @@ public class UndoServiceTests
         await undo.UndoAsync();
         Assert.AreEqual(0, shutdown.Waiting);
 
+        _time.Advance(UndoService.RepeatGuard);
         undo.Offer(probe.Hold());
         undo.Dispose();
         Assert.AreEqual(0, shutdown.Waiting);

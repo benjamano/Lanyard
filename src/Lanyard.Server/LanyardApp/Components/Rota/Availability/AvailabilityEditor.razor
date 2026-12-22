@@ -236,12 +236,15 @@
 
         actionError = null;
 
-        _undoService.Hold(
+        if (!_undoService.Hold(
             $"Removed {when}",
             UndoKey.For<StaffAvailability>(row.Id),
             () => _availabilityService.RemoveAsync(removeScope, row.Id, removedBy),
             $"Couldn't remove {when}",
-            EventCallback.Factory.Create(this, async () => { await LoadRowsAsync(); }));
+            EventCallback.Factory.Create(this, async () => { await LoadRowsAsync(); })))
+        {
+            return;
+        }
 
         rows?.Remove(row);
     }

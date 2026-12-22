@@ -425,12 +425,15 @@ else
             return;
         }
 
-        _undoService.Hold(
+        if (!_undoService.Hold(
             $"Deleted “{announcement.Title}”",
             UndoKey.For<Announcement>(announcement.Id),
             () => _announcementService.DeleteAnnouncementAsync(announcement.Id, scope),
             $"Couldn't delete “{announcement.Title}”",
-            EventCallback.Factory.Create(this, () => LoadAnnouncementsAsync(showLoading: false)));
+            EventCallback.Factory.Create(this, () => LoadAnnouncementsAsync(showLoading: false))))
+        {
+            return;
+        }
 
         _announcements.Remove(announcement);
     }

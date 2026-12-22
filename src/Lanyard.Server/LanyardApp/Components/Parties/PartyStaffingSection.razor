@@ -187,12 +187,15 @@
         string removedBy = actingUser.Data;
         string what = $"“+{rule.StaffCount} {rule.StaffPosition?.Name ?? "Position"}”";
 
-        _undoService.Hold(
+        if (!_undoService.Hold(
             $"Removed {what} from {GroupLabel(rule.HireKind, rule.PartyType)}",
             UndoKey.For<PartyStaffingRule>(rule.Id),
             () => _partyStaffingService.RemoveRuleAsync(removeScope, rule.Id, removedBy),
             $"Couldn't remove {what}",
-            EventCallback.Factory.Create(this, LoadAsync));
+            EventCallback.Factory.Create(this, LoadAsync)))
+        {
+            return;
+        }
 
         rules?.Remove(rule);
     }

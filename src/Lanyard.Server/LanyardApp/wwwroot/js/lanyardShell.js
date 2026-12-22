@@ -72,10 +72,25 @@ const onKeyDown = event => {
     }
 };
 
+// A key held down repeats, and on a button every repeat is another press. With Undo on offer the
+// list has just moved up under the keyboard's place, so a held Enter would remove row after row,
+// each one settling the row before it. While the toast is up, a held key presses a button once.
+// On the way down (capture), so it gets there before the button's own handling.
+const isButton = element =>
+    element instanceof HTMLElement && element.matches('button, a[href], summary, [role="button"], fluent-button, fluent-anchor-button, fluent-menu-item');
+
+const onHeldKey = event => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ') && document.querySelector('.ly-undo-btn') && event.composedPath().some(isButton)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+};
+
 // Returns whether this is an Apple device, so the shortcut hint can read "⌘K" rather than "Ctrl K".
 export function init(dotnetRef) {
     shell = dotnetRef;
     document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', onHeldKey, true);
     desktop.addEventListener('change', onWidthChange);
     syncTheme();
 
@@ -85,6 +100,8 @@ export function init(dotnetRef) {
 
 export function dispose() {
     document.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('keydown', onHeldKey, true);
+    clearInterval(undoWatch);
     desktop.removeEventListener('change', onWidthChange);
     shell = null;
 }
@@ -121,6 +138,39 @@ export function restoreFocus() {
             document.getElementById('main-content')?.focus({ preventScroll: true });
         }
     }, 80);
+}
+
+// The Undo toast's clock waits while nobody can reach its button: a dialog is open over the page,
+// or something else is on top of it. Only the browser can tell, so this looks a few times a second
+// for as long as Undo is on offer, and tells LyUndoToast when the answer changes.
+let undoWatch = 0;
+
+export function watchUndo(toast, id) {
+    clearInterval(undoWatch);
+
+    let covered = false;
+
+    const watch = setInterval(() => {
+        const button = document.querySelector('.ly-undo-btn');
+
+        if (!button) {
+            clearInterval(watch);
+            return;
+        }
+
+        // What a click on the middle of the button would land on. Under a dialog that is the
+        // dialog, wherever on the page it is drawn.
+        const box = button.getBoundingClientRect();
+        const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        const now = !top?.closest('.ly-undo');
+
+        if (now !== covered) {
+            covered = now;
+            toast.invokeMethodAsync('SetCovered', id, covered).catch(() => clearInterval(watch));
+        }
+    }, 250);
+
+    undoWatch = watch;
 }
 
 // bootCloak.js marks <html> with the theme before first paint; the theme service only updates

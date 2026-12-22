@@ -6,7 +6,10 @@
 
    The region is always there, so a screen reader hears each message as it arrives. Ctrl+Z (Cmd+Z)
    presses Undo too, unless you're typing: see lanyardShell.js. The toast never takes the keyboard:
-   the button is a long way from the row, and Enter pressed twice would delete and put back. *@
+   the button is a long way from the row, and Enter pressed twice would delete and put back.
+
+   Its clock waits while the pointer or the keyboard is on it, and while something is over it (a
+   dialog, mostly), so Undo never runs out where nobody could reach it. *@
 <div class="ly-undo-region" role="status" aria-live="polite">
     @if (_undoService.Current is { } toast)
     {
@@ -41,10 +44,14 @@
 
     private IDisposable? _attachment;
     private IDisposable? _leaving;
+    private DotNetObjectReference<LyUndoToast>? _self;
+    private string _path = "";
     private long? _shownId;
     private bool _pointerOn;
     private bool _focusOn;
+    private bool _covered;
     private bool _keyboardLost;
+    private bool _watch;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -57,12 +64,20 @@
             // Held actions call this circuit's services, so they run on it.
             _attachment = _undoService.Attach(work => InvokeAsync(work));
             _leaving = _navigationManager.RegisterLocationChangingHandler(OnLeavingAsync);
+            _path = PathOf(_navigationManager.Uri);
+            _navigationManager.LocationChanged += OnLocationChanged;
         }
 
         if (_keyboardLost)
         {
             _keyboardLost = false;
             await RestoreFocusAsync();
+        }
+
+        if (_watch)
+        {
+            _watch = false;
+            await WatchAsync();
         }
     }
 
@@ -75,9 +90,11 @@
             _shownId = _undoService.Current?.Id;
             _pointerOn = false;
             _focusOn = false;
+            _covered = false;
 
             // The row that was acted on has gone, and the button the keyboard was on with it.
             _keyboardLost = _undoService.Current is { CanUndo: true };
+            _watch = _keyboardLost;
         }
 
         StateHasChanged();
@@ -89,13 +106,71 @@
     // Moving within the page (a tab or a filter in the address) leaves Undo where it is.
     private async ValueTask OnLeavingAsync(LocationChangingContext context)
     {
-        string from = new Uri(_navigationManager.Uri).AbsolutePath.TrimEnd('/');
-        string to = _navigationManager.ToAbsoluteUri(context.TargetLocation).AbsolutePath.TrimEnd('/');
-
-        if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(PathOf(_navigationManager.Uri), PathOf(context.TargetLocation), StringComparison.OrdinalIgnoreCase))
         {
-            await _undoService.FlushAsync();
+            return;
         }
+
+        // Everything that has a say in a navigation is started before any of it is waited for, so
+        // a turn later a leave guard with something to ask has said so (LyLeaveGuard). It may keep
+        // them on this page, where Undo should still be on offer; if it lets them go,
+        // OnLocationChanged settles it.
+        await Task.Yield();
+
+        if (_undoService.IsDecidingToLeave || context.CancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await _undoService.FlushAsync();
+    }
+
+    // They have left: whatever OnLeavingAsync held off for goes through now.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        string path = PathOf(e.Location);
+
+        if (string.Equals(path, _path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _path = path;
+        _ = InvokeAsync(() => _undoService.FlushAsync());
+    }
+
+    private string PathOf(string uri) => _navigationManager.ToAbsoluteUri(uri).AbsolutePath.TrimEnd('/');
+
+    // Only the browser can tell whether the toast can be reached, so the shell's script looks and
+    // calls SetCovered when the answer changes.
+    private async Task WatchAsync()
+    {
+        if (Module is null || _shownId is not long id)
+        {
+            return;
+        }
+
+        try
+        {
+            _self ??= DotNetObjectReference.Create(this);
+            await Module.InvokeVoidAsync("watchUndo", _self, id);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public void SetCovered(long id, bool covered)
+    {
+        // Word about a toast that has since gone says nothing about this one.
+        if (id != _shownId)
+        {
+            return;
+        }
+
+        _covered = covered;
+        SyncClock();
     }
 
     private void SetPointer(bool on)
@@ -110,10 +185,10 @@
         SyncClock();
     }
 
-    // Time doesn't run out while someone is reaching for the button.
+    // Time doesn't run out while someone is reaching for the button, or can't.
     private void SyncClock()
     {
-        if (_pointerOn || _focusOn)
+        if (_pointerOn || _focusOn || _covered)
         {
             _undoService.Pause();
         }
@@ -150,7 +225,9 @@
     {
         _undoService.Changed -= OnChanged;
         _undoService.Failed -= OnFailed;
+        _navigationManager.LocationChanged -= OnLocationChanged;
         _attachment?.Dispose();
         _leaving?.Dispose();
+        _self?.Dispose();
     }
 }

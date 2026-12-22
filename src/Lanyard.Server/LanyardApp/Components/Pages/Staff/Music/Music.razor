@@ -667,7 +667,7 @@
             return;
         }
 
-        _undoService.Hold(
+        if (!_undoService.Hold(
             $"Removed “{row.Name}” from “{playlist.Name}”",
             RemovalKey(playlist.Id, row.SongId),
             () => _playlistService.RemoveSongFromPlaylistAsync(playlist.Id, row.SongId),
@@ -676,7 +676,10 @@
             {
                 await LoadPlaylistsAsync();
                 await LoadTracksAsync();
-            }));
+            })))
+        {
+            return;
+        }
 
         _removing.Add((playlist.Id, track));
         _tracks = _tracks.Where(x => x.SongId != row.SongId).ToList();

@@ -27,6 +27,10 @@
 
     private async Task ConfirmLeaveAsync(LocationChangingContext context)
     {
+        // The Undo toast settles what it holds when they move to another page. Not before this has
+        // an answer: if they stay, Undo stays with them.
+        using IDisposable deciding = _undoService.DecidingToLeave();
+
         if (_letNextThrough)
         {
             _letNextThrough = false;

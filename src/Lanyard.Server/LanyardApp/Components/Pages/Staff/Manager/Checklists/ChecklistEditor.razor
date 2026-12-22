@@ -532,12 +532,15 @@
             LocationScope removeScope = scope;
             string removedBy = actingUser.Data;
 
-            _undoService.Hold(
+            if (!_undoService.Hold(
                 $"Removed {task.Title}",
                 UndoKey.For<ChecklistTask>(task.Id),
                 () => _checklistService.RemoveTaskAsync(removeScope, task.Id, removedBy),
                 $"Couldn't remove {task.Title}",
-                EventCallback.Factory.Create(this, ReloadTasksAsync));
+                EventCallback.Factory.Create(this, ReloadTasksAsync)))
+            {
+                return;
+            }
 
             tasks.Remove(task);
             return;

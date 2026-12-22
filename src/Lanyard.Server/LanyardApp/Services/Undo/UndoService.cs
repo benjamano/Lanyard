@@ -22,6 +22,11 @@ public sealed class UndoService(TimeProvider time, ILogger<UndoService> logger, 
     // How long "Undone" stays up after Undo.
     public static readonly TimeSpan Confirmation = TimeSpan.FromSeconds(2.5);
 
+    // Two removals closer together than this are taken as one double-click, or one press of a key
+    // landing twice, and the second isn't acted on. By the time it arrives the list has moved up,
+    // so it would take the next row and settle the first for good.
+    public static readonly TimeSpan RepeatGuard = TimeSpan.FromMilliseconds(500);
+
     private const string UnexpectedFailure = "Something went wrong, so that wasn't done. Try it again.";
 
     private readonly TimeProvider _time = time;
@@ -37,6 +42,12 @@ public sealed class UndoService(TimeProvider time, ILogger<UndoService> logger, 
     // Which timer is the running one. A timer that has been stopped can still call back, if it
     // had already set off; its ticket is out of date by then, so it is ignored.
     private long _ticket;
+
+    // When the last offer was taken up, for RepeatGuard.
+    private long? _offeredAt;
+
+    // Leave guards that have been asked whether a navigation may go ahead and haven't answered.
+    private int _decidingToLeave;
     private Task _tail = Task.CompletedTask;
     private int _inFlight;
     private long _lastId;
@@ -60,6 +71,27 @@ public sealed class UndoService(TimeProvider time, ILogger<UndoService> logger, 
         }
     }
 
+    public bool IsDecidingToLeave
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _decidingToLeave > 0;
+            }
+        }
+    }
+
+    public IDisposable DecidingToLeave()
+    {
+        lock (_lock)
+        {
+            _decidingToLeave++;
+        }
+
+        return new LeaveDecision(this);
+    }
+
     public IDisposable Attach(Func<Func<Task>, Task> dispatcher)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
@@ -70,7 +102,7 @@ public sealed class UndoService(TimeProvider time, ILogger<UndoService> logger, 
         return new Attachment(this, dispatcher);
     }
 
-    public void Offer(UndoRequest request)
+    public bool Offer(UndoRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -80,6 +112,12 @@ public sealed class UndoService(TimeProvider time, ILogger<UndoService> logger, 
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
+            if (IsRepeatLocked(request))
+            {
+                return false;
+            }
+
+            _offeredAt = _time.GetTimestamp();
             earlier = TakePendingLocked();
 
             // Also clears an "Undone" that was still showing.
@@ -105,6 +143,8 @@ public sealed class UndoService(TimeProvider time, ILogger<UndoService> logger, 
         }
 
         Changed?.Invoke();
+
+        return true;
     }
 
     public async Task<bool> UndoAsync()
@@ -372,6 +412,22 @@ public sealed class UndoService(TimeProvider time, ILogger<UndoService> logger, 
         }
     }
 
+    // The same click or key press landing twice, which must not count as a second removal.
+    private bool IsRepeatLocked(UndoRequest request)
+    {
+        foreach (string key in request.Keys)
+        {
+            // The row is already on its way out. Their screen hadn't caught up, so they pressed
+            // again; taking it up would settle the first offer with its own echo.
+            if (_held.Contains(key))
+            {
+                return true;
+            }
+        }
+
+        return _offeredAt is long last && _time.GetElapsedTime(last) < RepeatGuard;
+    }
+
     private Pending? TakePendingLocked()
     {
         Pending? pending = _pending;
@@ -476,5 +532,23 @@ public sealed class UndoService(TimeProvider time, ILogger<UndoService> logger, 
     private sealed class Attachment(UndoService owner, Func<Func<Task>, Task> dispatcher) : IDisposable
     {
         public void Dispose() => Interlocked.CompareExchange(ref owner._dispatch, null, dispatcher);
+    }
+
+    private sealed class LeaveDecision(UndoService owner) : IDisposable
+    {
+        private int _answered;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _answered, 1) == 1)
+            {
+                return;
+            }
+
+            lock (owner._lock)
+            {
+                owner._decidingToLeave--;
+            }
+        }
     }
 }

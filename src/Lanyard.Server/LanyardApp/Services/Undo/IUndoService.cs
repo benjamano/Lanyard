@@ -34,7 +34,11 @@ public interface IUndoService
     bool IsHeld(string key);
 
     // Shows the toast. Settles whatever was offered before it.
-    void Offer(UndoRequest request);
+    //
+    // False when it wasn't taken up, and the page then leaves the row where it is: the row is
+    // already on its way out, or this came so soon after the last offer that it is the same click
+    // or key press landing twice (see UndoService.RepeatGuard).
+    bool Offer(UndoRequest request);
 
     // They pressed Undo. False when there was nothing left to undo: the toast had already gone.
     Task<bool> UndoAsync();
@@ -46,6 +50,12 @@ public interface IUndoService
     // can't hold an action back for good: see UndoService.LongestPause.
     void Pause();
     void Resume();
+
+    // A leave guard has been asked whether they may leave the page and hasn't answered yet
+    // ("Leave without saving?"). While one is deciding, moving on doesn't settle what is held: if
+    // they stay, Undo is still there. Dispose once it has decided.
+    IDisposable DecidingToLeave();
+    bool IsDecidingToLeave { get; }
 
     // The toast attaches itself, handing over a way to run work on its circuit. Dispose to detach.
     IDisposable Attach(Func<Func<Task>, Task> dispatcher);
@@ -84,7 +94,8 @@ public static class UndoServiceExtensions
 {
     // The usual case: one row, removed by a service call that returns a Result. "failure" names
     // what couldn't be done ("Couldn't delete “Fire drill”"), since it's reported seconds later.
-    public static void Hold<T>(this IUndoService undo, string message, string key, Func<Task<Result<T>>> action, string failure, EventCallback refresh) =>
+    // False when it wasn't taken up (see Offer): leave the row on the page.
+    public static bool Hold<T>(this IUndoService undo, string message, string key, Func<Task<Result<T>>> action, string failure, EventCallback refresh) =>
         undo.Offer(new UndoRequest
         {
             Message = message,

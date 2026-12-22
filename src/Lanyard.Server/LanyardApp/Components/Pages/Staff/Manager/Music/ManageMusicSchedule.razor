@@ -357,12 +357,15 @@ else
             LocationScope deleteScope = scope;
             string deletedBy = currentUserId;
 
-            _undoService.Hold(
+            if (!_undoService.Hold(
                 $"Deleted “{daypart.Name}”",
                 UndoKey.For<MusicDaypart>(daypart.Id),
                 () => _musicScheduleService.DeleteDaypartAsync(deleteScope, location, daypart.Id, deletedBy),
                 $"Couldn't delete “{daypart.Name}”",
-                EventCallback.Factory.Create(this, LoadAsync));
+                EventCallback.Factory.Create(this, LoadAsync)))
+            {
+                return;
+            }
 
             schedule?.Dayparts.RemoveAll(x => x.Id == daypart.Id);
             return;

@@ -184,7 +184,7 @@
         LocationScope removeScope = Scope;
         string removedBy = actingUser.Data;
 
-        _undoService.Hold(
+        if (!_undoService.Hold(
             $"Removed {item.Name}",
             UndoKey.For<PartyMenuItem>(item.Id),
             () => _partySettingsService.RemoveMenuItemAsync(removeScope, item.Id, removedBy),
@@ -193,7 +193,10 @@
             {
                 removed.Remove(item.Id);
                 await OnChanged.InvokeAsync();
-            }));
+            })))
+        {
+            return;
+        }
 
         removed.Add(item.Id);
     }
