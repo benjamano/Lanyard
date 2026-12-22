@@ -57,6 +57,7 @@ public abstract class VirtualKioskScenario
     private readonly List<string> _notes = [];
     private readonly List<IAsyncDisposable> _started = [];
     private readonly Dictionary<string, LineLog> _logs = [];
+    private readonly HashSet<nint> _movedAside = [];
     private string? _clientFolder;
     private string? _failure;
     private bool _ran;
@@ -382,9 +383,10 @@ public abstract class VirtualKioskScenario
 
     private void MoveLogWindowAside(OpenWindow inFront, string caption)
     {
-        if (inFront.Words.Contains(LogWindowTitle, StringComparison.OrdinalIgnoreCase))
+        // Once each: if minimising it doesn't work, asking again won't.
+        if (inFront.Words.Contains(LogWindowTitle, StringComparison.OrdinalIgnoreCase) && _movedAside.Add(inFront.Handle))
         {
-            Note($"The kiosk app's own log window was in front of the show, and was minimised to carry on: \"{caption}\"");
+            Note($"The kiosk app's own log window was in front of its show, and was minimised to carry on (\"{caption}\").");
             Desktop.Minimise(inFront);
         }
     }
