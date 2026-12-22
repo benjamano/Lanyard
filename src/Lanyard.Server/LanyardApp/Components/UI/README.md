@@ -222,7 +222,7 @@ button asks first or can be undone. When the rows are inside a card, put `data-l
 on the card so a sliding row is cut off at its edge.
 
 **The tab bar's tabs** are `PhoneTabs` (the usual four, or the ones in the `lanyard.tabs` cookie,
-chosen in Menu > Change tabs). A chosen page that has left the person's menu is left out.
+chosen in Menu > Change tabs). A chosen page that isn't in the person's menu gives its place to one of the usual four.
 
 ## Moving a page off Fluent
 

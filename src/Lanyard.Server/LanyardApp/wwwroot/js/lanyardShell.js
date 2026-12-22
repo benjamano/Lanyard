@@ -581,8 +581,9 @@ function watchTitle() {
     }
 
     const watch = new IntersectionObserver(([entry]) => {
-        // Off the top. A title that is off the bottom hasn't been reached yet.
-        if (!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0)) {
+        // Off the top. A title that is off the bottom hasn't been reached yet, and one with no
+        // height isn't drawn at all (it is inside something hidden).
+        if (!entry.isIntersecting && entry.boundingClientRect.height > 0 && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0)) {
             const text = title.textContent.trim();
 
             if (slot.textContent !== text) {
@@ -609,19 +610,41 @@ const onBarTap = event => {
 };
 
 // Things that want the drag for themselves.
-const takesDrag = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [draggable="true"], canvas, fluent-slider, [data-ly-no-pull]';
+const takesDrag = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), fluent-text-input, fluent-textarea, [draggable="true"], canvas, fluent-slider, [data-ly-no-pull]';
+
+// Somewhere to type. A fluent input is focused inside its own shadow tree.
+const typedIn = 'input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"]), textarea, [contenteditable]:not([contenteditable="false"])';
 
 // Whether something between the finger and the page scrolls by itself (Chat's messages, a wide
-// table), or takes drags. Pulling down on those belongs to them.
+// table), or takes drags: named above, or says so with touch-action (a fader, the volume, a widget
+// being moved in the dashboard designer). Pulling down on those belongs to them.
 function hasOwnDrag(from, area) {
     for (let node = from; node && node !== area; node = node.parentElement) {
-        if (node.matches(takesDrag)
-            || (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY))) {
+        if (node.matches(takesDrag)) {
+            return true;
+        }
+
+        const style = getComputedStyle(node);
+
+        if (!/auto|manipulation|pan-y/.test(style.touchAction)
+            || (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(style.overflowY))) {
             return true;
         }
     }
 
     return false;
+}
+
+// Whether they are in the middle of typing something. A pull then is a slip of the thumb, and the
+// page starting again would throw the words away.
+function typing() {
+    let at = document.activeElement;
+
+    while (at?.shadowRoot?.activeElement) {
+        at = at.shadowRoot.activeElement;
+    }
+
+    return !!at?.matches?.(typedIn);
 }
 
 const goButton = (row, side) => row.querySelector(`[data-ly-swipe-go="${side}"]:not(:disabled):not([aria-disabled="true"])`);
@@ -642,7 +665,7 @@ const onTouchStart = event => {
         ? event.target.closest('[data-ly-swipe-right], [data-ly-swipe-left]')
         : null;
 
-    const pull = !refreshing && cord && cord.offsetParent && area?.contains(event.target) && area.scrollTop <= 0 && !hasOwnDrag(event.target, area)
+    const pull = !refreshing && cord && cord.offsetParent && area?.contains(event.target) && area.scrollTop <= 0 && !hasOwnDrag(event.target, area) && !typing()
         ? { area, cord }
         : null;
 

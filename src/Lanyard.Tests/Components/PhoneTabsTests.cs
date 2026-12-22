@@ -47,11 +47,28 @@ public class PhoneTabsTests
     }
 
     [TestMethod]
-    public void AChosenPageThatHasLeftTheMenu_IsLeftOut()
+    public void AChosenPageThatHasLeftTheMenu_GivesItsPlaceToOneOfTheUsualFour()
     {
         IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(["/manage/rota", "/chat"], StaffLinks);
 
-        Assert.AreEqual("Chat /chat", Bar(tabs));
+        Assert.AreEqual("Chat /chat, Home /", Bar(tabs));
+    }
+
+    [TestMethod]
+    public void TabsChosenBySomeoneElseOnThisPhone_AreFilledUpFromTheUsualFour()
+    {
+        // A manager's choice, read by a staff member who has only Home and Chat of it.
+        IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(["/", "/manage/rota", "/manage/timesheets", "/chat"], StaffLinks);
+
+        Assert.AreEqual("Home /, Chat /chat, Shifts /rota, Training /training", Bar(tabs));
+    }
+
+    [TestMethod]
+    public void FewerThanFourChosen_AndAllStillThere_StayAsTheyAre()
+    {
+        IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(["/checklists", "/chat"], StaffLinks);
+
+        Assert.AreEqual("Checklists /checklists, Chat /chat", Bar(tabs));
     }
 
     [TestMethod]
@@ -109,12 +126,36 @@ public class PhoneTabsTests
     }
 
     [TestMethod]
-    public void Choices_AreHomeThenTheMenu_WithHomeOnce()
+    [DataRow("/manage/rota", "/manage/rota", "/manage/rota")]
+    [DataRow("/manage/rota/time-off", "/manage/rota/time-off", null)]
+    [DataRow("/manage/rota/4", "/manage/rota", "/manage/rota")]
+    [DataRow("/chat/12", "/chat", "/chat")]
+    [DataRow("/manage/rota/settings", "/manage/rota/settings", null)]
+    public void Current_GoesByTheMenusOwnCurrentLink_WhenItHasOne(string path, string menuHref, string? expected)
     {
-        IReadOnlyList<NavItem> choices = PhoneTabs.Choices(StaffLinks);
+        // Rota is a tab; Time off requests and Rota settings, which sit under its address, are not.
+        IReadOnlyList<NavItem> links =
+        [
+            new("Rota", "/manage/rota", "calendar-range", NavLinkMatch.All),
+            new("Time off requests", "/manage/rota/time-off", "calendar-off"),
+            new("Chat", "/chat", "messages-square"),
+        ];
+        IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(["/", "/manage/rota", "/chat"], links);
 
-        Assert.AreEqual(StaffLinks.Count, choices.Count);
+        Assert.AreEqual(expected, PhoneTabs.Current(tabs, path, menuHref)?.Href);
+    }
+
+    [TestMethod]
+    public void Choices_AreHomeThenTheMenu_EachAddressOnce()
+    {
+        // Announcements is in two menu groups' definitions; if both ever show, it is one choice.
+        IReadOnlyList<NavItem> twice = [.. StaffLinks, new("Announcements", "/manage/announcements", "megaphone"), new("Announcements", "/manage/announcements/", "megaphone")];
+
+        IReadOnlyList<NavItem> choices = PhoneTabs.Choices(twice);
+
+        Assert.AreEqual(StaffLinks.Count + 1, choices.Count);
         Assert.AreEqual("/", choices[0].Href);
         Assert.AreEqual(1, choices.Count(x => x.Href == "/"));
+        Assert.AreEqual(1, choices.Count(x => x.Label == "Announcements"));
     }
 }

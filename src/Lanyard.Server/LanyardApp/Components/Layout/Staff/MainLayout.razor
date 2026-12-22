@@ -204,12 +204,15 @@ else
     {
         await CloseDrawerAsync();
 
-        List<ChooseTabsDialog.TabChoice> choices = [new(PhoneTabs.Home, null)];
-        choices.AddRange(Shell.AllLinks()
-            .Where(x => ShellNavState.Normalise(x.Item.Href) != "/")
-            .Select(x => new ChooseTabsDialog.TabChoice(x.Item, x.Group?.Label ?? x.Section.Title)));
+        List<(NavSection Section, NavItem? Group, NavItem Item)> links = Shell.AllLinks().ToList();
 
-        List<string> current = PhoneTabs.Resolve(_chosenTabs, Shell.AllLinks().Select(x => x.Item).ToList()).Select(x => x.Href).ToList();
+        // Each with the menu group it sits in ("Rota"), which Home doesn't have.
+        List<ChooseTabsDialog.TabChoice> choices = PhoneTabs.Choices(links.Select(x => x.Item))
+            .Select(item => new ChooseTabsDialog.TabChoice(item,
+                links.Where(x => ReferenceEquals(x.Item, item)).Select(x => x.Group?.Label ?? x.Section.Title).FirstOrDefault()))
+            .ToList();
+
+        List<string> current = PhoneTabs.Resolve(_chosenTabs, links.Select(x => x.Item).ToList()).Select(x => x.Href).ToList();
 
         DialogResult result = await _dialogService.ShowDialogAsync<ChooseTabsDialog>(options =>
         {

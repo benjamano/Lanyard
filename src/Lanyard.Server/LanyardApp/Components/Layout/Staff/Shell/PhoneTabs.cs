@@ -40,45 +40,73 @@ public static class PhoneTabs
     public static string Format(IEnumerable<string> hrefs) =>
         string.Join(Separator, hrefs.Where(IsPagePath).Select(ShellNavState.Normalise).Distinct(StringComparer.OrdinalIgnoreCase).Take(Max));
 
-    // The tabs to draw. A chosen page that isn't in this person's menu any more (their role
-    // changed, or the location stopped using it) is left out; if that leaves nothing, they get
-    // the usual four back.
+    // The tabs to draw. A chosen page that isn't in this person's menu (their role changed, the
+    // location stopped using it, or someone else chose the tabs on this phone) gives its place to
+    // one of the usual four; if none of the chosen pages is theirs, they get the usual four.
     public static IReadOnlyList<NavItem> Resolve(IReadOnlyList<string>? chosen, IReadOnlyList<NavItem> links)
     {
-        if (chosen is { Count: > 0 })
+        IReadOnlyList<NavItem> usual = Usual(links);
+
+        if (chosen is not { Count: > 0 })
         {
-            List<NavItem> tabs = [];
+            return usual;
+        }
 
-            foreach (string href in chosen.Take(Max))
+        List<NavItem> tabs = [];
+        int places = Math.Min(chosen.Count, Max);
+
+        foreach (string href in chosen.Take(Max))
+        {
+            if (href == HomeHref)
             {
-                if (href == HomeHref)
-                {
-                    tabs.Add(Home);
-                }
-                else if (Find(links, href) is NavItem link)
-                {
-                    tabs.Add(link with { Label = ShortLabel(link.Label) });
-                }
+                tabs.Add(Home);
             }
-
-            if (tabs.Count > 0)
+            else if (Find(links, href) is NavItem link)
             {
-                return tabs;
+                tabs.Add(link with { Label = ShortLabel(link.Label) });
             }
         }
 
-        return Usual(links);
+        if (tabs.Count == 0)
+        {
+            return usual;
+        }
+
+        foreach (NavItem tab in usual)
+        {
+            if (tabs.Count >= places)
+            {
+                break;
+            }
+
+            if (Find(tabs, tab.Href) is null)
+            {
+                tabs.Add(tab);
+            }
+        }
+
+        return tabs;
     }
 
-    // Every page that can be a tab, in menu order, Home first.
-    public static IReadOnlyList<NavItem> Choices(IReadOnlyList<NavItem> links) =>
-        [Home, .. links.Where(x => ShellNavState.Normalise(x.Href) != HomeHref)];
+    // Every page that can be a tab, in menu order, Home first, each address once.
+    public static IReadOnlyList<NavItem> Choices(IEnumerable<NavItem> links) =>
+        [Home, .. links
+            .Where(x => ShellNavState.Normalise(x.Href) != HomeHref)
+            .DistinctBy(x => ShellNavState.Normalise(x.Href), StringComparer.OrdinalIgnoreCase)];
 
-    // The one tab the current page belongs to, if any: an exact match, or the longest tab address
-    // the page sits under (/rota/time-off is the My shifts page on another of its own tabs).
-    public static NavItem? Current(IReadOnlyList<NavItem> tabs, string path)
+    // The one tab the current page belongs to, if any. The menu's word comes first (menuHref: the
+    // link the menu marks as current), because its addresses nest: /manage/rota/time-off is Time
+    // off requests, not the Rota builder at /manage/rota, so a Rota tab stays unlit there. A page
+    // the menu has no link for goes by its address: an exact match, or the longest tab address it
+    // sits under.
+    public static NavItem? Current(IReadOnlyList<NavItem> tabs, string path, string? menuHref = null)
     {
         path = ShellNavState.Normalise(path);
+
+        if (menuHref is not null)
+        {
+            return Find(tabs, ShellNavState.Normalise(menuHref));
+        }
 
         return tabs
             .Where(tab => string.Equals(path, tab.Href, StringComparison.OrdinalIgnoreCase)
