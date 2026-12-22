@@ -763,13 +763,19 @@ html[data-look="new"] .studio-show {
     border-radius: var(--ly-r-md);
 }
 
+/* Room for the focus ring, which the list's own scrolling would otherwise clip. */
+html[data-look="new"] .studio-show-list {
+    padding: 4px;
+    margin: -4px;
+}
+
 html[data-look="new"] .studio-show:hover {
     background: var(--ly-hover);
 }
 
 html[data-look="new"] .studio-show.is-selected {
     background: var(--ly-accent-soft);
-    border-color: var(--ly-accent);
+    border-color: var(--ly-accent-text);
 }
 
 html[data-look="new"] .studio-show:focus-visible,
@@ -799,7 +805,7 @@ html[data-look="new"] .slot-editor {
 html[data-look="new"] .filmstrip-item.is-selected,
 html[data-look="new"] .layout-option.is-selected,
 html[data-look="new"] .template-card.is-selected {
-    border-color: var(--ly-accent);
+    border-color: var(--ly-accent-text);
     background: var(--ly-accent-soft);
 }
 

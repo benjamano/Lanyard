@@ -84,7 +84,14 @@
 
 @if (Look.IsNew)
 {
-    @if (runs.Count == 0)
+    @if (!loaded)
+    {
+    }
+    else if (loadFailed)
+    {
+        <LyAlert Tone="LyTone.Danger" Title="The kiosk list could not be loaded">Reload the page to try again.</LyAlert>
+    }
+    else if (runs.Count == 0)
     {
         <LyEmptyState Icon="monitor" Title="Nothing is playing" />
     }
@@ -129,6 +136,11 @@ else
 
     private List<ProjectionRunState> runs = [];
 
+    // The preview only says "Nothing is playing" once the kiosk list is in, and not when it failed.
+    private bool loaded;
+    private bool loadFailed;
+    private bool disposed;
+
     // Client id -> display name, so each row can name the machine rather than show a raw GUID.
     private Dictionary<Guid, string> clientNames = [];
 
@@ -149,10 +161,38 @@ else
         }
         else
         {
+            loadFailed = true;
             _toastService.ShowError($"Failed to load clients: {clientsResult.Error}");
         }
 
         runs = GetOwnRuns();
+        loaded = true;
+    }
+
+    // A kiosk paired after this page was opened isn't in clientNames yet, so its runs would be
+    // filtered out for good. The runner can't say whose kiosk it is, so ask for the list again.
+    private async Task ReloadClientsAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        Result<IEnumerable<ClientConnectedWithCapabilitiesDTO>> clientsResult = await _clientService.GetClientsWithCapabilitiesAsync();
+
+        if (disposed)
+        {
+            return;
+        }
+
+        if (clientsResult.IsSuccess && clientsResult.Data is not null)
+        {
+            clientNames = clientsResult.Data.ToDictionary(x => x.Id, x => x.Name);
+            loadFailed = false;
+        }
+
+        runs = GetOwnRuns();
+        StateHasChanged();
     }
 
     private Task RefreshAsync()
@@ -162,7 +202,17 @@ else
         return Task.CompletedTask;
     }
 
-    private void HandleProgramChanged(Guid clientId, int displayIndex, Guid programId) => Reload();
+    private void HandleProgramChanged(Guid clientId, int displayIndex, Guid programId)
+    {
+        if (!disposed && !clientNames.ContainsKey(clientId))
+        {
+            _ = InvokeAsync(ReloadClientsAsync);
+
+            return;
+        }
+
+        Reload();
+    }
 
     private void HandleStepAdvanced(Guid clientId, int displayIndex, int stepIndex) => Reload();
 
@@ -172,6 +222,11 @@ else
     // panel can't drift out of sync with playback if an event is raised while it re-renders.
     private void Reload()
     {
+        if (disposed)
+        {
+            return;
+        }
+
         runs = GetOwnRuns();
 
         InvokeAsync(StateHasChanged);
@@ -187,7 +242,12 @@ else
     // widget's Stop and the Stop automation action.
     private async Task StopAsync(Guid clientId, int displayIndex)
     {
-        _programRunner.Stop(clientId, displayIndex);
+        Result<bool> stopResult = _programRunner.Stop(clientId, displayIndex);
+
+        if (!stopResult.IsSuccess)
+        {
+            _toastService.ShowError(stopResult.Error ?? "The show could not be stopped.");
+        }
 
         Result<bool> closeResult = await _clientService.CloseTemporaryProjectionWindowOnClientAsync(clientId, displayIndex);
 
@@ -218,6 +278,8 @@ else
 
     public void Dispose()
     {
+        disposed = true;
+
         _programRunner.OnProgramStarted -= HandleProgramChanged;
         _programRunner.OnProgramStopped -= HandleProgramChanged;
         _programRunner.OnProgramStepAdvanced -= HandleStepAdvanced;
