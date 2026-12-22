@@ -112,9 +112,11 @@ export function buildComment({ reports, finished, pictureUrl = () => null, runUr
         lines.push('</details>');
     }
 
-    if (reports.some(report => report.pictures.some(picture => pictureUrl(report, picture)))) {
+    const pictured = reports.filter(report => report.pictures.some(picture => pictureUrl(report, picture)));
+
+    if (pictured.length > 0) {
         lines.push('', '<details><summary>Pictures of the screen</summary>', '');
-        reports.forEach(report => lines.push(`**${text(report.name)}**`, ...pictures(report, pictureUrl, report.pictures), ''));
+        pictured.forEach(report => lines.push(`**${text(report.name)}**`, ...pictures(report, pictureUrl, report.pictures), ''));
         lines.push('</details>');
     }
 
