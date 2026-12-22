@@ -14,7 +14,7 @@
             </Actions>
         </LyPageHeader>
 
-        <div class="help-tabs-host">
+        <div class="help-tabs-host" @ref="_tabsHost">
             <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
                 @ChildContent
             </FluentTabs>
@@ -35,7 +35,7 @@ else
 
         <div class="help-summary"><FluentText>@Area.Summary</FluentText></div>
 
-        <div class="help-tabs-host">
+        <div class="help-tabs-host" @ref="_tabsHost">
             <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
                 @ChildContent
             </FluentTabs>
@@ -57,6 +57,39 @@ else
     private HelpArea Area => HelpRegistry.Get(AreaKey);
 
     private string? activeTabId;
+    private ElementReference _tabsHost;
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || activeTabId is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/helpTabs.js");
+
+            // A topic whose tab this company doesn't have (Audio clips with the feature off) would
+            // leave nothing selected, so fall back to the first tab that is there.
+            if (!await module.InvokeAsync<bool>("reveal", _tabsHost, activeTabId))
+            {
+                string? firstTab = await module.InvokeAsync<string?>("first", _tabsHost);
+
+                if (firstTab is not null && firstTab != activeTabId)
+                {
+                    activeTabId = firstTab;
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Prerender, or the tab was closed: the page still works, just without the scroll.
+        }
+    }
 
     protected override void OnParametersSet()
     {

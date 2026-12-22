@@ -13,7 +13,7 @@
 
 @if (Look.IsNew)
 {
-    <div class="ly-container help-hub">
+    <div class="ly-container help-hub @(_search.Trim().Length > 0 ? "is-searching" : null)">
         <LyPageHeader>
             <Title>Help</Title>
             <Actions>
@@ -25,7 +25,10 @@
             </Actions>
         </LyPageHeader>
 
-        @if (_visible.Count == 0)
+        @if (!_loaded)
+        {
+        }
+        else if (_visible.Count == 0)
         {
             <LyEmptyState Icon="circle-question-mark" Title="No help for your account yet" />
         }
@@ -52,7 +55,7 @@
                                     </span>
                                     <LyIcon Name="chevron-right" Size="16" Class="help-area-chevron" />
                                 </a>
-                                @if (area.Topics.Count > 1)
+                                @if (area.Topics.Count > 1 || _search.Trim().Length > 0)
                                 {
                                     <ul class="help-area-topics">
                                         @foreach (HelpTopic topic in area.Topics)
@@ -84,11 +87,11 @@ else
                                  IconStart="@(new Icons.Regular.Size16.Search())" />
             </div>
 
-            @if (_visible.Count == 0)
+            @if (_loaded && _visible.Count == 0)
             {
                 <FluentText>There's no help available for your account yet.</FluentText>
             }
-            else if (!Filtered.Any())
+            else if (_loaded && !Filtered.Any())
             {
                 <FluentText>Nothing matches "@_search". Try a shorter word.</FluentText>
             }
@@ -165,6 +168,9 @@ else
     private List<HelpArea> _visible = [];
     private string _search = string.Empty;
 
+    // Until the list has loaded there's nothing to say; "no help for your account" would be wrong.
+    private bool _loaded;
+
     private IEnumerable<HelpArea> Filtered
     {
         get
@@ -196,5 +202,6 @@ else
         IReadOnlySet<CompanyFeature> hidden = await CompanyFeatures.GetHiddenFeaturesForCurrentUserAsync();
 
         _visible = HelpRegistry.Areas.Where(a => a.IsVisibleTo(state.User, hidden)).ToList();
+        _loaded = true;
     }
 }

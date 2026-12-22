@@ -206,7 +206,16 @@
         margin-top: 0;
     }
 
+    .help-area-link:focus-visible {
+        box-shadow: inset 0 0 0 2px var(--ly-accent-ring);
+    }
+
     .help-area-topics {
         display: none;
+    }
+
+    /* While searching, the topics show, so you can see what matched and go straight to it. */
+    .help-hub.is-searching .help-area-topics {
+        display: flex;
     }
 }

@@ -16,7 +16,7 @@
 .help-new .help-tabs-host ::deep fluent-tablist {
     flex-wrap: nowrap;
     overflow-x: auto;
-    scrollbar-width: none;
+    scrollbar-width: thin;
     border-bottom: 1px solid var(--ly-border);
 }
 
@@ -63,4 +63,11 @@
 
 .help-new .help-tabs-host ::deep a {
     color: var(--ly-accent-text);
+}
+
+/* A finger can drag the tabs, so the scrollbar only shows where there's a mouse. */
+@media (pointer: coarse) {
+    .help-new .help-tabs-host ::deep fluent-tablist {
+        scrollbar-width: none;
+    }
 }

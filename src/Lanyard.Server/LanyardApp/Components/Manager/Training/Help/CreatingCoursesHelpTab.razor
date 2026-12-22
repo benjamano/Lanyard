@@ -1,10 +1,10 @@
-﻿<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Class="my-2">
+﻿<HelpTab>
     <FluentText>
         Courses are created and edited from the <a href="/manage/training/courses">Courses</a>
         page. Click a course to open its editor, or use "New Course" to start one from scratch.
     </FluentText>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Course details</FluentText>
+    <HelpSection Title="Course details">
     <ul>
         <li><strong>Course Name</strong> and <strong>Description</strong>, shown to the trainee
             before they start.</li>
@@ -19,7 +19,9 @@
             Location Training Rules</strong> tab for what sharing does and doesn't allow.</li>
     </ul>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Sections and quiz questions</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Sections and quiz questions">
     <FluentText>
         Below the course details are two lists: <strong>Sections</strong> (the reading content a
         trainee works through, in order, drag the handle to reorder) and <strong>Quiz
@@ -36,7 +38,9 @@
         question, asks <strong>Leave without saving?</strong> first.
     </FluentText>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Pictures in a section</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Pictures in a section">
     <FluentText>
         In a section's text, use the picture button in the toolbar to add a picture where the cursor is. It opens
         your company's <strong>Files</strong>: open a folder, search, or choose <strong>Recent</strong> for the
@@ -44,7 +48,9 @@
         drop it onto the window) and it's added straight away.
     </FluentText>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Preview</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Preview">
     <FluentText>
         Use the <strong>Preview</strong> button to step through the course exactly as a trainee
         would see it, before assigning it to anyone.
@@ -54,4 +60,5 @@
         If a course was shared with your location by another location, you can view it but its
         fields will be read-only, only the owning location can make changes.
     </FluentMessageBar>
-</FluentStack>
+    </HelpSection>
+</HelpTab>
