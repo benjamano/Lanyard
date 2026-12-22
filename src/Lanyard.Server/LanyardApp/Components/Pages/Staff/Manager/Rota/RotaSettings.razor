@@ -5,9 +5,9 @@
 @using Lanyard.App.Components.Manager
 @using Lanyard.App.Components.Rota
 
-<PageTitle>Rota Settings</PageTitle>
+<PageTitle>Rota settings</PageTitle>
 
-<CompanySettingsPage Eyebrow="Rota" Title="Rota settings">
+<CompanySettingsPage Title="Rota settings">
     <Actions><HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" /></Actions>
     <ChildContent Context="company">
         <SchedulingSettingsManager CompanyId="@company.Id" />

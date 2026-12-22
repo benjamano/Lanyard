@@ -78,10 +78,6 @@
     border-bottom: none;
 }
 
-.auto-build-line-open {
-    border-left: 3px solid var(--colorPaletteYellowBorderActive);
-}
-
 .auto-build-line-what,
 .auto-build-line-who {
     display: flex;

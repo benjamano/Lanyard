@@ -95,7 +95,7 @@
             return;
         }
 
-        ToastService.ShowSuccess("Role Restored - The role is active and assignable again.");
+        ToastService.ShowSuccess("Role restored.");
 
         await LoadDisabledRolesAsync();
         await OnRoleRestored.InvokeAsync();

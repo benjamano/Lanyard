@@ -419,7 +419,7 @@ public class EmailService : IEmailService
     private static string BuildSetPasswordHtml(string username, string setPasswordUrl, string accentColorHex, string? locationName)
     {
         string location = locationName is not null
-            ? P($"Log in at: {Strong(locationName)}")
+            ? P($"Sign in at: {Strong(locationName)}")
             : string.Empty;
 
         return $"""

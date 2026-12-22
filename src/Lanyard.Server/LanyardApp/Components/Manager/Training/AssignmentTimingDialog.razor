@@ -41,7 +41,7 @@
                         <TemplateColumn Title="Section">
                             @context.SectionTitle
                         </TemplateColumn>
-                        <TemplateColumn Title="Time Spent">
+                        <TemplateColumn Title="Time spent">
                             @(context.DurationMinutes.HasValue ? FormatMinutes(context.DurationMinutes.Value) : "In progress")
                         </TemplateColumn>
                     </ChildContent>

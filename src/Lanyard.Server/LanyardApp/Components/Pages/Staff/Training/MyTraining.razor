@@ -9,13 +9,12 @@
 
 @inject ICourseAssignmentService _courseAssignmentService
 
-<PageTitle>My Training</PageTitle>
+<PageTitle>My training</PageTitle>
 
 @if (Look.IsNew)
 {
     <div class="ly-container training-page">
         <LyPageHeader>
-            <Eyebrow>My work</Eyebrow>
             <Title>My training</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.MyTraining" />
@@ -96,7 +95,7 @@ else
     <FluentCard Height="auto">
         <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center"
                      Wrap="true">
-            <FluentText As="TextTag.H4" Size="TextSize.Size500">My Training</FluentText>
+            <FluentText As="TextTag.H4" Size="TextSize.Size500">My training</FluentText>
             <HelpButton AreaKey="@HelpRegistry.MyTraining" />
         </FluentStack>
 
@@ -125,7 +124,7 @@ else
                             @context.Label
                         </FluentButton>
                     </TemplateColumn>
-                    <TemplateColumn Title="Due Date">
+                    <TemplateColumn Title="Due date">
                         @(context.Primary.DueDate?.ToString("d MMM yyyy") ?? "-")
                     </TemplateColumn>
                     <TemplateColumn Title="Status">
@@ -167,7 +166,7 @@ else
 
     private void RebuildGroupedAssignments()
     {
-        groupedAssignments = TrainingAssignmentGroup.BuildGroups(assignments, a => a.CourseId, g => g.First().Course?.Name ?? "Unknown Course");
+        groupedAssignments = TrainingAssignmentGroup.BuildGroups(assignments, a => a.CourseId, g => g.First().Course?.Name ?? "Unknown course");
         today = RotaTime.Today(DateTime.UtcNow);
 
         toDo = groupedAssignments

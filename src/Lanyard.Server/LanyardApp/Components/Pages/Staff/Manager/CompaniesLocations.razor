@@ -3,13 +3,12 @@
 
 @using Lanyard.App.Components.Manager
 
-<PageTitle>Companies & Locations</PageTitle>
+<PageTitle>Companies & locations</PageTitle>
 
 <div class="@(Look.IsNew ? "ly-container companies-new" : "p-2")">
     @if (Look.IsNew)
     {
         <LyPageHeader>
-            <Eyebrow>Admin</Eyebrow>
             <Title>Companies and locations</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Users" Topic="locations" />

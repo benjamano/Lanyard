@@ -34,7 +34,6 @@
                     </div>
                     <div class="ly-settings-field">
                         <FluentNumberInput TValue="double" Label="Hours in a working day" @bind-Value="hoursPerDay" Width="100%" />
-                        <div class="ly-hint">Used to show holiday allowances in days as well as hours.</div>
                     </div>
                 </div>
             </ChildContent>
@@ -45,11 +44,9 @@
                 <div class="ly-settings-fields">
                     <div class="ly-settings-field">
                         <FluentNumberInput TValue="int" Label="Clock-in window (minutes)" @bind-Value="clockInWindowMinutes" Width="100%" />
-                        <div class="ly-hint">How long before a shift starts, and after it ends, staff can clock in for it.</div>
                     </div>
                     <div class="ly-settings-field">
                         <FluentNumberInput TValue="int" Label="Missed clock-in alert after (minutes)" @bind-Value="missedClockInAlertMinutes" Width="100%" />
-                        <div class="ly-hint">How long after a published shift starts, with nobody clocked in, before it shows on Operations alerts and managers are told. 0 turns these alerts off.</div>
                     </div>
                 </div>
             </ChildContent>
@@ -64,7 +61,6 @@
                     <div class="ly-settings-field">
                         <FluentNumberInput TValue="int" Label="Lead time (hours)" @bind-Value="shiftReminderLeadHours" Width="100%"
                                            Disabled="@(!sendShiftReminders)" />
-                        <div class="ly-hint">How far ahead of a shift the reminder goes out. A shift published inside that time isn't reminded again, since the rota email has just told them.</div>
                     </div>
                 </div>
             </ChildContent>
@@ -77,7 +73,6 @@
                         <FluentSelect TOption="ChoiceOption<YoungWorkerNightWindow>" TValue="string" Items="@nightWindowOptions" OptionText="@(x => x.Name)"
                                       OptionValue="@(x => ((int)x.Value).ToString())" @bind-Value="nightWindow"
                                       Label="Night hours they can't work" Width="100%" />
-                        <div class="ly-hint">The law says 22:00 to 06:00 unless their contract says 23:00 to 07:00. Midnight to 04:00 is never allowed.</div>
                     </div>
                 </div>
             </ChildContent>
@@ -96,14 +91,12 @@
                     {
                         <div class="ly-settings-field">
                             <FluentNumberInput TValue="int" Label="Period starts on day" @bind-Value="payPeriodStartDay" Width="100%" />
-                            <div class="ly-hint">1 is a calendar month. 26 runs from the 26th to the 25th. Up to 28, so every month has it.</div>
                         </div>
                     }
                     else
                     {
                         <div class="ly-settings-field">
                             <FluentDatePicker TValue="DateTime?" @bind-Value="payPeriodAnchor" Label="First day of any pay period" Culture="@RotaFormat.Uk" Width="100%" />
-                            <div class="ly-hint">Any past or future period works - Lanyard counts the periods from it.</div>
                         </div>
                     }
 
@@ -111,7 +104,6 @@
                         <FluentSelect TOption="ChoiceOption<BreakDeductionRule>" TValue="string" Items="@breakRuleOptions" OptionText="@(x => x.Name)"
                                       OptionValue="@(x => ((int)x.Value).ToString())" @bind-Value="breakRule"
                                       Label="Breaks in the payroll export" Width="100%" />
-                        <div class="ly-hint">Clocked hours on the timesheet never change. The export shows clocked and paid time side by side.</div>
                     </div>
 
                     @if (SelectedBreakRule == BreakDeductionRule.FixedOverThreshold)
@@ -121,7 +113,6 @@
                         </div>
                         <div class="ly-settings-field">
                             <FluentNumberInput TValue="double" Label="On any day over (hours)" @bind-Value="breakAfterHours" Width="100%" />
-                            <div class="ly-hint">The UK legal minimum is a 20 minute break when working more than 6 hours.</div>
                         </div>
                     }
                 </div>
@@ -147,7 +138,7 @@ else
 <div class="scheduling-settings">
     <FluentCard Height="auto" Class="mt-2">
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Rota Settings</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Rota settings</FluentText>
 
             @if (settings is null)
             {
@@ -163,28 +154,23 @@ else
                         <FluentSelect TOption="MonthOption" TValue="string" Items="@months" OptionText="@(x => x.Name)"
                                       OptionValue="@(x => x.Number.ToString())" @bind-Value="financialYearStartMonth"
                                       Label="Holiday year starts in" Width="100%" />
-                        <div class="settings-hint">Time-off allowances reset on this date. The UK tax year starts on 6 April.</div>
                     </div>
                     <div class="settings-field">
                         <FluentNumberInput TValue="int" Label="Day of the month" @bind-Value="financialYearStartDay" Width="100%" />
                     </div>
                     <div class="settings-field">
                         <FluentNumberInput TValue="double" Label="Hours in a working day" @bind-Value="hoursPerDay" Width="100%" />
-                        <div class="settings-hint">Used to show holiday allowances in days as well as hours.</div>
                     </div>
                     <div class="settings-field">
                         <FluentNumberInput TValue="int" Label="Clock-in window (minutes)" @bind-Value="clockInWindowMinutes" Width="100%" />
-                        <div class="settings-hint">How long before a shift starts, and after it ends, staff can clock in for it on a terminal.</div>
                     </div>
                     <div class="settings-field">
                         <FluentNumberInput TValue="int" Label="Missed clock-in alert after (minutes)" @bind-Value="missedClockInAlertMinutes" Width="100%" />
-                        <div class="settings-hint">How long after a published shift starts, with nobody clocked in, before it shows on Operations Alerts and managers are told. 0 turns these alerts off.</div>
                     </div>
                     <div class="settings-field">
                         <FluentSwitch @bind-Value="sendShiftReminders" Label="Email staff a reminder before each shift" />
                         <FluentNumberInput TValue="int" Label="Shift reminder lead time (hours)" @bind-Value="shiftReminderLeadHours" Width="100%"
                                            Disabled="@(!sendShiftReminders)" />
-                        <div class="settings-hint">How far ahead of a shift the reminder goes out. A shift published inside that time isn't reminded again, since the rota email has just told them.</div>
                     </div>
                 </div>
 
@@ -192,7 +178,6 @@ else
 
                 <div class="settings-section">
                     <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Staff under 18</FluentText>
-                    <div class="settings-hint">Young workers can't work at night. Mark who is under 18 on each person's Rota tab under Manage &gt; Users.</div>
                 </div>
 
                 <div class="settings-fields">
@@ -200,14 +185,12 @@ else
                         <FluentSelect TOption="ChoiceOption<YoungWorkerNightWindow>" TValue="string" Items="@nightWindowOptions" OptionText="@(x => x.Name)"
                                       OptionValue="@(x => ((int)x.Value).ToString())" @bind-Value="nightWindow"
                                       Label="Night hours they can't work" Width="100%" />
-                        <div class="settings-hint">The law says 22:00 to 06:00 unless their contract says 23:00 to 07:00. Midnight to 04:00 is never allowed.</div>
                     </div>
                 </div>
                 <FluentDivider Class="my-3" />
 
                 <div class="settings-section">
                     <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Payroll export</FluentText>
-                    <div class="settings-hint">Used by Export on the Timesheets page: the one-click pay period dates, and whether breaks are taken off paid time.</div>
                 </div>
 
                 <div class="settings-fields">
@@ -221,14 +204,12 @@ else
                     {
                         <div class="settings-field">
                             <FluentNumberInput TValue="int" Label="Period starts on day" @bind-Value="payPeriodStartDay" Width="100%" />
-                            <div class="settings-hint">1 is a calendar month. 26 runs from the 26th to the 25th. Up to 28, so every month has it.</div>
                         </div>
                     }
                     else
                     {
                         <div class="settings-field">
                             <FluentDatePicker TValue="DateTime?" @bind-Value="payPeriodAnchor" Label="First day of any pay period" Culture="@RotaFormat.Uk" Width="100%" />
-                            <div class="settings-hint">Any past or future period works - Lanyard counts the periods from it.</div>
                         </div>
                     }
 
@@ -236,7 +217,6 @@ else
                         <FluentSelect TOption="ChoiceOption<BreakDeductionRule>" TValue="string" Items="@breakRuleOptions" OptionText="@(x => x.Name)"
                                       OptionValue="@(x => ((int)x.Value).ToString())" @bind-Value="breakRule"
                                       Label="Breaks in the payroll export" Width="100%" />
-                        <div class="settings-hint">Clocked hours on the timesheet never change. The export shows clocked and paid time side by side.</div>
                     </div>
 
                     @if (SelectedBreakRule == BreakDeductionRule.FixedOverThreshold)
@@ -246,7 +226,6 @@ else
                         </div>
                         <div class="settings-field">
                             <FluentNumberInput TValue="double" Label="On any day over (hours)" @bind-Value="breakAfterHours" Width="100%" />
-                            <div class="settings-hint">The UK legal minimum is a 20 minute break when working more than 6 hours.</div>
                         </div>
                     }
                 </div>
@@ -258,7 +237,7 @@ else
 
                 <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
                               Disabled="@isSaving" OnClick="@SaveAsync">
-                    @(isSaving ? "Saving..." : "Save Settings")
+                    @(isSaving ? "Saving..." : "Save settings")
                 </FluentButton>
             }
         </FluentStack>

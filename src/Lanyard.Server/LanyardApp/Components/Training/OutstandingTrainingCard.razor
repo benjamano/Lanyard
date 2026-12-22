@@ -5,7 +5,7 @@
 
 <FluentCard Appearance="CardAppearance.Filled" Height="100%">
     <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500" Color="Color.Default">
-        My Training
+        My training
     </FluentText>
 
     @if (isLoading)
@@ -19,7 +19,7 @@
     else if (outstandingAssignments.Count == 0)
     {
         <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-            <FluentText>You're all caught up - no outstanding training.</FluentText>
+            <FluentText>No outstanding training.</FluentText>
         </FluentStack>
     }
     else

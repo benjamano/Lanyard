@@ -93,10 +93,4 @@
     gap: 10px;
 }
 
-.cc-hint {
-    margin: 0;
-    font-size: var(--ly-text-sm);
-    color: var(--ly-text-3);
-}
-
 .cc-wrap { white-space: normal; }

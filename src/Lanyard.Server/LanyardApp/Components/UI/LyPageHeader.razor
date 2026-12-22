@@ -1,8 +1,8 @@
 <header class="ly-page-header @Class">
     <div class="ly-page-header-text">
-        @if (Eyebrow is not null)
+        @if (Context is not null)
         {
-            <div class="ly-eyebrow">@Eyebrow</div>
+            <div class="ly-page-context">@Context</div>
         }
         <h1 class="ly-page-title">@Title</h1>
         @if (Description is not null)
@@ -22,7 +22,11 @@
 
 @code {
     [Parameter, EditorRequired] public RenderFragment Title { get; set; } = default!;
-    [Parameter] public RenderFragment? Eyebrow { get; set; }
+
+    // A line above the title, for two cases only: a back link on a page opened from a list, or the
+    // page's own name when the title is data (a date range, a course's name). Never the menu
+    // section: the top bar's trail and the sidebar already show that.
+    [Parameter] public RenderFragment? Context { get; set; }
     [Parameter] public RenderFragment? Description { get; set; }
 
     // A live status line under the title, such as "3 requests waiting for you". Nothing is drawn

@@ -583,7 +583,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
     options.LoginPath = "/HandleLogin";
     options.LogoutPath = "/HandleLogout";
-    options.AccessDeniedPath = "/HandleLogin";
+    // Signed in, but the role doesn't allow the page: say so, rather than asking them to sign in again.
+    options.AccessDeniedPath = "/no-access";
 
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;

@@ -75,7 +75,7 @@
                             <div class="header-login">
                                 <FluentAnchorButton Href="/login" Appearance="ButtonAppearance.Outline"
                                                     IconStart="@(new Icons.Regular.Size20.ArrowEnter().WithColor("white"))">
-                                    Log in
+                                    Sign in
                                 </FluentAnchorButton>
                             </div>
                         </NotAuthorized>
@@ -120,7 +120,7 @@
             <Authorized>
                 <DeviceSync />
                 @* Nothing pops up on its own in the iPhone and Android app: it's already installed,
-                   notifications are set up on the welcome screens (or in Account Management), and
+                   notifications are set up on the welcome screens (or in Account management), and
                    feedback is in the menu. A browser still gets the prompts. *@
                 @if (IsLanyardApp == false)
                 {

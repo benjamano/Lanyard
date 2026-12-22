@@ -10,7 +10,7 @@
 @inject INotificationService ToastService
 @inject ICompanyFeatureService _companyFeatureService
 
-<PageTitle>Account Management</PageTitle>
+<PageTitle>Account management</PageTitle>
 
 @if (Look.IsNew)
 {
@@ -123,34 +123,34 @@ else
     <div class="account-manage-page">
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="20px">
             <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size800" Color="Color.Default">Account Management</FluentText>
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size800" Color="Color.Default">Account management</FluentText>
                 <HelpButton AreaKey="@HelpRegistry.Account" />
             </FluentStack>
 
             <FluentCard Width="100%">
                 <div class="account-manage-section">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Your Details</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Your details</FluentText>
                     <YourDetailsCard @ref="yourDetailsCard" />
                 </div>
             </FluentCard>
 
             <FluentCard Width="100%">
                 <div class="account-manage-section">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Contact Details</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Contact details</FluentText>
                     <ContactDetailsCard @ref="contactDetailsCard" />
                 </div>
             </FluentCard>
 
             <FluentCard Width="100%">
                 <div class="account-manage-section">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Home Screen</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Home screen</FluentText>
                     <HomeScreenCard @ref="homeScreenCard" />
                 </div>
             </FluentCard>
 
             <FluentCard Width="100%">
                 <div class="account-manage-section">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Seasonal Themes</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Seasonal themes</FluentText>
                     <SeasonalThemesCard />
                 </div>
             </FluentCard>
@@ -194,7 +194,7 @@ else
 
             <FluentCard Width="100%">
                 <div class="account-manage-section">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Two-Factor Authentication</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Two-factor authentication</FluentText>
                     @* Both read through the same Identity database context, which can't run two queries at once. *@
                     @if (_passkeysLoaded)
                     {
@@ -214,7 +214,7 @@ else
 
                 <FluentCard Width="100%">
                     <div class="account-manage-section" id="calendar">
-                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Shift Calendar</FluentText>
+                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Shift calendar</FluentText>
                         <CalendarFeedPanel />
                     </div>
                 </FluentCard>
@@ -230,7 +230,7 @@ else
 
             <FluentCard Width="100%">
                 <div class="account-manage-section" id="delete-account">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Delete Your Account</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Delete your account</FluentText>
                     <DeleteAccountCard />
                 </div>
             </FluentCard>

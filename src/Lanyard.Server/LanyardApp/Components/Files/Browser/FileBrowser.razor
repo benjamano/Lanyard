@@ -1174,12 +1174,12 @@
     {
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Delete for good";
+            options.Header.Title = "Delete permanently";
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Delete \"{item.Name}\"{(item.Kind == BinItemKind.Folder ? " and everything in it" : "")} for good? This can't be undone.");
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete for good");
+                $"Delete \"{item.Name}\"{(item.Kind == BinItemKind.Folder ? " and everything in it" : "")} permanently? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete permanently");
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -1189,7 +1189,7 @@
             ? await _library.DeleteForeverAsync([], [item.Id], CancellationToken.None)
             : await _library.DeleteForeverAsync([item.Id], [], CancellationToken.None);
 
-        ReportBulk(deleted, $"Deleted \"{item.Name}\" for good");
+        ReportBulk(deleted, $"Deleted \"{item.Name}\" permanently");
         await RefreshAsync();
     }
 
@@ -1201,7 +1201,7 @@
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Delete all {FileBrowserFormat.Plural(_bin?.Count ?? 0, "item")} in the Recycle bin for good? Anything still in use stays. This can't be undone.");
+                $"Delete all {FileBrowserFormat.Plural(_bin?.Count ?? 0, "item")} in the Recycle bin permanently? Anything still in use stays. This can't be undone.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Empty bin");
         });
 
@@ -1666,7 +1666,7 @@
 
         <p class="files-bin-intro">
             <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Color="Color.Default" />
-            Deleted files and folders stay here for 30 days, then they're removed for good. Anything still in use is kept until nothing uses it.
+            Deleted files and folders stay here for 30 days, then they're removed permanently. Anything still in use is kept until nothing uses it.
         </p>
 
         if (_bin.Count == 0)
@@ -1698,7 +1698,7 @@
                     </span>
                     <span class="files-bin-actions">
                         <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowUndo())" OnClick="() => RestoreAsync(item)">Restore</FluentButton>
-                        <button type="button" class="files-icon-button" aria-label="@($"Delete {item.Name} for good")" title="Delete for good" @onclick="() => DeleteForeverAsync(item)">
+                        <button type="button" class="files-icon-button" aria-label="@($"Delete {item.Name} permanently")" title="Delete permanently" @onclick="() => DeleteForeverAsync(item)">
                             <FluentIcon Value="@(new Icons.Regular.Size20.DeleteDismiss())" Color="Color.Default" />
                         </button>
                     </span>

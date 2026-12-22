@@ -3,7 +3,7 @@
 @inject IShiftClaimService _shiftClaimService
 @inject IShiftClaimEventBus _shiftClaimEventBus
 
-@* My Shifts > Up for grabs: open shifts the person could work, colleagues' swap requests they
+@* My shifts > Open shifts: open shifts the person could work, colleagues' swap requests they
    could answer, and their own requests still in progress. Refreshes live as requests change. *@
 @if (market is null)
 {
@@ -75,7 +75,7 @@ else
         }
 
         <section class="grabs-section" data-ly-flow>
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Open shifts</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Shifts you could pick up</FluentText>
             @if (market.OpenShifts.Count == 0)
             {
                 <FluentText Style="color: var(--colorNeutralForeground3);">No open shifts right now. You'll get a notification when one comes up.</FluentText>
@@ -131,7 +131,7 @@ else
                                         }
                                         else if (gap.Lapsed)
                                         {
-                                            <span class="grab-meta">Your retake will appear in My Training shortly.</span>
+                                            <span class="grab-meta">Your retake will appear in My training shortly.</span>
                                         }
                                         else
                                         {
@@ -272,7 +272,7 @@ else
     private static string KindLabel(ShiftClaim claim) => claim.Kind switch
     {
         ShiftClaimKind.Pickup => "You asked for",
-        ShiftClaimKind.Drop => "You can't make",
+        ShiftClaimKind.Drop => "You can't work",
         ShiftClaimKind.Swap => "You're looking to swap",
         _ => "You offered to take"
     };

@@ -45,12 +45,19 @@
 
 .shift-chip-compact {
     align-items: center;
+    min-width: 0;
     padding: 2px 3px;
     border-left-width: 3px;
+    overflow: hidden;
 }
 
+/* A month cell is narrower than "09:30–15:30", so a time with minutes breaks after the dash onto
+   two lines and stays inside its own day. */
 .shift-chip-compact .shift-chip-time {
     font-size: 0.72rem;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
 }
 
 /* Draft: dashed outline, so "not visible to staff yet" reads at a glance. */

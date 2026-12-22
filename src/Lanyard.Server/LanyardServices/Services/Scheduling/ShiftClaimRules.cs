@@ -33,7 +33,7 @@ internal static class ShiftClaimRules
     }
 
     // What decides whether someone can work a shift, loaded once for a window so many shifts can be
-    // checked in memory (My Shifts' Up for grabs checks every open shift and every swap pairing).
+    // checked in memory (My Shifts' Open shifts checks every open shift and every swap pairing).
     // Requirements is the training each of their positions needs (shared by every calendar loaded
     // together); Training is their record on those courses.
     public sealed record WorkerCalendar(

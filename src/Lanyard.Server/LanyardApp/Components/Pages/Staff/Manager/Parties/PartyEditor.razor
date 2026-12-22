@@ -9,13 +9,13 @@
 @inject IPartyBookingService _partyBookingService
 @inject IPartySettingsService _partySettingsService
 
-<PageTitle>@(IsNew ? "Book a Party" : Hire ? "Private Hire" : "Party")</PageTitle>
+<PageTitle>@(IsNew ? "Book a party" : Hire ? "Private hire" : "Party")</PageTitle>
 
 <div class="party-editor">
     @if (Look.IsNew)
     {
         <LyPageHeader>
-            <Eyebrow><a class="party-back ly-back" href="@BackHref"><LyIcon Name="arrow-left" Size="14" />Parties</a></Eyebrow>
+            <Context><a class="party-back ly-back" href="@BackHref"><LyIcon Name="arrow-left" Size="14" />Parties</a></Context>
             <Title>
                 @Title
                 @if (existing is not null)
@@ -106,7 +106,7 @@
         {
             <section class="party-section party-print-card" id="party-print">
                 <h2>Print</h2>
-                <p class="party-hint-text">Opens in a new tab, ready to print. Food sheets use the menu in Party Settings; the voucher is signed with your name.</p>
+                <p class="party-hint-text">Opens in a new tab, ready to print. Food sheets use the menu in Party settings; the voucher is signed with your name.</p>
                 <div class="party-print">
                     <FluentAnchorButton Href="@DocumentHref("pack")" Target="LinkTarget.Blank" Appearance="ButtonAppearance.Primary"
                                         IconStart="@(new Icons.Regular.Size20.Print())">Print everything</FluentAnchorButton>

@@ -32,7 +32,7 @@
 
                         <FluentRadioGroup TValue="FixtureSource" Label="Fixture type" Orientation="Orientation.Horizontal" Value="@newSource" ValueChanged="@((FixtureSource source) => OnSourceChanged(source))" Class="fixture-source">
                             <FluentRadio Value="FixtureSource.Saved" Label="Saved types" />
-                            <FluentRadio Value="FixtureSource.Library" Label="Open Fixture Library" />
+                            <FluentRadio Value="FixtureSource.Library" Label="Open fixture library" />
                             <FluentRadio Value="FixtureSource.File" Label="Import a file" />
                             <FluentRadio Value="FixtureSource.Custom" Label="Build your own" />
                         </FluentRadioGroup>
@@ -73,7 +73,7 @@
                                     </FluentText>
                                     <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Wrench())"
                                                   OnClick="@(() => OpenCustomFixtureEditorAsync(null))">
-                                        Create a Fixture Type
+                                        Create a fixture type
                                     </FluentButton>
                                 </FluentStack>
                                 break;
@@ -352,7 +352,7 @@
                 newName = string.Empty;
                 newStartChannel = FirstFreeChannel(result.Data.StartChannel + channelCount.Value, channelCount.Value);
 
-                _toastService.ShowSuccess("Fixture added successfully.");
+                _toastService.ShowSuccess("Fixture added.");
             }
             else
             {
@@ -538,7 +538,7 @@
 
                 await LoadFixtures();
 
-                _toastService.ShowSuccess("Fixture updated successfully.");
+                _toastService.ShowSuccess("Fixture updated.");
             }
             else
             {
@@ -597,7 +597,7 @@
             {
                 fixtures.Remove(fixture);
 
-                _toastService.ShowSuccess($"Fixture '{fixture.Name}' deleted successfully.");
+                _toastService.ShowSuccess($"Fixture '{fixture.Name}' deleted.");
             }
             else
             {

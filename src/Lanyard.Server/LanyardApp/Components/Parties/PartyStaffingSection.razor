@@ -9,12 +9,6 @@
 @* The extra staff each kind of party needs. Auto-build on the rota reads these. *@
 <section class="staffing-card" aria-labelledby="party-staffing-title">
     <h2 id="party-staffing-title">Party staffing</h2>
-    <p class="staffing-intro">
-        How many extra staff each type of party and private hire needs. <strong>Auto-build</strong> on the
-        <a href="@RotaLink">rota</a> adds them to the shift each booking falls in, on top of what the shift template
-        needs. They work the whole shift and do the party as part of it.
-    </p>
-
     @if (!schedulingEnabled)
     {
         <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
@@ -104,8 +98,6 @@
     private Guid? confirmingRemoveId;
     private bool isBusy;
     private int? loadedFor;
-
-    private string RotaLink => $"/manage/rota?location={LocationId}";
 
     protected override async Task OnParametersSetAsync()
     {

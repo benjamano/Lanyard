@@ -15,7 +15,7 @@
 
     <HelpSection Title="Shift templates">
         <FluentText>
-            <a href="/manage/rota/templates">Shift Templates</a> are the shifts a location needs every week and who they
+            <a href="/manage/rota/templates">Shift templates</a> are the shifts a location needs every week and who they
             need, such as "Saturday AM, 09:00 to 14:00, 2 Duty Managers and 4 Hosts". Staff never see them.
         </FluentText>
         <ol>
@@ -74,7 +74,7 @@
     <HelpSection Title="Learning templates from your rota">
         <FluentText>
             If you've been building the rota by hand, Lanyard can work out the templates for you. On
-            <a href="/manage/rota/templates">Shift Templates</a>, select <strong>Learn from past rota</strong> and choose how far
+            <a href="/manage/rota/templates">Shift templates</a>, select <strong>Learn from past rota</strong> and choose how far
             back to look under <strong>Learn from</strong>.
         </FluentText>
         <ul>
@@ -92,13 +92,13 @@
         </FluentText>
         <FluentText>
             A location with no templates doesn't need to start from scratch: once you've published the rota by hand for four
-            weeks or more, the rota and Shift Templates show a message saying Lanyard has learned your templates and how closely
+            weeks or more, the rota and Shift templates show a message saying Lanyard has learned your templates and how closely
             Auto-build would match your rota. Select <strong>Set up Auto-build</strong> to review and save them. Nothing is set
             up until you do.
         </FluentText>
         <FluentText>
             Once a location has templates, Lanyard compares them with the rota you published every month. If the last eight
-            weeks suggest changes, Shift Templates and the rota show a message: select <strong>Review</strong> to see and save
+            weeks suggest changes, Shift templates and the rota show a message: select <strong>Review</strong> to see and save
             them, or <strong>Dismiss</strong> to leave the templates as they are until next month.
         </FluentText>
     </HelpSection>
@@ -128,7 +128,7 @@
         <FluentText>
             The limits are 8 hours a day and 40 hours a week, a 30 minute break on any shift over 4.5 hours, 12 hours
             off between working days, 48 hours off in a row each week, and no night work. Choose the night hours in
-            <strong>Rota Settings</strong>.
+            <strong>Rota settings</strong>.
         </FluentText>
         <FluentText>
             Lanyard also works out when they're over school leaving age: in England, the last Friday in June of the
@@ -150,33 +150,40 @@
     <HelpSection Title="Contract requirements">
         <FluentText>
             Minimum and maximum hours per week, minimum shifts per week and minimum shift length. Set a company
-            default in Rota Settings, then override any single value for a position or a person. Leave a field
+            default in Rota settings, then override any single value for a position or a person. Leave a field
             blank to inherit it. The rota warns when someone's week doesn't meet their contract.
         </FluentText>
     </HelpSection>
 
     <HelpSection Title="Rota settings">
         <ul>
-            <li><strong>Holiday year starts in</strong> and <strong>Day of the month</strong>: when allowances reset.</li>
+            <li><strong>Holiday year starts in</strong> and <strong>Day of the month</strong>: when allowances reset.
+                The UK tax year starts on 6 April.</li>
             <li><strong>Hours in a working day</strong>: used to turn days of time off into hours.</li>
             <li><strong>Clock-in window (minutes)</strong>: how early before a shift staff can clock in.</li>
             <li><strong>Missed clock-in alert after (minutes)</strong>: how long after a published shift starts, with nobody
-                clocked in, before it shows on <a href="/manage/alerts">Operations Alerts</a> and managers are told. 15 to
+                clocked in, before it shows on <a href="/manage/alerts">Operations alerts</a> and managers are told. 15 to
                 start with; 0 turns these alerts off.</li>
-            <li><strong>Email staff a reminder before each shift</strong>, and how many hours before.</li>
+            <li><strong>Email staff a reminder before each shift</strong>, and how many hours before. A shift published
+                inside that time isn't reminded again, because the rota email has just told them.</li>
             <li><strong>Night hours they can't work</strong> (staff under 18): <strong>22:00 to 06:00</strong>, or
                 <strong>23:00 to 07:00</strong> if their contract says so. Midnight to 04:00 is never allowed.</li>
-            <li><strong>Payroll export</strong>: your pay period, and whether to take a break off long days in the export.</li>
+            <li><strong>Payroll export</strong>: your pay period, and whether to take a break off long days in the export.
+                For a monthly period, day 1 is a calendar month and day 26 runs from the 26th to the 25th; the latest
+                day is 28, so every month has it. For a weekly or fortnightly period, give the first day of any past or
+                future period and Lanyard counts from it. Clocked hours on the timesheet never change: the export
+                shows clocked and paid time side by side. The UK legal minimum is a 20 minute break when working
+                more than 6 hours.</li>
         </ul>
         <FluentText>
-            Press <strong>Save Settings</strong> when you're done. In the new look, the settings are grouped into
+            Press <strong>Save settings</strong> when you're done. In the new look, the settings are grouped into
             sections (<strong>Holiday year</strong>, <strong>Clocking in</strong>, <strong>Shift reminders</strong>,
             <strong>Staff under 18</strong> and <strong>Payroll export</strong>), <strong>Starts in</strong> and
             <strong>Lead time (hours)</strong> are the holiday year and reminder boxes, and a bar at the bottom says
             <strong>You have unsaved changes</strong> as soon as you change something. It stays in view while you
             scroll, with <strong>Save settings</strong> and <strong>Discard</strong>, and leaving the page before saving asks
             <strong>Leave without saving?</strong> first. Default contract requirements
-            keep their own <strong>Save Requirements</strong> button.
+            keep their own <strong>Save requirements</strong> button.
         </FluentText>
     </HelpSection>
 

@@ -15,7 +15,7 @@
     @if (Look.IsNew)
     {
         <LyPageHeader Summary="@NewLookSummary">
-            <Eyebrow>@(view?.LocationName is string headerLocation ? $"Timesheets · {headerLocation}" : "Timesheets")</Eyebrow>
+            <Context>@(view?.LocationName is string headerLocation ? $"Timesheets · {headerLocation}" : "Timesheets")</Context>
             <Title>@RotaDisplayExtensions.RangeLabel(weekStart, weekStart.AddDays(6))</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Rota" Topic="timesheets" />

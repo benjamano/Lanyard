@@ -109,12 +109,12 @@
 
     private static string LinkLabel(OperationsAlertType type) => type switch
     {
-        OperationsAlertType.KioskOffline or OperationsAlertType.KioskNeedsAttention => "Open Clients",
-        OperationsAlertType.AutomationRuleFailed => "Open Automation",
-        OperationsAlertType.MissedClockIn => "Open Timesheets",
-        OperationsAlertType.TrainingOverdue or OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired => "Open Compliance",
-        OperationsAlertType.ChecklistMissed or OperationsAlertType.ChecklistReadingOutOfRange => "Open Checklists Today",
-        OperationsAlertType.PartyBookingImportFailed => "Open Booking Import",
+        OperationsAlertType.KioskOffline or OperationsAlertType.KioskNeedsAttention => "Open clients",
+        OperationsAlertType.AutomationRuleFailed => "Open automation",
+        OperationsAlertType.MissedClockIn => "Open timesheets",
+        OperationsAlertType.TrainingOverdue or OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired => "Open compliance",
+        OperationsAlertType.ChecklistMissed or OperationsAlertType.ChecklistReadingOutOfRange => "Open today's checklists",
+        OperationsAlertType.PartyBookingImportFailed => "Open booking import",
         OperationsAlertType.PartyStaffingOutOfDate => "Rerun Auto-build for that day",
         OperationsAlertType.AccountDeletionRequested => "Open their account",
         _ => "Open"

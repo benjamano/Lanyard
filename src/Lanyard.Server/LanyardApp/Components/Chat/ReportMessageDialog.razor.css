@@ -6,7 +6,6 @@
 
 .report-quote {
     padding: 10px 12px;
-    border-left: 4px solid var(--colorNeutralStroke1);
     border-radius: 6px;
     background: var(--colorNeutralBackground3);
     overflow-wrap: anywhere;

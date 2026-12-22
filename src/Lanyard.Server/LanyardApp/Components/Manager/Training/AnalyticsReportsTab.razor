@@ -57,7 +57,7 @@
                 </FluentCard>
                 <FluentCard Height="100%">
                     <div class="analytics-card">
-                        <FluentText As="TextTag.H5">Completion Status</FluentText>
+                        <FluentText As="TextTag.H5">Completion status</FluentText>
                         <CategoryDonutChart Data="@statusChartData" />
                     </div>
                 </FluentCard>
@@ -211,8 +211,8 @@ result)
 
         List<ChartCategoryValue> status =
         [
-            new("Not Started", s.NotStartedCount),
-            new("In Progress", s.InProgressCount),
+            new("Not started", s.NotStartedCount),
+            new("In progress", s.InProgressCount),
             new("Overdue", s.OverdueCount),
             new("Completed", s.CompletedCount)
         ];

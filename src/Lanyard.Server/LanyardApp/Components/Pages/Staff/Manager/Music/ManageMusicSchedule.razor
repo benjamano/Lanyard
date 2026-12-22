@@ -8,12 +8,11 @@
 @inject IMusicScheduleService _musicScheduleService
 @inject IPlaylistService _playlistService
 
-<PageTitle>Music Schedule</PageTitle>
+<PageTitle>Music schedule</PageTitle>
 
 @if (Look.IsNew)
 {
     <LyPageHeader>
-        <Eyebrow>Music</Eyebrow>
         <Title>Music schedule</Title>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Music" Topic="schedule" />
@@ -45,13 +44,7 @@
             <LyCard>
                 <div class="ms-status">
                     <LyCheckbox Switch="true" Value="@schedule.IsEnabled" ValueChanged="@SetEnabledAsync">Use this schedule</LyCheckbox>
-                    <LyBadge Tone="@(schedule.IsEnabled ? LyTone.Success : LyTone.Neutral)" Dot="@schedule.IsEnabled">@(schedule.IsEnabled ? "On" : "Off")</LyBadge>
                 </div>
-                <p class="ms-muted">
-                    @(schedule.IsEnabled
-                        ? "The kiosks below follow the schedule. Changing the music by hand lasts until the next part of the day starts."
-                        : "Off: nothing changes the music on its own. Turn it on when the schedule is ready.")
-                </p>
                 @if (kiosks.Count > 0)
                 {
                     <p class="ms-kiosks"><LyIcon Name="speaker" Size="14" /> Plays on @string.Join(", ", kiosks.Select(x => x.Name))</p>

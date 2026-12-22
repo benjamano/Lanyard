@@ -61,7 +61,6 @@
 
 .report-snapshot {
     padding: 10px 12px;
-    border-left: 4px solid var(--colorPaletteRedBorder2, #d13438);
     border-radius: 6px;
     background: var(--colorNeutralBackground3);
     overflow-wrap: anywhere;

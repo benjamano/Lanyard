@@ -15,7 +15,6 @@
 {
     <div class="ann-page">
         <LyPageHeader Summary="@NewLookSummary">
-            <Eyebrow>Communication</Eyebrow>
             <Title>Announcements</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Announcements" />
@@ -108,7 +107,7 @@
 else
 {
 <FluentCard Height="auto">
-    @* Wraps because "New Announcement" is a long label - without this it is pushed off the right
+    @* Wraps because "New announcement" is a long label - without this it is pushed off the right
        edge of a phone and becomes unreachable. *@
     <FluentStack Orientation="Orientation.Horizontal" Class="w-100" VerticalAlignment="VerticalAlignment.Center"
                  HorizontalGap="6" VerticalGap="8" Wrap="true">
@@ -129,7 +128,7 @@ else
         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.FormNew())"
                       Class="@(_currentScope?.IsAdmin == true ? null : "ms-auto")"
                       Disabled="@_scopeFailed" OnClick="OpenAddDialogAsync">
-            New Announcement
+            New announcement
         </FluentButton>
         <HelpButton AreaKey="@HelpRegistry.Announcements" />
     </FluentStack>
@@ -216,12 +215,12 @@ else
                     {
                         <span>
                             No announcements for @(_currentScope.LocationDisplayName ?? "this location") - turn on
-                            "Show all locations" to see ones posted elsewhere, or click "New Announcement" to post one.
+                            "Show all locations" to see ones posted elsewhere, or click "New announcement" to post one.
                         </span>
                     }
                     else
                     {
-                        <span>No announcements yet - click "New Announcement" to post one.</span>
+                        <span>No announcements yet - click "New announcement" to post one.</span>
                     }
                 </EmptyContent>
             </FluentDataGrid>

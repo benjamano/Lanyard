@@ -10,12 +10,11 @@
 @inject INotificationService _toastService
 @inject NavigationManager _navigationManager
 
-<PageTitle>Training Courses</PageTitle>
+<PageTitle>Training courses</PageTitle>
 
 @if (Look.IsNew)
 {
     <LyPageHeader>
-        <Eyebrow>Training</Eyebrow>
         <Title>Courses</Title>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
@@ -101,7 +100,7 @@ else
 <FluentCard Height="auto">
     <FluentStack Orientation="Orientation.Horizontal" Class="w-100" VerticalAlignment="VerticalAlignment.Center"
                  HorizontalGap="6" Wrap="true">
-        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training Courses</FluentText>
+        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training courses</FluentText>
 
         @* Admins are the only role that can read across locations, so the switch is theirs alone.
            It defaults to off: the list should reflect the location you actually signed in to. *@
@@ -118,7 +117,7 @@ else
         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.FormNew())"
                       Class="@(currentScope?.IsAdmin == true ? null : "ms-auto")"
                       Disabled="@scopeFailed" OnClick="CreateCourseAsync">
-            New Course
+            New course
         </FluentButton>
 
         <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
@@ -190,12 +189,12 @@ else
                     {
                         <span>
                             No courses for @(currentScope.LocationDisplayName ?? "this location") - turn on
-                            "Show all locations" to see courses owned elsewhere, or click "New Course" to build one.
+                            "Show all locations" to see courses owned elsewhere, or click "New course" to build one.
                         </span>
                     }
                     else
                     {
-                        <span>No courses yet - click "New Course" to build one.</span>
+                        <span>No courses yet - click "New course" to build one.</span>
                     }
                 </EmptyContent>
             </FluentDataGrid>
@@ -305,7 +304,7 @@ else
         Result<Course> result = await _courseService.SaveCourseAsync(new Course
         {
             Id = Guid.Empty,
-            Name = "New Course",
+            Name = "New course",
             PassMarkPercent = 80,
             // SaveCourseAsync honours the supplied LocationId for an Admin and ignores it for
             // everyone else. Without this an Admin's new course was created with no location at

@@ -141,7 +141,7 @@ else
                                 @if (selectedCompany is null && Tenant.ManageableCompanyId is null)
                                 {
                                     <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveCompany"
-                                                  IconStart="@(new Icons.Regular.Size20.AddCircle())">Add Company
+                                                  IconStart="@(new Icons.Regular.Size20.AddCircle())">Add company
                                     </FluentButton>
                                 }
                             </FluentStack>
@@ -203,14 +203,14 @@ else
 
                                 @if (companyLogoFileId is not null)
                                 {
-                                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="ClearLogo">Clear Logo
+                                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="ClearLogo">Clear logo
                                     </FluentButton>
                                 }
 
                                 @if (companyBackgroundImageFileId is not null)
                                 {
                                     <FluentButton Appearance="ButtonAppearance.Outline" OnClick="ClearBackgroundImage">Clear
-                                        Background Image
+                                        Background image
                                     </FluentButton>
                                 }
                             </FluentStack>
@@ -241,7 +241,7 @@ else
 
                                 <FluentTextInput @bind-Value="newLocationName" Label="New location name" Placeholder="Ipswich"
                                                  Class="clm-full-width" />
-                                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="AddLocation">Add Location
+                                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="AddLocation">Add location
                                 </FluentButton>
 
                                 @if (!locationsForSelectedCompany.Any())

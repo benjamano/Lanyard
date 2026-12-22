@@ -341,7 +341,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
             worked.AddRange(AddDay(ctx, locations[Harbourside], positions, harboursidePattern, date, day + historyDays, published, random));
         }
 
-        // Up for grabs next week: one open to anyone, one only for marshals.
+        // Open shifts next week: one open to anyone, one only for marshals.
         Shift openAny = NewShift(locations[Riverside], null, positions["Front desk"], weekStart.AddDays(9), new(12, 0), new(18, 0), published: true);
         Shift openMarshal = NewShift(locations[Riverside], null, positions["Marshal"], weekStart.AddDays(12), new(16, 0), new(22, 0), published: true);
         ctx.Shifts.AddRange(openAny, openMarshal);
@@ -531,7 +531,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
 
         // Marshals need the marshalling course before they can pick up a Riverside marshal shift.
         // Sam and Ben have done it (Sam's pending pickup stays valid); the demo staff account
-        // hasn't finished it yet, so Up for grabs shows the open marshal shift with its link.
+        // hasn't finished it yet, so Open shifts shows the open marshal shift with its link.
         ctx.StaffPositionRequiredCourses.Add(new StaffPositionRequiredCourse
         {
             Id = Guid.NewGuid(),

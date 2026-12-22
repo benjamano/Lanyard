@@ -20,7 +20,7 @@ public static class BookingImportDisplay
         BookingImportRunStatus.Success => "Success",
         BookingImportRunStatus.PartialSuccess => "Partial",
         BookingImportRunStatus.NoChanges => "No changes",
-        BookingImportRunStatus.LoginFailed => "Login failed",
+        BookingImportRunStatus.LoginFailed => "Sign-in failed",
         BookingImportRunStatus.Failed => "Failed",
         BookingImportRunStatus.Skipped => "Skipped",
         _ => "Unknown"

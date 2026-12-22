@@ -9,7 +9,7 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="@(new Icons.Regular.Size24.PersonAdd())" Margin="@Margin.End2" />
-            <FluentText As=" TextTag.H4" Size="TextSize.Size500">Bulk Assign Course</FluentText>
+            <FluentText As=" TextTag.H4" Size="TextSize.Size500">Bulk assign course</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
@@ -42,7 +42,7 @@
                     <FluentButton
                         Appearance="@(mode == AssignMode.ByRole ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
                         OnClick="@(() => mode = AssignMode.ByRole)">
-                        By Role
+                        By role
                     </FluentButton>
                 </FluentStack>
 
@@ -61,7 +61,7 @@
                     </FluentSelect>
                 }
 
-                <FluentDatePicker TValue="DateTime?" @bind-Value="dueDate" Label="Due Date (optional)" Width="100%" Margin="@Margin.Top0">
+                <FluentDatePicker TValue="DateTime?" @bind-Value="dueDate" Label="Due date (optional)" Width="100%" Margin="@Margin.Top0">
                 </FluentDatePicker>
 
                 <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">

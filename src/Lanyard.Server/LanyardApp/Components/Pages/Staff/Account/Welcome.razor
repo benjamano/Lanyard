@@ -23,7 +23,7 @@
 
 @* What the iPhone and Android app shows the first time someone signs in on a phone (see
    LanyardAppWelcome): one step at a time, notifications and then Face ID or fingerprint, each one
-   skippable. Steps this phone can't do are left out. Get Started (/get-started) has the same set-up
+   skippable. Steps this phone can't do are left out. Get started (/get-started) has the same set-up
    on one page for coming back to later. *@
 @if (Look.IsNew)
 {
@@ -34,7 +34,7 @@
         {
             <section class="fr-screen fr-plain">
                 <h1 class="fr-title">Couldn't check this phone</h1>
-                <p class="fr-sub">You can set it up later from Account Management.</p>
+                <p class="fr-sub">You can set it up later from Account management.</p>
                 <button type="button" class="fr-btn fr-btn-primary" @onclick="Finish">Continue</button>
             </section>
         }
@@ -56,7 +56,7 @@
                         <span class="fr-name">@fullName</span>
                         <span class="fr-role">@BadgeRole</span>
                     </div>
-                    <h1 class="fr-done-title">@(string.IsNullOrEmpty(firstName) ? "You're all set" : $"You're all set, {firstName}")</h1>
+                    <h1 class="fr-done-title">@(string.IsNullOrEmpty(firstName) ? "You're ready" : $"You're ready, {firstName}")</h1>
                     <p class="fr-done-text">@DoneText</p>
                 </div>
                 <button type="button" class="fr-btn fr-btn-light" @onclick="Finish">@FinishLabel</button>
@@ -223,7 +223,7 @@ else
         {
             <div class="welcome-card">
                 <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
-                    Couldn't check this phone. You can set it up later from Account Management.
+                    Couldn't check this phone. You can set it up later from Account management.
                 </FluentMessageBar>
                 <div class="welcome-actions">
                     <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Finish">Continue</FluentButton>
@@ -258,10 +258,10 @@ else
                         <h1 class="welcome-title">@(string.IsNullOrEmpty(firstName) ? "Welcome to Lanyard" : $"Welcome, {firstName}")</h1>
                         <p class="welcome-text">
                             Your rota, messages from the team and your training, all on your phone.
-                            Let's get it set up. It only takes a minute.
+                            Setting it up takes about a minute.
                         </p>
                         <div class="welcome-actions">
-                            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Next">Let's go</FluentButton>
+                            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Next">Start</FluentButton>
                             <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="Finish">Skip set-up</FluentButton>
                         </div>
                         break;
@@ -321,7 +321,7 @@ else
                         {
                             <p class="welcome-text welcome-done">
                                 <FluentIcon Value="@(new Icons.Filled.Size20.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--colorStatusSuccessForeground1)" />
-                                All set. Next time, tap <strong>Use Face ID or fingerprint</strong> on the sign-in screen.
+                                Done. Next time, tap <strong>Use Face ID or fingerprint</strong> on the sign-in screen.
                             </p>
                             <div class="welcome-actions">
                                 <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Next">Next</FluentButton>
@@ -356,7 +356,7 @@ else
                         <div class="welcome-hero is-success">
                             <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--colorStatusSuccessForeground1)" />
                         </div>
-                        <h1 class="welcome-title">You're all set</h1>
+                        <h1 class="welcome-title">You're ready</h1>
                         <ul class="welcome-summary">
                             @if (steps.Contains(WelcomeStep.Notifications))
                             {
@@ -376,7 +376,7 @@ else
                             }
                         </ul>
                         <p class="welcome-text welcome-muted">
-                            You can change these any time in <strong>Account Management</strong>.
+                            You can change these any time in <strong>Account management</strong>.
                         </p>
                         <div class="welcome-actions">
                             <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Finish">Start using Lanyard</FluentButton>
@@ -498,10 +498,10 @@ else
     private string DoneText => nextShift is PublishedShift shift
         ? $"Your next shift is {ShiftDay(shift.StartUtc)} {RotaTime.ToVenueLocal(shift.StartUtc):HH:mm}–{RotaTime.ToVenueLocal(shift.EndUtc):HH:mm}."
         : DoneCount < TotalCount
-            ? "You can finish setting up any time from Account Management."
+            ? "You can finish setting up any time from Account management."
             : "Everything's ready on this phone.";
 
-    private string FinishLabel => LanyardAppWelcome.SafeReturnUrl(ReturnUrl) == "/" ? "Go to Home" : "Continue";
+    private string FinishLabel => LanyardAppWelcome.SafeReturnUrl(ReturnUrl) == "/" ? "Go home" : "Continue";
 
     private static string ShiftDay(DateTime startUtc)
     {
@@ -583,7 +583,7 @@ else
 
             // Only the steps this phone can actually do. Notifications that can't be switched on here
             // (not set up on the server, or a phone too old for them) are left out rather than shown
-            // as a dead end; Get Started explains those.
+            // as a dead end; Get started explains those.
             steps = [WelcomeStep.Hello];
 
             if (notifications is GetStartedNotifications.Off or GetStartedNotifications.Blocked or GetStartedNotifications.On)
@@ -734,7 +734,7 @@ else
             }
             else if (!result.Cancelled)
             {
-                passkeyMessage = result.Message ?? "Couldn't set it up. You can try again later from Account Management.";
+                passkeyMessage = result.Message ?? "Couldn't set it up. You can try again later from Account management.";
             }
         }
         catch (JSDisconnectedException)
@@ -742,7 +742,7 @@ else
         }
         catch (Exception ex) when (ex is JSException or TaskCanceledException)
         {
-            passkeyMessage = "Couldn't set it up. You can try again later from Account Management.";
+            passkeyMessage = "Couldn't set it up. You can try again later from Account management.";
         }
         finally
         {
@@ -811,7 +811,7 @@ else
         if (!result.IsSuccess)
         {
             Logger.LogWarning("Couldn't save the clock-in PIN for {UserId}: {Error}", userId, result.Error);
-            pinMessage = "Couldn't save your PIN. Try again, or set it later from Account Management.";
+            pinMessage = "Couldn't save your PIN. Try again, or set it later from Account management.";
             return;
         }
 

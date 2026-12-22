@@ -281,10 +281,10 @@
 
         if (getResult.Data == selectedUser)
         {
-            ToastService.ShowWarning($"For these changes to propogate, please log out then back in again.");
+            ToastService.ShowWarning("Sign out and back in for these changes to take effect.");
         }
 
-        ToastService.ShowSuccess("Role Assigned - The role has been successfully assigned to the user.");
+        ToastService.ShowSuccess("Role assigned.");
 
         await LoadUsersRoles();
     }
@@ -305,10 +305,10 @@
 
         if (getResult.IsSuccess && result.Data == getResult.Data)
         {
-            ToastService.ShowWarning($"For these changes to propogate, please log out then back in again.");
+            ToastService.ShowWarning("Sign out and back in for these changes to take effect.");
         }
 
-        ToastService.ShowSuccess("Role Removed - The role has been successfully removed from the user.");
+        ToastService.ShowSuccess("Role removed.");
 
         await LoadUsersRoles();
     }

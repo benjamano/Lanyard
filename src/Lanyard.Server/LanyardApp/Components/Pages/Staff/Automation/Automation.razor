@@ -25,7 +25,6 @@
 @if (Look.IsNew)
 {
     <LyPageHeader>
-        <Eyebrow>Venue</Eyebrow>
         <Title>Automation</Title>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Automation" />
@@ -168,7 +167,7 @@ else
             <FluentButton Appearance="ButtonAppearance.Outline"
                           IconEnd="new Icons.Regular.Size20.Add()"
                           OnClick="OpenAddRuleDialogAsync">
-                New Rule
+                New rule
             </FluentButton>
             <HelpButton AreaKey="@HelpRegistry.Automation" />
         </div>
@@ -226,7 +225,7 @@ else
 
 <FluentCard Height="auto">
     <FluentStack Orientation="Orientation.Horizontal" class="w-100" id="toolbar-log">
-        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Execution Log</FluentText>
+        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Execution log</FluentText>
         <FluentStack VerticalAlignment="VerticalAlignment.Center" Orientation="Orientation.Horizontal">
             <FluentSwitch @bind-Value="_showFailuresOnly" @bind-Value:after="StateHasChanged">
                 Failures only

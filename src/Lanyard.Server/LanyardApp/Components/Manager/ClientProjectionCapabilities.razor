@@ -12,7 +12,7 @@
     </section>
 
     <FluentStack Orientation="@Orientation.Horizontal" HorizontalAlignment="@HorizontalAlignment.Right" VerticalAlignment="@VerticalAlignment.Center" Margin="@Margin.Bottom2">
-        <FluentButton IconStart="new Icons.Regular.Size20.Add()" OnClick="OpenAddProjectionDialog">Add Projection</FluentButton>
+        <FluentButton IconStart="new Icons.Regular.Size20.Add()" OnClick="OpenAddProjectionDialog">Add projection</FluentButton>
     </FluentStack>
 
     <FluentStack>
@@ -90,7 +90,7 @@
         {
             await _dialogService.ShowDialogAsync<AddNewProjectionDialog>(options =>
             {
-                options.Header.Title = "Add Projection";
+                options.Header.Title = "Add projection";
                 options.Width = "50%";
                 options.Modal = true;
                 options.Parameters.Add(nameof(AddNewProjectionDialog.Content), ClientId.Value);

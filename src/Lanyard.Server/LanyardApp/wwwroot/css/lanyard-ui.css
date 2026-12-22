@@ -94,8 +94,6 @@ body[data-theme="light"] {
     --ly-accent-soft-2: color-mix(in oklab, var(--ly-accent) 16%, var(--ly-surface));
     --ly-accent-ring: color-mix(in oklab, var(--ly-accent) 38%, transparent);
 
-    --ly-shadow-xs: 0 1px 1px rgba(16, 16, 22, 0.04);
-    --ly-shadow-sm: 0 1px 2px rgba(16, 16, 22, 0.06), 0 0 0 1px rgba(16, 16, 22, 0.02);
     --ly-shadow-md: 0 6px 16px -4px rgba(16, 16, 22, 0.10), 0 2px 4px -1px rgba(16, 16, 22, 0.05);
     --ly-shadow-lg: 0 24px 56px -12px rgba(16, 16, 22, 0.24), 0 4px 12px -2px rgba(16, 16, 22, 0.08);
     --ly-overlay: rgba(14, 14, 18, 0.32);
@@ -135,8 +133,6 @@ body[data-theme="dark"] {
     --ly-accent-soft-2: color-mix(in oklab, var(--ly-accent) 26%, var(--ly-surface));
     --ly-accent-ring: color-mix(in oklab, var(--ly-accent) 55%, transparent);
 
-    --ly-shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
-    --ly-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --ly-shadow-md: 0 8px 20px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03);
     --ly-shadow-lg: 0 28px 64px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.05);
     --ly-overlay: rgba(0, 0, 0, 0.6);
@@ -357,8 +353,8 @@ body:has(.ly-shell) {
     --borderRadiusLarge: var(--ly-r-md);
     --borderRadiusXLarge: var(--ly-r-lg);
 
-    --shadow2: var(--ly-shadow-xs);
-    --shadow4: var(--ly-shadow-sm);
+    --shadow2: none;
+    --shadow4: none;
     --shadow8: var(--ly-shadow-md);
     --shadow16: var(--ly-shadow-md);
     --shadow28: var(--ly-shadow-lg);
@@ -372,6 +368,82 @@ body:has(.ly-shell) fluent-badge {
     white-space: nowrap;
     flex-shrink: 0;
 }
+
+/* Status badges are a soft tint with coloured text, like LyBadge, not a solid block of colour.
+   Brand badges (counts) stay filled. */
+body:has(.ly-shell) fluent-badge:is([color="success"], [color="warning"], [color="danger"], [color="severe"], [color="informative"], [color="important"], [color="subtle"]) {
+    --_c: var(--ly-text-2);
+    border: 0;
+    background: color-mix(in oklab, var(--_c) 13%, var(--ly-surface));
+    color: color-mix(in oklab, var(--_c) 78%, var(--ly-text));
+    font-weight: 550;
+}
+
+body:has(.ly-shell) fluent-badge[color="success"] { --_c: var(--ly-success); }
+body:has(.ly-shell) fluent-badge[color="warning"] { --_c: var(--ly-warning); }
+body:has(.ly-shell) fluent-badge:is([color="danger"], [color="severe"], [color="important"]) { --_c: var(--ly-danger); }
+body:has(.ly-shell) fluent-badge[color="informative"] { --_c: var(--ly-info); }
+
+/* Message bars take the LyAlert look: a tint of the status colour, not a grey box. */
+body:has(.ly-shell) fluent-message-bar {
+    --_c: var(--ly-info);
+    padding: 0 14px;
+    border: 1px solid color-mix(in oklab, var(--_c) 24%, var(--ly-surface));
+    border-radius: var(--ly-r-md);
+    background: color-mix(in oklab, var(--_c) 6%, var(--ly-surface));
+    color: var(--ly-text);
+    font-size: var(--ly-text-sm);
+}
+
+body:has(.ly-shell) fluent-message-bar[intent="success"] { --_c: var(--ly-success); }
+body:has(.ly-shell) fluent-message-bar[intent="warning"] { --_c: var(--ly-warning); }
+body:has(.ly-shell) fluent-message-bar[intent="error"] { --_c: var(--ly-danger); }
+body:has(.ly-shell) fluent-message-bar > svg[slot="icon"] { fill: var(--_c) !important; }
+body:has(.ly-shell) fluent-message-bar a { font-weight: 550; }
+
+/* Switches are the LySwitch size, with a plain grey track when off. */
+body:has(.ly-shell) fluent-switch {
+    width: 32px;
+    height: 18px;
+    padding: 0 2px;
+    border: 0;
+    background: var(--ly-border-strong);
+}
+
+body:has(.ly-shell) fluent-switch:is([checked], :state(checked)) { background: var(--ly-accent); }
+body:has(.ly-shell) fluent-switch::part(checked-indicator) {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    background: #fff;
+}
+
+body:has(.ly-shell) fluent-switch:is([checked], :state(checked))::part(checked-indicator) { translate: 14px; }
+body:has(.ly-shell) fluent-switch:is([disabled], :state(disabled)) { opacity: 0.5; }
+
+/* Tabs match LyTabs: grey labels, the current one in full text colour over a dark underline, one
+   row that scrolls sideways on a phone instead of wrapping. */
+body:has(.ly-shell) fluent-tablist {
+    gap: 8px;
+    border-bottom: 1px solid var(--ly-border);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+body:has(.ly-shell) fluent-tab {
+    flex: 0 0 auto;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    white-space: nowrap;
+    --colorCompoundBrandStroke: var(--ly-text);
+    --colorCompoundBrandStrokeHover: var(--ly-text);
+    --colorCompoundBrandStrokePressed: var(--ly-text);
+}
+
+body:has(.ly-shell) fluent-tab:is(:hover, [aria-selected="true"]) { color: var(--ly-text); }
+body:has(.ly-shell) fluent-tab svg { width: 16px !important; }
 
 /* Some pages use the disabled colour for hints, which are there to be read. Controls keep it. */
 body:has(.ly-shell) fluent-text {
@@ -418,9 +490,67 @@ body:has(.ly-shell) fluent-dialog-body::part(content) {
     color: var(--ly-text-2);
 }
 
+/* One footer for every dialog: the buttons sit in a row at the right, at their own width, with the
+   main action first. Fluent's default stacks them full width when a dialog puts its buttons
+   straight into the action slot. A stack the dialog laid out itself (Delete on the left, say)
+   keeps its own arrangement. */
 body:has(.ly-shell) fluent-dialog-body::part(actions) {
+    flex-direction: row;
+    justify-content: flex-end;
     gap: 8px;
-    padding-top: 8px;
+    padding-top: 16px;
+}
+
+body:has(.ly-shell) fluent-dialog-body > [slot="action"] {
+    display: flex;
+    flex: 1 1 auto;
+    /* Fluent's own rule turns this into a column in a narrow dialog, and is more specific. */
+    flex-flow: row wrap !important;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+body:has(.ly-shell) fluent-dialog-body > [slot="action"] > fluent-button {
+    flex: 0 0 auto;
+    width: auto;
+}
+
+body:has(.ly-shell) fluent-dialog-body > [slot="action"] > .fluent-stack-horizontal {
+    flex: 1 1 auto;
+}
+
+/* A dialog whose buttons are part of its form has nothing in the action slot: no empty band. */
+body:has(.ly-shell) fluent-dialog-body:not(:has(> [slot="action"] *))::part(actions) {
+    display: none;
+}
+
+/* ...and its Save / Cancel row lines up with every other dialog's footer. */
+body:has(.ly-shell) fluent-dialog form .fluent-stack-horizontal:has(> fluent-button[type="submit"]) {
+    /* FluentStack writes its alignment as an inline style. */
+    justify-content: flex-end !important;
+    margin-top: 16px;
+}
+
+/* A long dialog never runs off the screen: the body scrolls between a fixed title and footer. */
+body:has(.ly-shell) fluent-dialog::part(dialog) {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 48px);
+    overflow: hidden;
+}
+
+body:has(.ly-shell) fluent-dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 100%;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+body:has(.ly-shell) fluent-dialog-body::part(content) {
+    min-height: 0;
+    overflow-y: auto;
 }
 
 /* Fields in a dialog: Fluent's default margin (12px above and below, the overridable my-3-o class)
@@ -441,6 +571,13 @@ body:has(.ly-shell) fluent-dialog fluent-field.my-3-o {
         border-radius: 18px 18px 0 0;
         padding-bottom: env(safe-area-inset-bottom);
         animation: ly-sheet-up 260ms var(--ly-ease-out) backwards;
+    }
+
+    /* On a phone the footer buttons share the width and are tall enough to tap. */
+    body:has(.ly-shell) fluent-dialog-body > [slot="action"] > fluent-button,
+    body:has(.ly-shell) fluent-dialog form .fluent-stack-horizontal:has(> fluent-button[type="submit"]) > fluent-button {
+        flex: 1 1 0;
+        min-height: 44px;
     }
 }
 
@@ -508,15 +645,17 @@ body:has(.ly-shell) :is(fluent-dropdown, fluent-combobox, fluent-text-input, flu
     --colorNeutralStrokeAccessiblePressed: var(--ly-accent);
 }
 
+/* The dropdown's frame adds 14px around this button, so 22px makes the whole control 36px tall:
+   the same as a text field, and level with the buttons beside it. */
 body:has(.ly-shell) fluent-dropdown > button[slot="control"] {
-    min-height: 34px;
+    min-height: 22px;
 }
 
 @media (max-width: 767.98px) {
     /* 16px stops iPhones zooming in on focus, and fingers need the height. */
     body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)::part(root) { min-height: 44px; }
     body:has(.ly-shell) :is(fluent-text-input, fluent-number-input)::part(control) { font-size: 16px; }
-    body:has(.ly-shell) fluent-dropdown > button[slot="control"] { min-height: 42px; font-size: 16px; }
+    body:has(.ly-shell) fluent-dropdown > button[slot="control"] { min-height: 30px; font-size: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -582,7 +721,6 @@ body:has(.ly-shell) .fluent-data-grid td {
     text-decoration: none;
     cursor: pointer;
     user-select: none;
-    box-shadow: var(--ly-shadow-xs);
     transition: background-color var(--ly-fast) var(--ly-ease), border-color var(--ly-fast) var(--ly-ease),
                 color var(--ly-fast) var(--ly-ease), box-shadow var(--ly-fast) var(--ly-ease), transform var(--ly-fast) var(--ly-ease);
 }
@@ -614,7 +752,6 @@ body:has(.ly-shell) .fluent-data-grid td {
     --_bd: transparent;
     --_bg-hover: var(--ly-accent-hover);
     --_bg-press: var(--ly-accent-pressed);
-    box-shadow: var(--ly-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .ly-btn--ghost {
@@ -687,7 +824,6 @@ body:has(.ly-shell) .fluent-data-grid td {
     background: var(--ly-surface);
     border: 1px solid var(--ly-border);
     border-radius: var(--ly-r-lg);
-    box-shadow: var(--ly-shadow-xs);
 }
 
 .ly-card--flush { overflow: hidden; }
@@ -701,7 +837,6 @@ body:has(.ly-shell) .fluent-data-grid td {
 .ly-card--interactive:hover {
     color: inherit;
     border-color: var(--ly-border-strong);
-    box-shadow: var(--ly-shadow-md);
 }
 
 .ly-card-header {
@@ -943,7 +1078,6 @@ body[data-theme="dark"] .ly-avatar {
     color: var(--ly-text);
     font: inherit;
     font-size: var(--ly-text-md);
-    box-shadow: var(--ly-shadow-xs);
     transition: border-color var(--ly-fast) var(--ly-ease), box-shadow var(--ly-fast) var(--ly-ease);
     appearance: none;
 }
@@ -1076,7 +1210,7 @@ body[data-theme="dark"] .ly-avatar {
 .ly-segmented button[aria-selected="true"] {
     background: var(--ly-surface);
     color: var(--ly-text);
-    box-shadow: var(--ly-shadow-sm);
+    box-shadow: 0 0 0 1px var(--ly-border);
 }
 
 .ly-tabs {
@@ -1131,7 +1265,7 @@ body[data-theme="dark"] .ly-avatar {
 
 .ly-page-header-text { min-width: 0; }
 
-.ly-eyebrow {
+.ly-page-context {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1249,7 +1383,6 @@ body[data-theme="dark"] .ly-avatar {
     background: var(--ly-surface);
     border: 1px solid var(--ly-border);
     color: var(--ly-text-2);
-    box-shadow: var(--ly-shadow-sm);
 }
 
 .ly-empty-title {
@@ -1621,7 +1754,6 @@ button.ly-list-row {
     background: var(--ly-surface);
     border: 1px solid var(--ly-border);
     border-radius: var(--ly-r-lg);
-    box-shadow: var(--ly-shadow-xs);
     overflow: hidden;
 }
 
@@ -1669,7 +1801,6 @@ button.ly-list-row {
     font-size: var(--ly-text-sm);
     text-align: left;
     cursor: pointer;
-    box-shadow: var(--ly-shadow-xs);
     transition: border-color var(--ly-fast) var(--ly-ease), color var(--ly-fast) var(--ly-ease);
 }
 
@@ -1690,12 +1821,6 @@ button.ly-list-row {
 }
 
 .ly-nav:hover { scrollbar-width: thin; }
-
-/* Fades the list out at the bottom edge so a clipped item reads as "more below". */
-.ly-nav {
-    -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
-    mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
-}
 
 .ly-nav-section + .ly-nav-section { margin-top: 18px; }
 
@@ -1749,7 +1874,7 @@ button.ly-list-row {
     background: var(--ly-surface);
     color: var(--ly-text);
     font-weight: 550;
-    box-shadow: var(--ly-shadow-sm);
+    box-shadow: 0 0 0 1px var(--ly-border);
 }
 
 .ly-nav-link.active > .ly-icon { color: var(--ly-accent-text); }

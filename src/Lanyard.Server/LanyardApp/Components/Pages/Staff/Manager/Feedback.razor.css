@@ -47,10 +47,6 @@
     min-width: 0;
 }
 
-    .feedback-card.unreviewed {
-        border-left: 4px solid var(--colorBrandBackground);
-    }
-
 .feedback-card-top {
     display: flex;
     justify-content: space-between;
