@@ -25,6 +25,8 @@
 @inject IHttpContextAccessor _httpContextAccessor
 @inject IDataProtectionProvider _dataProtectionProvider
 @inject PersistentComponentState _applicationState
+@inject IThemeService ThemeService
+@inject IJSRuntime JSRuntime
 
 <PageTitle>Clock in</PageTitle>
 
@@ -326,11 +328,30 @@
             }
 
             _live = true;
+            await ApplyCompanyColourAsync(session.CompanyId);
             _eventBus.OnClock += HandleClockEvent;
             IssueQrCode();
             await LoadRosterAsync();
             _ticker = new System.Threading.Timer(_ => InvokeAsync(TickAsync), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
             StateHasChanged();
+        }
+    }
+
+    // Nobody signs in here, so nothing else sets the company's colour on this screen: without this
+    // the tablet keeps whatever colour was last used in its browser, or Lanyard's own.
+    private async Task ApplyCompanyColourAsync(int companyId)
+    {
+        try
+        {
+            Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
+            string accent = BrandConstants.ResolveAccentColor(branding.IsSuccess ? branding.Data?.ThemeColorHex : null);
+
+            await Lanyard.App.Components.Layout.Staff.ThemeAccent.ApplyAsync(ThemeService, JSRuntime, accent);
+            await JSRuntime.InvokeVoidAsync("lanyardSetStatusBarColor", accent);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // The colour is cosmetic; the terminal works without it.
         }
     }
 

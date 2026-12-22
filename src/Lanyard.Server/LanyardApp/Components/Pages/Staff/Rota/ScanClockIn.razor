@@ -18,10 +18,10 @@
 <div class="scan-page">
     @if (Look.IsNew)
     {
-        <div class="scan-new" aria-live="polite">
+        <div class="scan-new">
             @if (isLoading)
             {
-                <div class="ly-skeleton scan-new-loading" aria-label="Loading"></div>
+                <div class="ly-skeleton scan-new-loading" role="status" aria-label="Loading"></div>
             }
             else if (outcome is not null)
             {
@@ -46,13 +46,13 @@
             {
                 <div class="scan-new-icon is-danger"><LyIcon Name="circle-exclamation-point" Size="28" /></div>
                 <h1 class="scan-new-title">We couldn't confirm who you are</h1>
-                <LyButton Href="/logout" Size="LySize.Large" Block="true">Sign in again</LyButton>
+                <LyButton Href="@SignInAgainUrl" Size="LySize.Large" Block="true">Sign in again</LyButton>
             }
             else if (!codeValid)
             {
                 <div class="scan-new-icon is-warning"><LyIcon Name="hourglass" Size="28" /></div>
                 <h1 class="scan-new-title">This code has expired</h1>
-                <p class="scan-new-detail">The code on the tablet changes every 30 seconds. Scan the one showing now.</p>
+                <p class="scan-new-detail">The code on the tablet changes every @RotationSeconds seconds. Scan the one showing now.</p>
             }
             else
             {
@@ -74,10 +74,17 @@
                     <LyAlert Tone="LyTone.Danger" Class="scan-new-error">@errorMessage</LyAlert>
                 }
 
-                <LyButton Variant="LyVariant.Primary" Size="LySize.Large" Block="true" Loading="@isBusy" OnClick="@ClockAsync"
-                          Icon="@(state is { IsClockedIn: true } ? "log-out" : "clock")" Class="scan-new-action">
-                    @(state is { IsClockedIn: true } ? "Clock out" : "Clock in")
-                </LyButton>
+@if (codeSpent)
+                {
+                    <p class="scan-new-detail">Scan the code on the tablet again to have another go.</p>
+                }
+                else
+                {
+                                <LyButton Variant="LyVariant.Primary" Size="LySize.Large" Block="true" Loading="@isBusy" OnClick="@ClockAsync"
+                              Icon="@(state is { IsClockedIn: true } ? "log-out" : "clock")" Class="scan-new-action">
+                        @(state is { IsClockedIn: true } ? "Clock out" : "Clock in")
+                    </LyButton>
+                }
             }
         </div>
     }
@@ -109,11 +116,17 @@
                 </FluentText>
                 <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => _navigationManager.NavigateTo("/rota"))">See my shifts</FluentButton>
             }
+            else if (userId is null)
+            {
+                <FluentIcon Value="@(new Icons.Regular.Size24.ErrorCircle())" />
+                <FluentText As="TextTag.H2" Size="TextSize.Size700" Weight="TextWeight.Semibold">We couldn't confirm who you are</FluentText>
+                <FluentAnchorButton Appearance="ButtonAppearance.Outline" Href="@SignInAgainUrl">Sign in again</FluentAnchorButton>
+            }
             else if (!codeValid)
             {
                 <FluentIcon Value="@(new Icons.Regular.Size24.ErrorCircle())" />
                 <FluentText As="TextTag.H2" Size="TextSize.Size700" Weight="TextWeight.Semibold">This code has expired</FluentText>
-                <FluentText>The code on the tablet changes every 30 seconds. Scan the one showing now.</FluentText>
+                <FluentText>The code on the tablet changes every @RotationSeconds seconds. Scan the one showing now.</FluentText>
             }
             else
             {
@@ -134,10 +147,17 @@
                     <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
                 }
 
-                <FluentButton Appearance="ButtonAppearance.Primary" Class="scan-action" Disabled="@isBusy" OnClick="@ClockAsync"
-                              IconStart="@((Icon)(state is { IsClockedIn: true } ? new Icons.Regular.Size24.ArrowExit() : new Icons.Regular.Size24.Clock()))">
-                    @(isBusy ? "Just a moment..." : state is { IsClockedIn: true } ? "Clock out" : "Clock in")
-                </FluentButton>
+@if (codeSpent)
+                {
+                    <FluentText>Scan the code on the tablet again to have another go.</FluentText>
+                }
+                else
+                {
+                                <FluentButton Appearance="ButtonAppearance.Primary" Class="scan-action" Disabled="@isBusy" OnClick="@ClockAsync"
+                                  IconStart="@((Icon)(state is { IsClockedIn: true } ? new Icons.Regular.Size24.ArrowExit() : new Icons.Regular.Size24.Clock()))">
+                        @(isBusy ? "Just a moment..." : state is { IsClockedIn: true } ? "Clock out" : "Clock in")
+                    </FluentButton>
+                }
             }
         </div>
     </FluentCard>
@@ -156,6 +176,13 @@
     private ClockState? state;
     private ClockActionResult? outcome;
     private string? errorMessage;
+
+    // A code works once: after any failed attempt it is used up, so the button goes and they scan again.
+    private bool codeSpent;
+
+    private static int RotationSeconds => (int)TerminalEphemeralTokenService.QrRotationInterval.TotalSeconds;
+
+    private string SignInAgainUrl => $"/logout?returnUrl={Uri.EscapeDataString($"/rota/scan/{Nonce}")}";
 
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
@@ -234,6 +261,21 @@
         isBusy = true;
         errorMessage = null;
 
+        // The button says what it will do from the state read when the page opened. If they have
+        // clocked in or out since (on the tablet, say), show the new state rather than doing the
+        // opposite of what the button said.
+        Result<ClockState> latest = await _timeEntryService.GetClockStateAsync(userId);
+
+        if (latest.IsSuccess && latest.Data is not null && latest.Data.IsClockedIn != (state?.IsClockedIn ?? false))
+        {
+            state = latest.Data;
+            errorMessage = state.IsClockedIn
+                ? "You've been clocked in since this page opened. Press Clock out if you're leaving."
+                : "You've been clocked out since this page opened. Press Clock in if you're starting.";
+            isBusy = false;
+            return;
+        }
+
         Result<ClockActionResult> result = await _timeEntryService.ClockByQrAsync(Nonce, userId, HoldKey);
 
         isBusy = false;
@@ -241,6 +283,7 @@
         if (!result.IsSuccess || result.Data is null)
         {
             errorMessage = result.Error;
+            codeSpent = true;
 
             if (result.Error?.Contains("expired", StringComparison.OrdinalIgnoreCase) == true)
             {

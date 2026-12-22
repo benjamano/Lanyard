@@ -188,7 +188,8 @@ body[data-theme="dark"] {
 /* 3. Base -------------------------------------------------------------------------------- */
 
 /* Everything here is for pages in the app's own frame. Kiosk, projection and clock-in screens load
-   this file too, and must look exactly as they would without it. */
+   this file too, and nothing in this section may reach them. (The clock-in screens draw their
+   preview look from the tokens above, in their own .razor.css files.) */
 html:has(.ly-shell) { color-scheme: light; }
 html:has(body[data-theme="dark"] .ly-shell) { color-scheme: dark; }
 
@@ -282,8 +283,8 @@ body:has(.ly-shell) {
    entirely from design tokens, which it writes inline on <html>; redeclaring them on <body>
    overrides them for everything on the page, so those pages pick up Lanyard's palette, type and
    radii without being touched. Delete a line here once nothing renders the component behind it.
-   Scoped to pages in the staff shell: kiosk and clock-in screens (EmptyLayout) keep Fluent's own
-   look, since nothing there sets the company accent. */
+   Scoped to pages in the staff shell: kiosk screens (EmptyLayout) keep Fluent's own look, since
+   nothing there sets the company accent. The clock-in terminal sets it itself and has its own styles. */
 
 body:has(.ly-shell) {
     --fontFamilyBase: var(--ly-font);

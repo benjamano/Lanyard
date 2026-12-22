@@ -520,12 +520,14 @@ html[data-look="new"] .checklist-open:active {
 
 html[data-look="new"] .roster-button:focus-visible,
 html[data-look="new"] .terminal-button:focus-visible {
-    outline: none;
+    /* Transparent rather than none, so forced-colours mode still draws a focus outline. */
+    outline: 2px solid transparent;
+    outline-offset: 2px;
     box-shadow: var(--ly-focus);
 }
 
 html[data-look="new"] .roster-name,
-html[data-look="new"] .banner-badge .roster-photo {
+html[data-look="new"] .roster-photo {
     font-family: var(--ly-font-display);
 }
 

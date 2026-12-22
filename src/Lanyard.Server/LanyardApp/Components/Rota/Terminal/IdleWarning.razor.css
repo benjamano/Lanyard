@@ -92,6 +92,8 @@ html[data-look="new"] .idle-keep {
 }
 
 html[data-look="new"] .idle-keep:focus-visible {
-    outline: none;
+    /* Transparent rather than none, so forced-colours mode still draws a focus outline. */
+    outline: 2px solid transparent;
+    outline-offset: 2px;
     box-shadow: var(--ly-focus);
 }

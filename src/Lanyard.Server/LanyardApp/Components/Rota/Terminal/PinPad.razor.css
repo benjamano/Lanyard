@@ -201,7 +201,9 @@ html[data-look="new"] .pin-go:disabled {
 
 html[data-look="new"] .pin-key:focus-visible,
 html[data-look="new"] .pin-action:focus-visible {
-    outline: none;
+    /* Transparent rather than none, so forced-colours mode still draws a focus outline. */
+    outline: 2px solid transparent;
+    outline-offset: 2px;
     box-shadow: var(--ly-focus);
 }
 
