@@ -188,7 +188,7 @@ public class KioskConnectivityMonitor(
         SaveHistory();
 
         await _projectionProgramsService.EnterOfflineModeAsync(manifest, _offlineCache.CachedFileIds, _offlineCache.MediaFolder);
-        await _offlineMusicService.EnterOfflineModeAsync();
+        _offlineMusicService.EnterOfflineMode();
     }
 
     private async Task ReturnOnlineAsync()

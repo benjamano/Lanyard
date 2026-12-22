@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Logging;
+using Lanyard.Client.SignalR;
 using Lanyard.Infrastructure.DTO;
 using NAudio.Wave;
 using Lanyard.Shared.DTO;
@@ -16,9 +17,16 @@ public class MusicControlHandler : IDisposable
 
     private readonly IMusicPlayer _musicPlayer;
     private readonly ISongCacheService _cacheService;
+    private readonly NextSongChooser _nextSong;
+    private readonly IOfflineMusicService _offlineMusic;
     private readonly ILogger<MusicControlHandler> _logger;
     private readonly Timer _positionReportTimer;
     private HubConnection? _connection;
+
+    // True once the kiosk's status has gone to the server on the current connection. A server
+    // that has just restarted doesn't know this kiosk's queue until then, so a "song ended" sent
+    // any earlier would be dropped and the music would stay off.
+    private volatile bool _serverHasStatus;
 
     // Load, play, pause and the rest run here, in order, off the connection's thread, so a song
     // that's still downloading doesn't hold up every other message to the kiosk (see
@@ -37,10 +45,15 @@ public class MusicControlHandler : IDisposable
     public MusicControlHandler(
         IMusicPlayer musicPlayer,
         ISongCacheService cacheService,
+        NextSongChooser nextSong,
+        IOfflineMusicService offlineMusic,
+        ISignalRClient signalRClient,
         ILogger<MusicControlHandler> logger)
     {
         _musicPlayer = musicPlayer;
         _cacheService = cacheService;
+        _nextSong = nextSong;
+        _offlineMusic = offlineMusic;
         _logger = logger;
 
         _commands = new MusicCommandQueue((name, ex) => _logger.LogError(ex, "Music command {Command} failed", name));
@@ -52,6 +65,25 @@ public class MusicControlHandler : IDisposable
         _musicPlayer.PlaylistChanged += OnPlaylistChanged;
         _musicPlayer.QueueChanged += OnQueueChanged;
         _musicPlayer.SongEnded += OnSongEnded;
+
+        // A song that ended with nothing after it is looked at again whenever somebody might be
+        // able to follow it: the kiosk starts or stops picking its own songs, or the server has
+        // just been sent this kiosk's status on a new connection.
+        _offlineMusic.ChooserChanged += () => FollowUpSongEnd();
+
+        signalRClient.ConnectionStateChanged += connected =>
+        {
+            if (!connected)
+            {
+                _serverHasStatus = false;
+            }
+        };
+
+        signalRClient.StatusSent += () =>
+        {
+            _serverHasStatus = true;
+            FollowUpSongEnd();
+        };
 
         _positionReportTimer = new Timer(_ => TryReportPlaybackPositionOnTick(),
             null, _positionReportInterval, _positionReportInterval);
@@ -161,6 +193,10 @@ public class MusicControlHandler : IDisposable
         connection.On("Stop", () =>
         {
             _logger.LogInformation("Received STOP command");
+
+            // A song that finished before this mustn't bring the music back.
+            _nextSong.StoppedOnPurpose();
+
             _commands.Enqueue("Stop", _ =>
             {
                 _musicPlayer.Stop();
@@ -297,6 +333,11 @@ public class MusicControlHandler : IDisposable
     /// </summary>
     private async void OnPlaybackStateChanged(PlaybackState state)
     {
+        if (state == PlaybackState.Playing)
+        {
+            _nextSong.SongStarted();
+        }
+
         if (_connection == null || _connection.State != HubConnectionState.Connected)
         {
             _logger.LogWarning("Cannot send playback state - connection not established");
@@ -315,26 +356,67 @@ public class MusicControlHandler : IDisposable
     }
 
     /// <summary>
-    /// Tells the server a track finished on its own so it can apply repeat/shuffle and
-    /// start whatever comes next.
+    /// A track finished on its own. Normally the server is told, so it can apply repeat/shuffle
+    /// and start whatever comes next; while the kiosk is offline one of its saved songs follows
+    /// instead. NextSongChooser decides which, and remembers the song until something follows it.
     /// </summary>
-    private async void OnSongEnded()
+    private void OnSongEnded()
     {
-        if (_connection == null || _connection.State != HubConnectionState.Connected)
+        _nextSong.SongEnded();
+
+        if (FollowUpSongEnd() == NextSongAction.Nothing)
         {
-            _logger.LogWarning("Cannot send song ended - connection not established");
-            return;
+            _logger.LogWarning("Cannot send song ended - connection not established. It will be sent when the server is back, unless the kiosk goes offline and plays its saved songs first");
+        }
+    }
+
+    private NextSongAction FollowUpSongEnd()
+    {
+        HubConnection? connection = _connection;
+        bool canTellServer = _serverHasStatus && connection is { State: HubConnectionState.Connected };
+
+        return FollowUpSongEnd(connection, canTellServer);
+    }
+
+    private NextSongAction FollowUpSongEnd(HubConnection? connection, bool canTellServer)
+    {
+        NextSongAction action = _nextSong.Next(canTellServer);
+
+        if (action == NextSongAction.TellServer)
+        {
+            _ = TellServerSongEndedAsync(connection!);
+        }
+        else if (action == NextSongAction.PlaySavedSong)
+        {
+            // On the queue like every other load, so it can't overlap one the server asks for.
+            _commands.EnqueueLoad("PlaySavedSong", _offlineMusic.PlayNextCachedSongAsync);
         }
 
+        return action;
+    }
+
+    private async Task TellServerSongEndedAsync(HubConnection connection)
+    {
         try
         {
             _logger.LogInformation("Sending song ended");
-            await _connection.InvokeAsync("SongEnded");
+            await connection.InvokeAsync("SongEnded");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to send song ended to server");
+            _nextSong.ServerNotTold();
+
+            // The kiosk may have gone offline while this was failing, in which case a saved song
+            // follows. The server isn't tried again until the next connection.
+            FollowUpSongEnd(connection, canTellServer: false);
+            return;
         }
+
+        _nextSong.ServerTold();
+
+        // A song that ended while that report was on its way needs one of its own.
+        FollowUpSongEnd();
     }
 
     private async void OnPlayingSongChanged(Guid songId)
