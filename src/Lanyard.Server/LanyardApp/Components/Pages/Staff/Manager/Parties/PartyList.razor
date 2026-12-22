@@ -10,31 +10,59 @@
 <PageTitle>Parties</PageTitle>
 
 <div class="parties-page">
-    <div class="parties-toolbar">
-        @if (locationOptions.Count > 1)
-        {
-            <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                          Label="Location" Width="260px" />
-        }
+    @if (Look.IsNew)
+    {
+        <LyPageHeader Summary="@NewLookSummary">
+            <Eyebrow>Parties</Eyebrow>
+            <Title>Parties</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Parties" Topic="bookings" />
+                <LyButton Variant="LyVariant.Primary" Icon="plus" Href="@NewPartyHref">Book a party</LyButton>
+            </Actions>
+        </LyPageHeader>
 
-        <div class="parties-filters" role="group" aria-label="Which parties to show">
-            <FluentButton Appearance="@(past ? ButtonAppearance.Outline : ButtonAppearance.Primary)" OnClick="@(() => SetPastAsync(false))">Upcoming</FluentButton>
-            <FluentButton Appearance="@(past ? ButtonAppearance.Primary : ButtonAppearance.Outline)" OnClick="@(() => SetPastAsync(true))">Past</FluentButton>
+        <div class="parties-filterbar">
+            <LySegmented TValue="bool" Options="@WhenOptions" Value="@past" ValueChanged="@SetPastAsync" AriaLabel="Which parties to show" />
+            @if (locationOptions.Count > 1)
+            {
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Title="Location" Width="280px" />
+            }
+            <FluentSelect TOption="PaymentFilterOption" TValue="string" Items="@NewLookPaymentFilters" OptionText="@(x => x.Name)"
+                          OptionValue="@(x => x.Key)" @bind-Value="paymentFilter" AriaLabel="Payment" Title="Payment" Width="170px" />
+            <FluentCheckbox Label="Show cancelled" Value="@includeCancelled" ValueChanged="@OnIncludeCancelledChanged" />
+        </div>
+    }
+    else
+    {
+        <div class="parties-toolbar">
+            @if (locationOptions.Count > 1)
+            {
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              Label="Location" Width="260px" />
+            }
+
+            <div class="parties-filters" role="group" aria-label="Which parties to show">
+                <FluentButton Appearance="@(past ? ButtonAppearance.Outline : ButtonAppearance.Primary)" OnClick="@(() => SetPastAsync(false))">Upcoming</FluentButton>
+                <FluentButton Appearance="@(past ? ButtonAppearance.Primary : ButtonAppearance.Outline)" OnClick="@(() => SetPastAsync(true))">Past</FluentButton>
+            </div>
+
+            <FluentSelect TOption="PaymentFilterOption" TValue="string" Items="@PaymentFilters" OptionText="@(x => x.Name)"
+                          OptionValue="@(x => x.Key)" @bind-Value="paymentFilter" Label="Payment" Width="180px" />
+
+            <FluentCheckbox Label="Show cancelled" Value="@includeCancelled" ValueChanged="@OnIncludeCancelledChanged" />
+
+            <FluentAnchorButton Href="@NewPartyHref" Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())"
+                                Class="parties-new">
+                Book a party
+            </FluentAnchorButton>
+
+            <HelpButton AreaKey="@HelpRegistry.Parties" Topic="bookings" />
         </div>
 
-        <FluentSelect TOption="PaymentFilterOption" TValue="string" Items="@PaymentFilters" OptionText="@(x => x.Name)"
-                      OptionValue="@(x => x.Key)" @bind-Value="paymentFilter" Label="Payment" Width="180px" />
-
-        <FluentCheckbox Label="Show cancelled" Value="@includeCancelled" ValueChanged="@OnIncludeCancelledChanged" />
-
-        <FluentAnchorButton Href="@NewPartyHref" Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())"
-                            Class="parties-new">
-            Book a party
-        </FluentAnchorButton>
-
-        <HelpButton AreaKey="@HelpRegistry.Parties" Topic="bookings" />
-    </div>
+    }
 
     @if (loadError is not null)
     {
@@ -58,13 +86,30 @@
         @foreach (IGrouping<DateOnly, PartyBooking> day in Visible.GroupBy(x => x.LocalDate()))
         {
             <section class="parties-day">
-                <h2 class="parties-day-heading">
-                    @day.Key.ToString("dddd d MMMM", RotaFormat.Uk)
-                    @if (day.Key == today)
-                    {
-                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Today</FluentBadge>
-                    }
-                </h2>
+                @if (Look.IsNew)
+                {
+                    <h2 class="parties-day-heading">
+                        <span class="ly-datetile @(day.Key == today ? "is-today" : null)" aria-hidden="true">
+                            <span class="ly-datetile-weekday">@day.Key.ToString("ddd", RotaFormat.Uk)</span>
+                            <span class="ly-datetile-day">@day.Key.Day</span>
+                            <span class="ly-datetile-month">@day.Key.ToString("MMM", RotaFormat.Uk)</span>
+                        </span>
+                        <span class="parties-day-text">
+                            <span class="parties-day-name">@(day.Key == today ? "Today" : day.Key == today.AddDays(1) ? "Tomorrow" : day.Key.ToString("dddd", RotaFormat.Uk))</span>
+                            <span class="parties-day-date">@day.Key.ToString("d MMMM yyyy", RotaFormat.Uk) · @(day.Count() == 1 ? "1 party" : $"{day.Count()} parties")</span>
+                        </span>
+                    </h2>
+                }
+                else
+                {
+                    <h2 class="parties-day-heading">
+                        @day.Key.ToString("dddd d MMMM", RotaFormat.Uk)
+                        @if (day.Key == today)
+                        {
+                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Today</FluentBadge>
+                        }
+                    </h2>
+                }
 
                 <div class="party-cards">
                     @foreach (PartyBooking party in day)
@@ -76,6 +121,25 @@
                                     <div class="party-child">@(party.IsPrivateHire ? $"Private hire · {party.ContactName}" : party.ChildLabel())</div>
                                     <div class="party-when">@party.TimeRange()@(party.HireKind is PrivateHireKind kind ? $" · {kind.Label()}" : party.PartyType.Length > 0 ? $" · {party.PartyType}" : string.Empty)</div>
                                 </div>
+                                @if (Look.IsNew)
+                                {
+                                    <div class="party-card-badges">
+                                        @if (party.ExternalIsProvisional)
+                                        {
+                                            <LyBadge Tone="LyTone.Warning" title="A provisional hold imported from Just Step Online">Provisional</LyBadge>
+                                        }
+                                        @if (party.Status == PartyBookingStatus.Cancelled)
+                                        {
+                                            <LyBadge Tone="LyTone.Danger">Cancelled</LyBadge>
+                                        }
+                                        else
+                                        {
+                                            <LyBadge Tone="@PaymentTone(party.PaymentStatus)" Dot="true">@party.PaymentStatus.Label()</LyBadge>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
                                 <div class="party-card-badges">
                                     @if (party.ExternalIsProvisional)
                                     {
@@ -90,6 +154,7 @@
                                         <FluentBadge Appearance="BadgeAppearance.Filled" Color="@party.PaymentStatus.Color()">@party.PaymentStatus.Label()</FluentBadge>
                                     }
                                 </div>
+                                }
                             </div>
 
                             <div class="party-facts">
@@ -112,7 +177,14 @@
                             @if (party.AllergyNotes is not null)
                             {
                                 <div class="party-allergy">
-                                    <FluentIcon Value="@(new Icons.Regular.Size16.Warning())" Color="Color.Warning" />
+                                    @if (Look.IsNew)
+                                    {
+                                        <LyIcon Name="triangle-exclamation-point" Size="16" Class="party-allergy-icon" />
+                                    }
+                                    else
+                                    {
+                                        <FluentIcon Value="@(new Icons.Regular.Size16.Warning())" Color="Color.Warning" />
+                                    }
                                     <span>@party.AllergyNotes</span>
                                 </div>
                             }
@@ -139,6 +211,59 @@
         new(nameof(PartyPaymentStatus.DepositPaid), PartyPaymentStatus.DepositPaid.Label()),
         new(nameof(PartyPaymentStatus.PaidInFull), PartyPaymentStatus.PaidInFull.Label())
     ];
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> WhenOptions =
+        [(false, "Upcoming", null), (true, "Past", null)];
+
+    // The preview's payment filter has no label above it, so "All" says what it's all of.
+    private static readonly List<PaymentFilterOption> NewLookPaymentFilters =
+        [new("all", "Any payment"), .. PaymentFilters.Skip(1)];
+
+    private static LyTone PaymentTone(PartyPaymentStatus status) => status switch
+    {
+        PartyPaymentStatus.PaidInFull => LyTone.Success,
+        PartyPaymentStatus.DepositPaid => LyTone.Info,
+        _ => LyTone.Warning
+    };
+
+    // Under the preview look's title: how busy the coming week is. Nothing for Past, or before the list loads.
+    private string? NewLookSummary
+    {
+        get
+        {
+            if (bookings is null)
+            {
+                return null;
+            }
+
+            if (past)
+            {
+                return null;
+            }
+
+            List<PartyBooking> nextWeek = bookings
+                .Where(b => b.Status == PartyBookingStatus.Booked && b.LocalDate() < today.AddDays(7))
+                .ToList();
+            int provisional = nextWeek.Count(b => b.ExternalIsProvisional);
+            int confirmed = nextWeek.Count - provisional;
+
+            string text = confirmed switch
+            {
+                0 => "No parties in the next 7 days",
+                1 => "1 party in the next 7 days",
+                _ => $"{confirmed} parties in the next 7 days"
+            };
+
+            return provisional switch
+            {
+                0 => $"{text}.",
+                1 => $"{text}, plus 1 provisional hold.",
+                _ => $"{text}, plus {provisional} provisional holds."
+            };
+        }
+    }
 
     // How far each way the list looks. A year covers how far ahead parties are realistically booked.
     private const int RangeDays = 365;

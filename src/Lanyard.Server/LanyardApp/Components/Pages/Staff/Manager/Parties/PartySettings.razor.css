@@ -81,3 +81,42 @@
     margin-top: 0;
     margin-bottom: 0;
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+html[data-look="new"] .party-settings {
+    padding: 0;
+    gap: 20px;
+}
+
+html[data-look="new"] .party-settings ::deep .ly-page-header { margin-bottom: 4px; }
+
+.party-settings-filterbar ::deep fluent-field { margin: 0; }
+
+html[data-look="new"] .settings-card {
+    gap: 16px;
+    padding: 18px 20px 20px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .settings-card h2 {
+    font-size: var(--ly-text-md);
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .settings-intro {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .settings-example {
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}

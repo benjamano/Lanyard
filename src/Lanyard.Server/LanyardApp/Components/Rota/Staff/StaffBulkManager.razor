@@ -11,12 +11,24 @@
 <div class="staff-bulk">
     <FluentCard Height="auto" Class="mt-2">
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Staff</FluentText>
-            <FluentText Class="staff-bulk-muted">
-                Select people, then give them positions, contract requirements or time-off allowances all at once.
-                Anything you set here is a personal override, the same as setting it on their Rota tab.
-                Mark anyone under 18 on their Rota tab, so their rota stays within the young worker limits.
-            </FluentText>
+            @* In the preview look the page header carries the title. *@
+            @if (Look.IsNew)
+            {
+                @* The page header says what the page is for; keep only what it doesn't. *@
+                <FluentText Class="staff-bulk-muted">
+                    Anything you set here is a personal override, the same as setting it on their Rota tab.
+                    Mark anyone under 18 on their Rota tab, so their rota stays within the young worker limits.
+                </FluentText>
+            }
+            else
+            {
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Staff</FluentText>
+                <FluentText Class="staff-bulk-muted">
+                    Select people, then give them positions, contract requirements or time-off allowances all at once.
+                    Anything you set here is a personal override, the same as setting it on their Rota tab.
+                    Mark anyone under 18 on their Rota tab, so their rota stays within the young worker limits.
+                </FluentText>
+            }
 
             @* Outside the staff checks so an Admin can still switch away from an empty location. *@
             @if (locationOptions.Count > 1)
@@ -132,6 +144,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private const string AnyPosition = "any";
     private const string NoPosition = "none";
 

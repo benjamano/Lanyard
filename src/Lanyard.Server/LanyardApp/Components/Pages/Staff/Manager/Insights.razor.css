@@ -86,6 +86,7 @@
 }
 
 .insights-kpi-value {
+    font-family: var(--ly-font-display);
     font-size: var(--fontSizeBase600);
     line-height: var(--lineHeightBase600);
     font-weight: var(--fontWeightSemibold);

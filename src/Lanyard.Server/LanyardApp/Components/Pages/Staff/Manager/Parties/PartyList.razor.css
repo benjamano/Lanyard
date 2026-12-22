@@ -124,3 +124,92 @@
         width: 100%;
     }
 }
+
+/* Preview look: a filter bar under the page header, each day headed by a date tile, and the
+   cards as plain hairline boxes. The classic look above is unchanged. */
+html[data-look="new"] .parties-page {
+    gap: 20px;
+    padding: 0;
+}
+
+.parties-filterbar {
+    display: flex;
+    align-items: center;
+    gap: 10px 12px;
+    flex-wrap: wrap;
+}
+
+.parties-filterbar ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+html[data-look="new"] .parties-day-heading {
+    gap: 12px;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: 1.25;
+}
+
+.parties-day-text {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    line-height: 1.25;
+}
+
+.parties-day-name {
+    font-size: var(--ly-text-lg);
+    font-weight: 650;
+    color: var(--ly-text);
+}
+
+.parties-day-date {
+    font-size: var(--ly-text-sm);
+    font-weight: 450;
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .party-card {
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .party-card:hover,
+html[data-look="new"] .party-card:focus-visible {
+    border-color: var(--ly-border-strong);
+    box-shadow: none;
+    background: var(--ly-surface-2);
+}
+
+html[data-look="new"] .party-child {
+    font-size: var(--ly-text-md);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .party-when {
+    font-weight: 550;
+    color: var(--ly-text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+html[data-look="new"] .party-facts {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+html[data-look="new"] .party-allergy {
+    padding: 8px 10px;
+    border-radius: var(--ly-r-md);
+    background: color-mix(in oklab, var(--ly-warning) 10%, var(--ly-surface));
+    color: var(--ly-text);
+    font-size: var(--ly-text-sm);
+}
+
+.party-allergy ::deep .party-allergy-icon {
+    flex: none;
+    margin-top: 1px;
+    color: var(--ly-warning);
+}

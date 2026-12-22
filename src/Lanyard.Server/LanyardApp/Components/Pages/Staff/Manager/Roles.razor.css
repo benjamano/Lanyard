@@ -1,0 +1,9 @@
+/* Preview look: the two role cards stacked under the page header. */
+.roles-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    max-width: 1080px;
+}
+
+.roles-new ::deep .ly-page-header { margin-bottom: 0; }

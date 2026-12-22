@@ -8,19 +8,36 @@
     @if (!IsOwn)
     {
         <div class="claim-actions">
-            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@OnReject">@RejectLabel</FluentButton>
+            @if (Look.IsNew)
+            {
+                <LyButton Icon="x" OnClick="@OnReject">@RejectLabel</LyButton>
+            }
+            else
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@OnReject">@RejectLabel</FluentButton>
+            }
         </div>
     }
 }
 else
 {
     <div class="claim-actions">
-        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())" OnClick="@OnApprove">@ApproveLabel</FluentButton>
-        <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@OnReject">@RejectLabel</FluentButton>
+        @if (Look.IsNew)
+        {
+            <LyButton Variant="LyVariant.Primary" Icon="check" OnClick="@OnApprove">@ApproveLabel</LyButton>
+            <LyButton Icon="x" OnClick="@OnReject">@RejectLabel</LyButton>
+        }
+        else
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())" OnClick="@OnApprove">@ApproveLabel</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@OnReject">@RejectLabel</FluentButton>
+        }
     </div>
 }
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required ClaimReviewItem Item { get; set; }
 

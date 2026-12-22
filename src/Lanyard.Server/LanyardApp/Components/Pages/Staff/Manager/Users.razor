@@ -5,70 +5,180 @@
 
 <PageTitle>User Management</PageTitle>
 
-<FluentCard Height="auto">
-    <div class="users-toolbar">
-        <FluentStack Orientation="Orientation.Horizontal" class="w-100" id="toolbar-fluent-components">
-            <FluentText As="@TextTag.H3">Users</FluentText>
-
-            <FluentStack Margin="@Margin.StartAuto" Width="auto" HorizontalGap="6"
-                         VerticalAlignment="@VerticalAlignment.Center" Class="users-toolbar-actions">
-                <FluentTextInput Placeholder="Search..." AutoComplete="off" @bind-Value="@searchValue" Immediate="true"
-                                 @bind-Value:after=HandleSearchInput />
-
-                <FluentButton Appearance="ButtonAppearance.Outline" IconEnd="new Icons.Regular.Size20.ShieldLock()"
-                              OnClick="OpenTwoFactorPolicyDialog">Two-Factor Settings
-                </FluentButton>
-
-                <FluentButton Appearance="ButtonAppearance.Outline" IconEnd="new Icons.Regular.Size20.PersonAdd()"
-                              OnClick="OpenRegisterUserDialog">Register a New User
-                </FluentButton>
-
+@if (Look.IsNew)
+{
+    <div class="ly-container people-page">
+        <LyPageHeader>
+            <Eyebrow>People</Eyebrow>
+            <Title>Users</Title>
+            <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Users" />
-            </FluentStack>
-        </FluentStack>
-    </div>
+                <LyButton Variant="LyVariant.Secondary" Icon="shield-check" OnClick="OpenTwoFactorPolicyDialog">Two-factor settings</LyButton>
+                <LyButton Variant="LyVariant.Primary" Icon="user-plus" OnClick="OpenRegisterUserDialog">Add a user</LyButton>
+            </Actions>
+        </LyPageHeader>
 
-    @if (deletionRequests.Count > 0)
-    {
-        @* Asked for from Account Management; an Admin approves or declines on the person's page. *@
-        <div class="users-deletion-requests">
-        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-            @(deletionRequests.Count == 1 ? "1 person has" : $"{deletionRequests.Count} people have") asked for their
-            account to be deleted:
-            @for (int i = 0; i < deletionRequests.Count; i++)
-            {
-                UserProfile requester = deletionRequests[i];
-                <a href="@($"/manage/users/{requester.Id}")">@requester.GetName()</a>@(i < deletionRequests.Count - 1 ? ", " : ".")
-            }
-        </FluentMessageBar>
+        @if (deletionRequests.Count > 0)
+        {
+            <LyAlert Tone="LyTone.Warning" Title="Account deletion requested">
+                @(deletionRequests.Count == 1 ? "1 person has" : $"{deletionRequests.Count} people have") asked for their
+                account to be deleted:
+                @for (int i = 0; i < deletionRequests.Count; i++)
+                {
+                    UserProfile requester = deletionRequests[i];
+                    <a href="@($"/manage/users/{requester.Id}")">@requester.GetName()</a>@(i < deletionRequests.Count - 1 ? ", " : ".")
+                }
+            </LyAlert>
+        }
+
+        <div class="people-toolbar">
+            <div class="ly-control people-search">
+                <LyIcon Name="search" Size="16" />
+                <input class="ly-input" type="search" placeholder="Search by name or email" aria-label="Search people" autocomplete="off"
+                       @bind="searchValue" @bind:event="oninput" @bind:after="HandleSearchInput" />
+            </div>
+            <span class="people-count">@PeopleCountText</span>
         </div>
-    }
 
-    <div class="users-grid-wrapper">
-        <FluentDataGrid Pagination="@pagination" ShowHover="true" TGridItem="UserProfile"
-                        Items="@filteredUsers.AsQueryable()" GridTemplateColumns="1fr 1.2fr 1.2fr 1fr"
-                        OnRowClick="@((row) => _navigationManager.NavigateTo($"/manage/users/{row.Item!.Id}"))"
-                        Style="width: 100%;" Class="users-grid">
-            <EmptyContent>
-                No Users Found
-            </EmptyContent>
-            <ChildContent>
-                <PropertyColumn Property="@(r => r.UserName ?? string.Empty)" Title="Username" Sortable="true"
-                                Class="users-col-username" />
-                <PropertyColumn Property="@(r => r.GetName() ?? string.Empty)" Title="Name" Sortable="true"
-                                IsDefaultSortColumn="true" />
-                <PropertyColumn Property="@(r => r.Email ?? "Not Set")" Title="Email Address" Sortable="true"
-                                Class="users-col-email" />
-                <PropertyColumn Property="@(r => IsLockedOut(r) ? "Locked" : r.PasswordSetDate == null ? "Invite Pending" : "Active")"
-                                Title="Status" Sortable="true" />
-            </ChildContent>
-        </FluentDataGrid>
+        @if (!loaded)
+        {
+            <LyCard>
+                <span class="ly-skeleton people-skeleton"></span>
+                <span class="ly-skeleton people-skeleton"></span>
+                <span class="ly-skeleton people-skeleton"></span>
+            </LyCard>
+        }
+        else if (!filteredUsers.Any())
+        {
+            <LyEmptyState Icon="users" Title="@(string.IsNullOrEmpty(searchValue) ? "Nobody here yet" : "Nobody matches that search")" />
+        }
+        else
+        {
+            <LyCard Flush="true">
+                <div class="ly-list" role="list">
+                    @foreach (UserProfile person in filteredUsers.OrderBy(u => u.GetName()).Take(shownCount))
+                    {
+                        (string statusText, LyTone statusTone) = Status(person);
+                        <div role="listitem">
+                            <a class="ly-list-row people-row" href="@($"/manage/users/{person.Id}")">
+                                <LyAvatar Name="@person.GetName()" Size="36" />
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title">@person.GetName()</span>
+                                    <span class="ly-list-meta">@(person.Email ?? person.UserName)</span>
+                                </span>
+                                @if (statusTone != LyTone.Neutral)
+                                {
+                                    <LyBadge Tone="@statusTone">@statusText</LyBadge>
+                                }
+                                <LyIcon Name="chevron-right" Size="16" />
+                            </a>
+                        </div>
+                    }
+                </div>
+            </LyCard>
+
+            @if (filteredUsers.Count() > shownCount)
+            {
+                <div class="people-more">
+                    <LyButton Variant="LyVariant.Secondary" OnClick="@(() => shownCount += PageSize)">Show more</LyButton>
+                </div>
+            }
+        }
     </div>
+}
+else
+{
+    <FluentCard Height="auto">
+        <div class="users-toolbar">
+            <FluentStack Orientation="Orientation.Horizontal" class="w-100" id="toolbar-fluent-components">
+                <FluentText As="@TextTag.H3">Users</FluentText>
 
-    <FluentPaginator State="@pagination" />
-</FluentCard>
+                <FluentStack Margin="@Margin.StartAuto" Width="auto" HorizontalGap="6"
+                             VerticalAlignment="@VerticalAlignment.Center" Class="users-toolbar-actions">
+                    <FluentTextInput Placeholder="Search..." AutoComplete="off" @bind-Value="@searchValue" Immediate="true"
+                                     @bind-Value:after=HandleSearchInput />
+
+                    <FluentButton Appearance="ButtonAppearance.Outline" IconEnd="new Icons.Regular.Size20.ShieldLock()"
+                                  OnClick="OpenTwoFactorPolicyDialog">Two-Factor Settings
+                    </FluentButton>
+
+                    <FluentButton Appearance="ButtonAppearance.Outline" IconEnd="new Icons.Regular.Size20.PersonAdd()"
+                                  OnClick="OpenRegisterUserDialog">Register a New User
+                    </FluentButton>
+
+                    <HelpButton AreaKey="@HelpRegistry.Users" />
+                </FluentStack>
+            </FluentStack>
+        </div>
+
+        @if (deletionRequests.Count > 0)
+        {
+            @* Asked for from Account Management; an Admin approves or declines on the person's page. *@
+            <div class="users-deletion-requests">
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                @(deletionRequests.Count == 1 ? "1 person has" : $"{deletionRequests.Count} people have") asked for their
+                account to be deleted:
+                @for (int i = 0; i < deletionRequests.Count; i++)
+                {
+                    UserProfile requester = deletionRequests[i];
+                    <a href="@($"/manage/users/{requester.Id}")">@requester.GetName()</a>@(i < deletionRequests.Count - 1 ? ", " : ".")
+                }
+            </FluentMessageBar>
+            </div>
+        }
+
+        <div class="users-grid-wrapper">
+            <FluentDataGrid Pagination="@pagination" ShowHover="true" TGridItem="UserProfile"
+                            Items="@filteredUsers.AsQueryable()" GridTemplateColumns="1fr 1.2fr 1.2fr 1fr"
+                            OnRowClick="@((row) => _navigationManager.NavigateTo($"/manage/users/{row.Item!.Id}"))"
+                            Style="width: 100%;" Class="users-grid">
+                <EmptyContent>
+                    No Users Found
+                </EmptyContent>
+                <ChildContent>
+                    <PropertyColumn Property="@(r => r.UserName ?? string.Empty)" Title="Username" Sortable="true"
+                                    Class="users-col-username" />
+                    <PropertyColumn Property="@(r => r.GetName() ?? string.Empty)" Title="Name" Sortable="true"
+                                    IsDefaultSortColumn="true" />
+                    <PropertyColumn Property="@(r => r.Email ?? "Not Set")" Title="Email Address" Sortable="true"
+                                    Class="users-col-email" />
+                    <PropertyColumn Property="@(r => IsLockedOut(r) ? "Locked" : r.PasswordSetDate == null ? "Invite Pending" : "Active")"
+                                    Title="Status" Sortable="true" />
+                </ChildContent>
+            </FluentDataGrid>
+        </div>
+
+        <FluentPaginator State="@pagination" />
+    </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // The preview look lists people in one card, PageSize at a time, instead of the paged grid.
+    private const int PageSize = 50;
+    private int shownCount = PageSize;
+    private bool loaded;
+
+    private string PeopleCountText
+    {
+        get
+        {
+            int total = users.Count();
+            int shown = filteredUsers.Count();
+
+            return string.IsNullOrEmpty(searchValue)
+                ? (total == 1 ? "1 person" : $"{total} people")
+                : $"{shown} of {total}";
+        }
+    }
+
+    // Active people need no badge; only the states someone has to act on are called out.
+    private (string Text, LyTone Tone) Status(UserProfile user) =>
+        IsLockedOut(user) ? ("Locked", LyTone.Danger)
+        : user.PasswordSetDate == null ? ("Invite pending", LyTone.Warning)
+        : ("Active", LyTone.Neutral);
+
     private IEnumerable<UserProfile> users = Enumerable.Empty<UserProfile>();
     private IEnumerable<UserProfile> filteredUsers = Enumerable.Empty<UserProfile>();
 
@@ -106,6 +216,7 @@
             .OrderBy(x => x.AccountDeletionRequestedUtc)
             .ToList();
 
+        loaded = true;
         ApplyFilter();
     }
 
@@ -114,6 +225,7 @@
     // do this: refreshing after an edit or a delete should leave the user where they were.
     private async Task HandleSearchInput()
     {
+        shownCount = PageSize;
         ApplyFilter();
 
         await pagination.SetCurrentPageIndexAsync(0);

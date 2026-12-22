@@ -8,6 +8,98 @@
 
 <PageTitle>Checklists</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Eyebrow>Rota</Eyebrow>
+        <Title>Checklists</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="setup" />
+            <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(checklists is null)" OnClick="@NewChecklist">New checklist</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <div class="ck-new">
+        @if (locationOptions.Count > 1)
+        {
+            <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                          Label="Location" Width="320px" />
+        }
+
+        @if (loadError is not null)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else if (checklists is null)
+        {
+            <div class="ck-loading" aria-busy="true" aria-label="Loading checklists"></div>
+        }
+        else
+        {
+            <LyCard Title="@(showArchived ? "All checklists" : "Checklists")" Flush="true">
+                <Actions>
+                    <LyCheckbox Switch="true" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" Label="Show archived" Class="ck-switch" />
+                </Actions>
+                <ChildContent>
+                    @if (checklists.Count == 0)
+                    {
+                        <LyEmptyState Icon="list-checks" Title="No checklists yet">
+                            <Actions>
+                                <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@NewChecklist">New checklist</LyButton>
+                            </Actions>
+                        </LyEmptyState>
+                    }
+                    else
+                    {
+                        <ul class="ly-list" aria-label="Checklists">
+                            @foreach (Checklist checklist in checklists)
+                            {
+                                <li class="ly-list-row ck-row @(checklist.IsActive ? null : "is-archived")" @key="checklist.Id">
+                                    <span class="ck-icon" aria-hidden="true"><LyIcon Name="list-checks" Size="18" /></span>
+                                    <div class="ly-list-main">
+                                        <div class="ck-title">
+                                            <a class="ly-list-title ck-name" href="@($"/manage/checklists/{checklist.Id}")">@checklist.Name</a>
+                                            @if (!checklist.IsActive)
+                                            {
+                                                <LyBadge>Archived</LyBadge>
+                                            }
+                                        </div>
+                                        <span class="ly-list-meta ck-wrap">
+                                            @ChecklistRules.DaysLabel(checklist.Days) · @ChecklistRules.DueLabel(checklist) · @TaskCount(checklist)
+                                        </span>
+                                        @if (checklist.StaffPosition is StaffPosition position)
+                                        {
+                                            <span class="ly-list-meta ck-wrap">Only @position.Name, Managers and Admins can tick it</span>
+                                        }
+                                    </div>
+                                    <div class="ck-actions">
+                                        @if (checklist.IsActive)
+                                        {
+                                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="pencil"
+                                                      Title="@($"Edit {checklist.Name}")" AriaLabel="@($"Edit {checklist.Name}")" Disabled="@isBusy"
+                                                      OnClick="@(() => _navigationManager.NavigateTo($"/manage/checklists/{checklist.Id}"))" />
+                                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="archive"
+                                                      Title="@($"Archive {checklist.Name}")" AriaLabel="@($"Archive {checklist.Name}")" Disabled="@isBusy"
+                                                      OnClick="@(() => SetArchivedAsync(checklist, true))" />
+                                        }
+                                        else
+                                        {
+                                            <LyButton Size="LySize.Small" Icon="archive-arrow-up" Disabled="@isBusy"
+                                                      OnClick="@(() => SetArchivedAsync(checklist, false))">Restore</LyButton>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </ChildContent>
+            </LyCard>
+        }
+    </div>
+}
+else
+{
 <div class="checklists-page">
     <div class="checklists-header">
         <div class="checklists-heading">
@@ -104,8 +196,11 @@
         </ul>
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private record LocationOption(int Id, string Name);
 
     [SupplyParameterFromQuery(Name = "location")]

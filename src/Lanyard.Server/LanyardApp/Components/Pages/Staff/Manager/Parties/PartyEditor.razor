@@ -12,6 +12,31 @@
 <PageTitle>@(IsNew ? "Book a Party" : Hire ? "Private Hire" : "Party")</PageTitle>
 
 <div class="party-editor">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow><a class="party-back ly-back" href="@BackHref"><LyIcon Name="arrow-left" Size="14" />Parties</a></Eyebrow>
+            <Title>
+                @Title
+                @if (existing is not null)
+                {
+                    @if (existing.Status == PartyBookingStatus.Cancelled)
+                    {
+                        <LyBadge Tone="LyTone.Danger" Class="party-title-badge">Cancelled</LyBadge>
+                    }
+                    else
+                    {
+                        <LyBadge Tone="@existing.PaymentStatus.Color().ToLyTone()" Dot="true" Class="party-title-badge">@existing.PaymentStatus.Label()</LyBadge>
+                    }
+                }
+            </Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Parties" Topic="@(existing is null ? "bookings" : "payments")" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
     <div class="party-editor-header">
         <div class="party-editor-nav">
             <FluentAnchorButton Href="@BackHref" Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.ArrowLeft())">
@@ -35,6 +60,7 @@
             }
         </div>
     </div>
+    }
 
     @if (loadError is not null)
     {
@@ -49,6 +75,11 @@
     }
     else
     {
+        @if (Look.IsNew)
+        {
+            <LySectionNav Sections="@JumpSections" />
+        }
+
         @if (existing?.Status == PartyBookingStatus.Cancelled)
         {
             <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
@@ -71,7 +102,7 @@
 
         @if (existing is not null && !existing.IsPrivateHire)
         {
-            <section class="party-section party-print-card">
+            <section class="party-section party-print-card" id="party-print">
                 <h2>Print</h2>
                 <p class="party-hint-text">Opens in a new tab, ready to print. Food sheets use the menu in Party Settings; the voucher is signed with your name.</p>
                 <div class="party-print">
@@ -93,7 +124,7 @@
            for, when and where, then who booked, guests and payment. *@
         <div class="party-sections">
             <div class="party-column">
-                <section class="party-section">
+                <section class="party-section" id="party-booking">
                     <h2>Booking</h2>
 
                     <div class="party-toggle" role="group" aria-label="What's booked">
@@ -121,7 +152,7 @@
 
                 @if (!Hire)
                 {
-                    <section class="party-section">
+                    <section class="party-section" id="party-child">
                         <h2>Birthday child</h2>
 
                         <div class="party-pair party-pair-wide">
@@ -131,7 +162,7 @@
                     </section>
                 }
 
-                <section class="party-section">
+                <section class="party-section" id="party-when">
                     <h2>@(Hire ? "Hire" : "Party")</h2>
 
                     @if (locationOptions.Count > 1)
@@ -190,7 +221,7 @@
             </div>
 
             <div class="party-column">
-                <section class="party-section">
+                <section class="party-section" id="party-contact">
                     <h2>Contact</h2>
 
                     <FluentTextInput @bind-Value="booking.ContactName" Label="@(Hire ? "Booked by" : "Parent or guardian")" Required="true" Maxlength="100" Class="party-full" />
@@ -198,7 +229,7 @@
                     <FluentTextInput @bind-Value="booking.ContactEmail" Label="Email (optional)" TextInputType="TextInputType.Email" Maxlength="200" Class="party-full" />
                 </section>
 
-                <section class="party-section">
+                <section class="party-section" id="party-guests">
                     <h2>Guests</h2>
 
                     <div class="party-pair">
@@ -213,7 +244,7 @@
                     <FluentTextArea @bind-Value="booking.Notes" Label="Other notes" Rows="3" Maxlength="2000" Class="party-full" />
                 </section>
 
-                <section class="party-section">
+                <section class="party-section" id="party-payment">
                     <h2>Payment</h2>
 
                     <div class="party-pair">
@@ -279,17 +310,96 @@
                 }
             }
 
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())" Class="party-save"
-                          Disabled="@isBusy" Loading="@isBusy" OnClick="@SaveAsync">
-                @(IsNew ? (Hire ? "Book hire" : "Book party") : "Save changes")
-            </FluentButton>
+            @if (!Look.IsNew)
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())" Class="party-save"
+                              Disabled="@isBusy" Loading="@isBusy" OnClick="@SaveAsync">
+                    @(IsNew ? (Hire ? "Book hire" : "Book party") : "Save changes")
+                </FluentButton>
+            }
         </div>
+
+        @if (Look.IsNew)
+        {
+            @if (IsNew)
+            {
+                @* No Discard on a new booking, but anything typed into it still counts as unsaved. *@
+                <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" />
+                <LySaveBar AlwaysSticky="true" NewText="Not booked yet" Saving="@isBusy" Class="party-savebar"
+                           OnSave="@SaveAsync" SaveLabel="@(Hire ? "Book hire" : "Book party")" />
+            }
+            else
+            {
+                <LySaveBar AlwaysSticky="true" Dirty="@IsDirty" Saving="@isBusy" OnSave="@SaveAsync" OnDiscard="@Discard" Class="party-savebar"
+                           SaveLabel="Save changes" />
+            }
+        }
     }
 </div>
 
 @code {
     [Parameter]
     public Guid? BookingId { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // What the form held when it was loaded or last saved, so the save bar can say when something
+    // has changed. Only for saved bookings: a new one is "not booked yet" until it's saved.
+    private string? cleanSnapshot;
+
+    private bool IsDirty => loaded && cleanSnapshot is not null && Snapshot() != cleanSnapshot;
+
+    private IReadOnlyList<(string Id, string Label)> JumpSections
+    {
+        get
+        {
+            List<(string Id, string Label)> sections = [];
+
+            if (existing is not null && !existing.IsPrivateHire)
+            {
+                sections.Add(("party-print", "Print"));
+            }
+
+            sections.Add(("party-booking", "Booking"));
+
+            if (!Hire)
+            {
+                sections.Add(("party-child", "Birthday child"));
+            }
+
+            sections.Add(("party-when", Hire ? "Hire" : "Party"));
+            sections.Add(("party-contact", "Contact"));
+            sections.Add(("party-guests", "Guests"));
+            sections.Add(("party-payment", "Payment"));
+            return sections;
+        }
+    }
+
+    private string Snapshot() => string.Join("|",
+        booking.PartyType, booking.HireKind, booking.ChildName, booking.ChildAgeTurning, booking.ContactName,
+        booking.ContactPhone, booking.ContactEmail, booking.ExpectedChildren, booking.ExpectedAdults, booking.Room,
+        booking.MenuType, booking.AllergyNotes, booking.Notes, booking.TotalPrice, booking.DepositAmount, booking.PaymentNotes,
+        locationId, date?.ToString("yyyy-MM-dd"), startTime, endTime, eatTime, laserTagTime, hostUserId);
+
+    private void MarkClean() => cleanSnapshot = Snapshot();
+
+    private async Task Discard()
+    {
+        if (existing is null)
+        {
+            return;
+        }
+
+        int? shownLocation = locationId;
+        ShowBooking(existing);
+
+        // Changing location loaded that location's hosts and party types; put the saved location's back.
+        if (locationId != shownLocation)
+        {
+            await LoadLocationListsAsync();
+            MarkClean();
+        }
+    }
 
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
@@ -445,6 +555,7 @@
         loadError = null;
         await LoadLocationListsAsync();
         loaded = true;
+        MarkClean();
     }
 
     private void ShowBooking(PartyBooking saved)
@@ -492,6 +603,7 @@
         eatTime = saved.EatTimeUtc is DateTime eat ? RotaTime.LocalTime(eat) : null;
         laserTagTime = saved.LaserTagTimeUtc is DateTime laser ? RotaTime.LocalTime(laser) : null;
         hostUserId = saved.PartyHostUserId ?? NoHost;
+        MarkClean();
     }
 
     private async Task LoadLocationListsAsync()
@@ -609,6 +721,7 @@
             if (IsNew)
             {
                 _toastService.ShowSuccess($"{result.Data.ChildName}'s party is booked.");
+                MarkClean();
                 _navigationManager.NavigateTo($"/manage/parties/{result.Data.Id}");
                 return;
             }

@@ -57,3 +57,15 @@
     flex-direction: column;
     gap: 4px;
 }
+
+/* Preview look (Lanyard UI): the form keeps a readable width under the full-width header, and each
+   kiosk is a bordered row with a status badge. */
+html[data-look="new"] .announce { gap: 20px; max-width: none; }
+html[data-look="new"] .announce ::deep .fluent-card { max-width: 760px; }
+
+html[data-look="new"] .announce-kiosk {
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+}

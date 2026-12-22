@@ -17,6 +17,29 @@
         <FluentSpinner />
     </FluentStack>
 }
+else if (Look.IsNew)
+{
+    <div class="ly-container course-page">
+        <a class="course-back" href="/training">
+            <LyIcon Name="chevron-left" Size="16" />
+            My training
+        </a>
+        <LyPageHeader>
+            <Title>@assignment.Course!.Name</Title>
+            <Description>@CourseSummary</Description>
+            <Actions>
+                <LyButton Variant="LyVariant.Secondary" Icon="circle-question-mark" OnClick="@(() => runnerRef?.StartWalkthrough())">How this works</LyButton>
+            </Actions>
+        </LyPageHeader>
+
+        <div class="course-runner">
+            <CourseWizardRunner @ref="runnerRef" Course="assignment.Course" EnableScrollGate="true" ChromeHeight="420"
+                                 GradeQuizAsync="GradeAsync" OnPassed="ShowCompletedDialogAsync"
+                                 OnSectionTransition="HandleSectionTransition"
+                                 ShowWalkthrough="showWalkthrough" OnWalkthroughFinished="HandleWalkthroughFinishedAsync" />
+        </div>
+    </div>
+}
 else
 {
     <FluentCard>
@@ -39,6 +62,39 @@ else
 @code {
     [Parameter]
     public Guid AssignmentId { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // "3 sections, then a 5-question quiz. Pass mark 80%. Due 13 Dec." under the preview look's title.
+    private string CourseSummary
+    {
+        get
+        {
+            Course course = assignment!.Course!;
+            List<string> parts = [];
+            int sections = course.Sections.Count;
+            int questions = course.Questions.Count;
+
+            if (sections > 0)
+            {
+                parts.Add(sections == 1 ? "1 section" : $"{sections} sections");
+            }
+
+            if (questions > 0)
+            {
+                parts.Add($"a {questions}-question quiz, pass mark {course.PassMarkPercent}%");
+            }
+
+            string summary = parts.Count == 0 ? string.Empty : string.Join(", then ", parts) + ".";
+
+            if (assignment.DueDate is DateTime due && assignment.CompletedDate is null)
+            {
+                summary = $"{summary} Due {due:d MMM yyyy}.".Trim();
+            }
+
+            return summary.Length > 0 ? char.ToUpperInvariant(summary[0]) + summary[1..] : summary;
+        }
+    }
 
     private CourseAssignment? assignment;
     private bool isLoading;

@@ -107,3 +107,33 @@
         color-mix(in srgb, var(--theme-colour) 20%, transparent) 0 6px,
         transparent 6px 12px);
 }
+
+/* Preview look (Lanyard UI): the position's colour is the chip's tint, with no coloured edge. */
+html[data-look="new"] .shift-chip {
+    padding: 6px 9px;
+    border-left: none;
+    border-radius: var(--ly-r-sm);
+    transition: background-color var(--ly-fast) var(--ly-ease), transform var(--ly-fast) var(--ly-ease);
+}
+
+/* Draft (outlined) and open (striped) chips keep their own backgrounds. */
+html[data-look="new"] .shift-chip:not(.shift-chip-draft):not(.shift-chip-open) {
+    background: color-mix(in srgb, var(--theme-colour) 12%, var(--ly-surface));
+}
+
+html[data-look="new"] .shift-chip:not(.shift-chip-draft):not(.shift-chip-open):hover:not(:disabled) {
+    background: color-mix(in srgb, var(--theme-colour) 22%, var(--ly-surface));
+}
+
+html[data-look="new"] .shift-chip-time {
+    font-weight: 640;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .shift-chip-position {
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .shift-chip-compact {
+    padding: 2px 3px;
+}

@@ -10,12 +10,20 @@
 @if (_latestRelease is not null)
 {
     <div class="whats-new-anchor">
-        <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Class="fluent-header-hover"
-                      BackgroundColor="transparent" Title="@ButtonLabel" aria-label="@ButtonLabel"
-                      aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="ToggleAsync">
-            <FluentIcon Class="hidden-if-light" Color="@Color.Default" Value="@(new Icons.Regular.Size20.MegaphoneLoud())" />
-            <FluentIcon Class="hidden-if-dark" Color="@Color.Lightweight" Value="@(new Icons.Regular.Size20.MegaphoneLoud())" />
-        </FluentButton>
+        @if (Look.IsNew)
+        {
+            <LyButton Variant="LyVariant.Ghost" Icon="sparkles" Title="@ButtonLabel" AriaLabel="@ButtonLabel"
+                      aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="ToggleAsync" />
+        }
+        else
+        {
+            <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Class="fluent-header-hover"
+                          BackgroundColor="transparent" Title="@ButtonLabel" aria-label="@ButtonLabel"
+                          aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" OnClick="ToggleAsync">
+                <FluentIcon Class="hidden-if-light" Color="@Color.Default" Value="@(new Icons.Regular.Size20.MegaphoneLoud())" />
+                <FluentIcon Class="hidden-if-dark" Color="@Color.Lightweight" Value="@(new Icons.Regular.Size20.MegaphoneLoud())" />
+            </FluentButton>
+        }
         @if (_unseen)
         {
             <span class="whats-new-dot" aria-hidden="true"></span>
@@ -55,6 +63,9 @@
 }
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
     private const string SeenKey = "lanyard.whatsNewSeenVersion";
 
     private ReleaseNote? _latestRelease;

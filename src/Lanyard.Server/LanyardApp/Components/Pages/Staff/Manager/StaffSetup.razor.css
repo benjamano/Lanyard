@@ -54,6 +54,7 @@
 }
 
 .staff-setup-count-number {
+    font-family: var(--ly-font-display);
     font-size: 24px;
     font-weight: 600;
 }
@@ -106,6 +107,58 @@
 }
 
 .staff-setup-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.ss-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    max-width: 960px;
+}
+
+.ss-new ::deep .ly-page-header { margin-bottom: 4px; }
+
+.ss-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.ss-count {
+    margin: 0;
+    color: var(--ly-text-2);
+}
+
+.ss-count strong {
+    font-size: var(--ly-text-lg);
+    font-weight: 620;
+    color: var(--ly-text);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The name takes the row; on a phone the chips drop underneath it. */
+.ss-row { flex-wrap: wrap; }
+
+.ss-row .ly-list-main { flex: 1 1 240px; }
+
+.ss-name {
+    width: fit-content;
+    max-width: 100%;
+    text-decoration: none;
+}
+
+.ss-name:hover { text-decoration: underline; }
+
+.ss-wrap { white-space: normal; }
+
+.ss-chips {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;

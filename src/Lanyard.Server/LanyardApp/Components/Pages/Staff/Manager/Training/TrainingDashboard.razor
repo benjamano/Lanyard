@@ -7,6 +7,40 @@
 
 <PageTitle>Training Dashboard</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Eyebrow>Training</Eyebrow>
+        <Title>Training dashboard</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="@HelpTopicForActiveTab" />
+        </Actions>
+    </LyPageHeader>
+
+    <LyCard Class="td-card">
+        <div class="training-tabs-host">
+            <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
+                <FluentTab Id="dash-by-course" Header="By course" IconStart="@(new Icons.Regular.Size16.Board())">
+                    <ByCourseTrainingTab />
+                </FluentTab>
+                <FluentTab Id="dash-by-person" Header="By person" IconStart="@(new Icons.Regular.Size16.Person())" DeferredLoading="true">
+                    <ByPersonTrainingTab />
+                </FluentTab>
+                <FluentTab Id="dash-auto-assign" Header="Auto-assign rules" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" DeferredLoading="true">
+                    <AutoAssignRulesTab />
+                </FluentTab>
+                <FluentTab Id="dash-timing" Header="Timing" IconStart="@(new Icons.Regular.Size16.Timer())" DeferredLoading="true">
+                    <TimingReportsTab />
+                </FluentTab>
+                <FluentTab Id="dash-analytics" Header="Analytics" IconStart="@(new Icons.Regular.Size16.ChartMultiple())" DeferredLoading="true">
+                    <AnalyticsReportsTab />
+                </FluentTab>
+            </FluentTabs>
+        </div>
+    </LyCard>
+}
+else
+{
 <FluentCard Height="auto">
     <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center"
                  Wrap="true">
@@ -34,8 +68,11 @@
         </FluentTabs>
     </div>
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     // Lets a link land on a tab, e.g. the compliance widget's overdue-training names.
     [SupplyParameterFromQuery(Name = "tab")]
     public string? Tab { get; set; }

@@ -11,71 +11,222 @@
 
 <PageTitle>My Training</PageTitle>
 
-<FluentCard Height="auto">
-    <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center"
-                 Wrap="true">
-        <FluentText As="TextTag.H4" Size="TextSize.Size500">My Training</FluentText>
-        <HelpButton AreaKey="@HelpRegistry.MyTraining" />
-    </FluentStack>
+@if (Look.IsNew)
+{
+    <div class="ly-container training-page">
+        <LyPageHeader>
+            <Eyebrow>My work</Eyebrow>
+            <Title>My training</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.MyTraining" />
+            </Actions>
+        </LyPageHeader>
 
-    @if (isLoading)
-    {
-        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-            <FluentSpinner />
+        @if (isLoading)
+        {
+            <LyCard>
+                <span class="ly-skeleton training-skeleton"></span>
+                <span class="ly-skeleton training-skeleton"></span>
+            </LyCard>
+        }
+        else if (groupedAssignments.Count == 0)
+        {
+            <LyEmptyState Icon="graduation-cap" Title="No training yet" />
+        }
+        else
+        {
+            @if (toDo.Count > 0)
+            {
+                <section class="training-section" aria-labelledby="training-todo">
+                    <h2 class="training-section-title" id="training-todo">To do <span class="ly-count">@toDo.Count</span></h2>
+                    <LyCard Flush="true">
+                        <div class="ly-list" role="list">
+                            @foreach (TrainingAssignmentGroup group in toDo)
+                            {
+                                CourseAssignment primary = group.Primary;
+                                <div role="listitem">
+                                    <button type="button" class="ly-list-row training-row" @onclick="@(() => OpenAssignment(primary.Id))">
+                                        <span class="training-icon @(IsOverdue(primary) ? "is-overdue" : null)">
+                                            <LyIcon Name="book-open" Size="18" />
+                                        </span>
+                                        <span class="ly-list-main">
+                                            <span class="ly-list-title">@group.Label</span>
+                                            <span class="ly-list-meta">@DueText(primary)</span>
+                                        </span>
+                                        <LyBadge Tone="@StatusTone(primary)">@StatusText(primary)</LyBadge>
+                                        <LyIcon Name="chevron-right" Size="16" Class="training-chevron" />
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </LyCard>
+                </section>
+            }
+
+            @if (done.Count > 0)
+            {
+                <section class="training-section" aria-labelledby="training-done">
+                    <h2 class="training-section-title" id="training-done">Done <span class="ly-count">@done.Count</span></h2>
+                    <LyCard Flush="true">
+                        <div class="ly-list" role="list">
+                            @foreach ((string label, CourseAssignment completed) in done)
+                            {
+                                <div role="listitem" class="ly-list-row training-row is-done">
+                                    <span class="training-icon is-done">
+                                        <LyIcon Name="circle-check" Size="18" />
+                                    </span>
+                                    <span class="ly-list-main">
+                                        <button type="button" class="training-done-name" @onclick="@(() => OpenAssignment(completed.Id))">@label</button>
+                                        <span class="ly-list-meta">@DoneText(completed)</span>
+                                    </span>
+                                    <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="download"
+                                              AriaLabel="@($"Certificate for {label}, finished {completed.CompletedDate:d MMM yyyy}")"
+                                              OnClick="@(() => DownloadCertificate(completed.Id))">Certificate</LyButton>
+                                </div>
+                            }
+                        </div>
+                    </LyCard>
+                </section>
+            }
+        }
+    </div>
+}
+else
+{
+    <FluentCard Height="auto">
+        <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center"
+                     Wrap="true">
+            <FluentText As="TextTag.H4" Size="TextSize.Size500">My Training</FluentText>
+            <HelpButton AreaKey="@HelpRegistry.MyTraining" />
         </FluentStack>
-    }
-    else if (assignments.Count == 0)
-    {
-        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-            <FluentText>No training assigned yet.</FluentText>
-        </FluentStack>
-    }
-    else
-    {
-        @* Course names truncate to nothing and the Status badge clips off-screen at phone width
-           with no scroll fallback - same fix as Courses.razor/ByCourseTrainingTab.razor. *@
-        <div class="my-training-grid-scroll" style="overflow-x: auto;">
-        <FluentDataGrid Items="@groupedAssignments.AsQueryable()" GridTemplateColumns="2fr 1fr 1fr" Class="w-100 mt-2"
-                        RowSize="@DataGridRowSize.Medium" HasRowDetails="@(g => g.HasExpandableDetails)">
-            <ChildContent>
-                <TemplateColumn Title="Course">
-                    <FluentButton Appearance="ButtonAppearance.Transparent" OnClick="@(() => OpenAssignment(context.Primary.Id))">
-                        @context.Label
-                    </FluentButton>
-                </TemplateColumn>
-                <TemplateColumn Title="Due Date">
-                    @(context.Primary.DueDate?.ToString("d MMM yyyy") ?? "-")
-                </TemplateColumn>
-                <TemplateColumn Title="Status">
-                    <FluentBadge Content="@context.Primary.GetStatusLabel()" Color="@context.Primary.GetStatusColor()" Appearance="BadgeAppearance.Filled" />
-                </TemplateColumn>
-            </ChildContent>
-            <RowDetails>
-                <AssignmentGroupDetails Assignments="@context.Assignments">
-                    <ActionsTemplate Context="assignment">
-                        @if (assignment.CompletedDate is not null)
-                        {
-                            <FluentButton Appearance="ButtonAppearance.Outline"
-                                          IconStart="@(new Icons.Regular.Size20.ArrowDownload())" IconOnly="true"
-                                          Tooltip="Download certificate" Title="Download certificate"
-                                          OnClick="@(() => DownloadCertificate(assignment.Id))" />
-                        }
-                    </ActionsTemplate>
-                </AssignmentGroupDetails>
-            </RowDetails>
-        </FluentDataGrid>
-        </div>
-    }
-</FluentCard>
+
+        @if (isLoading)
+        {
+            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+                <FluentSpinner />
+            </FluentStack>
+        }
+        else if (assignments.Count == 0)
+        {
+            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+                <FluentText>No training assigned yet.</FluentText>
+            </FluentStack>
+        }
+        else
+        {
+            @* Course names truncate to nothing and the Status badge clips off-screen at phone width
+               with no scroll fallback - same fix as Courses.razor/ByCourseTrainingTab.razor. *@
+            <div class="my-training-grid-scroll" style="overflow-x: auto;">
+            <FluentDataGrid Items="@groupedAssignments.AsQueryable()" GridTemplateColumns="2fr 1fr 1fr" Class="w-100 mt-2"
+                            RowSize="@DataGridRowSize.Medium" HasRowDetails="@(g => g.HasExpandableDetails)">
+                <ChildContent>
+                    <TemplateColumn Title="Course">
+                        <FluentButton Appearance="ButtonAppearance.Transparent" OnClick="@(() => OpenAssignment(context.Primary.Id))">
+                            @context.Label
+                        </FluentButton>
+                    </TemplateColumn>
+                    <TemplateColumn Title="Due Date">
+                        @(context.Primary.DueDate?.ToString("d MMM yyyy") ?? "-")
+                    </TemplateColumn>
+                    <TemplateColumn Title="Status">
+                        <FluentBadge Content="@context.Primary.GetStatusLabel()" Color="@context.Primary.GetStatusColor()" Appearance="BadgeAppearance.Filled" />
+                    </TemplateColumn>
+                </ChildContent>
+                <RowDetails>
+                    <AssignmentGroupDetails Assignments="@context.Assignments">
+                        <ActionsTemplate Context="assignment">
+                            @if (assignment.CompletedDate is not null)
+                            {
+                                <FluentButton Appearance="ButtonAppearance.Outline"
+                                              IconStart="@(new Icons.Regular.Size20.ArrowDownload())" IconOnly="true"
+                                              Tooltip="Download certificate" Title="Download certificate"
+                                              OnClick="@(() => DownloadCertificate(assignment.Id))" />
+                            }
+                        </ActionsTemplate>
+                    </AssignmentGroupDetails>
+                </RowDetails>
+            </FluentDataGrid>
+            </div>
+        }
+    </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private List<CourseAssignment> assignments = [];
     private List<TrainingAssignmentGroup> groupedAssignments = [];
     private bool isLoading;
 
+    // The preview look's two lists: what's still to do (overdue first, then soonest due), and every
+    // finished assignment (most recent first), so a recurring course that's due again still shows
+    // the certificate it already earned, as do older completions of the same course.
+    private List<TrainingAssignmentGroup> toDo = [];
+    private List<(string Label, CourseAssignment Assignment)> done = [];
+    private DateOnly today;
+
     private void RebuildGroupedAssignments()
     {
         groupedAssignments = TrainingAssignmentGroup.BuildGroups(assignments, a => a.CourseId, g => g.First().Course?.Name ?? "Unknown Course");
+        today = RotaTime.Today(DateTime.UtcNow);
+
+        toDo = groupedAssignments
+            .Where(g => g.Primary.CompletedDate is null)
+            .OrderByDescending(g => IsOverdue(g.Primary))
+            .ThenBy(g => g.Primary.DueDate ?? DateTime.MaxValue)
+            .ThenBy(g => g.Label)
+            .ToList();
+
+        done = groupedAssignments
+            .SelectMany(g => g.Assignments.Where(a => a.CompletedDate is not null).Select(a => (g.Label, a)))
+            .OrderByDescending(x => x.a.CompletedDate)
+            .ToList();
+    }
+
+    // Overdue once the due day has passed at the venue. GetStatus() says Overdue from midnight
+    // at the start of the due day, which would put "Due today" beside a red Overdue badge.
+    private bool IsOverdue(CourseAssignment assignment) =>
+        assignment.CompletedDate is null && assignment.DueDate is DateTime due && DateOnly.FromDateTime(due) < today;
+
+    private string StatusText(CourseAssignment assignment) =>
+        assignment.CompletedDate is not null ? "Done"
+        : IsOverdue(assignment) ? "Overdue"
+        : assignment.StartedDate is not null ? "In progress"
+        : "Not started";
+
+    private LyTone StatusTone(CourseAssignment assignment) =>
+        assignment.CompletedDate is not null ? LyTone.Success
+        : IsOverdue(assignment) ? LyTone.Danger
+        : assignment.StartedDate is not null ? LyTone.Info
+        : LyTone.Neutral;
+
+    private string DueText(CourseAssignment assignment)
+    {
+        if (assignment.DueDate is not DateTime due)
+        {
+            return "No due date";
+        }
+
+        DateOnly dueDay = DateOnly.FromDateTime(due);
+        int days = dueDay.DayNumber - today.DayNumber;
+
+        return days switch
+        {
+            < -1 => $"Was due {dueDay:d MMM yyyy}, {-days} days ago",
+            -1 => $"Was due yesterday, {dueDay:d MMM}",
+            0 => "Due today",
+            1 => "Due tomorrow",
+            < 14 => $"Due in {days} days, {dueDay:ddd d MMM}",
+            _ => $"Due {dueDay:d MMM yyyy}"
+        };
+    }
+
+    private static string DoneText(CourseAssignment assignment)
+    {
+        string text = $"Finished {assignment.CompletedDate:d MMM yyyy}";
+        int? best = assignment.Attempts.Where(a => a.Passed).Select(a => (int?)a.ScorePercent).Max();
+
+        return best is int score ? $"{text} · scored {score}%" : text;
     }
 
     protected override async Task OnInitializedAsync()

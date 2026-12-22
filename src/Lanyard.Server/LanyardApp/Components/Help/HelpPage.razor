@@ -5,7 +5,7 @@
 
 <FluentCard Height="auto">
     <FluentStack VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12" Wrap="true">
-        <FluentText As="TextTag.H4" Size="TextSize.Size500">@Area.Title Help</FluentText>
+        <FluentText As="TextTag.H4" Size="TextSize.Size500" Class="ly-display">@Area.Title Help</FluentText>
         <FluentSpacer />
         <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.ArrowLeft())"
                       OnClick="@(() => _navigationManager.NavigateTo("/help"))">

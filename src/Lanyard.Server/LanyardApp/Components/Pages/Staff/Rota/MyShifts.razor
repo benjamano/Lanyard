@@ -18,15 +18,29 @@
 
 <div class="p-2 my-shifts-page">
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px">
-        <div class="my-shifts-header">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size700">My Shifts</FluentText>
-            <div class="my-shifts-header-actions">
-                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.CalendarAdd())" OnClick="OpenCalendarFeedAsync">
-                    Add to calendar
-                </FluentButton>
-                <HelpButton AreaKey="@HelpRegistry.MyShifts" Topic="@HelpTopicForActiveTab" />
+        @if (Look.IsNew)
+        {
+            <LyPageHeader Class="my-shifts-ly-header">
+                <Eyebrow>My work</Eyebrow>
+                <Title>My shifts</Title>
+                <Actions>
+                    <HelpButton AreaKey="@HelpRegistry.MyShifts" Topic="@HelpTopicForActiveTab" />
+                    <LyButton Variant="LyVariant.Secondary" Icon="calendar-days" OnClick="OpenCalendarFeedAsync">Add to calendar</LyButton>
+                </Actions>
+            </LyPageHeader>
+        }
+        else
+        {
+            <div class="my-shifts-header">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size700">My Shifts</FluentText>
+                <div class="my-shifts-header-actions">
+                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.CalendarAdd())" OnClick="OpenCalendarFeedAsync">
+                        Add to calendar
+                    </FluentButton>
+                    <HelpButton AreaKey="@HelpRegistry.MyShifts" Topic="@HelpTopicForActiveTab" />
+                </div>
             </div>
-        </div>
+        }
         @if (isYoungWorker)
         {
             <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
@@ -69,6 +83,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private string? activeTabId;
 
     // Maps each tab to the My Shifts help topic that explains it.

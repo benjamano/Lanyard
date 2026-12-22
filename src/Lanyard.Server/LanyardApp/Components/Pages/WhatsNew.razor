@@ -10,9 +10,19 @@
 <PageTitle>What's new - Lanyard</PageTitle>
 
 <div class="whats-new">
-    <a href="/" class="whats-new-back">← Back to the homepage</a>
-    <h1 class="whats-new-title">What's new in Lanyard</h1>
-    <p class="whats-new-lede">Everything that's changed, newest first.</p>
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Eyebrow>Lanyard</Eyebrow>
+            <Title>What's new</Title>
+        </LyPageHeader>
+    }
+    else
+    {
+        <a href="/" class="whats-new-back">← Back to the homepage</a>
+        <h1 class="whats-new-title">What's new in Lanyard</h1>
+        <p class="whats-new-lede">Everything that's changed, newest first.</p>
+    }
 
     @if (_error)
     {
@@ -53,6 +63,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private List<ReleaseNote> _releases = [];
     private bool _error;
 

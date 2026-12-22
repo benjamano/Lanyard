@@ -5,3 +5,13 @@ window.appCulture = {
         document.cookie = cookie;
     }
 };
+
+// Switches between the classic look and the new one for this browser (see UiPreference.cs). The two use
+// different layouts and stylesheets, so the page reloads.
+window.lanyardSetLook = look => {
+    const secure = location.protocol === 'https:' ? '; secure' : '';
+    document.cookie = look === 'new'
+        ? `lanyard.look=new; path=/; max-age=31536000; samesite=lax${secure}`
+        : `lanyard.look=; path=/; max-age=0; samesite=lax${secure}`;
+    location.reload();
+};

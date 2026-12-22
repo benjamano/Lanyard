@@ -3,6 +3,11 @@
    from SceneLayouts' presets; their order there is the slot numbers used here. */
 
 .show-player {
+    /* The font kiosks use, set here so the preview in the Shows editor wraps exactly as the screen does. */
+    --fontFamilyBase: 'Segoe UI', 'Segoe UI Web (West European)', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif;
+    font-family: var(--fontFamilyBase);
+    font-feature-settings: normal;
+    text-rendering: auto;
     position: relative;
     width: 100%;
     height: 100%;

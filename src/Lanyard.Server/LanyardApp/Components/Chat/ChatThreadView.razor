@@ -1063,12 +1063,16 @@
             _logger.LogWarning(ex, "Couldn't mark chat {ConversationId} read on close for {UserId}", ConversationId, UserId);
         }
 
-        try
+        // Set once the page is interactive; a prerendered copy never watched anything, and can't call JS.
+        if (dotNetRef is not null)
         {
-            await JS.InvokeVoidAsync("lanyardChat.unwatchVisibility");
-        }
-        catch (JSDisconnectedException)
-        {
+            try
+            {
+                await JS.InvokeVoidAsync("lanyardChat.unwatchVisibility");
+            }
+            catch (JSDisconnectedException)
+            {
+            }
         }
 
         dotNetRef?.Dispose();
