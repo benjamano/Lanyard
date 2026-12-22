@@ -1589,5 +1589,18 @@
     "details": [
       "A kiosk now stays confirmed for 24 hours after it was last used, up from 12, so text you can edit on the screen is less likely to say the screen \"couldn't be confirmed as a kiosk\"."
     ]
+  },
+  {
+    "version": "1.4.86",
+    "releaseDate": "2026-12-22",
+    "summary": "Kiosk music carries on after a lost connection, and a kiosk's show stays in front of other windows.",
+    "details": [
+      "If a song ended while a kiosk couldn't reach Lanyard, such as during a Lanyard update or a short loss of Wi-Fi, the next song now starts as soon as the kiosk reconnects. Before, the music could stay off until somebody pressed play.",
+      "A kiosk that goes offline now starts playing its saved songs even when the last song ended just before it noticed the connection had gone.",
+      "Fixed a kiosk's music sometimes stopping for good when its connection came back just as a song ended.",
+      "A full-screen show on a kiosk now stays in front of other windows on that PC. If somebody uses the PC's mouse or keyboard, other windows can cover the show, and it comes back in front two minutes after they stop.",
+      "A kiosk PC without the driver for a DMX lighting adapter no longer shows \"Failed to load FTD2XX.DLL\" messages over its show.",
+      "Kiosks need client 1.0.55 or later."
+    ]
   }
 ]
