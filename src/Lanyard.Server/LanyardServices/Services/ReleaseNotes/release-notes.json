@@ -1637,7 +1637,11 @@
       "In the preview, every pop-up window has its buttons in one place at the bottom right, and a long one scrolls inside instead of running off the screen. Dropdowns are the same height as text boxes, and status labels, notices, switches and tabs match the rest of the new design.",
       "If you open a page your role doesn't allow, Lanyard now says you don't have access instead of showing the sign-in page.",
       "On the clock-in terminal, a wrong PIN is shown above the keypad so you can try again straight away.",
-      "In the rota's month view, shift times with minutes (such as 09:30) stay inside their own day."
+      "In the rota's month view, shift times with minutes (such as 09:30) stay inside their own day.",
+      "Labels, buttons and page titles use sentence case throughout: \"My shifts\", \"Rota builder\", \"Due date\".",
+      "\"Up for grabs\" on My shifts is now \"Open shifts\", and \"Can't make it\" is \"Can't work this shift\". Managers see those requests under \"Call-offs\".",
+      "Lanyard says \"Sign in\" and \"Sign out\" everywhere, in place of a mix with \"Log in\" and \"Logout\".",
+      "Confirmation messages are shorter (\"Role created.\", \"Saved.\"), and several explanatory notes on settings pages have moved to the help pages."
     ]
   }
 ]

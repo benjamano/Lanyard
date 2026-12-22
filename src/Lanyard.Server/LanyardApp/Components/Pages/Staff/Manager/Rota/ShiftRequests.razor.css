@@ -23,11 +23,6 @@
     max-width: 520px;
 }
 
-.requests-hint {
-    color: var(--colorNeutralForeground3);
-    font-size: 0.85rem;
-}
-
 .requests-section {
     display: flex;
     flex-direction: column;
@@ -144,11 +139,6 @@
 html[data-look="new"] .requests-page {
     gap: 18px;
     padding: 0;
-}
-
-html[data-look="new"] .requests-hint {
-    color: var(--ly-text-3);
-    font-size: var(--ly-text-sm);
 }
 
 html[data-look="new"] .request-card {

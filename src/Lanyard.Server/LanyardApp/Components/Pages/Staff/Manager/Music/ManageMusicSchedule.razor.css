@@ -69,12 +69,6 @@
     font-weight: 540;
 }
 
-.ms-muted {
-    margin: 8px 0 0;
-    color: var(--ly-text-2);
-    font-size: var(--ly-text-sm);
-}
-
 .ms-kiosks {
     display: flex;
     align-items: center;
