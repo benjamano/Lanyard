@@ -14,7 +14,9 @@
 // Run both when wording or a screen changes in both looks. The demo's rota is seeded from the date,
 // so the people and times in the pictures change with the day they are taken.
 //
-// --only rota,chat retakes just those pictures, of the look being taken.
+// --only rota,chat retakes just those pictures, of the look being taken. The three options are
+// --base-url, --look and --only, each as "--only rota" or "--only=rota". Anything else on the
+// command line stops the run before a picture is taken.
 //
 // Two pictures are of a screen the demo doesn't show as it comes. Until the screen is there, each
 // is left as it is and the run names it at the end. A run that asked for one by name with --only
@@ -23,7 +25,7 @@
 //   music (classic) is of a kiosk playing a song. The demo's kiosks are never connected, and the
 //   page then says "This kiosk is offline". Connect one first: the kiosk app paired with this
 //   server, or anything that connects to /websocket with a kiosk's credential and reports a song
-//   playing.
+//   playing. Then run with --only music.
 //
 //   phone-home (new) is the overview with the badge, which staff get only when no dashboard is
 //   their home screen. The demo company sets Team home as everyone's. Signed in as the demo admin,
@@ -36,20 +38,25 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// A value given as "--name value" or as "--name=value". Another option is not a value.
-const arg = name => {
-  const joined = process.argv.find(word => word.startsWith(`${name}=`));
-  if (joined) return joined.slice(name.length + 1);
-  const next = process.argv[process.argv.indexOf(name) + 1];
-  return process.argv.includes(name) && !next?.startsWith('--') ? next : undefined;
-};
-const given = name => process.argv.some(word => word === name || word.startsWith(`${name}=`));
-const base = arg('--base-url') ?? 'http://localhost:5096';
-const outDir = join(dirname(fileURLToPath(import.meta.url)), '../../../src/Lanyard.Server/LanyardApp/wwwroot/images/landing');
-const work = mkdtempSync(join(tmpdir(), 'landing-shots-'));
-const newLook = arg('--look') === 'new';
-const only = given('--only') ? (arg('--only') ?? '').split(',').map(name => name.trim()).filter(Boolean) : undefined;
+// The command line: each option once, with its value. Every word that isn't one of them is a
+// mistake, because a misspelt option, a missing value or a space after a comma would otherwise
+// take other pictures than the ones meant, or take them from another server.
+const options = { '--base-url': undefined, '--look': undefined, '--only': undefined };
+const mistakes = [];
+for (let words = process.argv.slice(2), i = 0; i < words.length; i++) {
+  const [name, joined] = words[i].split(/=(.*)/s);
+  if (!Object.hasOwn(options, name)) { mistakes.push(`${words[i]} isn't an option of this script`); continue; }
+  const value = joined ?? (words[i + 1]?.startsWith('--') ? undefined : words[++i]);
+  if (!value) mistakes.push(`${name} needs a value`);
+  else if (options[name] !== undefined) mistakes.push(`${name} is given twice`);
+  else options[name] = value;
+}
+const base = (options['--base-url'] ?? 'http://localhost:5096').replace(/\/+$/, '');
+const look = options['--look'] ?? 'classic';
+const newLook = look === 'new';
+const only = options['--only']?.split(',').map(name => name.trim());
 const wanted = shot => !only || only.includes(shot.name);
+const outDir = join(dirname(fileURLToPath(import.meta.url)), '../../../src/Lanyard.Server/LanyardApp/wwwroot/images/landing');
 // The pictures left as they were, because the page wasn't the screen they are of.
 const skipped = [];
 
@@ -88,23 +95,24 @@ const newShots = [
   { name: 'phone-training', role: 'staff', path: '/training', width: 390, height: 844, scale: 2 },
 ];
 
-// Stops before anything is taken: --only with no names would take every picture, a name that
-// matches nothing would take none and say nothing, and a misspelt look would take the classic one.
+// The values are checked too, and the run stops before anything is taken: a misspelt look would
+// take the classic one, and a name that matches no picture would take none and say nothing.
+if (!/^https?:\/\/\S+$/.test(base)) mistakes.push('--base-url is the address the app is running at, such as http://localhost:5096');
+if (!['new', 'classic'].includes(look)) mistakes.push('--look is new or classic');
 const unknown = only?.filter(name => !(newLook ? newShots : shots).some(shot => shot.name === name)) ?? [];
-const mistake = given('--look') && !['new', 'classic'].includes(arg('--look')) ? '--look is new or classic'
-  : only?.length === 0 ? '--only needs the names of the pictures to take, with commas between them'
-  : unknown.length ? `--only: the ${newLook ? 'new' : 'classic'} look has no picture called ${unknown.join(', ')}`
-  : null;
-if (mistake) {
-  console.error(mistake);
-  rmSync(work, { recursive: true, force: true });
+if (unknown.includes('')) mistakes.push('--only takes the names of the pictures with commas between them and no spaces');
+else if (unknown.length) mistakes.push(`--only: the ${newLook ? 'new' : 'classic'} look has no picture called ${unknown.join(', ')}`);
+if (mistakes.length) {
+  console.error(mistakes.join('\n'));
   process.exit(1);
 }
+
+const work = mkdtempSync(join(tmpdir(), 'landing-shots-'));
 
 // True, with a warning, when the page isn't the screen the picture is meant to be of.
 const missing = async (page, shot, file) => {
   if (!shot.shows || await page.locator(shot.shows).first().isVisible()) return false;
-  console.warn(`skipped ${file}: the page isn't showing ${shot.needs} (see the note at the top of this file)`);
+  console.warn(`skipped ${file}: the page isn't showing ${shot.needs ?? shot.shows} (see the note at the top of this file)`);
   skipped.push(file);
   return true;
 };
