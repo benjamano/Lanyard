@@ -61,7 +61,8 @@
 
 .landing-actions ::deep .landing-cta:not(.landing-cta-secondary) {
     background: #fff;
-    color: var(--colorBrandForeground1);
+    /* Always on white, so it doesn't follow the theme. */
+    color: var(--ly-accent-on-light, var(--colorBrandForeground1));
     border-color: #fff;
 }
 

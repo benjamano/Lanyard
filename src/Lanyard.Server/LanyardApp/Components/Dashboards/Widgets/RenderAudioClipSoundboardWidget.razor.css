@@ -1,0 +1,114 @@
+.soundboard-widget {
+    container-type: inline-size;
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.soundboard-widget-empty {
+    color: var(--colorNeutralForeground3);
+    padding: 0.5rem 0;
+}
+
+.soundboard-widget-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2rem;
+    font-size: var(--fontSizeBase200);
+    flex: none;
+}
+
+.soundboard-widget-status-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.soundboard-widget-status-text.is-error {
+    color: var(--colorPaletteRedForeground1, var(--colorNeutralForeground1));
+}
+
+.soundboard-widget-stop {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+    padding: 0.25rem 0.75rem;
+    min-height: 32px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.soundboard-widget-grid {
+    display: grid;
+    /* The chosen number per row, fewer when the tile is too narrow for them. */
+    grid-template-columns: repeat(auto-fill, minmax(max(7.5rem, calc((100% - (var(--soundboard-columns) - 1) * 0.5rem) / var(--soundboard-columns))), 1fr));
+    gap: 0.5rem;
+}
+
+.soundboard-widget-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 5.5rem;
+    padding: 0.75rem 0.5rem;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--borderRadiusLarge);
+    background: var(--colorNeutralBackground2);
+    color: var(--colorNeutralForeground1);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+
+@media (hover: hover) {
+    .soundboard-widget-button:hover:not(:disabled) {
+        background: var(--colorNeutralBackground2Hover);
+        border-color: var(--colorBrandStroke1);
+    }
+}
+
+/* Stays highlighted under the pointer and after a tap. */
+.soundboard-widget-button.is-playing,
+.soundboard-widget-button.is-playing:hover:not(:disabled) {
+    background: var(--colorBrandBackground);
+    border-color: var(--colorBrandBackground);
+    color: var(--colorNeutralForegroundOnBrand, #fff);
+}
+
+.soundboard-widget-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.soundboard-widget-button:focus-visible,
+.soundboard-widget-stop:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 2px;
+}
+
+.soundboard-widget-name {
+    font-weight: var(--fontWeightSemibold);
+    overflow-wrap: anywhere;
+}
+
+.soundboard-widget-note {
+    font-size: var(--fontSizeBase100);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .soundboard-widget-button {
+        transition: none;
+    }
+}

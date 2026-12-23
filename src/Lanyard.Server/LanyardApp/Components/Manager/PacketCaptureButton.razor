@@ -1,0 +1,61 @@
+@* The Record / replay games button on a kiosk's row on Manage > Clients. Grid rows are a fixed
+   height with no room for another badge, so the button itself shows when the kiosk is recording
+   (a red stop icon) or replaying (a play icon), updating live from the kiosk's reports. *@
+@using Lanyard.Application.Services
+@using Lanyard.Shared.DTO
+
+@implements IDisposable
+
+@inject IPacketCaptureStore _packetCaptureStore
+
+<span class="@WrapperClass">
+    <FluentButton Appearance="ButtonAppearance.Transparent" Title="@Title" IconStart="@Icon" OnClick="OnClick" />
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ClientId { get; set; }
+
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+
+    private PacketCaptureMode _mode = PacketCaptureMode.Idle;
+
+    private bool Recording => _mode == PacketCaptureMode.Recording;
+    private bool Replaying => _mode is PacketCaptureMode.Downloading or PacketCaptureMode.Replaying;
+
+    private string Title => Recording ? "Recording now: record / replay games"
+        : Replaying ? "Replaying now: record / replay games"
+        : "Record / replay games";
+
+    private Icon Icon => Recording ? new Icons.Filled.Size20.RecordStop()
+        : Replaying ? new Icons.Filled.Size20.Play()
+        : new Icons.Regular.Size20.Record();
+
+    private string WrapperClass => Recording ? "capture-button capture-button-recording"
+        : Replaying ? "capture-button capture-button-replaying"
+        : "capture-button";
+
+    protected override void OnInitialized() => _packetCaptureStore.StateChanged += OnStateChanged;
+
+    protected override void OnParametersSet()
+        => _mode = _packetCaptureStore.GetState(ClientId)?.Mode ?? PacketCaptureMode.Idle;
+
+    private void OnStateChanged(Guid clientId)
+    {
+        if (clientId != ClientId)
+        {
+            return;
+        }
+
+        PacketCaptureMode mode = _packetCaptureStore.GetState(ClientId)?.Mode ?? PacketCaptureMode.Idle;
+
+        if (mode != _mode)
+        {
+            _mode = mode;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose() => _packetCaptureStore.StateChanged -= OnStateChanged;
+}

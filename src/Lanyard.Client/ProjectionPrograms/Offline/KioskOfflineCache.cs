@@ -12,7 +12,7 @@ namespace Lanyard.Client.ProjectionPrograms.Offline;
 
 /// <summary>
 /// Keeps %LOCALAPPDATA%\LanyardCache\Projection in step with the server's offline manifest for
-/// this kiosk. A new manifest only replaces the old one once every video it needs (and fits) has
+/// this kiosk. A new manifest only replaces the old one once every file it needs (and fits) has
 /// downloaded, so a sync cut short by the server going down never leaves a half-synced cache.
 /// </summary>
 public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflineCache
@@ -34,7 +34,7 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
 
     public string MediaFolder => _root;
     public KioskOfflineManifestDTO? Manifest { get; private set; }
-    public IReadOnlySet<Guid> CachedVideoIds { get; private set; } = new HashSet<Guid>();
+    public IReadOnlySet<Guid> CachedFileIds { get; private set; } = new HashSet<Guid>();
     public int VideosThatDoNotFit { get; private set; }
     public long CachedBytes { get; private set; }
 
@@ -69,7 +69,7 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
 
             ApplyManifest(manifest);
 
-            _logger.LogInformation("Offline cache: loaded manifest {ManifestVersion} with {VideoCount} cached videos", manifest.ManifestVersion, CachedVideoIds.Count);
+            _logger.LogInformation("Offline cache: loaded manifest {ManifestVersion} with {FileCount} cached files", manifest.ManifestVersion, CachedFileIds.Count);
         }
         catch (Exception ex)
         {
@@ -121,6 +121,8 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
 
             Directory.CreateDirectory(_root);
 
+            RemoveMisnamedCopies(manifest);
+
             OfflineCachePlanner.CachePlan plan = OfflineCachePlanner.Plan(manifest, ReadCachedFiles(), (long)manifest.CacheLimitMb * 1024 * 1024);
 
             if (!manifest.OfflineFallbackEnabled)
@@ -129,9 +131,9 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
                 plan = plan with { ToDownload = [], Keep = [], ToDelete = [.. ReadCachedFiles().Keys] };
             }
 
-            foreach (KioskOfflineStepDTO step in plan.ToDownload)
+            foreach (KioskOfflineMediaDTO file in plan.ToDownload)
             {
-                if (!await DownloadAsync(http, step.VideoFileId!.Value, step.VideoSizeBytes ?? 0))
+                if (!await DownloadAsync(http, file))
                 {
                     // Server went away, or the file is broken: keep the old manifest and try again
                     // on the next sync. What did download stays for next time.
@@ -141,9 +143,14 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
 
             WriteManifest(manifest);
 
+            Dictionary<Guid, string> onDisk = CachedPaths();
+
             foreach (Guid stale in plan.ToDelete)
             {
-                TryDelete(Path.Combine(_root, IKioskOfflineCache.VideoFileName(stale)));
+                if (onDisk.TryGetValue(stale, out string? path))
+                {
+                    TryDelete(path);
+                }
             }
 
             bool changed = Manifest?.ManifestVersion != manifest.ManifestVersion;
@@ -152,10 +159,10 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
 
             if (plan.DoesNotFit.Count > 0)
             {
-                _logger.LogWarning("Offline cache: {Count} videos don't fit in the {CacheLimitMb} MB limit and won't play offline", plan.DoesNotFit.Count, manifest.CacheLimitMb);
+                _logger.LogWarning("Offline cache: {Count} files don't fit in the {CacheLimitMb} MB limit and won't play offline", plan.DoesNotFit.Count, manifest.CacheLimitMb);
             }
 
-            _logger.LogInformation("Offline cache: synced manifest {ManifestVersion} ({VideoCount} videos, {CachedMb} MB)", manifest.ManifestVersion, CachedVideoIds.Count, CachedBytes / 1024 / 1024);
+            _logger.LogInformation("Offline cache: synced manifest {ManifestVersion} ({FileCount} files, {CachedMb} MB)", manifest.ManifestVersion, CachedFileIds.Count, CachedBytes / 1024 / 1024);
 
             if (changed)
             {
@@ -196,16 +203,26 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
         return envelope.Data;
     }
 
-    private async Task<bool> DownloadAsync(HttpClient http, Guid fileId, long expectedBytes)
+    private async Task<bool> DownloadAsync(HttpClient http, KioskOfflineMediaDTO media)
     {
-        string target = Path.Combine(_root, IKioskOfflineCache.VideoFileName(fileId));
+        Guid fileId = media.FileId;
+        long expectedBytes = media.SizeBytes;
+
+        // Only ever "<id>.<ext>" from the server, but it becomes a path here, so it's checked.
+        if (KioskOfflineMedia.FileIdOf(media.FileName) != fileId || Path.GetFileName(media.FileName) != media.FileName)
+        {
+            _logger.LogWarning("Offline cache: ignoring file {FileId} with an unexpected name", fileId);
+            return false;
+        }
+
+        string target = Path.Combine(_root, media.FileName);
         string tmp = target + ".tmp";
 
         try
         {
             if (new DriveInfo(Path.GetPathRoot(_root)!).AvailableFreeSpace < expectedBytes + MinFreeDiskBytes)
             {
-                _logger.LogWarning("Offline cache: not enough free disk space for video {FileId}", fileId);
+                _logger.LogWarning("Offline cache: not enough free disk space for file {FileId}", fileId);
                 return false;
             }
 
@@ -225,19 +242,28 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
 
             if (expectedBytes > 0 && downloaded != expectedBytes)
             {
-                _logger.LogWarning("Offline cache: video {FileId} downloaded {Downloaded} bytes, expected {Expected}", fileId, downloaded, expectedBytes);
+                _logger.LogWarning("Offline cache: file {FileId} downloaded {Downloaded} bytes, expected {Expected}", fileId, downloaded, expectedBytes);
                 TryDelete(tmp);
                 return false;
             }
 
+            // The same file cached under another name before (its type changed) goes.
+            foreach ((Guid id, string path) in CachedPaths())
+            {
+                if (id == fileId && !string.Equals(path, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    TryDelete(path);
+                }
+            }
+
             File.Move(tmp, target, overwrite: true);
 
-            _logger.LogInformation("Offline cache: downloaded video {FileId} ({SizeMb} MB)", fileId, downloaded / 1024 / 1024);
+            _logger.LogInformation("Offline cache: downloaded file {FileId} ({SizeMb} MB)", fileId, downloaded / 1024 / 1024);
             return true;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Offline cache: failed to download video {FileId}", fileId);
+            _logger.LogWarning(ex, "Offline cache: failed to download file {FileId}", fileId);
             TryDelete(tmp);
             return false;
         }
@@ -255,35 +281,55 @@ public class KioskOfflineCache(ILogger<KioskOfflineCache> logger) : IKioskOfflin
 
     private void ApplyManifest(KioskOfflineManifestDTO manifest)
     {
-        Dictionary<Guid, long> onDisk = ReadCachedFiles();
+        Dictionary<Guid, string> paths = CachedPaths();
+        Dictionary<Guid, long> onDisk = paths.ToDictionary(x => x.Key, x => new FileInfo(x.Value).Length);
+        IReadOnlyList<KioskOfflineMediaDTO> needed = OfflineCachePlanner.MediaFiles(manifest);
 
-        HashSet<Guid> cached = [.. manifest.Displays
-            .SelectMany(x => x.Steps)
-            .Where(x => x.VideoFileId is Guid id && onDisk.TryGetValue(id, out long size) && size == (x.VideoSizeBytes ?? size))
-            .Select(x => x.VideoFileId!.Value)];
-
-        int total = manifest.Displays.SelectMany(x => x.Steps).Where(x => x.VideoFileId != null).Select(x => x.VideoFileId).Distinct().Count();
+        // Only under the name the player will ask for.
+        HashSet<Guid> cached = [.. needed
+            .Where(x => onDisk.TryGetValue(x.FileId, out long size) && (x.SizeBytes == 0 || size == x.SizeBytes)
+                && string.Equals(Path.GetFileName(paths[x.FileId]), x.FileName, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.FileId)];
 
         Manifest = manifest;
-        CachedVideoIds = cached;
+        CachedFileIds = cached;
         CachedBytes = cached.Sum(id => onDisk[id]);
-        VideosThatDoNotFit = total - cached.Count;
+        VideosThatDoNotFit = needed.Count - cached.Count;
     }
 
-    private Dictionary<Guid, long> ReadCachedFiles()
+    // A file the manifest needs, on disk under another name (its type has changed since): the
+    // player looks for it by the manifest's name, so that copy is no use. It's fetched again.
+    private void RemoveMisnamedCopies(KioskOfflineManifestDTO manifest)
     {
-        Dictionary<Guid, long> files = [];
+        Dictionary<Guid, string> expected = OfflineCachePlanner.MediaFiles(manifest).ToDictionary(m => m.FileId, m => m.FileName);
+
+        foreach ((Guid id, string path) in CachedPaths())
+        {
+            if (expected.TryGetValue(id, out string? name) && !string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDelete(path);
+            }
+        }
+    }
+
+    private Dictionary<Guid, long> ReadCachedFiles() =>
+        CachedPaths().ToDictionary(x => x.Key, x => new FileInfo(x.Value).Length);
+
+    // Every cached file in the folder, by file id (not the manifest or a half-written download).
+    private Dictionary<Guid, string> CachedPaths()
+    {
+        Dictionary<Guid, string> files = [];
 
         if (!Directory.Exists(_root))
         {
             return files;
         }
 
-        foreach (string path in Directory.GetFiles(_root, "*.mp4"))
+        foreach (string path in Directory.GetFiles(_root))
         {
-            if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out Guid id))
+            if (KioskOfflineMedia.FileIdOf(Path.GetFileName(path)) is Guid id)
             {
-                files[id] = new FileInfo(path).Length;
+                files[id] = path;
             }
         }
 

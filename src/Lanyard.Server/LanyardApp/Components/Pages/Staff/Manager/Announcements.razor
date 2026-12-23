@@ -11,8 +11,103 @@
 
 <PageTitle>Announcements</PageTitle>
 
+@if (Look.IsNew)
+{
+    <div class="ann-page">
+        <LyPageHeader Summary="@NewLookSummary">
+            <Title>Announcements</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Announcements" />
+                <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@_scopeFailed" OnClick="OpenAddDialogAsync">New announcement</LyButton>
+            </Actions>
+        </LyPageHeader>
+
+        @if (_currentScope?.IsAdmin == true)
+        {
+            <div class="ann-filterbar">
+                <FluentSwitch @bind-Value="_allLocations" @bind-Value:after="LoadAnnouncementsAsync" Label="Show all locations" />
+            </div>
+        }
+
+        @if (_scopeFailed)
+        {
+            <LyAlert Tone="LyTone.Danger" Title="Couldn't list your announcements">
+                We couldn't work out which location you're working in. This is usually temporary - try again, or sign out and back in.
+            </LyAlert>
+            <div>
+                <LyButton Icon="refresh-cw" OnClick="LoadAnnouncementsAsync">Reload</LyButton>
+            </div>
+        }
+        else if (_isLoading)
+        {
+            <LySkeleton Card="true" />
+        }
+        else
+        {
+            @if (_allLocations && _currentScope?.IsAdmin == true)
+            {
+                <LyAlert Tone="LyTone.Info">
+                    Showing announcements from every location, not just @(_currentScope.LocationDisplayName ?? "the location you signed in to").
+                </LyAlert>
+            }
+
+            @if (_announcements.Count == 0)
+            {
+                <LyCard>
+                    <LyEmptyState Icon="megaphone" Title="@EmptyTitle" />
+                </LyCard>
+            }
+            else
+            {
+                <LyCard Flush="true">
+                    <ul class="ly-list" aria-label="Announcements" data-ly-flow>
+                        @foreach (Announcement item in _announcements)
+                        {
+                            Announcement current = item;
+                            <li @key="current.Id" class="ly-list-row ann-row @(IsExpired(current) ? "is-expired" : null)">
+                                @if (current.IsPinned)
+                                {
+                                    <LyIcon Name="star" Size="16" Class="ann-pin" Label="Pinned" />
+                                }
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title">@current.Title</span>
+                                    <span class="ly-list-meta">
+                                        @(current.Location == null ? "Unassigned" : current.Location.GetDisplayName()) · Posted @current.CreateDate.ToLocalTime().ToString("d MMM yyyy")
+                                    </span>
+                                </span>
+                                @if (IsExpired(current))
+                                {
+                                    <LyBadge>Expired</LyBadge>
+                                }
+                                else if (current.ExpiryDate is DateTime expiry)
+                                {
+                                    <LyBadge Tone="LyTone.Success" Dot="true">Until @expiry.ToLocalTime().AddDays(-1).ToString("d MMM")</LyBadge>
+                                }
+                                else
+                                {
+                                    <LyBadge Tone="LyTone.Success" Dot="true">Live</LyBadge>
+                                }
+                                @if (CanWrite(current))
+                                {
+                                    <span class="ann-actions">
+                                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {current.Title}")" Title="Edit"
+                                                  OnClick="@(() => OpenEditDialogAsync(current))" />
+                                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Delete {current.Title}")" Title="Delete"
+                                                  OnClick="@(() => ConfirmDeleteAsync(current))" />
+                                    </span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </LyCard>
+            }
+        }
+    </div>
+}
+else
+{
 <FluentCard Height="auto">
-    @* Wraps because "New Announcement" is a long label - without this it is pushed off the right
+    @* Wraps because "New announcement" is a long label - without this it is pushed off the right
        edge of a phone and becomes unreachable. *@
     <FluentStack Orientation="Orientation.Horizontal" Class="w-100" VerticalAlignment="VerticalAlignment.Center"
                  HorizontalGap="6" VerticalGap="8" Wrap="true">
@@ -33,7 +128,7 @@
         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.FormNew())"
                       Class="@(_currentScope?.IsAdmin == true ? null : "ms-auto")"
                       Disabled="@_scopeFailed" OnClick="OpenAddDialogAsync">
-            New Announcement
+            New announcement
         </FluentButton>
         <HelpButton AreaKey="@HelpRegistry.Announcements" />
     </FluentStack>
@@ -120,21 +215,50 @@
                     {
                         <span>
                             No announcements for @(_currentScope.LocationDisplayName ?? "this location") - turn on
-                            "Show all locations" to see ones posted elsewhere, or click "New Announcement" to post one.
+                            "Show all locations" to see ones posted elsewhere, or click "New announcement" to post one.
                         </span>
                     }
                     else
                     {
-                        <span>No announcements yet - click "New Announcement" to post one.</span>
+                        <span>No announcements yet - click "New announcement" to post one.</span>
                     }
                 </EmptyContent>
             </FluentDataGrid>
         </div>
     }
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // An admin looking at one location may have announcements elsewhere, so say which location is empty.
+    private string EmptyTitle => _currentScope?.IsAdmin == true && !_allLocations
+        ? $"No announcements at {_currentScope.LocationDisplayName ?? "this location"}"
+        : "No announcements yet";
+
+    private string? NewLookSummary
+    {
+        get
+        {
+            // Before the list has loaded, or when it couldn't be, a count of 0 would be wrong.
+            if (_isLoading || _scopeFailed || _loadFailed)
+            {
+                return null;
+            }
+
+            int live = _announcements.Count(a => !IsExpired(a));
+            return live switch
+            {
+                0 => "Nothing showing to staff right now.",
+                1 => "1 announcement showing to staff.",
+                _ => $"{live} announcements showing to staff."
+            };
+        }
+    }
+
     private List<Announcement> _announcements = [];
+    private bool _loadFailed;
     private LocationScope? _currentScope;
 
     private bool _isLoading;
@@ -177,13 +301,17 @@
         return _currentScope;
     }
 
-    private async Task LoadAnnouncementsAsync()
+    private Task LoadAnnouncementsAsync() => LoadAnnouncementsAsync(showLoading: true);
+
+    // showLoading is off when a row comes back after Undo: the list changes in place instead of
+    // giving way to a spinner.
+    private async Task LoadAnnouncementsAsync(bool showLoading)
     {
         // Flipping the switch twice in quick succession starts a second load before the first has
         // returned; only the most recent load is allowed to publish its result.
         int sequence = ++_loadSequence;
 
-        _isLoading = true;
+        _isLoading = showLoading;
 
         LocationScope? scope = await ResolveScopeAsync();
 
@@ -206,9 +334,12 @@
             return;
         }
 
+        _loadFailed = !(result.IsSuccess && result.Data is not null);
+
         if (result.IsSuccess && result.Data is not null)
         {
-            _announcements = result.Data;
+            // One waiting out its Undo toast is as good as deleted.
+            _announcements = result.Data.Where(x => !_undoService.IsHeld(UndoKey.For<Announcement>(x.Id))).ToList();
         }
         else
         {
@@ -251,6 +382,12 @@
 
     private async Task ConfirmDeleteAsync(Announcement announcement)
     {
+        if (_undoService.IsAvailable)
+        {
+            DeleteWithUndo(announcement);
+            return;
+        }
+
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
             options.Header.Title = "Are you sure?";
@@ -276,5 +413,27 @@
         {
             _toastService.ShowError(deleteResult.Error ?? "Delete failed.");
         }
+    }
+
+    // The preview look doesn't ask first. The row goes at once, and the announcement is deleted
+    // when the Undo toast goes: staff keep seeing it until then.
+    private void DeleteWithUndo(Announcement announcement)
+    {
+        if (_currentScope is not LocationScope scope)
+        {
+            return;
+        }
+
+        if (!_undoService.Hold(
+            $"Deleted “{announcement.Title}”",
+            UndoKey.For<Announcement>(announcement.Id),
+            () => _announcementService.DeleteAnnouncementAsync(announcement.Id, scope),
+            $"Couldn't delete “{announcement.Title}”",
+            EventCallback.Factory.Create(this, () => LoadAnnouncementsAsync(showLoading: false))))
+        {
+            return;
+        }
+
+        _announcements.Remove(announcement);
     }
 }

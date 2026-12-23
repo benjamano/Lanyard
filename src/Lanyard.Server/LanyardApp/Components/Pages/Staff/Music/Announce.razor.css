@@ -1,0 +1,71 @@
+.announce {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 720px;
+}
+
+.announce-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.announce-heading > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.announce ::deep .announce-muted {
+    color: var(--colorNeutralForeground3);
+}
+
+.announce-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.announce-kiosks {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.announce-kiosk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+}
+
+.announce-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.announce-preview {
+    width: 100%;
+}
+
+.announce-outcomes {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* Preview look (Lanyard UI): the form keeps a readable width under the full-width header, and each
+   kiosk is a bordered row with a status badge. */
+html[data-look="new"] .announce { gap: 20px; max-width: none; }
+html[data-look="new"] .announce ::deep .fluent-card { max-width: 760px; }
+
+html[data-look="new"] .announce-kiosk {
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+}

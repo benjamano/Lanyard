@@ -184,6 +184,37 @@ public static class MusicDaypartRules
         return next;
     }
 
+    /// <summary>
+    /// Every daypart running at some point on <paramref name="day"/> (UK wall-clock), in start
+    /// order: those starting that day, and the previous day's that run past midnight into it.
+    /// </summary>
+    public static IReadOnlyList<ActiveDaypart> OccurrencesOn(IEnumerable<MusicDaypart> dayparts, DateOnly day)
+    {
+        DateTime dayStart = day.ToDateTime(TimeOnly.MinValue);
+        DateTime dayEnd = day.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        List<ActiveDaypart> occurrences = [];
+
+        foreach (MusicDaypart daypart in dayparts.Where(x => Validate(x) is null))
+        {
+            foreach (DateOnly startDate in (DateOnly[])[day.AddDays(-1), day])
+            {
+                if (!AutomationScheduleDays.Matches(daypart.DaysOfWeek, startDate.DayOfWeek))
+                {
+                    continue;
+                }
+
+                (DateTime start, DateTime end) = Occurrence(daypart, startDate);
+
+                if (start < dayEnd && end > dayStart)
+                {
+                    occurrences.Add(new ActiveDaypart(daypart, startDate, start, end));
+                }
+            }
+        }
+
+        return [.. occurrences.OrderBy(x => x.StartLocal)];
+    }
+
     private static (DateTime Start, DateTime End) Occurrence(MusicDaypart daypart, DateOnly startDate)
     {
         DateTime start = startDate.ToDateTime(daypart.StartTime);

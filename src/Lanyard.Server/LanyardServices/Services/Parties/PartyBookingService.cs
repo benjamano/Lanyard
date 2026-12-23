@@ -3,21 +3,27 @@ using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Scheduling;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lanyard.Application.Services.Parties;
 
-// partySchedule is optional only so tests that don't care about it can leave it out; the app
-// always registers one, and every booking write clears its cache so party-time automation and
-// venue screens see the change within a tick.
-public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory, IPartyScheduleProvider? partySchedule = null) : IPartyBookingService
+// partySchedule and staffingWatch are optional only so tests that don't care about them can leave
+// them out; the app always registers both. Every booking write clears the schedule cache so
+// party-time automation and venue screens see the change within a tick, and asks the staffing watch
+// whether the party's day (and the day it moved from) still has the right party staff on the rota.
+public class PartyBookingService(
+    IDbContextFactory<ApplicationDbContext> factory,
+    IPartyScheduleProvider? partySchedule = null,
+    IPartyStaffingWatch? staffingWatch = null) : IPartyBookingService
 {
     private const string NoAccess = "You can only manage parties at your own location.";
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IPartyScheduleProvider? _partySchedule = partySchedule;
+    private readonly IPartyStaffingWatch? _staffingWatch = staffingWatch;
 
     public async Task<Result<List<PartyBooking>>> GetBookingsAsync(LocationScope scope, int locationId, DateOnly from, DateOnly to, bool includeCancelled = false)
     {
@@ -35,6 +41,7 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
 
             List<PartyBooking> bookings = await ctx.PartyBookings
                 .AsNoTracking()
+                .TagWith("Party bookings at a location in a date range with their hosts, for the party calendar")
                 .TagWithCallSite()
                 .Include(x => x.PartyHost)
                 .Where(x => x.LocationId == locationId && x.StartUtc >= fromUtc && x.StartUtc < toUtc)
@@ -59,6 +66,7 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
 
             PartyBooking? booking = await ctx.PartyBookings
                 .AsNoTracking()
+                .TagWith("One party booking with its host and location, by id")
                 .TagWithCallSite()
                 .Include(x => x.PartyHost)
                 .Include(x => x.Location)
@@ -104,6 +112,7 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active location a party is being booked at")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == booking.LocationId && x.IsActive);
 
@@ -116,6 +125,7 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
             {
                 bool hostWorksHere = await ctx.UserLocationMemberships
                     .AsNoTracking()
+                    .TagWith("Whether the chosen party host works at this location")
                     .TagWithCallSite()
                     .AnyAsync(x => x.UserId == hostId && x.LocationId == booking.LocationId);
 
@@ -128,6 +138,11 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
             DateTime now = DateTime.UtcNow;
             PartyBooking saved;
             int? previousLocationId = null;
+            DateTime? previousStartUtc = null;
+
+            // Only a change party staffing depends on is worth a check: a check after (say) a notes
+            // edit would bring back an alert a manager had resolved by hand, with another push.
+            bool staffingChanged = true;
 
             if (booking.Id == Guid.Empty)
             {
@@ -148,7 +163,7 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
             }
             else
             {
-                PartyBooking? existing = await ctx.PartyBookings.FirstOrDefaultAsync(x => x.Id == booking.Id);
+                PartyBooking? existing = await ctx.PartyBookings.TagWith("Existing party booking being edited, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == booking.Id);
 
                 if (existing is null)
                 {
@@ -162,11 +177,17 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
                 }
 
                 previousLocationId = existing.LocationId;
+                previousStartUtc = existing.StartUtc;
+                (DateTime oldEnd, string? oldType, PrivateHireKind? oldHire) = (existing.EndUtc, existing.PartyType, existing.HireKind);
                 existing.LocationId = booking.LocationId;
                 existing.CompanyId = location.CompanyId;
                 existing.UpdateDate = now;
                 existing.UpdateByUserId = actingUserId;
                 CopyEditableFields(booking, existing);
+
+                staffingChanged = existing.LocationId != previousLocationId || existing.StartUtc != previousStartUtc
+                    || existing.EndUtc != oldEnd || existing.HireKind != oldHire
+                    || !string.Equals(PartyStaffingRule.Normalise(existing.PartyType), PartyStaffingRule.Normalise(oldType), StringComparison.OrdinalIgnoreCase);
 
                 saved = existing;
             }
@@ -180,6 +201,11 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
                 _partySchedule?.Invalidate(moved);
             }
 
+            if (staffingChanged)
+            {
+                await CheckStaffingAsync(saved.LocationId, saved.StartUtc, previousLocationId, previousStartUtc, actingUserId);
+            }
+
             return Result<PartyBooking>.Ok(saved);
         }
         catch (Exception ex)
@@ -188,8 +214,51 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
         }
     }
 
+    public async Task<Result<PartyStaffingAlertView?>> GetStaffingAlertAsync(LocationScope scope, Guid bookingId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            PartyBooking? booking = await ctx.PartyBookings
+                .AsNoTracking()
+                .TagWith("Party booking whose staffing alert is being checked, by id")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == bookingId);
+
+            if (booking is null)
+            {
+                return Result<PartyStaffingAlertView?>.Fail("Party not found.");
+            }
+
+            if (!SchedulingAccess.CanManageLocation(scope, booking.LocationId))
+            {
+                return Result<PartyStaffingAlertView?>.Fail(NoAccess);
+            }
+
+            DateOnly day = RotaTime.LocalDate(booking.StartUtc);
+            string key = PartyStaffingAlerts.DedupKey(booking.LocationId, day);
+
+            OperationsAlert? alert = await ctx.OperationsAlerts
+                .AsNoTracking()
+                .TagWith("Open party staffing alert for the party's day, if there is one")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.DedupKey == key && x.Type == OperationsAlertType.PartyStaffingOutOfDate
+                    && x.Status != OperationsAlertStatus.Resolved);
+
+            return Result<PartyStaffingAlertView?>.Ok(alert is null
+                ? null
+                : new PartyStaffingAlertView(day, alert.Title, alert.Detail, PartyStaffingAlerts.RotaLink(booking.LocationId, day)));
+        }
+        catch (Exception ex)
+        {
+            return Result<PartyStaffingAlertView?>.Fail($"Failed to check the party's staffing: {ex.Message}");
+        }
+    }
+
     public Task<Result<PartyBooking>> SetCancelledAsync(LocationScope scope, Guid bookingId, bool cancelled, string actingUserId) =>
-        UpdateAsync(scope, bookingId, actingUserId, "update the party", x => x.Status = cancelled ? PartyBookingStatus.Cancelled : PartyBookingStatus.Booked);
+        UpdateAsync(scope, bookingId, actingUserId, "update the party", x => x.Status = cancelled ? PartyBookingStatus.Cancelled : PartyBookingStatus.Booked,
+            affectsStaffing: true);
 
     public Task<Result<PartyBooking>> SetDepositPaidAsync(LocationScope scope, Guid bookingId, bool paid, string actingUserId) =>
         UpdateAsync(scope, bookingId, actingUserId, "record the deposit", x =>
@@ -228,6 +297,7 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
 
             List<string> types = await ctx.PartyBookings
                 .AsNoTracking()
+                .TagWith("Most used party types at a location, for the type suggestions")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.PartyType != string.Empty)
                 .GroupBy(x => x.PartyType)
@@ -258,6 +328,7 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
 
             List<string?> rooms = await ctx.PartyBookings
                 .AsNoTracking()
+                .TagWith("Most used party rooms at a location, for the room suggestions")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.Room != null && x.Room != string.Empty)
                 .GroupBy(x => x.Room)
@@ -282,13 +353,15 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
         }
     }
 
-    private async Task<Result<PartyBooking>> UpdateAsync(LocationScope scope, Guid bookingId, string actingUserId, string action, Action<PartyBooking> change)
+    // affectsStaffing: cancelling and reinstating change the party staffing a day needs; payments don't.
+    private async Task<Result<PartyBooking>> UpdateAsync(LocationScope scope, Guid bookingId, string actingUserId, string action, Action<PartyBooking> change,
+        bool affectsStaffing = false)
     {
         try
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            PartyBooking? booking = await ctx.PartyBookings.FirstOrDefaultAsync(x => x.Id == bookingId);
+            PartyBooking? booking = await ctx.PartyBookings.TagWith("Party booking being changed, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == bookingId);
 
             if (booking is null)
             {
@@ -308,12 +381,39 @@ public class PartyBookingService(IDbContextFactory<ApplicationDbContext> factory
 
             _partySchedule?.Invalidate(booking.LocationId);
 
+            if (affectsStaffing)
+            {
+                await CheckStaffingAsync(booking.LocationId, booking.StartUtc, null, null, actingUserId);
+            }
+
             return Result<PartyBooking>.Ok(booking);
         }
         catch (Exception ex)
         {
             return Result<PartyBooking>.Fail($"Failed to {action}: {ex.Message}");
         }
+    }
+
+    // The party's day, and the day and location it was moved from. Never fails the save.
+    private async Task CheckStaffingAsync(int locationId, DateTime startUtc, int? previousLocationId, DateTime? previousStartUtc, string actingUserId)
+    {
+        if (_staffingWatch is null)
+        {
+            return;
+        }
+
+        DateOnly day = RotaTime.LocalDate(startUtc);
+        int oldLocation = previousLocationId ?? locationId;
+        DateOnly oldDay = previousStartUtc is DateTime before ? RotaTime.LocalDate(before) : day;
+
+        if (oldLocation == locationId)
+        {
+            await _staffingWatch.CheckDaysAsync(locationId, oldDay == day ? [day] : [oldDay, day], actingUserId);
+            return;
+        }
+
+        await _staffingWatch.CheckDaysAsync(oldLocation, [oldDay], actingUserId);
+        await _staffingWatch.CheckDaysAsync(locationId, [day], actingUserId);
     }
 
     // Everything the booking form edits. Status, payment dates and audit fields are deliberately

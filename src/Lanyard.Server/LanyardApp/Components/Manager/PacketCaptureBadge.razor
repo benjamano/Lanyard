@@ -1,0 +1,55 @@
+@* Shows on a kiosk's row on Manage > Clients while it is recording or replaying a laser game,
+   updating live from the kiosk's own reports. Nothing shows when it is doing neither. *@
+@using Lanyard.Application.Services
+@using Lanyard.Shared.DTO
+
+@implements IDisposable
+
+@inject IPacketCaptureStore _packetCaptureStore
+
+@if (Label is string label)
+{
+    <FluentBadge Appearance="BadgeAppearance.Tint" Color="@Colour" Title="@label">@label</FluentBadge>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ClientId { get; set; }
+
+    private PacketCaptureMode _mode = PacketCaptureMode.Idle;
+
+    private string? Label => _mode switch
+    {
+        PacketCaptureMode.Recording => "Recording",
+        PacketCaptureMode.Downloading or PacketCaptureMode.Replaying => "Replaying",
+        PacketCaptureMode.ReplayFinished => "Replay finished",
+        _ => null,
+    };
+
+    private BadgeColor Colour => _mode == PacketCaptureMode.Recording ? BadgeColor.Danger : BadgeColor.Brand;
+
+    protected override void OnParametersSet()
+    {
+        _mode = _packetCaptureStore.GetState(ClientId)?.Mode ?? PacketCaptureMode.Idle;
+    }
+
+    protected override void OnInitialized() => _packetCaptureStore.StateChanged += OnStateChanged;
+
+    private void OnStateChanged(Guid clientId)
+    {
+        if (clientId != ClientId)
+        {
+            return;
+        }
+
+        PacketCaptureMode mode = _packetCaptureStore.GetState(ClientId)?.Mode ?? PacketCaptureMode.Idle;
+
+        if (mode != _mode)
+        {
+            _mode = mode;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose() => _packetCaptureStore.StateChanged -= OnStateChanged;
+}

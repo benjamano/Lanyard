@@ -153,6 +153,7 @@ public class KioskSelfTestService(
             // Tenant-filtered: another company's kiosk simply has no runs.
             List<ClientSelfTestRun> runs = await ctx.ClientSelfTestRuns
                 .AsNoTracking()
+                .TagWith("Recent self-test runs for one kiosk, newest first, for the history list")
                 .TagWithCallSite()
                 .Include(x => x.Checks)
                 .Include(x => x.RequestedByUser)
@@ -201,7 +202,7 @@ public class KioskSelfTestService(
             {
                 // Raised when the kiosk has no RunSelfTest handler, i.e. a client from before it.
                 _logger.LogWarning("Client {ClientId} could not run self-test {RunId}: {Error}", run.ClientId, run.Id, ex.Message);
-                Finish(run, ClientSelfTestStatus.KioskTooOld, "This kiosk runs an older Lanyard Client without the self-test. Use Restart, then Restart Lanyard Client, to update it and try again.");
+                Finish(run, ClientSelfTestStatus.KioskTooOld, "This kiosk runs an older Lanyard Client without the self-test. Use Restart, then Restart Lanyard client, to update it and try again.");
                 return;
             }
         }
@@ -280,6 +281,7 @@ public class KioskSelfTestService(
 
         ClientSelfTestRun? run = await ctx.ClientSelfTestRuns
             .AsNoTracking()
+            .TagWith("One kiosk self-test run with its results, to show after it runs")
             .TagWithCallSite()
             .Include(x => x.Checks)
             .Include(x => x.RequestedByUser)

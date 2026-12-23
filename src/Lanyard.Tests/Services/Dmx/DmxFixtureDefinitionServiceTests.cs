@@ -199,7 +199,7 @@ public class DmxFixtureDefinitionServiceTests
         Assert.IsTrue(result.IsSuccess, result.Error);
         List<string> models = result.Data!.Select(d => d.Model).ToList();
         CollectionAssert.AreEqual(new[] { "Dimmer", "RGB", "RGB + Dimmer", "Own Par" }, models);
-        Assert.IsTrue(result.Data.All(d => d.Modes.All(m => m.Channels.Count == m.ChannelCount)));
+        Assert.IsTrue(result.Data!.All(d => d.Modes.All(m => m.Channels.Count == m.ChannelCount)));
     }
 
     private static CustomFixtureChannelInput Ch(string label, DmxChannelRole role, bool isFine = false, params CustomFixtureColorRangeInput[] ranges) =>

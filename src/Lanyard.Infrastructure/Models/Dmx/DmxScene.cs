@@ -1,7 +1,7 @@
 namespace Lanyard.Infrastructure.Models.Dmx;
 
 public class DmxScene : CreateAndUpdateBase, ICompanyOwned
-{    
+{
     public Guid Id { get; set; }
     public int CompanyId { get; set; }
 

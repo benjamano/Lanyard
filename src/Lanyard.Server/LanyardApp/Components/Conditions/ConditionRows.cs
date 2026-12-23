@@ -47,9 +47,11 @@ public static class ConditionRows
                 AutomationConditionType.DuringOpeningHours => AutomationConditionParameters.Serialize(new OpeningHoursConditionParameters(
                     int.TryParse(row.LocationIdString, out int locationId) ? locationId : 0,
                     row.Open)),
-                _ => AutomationConditionParameters.Serialize(new ClientGameStatusConditionParameters(
+                AutomationConditionType.ClientGameStatus => AutomationConditionParameters.Serialize(new ClientGameStatusConditionParameters(
                     Guid.TryParse(row.ClientIdString, out Guid clientId) ? clientId : Guid.Empty,
-                    row.InGame))
+                    row.InGame)),
+                // Loud on purpose: falling back to another type's shape would save the wrong settings.
+                _ => throw new InvalidOperationException($"ConditionRows.ToConditions has no case for condition type {row.ConditionType}.")
             };
 
             conditions.Add(new AutomationRuleCondition

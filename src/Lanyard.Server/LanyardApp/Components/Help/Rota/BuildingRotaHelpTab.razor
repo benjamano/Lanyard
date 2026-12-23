@@ -1,7 +1,7 @@
 <HelpTab>
     <HelpSection Title="Finding your way around">
         <FluentText>
-            The <a href="/manage/rota">Rota Builder</a> shows a row for each person who holds a position at the
+            The <a href="/manage/rota">Rota builder</a> shows a row for each person who holds a position at the
             location. Use the arrows and <strong>Today</strong> to move around, and <strong>Week</strong> or
             <strong>Month</strong> to change the view. On a phone it shows one day at a time. Tick
             <strong>Show staff without a position</strong> to include everyone at the location.
@@ -36,7 +36,7 @@
             select <strong>Publish</strong>. The button shows how many changes are waiting.
         </FluentText>
         <ul>
-            <li>Published shifts appear on each person's My Shifts straight away.</li>
+            <li>Published shifts appear on each person's My shifts straight away.</li>
             <li>Each person gets one email listing just their own changes.</li>
             <li>Open shifts are offered to everyone who could work them.</li>
         </ul>
@@ -50,7 +50,7 @@
         <FluentText>
             <strong>Auto-build</strong> fills the week or month you're looking at from this location's
             <a href="/manage/rota/templates">shift templates</a>, adds extra staff for booked parties (set under
-            <strong>Party staffing</strong> on <a href="/manage/parties/settings">Party Settings</a>), and picks who works each shift.
+            <strong>Party staffing</strong> on <a href="/manage/parties/settings">Party settings</a>), and picks who works each shift.
         </FluentText>
         <ol>
             <li>Select <strong>Auto-build</strong>. It lists every shift it would add, day by day, with who it picked and why,
@@ -88,6 +88,23 @@
         </FluentText>
     </HelpSection>
 
+    <HelpSection Title="When parties change after the rota is built">
+        <FluentText>
+            If a party is booked, moved, changed or cancelled after you've built the rota for its day (today or the next 14
+            days), Lanyard raises a <strong>Party staffing out of date</strong> alert on <a href="/manage/alerts">Operations alerts</a>
+            and sends the company's Admins and the location's Managers a push. That includes bookings brought in by the Just Step booking import, and
+            changes to <strong>Party staffing</strong> on Party settings.
+        </FluentText>
+        <ul>
+            <li>Press <strong>Rerun Auto-build for that day</strong> on the alert (or on the party). The rota opens on that week
+                with Auto-build ready for just that day.</li>
+            <li>Check the list and press Add. Auto-build adds the missing party staff and takes off draft shifts for cancelled
+                or moved parties, then the alert clears itself.</li>
+            <li>A <strong>published</strong> shift for a cancelled or moved party is never changed for you. The alert names it:
+                change or remove it on the rota and publish, so the person is told. The alert clears within 15 minutes.</li>
+        </ul>
+    </HelpSection>
+
     <HelpSection Title="Reading the rota">
         <ul>
             <li><strong>Draft</strong>: staff can't see it yet.</li>
@@ -108,7 +125,7 @@
             For anyone marked as under 18 (see <a href="/help/rota?topic=setup">Rota setup</a>), Lanyard checks the
             young worker limits: 8 hours a day and 40 a week, a 30 minute break on shifts over 4.5 hours, 12 hours
             off between working days, 48 hours off in a row each week, and no work in the night hours set in
-            Rota Settings (never between midnight and 04:00). Hours at every location count.
+            Rota settings (never between midnight and 04:00). Hours at every location count.
         </FluentText>
         <ul>
             <li>In <strong>Add shift</strong> or <strong>Edit shift</strong>, a warning lists any limit the shift

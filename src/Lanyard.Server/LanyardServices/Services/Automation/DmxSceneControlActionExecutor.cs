@@ -90,6 +90,7 @@ public class DmxSceneControlActionExecutor(
             await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync();
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Target kiosk of the DMX scene automation action")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(c => c.Id == parameters.TargetClientId);
 
@@ -102,6 +103,7 @@ public class DmxSceneControlActionExecutor(
             // and scene are the rule's own company's before driving anything.
             int? ruleCompanyId = await ctx.AutomationRules
                 .AsNoTracking()
+                .TagWith("Company that owns the automation rule, to check the kiosk belongs to it")
                 .TagWithCallSite()
                 .Where(r => r.Id == action.AutomationRuleId)
                 .Select(r => (int?)r.CompanyId)
@@ -117,6 +119,7 @@ public class DmxSceneControlActionExecutor(
             {
                 bool sceneOnClient = await ctx.DmxScenes
                     .AsNoTracking()
+                    .TagWith("Whether the DMX scene is active on the target kiosk")
                     .TagWithCallSite()
                     .AnyAsync(s => s.Id == parameters.SceneId && s.ClientId == parameters.TargetClientId && s.IsActive);
 

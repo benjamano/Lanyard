@@ -30,6 +30,13 @@ public interface IChecklistRunService
     // first. Days nobody touched show as missed.
     Task<Result<List<ChecklistHistoryRow>>> GetHistoryAsync(LocationScope scope, int locationId, DateOnly from, DateOnly to);
 
+    // A Number task's live readings between the dates (at most 92 days, nothing after today), oldest
+    // first, for the Managers of its location and Admins. Archived tasks and checklists stay readable.
+    Task<Result<ChecklistReadingHistory>> GetReadingHistoryAsync(LocationScope scope, Guid taskId, DateOnly from, DateOnly to);
+
+    // The same readings as a CSV file.
+    Task<Result<ChecklistExportFile>> ExportReadingsCsvAsync(LocationScope scope, Guid taskId, DateOnly from, DateOnly to);
+
     // The clock-in terminal. It's anonymous (the system tenant), so every call is checked against the
     // terminal itself: only its own location's checklists, and only the person whose PIN started the
     // grant can tick. A grant lapses two minutes after its last use.

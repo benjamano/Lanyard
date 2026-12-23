@@ -22,6 +22,7 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
 
             IEnumerable<Song> songs = await context.Songs
                 .AsNoTracking()
+                .TagWith("All active songs in the music library by album and name")
                 .TagWithCallSite()
                 .Where(song => song.IsActive)
                 .OrderBy(song => song.AlbumName)
@@ -36,16 +37,35 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
         }
     }
 
-    public async Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(string? search, int skip, int take, CancellationToken cancellationToken = default)
+    public Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(string? search, int skip, int take, CancellationToken cancellationToken = default) =>
+        SearchSongsAsync(new MusicSongQuery(search, skip, take), cancellationToken);
+
+    public async Task<Result<PagedResult<LibrarySong>>> SearchSongsAsync(MusicSongQuery request, CancellationToken cancellationToken = default)
     {
+        string? search = request.Search;
+        int skip = request.Skip;
+        int take = request.Take;
+
         try
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync(cancellationToken);
 
             IQueryable<Song> query = context.Songs
                 .AsNoTracking()
+                .TagWith("Active songs in the music library, filtered and paged for song search")
                 .TagWithCallSite()
                 .Where(x => x.IsActive);
+
+            if (request.CompanyId is int companyId)
+            {
+                query = query.Where(x => x.CompanyId == companyId);
+            }
+
+            if (request.PlaylistId is Guid playlistId)
+            {
+                query = query.Where(x => context.PlaylistSongMembers.Any(m =>
+                    m.SongId == x.Id && m.PlaylistId == playlistId && m.DeleteDate == null && m.Playlist!.DeleteDate == null));
+            }
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -75,20 +95,35 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
         }
     }
 
-    public async Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync()
+    public Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync() => GetKiosksAsync(null, null);
+
+    public async Task<Result<IReadOnlyList<MusicKiosk>>> GetKiosksAsync(int? companyId, int? locationId)
     {
         try
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
-            var rows = await context.Clients
+            IQueryable<Client> query = context.Clients
                 .AsNoTracking()
-                .TagWithCallSite()
-                .Select(x => new { x.Id, x.Name, x.MostRecentConnectionId })
+                .TagWith("Kiosks with their connection ids, for choosing a music kiosk")
+                .TagWithCallSite();
+
+            if (companyId is int company)
+            {
+                query = query.Where(x => x.CompanyId == company);
+            }
+
+            if (locationId is int location)
+            {
+                query = query.Where(x => x.LocationId == location);
+            }
+
+            var rows = await query
+                .Select(x => new { x.Id, x.Name, x.MostRecentConnectionId, x.LocationId })
                 .ToListAsync();
 
             List<MusicKiosk> kiosks = rows
-                .Select(x => new MusicKiosk(x.Id, x.Name, IsConnected(x.MostRecentConnectionId)))
+                .Select(x => new MusicKiosk(x.Id, x.Name, IsConnected(x.MostRecentConnectionId), x.LocationId))
                 .OrderByDescending(x => x.IsConnected)
                 .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
@@ -118,6 +153,7 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
 
             Dictionary<Guid, string> names = await context.Songs
                 .AsNoTracking()
+                .TagWith("Names of songs by id")
                 .TagWithCallSite()
                 .Where(s => songIds.Contains(s.Id) && (companyId == null || s.CompanyId == companyId))
                 .Select(s => new { s.Id, s.Name })
@@ -137,7 +173,7 @@ public class MusicService(IDbContextFactory<ApplicationDbContext> factory) : IMu
         {
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
-            Song? song = await context.Songs.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(s => s.Id == songId);
+            Song? song = await context.Songs.AsNoTracking().TagWith("One song by id, for song details").TagWithCallSite().FirstOrDefaultAsync(s => s.Id == songId);
 
             if (song == null)
             {

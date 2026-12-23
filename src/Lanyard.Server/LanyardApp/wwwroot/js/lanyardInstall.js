@@ -52,7 +52,10 @@ window.lanyardInstall = (() => {
     }
 
     function isStandalone() {
-        return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+        // The iPhone and Android store apps (lanyardMobile.js) count as installed too, so they're
+        // never asked to add Lanyard to the Home Screen.
+        return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
+            || !!window.lanyardMobile?.isNative();
     }
 
     // A random id for this browser, so the server can tell one installed device from another.

@@ -18,11 +18,24 @@
 <video id="@VideoElementId" width="100%" height="100%" autoplay playsinline></video>
 
 @code {
-    private const string VideoElementId = "live-capture-video";
+    // One per camera layer: a scene can show a camera in more than one slot, and during a
+    // transition the outgoing and incoming scenes are both on the page.
+    private string VideoElementId => $"live-capture-{ElementKey}";
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// Unique on the page (the stage and slot showing this camera), for its video element's id.
+    /// Must not change while the component lives.
+    /// </summary>
     [Parameter, EditorRequired]
-    public ProjectionProgramStep Step { get; set; } = default!;
+    public string ElementKey { get; set; } = string.Empty;
+
+    /// <summary>The device, in the "clientId+name" format (or just a name, on this kiosk's own machine).</summary>
+    [Parameter]
+    public string? VideoDevice { get; set; }
+
+    [Parameter]
+    public bool EnableAudio { get; set; }
 
     [Parameter]
     public Guid ClientId { get; set; }
@@ -46,16 +59,16 @@
     private IJSObjectReference? _videoModule;
     private readonly CancellationTokenSource _disposeCts = new();
 
-    private Guid _lastStepId = Guid.Empty;
+    private bool _configured;
     private string? _lastDeviceValue;
     private string? _lastEnableAudioValue;
 
     protected override void OnParametersSet()
     {
-        string? deviceValue = GetStepParameterValue(KioskTemplateConstants.ParameterNames.VideoDevice);
-        string? enableAudioValue = GetStepParameterValue(KioskTemplateConstants.ParameterNames.EnableAudio);
+        string? deviceValue = VideoDevice;
+        string? enableAudioValue = EnableAudio ? bool.TrueString : bool.FalseString;
 
-        bool hasRelevantChange = _lastStepId != Step.Id
+        bool hasRelevantChange = !_configured
             || !string.Equals(deviceValue, _lastDeviceValue, StringComparison.Ordinal)
             || !string.Equals(enableAudioValue, _lastEnableAudioValue, StringComparison.Ordinal);
 
@@ -64,7 +77,7 @@
             return;
         }
 
-        _lastStepId = Step.Id;
+        _configured = true;
         _lastDeviceValue = deviceValue;
         _lastEnableAudioValue = enableAudioValue;
 
@@ -72,17 +85,28 @@
 
         if (VideoDeviceParameterValue.TryParseRemote(deviceValue, out Guid sourceClientId, out string parsedDeviceName))
         {
-            // The device belongs to this kiosk's own machine: capture locally, no WebRTC loopback.
-            _isRemote = sourceClientId != ClientId;
             _sourceClientId = sourceClientId;
             _deviceName = parsedDeviceName;
         }
         else
         {
-            _isRemote = false;
-            _sourceClientId = Guid.Empty;
+            // An older step that names only the device: it's on this kiosk's own machine.
+            _sourceClientId = ClientId;
             _deviceName = deviceValue ?? string.Empty;
         }
+
+        // Even a camera on this kiosk's own machine goes through its video publisher (the hidden
+        // Edge window) rather than being opened here. Most capture cards only open in one program
+        // at a time, and the publisher shares its one open with every screen watching, so a
+        // dashboard's Live capture widget or the Clients page can watch while this scene shows it.
+        // Without a viewer token (it couldn't be fetched) or a kiosk id, open it here as before.
+        _isRemote = _sourceClientId != Guid.Empty && !string.IsNullOrEmpty(ViewerToken);
+
+        // Opening the camera here instead of through the publisher locks it (and its mode) away
+        // from every other viewer, so log which way each layer went.
+        _logger.LogInformation("Live camera {ElementKey} on client {ClientId}: device '{DeviceName}' on client {SourceClientId}, {Route}",
+            ElementKey, ClientId, _deviceName, _sourceClientId,
+            _isRemote ? "through the video publisher" : string.IsNullOrEmpty(ViewerToken) ? "opened locally (no viewer token)" : "opened locally");
 
         _startGeneration++;
         _pendingStart = true;
@@ -254,11 +278,6 @@
         // then run the normal ended path: clear the video, show the error, retry.
         await _signalingService.EndSessionAsync(sessionId);
         await SessionEndedAsync(sessionId, "The video connection was lost.");
-    }
-
-    private string? GetStepParameterValue(string parameterName)
-    {
-        return ProjectionStepValues.Get(Step, parameterName);
     }
 
     private void SetErrorMessage(string? error)

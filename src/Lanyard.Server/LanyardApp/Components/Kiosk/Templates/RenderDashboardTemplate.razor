@@ -19,7 +19,7 @@
 
 @code {
     [Parameter, EditorRequired]
-    public ProjectionProgramStep Step { get; set; } = default!;
+    public Guid? DashboardId { get; set; }
 
     // The kiosk showing this, for kiosk-editable Text widgets and Checklist card ticks.
     [Parameter]
@@ -46,9 +46,9 @@
             _kiosk = new KioskViewContext(ClientId, ViewerToken);
         }
 
-        string? dashboardId = GetStepParameterValue(KioskTemplateConstants.ParameterNames.Dashboard);
+        string? dashboardId = DashboardId?.ToString();
 
-        // The kiosk host re-renders this template several times per step (and on every
+        // The kiosk host re-renders this template several times per scene (and on every
         // pause/resume), so only go back to the database when the step actually points at a
         // different dashboard - otherwise each re-render was a fresh dashboard+widgets query
         // and every widget got brand-new objects to re-initialise from.
@@ -76,10 +76,5 @@
             _dashboard = null;
             _loadedDashboardId = null;
         }
-    }
-
-    private string? GetStepParameterValue(string parameterName)
-    {
-        return ProjectionStepValues.Get(Step, parameterName);
     }
 }

@@ -10,7 +10,7 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="new Icons.Regular.Size24.Wrench()" Margin="@Margin.End2" />
-            <FluentText Size="@TextSize.Size500">@(StartFrom == null ? "New Fixture Type" : "Copy Fixture Type")</FluentText>
+            <FluentText Size="@TextSize.Size500">@(StartFrom == null ? "New fixture type" : "Copy fixture type")</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
@@ -129,7 +129,7 @@
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.Right">
             <FluentButton Appearance="ButtonAppearance.Default" OnClick="CancelAsync" Disabled="@isSaving">Cancel</FluentButton>
             <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveAsync" Disabled="@(isSaving || string.IsNullOrWhiteSpace(manufacturer) || string.IsNullOrWhiteSpace(model))">
-                Save Fixture Type
+                Save fixture type
             </FluentButton>
         </FluentStack>
     </ActionTemplate>

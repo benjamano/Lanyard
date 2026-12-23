@@ -1,8 +1,9 @@
-using Lanyard.App.Components.Kiosk.Templates;
+using Lanyard.App.Components.Kiosk.Show;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Projection;
+using Lanyard.Shared.Projection.Shows;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,26 +49,25 @@ public class ProjectionBindingIntegrationTests
     }
 
     [TestMethod]
-    public async Task ShowText_RendersABoundValueAsEncodedText()
+    public async Task SceneText_RendersALiveValueAsEncodedText()
     {
-        Guid valueId = Guid.NewGuid();
-
-        ProjectionProgramStep step = new()
+        ShowScene scene = new()
         {
-            Template = new ProjectionProgramStepTemplate { Name = ProjectionTemplateNames.ShowText },
-            ParameterValues =
+            Id = Guid.NewGuid(),
+            Layout = SceneLayout.LowerThird,
+            Layers =
             [
-                new ProjectionProgramParameterValue
+                new ShowSceneLayer
                 {
-                    Id = valueId,
-                    Parameter = new ProjectionProgramStepTemplateParameter { TemplateId = Guid.Empty, Name = ProjectionParameterNames.Text, DataType = "String" },
-                    BindingKey = ProjectionBindingKeys.TopScoreToday,
-                    Value = "Fallback"
+                    Id = Guid.NewGuid(),
+                    Slot = 1,
+                    Kind = SceneLayerKind.Text,
+                    SettingsJson = SceneLayerSettingsJson.Serialize(new TextLayerSettings { Text = $"Top: {ShowTokens.Token(ProjectionBindingKeys.TopScoreToday, "Fallback")}" })
                 }
             ]
         };
 
-        Dictionary<Guid, string> boundValues = new() { [valueId] = "<script>alert('x')</script> Gun 7" };
+        Dictionary<string, string> boundValues = new() { [ProjectionBindingKeys.TopScoreToday] = "<script>alert('x')</script> Gun 7" };
 
         using IServiceScope scope = _factory.Services.CreateScope();
         await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
@@ -76,15 +76,55 @@ public class ProjectionBindingIntegrationTests
         {
             ParameterView parameters = ParameterView.FromDictionary(new Dictionary<string, object?>
             {
-                [nameof(KioskShowTextTemplate.Step)] = step,
-                [nameof(KioskShowTextTemplate.BoundValues)] = boundValues
+                [nameof(SceneStage.Scene)] = scene,
+                [nameof(SceneStage.ShowId)] = Guid.NewGuid(),
+                [nameof(SceneStage.BoundValues)] = boundValues
             });
 
-            return (await renderer.RenderComponentAsync<KioskShowTextTemplate>(parameters)).ToHtmlString();
+            return (await renderer.RenderComponentAsync<SceneStage>(parameters)).ToHtmlString();
         });
 
         Assert.IsFalse(html.Contains("<script>"), html);
         StringAssert.Contains(html, "&lt;script&gt;");
         StringAssert.Contains(html, "Gun 7");
+        StringAssert.Contains(html, "show-layout-lower-third");
+        StringAssert.Contains(html, "show-slot-1");
+    }
+
+    [TestMethod]
+    public async Task SceneText_ShowsTheTokensFallback_WithNoLiveValue()
+    {
+        ShowScene scene = new()
+        {
+            Id = Guid.NewGuid(),
+            Layout = SceneLayout.Full,
+            Layers =
+            [
+                new ShowSceneLayer
+                {
+                    Id = Guid.NewGuid(),
+                    Slot = 0,
+                    Kind = SceneLayerKind.Title,
+                    SettingsJson = SceneLayerSettingsJson.Serialize(new TitleLayerSettings { Title = "Happy birthday {party.child-name|superstar}!", Subtitle = "Enjoy" })
+                }
+            ]
+        };
+
+        using IServiceScope scope = _factory.Services.CreateScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            ParameterView parameters = ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(SceneStage.Scene)] = scene,
+                [nameof(SceneStage.ShowId)] = Guid.NewGuid(),
+            });
+
+            return (await renderer.RenderComponentAsync<SceneStage>(parameters)).ToHtmlString();
+        });
+
+        StringAssert.Contains(html, "Happy birthday superstar!");
+        StringAssert.Contains(html, "Enjoy");
     }
 }

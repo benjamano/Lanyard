@@ -30,6 +30,7 @@
 }
 
 .balance-figure {
+    font-family: var(--ly-font-display);
     font-size: 1.6rem;
     font-weight: 700;
     line-height: 1.2;
@@ -49,4 +50,10 @@
     margin: 8px 0 0;
     font-size: 0.85rem;
     color: var(--colorNeutralForeground3);
+}
+
+/* Preview look: big numbers share one weight (see .ly-stat-value). */
+html[data-look="new"] .balance-figure {
+    font-weight: 600;
+    letter-spacing: -0.015em;
 }

@@ -20,6 +20,12 @@ public static class ProjectionParameterNames
     public const string Video = "Video File";
     public const string ShouldRepeat = "ShouldRepeat";
     public const string Volume = "Volume";
+
+    /// <summary>
+    /// On a Play a Video step: hold the step until the video finishes rather than for the step's
+    /// fixed time. Turns the step's ShouldRepeat off, as a looping video never finishes.
+    /// </summary>
+    public const string WaitUntilVideoEnds = "Wait Until Video Ends";
     public const string Dashboard = "Dashboard";
     public const string VideoDevice = "Video Device";
     public const string EnableAudio = "Enable Audio";

@@ -12,7 +12,7 @@
         {
             <FluentStack Orientation="@Orientation.Vertical" HorizontalAlignment="@HorizontalAlignment.Center" Margin="@Margin.Top2">
                 <FluentSpinner />
-                <FluentText>Loading Zone Scoreboard Settings...</FluentText>
+                <FluentText>Loading zone scoreboard settings...</FluentText>
             </FluentStack>
         }
         else
@@ -26,7 +26,7 @@
                     {
                         <FluentSelect Items="ClientNetworkInterfaces"
                                     @bind-Value="ZoneScoreboardSettings.PreferredDeviceMacAddress"
-                                    Label="Preferred Device MAC Address"
+                                    Label="Preferred device MAC address"
                                     Required="true"
                                     OptionValue="x=> x.MacAddress.ToString()"
                                     OptionText="x=> x.Name"
@@ -139,7 +139,7 @@
 
             if (result.IsSuccess)
             {
-                _toastService.ShowSuccess("Zone scoreboard settings saved successfully.");
+                _toastService.ShowSuccess("Zone scoreboard settings saved.");
             }
             else
             {

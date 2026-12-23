@@ -10,13 +10,16 @@
     <FluentTab Id="help-player" Header="Music" IconStart="@(new Icons.Regular.Size16.MusicNote2())">
         <MusicPlayerHelpTab />
     </FluentTab>
-    <FluentTab Id="help-schedule" Header="Music Schedule" IconStart="@(new Icons.Regular.Size16.CalendarClock())" DeferredLoading="true">
+    <FluentTab Id="help-schedule" Header="Music schedule" IconStart="@(new Icons.Regular.Size16.CalendarClock())" DeferredLoading="true">
         <MusicScheduleHelpTab />
     </FluentTab>
     @if (_audioClipsEnabled)
     {
-        <FluentTab Id="help-clips" Header="Audio Clips" IconStart="@(new Icons.Regular.Size16.Speaker2())" DeferredLoading="true">
+        <FluentTab Id="help-clips" Header="Audio clips" IconStart="@(new Icons.Regular.Size16.Speaker2())" DeferredLoading="true">
             <AudioClipsHelpTab />
+        </FluentTab>
+        <FluentTab Id="help-announce" Header="Announce" IconStart="@(new Icons.Regular.Size16.Megaphone())" DeferredLoading="true">
+            <AnnounceHelpTab />
         </FluentTab>
     }
 </HelpPage>

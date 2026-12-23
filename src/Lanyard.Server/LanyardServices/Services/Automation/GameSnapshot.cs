@@ -20,17 +20,19 @@ public sealed record GameSnapshot(
     int GameNumber,
     GameStatus Status,
     int TimeRemainingSeconds,
-    IReadOnlyList<PlayerScoreSnapshot> Players)
+    IReadOnlyList<PlayerScoreSnapshot> Players,
+    AutomationRunTag? Tag = null)
 {
     // Copied rather than kept: the DTO is a mutable object the status store also holds.
-    public static GameSnapshot From(Guid clientId, int gameNumber, LaserGameStatusDTO status)
+    public static GameSnapshot From(Guid clientId, int gameNumber, LaserGameStatusDTO status, AutomationRunTag? tag = null)
     {
         return new GameSnapshot(
             clientId,
             gameNumber,
             status.Status,
             status.TimeRemainingSeconds,
-            [.. status.PlayerScores.Select(p => new PlayerScoreSnapshot(p.GunId, p.Team, p.Score))]);
+            [.. status.PlayerScores.Select(p => new PlayerScoreSnapshot(p.GunId, p.Team, p.Score))],
+            tag);
     }
 }
 

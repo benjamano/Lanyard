@@ -187,7 +187,7 @@ public class KioskConnectivityMonitor(
         _history = new OfflineHistory { StartedUtc = _timeProvider.GetUtcNow().UtcDateTime };
         SaveHistory();
 
-        await _projectionProgramsService.EnterOfflineModeAsync(manifest, _offlineCache.CachedVideoIds, _offlineCache.MediaFolder);
+        await _projectionProgramsService.EnterOfflineModeAsync(manifest, _offlineCache.CachedFileIds, _offlineCache.MediaFolder);
         await _offlineMusicService.EnterOfflineModeAsync();
     }
 

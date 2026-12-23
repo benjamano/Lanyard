@@ -98,11 +98,13 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - Prefer explicit types over `var` (except anonymous type scenarios).
 - Use `Result<T>.Ok(...)` and `Result<T>.Fail(...)` in service methods.
 - Return user-meaningful error text for failure paths.
+- Nullable warnings are build errors (`Directory.Build.props`). Fix the cause with a null check, a nullable type or `[NotNullWhen(true)]` on a `Try*` out parameter. Don't add `#nullable disable` or `NoWarn`, and only use `!` where null genuinely can't happen.
 
 ### 4) Data access patterns
 
 - Use `IDbContextFactory<ApplicationDbContext>` in services.
 - Use `.AsNoTracking()` for read-only query paths when updates are not needed.
+- Give every EF query a `.TagWith("what this query does")` plus `.TagWithCallSite()` (`QueryTagCoverageTests` enforces it; see CLAUDE.md).
 - Include related data explicitly (`Include`/`ThenInclude`) where required.
 - When creating detached graph entities, avoid unwanted EF tracking collisions.
 
@@ -119,6 +121,13 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - **Icon-only buttons need a `Title`**: any `FluentButton` using only `IconStart`/`IconEnd` with no visible text content must set `Title="..."` — otherwise it has no accessible name for a screen reader. This isn't yet consistently applied across the codebase (most existing icon buttons predate the rule), but new/edited icon buttons should always include it.
 - **JavaScript**: everything in `App.razor` downloads on every page, so keep it for what most pages need. A script one component (or a couple) uses belongs in a module that component imports: `export` its functions, then `_module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/x.js")` and dispose it in `DisposeAsync` (see `ContactForm.razor`). A genuinely global script goes in `App.razor` with `defer`, above `blazorStart.js`, which must stay the last script the app calls into; only `bootCloak.js` and `statusBarColor.js` may block rendering. Third-party libraries are vendored under `wwwroot/lib/<name>/<version>/` (see its README), never loaded from a CDN: the CSP only allows `'self'`. `FirstLoadAssetsIntegrationTests` checks all of this.
 - **Mobile-first for new UI**: actively design new pages/components for phone-sized viewports rather than shrinking a desktop layout after the fact — be willing to propose a different flow (e.g. sequential drill-down instead of side-by-side master/detail) for narrow screens. Not a mandate to retroactively rework shipped pages.
+
+### 5a) The new look (Lanyard UI) and the classic one
+
+- Lanyard has two looks: the new one (the default since 1.5.0) and the classic Fluent one, which a browser can still choose with **Use the classic look**. Read `src/Lanyard.Server/LanyardApp/Components/UI/README.md` before changing menus, layouts, the home page or sign-in.
+- **A new page or menu item goes in both menus**: `Layout/Staff/NavMenu.razor` and `Layout/Staff/Shell/AppSidebar.razor`.
+- Pages shared by both looks keep using Fluent. `Ly*` components only work inside the new look, as their styles aren't loaded in the classic one.
+- To see the classic look in a browser test, set the cookie `lanyard.look=classic`. Pages a kiosk opens by itself (`/kiosk/...`, `/video-publisher/...`) stay classic unless the cookie is `new`.
 
 ### 6) SignalR patterns
 
@@ -183,6 +192,8 @@ dotnet build LanyardApp.sln
 dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj
 ```
 
+Formatting follows `.editorconfig`, and CI's `format` job fails a PR whose C# files aren't formatted. Fix it locally with `dotnet format whitespace --folder --exclude .claude`, which needs no build and takes a few seconds. Keep `--exclude .claude`: `--folder` ignores `.gitignore`, so without it the command also reformats every session's worktree under `.claude/worktrees/`.
+
 App runtime defaults:
 - Web app URL from launch settings: `https://localhost:7175` (plus HTTP port).
 - WPF client expected env vars:
@@ -203,6 +214,15 @@ If troubleshooting local auth, inspect `src/Lanyard.Server/LanyardApp/Data/Devel
 2. Use Arrange-Act-Assert structure.
 3. Cover success and failure paths for new service methods.
 4. For data logic tests, prefer EF InMemory patterns already used by existing tests — see the `service-testing-patterns` skill for the exact convention.
+5. EF InMemory doesn't translate queries to SQL, enforce constraints or run raw-SQL migrations. When correctness depends on one of those (a GroupBy/subquery-heavy LINQ query, a unique index or exclusion constraint the code catches, the tenant filter, a migration), add a test under `src/Lanyard.Tests/Postgres/` with `[TestCategory("Postgres")]` and `PostgresTestDatabase`. These run in CI's `postgres-tests` job and are skipped (inconclusive) wherever `LANYARD_TEST_POSTGRES` isn't set. To run them locally against the docker-compose Postgres:
+
+   ```bash
+   LANYARD_TEST_POSTGRES="Host=localhost;Port=5432;Username=lanyard_dev;Password=lanyard_dev_password;Database=postgres" \
+     dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj --filter "TestCategory=Postgres"
+   ```
+
+   Each test gets its own throwaway database copied from a migrated template; nothing touches `lanyarddb`. See the `service-testing-patterns` skill.
+6. What a kiosk shows and plays is checked by the virtual kiosk: CI runs the real kiosk app on a Windows PC, looks at its screen, listens to its speakers and comments on the PR with pictures. It runs by itself on PRs that touch kiosk code. When a change to the kiosk app, its shows, music, pairing or offline mode isn't covered yet, add a scenario under `src/Lanyard.Tests/VirtualKiosk/` — see the `virtual-kiosk` skill, which also says what still needs a real venue.
 
 ### When a service-level unit test isn't enough
 
@@ -226,8 +246,8 @@ When you do need one, reuse `src/Lanyard.Tests/Integration/CustomWebApplicationF
 6. Add migrations if schema changed.
 7. Add or update tests.
 8. Add or update the area's help page and `HelpRegistry` entry if users will notice the change (enforced by `HelpCoverageTests`; see the `help-pages` skill).
-9. Build and run tests before completion.
+9. Build (no nullable errors), run `dotnet format whitespace --folder --exclude .claude`, and run tests before completion.
 
 ## Deep-Dive Skills
 
-Area-specific gotchas — Fluent UI v5, charting, route authorization history, the email/invite system, client build troubleshooting, the kiosk dev stack, dashboard widgets, location scoping, the DMX/automation engines, service testing patterns, and API controller conventions — live in skills rather than in this file. See the table in `CLAUDE.md`'s "Deep-Dive Skills" section for the full list.
+Area-specific gotchas — Fluent UI v5, charting, route authorization history, the email/invite system, client build troubleshooting, the kiosk dev stack, the virtual kiosk, dashboard widgets, location scoping, the DMX/automation engines, service testing patterns, and API controller conventions — live in skills rather than in this file. See the table in `CLAUDE.md`'s "Deep-Dive Skills" section for the full list.

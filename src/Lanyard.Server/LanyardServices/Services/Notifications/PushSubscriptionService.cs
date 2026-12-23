@@ -40,9 +40,10 @@ public class PushSubscriptionService(
                 return Result<bool>.Fail("Notifications aren't available in the demo.");
             }
 
+            // A browser's push service address, or the iPhone/Android app's token (NativePushEndpoint).
             if (input.Endpoint.Length > MaxEndpointLength
-                || !Uri.TryCreate(input.Endpoint, UriKind.Absolute, out Uri? endpointUri)
-                || endpointUri.Scheme != Uri.UriSchemeHttps)
+                || (!NativePushEndpoint.IsNative(input.Endpoint)
+                    && (!Uri.TryCreate(input.Endpoint, UriKind.Absolute, out Uri? endpointUri) || endpointUri.Scheme != Uri.UriSchemeHttps)))
             {
                 return Result<bool>.Fail("That isn't a push service address.");
             }
@@ -53,6 +54,7 @@ public class PushSubscriptionService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             UserPushSubscription? existing = await ctx.PushSubscriptions
+                .TagWith("Push subscription with this endpoint, to update it or add a new one")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Endpoint == input.Endpoint);
 
@@ -101,6 +103,17 @@ public class PushSubscriptionService(
                 existing.LastSeenUtc = now;
             }
 
+            // The app's previous token on this phone, now replaced by this one. Only ever the
+            // person's own row, and only an app token.
+            if (input.Replaces is string replaced && replaced != input.Endpoint && NativePushEndpoint.IsNative(replaced))
+            {
+                ctx.PushSubscriptions.RemoveRange(await ctx.PushSubscriptions
+                    .TagWith("The user's old native push subscription that the new one replaces")
+                    .TagWithCallSite()
+                    .Where(x => x.UserId == userId && x.Endpoint == replaced)
+                    .ToListAsync());
+            }
+
             await ctx.SaveChangesAsync();
 
             return Result<bool>.Ok(true);
@@ -137,6 +150,7 @@ public class PushSubscriptionService(
 
             return await ctx.PushSubscriptions
                 .AsNoTracking()
+                .TagWith("Whether the push subscription is still saved for the user")
                 .TagWithCallSite()
                 .AnyAsync(x => x.Endpoint == endpoint && x.UserId == userId);
         }
@@ -156,6 +170,7 @@ public class PushSubscriptionService(
 
             List<PushDeviceView> devices = await ctx.PushSubscriptions
                 .AsNoTracking()
+                .TagWith("The user's registered push devices, for the notification settings page")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .OrderByDescending(x => x.LastSeenUtc)
@@ -179,6 +194,7 @@ public class PushSubscriptionService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             List<UserPushSubscription> rows = await ctx.PushSubscriptions
+                .TagWith("The user's push subscriptions for one endpoint, being removed")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId && x.Endpoint == endpoint)
                 .ToListAsync();
@@ -203,6 +219,7 @@ public class PushSubscriptionService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             UserPushSubscription? row = await ctx.PushSubscriptions
+                .TagWith("One of the user's push devices, being removed")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == subscriptionId && x.UserId == userId);
 
@@ -233,6 +250,7 @@ public class PushSubscriptionService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             List<UserPushSubscription> stale = await ctx.PushSubscriptions
+                .TagWith("Push subscriptions not seen since the cutoff, removed as stale")
                 .TagWithCallSite()
                 .Where(x => x.LastSeenUtc < cutoffUtc)
                 .ToListAsync();

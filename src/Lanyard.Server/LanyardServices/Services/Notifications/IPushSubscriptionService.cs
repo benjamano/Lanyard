@@ -3,7 +3,9 @@ using Lanyard.Infrastructure.DTO;
 namespace Lanyard.Application.Services.Notifications;
 
 // What the browser's PushSubscription.toJSON() gives us.
-public record PushSubscriptionInput(string Endpoint, string P256dh, string Auth);
+// Replaces: the app's previous token when the phone has been given a new one (lanyardPush.js sync),
+// so its old device row goes rather than lingering as a duplicate.
+public record PushSubscriptionInput(string Endpoint, string P256dh, string Auth, string? Replaces = null);
 
 // One device in "Your devices". Endpoint is included so the card can mark "this device".
 public record PushDeviceView(Guid Id, string DeviceLabel, string Endpoint, DateTime CreatedUtc, DateTime LastSeenUtc, DateTime? LastSuccessUtc);

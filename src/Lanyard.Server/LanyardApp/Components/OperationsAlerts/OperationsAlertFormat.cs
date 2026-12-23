@@ -20,6 +20,10 @@ public static class OperationsAlertFormat
         OperationsAlertType.StaffDocumentExpiring => "Document expiring",
         OperationsAlertType.StaffDocumentExpired => "Document expired",
         OperationsAlertType.ChecklistMissed => "Checklist missed",
+        OperationsAlertType.PartyBookingImportFailed => "Booking import failed",
+        OperationsAlertType.ChecklistReadingOutOfRange => "Checklist reading",
+        OperationsAlertType.PartyStaffingOutOfDate => "Party staffing out of date",
+        OperationsAlertType.AccountDeletionRequested => "Account deletion requested",
         _ => type.ToString()
     };
 

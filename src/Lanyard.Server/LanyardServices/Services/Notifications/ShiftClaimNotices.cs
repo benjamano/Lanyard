@@ -13,7 +13,7 @@ public record Notice(string Title, List<string> Lines, string Url, string Button
 public static class ShiftClaimNotices
 {
     public const string MyShiftsUrl = "/rota";
-    public const string UpForGrabsUrl = "/rota/open";
+    public const string OpenShiftsUrl = "/rota/open";
     public const string ReviewUrl = "/manage/rota/requests";
 
     public static bool Handles(NotificationPayload payload) => payload is OpenShiftPayload or SwapRequestedPayload
@@ -22,19 +22,19 @@ public static class ShiftClaimNotices
     public static Notice For(NotificationPayload payload) => payload switch
     {
         OpenShiftPayload open => new Notice(
-            $"Shift up for grabs at {open.LocationName}",
+            $"Open shift at {open.LocationName}",
             [Line(open.Shift), open.NeedsApproval ? "Ask for it in Lanyard; a manager will confirm who gets it." : "First to pick it up in Lanyard gets it."],
-            UpForGrabsUrl, "See open shifts", $"open-{open.Shift.Date:yyyyMMdd}-{open.Shift.TimeRange}"),
+            OpenShiftsUrl, "See open shifts", $"open-{open.Shift.Date:yyyyMMdd}-{open.Shift.TimeRange}"),
 
         SwapRequestedPayload swap => new Notice(
             $"{swap.RequesterName} is looking for a swap",
             [Line(swap.Shift), .. Quote(swap.Note), "Offer one of your shifts in return in Lanyard."],
-            UpForGrabsUrl, "Offer a swap", $"swap-{swap.RequesterName}-{swap.Shift.Date:yyyyMMdd}"),
+            OpenShiftsUrl, "Offer a swap", $"swap-{swap.RequesterName}-{swap.Shift.Date:yyyyMMdd}"),
 
         SwapOfferedPayload offer => new Notice(
             $"{offer.OffererName} offered you a swap",
             [$"They'd take your {Line(offer.YourShift)}", $"and you'd work their {Line(offer.TheirShift)}"],
-            UpForGrabsUrl, "Choose an offer", $"swap-offer-{offer.YourShift.Date:yyyyMMdd}-{offer.OffererName}"),
+            OpenShiftsUrl, "Choose an offer", $"swap-offer-{offer.YourShift.Date:yyyyMMdd}-{offer.OffererName}"),
 
         ShiftClaimPendingPayload pending => Pending(pending),
 
@@ -48,7 +48,7 @@ public static class ShiftClaimNotices
         (string title, List<string> lines) = p.Kind switch
         {
             ShiftClaimKind.Pickup => ($"{p.PersonName} wants to pick up a shift", new List<string> { Line(p.Shift) }),
-            ShiftClaimKind.Drop => ($"{p.PersonName} can't make a shift", new List<string> { Line(p.Shift) }),
+            ShiftClaimKind.Drop => ($"{p.PersonName} can't work a shift", new List<string> { Line(p.Shift) }),
             _ => ($"{p.PersonName} and {p.OtherPersonName} want to swap",
                   new List<string> { $"{p.PersonName}: {Line(p.Shift)}", $"{p.OtherPersonName}: {(p.OtherShift is null ? "" : Line(p.OtherShift))}" })
         };

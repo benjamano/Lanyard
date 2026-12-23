@@ -14,10 +14,20 @@ public class GameResult : ICompanyOwned
     public Guid ClientId { get; set; }
     public Client? Client { get; set; }
 
+    // When the game finished (the InGame -> NotStarted edge).
     public DateTime PlayedAtUtc { get; set; }
+
+    // When the game went InGame, as seen by the server. Null for games recorded before this was
+    // captured, or when the server restarted mid-game and missed the start; readers then estimate
+    // it as PlayedAtUtc - DurationSeconds.
+    public DateTime? StartedAtUtc { get; set; }
 
     // Snapshot of the game's configured length, taken from LaserGameStatusDTO.TotalTimeSeconds.
     public int DurationSeconds { get; set; }
+
+    // The mode the control box reported for the game. Null for games recorded before this was
+    // saved, or from kiosks too old to send it (client 1.0.50+). Solo modes have no team winner.
+    public GameMode? GameMode { get; set; }
 
     public virtual List<GameResultPlayerScore> PlayerScores { get; set; } = [];
 }

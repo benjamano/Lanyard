@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Features;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.Enum;
@@ -82,8 +83,13 @@ public sealed class JustStepImportHostedService(
                     where setting.Enabled && location.IsActive && company.IsActive && !company.IsDemo
                     select new Candidate(location.CompanyId, setting.LocationId, setting.FrequencyHours, setting.ActiveStartHour, setting.ActiveEndHour))
                 .AsNoTracking()
+                .TagWith("Enabled import locations in active non-demo companies, for the scheduled import")
                 .TagWithCallSite()
                 .ToListAsync(cancellationToken);
+
+            // Only locations that use Parties, since that's where the bookings go.
+            HashSet<int> partiesOn = await CompanyFeatureQueries.GetEnabledLocationIdsAsync(ctx, CompanyFeature.Parties, cancellationToken);
+            candidates = [.. candidates.Where(x => partiesOn.Contains(x.LocationId))];
 
             if (candidates.Count == 0)
             {
@@ -94,6 +100,7 @@ public sealed class JustStepImportHostedService(
             List<int> locationIds = [.. candidates.Select(x => x.LocationId)];
             Dictionary<int, DateTime> lastRun = await ctx.BookingImportRuns
                 .AsNoTracking()
+                .TagWith("Last import run time per location, to decide which imports are due")
                 .TagWithCallSite()
                 .Where(x => locationIds.Contains(x.LocationId))
                 .GroupBy(x => x.LocationId)

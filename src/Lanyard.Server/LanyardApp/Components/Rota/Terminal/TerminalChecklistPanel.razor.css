@@ -174,3 +174,95 @@
 .panel-body.is-ticking .panel-runs {
     grid-column: auto;
 }
+
+/* Preview look. */
+html[data-look="new"] .checklist-panel {
+    background: var(--ly-canvas);
+    color: var(--ly-text);
+    font-family: var(--ly-font);
+}
+
+html[data-look="new"] .panel-header {
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--ly-border);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .panel-title {
+    font-family: var(--ly-font-display);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+html[data-look="new"] .panel-sub,
+html[data-look="new"] .panel-muted {
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .panel-button {
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-weight: 600;
+}
+
+html[data-look="new"] .panel-done {
+    border-color: var(--ly-accent);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+html[data-look="new"] .panel-button:focus-visible,
+html[data-look="new"] .person-button:focus-visible {
+    /* Transparent rather than none, so forced-colours mode still draws a focus outline. */
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: var(--ly-focus);
+}
+
+html[data-look="new"] .panel-message {
+    margin: 16px 28px 0;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .panel-body {
+    gap: 28px;
+    padding: 24px 28px;
+}
+
+html[data-look="new"] .panel-section-title {
+    font-family: var(--ly-font-display);
+    font-weight: 600;
+}
+
+html[data-look="new"] .person-button {
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-surface);
+    font-family: var(--ly-font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+
+html[data-look="new"] .person-button:active {
+    background: var(--ly-accent-soft-2);
+    border-color: var(--ly-accent);
+}
+
+@media (max-width: 860px) {
+    html[data-look="new"] .panel-header {
+        padding: 12px 16px;
+    }
+
+    html[data-look="new"] .panel-body {
+        padding: 16px;
+    }
+
+    html[data-look="new"] .panel-message {
+        margin: 12px 16px 0;
+    }
+}

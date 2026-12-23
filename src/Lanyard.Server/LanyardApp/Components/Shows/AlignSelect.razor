@@ -1,0 +1,14 @@
+@using Lanyard.Shared.Projection.Shows
+
+<FluentSelect TOption="string" TValue="string" Label="Line up"
+              Value="@Value.ToString()"
+              ValueChanged="@(v => ValueChanged.InvokeAsync(Enum.Parse<SceneTextAlign>(v!)))">
+    <FluentOption Value="@nameof(SceneTextAlign.Centre)">Centre</FluentOption>
+    <FluentOption Value="@nameof(SceneTextAlign.Left)">Left</FluentOption>
+    <FluentOption Value="@nameof(SceneTextAlign.Right)">Right</FluentOption>
+</FluentSelect>
+
+@code {
+    [Parameter] public SceneTextAlign Value { get; set; }
+    [Parameter] public EventCallback<SceneTextAlign> ValueChanged { get; set; }
+}

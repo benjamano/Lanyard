@@ -93,7 +93,7 @@ public class CurrentLocationContextService(
                     return Result<LocationScope>.Ok(new LocationScope(true, null, null, null));
                 }
 
-                return Result<LocationScope>.Fail("No location is set for this session. Please log in again.");
+                return Result<LocationScope>.Fail("No location is set for this session. Please sign in again.");
             }
 
             CachedLocation? location = await GetLocationAsync(locationId);
@@ -105,7 +105,7 @@ public class CurrentLocationContextService(
                     return Result<LocationScope>.Ok(new LocationScope(true, null, null, null));
                 }
 
-                return Result<LocationScope>.Fail("Your selected location is no longer available. Please log in again.");
+                return Result<LocationScope>.Fail("Your selected location is no longer available. Please sign in again.");
             }
 
             // IsAdmin stays true here even though a location is attached. Permission checks still
@@ -130,6 +130,7 @@ public class CurrentLocationContextService(
 
         CachedLocation? location = await ctx.Locations
             .AsNoTracking()
+            .TagWith("One location with its company name, for the cached location scope")
             .TagWithCallSite()
             .Where(x => x.Id == locationId)
             // Same display name as Location.GetDisplayName(), without loading the whole company row.

@@ -7,6 +7,8 @@ description: Launches the full LanyardApp dev stack — server .exe plus the rea
 
 Use the `verify` skill instead if the task is purely about the Blazor Server UI and doesn't need a connected kiosk client — it's a lighter loop. Reach for this skill when the kiosk client itself needs to be running and connected.
 
+To find out whether a change works on a kiosk, rather than to poke at one, push the branch and let the virtual kiosk try it (`virtual-kiosk` skill). It needs none of the set-up below.
+
 ## Build note
 
 A full solution build can be blocked by file locks while the app is running under the debugger. When that happens, individual projects still build standalone: `src/Lanyard.Client/Lanyard.Client.csproj` and `src/Lanyard.Server/LanyardServices/Lanyard.Services.csproj` build fine even while `LanyardApp` is locked, and Razor compile errors still surface during a locked `LanyardApp` build (only the final DLL-copy step fails) — so `.razor` changes can be validated without stopping the running app.

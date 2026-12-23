@@ -28,6 +28,19 @@ public class AudioClipPlayCommand
     public int DuckToPercent { get; set; }
     public int FadeDownMs { get; set; }
     public int FadeUpMs { get; set; }
+
+    // A live announcement made for this play only ("{party.child-name}'s party..."): it can name
+    // someone, so the kiosk plays it from a temporary file it deletes afterwards, never the clip
+    // cache. StreamPath is where to fetch it, under /api. Kiosks before
+    // SpeechAnnouncementRules.MinimumLiveClientVersion ignore both, so the server never sends
+    // them one.
+    public bool DoNotCache { get; set; }
+    public string? StreamPath { get; set; }
+
+    // The clip's stored audio (its fallback sentence), played instead if the live one can't be
+    // fetched: a server restart or a dropped connection shouldn't leave the venue in silence.
+    public string? FallbackContentVersion { get; set; }
+    public string? FallbackFileExtension { get; set; }
 }
 
 public class AudioClipPlaybackReport

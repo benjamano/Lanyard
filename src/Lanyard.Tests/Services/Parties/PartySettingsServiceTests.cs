@@ -262,4 +262,25 @@ public class PartySettingsServiceTests
         await using ApplicationDbContext ctx = new(options);
         Assert.IsFalse((await ctx.Companies.SingleAsync(c => c.Id == other.Id)).ShowPartyNamesOnScreens);
     }
+
+    [TestMethod]
+    public async Task SpeakNamesAloud_StartsOff_OnlyAnAdminCanTurnItOn_AndItLeavesScreensAlone()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        (Company other, _) = await SchedulingTestHelpers.SeedCompanyAsync(options, "Partyman", "Peterborough");
+        PartySettingsService service = GetService(options);
+        Lanyard.Application.Services.Locations.LocationScope manager = SchedulingTestHelpers.ManagerScopeFor(location);
+        Lanyard.Application.Services.Locations.LocationScope admin = new(true, location.Id, company.Id, "Ipswich");
+
+        Assert.IsFalse((await service.GetSpeakNamesAloudAsync(manager, company.Id)).Data);
+        Assert.IsFalse((await service.SetSpeakNamesAloudAsync(manager, company.Id, true, ActingUser)).IsSuccess);
+        Assert.IsFalse((await service.SetSpeakNamesAloudAsync(admin, other.Id, true, ActingUser)).IsSuccess);
+
+        Result<bool> byAdmin = await service.SetSpeakNamesAloudAsync(admin, company.Id, true, ActingUser);
+        Assert.IsTrue(byAdmin.IsSuccess, byAdmin.Error);
+        Assert.IsTrue((await service.GetSpeakNamesAloudAsync(manager, company.Id)).Data);
+        Assert.IsFalse((await service.GetShowNamesOnScreensAsync(manager, company.Id)).Data, "Screens keep their own switch.");
+    }
 }
+

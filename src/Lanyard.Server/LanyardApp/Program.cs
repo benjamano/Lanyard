@@ -8,6 +8,7 @@ using Lanyard.Application.Services.Feedback;
 using Lanyard.Application.Services.Themes;
 using Lanyard.Application.Services.Announcements;
 using Lanyard.Application.Services.AudioClips;
+using Lanyard.Application.Services.Speech;
 using Lanyard.Application.Services.MusicScheduling;
 using Lanyard.Application.Services.Chat;
 using Lanyard.Application.Services.ApplicationRoles;
@@ -33,6 +34,7 @@ using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.Time;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Branding;
 using Lanyard.Application.Services.Dmx;
@@ -50,6 +52,7 @@ using Microsoft.Extensions.Options;
 using System.Reflection;
 using System.Security.Claims;
 using Lanyard.App.Services;
+using Lanyard.App.Services.Undo;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
@@ -61,7 +64,9 @@ using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Application.Services.OperationsAlerts;
 using Lanyard.Application.Services.Checklists;
 using Lanyard.App.Components.Layout;
+using Lanyard.App.Services.Telemetry;
 using OpenTelemetry;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -80,19 +85,46 @@ if (builder.Environment.IsDevelopment() == false)
     builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PORT") ?? "8080"}");
 }
 
-builder.Services.AddOpenTelemetry()
+// The exporter reads its endpoint, protocol and headers from the standard OTEL_EXPORTER_OTLP_* variables
+// (Railway sets them when tracing is on). Railway's receiver takes traces only, so metrics and logs are
+// exported only when OTEL_METRICS_EXPORTER / OTEL_LOGS_EXPORTER are set to something other than "none".
+var openTelemetry = builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService(
-        serviceName: "Lanyard.Server",
-        serviceVersion: typeof(Program).Assembly.GetName().Version?.ToString(),
+        serviceName: Environment.GetEnvironmentVariable("OTEL_SERVICE_NAME") ?? "Lanyard.Server",
+        serviceVersion: Environment.GetEnvironmentVariable("OTEL_SERVICE_VERSION") ?? typeof(Program).Assembly.GetName().Version?.ToString(),
         serviceInstanceId: Environment.MachineName))
     .WithTracing(tracing => tracing
         .AddAspNetCoreInstrumentation()
-        .AddHttpClientInstrumentation())
-    .WithMetrics(metrics => metrics
+        .AddHttpClientInstrumentation()
+        // Kiosk hub calls get their own trace, with the database work they do nested under them.
+        .AddSource(TraceNoiseFilterProcessor.SignalRServerSourceName)
+        // Each Blazor interaction gets its own trace (see BlazorInteractionTracingCircuitHandler); without
+        // it, everything a tab does nests under its hours-long WebSocket request span.
+        .AddSource(BlazorInteractionTracingCircuitHandler.ActivitySourceName)
+        .AddSource(TraceNoiseFilterProcessor.ComponentsSourceName)
+        .AddSource("Microsoft.AspNetCore.Components.Server.Circuits")
+        // Npgsql's own ActivitySource: one CLIENT span per database command, EF Core queries included.
+        .AddSource(TraceNoiseFilterProcessor.NpgsqlSourceName)
+        .AddProcessor(new TraceNoiseFilterProcessor())
+        .AddOtlpExporter());
+
+if (IsOtelSignalExported("OTEL_METRICS_EXPORTER"))
+{
+    openTelemetry.WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
-        .AddRuntimeInstrumentation())
-    .WithLogging()
-    .UseOtlpExporter();
+        .AddRuntimeInstrumentation()
+        .AddOtlpExporter());
+}
+
+if (IsOtelSignalExported("OTEL_LOGS_EXPORTER"))
+{
+    openTelemetry.WithLogging(logging => logging.AddOtlpExporter());
+}
+
+bool IsOtelSignalExported(string variable) =>
+    !string.Equals(builder.Configuration[variable], "none", StringComparison.OrdinalIgnoreCase);
+
+builder.Services.AddSingleton<CircuitHandler, BlazorInteractionTracingCircuitHandler>();
 
 // Add Razor Components with Interactive Server
 builder.Services.AddRazorComponents(options => options.DetailedErrors = builder.Environment.IsDevelopment())
@@ -106,6 +138,7 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<ISecurityService, SecurityService>();
 builder.Services.AddScoped<IGdprService, GdprService>();
+builder.Services.AddScoped<IAccountDeletionService, AccountDeletionService>();
 builder.Services.AddSingleton<IKioskCredentialService, KioskCredentialService>();
 builder.Services.AddSingleton<IKioskMediaTokenService, KioskMediaTokenService>();
 builder.Services.AddSingleton<ILoginAttemptThrottle, LoginAttemptThrottle>();
@@ -131,6 +164,15 @@ builder.Services.AddScoped<IMusicScheduleService, MusicScheduleService>();
 // Singleton: it remembers what it last applied to each kiosk between ticks.
 builder.Services.AddSingleton<IMusicScheduleEngine, MusicScheduleEngine>();
 builder.Services.AddSingleton<IAudioClipPlaybackService, AudioClipPlaybackService>();
+builder.Services.Configure<SpeechOptions>(builder.Configuration.GetSection(SpeechOptions.Section));
+builder.Services.AddSingleton<PiperSpeechEngine>();
+builder.Services.AddSingleton<ISpeechEngine>(sp => sp.GetRequiredService<PiperSpeechEngine>());
+builder.Services.AddSingleton<ISpeechRenderService, SpeechRenderService>();
+builder.Services.AddSingleton<ISpeechPreviewStore, SpeechPreviewStore>();
+builder.Services.AddSingleton<ILiveSpeechStore, LiveSpeechStore>();
+builder.Services.AddScoped<IVoicePresetService, VoicePresetService>();
+builder.Services.AddScoped<ILiveAnnouncementService, LiveAnnouncementService>();
+builder.Services.AddHostedService<LiveAnnouncementRetentionHostedService>();
 builder.Services.AddScoped<IAudioClipService, AudioClipService>();
 builder.Services.AddScoped<IAudioClipScheduleService, AudioClipScheduleService>();
 builder.Services.AddSingleton<IAudioClipScheduleEngine, AudioClipScheduleEngine>();
@@ -145,11 +187,21 @@ builder.Services.AddScoped<IClientReleaseAdminService, ClientReleaseAdminService
 builder.Services.AddScoped<IClientDiagnosticsService, ClientDiagnosticsService>();
 builder.Services.AddScoped<IKioskSelfTestService, KioskSelfTestService>();
 builder.Services.AddScoped<IDisplayIdentifyService, DisplayIdentifyService>();
+builder.Services.AddScoped<IPacketCaptureService, PacketCaptureService>();
+builder.Services.AddScoped<IPacketRecordingUploadService, PacketRecordingUploadService>();
+builder.Services.AddScoped<ILaserGameStatusIngestService, LaserGameStatusIngestService>();
 builder.Services.AddScoped<IKioskHealthService, KioskHealthService>();
 builder.Services.AddScoped<IKioskClientListService, KioskClientListService>();
 builder.Services.AddScoped<IKioskOfflineManifestService, KioskOfflineManifestService>();
 builder.Services.Configure<KioskHealthOptions>(builder.Configuration.GetSection(KioskHealthOptions.SectionName));
 builder.Services.AddScoped<IProjectionProgramService, ProjectionProgramService>();
+builder.Services.AddSingleton<ShowLocks>();
+builder.Services.AddSingleton<IShowPublishEvents, ShowPublishEvents>();
+builder.Services.AddScoped<IShowService, ShowService>();
+builder.Services.AddScoped<IChannelScheduleService, ChannelScheduleService>();
+builder.Services.AddSingleton<IShowConversionService, ShowConversionService>();
+builder.Services.AddSingleton<ISceneConditionService, SceneConditionService>();
+builder.Services.AddHostedService<ShowConversionHostedService>();
 builder.Services.AddScoped<ICourseService, CourseService>();
 builder.Services.AddScoped<ICourseAssignmentService, CourseAssignmentService>();
 builder.Services.AddScoped<ITrainingAnalyticsService, TrainingAnalyticsService>();
@@ -219,6 +271,8 @@ builder.Services.Configure<OperationsAlertOptions>(builder.Configuration.GetSect
 builder.Services.AddHostedService<OperationsAlertRetentionHostedService>();
 builder.Services.AddHostedService<MissedClockInAlertHostedService>();
 builder.Services.AddHostedService<ChecklistMissedAlertHostedService>();
+builder.Services.AddSingleton<IPartyStaffingWatch, PartyStaffingWatch>();
+builder.Services.AddHostedService<PartyStaffingRecheckHostedService>();
 builder.Services.AddHostedService<ComplianceAlertSweepHostedService>();
 builder.Services.AddSingleton<IKioskClientListCache, KioskClientListCache>();
 builder.Services.AddScoped<IShiftClaimService, ShiftClaimService>();
@@ -233,6 +287,14 @@ builder.Services.AddHostedService<ChatRetentionHostedService>();
 builder.Services.AddHostedService<TemplateSuggestionHostedService>();
 builder.Services.AddHostedService<YoungWorkerCleanupHostedService>();
 builder.Services.AddScoped<ChatUnreadTracker>();
+// What the staff app shell (sidebar, top bar, search, tab bar) shows - one per circuit.
+builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.Shell.ShellNavState>();
+// "Deleted. Undo" in place of "Are you sure?" (see IUndoService) - one per circuit. What's held back
+// for Undo is carried out when its circuit closes or the app stops, not dropped.
+builder.Services.AddScoped<IUndoService, UndoService>();
+builder.Services.AddScoped<CircuitHandler, UndoCircuitHandler>();
+builder.Services.AddSingleton<UndoShutdownFlush>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<UndoShutdownFlush>());
 builder.Services.AddScoped<IClockInTerminalService, ClockInTerminalService>();
 builder.Services.AddScoped<ICalendarFeedService, CalendarFeedService>();
 builder.Services.AddScoped<ITimeEntryService, TimeEntryService>();
@@ -248,12 +310,18 @@ builder.Services.AddSingleton<NotificationDispatcher>();
 builder.Services.AddSingleton<INotificationDispatcher>(sp => sp.GetRequiredService<NotificationDispatcher>());
 builder.Services.AddScoped<INotificationDeliverer, NotificationDeliverer>();
 builder.Services.Configure<PushOptions>(builder.Configuration.GetSection("Push"));
+builder.Services.Configure<Lanyard.Application.Services.MobileApp.MobileAppOptions>(builder.Configuration.GetSection(Lanyard.Application.Services.MobileApp.MobileAppOptions.SectionName));
 builder.Services.AddSingleton(sp => VapidKeys.Create(
     sp.GetRequiredService<IOptions<PushOptions>>().Value,
     sp.GetRequiredService<IOptions<EmailOptions>>().Value.PublicBaseUrl,
     builder.Environment.IsDevelopment(),
     sp.GetRequiredService<ILogger<VapidKeys>>()));
 builder.Services.AddHttpClient(WebPushSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+// The iPhone and Android apps' notifications (Firebase / Apple); off until Push__Native__* is set.
+builder.Services.Configure<NativePushOptions>(builder.Configuration.GetSection(NativePushOptions.SectionName));
+builder.Services.AddHttpClient(NativePushClient.FcmHttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient(NativePushClient.ApnsHttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<INativePushClient, NativePushClient>();
 builder.Services.AddScoped<IPushSender, WebPushSender>();
 builder.Services.AddScoped<IPushSubscriptionService, PushSubscriptionService>();
 builder.Services.AddScoped<INotificationPreferenceService, NotificationPreferenceService>();
@@ -279,6 +347,7 @@ builder.Services.AddSingleton<IOflCatalogueService, OflCatalogueService>();
 
 builder.Services.AddSingleton<ILaserGameStatusStore, LaserGameStatusStore>();
 builder.Services.AddSingleton<IClientDiagnosticsStore, ClientDiagnosticsStore>();
+builder.Services.AddSingleton<IPacketCaptureStore, PacketCaptureStore>();
 builder.Services.AddScoped<IGameResultService, GameResultService>();
 builder.Services.AddSingleton<SignalRProjectionControlHubEvents>();
 builder.Services.AddSingleton<IVideoStreamTokenService, VideoStreamTokenService>();
@@ -304,6 +373,8 @@ builder.Services.AddSingleton<IProjectionBindingSource, OpeningHoursTodayBinding
 builder.Services.AddSingleton<IProjectionBindingSource, PartyWelcomeBindingSource>();
 builder.Services.AddSingleton<IProjectionBindingSource, PartyChildNameBindingSource>();
 builder.Services.AddSingleton<IProjectionBindingSource, PartyNextUpBindingSource>();
+builder.Services.AddSingleton<IProjectionBindingSource, GameTimeLeftBindingSource>();
+builder.Services.AddSingleton<IProjectionBindingSource, GameLeadingTeamBindingSource>();
 builder.Services.AddSingleton<IProjectionBindingResolver, ProjectionBindingResolver>();
 
 builder.Services.AddSingleton<IProjectionProgramRunnerService, ProjectionProgramRunnerService>();
@@ -349,7 +420,6 @@ builder.Services.AddSignalR()
         options.AddFilter<KioskHubFilter>();
     });
 
-builder.Services.AddScoped<DragStateService>();
 
 string? informationalVersion = Assembly
     .GetExecutingAssembly()
@@ -398,6 +468,7 @@ builder.Services.AddSingleton<IDemoDirectory, DemoDirectory>();
 builder.Services.AddScoped<IDemoGuard, DemoGuard>();
 builder.Services.AddScoped<Lanyard.App.Components.Demo.DemoBrandingState>();
 builder.Services.AddScoped<Lanyard.App.Components.Notifications.CornerPromptCoordinator>();
+builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.FeedbackPanelState>();
 builder.Services.AddScoped<IWebsiteBrandingService, WebsiteBrandingService>();
 // Fetches websites demo visitors paste in: public internet only (PublicAddressGuard), briefly.
 builder.Services.AddHttpClient(WebsiteBrandingService.HttpClientName, client =>
@@ -448,6 +519,16 @@ builder.Services.Configure<IdentityPasskeyOptions>(options =>
     // so the host header alone shouldn't decide it. Changing it later strands every existing passkey.
     string? serverDomain = builder.Configuration["Passkeys:ServerDomain"];
     options.ServerDomain = string.IsNullOrWhiteSpace(serverDomain) ? null : serverDomain.Trim();
+
+    // The site's own origin as usual, plus the Android app's (its WebView makes passkeys as the app).
+    options.ValidateOrigin = context =>
+    {
+        Lanyard.Application.Services.MobileApp.MobileAppOptions app = context.HttpContext.RequestServices
+            .GetRequiredService<IOptions<Lanyard.Application.Services.MobileApp.MobileAppOptions>>().Value;
+        string? requestOrigin = context.HttpContext.Request.Headers.Origin is [string single] ? single : null;
+        return ValueTask.FromResult(Lanyard.Application.Services.MobileApp.PasskeyOrigins.IsValid(
+            context.Origin, context.CrossOrigin, requestOrigin, app));
+    };
 });
 
 builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
@@ -502,7 +583,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
     options.LoginPath = "/HandleLogin";
     options.LogoutPath = "/HandleLogout";
-    options.AccessDeniedPath = "/HandleLogin";
+    // Signed in, but the role doesn't allow the page: say so, rather than asking them to sign in again.
+    options.AccessDeniedPath = "/no-access";
 
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
@@ -682,6 +764,21 @@ app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// The store app opens on the sign-in page, never the public homepage that sells Lanyard to venues.
+// This covers full page loads; MainLayout covers navigating to "/" inside an open app.
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsGet(context.Request.Method)
+        && Lanyard.Application.Services.MobileApp.LanyardAppWelcome.ShouldSkipPublicHome(context.Request.Path.Value ?? string.Empty,
+            context.User.Identity?.IsAuthenticated == true, context.Request.Headers.UserAgent.ToString()))
+    {
+        context.Response.Redirect("/login");
+        return;
+    }
+
+    await next();
+});
 
 app.UseAntiforgery();
 

@@ -24,6 +24,7 @@ public static class CompanyFeatureQueries
     {
         List<CompanyFeature> enabled = await EnabledForCompany(ctx, companyId)
             .AsNoTracking()
+            .TagWith("Features switched on at any active location of the company, to work out which are off")
             .TagWithCallSite()
             .Select(x => x.Feature)
             .Distinct()
@@ -37,6 +38,7 @@ public static class CompanyFeatureQueries
     {
         List<CompanyFeature> enabled = await ctx.LocationFeatureSettings
             .AsNoTracking()
+            .TagWith("Features switched on at one location, to work out which are off")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.IsEnabled)
             .Select(x => x.Feature)
@@ -49,6 +51,7 @@ public static class CompanyFeatureQueries
     {
         return await EnabledForCompany(ctx, companyId)
             .AsNoTracking()
+            .TagWith("Whether any active location of the company has a feature switched on")
             .TagWithCallSite()
             .AnyAsync(x => x.Feature == feature, cancellationToken);
     }
@@ -57,6 +60,7 @@ public static class CompanyFeatureQueries
     {
         return await ctx.LocationFeatureSettings
             .AsNoTracking()
+            .TagWith("Whether one location has a feature switched on")
             .TagWithCallSite()
             .AnyAsync(x => x.LocationId == locationId && x.Feature == feature && x.IsEnabled, cancellationToken);
     }
@@ -66,6 +70,7 @@ public static class CompanyFeatureQueries
     {
         List<int> ids = await ctx.LocationFeatureSettings
             .AsNoTracking()
+            .TagWith("Locations (of any company) with a feature switched on")
             .TagWithCallSite()
             .Where(x => x.Feature == feature && x.IsEnabled)
             .Select(x => x.LocationId)

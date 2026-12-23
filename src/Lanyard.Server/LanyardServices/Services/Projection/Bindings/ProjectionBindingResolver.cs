@@ -18,7 +18,9 @@ public class ProjectionBindingResolver(
     // Several displays at one venue showing the same source would otherwise each query for it on
     // every step and every refresh. The party room is part of the key: two rooms at one venue show
     // different parties, and one room's child's name must never be served to another's screen.
-    private readonly ConcurrentDictionary<(string Key, int CompanyId, int? LocationId, string? PartyRoom), (DateTimeOffset ExpiresAt, string? Value)> _cache = new();
+    // Purpose too (screens and speech have separate name switches), and the game kiosk for live
+    // game parts.
+    private readonly ConcurrentDictionary<(string Key, int CompanyId, int? LocationId, string? PartyRoom, BindingPurpose Purpose, Guid? GameClientId), (DateTimeOffset ExpiresAt, string? Value)> _cache = new();
 
     /// <summary>How long one resolved value is reused. Settable for tests.</summary>
     public TimeSpan CacheDuration { get; init; } = TimeSpan.FromSeconds(10);
@@ -60,6 +62,12 @@ public class ProjectionBindingResolver(
         return values;
     }
 
+    public async Task<string?> ResolveTextAsync(string bindingKey, ProjectionBindingContext context, CancellationToken cancellationToken = default)
+    {
+        string text = ProjectionBindingText.Normalise(await ResolveKeyAsync(bindingKey, context, cancellationToken));
+        return text.Length > 0 ? text : null;
+    }
+
     public async Task<Result<string?>> PreviewAsync(string bindingKey, int companyId, int? locationId, CancellationToken cancellationToken = default, string? partyRoom = null)
     {
         if (!_sources.ContainsKey(bindingKey))
@@ -83,10 +91,16 @@ public class ProjectionBindingResolver(
             return null;
         }
 
-        (string, int, int?, string?) cacheKey = (key, context.CompanyId, context.LocationId, PartyRooms.Normalise(context.PartyRoom)?.ToUpperInvariant());
+        // A game part depends on whose game it is; nothing else does, so other keys share entries.
+        Guid? gameClient = key.StartsWith("game.live-", StringComparison.Ordinal) ? context.GameClientId ?? context.ClientId : null;
+        (string, int, int?, string?, BindingPurpose, Guid?) cacheKey = (key, context.CompanyId, context.LocationId, PartyRooms.Normalise(context.PartyRoom)?.ToUpperInvariant(), context.Purpose, gameClient);
         DateTimeOffset now = _time.GetUtcNow();
 
-        if (_cache.TryGetValue(cacheKey, out (DateTimeOffset ExpiresAt, string? Value) cached) && cached.ExpiresAt > now)
+        // A live game part changes every second ("2 minutes" becomes "1 minute 59 seconds"), so
+        // it's always read fresh; it comes from memory, so that costs nothing.
+        bool cacheable = gameClient is null;
+
+        if (cacheable && _cache.TryGetValue(cacheKey, out (DateTimeOffset ExpiresAt, string? Value) cached) && cached.ExpiresAt > now)
         {
             return cached.Value;
         }
@@ -106,7 +120,10 @@ public class ProjectionBindingResolver(
                 return null;
             }
 
-            _cache[cacheKey] = (now + CacheDuration, result.Data);
+            if (cacheable)
+            {
+                _cache[cacheKey] = (now + CacheDuration, result.Data);
+            }
 
             return result.Data;
         }

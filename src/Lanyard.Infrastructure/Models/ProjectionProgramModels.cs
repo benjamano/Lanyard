@@ -44,6 +44,9 @@ namespace Lanyard.Infrastructure.Models
         public bool IsActive { get; set; }
 
         public virtual List<ProjectionProgramStep> ProjectionProgramSteps { get; set; } = [];
+
+        // What the show plays: a Draft and a Published revision (see ShowModels.cs).
+        public virtual List<ShowRevision> Revisions { get; set; } = [];
     }
 
     public class ProjectionProgramStep

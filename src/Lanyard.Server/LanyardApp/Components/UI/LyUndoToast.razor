@@ -1,0 +1,233 @@
+@implements IDisposable
+
+@* "Deleted. Undo": the one toast IUndoService offers Undo from, at the bottom of the page. Being
+   on screen is what makes Undo available at all; without it (the classic look, kiosk and clock-in
+   screens) the same actions ask "Are you sure?" first.
+
+   The region is always there, so a screen reader hears each message as it arrives. Ctrl+Z (Cmd+Z)
+   presses Undo too, unless you're typing: see lanyardShell.js. The toast never takes the keyboard:
+   the button is a long way from the row, and Enter pressed twice would delete and put back.
+
+   Its clock waits while the pointer or the keyboard is on it, and while something is over it (a
+   dialog, mostly), so Undo never runs out where nobody could reach it. *@
+<div class="ly-undo-region" role="status" aria-live="polite">
+    @if (_undoService.Current is { } toast)
+    {
+        <div class="ly-undo @(toast.IsPaused ? "is-paused" : null)"
+             @onpointerenter="@(() => SetPointer(true))" @onpointerleave="@(() => SetPointer(false))"
+             @onfocusin="@(() => SetFocus(true))" @onfocusout="@(() => SetFocus(false))">
+            @if (toast.CanUndo)
+            {
+                @* Keyed, so a second offer starts the ring again from full. *@
+                <svg class="ly-undo-ring" viewBox="0 0 20 20" aria-hidden="true" focusable="false" @key="toast.Id">
+                    <circle class="ly-undo-ring-track" cx="10" cy="10" r="8" />
+                    <circle class="ly-undo-ring-left" cx="10" cy="10" r="8" pathLength="100" />
+                </svg>
+            }
+            else
+            {
+                <LyIcon Name="check" Size="16" />
+            }
+            <span class="ly-undo-text">@toast.Message</span>
+            @if (toast.CanUndo)
+            {
+                <button type="button" class="ly-undo-btn" title="Undo (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z" @onclick="UndoAsync">Undo</button>
+                <span class="ly-sr-only ly-undo-hint">Press Control Z to undo, or Command Z on a Mac.</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    // The shell's script (lanyardShell.js), for putting the keyboard back after Undo.
+    [Parameter] public IJSObjectReference? Module { get; set; }
+
+    private IDisposable? _attachment;
+    private IDisposable? _leaving;
+    private DotNetObjectReference<LyUndoToast>? _self;
+    private string _path = "";
+    private long? _shownId;
+    private bool _pointerOn;
+    private bool _focusOn;
+    private bool _covered;
+    private bool _keyboardLost;
+    private bool _watch;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // After the first render, so only the live page attaches (never the prerender).
+        if (firstRender)
+        {
+            _undoService.Changed += OnChanged;
+            _undoService.Failed += OnFailed;
+
+            // Held actions call this circuit's services, so they run on it.
+            _attachment = _undoService.Attach(work => InvokeAsync(work));
+            _leaving = _navigationManager.RegisterLocationChangingHandler(OnLeavingAsync);
+            _path = PathOf(_navigationManager.Uri);
+            _navigationManager.LocationChanged += OnLocationChanged;
+        }
+
+        if (_keyboardLost)
+        {
+            _keyboardLost = false;
+            await RestoreFocusAsync();
+        }
+
+        if (_watch)
+        {
+            _watch = false;
+            await WatchAsync();
+        }
+    }
+
+    // Raised from the timer's thread as well as from clicks.
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        if (_undoService.Current?.Id != _shownId)
+        {
+            // A different toast: whatever the pointer was doing to the last one no longer counts.
+            _shownId = _undoService.Current?.Id;
+            _pointerOn = false;
+            _focusOn = false;
+            _covered = false;
+
+            // The row that was acted on has gone, and the button the keyboard was on with it.
+            _keyboardLost = _undoService.Current is { CanUndo: true };
+            _watch = _keyboardLost;
+        }
+
+        StateHasChanged();
+    });
+
+    private void OnFailed(string message) => _ = InvokeAsync(() => _toastService.ShowError(message));
+
+    // Another page reads what this one changed, so what was held back lands before they get there.
+    // Moving within the page (a tab or a filter in the address) leaves Undo where it is.
+    private async ValueTask OnLeavingAsync(LocationChangingContext context)
+    {
+        if (string.Equals(PathOf(_navigationManager.Uri), PathOf(context.TargetLocation), StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        // Everything that has a say in a navigation is started before any of it is waited for, so
+        // a turn later a leave guard with something to ask has said so (LyLeaveGuard). It may keep
+        // them on this page, where Undo should still be on offer; if it lets them go,
+        // OnLocationChanged settles it.
+        await Task.Yield();
+
+        if (_undoService.IsDecidingToLeave || context.CancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await _undoService.FlushAsync();
+    }
+
+    // They have left: whatever OnLeavingAsync held off for goes through now.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        string path = PathOf(e.Location);
+
+        if (string.Equals(path, _path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _path = path;
+        _ = InvokeAsync(() => _undoService.FlushAsync());
+    }
+
+    private string PathOf(string uri) => _navigationManager.ToAbsoluteUri(uri).AbsolutePath.TrimEnd('/');
+
+    // Only the browser can tell whether the toast can be reached, so the shell's script looks and
+    // calls SetCovered when the answer changes.
+    private async Task WatchAsync()
+    {
+        if (Module is null || _shownId is not long id)
+        {
+            return;
+        }
+
+        try
+        {
+            _self ??= DotNetObjectReference.Create(this);
+            await Module.InvokeVoidAsync("watchUndo", _self, id);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public void SetCovered(long id, bool covered)
+    {
+        // Word about a toast that has since gone says nothing about this one.
+        if (id != _shownId)
+        {
+            return;
+        }
+
+        _covered = covered;
+        SyncClock();
+    }
+
+    private void SetPointer(bool on)
+    {
+        _pointerOn = on;
+        SyncClock();
+    }
+
+    private void SetFocus(bool on)
+    {
+        _focusOn = on;
+        SyncClock();
+    }
+
+    // Time doesn't run out while someone is reaching for the button, or can't.
+    private void SyncClock()
+    {
+        if (_pointerOn || _focusOn || _covered)
+        {
+            _undoService.Pause();
+        }
+        else
+        {
+            _undoService.Resume();
+        }
+    }
+
+    private async Task UndoAsync()
+    {
+        await _undoService.UndoAsync();
+
+        // The Undo button has gone, and the keyboard's place with it.
+        await RestoreFocusAsync();
+    }
+
+    // Carries on from the page when whatever had the keyboard has left it.
+    private async Task RestoreFocusAsync()
+    {
+        try
+        {
+            if (Module is not null)
+            {
+                await Module.InvokeVoidAsync("restoreFocus");
+            }
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        _undoService.Changed -= OnChanged;
+        _undoService.Failed -= OnFailed;
+        _navigationManager.LocationChanged -= OnLocationChanged;
+        _attachment?.Dispose();
+        _leaving?.Dispose();
+        _self?.Dispose();
+    }
+}

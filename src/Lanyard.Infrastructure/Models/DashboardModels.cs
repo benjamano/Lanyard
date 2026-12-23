@@ -140,7 +140,19 @@ public class ClientZoneLaserGameStatusWidget : DashboardWidget
     public bool ShowTimeLeft { get; set; } = false;
     public bool ShowCurrentGameStatus { get; set; } = false;
 
+    // Off by default, so status widgets that existed before game history keep looking the same.
+    public bool ShowGameHistory { get; set; } = false;
+
+    // How many finished games the history list shows, newest first.
+    public int GameHistoryCount { get; set; } = DefaultGameHistoryCount;
+
     public Guid? ClientId { get; set; }
+
+    public const int DefaultGameHistoryCount = 5;
+    public const int MinGameHistoryCount = 1;
+    public const int MaxGameHistoryCount = 20;
+
+    public static int ClampGameHistoryCount(int count) => Math.Clamp(count, MinGameHistoryCount, MaxGameHistoryCount);
 }
 
 public class ClientZoneLaserScoreboardWidget : DashboardWidget
@@ -174,6 +186,12 @@ public class ButtonWidget : DashboardWidget
 
     public string? Label { get; set; }
     public ButtonAppearance Appearance { get; set; } = ButtonAppearance.Primary;
+
+    // Key into the app's DashboardButtonIcons catalogue; null shows the label alone. Stored as a
+    // short name rather than the icon itself so a key the catalogue no longer knows just renders
+    // no icon instead of failing.
+    [MaxLength(64)]
+    public string? Icon { get; set; }
 
     // Nullable so button rows created before this column existed read as "no action configured"
     public ButtonActionType? ActionType { get; set; }
@@ -221,6 +239,174 @@ public class MusicTimelineWidget : DashboardWidget
     // Off by default so dashboards saved before this option keep their look; the slider and EQ
     // button make the widget taller, which a small wall-screen tile may not have room for.
     public bool ShowVolumeAndEq { get; set; }
+}
+
+// What a kiosk plays next: the songs people added by hand (which can be reordered and removed),
+// then the playlist.
+public class MusicUpNextWidget : DashboardWidget
+{
+    public const int MinItems = 3;
+    public const int MaxItemsLimit = 25;
+    public const int DefaultMaxItems = 8;
+
+    [SetsRequiredMembers]
+    public MusicUpNextWidget()
+    {
+        Type = WidgetType.MusicUpNext;
+
+        GridW = 4;
+        GridH = 4;
+
+        MaxItems = DefaultMaxItems;
+        ShowPendingPlaylist = true;
+    }
+
+    public Guid? ClientId { get; set; }
+
+    // How many of the playlist's songs to list. Added songs are always all listed.
+    public int MaxItems { get; set; } = DefaultMaxItems;
+
+    // The "Switching to X when this song ends" line.
+    public bool ShowPendingPlaylist { get; set; } = true;
+}
+
+// Search the music library and play a song now, next, or at the end of the queue on one kiosk.
+// Off on signed-out kiosk screens unless turned on: those are often where customers can reach.
+public class MusicSongSearchWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public MusicSongSearchWidget()
+    {
+        Type = WidgetType.MusicSongSearch;
+
+        GridW = 4;
+        GridH = 4;
+
+        AllowOnKioskScreens = false;
+    }
+
+    public Guid? ClientId { get; set; }
+
+    // Only search this playlist's songs; null searches the whole library.
+    public Guid? PlaylistId { get; set; }
+
+    public bool AllowOnKioskScreens { get; set; }
+}
+
+// A grid of buttons that each play an audio clip on a kiosk, with its own duck and fade settings.
+public class AudioClipSoundboardWidget : DashboardWidget
+{
+    public const int MinColumns = 1;
+    public const int MaxColumns = 4;
+    public const int DefaultColumns = 3;
+
+    [SetsRequiredMembers]
+    public AudioClipSoundboardWidget()
+    {
+        Type = WidgetType.AudioClipSoundboard;
+
+        GridW = 6;
+        GridH = 3;
+
+        Columns = DefaultColumns;
+        PlayOnScreenKiosk = false;
+    }
+
+    // The kiosk to play on. Unused on a kiosk screen when PlayOnScreenKiosk is on.
+    public Guid? ClientId { get; set; }
+
+    // On a kiosk screen, play on the kiosk showing the dashboard rather than ClientId.
+    public bool PlayOnScreenKiosk { get; set; }
+
+    // The clips, in button order, as comma-separated ids.
+    public string? ClipIds { get; set; }
+
+    public int Columns { get; set; } = DefaultColumns;
+
+    public List<Guid> GetClipIds() => (ClipIds ?? string.Empty)
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(x => Guid.TryParse(x, out Guid id) ? id : Guid.Empty)
+        .Where(x => x != Guid.Empty)
+        .Distinct()
+        .ToList();
+
+    public void SetClipIds(IEnumerable<Guid> ids)
+    {
+        List<Guid> list = ids.Where(x => x != Guid.Empty).Distinct().ToList();
+        ClipIds = list.Count == 0 ? null : string.Join(',', list);
+    }
+}
+
+// Every kiosk's music at a glance, at one location or all of them, with play/pause per kiosk and
+// optional Pause all / Resume all.
+public class MusicKiosksOverviewWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public MusicKiosksOverviewWidget()
+    {
+        Type = WidgetType.MusicKiosksOverview;
+
+        GridW = 6;
+        GridH = 4;
+
+        ShowMasterButtons = true;
+        ShowVolume = false;
+    }
+
+    // Null shows every location's kiosks.
+    public int? LocationId { get; set; }
+
+    public bool ShowMasterButtons { get; set; } = true;
+
+    public bool ShowVolume { get; set; }
+}
+
+// Today's music schedule at a location: each part of the day, what it plays, and where the
+// location's kiosks are in it.
+public class MusicScheduleTodayWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public MusicScheduleTodayWidget()
+    {
+        Type = WidgetType.MusicScheduleToday;
+
+        GridW = 6;
+        GridH = 3;
+    }
+
+    // Null: the location the viewer signed in to (a kiosk screen has none, so it needs one set).
+    public int? LocationId { get; set; }
+}
+
+public enum BeatPulseStyle
+{
+    // A circle that swells on every beat.
+    Pulse = 0,
+
+    // Four dots that light 1-2-3-4 in time.
+    Count = 1
+}
+
+// The tempo of the song a kiosk is playing, with a light that pulses on the beat.
+public class MusicBeatPulseWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public MusicBeatPulseWidget()
+    {
+        Type = WidgetType.MusicBeatPulse;
+
+        GridW = 3;
+        GridH = 2;
+
+        ShowBpm = true;
+        Style = BeatPulseStyle.Pulse;
+    }
+
+    public Guid? ClientId { get; set; }
+
+    public BeatPulseStyle Style { get; set; } = BeatPulseStyle.Pulse;
+
+    public bool ShowBpm { get; set; } = true;
 }
 
 // Deliberately not scoped to a single ClientId like the other client-facing widgets: the
@@ -556,4 +742,33 @@ public class WhatsOnTodayWidget : DashboardWidget
 
     public int MaxItems { get; set; }
     public int? LocationId { get; set; }
+}
+
+// A kiosk's camera or capture card, live, streamed over the same WebRTC path as the projection
+// Live Capture step. On a kiosk it plays as that kiosk (its viewer token); on a signed-in
+// dashboard only Admins and Managers see it. The designer canvas shows a stand-in; Preview
+// and viewing the dashboard open the stream.
+public class LiveCaptureWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public LiveCaptureWidget()
+    {
+        Type = WidgetType.LiveCapture;
+
+        GridW = 4;
+        GridH = 3;
+
+        EnableAudio = false;
+        FillTile = false;
+    }
+
+    // The kiosk the camera is plugged into, and the camera's name as that kiosk reported it.
+    public Guid? ClientId { get; set; }
+    public string? DeviceName { get; set; }
+
+    // Off by default. In a browser the sound still starts muted until someone unmutes it.
+    public bool EnableAudio { get; set; }
+
+    // Crop to fill the tile rather than letterboxing the whole picture.
+    public bool FillTile { get; set; }
 }

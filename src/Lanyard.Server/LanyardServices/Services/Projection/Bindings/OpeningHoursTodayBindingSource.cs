@@ -32,6 +32,7 @@ public class OpeningHoursTodayBindingSource(ISystemDbContextFactory factory) : I
             // The location has to be this company's: the system context has no tenant filter.
             List<LocationOpeningHours> hours = await ctx.LocationOpeningHours
                 .AsNoTracking()
+                .TagWith("Active opening hours for the location, for the opening hours text binding")
                 .TagWithCallSite()
                 .Where(h => h.LocationId == locationId
                     && h.IsActive

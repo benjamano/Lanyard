@@ -91,6 +91,7 @@ public class ChecklistMissedAlertHostedService(
             ? []
             : await ctx.ChecklistRuns
                 .AsNoTracking()
+                .TagWith("Checklist runs today/yesterday with no missed alert yet, with done/total item counts")
                 .TagWithCallSite()
                 .Where(x => locationIds.Contains(x.LocationId) && x.MissedAlertUtc == null && (x.VenueDate == today || x.VenueDate == yesterday))
                 .Select(x => new Candidate(x.Id, x.CompanyId, x.LocationId, x.Name, x.VenueDate, x.DueUtc,
@@ -133,6 +134,7 @@ public class ChecklistMissedAlertHostedService(
     {
         List<int> activeCompanyIds = await ctx.Companies
             .AsNoTracking()
+            .TagWith("Active, non-demo company ids for the missed-checklist sweep")
             .TagWithCallSite()
             .Where(x => x.IsActive && !x.IsDemo)
             .Select(x => x.Id)
@@ -144,6 +146,7 @@ public class ChecklistMissedAlertHostedService(
 
         return await ctx.Locations
             .AsNoTracking()
+            .TagWith("Active locations with active checklists and the features on, for the missed-checklist sweep")
             .TagWithCallSite()
             .Where(x => x.IsActive && activeCompanyIds.Contains(x.CompanyId) && enabledLocationIds.Contains(x.Id)
                 && ctx.Checklists.Any(c => c.LocationId == x.Id && c.IsActive))
@@ -155,7 +158,7 @@ public class ChecklistMissedAlertHostedService(
     {
         await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync(cancellationToken);
 
-        ChecklistRun? run = await ctx.ChecklistRuns.FirstOrDefaultAsync(x => x.Id == runId && x.MissedAlertUtc == null, cancellationToken);
+        ChecklistRun? run = await ctx.ChecklistRuns.TagWith("Claim a checklist run for its missed alert if no sweep has yet").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == runId && x.MissedAlertUtc == null, cancellationToken);
 
         if (run is null)
         {
@@ -183,7 +186,7 @@ public class ChecklistMissedAlertHostedService(
         {
             await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync(cancellationToken);
 
-            ChecklistRun? run = await ctx.ChecklistRuns.FirstOrDefaultAsync(x => x.Id == runId && x.MissedAlertUtc == claimedUtc, cancellationToken);
+            ChecklistRun? run = await ctx.ChecklistRuns.TagWith("Find the run this sweep claimed, to release the claim after a failed alert").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == runId && x.MissedAlertUtc == claimedUtc, cancellationToken);
 
             if (run is null)
             {
@@ -204,6 +207,7 @@ public class ChecklistMissedAlertHostedService(
     {
         List<OperationsAlert> open = await ctx.OperationsAlerts
             .AsNoTracking()
+            .TagWith("Open missed-checklist operations alerts, to clear ones whose run finished")
             .TagWithCallSite()
             .Where(x => x.Type == OperationsAlertType.ChecklistMissed && x.Status != OperationsAlertStatus.Resolved)
             .ToListAsync(cancellationToken);
@@ -219,6 +223,7 @@ public class ChecklistMissedAlertHostedService(
 
             var run = await ctx.ChecklistRuns
                 .AsNoTracking()
+                .TagWith("Item totals and completion counts for one checklist run, to see if it finished")
                 .TagWithCallSite()
                 .Where(x => x.Id == runId)
                 .Select(x => new

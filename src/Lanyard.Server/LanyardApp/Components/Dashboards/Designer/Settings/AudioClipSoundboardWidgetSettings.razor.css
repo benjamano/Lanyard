@@ -1,0 +1,29 @@
+.soundboard-settings-label {
+    font-weight: var(--fontWeightSemibold);
+    font-size: var(--fontSizeBase300);
+    margin-top: 0.25rem;
+}
+
+.soundboard-settings-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.soundboard-settings-list li {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.125rem 0.25rem 0.125rem 0.5rem;
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground3);
+}
+
+.soundboard-settings-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

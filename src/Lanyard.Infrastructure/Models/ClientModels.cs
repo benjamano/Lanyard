@@ -1,4 +1,4 @@
-using Lanyard.Infrastructure.Enum;
+﻿using Lanyard.Infrastructure.Enum;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.Enum;
 using System.ComponentModel.DataAnnotations;
@@ -317,6 +317,35 @@ public class ClientProjectionSettings
     public int? Height { get; set; }
 
     public bool IsActive { get; set; }
+
+    // The display's channel: ProjectionProgramId is the show it plays when no slot covers the time.
+    public virtual List<ClientProjectionScheduleSlot> ScheduleSlots { get; set; } = [];
+}
+
+/// <summary>
+/// A daypart on a display's channel: on these days, between these times (venue time), the display
+/// plays this show instead of its usual one. The first matching slot by SortOrder wins. An end
+/// before the start runs past midnight into the next morning.
+/// </summary>
+public class ClientProjectionScheduleSlot
+{
+    public Guid Id { get; set; }
+
+    public Guid ClientProjectionSettingsId { get; set; }
+    public ClientProjectionSettings? ClientProjectionSettings { get; set; }
+
+    public Guid ProjectionProgramId { get; set; }
+    public ProjectionProgram? ProjectionProgram { get; set; }
+
+    /// <summary>Lanyard.Shared.Projection.Shows.ShowDays flags.</summary>
+    public int Days { get; set; }
+
+    public TimeOnly StartTime { get; set; }
+    public TimeOnly EndTime { get; set; }
+
+    public int SortOrder { get; set; }
+
+    public bool IsActive { get; set; } = true;
 }
 
 public class ClientAvailableScreen

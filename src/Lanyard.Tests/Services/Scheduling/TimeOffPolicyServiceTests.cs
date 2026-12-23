@@ -52,7 +52,7 @@ public class TimeOffPolicyServiceTests
 
         Assert.IsTrue(first.IsSuccess);
         CollectionAssert.AreEqual(new[] { "Paid holiday", "Unpaid leave", "Sickness" }, second.Data!.Select(x => x.Name).ToArray());
-        Assert.IsFalse(second.Data.Single(x => x.Name == "Sickness").DeductsFromAllowance);
+        Assert.IsFalse(second.Data!.Single(x => x.Name == "Sickness").DeductsFromAllowance);
 
         await using ApplicationDbContext ctx = new(options);
         Assert.AreEqual(3, await ctx.TimeOffTypes.CountAsync());

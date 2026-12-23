@@ -18,20 +18,36 @@
 <PageTitle>Music</PageTitle>
 
 <div class="music-page" @ref="_pageRoot">
-    <header class="music-page-header">
-        <h1 class="music-page-title">Music</h1>
-        <div class="music-page-links">
-            <AuthorizeView Roles="Admin,Manager">
-                <a class="music-page-link" href="/manage/music-schedule">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.CalendarClock())" Color="Color.Default" /> Schedule
-                </a>
-                <a class="music-page-link" href="/manage/audio-clips">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.Megaphone())" Color="Color.Default" /> Audio clips
-                </a>
-            </AuthorizeView>
-            <HelpButton AreaKey="@HelpRegistry.Music" Topic="player" />
-        </div>
-    </header>
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Title>Music</Title>
+            <Actions>
+                <AuthorizeView Roles="Admin,Manager">
+                    <LyButton Href="/manage/music-schedule" Icon="calendar-clock">Schedule</LyButton>
+                    <LyButton Href="/manage/audio-clips" Icon="megaphone">Audio clips</LyButton>
+                </AuthorizeView>
+                <HelpButton AreaKey="@HelpRegistry.Music" Topic="player" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
+        <header class="music-page-header">
+            <h1 class="music-page-title">Music</h1>
+            <div class="music-page-links">
+                <AuthorizeView Roles="Admin,Manager">
+                    <a class="music-page-link" href="/manage/music-schedule">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.CalendarClock())" Color="Color.Default" /> Schedule
+                    </a>
+                    <a class="music-page-link" href="/manage/audio-clips">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Megaphone())" Color="Color.Default" /> Audio clips
+                    </a>
+                </AuthorizeView>
+                <HelpButton AreaKey="@HelpRegistry.Music" Topic="player" />
+            </div>
+        </header>
+    }
 
     @if (!_loaded)
     {
@@ -45,11 +61,22 @@
     }
     else if (_kiosks.Count == 0)
     {
-        <div class="music-page-empty">
-            <FluentIcon Value="@(new Icons.Regular.Size48.Speaker2())" Color="Color.Default" />
-            <h2>No kiosks yet</h2>
-            <p>Music plays through a kiosk's speakers. Once a kiosk is paired in <a href="/manage/clients">Clients</a>, you can control it here.</p>
-        </div>
+        @if (Look.IsNew)
+        {
+            <LyCard>
+                <LyEmptyState Icon="speaker" Title="No kiosks yet">
+                    <Description>Pair a kiosk in <a href="/manage/clients">Clients</a> first.</Description>
+                </LyEmptyState>
+            </LyCard>
+        }
+        else
+        {
+            <div class="music-page-empty">
+                <FluentIcon Value="@(new Icons.Regular.Size48.Speaker2())" Color="Color.Default" />
+                <h2>No kiosks yet</h2>
+                <p>Music plays through a kiosk's speakers. Once a kiosk is paired in <a href="/manage/clients">Clients</a>, you can control it here.</p>
+            </div>
+        }
     }
     else
     {
@@ -72,7 +99,7 @@
                                 PlayingSongId="SelectedSnapshot?.Song?.Id" PlayingPlaylistId="SelectedSnapshot?.PlaylistId"
                                 IsPlaying="@(SelectedSnapshot?.IsConnected == true && SelectedSnapshot.State == NAudio.Wave.PlaybackState.Playing)"
                                 CanEdit="_canEdit" LibraryVersion="_libraryVersion"
-                                OnPlaySong="PlaySongAsync" OnPlayAll="PlayAllAsync"
+                                OnPlaySong="PlaySongAsync" OnQueueSong="QueueSongAsync" OnPlayAll="PlayAllAsync"
                                 OnRename="RenamePlaylistAsync" OnDelete="DeletePlaylistAsync"
                                 OnAddToPlaylist="AddToPlaylistAsync" OnRemove="RemoveFromPlaylistAsync" OnMove="MoveSongAsync" />
             </div>
@@ -87,6 +114,7 @@
 
 @code {
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     private IJSObjectReference? _module;
     private bool _loaded;
@@ -231,7 +259,8 @@
             return;
         }
 
-        _playlists = result.Data;
+        _loadedPlaylists = result.Data;
+        _playlists = WithoutSongsBeingRemoved(_loadedPlaylists);
 
         if (_selectedPlaylistId is Guid id && _playlists.All(x => x.Id != id))
         {
@@ -258,8 +287,45 @@
             return;
         }
 
-        _tracks = result.Data;
+        _tracks = result.Data.Where(x => !_undoService.IsHeld(RemovalKey(id, x.SongId))).ToList();
     }
+
+    #region Songs waiting out an Undo
+
+    // Songs taken off a playlist whose Undo toast is still up. Until it goes they're still in the
+    // playlist as far as the database knows, so every load leaves them out, here and in the
+    // playlist's count and running time.
+    private readonly List<(Guid PlaylistId, PlaylistTrack Track)> _removing = [];
+
+    // The playlists as last loaded, before those songs are taken off their totals.
+    private IReadOnlyList<PlaylistOverview> _loadedPlaylists = [];
+
+    private static string RemovalKey(Guid playlistId, Guid songId) => UndoKey.For<PlaylistTrack>(playlistId, songId);
+
+    private IReadOnlyList<PlaylistOverview> WithoutSongsBeingRemoved(IReadOnlyList<PlaylistOverview> playlists)
+    {
+        _removing.RemoveAll(x => !_undoService.IsHeld(RemovalKey(x.PlaylistId, x.Track.SongId)));
+
+        if (_removing.Count == 0)
+        {
+            return playlists;
+        }
+
+        return playlists.Select(playlist =>
+        {
+            List<PlaylistTrack> gone = _removing.Where(x => x.PlaylistId == playlist.Id).Select(x => x.Track).ToList();
+
+            return gone.Count == 0
+                ? playlist
+                : playlist with
+                {
+                    SongCount = Math.Max(0, playlist.SongCount - gone.Count),
+                    TotalSeconds = Math.Max(0, playlist.TotalSeconds - gone.Sum(x => x.DurationSeconds))
+                };
+        }).ToList();
+    }
+
+    #endregion
 
     #region Live updates
 
@@ -413,12 +479,33 @@
         }
     }
 
+    private async Task QueueSongAsync((Guid SongId, bool PlayNext) request)
+    {
+        if (!TryGetControllableKiosk(out Guid kioskId))
+        {
+            return;
+        }
+
+        Result<int> result = await _player.AddToQueue(kioskId, request.SongId, request.PlayNext);
+        if (result.IsSuccess)
+        {
+            _toastService.ShowSuccess(MusicQueueText.Added(result.Data));
+        }
+        else
+        {
+            _toastService.ShowWarning(result.Error ?? "Couldn't add that song.");
+        }
+    }
+
     private async Task PlayAllAsync(bool shuffle)
     {
         if (_selectedPlaylistId is not Guid playlistId || !TryGetControllableKiosk(out Guid kioskId))
         {
             return;
         }
+
+        // The kiosk plays the playlist as it is saved, which has to be the one on screen.
+        await _undoService.FlushAsync();
 
         Result<bool> result;
         if (shuffle)
@@ -486,6 +573,8 @@
             return;
         }
 
+        await _undoService.FlushAsync();
+
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Delete playlist";
@@ -516,6 +605,10 @@
 
     private async Task AddToPlaylistAsync(MusicTrackList.MusicRow row)
     {
+        // A song that's on its way out of a playlist is still in it until its Undo toast goes, so
+        // settle that first: adding, moving and deleting all work on what the playlist really holds.
+        await _undoService.FlushAsync();
+
         await _dialogService.ShowDialogAsync<AddToPlaylistDialog>(options =>
         {
             options.Width = "min(440px, 95vw)";
@@ -530,6 +623,12 @@
     {
         if (SelectedPlaylist is not { } playlist)
         {
+            return;
+        }
+
+        if (_undoService.IsAvailable)
+        {
+            RemoveWithUndo(playlist, row);
             return;
         }
 
@@ -559,12 +658,43 @@
         await LoadPlaylistsAsync();
     }
 
+    // The preview look doesn't ask first. The song leaves the list at once and the playlist when
+    // the Undo toast goes; a kiosk playing the playlist keeps it until then.
+    private void RemoveWithUndo(PlaylistOverview playlist, MusicTrackList.MusicRow row)
+    {
+        if (_tracks?.FirstOrDefault(x => x.SongId == row.SongId) is not PlaylistTrack track)
+        {
+            return;
+        }
+
+        if (!_undoService.Hold(
+            $"Removed “{row.Name}” from “{playlist.Name}”",
+            RemovalKey(playlist.Id, row.SongId),
+            () => _playlistService.RemoveSongFromPlaylistAsync(playlist.Id, row.SongId),
+            $"Couldn't remove “{row.Name}”",
+            EventCallback.Factory.Create(this, async () =>
+            {
+                await LoadPlaylistsAsync();
+                await LoadTracksAsync();
+            })))
+        {
+            return;
+        }
+
+        _removing.Add((playlist.Id, track));
+        _tracks = _tracks.Where(x => x.SongId != row.SongId).ToList();
+        _playlists = WithoutSongsBeingRemoved(_loadedPlaylists);
+    }
+
     private async Task MoveSongAsync((Guid SongId, int Index) move)
     {
         if (_selectedPlaylistId is not Guid playlistId || _tracks is null)
         {
             return;
         }
+
+        // The position is counted along the list on screen, which has to match the saved one.
+        await _undoService.FlushAsync();
 
         // Show the new order straight away; the saved order follows via the library event.
         List<PlaylistTrack> reordered = _tracks.ToList();

@@ -6,16 +6,18 @@
 @inject IJSRuntime JS
 
 @* Create, copy, regenerate and turn off the person's private calendar feed. Shown in the "Add to
-   calendar" dialog on My Shifts and on Account Management. Confirmations are inline rather than a
+   calendar" dialog on My shifts and on Account management. Confirmations are inline rather than a
    second dialog, since the panel itself usually sits in one. *@
 
 <div class="calendar-feed-panel">
     @if (status is null)
     {
-        <FluentStack HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
-            <FluentSpinner Size="SpinnerSize.Tiny" />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Lines" Count="2">
+            <FluentStack HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                <FluentSpinner Size="SpinnerSize.Tiny" />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else if (loadError is not null)
     {
@@ -53,7 +55,7 @@
             }
             else if (!status.HasFeed)
             {
-                <FluentText>
+                <FluentText Class="account-intro">
                     See your published shifts in Google, Apple or Outlook calendar. Your calendar stays up to date
                     when the rota changes. Only shifts your manager has published are included.
                 </FluentText>

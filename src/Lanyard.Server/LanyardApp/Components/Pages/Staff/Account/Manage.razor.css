@@ -31,3 +31,115 @@
     justify-content: space-between;
     gap: 8px 12px;
 }
+
+/* Preview look ----------------------------------------------------------------------------- */
+
+/* The paragraphs that explain a setting live in the help page instead. */
+.account-new ::deep .account-intro {
+    display: none;
+}
+
+.account-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* The cards size their fields as a share of a Fluent card (61%, 75%); here a field fills its
+   card up to a readable width, and the two names share a row. */
+.account-new ::deep fluent-field:has(> fluent-text-input),
+.account-new ::deep fluent-field:has(> fluent-dropdown) {
+    width: 100% !important;
+    max-width: 420px;
+}
+
+.account-new ::deep fluent-field > fluent-dropdown {
+    width: 100%;
+}
+
+.account-new ::deep .fluent-stack-horizontal:has(> fluent-field) {
+    width: 100% !important;
+    max-width: 640px;
+}
+
+.account-new ::deep .fluent-stack-horizontal > fluent-field {
+    max-width: none;
+}
+
+/* Sentence case for the notification group names, like every other label in the preview. */
+.account-new ::deep .notifications-topic-group {
+    text-transform: none;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+/* Beside a card as long as Notifications, the section's button stays under its name. */
+@media (min-width: 1100px) {
+    .account-new ::deep .ly-settings-section-head {
+        justify-content: flex-start;
+    }
+}
+
+.account-save-scope {
+    margin-right: auto;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+/* Sign-in and security: one row per way of signing in, its name on the left. */
+.account-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.account-row {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 8px 24px;
+    padding: 18px 0;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.account-row:first-child {
+    padding-top: 0;
+    border-top: none;
+}
+
+.account-row:last-child {
+    padding-bottom: 0;
+}
+
+.account-row-title {
+    margin: 0;
+    padding-top: 6px;
+    font-size: var(--ly-text-md);
+    font-weight: 550;
+    color: var(--ly-text);
+}
+
+@media (max-width: 720px) {
+    .account-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .account-row-title {
+        padding-top: 0;
+    }
+
+    .account-save-scope {
+        display: none;
+    }
+}
+
+.account-new ::deep .ly-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+/* The jump row sticks to the top on a phone; land each section just under it. */
+.account-new .ly-settings > div[id],
+.account-new .account-row[id] {
+    scroll-margin-top: 64px;
+}

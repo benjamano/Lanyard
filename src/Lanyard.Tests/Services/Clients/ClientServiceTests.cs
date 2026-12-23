@@ -1,4 +1,5 @@
-﻿using System;
+using Lanyard.Tests.Services.Projection.Shows;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -31,7 +32,7 @@ namespace Lanyard.Tests.Services.Clients
                 .Options;
         }
 
-        private ClientService GetService(DbContextOptions<ApplicationDbContext> options, IKioskFleetEventBus fleetEvents = null, IClientEqualiserEventBus equaliserEvents = null)
+        private ClientService GetService(DbContextOptions<ApplicationDbContext> options, IKioskFleetEventBus? fleetEvents = null, IClientEqualiserEventBus? equaliserEvents = null)
         {
             var factoryMock = new Mock<IDbContextFactory<ApplicationDbContext>>();
             factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<System.Threading.CancellationToken>()))
@@ -63,7 +64,7 @@ namespace Lanyard.Tests.Services.Clients
                 Microsoft.Extensions.Logging.ILogger<ClientService> logger,
                 Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
                 IReadOnlyCollection<string> connectedIds,
-                IClientEqualiserEventBus equaliserEvents = null)
+                IClientEqualiserEventBus? equaliserEvents = null)
                 : base(factory, hubContext, logger, cache, new KioskFleetEventBus(), equaliserEvents ?? new ClientEqualiserEventBus())
             {
                 _connectedIds = connectedIds;
@@ -103,7 +104,7 @@ namespace Lanyard.Tests.Services.Clients
 
             var clientServiceMock = new Mock<IClientService>();
 
-            return new ProjectionProgramService(factoryMock.Object, clientServiceMock.Object);
+            return new ProjectionProgramService(factoryMock.Object, clientServiceMock.Object, TestShowConversion.NoOp());
         }
 
         [TestMethod]
@@ -1640,9 +1641,9 @@ namespace Lanyard.Tests.Services.Clients
                         {
                             Name = "Template 1",
                             IsActive = true,
-                            Parameters = 
+                            Parameters =
                             [
-                                new()  
+                                new()
                                 {
                                     TemplateId = Guid.NewGuid(),
                                     DataType = "String",

@@ -1,0 +1,6 @@
+@* The first thing Tab reaches on every page with Lanyard's shell: "Skip to content" appears top-left
+   and moves focus past the menu to the page. A button, not an #id link, because the <base href>
+   would send an #id link to the home page. Plain inline script rather than @onclick, so it also
+   works before the circuit connects and while it reconnects. *@
+
+<button type="button" class="ly-skip" onclick="document.getElementById('main-content')?.focus()">Skip to content</button>

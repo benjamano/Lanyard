@@ -135,3 +135,8 @@
     font-variant-numeric: tabular-nums;
     color: color-mix(in srgb, var(--colorBrandForeground1) 70%, var(--colorNeutralForeground1));
 }
+
+/* Parties already under way, so it's clear why the list starts part-way down. */
+.wot-now .wot-time {
+    color: var(--colorBrandForeground1);
+}

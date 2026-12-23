@@ -1,5 +1,80 @@
 @inject ITimeOffPolicyService _timeOffPolicyService
 
+@if (Look.IsNew)
+{
+    <div class="type-manager-new">
+        @if (types is null)
+        {
+            <LySkeleton Card="true" />
+        }
+        else
+        {
+            <LyCard Flush="true">
+                <ChildContent>
+                    @if (types.Count == 0)
+                    {
+                        <LyEmptyState Icon="calendar-off" Title="No time off types yet" />
+                    }
+                    else
+                    {
+                        <ul class="ly-list" aria-label="Time off types">
+                            @foreach (TimeOffType type in types)
+                            {
+                                TimeOffType current = type;
+                                <li class="ly-list-row type-row-new @(current.IsActive ? null : "is-archived")">
+                                    <span class="ly-list-main">
+                                        <span class="ly-list-title type-wrap">@current.Name</span>
+                                        @if (current.Description is string typeDescription)
+                                        {
+                                            <span class="ly-list-meta type-wrap">@typeDescription</span>
+                                        }
+                                        <span class="type-badges-new">
+                                            <LyBadge Tone="@(current.IsPaid ? LyTone.Success : LyTone.Neutral)">@(current.IsPaid ? "Paid" : "Unpaid")</LyBadge>
+                                            @if (current.DeductsFromAllowance)
+                                            {
+                                                <LyBadge Tone="LyTone.Info">Uses allowance</LyBadge>
+                                            }
+                                            @if (!current.IsActive)
+                                            {
+                                                <LyBadge>Archived</LyBadge>
+                                            }
+                                        </span>
+                                    </span>
+                                    <span class="type-actions-new">
+                                        @if (confirmingArchiveId == current.Id)
+                                        {
+                                            <LyButton Size="LySize.Small" Variant="LyVariant.Danger" OnClick="@(() => ArchiveAsync(current))">Archive</LyButton>
+                                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" OnClick="@(() => confirmingArchiveId = null)">Keep</LyButton>
+                                        }
+                                        else
+                                        {
+                                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {current.Name}")" Title="Edit"
+                                                      OnClick="@(() => OpenEditorAsync(current))" />
+                                            @if (current.IsActive)
+                                            {
+                                                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="archive" AriaLabel="@($"Archive {current.Name}")" Title="Archive"
+                                                          OnClick="@(() => confirmingArchiveId = current.Id)" />
+                                            }
+                                            else
+                                            {
+                                                <LyButton Size="LySize.Small" Icon="archive-arrow-up" OnClick="@(() => RestoreAsync(current))">Restore</LyButton>
+                                            }
+                                        }
+                                    </span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </ChildContent>
+                <Footer>
+                    <LyButton Icon="plus" OnClick="@(() => OpenEditorAsync(null))">New type</LyButton>
+                </Footer>
+            </LyCard>
+        }
+    </div>
+}
+else
+{
 <FluentCard Height="auto">
     <div class="type-manager">
         <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Time-off types</FluentText>
@@ -69,6 +144,7 @@
         }
     </div>
 </FluentCard>
+}
 
 @code {
     [Parameter, EditorRequired]
@@ -76,6 +152,8 @@
 
     [Parameter]
     public EventCallback OnChanged { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     private List<TimeOffType>? types;
     private Guid? confirmingArchiveId;

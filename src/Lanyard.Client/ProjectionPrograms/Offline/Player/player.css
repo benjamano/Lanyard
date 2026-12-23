@@ -46,3 +46,9 @@ body.light { background: #fff; color: #242424; }
 }
 
 [hidden] { display: none !important; }
+
+/* The scene player fills the screen; its look is the server's showPlayer.css. */
+#shows {
+    width: 100%;
+    height: 100%;
+}

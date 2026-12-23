@@ -12,14 +12,18 @@ public sealed record ChecklistTickView(
     string? Note,
     decimal? Reading);
 
-// One task on a day's checklist, with its live tick if it has one.
+// One task on a day's checklist, with its live tick if it has one. MinReading/MaxReading are the
+// Number task's acceptable range as it was on the day (both null: no range).
 public sealed record ChecklistItemView(
     Guid ItemId,
     string Title,
     string? Detail,
     ChecklistResponse Response,
     string? Unit,
-    ChecklistTickView? Tick);
+    ChecklistTickView? Tick,
+    Guid? TaskId = null,
+    decimal? MinReading = null,
+    decimal? MaxReading = null);
 
 // One checklist on one venue day. CanTick and CantTickReason are for the person asking: a manager's
 // board shows the same runs with CanTick worked out for the manager.
@@ -54,6 +58,43 @@ public sealed record ChecklistHistoryRow(
     int Total,
     DateTime? DueUtc,
     DateTime? LastTickUtc);
+
+// One live reading of a Number task, with the title, unit and range its run had that day.
+public sealed record ChecklistReadingPoint(
+    DateOnly VenueDate,
+    DateTime CompletedUtc,
+    string ChecklistName,
+    string TaskTitle,
+    string? Unit,
+    decimal Reading,
+    decimal? MinReading,
+    decimal? MaxReading,
+    ChecklistReadingStatus Status,
+    string TickedBy,
+    ChecklistCompletionMethod Method,
+    string? Note);
+
+// A Number task's readings at its location between two dates, oldest first. MinReading/MaxReading
+// are the task's range now; each point keeps the range it was judged against.
+public sealed record ChecklistReadingHistory(
+    Guid TaskId,
+    Guid ChecklistId,
+    string TaskTitle,
+    string ChecklistName,
+    int LocationId,
+    string LocationName,
+    string? Unit,
+    decimal? MinReading,
+    decimal? MaxReading,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<ChecklistReadingPoint> Points)
+{
+    public int OutOfRangeCount => Points.Count(x => x.Status is ChecklistReadingStatus.TooLow or ChecklistReadingStatus.TooHigh);
+}
+
+// A generated download: its name, media type and bytes.
+public sealed record ChecklistExportFile(string FileName, string ContentType, byte[] Content);
 
 // Someone who can be picked on the clock-in terminal to tick checklists: today's roster there and
 // the location's Managers. Names are the terminal's short form ("Amy C.").

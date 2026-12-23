@@ -108,7 +108,9 @@ public class SignalRControlHubDisconnectTests
             new KioskConnectionRegistry(),
             Mock.Of<IKioskHealthService>(),
             Mock.Of<IAudioClipPlaybackService>(),
-            fleetEvents ?? new KioskFleetEventBus())
+            fleetEvents ?? new KioskFleetEventBus(),
+            Mock.Of<ILaserGameStatusIngestService>(),
+            new PacketCaptureStore(TimeProvider.System))
         {
             Context = hubCallerContextMock.Object,
             Groups = Mock.Of<IGroupManager>()

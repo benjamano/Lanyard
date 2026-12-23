@@ -189,3 +189,42 @@
     gap: 12px;
     width: 100%;
 }
+
+/* The "party staffing out of date" banner and its Rerun Auto-build button, stacked so the button
+   never squeezes the text on a phone. */
+.party-staffing-alert {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.party-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.party-back:hover { color: var(--ly-text); }
+
+.party-editor ::deep .party-title-badge {
+    margin-left: 10px;
+    vertical-align: middle;
+}
+
+/* The jump row lands each section just under itself rather than behind it. */
+html[data-look="new"] .party-section { scroll-margin-top: 64px; }
+
+html[data-look="new"] .party-section {
+    padding: 18px 20px 20px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+/* As wide as the two columns of sections above it. */
+.party-editor ::deep .party-savebar { max-width: none; }

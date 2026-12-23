@@ -22,6 +22,140 @@
 
 <PageTitle>Automation</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Title>Automation</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Automation" />
+            <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="OpenAddRuleDialogAsync">New rule</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <div class="au-new">
+        <LyCard>
+            <div class="au-engine">
+                <div class="au-engine-title">
+                    <span>Automation engine</span>
+                    <LyBadge Tone="@(_engineEnabled ? LyTone.Success : LyTone.Neutral)" Dot="true">@(_engineEnabled ? "On" : "Off")</LyBadge>
+                </div>
+                <LyCheckbox Switch="true" Value="@_engineEnabled" ValueChanged="@SetEngineEnabledAsync"
+                            aria-label="Automation engine on" />
+            </div>
+        </LyCard>
+
+        <LyCard Title="Rules" Flush="true">
+            @if (!_rules.Any())
+            {
+                <LyEmptyState Icon="workflow" Title="No rules yet">
+                    <Actions>
+                        <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="OpenAddRuleDialogAsync">New rule</LyButton>
+                    </Actions>
+                </LyEmptyState>
+            }
+            else
+            {
+                <ul class="ly-list">
+                    @foreach (AutomationRule rule in _rules)
+                    {
+                        <li class="ly-list-row au-row" @key="rule.Id">
+                            <span class="au-icon @(rule.IsEnabled ? "is-on" : null)" aria-hidden="true">
+                                <LyIcon Name="workflow" Size="18" />
+                            </span>
+                            <div class="ly-list-main">
+                                <span class="ly-list-title au-wrap">@rule.Name</span>
+                                <span class="ly-list-meta au-wrap">@GetClientName(rule.TriggerClientId) · @DescribeTrigger(rule)</span>
+                            </div>
+                            <div class="au-actions">
+                                <LyCheckbox Switch="true" Value="@rule.IsEnabled"
+                                            ValueChanged="@((bool isEnabled) => OnRuleEnabledToggleChangedAsync(rule, isEnabled))"
+                                            title="@(rule.IsEnabled ? "Switch this rule off" : "Switch this rule on")"
+                                            aria-label="@($"{rule.Name} on")" />
+                                <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="play"
+                                          Title="@(rule.IsEnabled ? "Run now (test)" : "Switch the rule on to test it")"
+                                          AriaLabel="@($"Test {rule.Name} now")"
+                                          Loading="@(_testingRuleId == rule.Id)"
+                                          Disabled="@(!rule.IsEnabled || _testingRuleId != null)"
+                                          OnClick="@(() => TestRuleAsync(rule))" />
+                                <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="pencil"
+                                          Title="Edit rule" AriaLabel="@($"Edit {rule.Name}")"
+                                          OnClick="@(() => OpenEditRuleDialogAsync(rule))" />
+                                <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="copy"
+                                          Title="Duplicate rule" AriaLabel="@($"Duplicate {rule.Name}")"
+                                          Disabled="@(_duplicatingRuleId != null)"
+                                          OnClick="@(() => DuplicateRuleAsync(rule))" />
+                                <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="trash"
+                                          Title="Delete rule" AriaLabel="@($"Delete {rule.Name}")"
+                                          OnClick="@(() => ConfirmDeleteRuleAsync(rule))" />
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </LyCard>
+
+        <LyCard Title="Execution log" Flush="true">
+            <Actions>
+                <LyCheckbox Switch="true" @bind-Value="_showFailuresOnly" Label="Failures only" Class="au-filter" />
+            </Actions>
+            <ChildContent>
+                @if (!FilteredExecutions.Any())
+                {
+                    <p class="au-none">@(_showFailuresOnly ? "Nothing has failed." : "No rule has run yet.")</p>
+                }
+                else
+                {
+                    <ul class="ly-list">
+                        @foreach (AutomationRuleExecution execution in FilteredExecutions)
+                        {
+                            <li class="ly-list-row au-row" @key="execution.Id">
+                                @if (execution.SkipReason != null)
+                                {
+                                    <span class="au-result" aria-hidden="true"><LyIcon Name="circle-dot" Size="18" /></span>
+                                }
+                                else if (execution.OverallSuccess)
+                                {
+                                    <span class="au-result is-ok" title="Worked" aria-label="Worked" role="img"><LyIcon Name="circle-check" Size="18" /></span>
+                                }
+                                else
+                                {
+                                    <span class="au-result is-failed" aria-hidden="true"><LyIcon Name="circle-x" Size="18" /></span>
+                                }
+                                <div class="ly-list-main">
+                                    <button type="button" class="au-log-name"
+                                            title="Show what happened"
+                                            aria-label="@($"Show what happened when {execution.RuleName} ran")"
+                                            @onclick="@(() => OpenExecutionDetailDialogAsync(execution))">
+                                        @execution.RuleName
+                                    </button>
+                                    <span class="ly-list-meta au-wrap">
+                                        @execution.TriggerEvent · @GetClientName(execution.TriggerClientId) · @RotaTime.ToVenueLocal(execution.ExecutedAt).ToString("d MMM yyyy HH:mm")
+                                    </span>
+                                </div>
+                                <div class="au-badges">
+                                    @if (execution.IsTestRun)
+                                    {
+                                        <LyBadge Tone="LyTone.Accent" title="Run by hand with Run now (test)">Test</LyBadge>
+                                    }
+                                    @if (execution.SkipReason != null)
+                                    {
+                                        <LyBadge Tone="LyTone.Info" title="@execution.SkipReason">Skipped</LyBadge>
+                                    }
+                                    else if (!execution.OverallSuccess)
+                                    {
+                                        <LyBadge Tone="LyTone.Danger">Failed</LyBadge>
+                                    }
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </ChildContent>
+        </LyCard>
+    </div>
+}
+else
+{
 <FluentCard Height="auto">
     <FluentStack Orientation="Orientation.Horizontal" class="w-100" id="toolbar-automation">
         <FluentStack VerticalAlignment="VerticalAlignment.Center" Orientation="Orientation.Horizontal">
@@ -33,7 +167,7 @@
             <FluentButton Appearance="ButtonAppearance.Outline"
                           IconEnd="new Icons.Regular.Size20.Add()"
                           OnClick="OpenAddRuleDialogAsync">
-                New Rule
+                New rule
             </FluentButton>
             <HelpButton AreaKey="@HelpRegistry.Automation" />
         </div>
@@ -91,7 +225,7 @@
 
 <FluentCard Height="auto">
     <FluentStack Orientation="Orientation.Horizontal" class="w-100" id="toolbar-log">
-        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Execution Log</FluentText>
+        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Execution log</FluentText>
         <FluentStack VerticalAlignment="VerticalAlignment.Center" Orientation="Orientation.Horizontal">
             <FluentSwitch @bind-Value="_showFailuresOnly" @bind-Value:after="StateHasChanged">
                 Failures only
@@ -145,8 +279,17 @@
         </div>
     }
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private async Task SetEngineEnabledAsync(bool enabled)
+    {
+        _engineEnabled = enabled;
+        await OnEngineToggleChangedAsync();
+    }
+
 #nullable enable
 
     private IEnumerable<AutomationRule> _rules = [];
@@ -168,6 +311,8 @@
         await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
         AppSetting? engineSetting = await ctx.AppSettings
             .AsNoTracking()
+            .TagWith("Whether the automation engine is switched on, for the page's toggle")
+            .TagWithCallSite()
             .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled");
         _engineEnabled = engineSetting?.Value == "true";
 
@@ -286,6 +431,8 @@
 
         await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
         AppSetting? setting = await ctx.AppSettings
+            .TagWith("Load the automation engine on/off setting to save the toggle")
+            .TagWithCallSite()
             .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled");
         if (setting is null)
         {

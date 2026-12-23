@@ -38,7 +38,7 @@ public static class KioskSelfTestCatalogue
         [SelfTestCheckKeys.GroupDisplays] = "Screens",
     };
 
-    private const string RestartHint = "Restart the kiosk from the Clients page (Restart, then Restart Lanyard Client). If it happens again, send the kiosk's log from Diagnostics.";
+    private const string RestartHint = "Restart the kiosk from the Clients page (Restart, then Restart Lanyard client). If it happens again, send the kiosk's log from Diagnostics.";
 
     // Hints by key and code. A code that can turn up for any key (a crash, a time-out) is matched
     // without a key; see Hint().
@@ -65,7 +65,7 @@ public static class KioskSelfTestCatalogue
 
         [(SelfTestCheckKeys.CaptureDriver, SelfTestCodes.NpcapMissing)] = "Install Npcap from npcap.com with \"WinPcap API-compatible mode\" ticked, then restart the kiosk.",
         [(SelfTestCheckKeys.CaptureNic, SelfTestCodes.NoDevices)] = "Npcap can't see any network cards. Reinstall Npcap, then restart the PC.",
-        [(SelfTestCheckKeys.CaptureNic, SelfTestCodes.NicNotFound)] = "The chosen network card has been removed or replaced. Pick the card connected to the laser tag network in Settings > Zone Scoreboard.",
+        [(SelfTestCheckKeys.CaptureNic, SelfTestCodes.NicNotFound)] = "The chosen network card has been removed or replaced. Pick the card connected to the laser tag network in Settings > Zone scoreboard.",
         [(SelfTestCheckKeys.CaptureRunning, SelfTestCodes.NotRunning)] = RestartHint,
         [(SelfTestCheckKeys.CaptureRunning, SelfTestCodes.FallbackDevice)] = "The chosen card wasn't there when the kiosk started, so it's using another one. Check the card is enabled, then restart the kiosk.",
         [(SelfTestCheckKeys.CaptureTraffic, SelfTestCodes.NoTraffic)] = "The network card isn't receiving anything. Check its cable is plugged into the laser tag network switch and the link lights are on.",

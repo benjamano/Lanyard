@@ -169,3 +169,127 @@
     outline: 2px solid var(--colorStrokeFocus2);
     outline-offset: 1px;
 }
+
+.run-item-range {
+    font-size: 0.875rem;
+    color: var(--colorNeutralForeground3);
+}
+
+.run-item-warning {
+    padding-left: 40px;
+}
+
+/* A reading's verdict: icon and words together, never colour alone. */
+.run-reading {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+}
+
+.run-reading-out {
+    color: var(--colorPaletteDarkOrangeForeground1, var(--colorNeutralForeground1));
+}
+
+.run-reading-in {
+    color: var(--colorNeutralForeground2);
+}
+
+.run-item-readings {
+    align-self: flex-start;
+    padding-left: 40px;
+    font-size: 0.875rem;
+    color: var(--colorBrandForegroundLink, var(--colorBrandForeground1));
+}
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+html[data-look="new"] .run-card {
+    padding: 18px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .run-name {
+    font-size: var(--ly-text-lg);
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .run-due,
+html[data-look="new"] .run-description,
+html[data-look="new"] .run-count {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The native bar, drawn as the preview's thin rounded track. */
+html[data-look="new"] .run-progress progress {
+    height: 6px;
+    border: 0;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-surface-sunken);
+    appearance: none;
+    overflow: hidden;
+}
+
+html[data-look="new"] .run-progress progress::-webkit-progress-bar {
+    background: var(--ly-surface-sunken);
+    border-radius: var(--ly-r-full);
+}
+
+html[data-look="new"] .run-progress progress::-webkit-progress-value {
+    background: var(--ly-accent);
+    border-radius: var(--ly-r-full);
+}
+
+html[data-look="new"] .run-progress progress::-moz-progress-bar {
+    background: var(--ly-accent);
+    border-radius: var(--ly-r-full);
+}
+
+html[data-look="new"] .run-items {
+    border-top-color: var(--ly-border-subtle);
+}
+
+html[data-look="new"] .run-item {
+    border-bottom-color: var(--ly-border-subtle);
+}
+
+html[data-look="new"] .run-check {
+    accent-color: var(--ly-accent);
+}
+
+html[data-look="new"] .run-item-title {
+    font-weight: 560;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .is-ticked .run-item-title {
+    color: var(--ly-text-3);
+    text-decoration: line-through;
+    text-decoration-color: var(--ly-border-strong);
+}
+
+html[data-look="new"] .run-item-detail {
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .run-item-status {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+html[data-look="new"] .is-ticked .run-item-status {
+    color: var(--ly-success);
+}
+
+html[data-look="new"] .run-input {
+    border-radius: var(--ly-r-md);
+    border-color: var(--ly-border);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}

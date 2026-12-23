@@ -53,7 +53,7 @@
                 <div class="files-storage-text">
                     <strong>@FileTypeInfo.FormatSize(_storage.TotalBytes)</strong> in @FileBrowserFormat.Plural(_storage.FileCount, "file")
                 </div>
-                <div class="files-storage-bar" role="img" aria-label="@StorageTitle">
+                <div class="files-storage-bar" role="img" aria-label="@(string.IsNullOrEmpty(StorageTitle) ? "No files stored yet" : $"Storage by type: {StorageTitle}")">
                     @foreach ((FileTypeGroup group, long bytes) in _storage.BytesByGroup.Where(x => x.Value > 0))
                     {
                         <span class="files-storage-segment @FileBrowserFormat.TypeClass(group)" style="flex-grow:@bytes"></span>
@@ -296,6 +296,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     /// <summary>Admin or CanManageFiles. Everyone else gets the read-only, shared-folders-only view.</summary>
     [Parameter] public bool CanManage { get; set; }
 
@@ -1171,12 +1174,12 @@
     {
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Delete for good";
+            options.Header.Title = "Delete permanently";
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Delete \"{item.Name}\"{(item.Kind == BinItemKind.Folder ? " and everything in it" : "")} for good? This can't be undone.");
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete for good");
+                $"Delete \"{item.Name}\"{(item.Kind == BinItemKind.Folder ? " and everything in it" : "")} permanently? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete permanently");
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -1186,7 +1189,7 @@
             ? await _library.DeleteForeverAsync([], [item.Id], CancellationToken.None)
             : await _library.DeleteForeverAsync([item.Id], [], CancellationToken.None);
 
-        ReportBulk(deleted, $"Deleted \"{item.Name}\" for good");
+        ReportBulk(deleted, $"Deleted \"{item.Name}\" permanently");
         await RefreshAsync();
     }
 
@@ -1198,7 +1201,7 @@
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Delete all {FileBrowserFormat.Plural(_bin?.Count ?? 0, "item")} in the Recycle bin for good? Anything still in use stays. This can't be undone.");
+                $"Delete all {FileBrowserFormat.Plural(_bin?.Count ?? 0, "item")} in the Recycle bin permanently? Anything still in use stays. This can't be undone.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Empty bin");
         });
 
@@ -1614,7 +1617,10 @@
                 case FilesView.Search:
                     <FluentIcon Value="@(new Icons.Regular.Size24.SearchInfo())" Color="Color.Default" />
                     <h2>Nothing matches “@Location.Search”</h2>
-                    <p>Search looks at file and folder names in every @(CanManage ? "" : "shared ")folder.</p>
+                    @if (!Look.IsNew)
+                    {
+                        <p>Search looks at file and folder names in every @(CanManage ? "" : "shared ")folder.</p>
+                    }
                     <FluentButton OnClick="ClearSearchAsync">Clear search</FluentButton>
                     break;
                 case FilesView.Recent:
@@ -1627,7 +1633,10 @@
                     {
                         <FluentIcon Value="@(new Icons.Regular.Size24.FolderOpen())" Color="Color.Default" />
                         <h2>@(Location.FolderId is null ? "No files yet" : "This folder is empty")</h2>
-                        <p>Upload posters, videos, music and documents here, or make folders to keep them tidy.</p>
+                        @if (!Look.IsNew)
+                        {
+                            <p>Upload posters, videos, music and documents here, or make folders to keep them tidy.</p>
+                        }
                         <FluentStack HorizontalGap="8" HorizontalAlignment="HorizontalAlignment.Center">
                             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowUpload())" OnClick="UploadAsync">Upload</FluentButton>
                             <FluentButton IconStart="@(new Icons.Regular.Size20.FolderAdd())" OnClick="NewFolderAsync">New folder</FluentButton>
@@ -1637,7 +1646,10 @@
                     {
                         <FluentIcon Value="@(new Icons.Regular.Size24.FolderPeople())" Color="Color.Default" />
                         <h2>@(Location.FolderId is null ? "Nothing shared yet" : "This folder is empty")</h2>
-                        <p>Your managers can share folders of menus, posters and guides with everyone. They'll show up here.</p>
+                        @if (!Look.IsNew)
+                        {
+                            <p>Your managers can share folders of menus, posters and guides with everyone. They'll show up here.</p>
+                        }
                     }
                     break;
             }
@@ -1654,7 +1666,7 @@
 
         <p class="files-bin-intro">
             <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Color="Color.Default" />
-            Deleted files and folders stay here for 30 days, then they're removed for good. Anything still in use is kept until nothing uses it.
+            Deleted files and folders stay here for 30 days, then they're removed permanently. Anything still in use is kept until nothing uses it.
         </p>
 
         if (_bin.Count == 0)
@@ -1686,7 +1698,7 @@
                     </span>
                     <span class="files-bin-actions">
                         <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowUndo())" OnClick="() => RestoreAsync(item)">Restore</FluentButton>
-                        <button type="button" class="files-icon-button" aria-label="@($"Delete {item.Name} for good")" title="Delete for good" @onclick="() => DeleteForeverAsync(item)">
+                        <button type="button" class="files-icon-button" aria-label="@($"Delete {item.Name} permanently")" title="Delete permanently" @onclick="() => DeleteForeverAsync(item)">
                             <FluentIcon Value="@(new Icons.Regular.Size20.DeleteDismiss())" Color="Color.Default" />
                         </button>
                     </span>

@@ -16,6 +16,7 @@
 @inject IProjectionProgramService _projectionProgramService
 @inject IDmxSceneService _dmxSceneService
 @inject Lanyard.Application.Services.AudioClips.IAudioClipService _audioClipService
+@inject Lanyard.Application.Services.Speech.IVoicePresetService _voicePresetService
 @inject ILogger<AddEditAutomationRuleDialog> _logger
 @inject Lanyard.Application.Services.Tenancy.ITenantContext _tenant
 @inject ICompanyFeatureService _companyFeatures
@@ -32,13 +33,13 @@
         @if (_currentStepIndex == 0)
         {
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
-                <FluentTextInput Label="Rule Name"
+                <FluentTextInput Label="Rule name"
                                  @bind-Value="_ruleName"
                                  Required="true"
                                  Appearance="TextInputAppearance.Outline"
                                  Style="width: 100%;" />
 
-                <FluentSelect Label="@(IsClientOnlyALabel ? "Associated Client" : "Trigger Client")"
+                <FluentSelect Label="@(IsClientOnlyALabel ? "Associated client" : "Trigger client")"
                               TOption="ClientConnectedDTO"
                               TValue="string"
                               Items="@_clients"
@@ -60,13 +61,13 @@
                     </FluentText>
                 }
 
-                <FluentSelect Label="Trigger Type"
+                <FluentSelect Label="Trigger type"
                               TOption="string"
                               TValue="string"
                               @bind-Value="_triggerTypeString"
                               Style="width: 100%;">
-                    <FluentOption Value="@AutomationTriggerType.GameStatusTransition.ToString()">Game Status Change</FluentOption>
-                    <FluentOption Value="@AutomationTriggerType.ClientIdle.ToString()">Client Idle</FluentOption>
+                    <FluentOption Value="@AutomationTriggerType.GameStatusTransition.ToString()">Game status change</FluentOption>
+                    <FluentOption Value="@AutomationTriggerType.ClientIdle.ToString()">Client idle</FluentOption>
                     <FluentOption Value="@AutomationTriggerType.Scheduled.ToString()">Scheduled</FluentOption>
                     <FluentOption Value="@AutomationTriggerType.TimeRemainingBelow.ToString()">Time remaining drops below</FluentOption>
                     <FluentOption Value="@AutomationTriggerType.ScoreThreshold.ToString()">Score reaches</FluentOption>
@@ -79,7 +80,7 @@
 
                 @if (_triggerTypeString == AutomationTriggerType.ClientIdle.ToString())
                 {
-                    @* Trigger Event is meaningless for an idle rule, so it is hidden rather than
+                    @* Trigger event is meaningless for an idle rule, so it is hidden rather than
                        left on screen implying it still has an effect. *@
                     <FluentNumberInput TValue="int?"
                                        Label="Idle for (minutes)"
@@ -90,7 +91,7 @@
                 }
                 else if (_triggerTypeString == AutomationTriggerType.Scheduled.ToString())
                 {
-                    @* Trigger Event and idle threshold are both meaningless for a scheduled rule. *@
+                    @* Trigger event and idle threshold are both meaningless for a scheduled rule. *@
                     <AnyTimePicker @bind-Value="_scheduledTimeOfDay"
                                    Label="At time (UK time)"
                                    Style="width: 100%;" />
@@ -223,13 +224,13 @@
                 }
                 else
                 {
-                    <FluentSelect Label="Trigger Event"
+                    <FluentSelect Label="Trigger event"
                                   TOption="string"
                                   TValue="string"
                                   @bind-Value="_triggerEventString"
                                   Style="width: 100%;">
-                        <FluentOption Value="@GameStatus.InGame.ToString()">In Game</FluentOption>
-                        <FluentOption Value="@GameStatus.NotStarted.ToString()">Not Started</FluentOption>
+                        <FluentOption Value="@GameStatus.InGame.ToString()">In game</FluentOption>
+                        <FluentOption Value="@GameStatus.NotStarted.ToString()">Not started</FluentOption>
                     </FluentSelect>
                 }
             </FluentStack>
@@ -252,29 +253,31 @@
                 @for (int i = 0; i < _actionRows.Count; i++)
                 {
                     int index = i;
+                    @* Fields on the left (they wrap), remove on the right, level with the first line's boxes. *@
+                    <div class="automation-action-row">
                     <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8" VerticalGap="8" Wrap="true">
                         <div>
                             <FluentSelect TOption="string"
                                 TValue="string"
-                                Label="Action Type"
+                                Label="Action type"
                                 Value="@_actionRows[index].ActionType"
                                 ValueChanged="@((string? type) => OnRowActionTypeChangedAsync(index, type))"
                                 Style="width: 180px;">
-                                <FluentOption Value="@AutomationActionTypes.MusicControl">Music Control</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.StartProjectionProgram">Start Projection Program</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.StopProjectionProgram">Stop Projection Program</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.DmxSceneControl">DMX Scene Control</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.ProjectionProgramControl">Projection Program Control</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.MusicControl">Music control</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.StartProjectionProgram">Start projection program</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.StopProjectionProgram">Stop projection program</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.DmxSceneControl">DMX scene control</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.ProjectionProgramControl">Projection program control</FluentOption>
                                 @if (_audioClipsEnabled || _actionRows[index].ActionType == AutomationActionTypes.PlayAudioClip)
                                 {
-                                    <FluentOption Value="@AutomationActionTypes.PlayAudioClip">Play Audio Clip</FluentOption>
+                                    <FluentOption Value="@AutomationActionTypes.PlayAudioClip">Play audio clip</FluentOption>
                                 }
                             </FluentSelect>
                         </div>
                         <div>
                             <FluentSelect TOption="ClientConnectedDTO"
                                 TValue="string"
-                                Label="Target Client"
+                                Label="Target client"
                                 Items="@_clients"
                                 OptionText="@(c => c?.Name ?? string.Empty)"
                                 OptionValue="@(c => c?.Id.ToString())"
@@ -305,14 +308,33 @@
                             <div>
                                 <FluentSelect TOption="ProjectionProgram"
                                     TValue="string"
-                                    Label="Projection Program"
-                                    Placeholder="Select Program"
+                                    Label="Projection program"
+                                    Placeholder="Select program"
                                     Items="@_programs"
                                     OptionText="@(p => p?.Name ?? string.Empty)"
                                     OptionValue="@(p => p?.Id.ToString())"
                                     Value="@_actionRows[index].ProjectionProgramIdString"
                                     ValueChanged="@((string? id) => _actionRows[index].ProjectionProgramIdString = id ?? string.Empty)"
                                     Style="flex: 1;" />
+                            </div>
+                            <div>
+                                <FluentSelect TOption="string" TValue="string" Label="Plays"
+                                    Value="@_actionRows[index].ShowRepeat"
+                                    ValueChanged="@((string? v) => _actionRows[index].ShowRepeat = v ?? nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp))"
+                                    Style="width: 180px;">
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp)">As the screen is set up</FluentOption>
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.Once)">Once, then hand back</FluentOption>
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped</FluentOption>
+                                </FluentSelect>
+                            </div>
+                            <div>
+                                <FluentSelect TOption="string" TValue="string" Label="Priority"
+                                    Value="@_actionRows[index].ShowPriority"
+                                    ValueChanged="@((string? v) => _actionRows[index].ShowPriority = v ?? nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal))"
+                                    Style="width: 160px;">
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal)">Normal</FluentOption>
+                                    <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.High)">High: nothing cuts in</FluentOption>
+                                </FluentSelect>
                             </div>
                             <DisplayPickerRow ClientId="@RowClientId(index)" ClientName="@RowClient(index)?.Name" IsConnected="@(RowClient(index)?.IsCurrentlyConnected ?? false)">
                                 <FluentSelect TOption="string"
@@ -342,8 +364,8 @@
                                     <FluentOption Value="@ProjectionProgramControlActionExecutor.Stop">Stop</FluentOption>
                                     <FluentOption Value="@ProjectionProgramControlActionExecutor.Pause">Pause</FluentOption>
                                     <FluentOption Value="@ProjectionProgramControlActionExecutor.Resume">Resume</FluentOption>
-                                    <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToNext">Skip to Next Step</FluentOption>
-                                    <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToPrevious">Skip to Previous Step</FluentOption>
+                                    <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToNext">Skip to next step</FluentOption>
+                                    <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToPrevious">Skip to previous step</FluentOption>
                                 </FluentSelect>
                             </div>
                             @if (_actionRows[index].ProjectionControlOperation == ProjectionProgramControlActionExecutor.Start)
@@ -351,8 +373,8 @@
                                 <div>
                                     <FluentSelect TOption="ProjectionProgram"
                                         TValue="string"
-                                        Label="Projection Program"
-                                        Placeholder="Select Program"
+                                        Label="Projection program"
+                                        Placeholder="Select program"
                                         Items="@_programs"
                                         OptionText="@(p => p?.Name ?? string.Empty)"
                                         OptionValue="@(p => p?.Id.ToString())"
@@ -385,9 +407,9 @@
                                     Value="@_actionRows[index].DmxOperation"
                                     ValueChanged="@((string? op) => _actionRows[index].DmxOperation = op ?? DmxSceneControlActionExecutor.StartScene)"
                                     Style="width: 150px;">
-                                    <FluentOption Value="@DmxSceneControlActionExecutor.StartScene">Start Scene</FluentOption>
-                                    <FluentOption Value="@DmxSceneControlActionExecutor.StopScene">Stop Scene</FluentOption>
-                                    <FluentOption Value="@DmxSceneControlActionExecutor.StopAllScenes">Stop All Scenes</FluentOption>
+                                    <FluentOption Value="@DmxSceneControlActionExecutor.StartScene">Start scene</FluentOption>
+                                    <FluentOption Value="@DmxSceneControlActionExecutor.StopScene">Stop scene</FluentOption>
+                                    <FluentOption Value="@DmxSceneControlActionExecutor.StopAllScenes">Stop all scenes</FluentOption>
                                 </FluentSelect>
                             </div>
                             @if (_actionRows[index].DmxOperation != DmxSceneControlActionExecutor.StopAllScenes)
@@ -396,7 +418,7 @@
                                     <FluentSelect TOption="DmxSceneDTO"
                                         TValue="string"
                                         Label="Scene"
-                                        Placeholder="Select Scene"
+                                        Placeholder="Select scene"
                                         Items="@_actionRows[index].Scenes"
                                         OptionText="@(s => s?.Name ?? string.Empty)"
                                         OptionValue="@(s => s?.Id.ToString())"
@@ -432,6 +454,14 @@
                                     OptionValue="@(c => c?.Id.ToString())"
                                     Value="@_actionRows[index].AudioClipIdString"
                                     ValueChanged="@((string? id) => _actionRows[index].AudioClipIdString = id ?? string.Empty)" />
+                                @if (_canAddClips)
+                                {
+                                    int rowIndex = index;
+                                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Megaphone())"
+                                                  OnClick="@(() => NewAnnouncementAsync(rowIndex))">
+                                        New announcement…
+                                    </FluentButton>
+                                }
                             </div>
                         }
                         else
@@ -453,7 +483,7 @@
                                     <FluentSelect TOption="Playlist"
                                         TValue="string"
                                         Label="Playlist"
-                                        Placeholder="Select Playlist"
+                                        Placeholder="Select playlist"
                                         Items="@_playlists"
                                         OptionText="@(p => p?.Name ?? string.Empty)"
                                         OptionValue="@(p => p?.Id.ToString())"
@@ -496,17 +526,22 @@
                                 }
                             }
                         }
+                    </FluentStack>
+                    <div class="automation-action-remove">
+                        <span class="automation-action-spacer" aria-hidden="true"></span>
                         <FluentButton IconStart="new Icons.Regular.Size20.Dismiss()"
                             Disabled="@(_actionRows.Count <= 1)"
+                            Title="Remove this action" aria-label="Remove this action"
                             OnClick="@(() => RemoveActionRow(index))" />
-                    </FluentStack>
+                    </div>
+                    </div>
                 }
 
                 <div>
                     <FluentButton Appearance="ButtonAppearance.Outline"
                                   IconStart="new Icons.Regular.Size20.Add()"
                                   OnClick="AddActionRow">
-                        Add Action
+                        Add action
                     </FluentButton>
                 </div>
 
@@ -544,7 +579,7 @@
                           Loading="@_isSaving"
                           Disabled="@(_actionRows.Count == 0 || _actionRows.Any(r => !IsRowValid(r)))"
                           OnClick="SaveRuleAsync">
-                Save Rule
+                Save rule
             </FluentButton>
             <FluentButton OnClick="CancelDialogAsync">Cancel</FluentButton>
         }
@@ -570,6 +605,8 @@
         public string Shuffle { get; set; } = string.Empty;
         public string Repeat { get; set; } = string.Empty;
         public string ProjectionProgramIdString { get; set; } = string.Empty;
+        public string ShowRepeat { get; set; } = nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp);
+        public string ShowPriority { get; set; } = nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal);
         public string DisplayIndexString { get; set; } = "default";
         public List<ClientAvailableScreen> Screens { get; set; } = [];
         public string DmxOperation { get; set; } = DmxSceneControlActionExecutor.StartScene;
@@ -603,7 +640,7 @@
     }
 
     private int _currentStepIndex = 0;
-    private List<string> _steps = ["Rule Details", "Conditions", "Actions"];
+    private List<string> _steps = ["Rule details", "Conditions", "Actions"];
 
     private IEnumerable<Location> _locations = [];
 
@@ -704,6 +741,58 @@
     private IEnumerable<Playlist> _playlists { get; set; } = [];
     private IEnumerable<ProjectionProgram> _programs { get; set; } = [];
     private List<AudioClip> _audioClips = [];
+    private LocationScope? _clipScope;
+    private bool _canAddClips;
+
+    // Types an announcement without leaving the rule, then picks it for this action. Uses the
+    // Audio clips dialog, so it has the same voices, presets, live parts and checks.
+    private async Task NewAnnouncementAsync(int rowIndex)
+    {
+        if (_clipScope is null)
+        {
+            return;
+        }
+
+        List<Location> locations = [];
+        if (_clipScope.IsAdmin && _clipScope.CompanyId is int companyId)
+        {
+            Result<List<Location>> all = await _companyLocationService.GetLocationsAsync(companyId);
+            locations = all.IsSuccess ? (all.Data ?? []).Where(x => x.IsActive).OrderBy(x => x.Name).ToList() : [];
+        }
+        else if (_clipScope.LocationId is int own)
+        {
+            locations = [new Location { Id = own, CompanyId = _clipScope.CompanyId ?? 0, Name = _clipScope.LocationDisplayName ?? "Your location" }];
+        }
+
+        Result<List<Lanyard.Application.Services.Speech.VoicePresetSummary>> presetResult = await _voicePresetService.ListAsync(_clipScope);
+        HashSet<Guid> before = _audioClips.Select(c => c.Id).ToHashSet();
+
+        DialogResult result = await _dialogService.ShowDialogAsync<Lanyard.App.Components.AudioClips.AddEditAudioClipDialog>(options =>
+        {
+            options.Width = "520px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Scope), _clipScope);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Locations), locations);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.CanChooseEveryLocation), _clipScope.IsAdmin);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.StartWithSpeech), true);
+            options.Parameters.Add(nameof(Lanyard.App.Components.AudioClips.AddEditAudioClipDialog.Presets),
+                (presetResult.Data ?? []).Select(x => x.Preset).ToList());
+        });
+
+        if (result.Value is not true)
+        {
+            return;
+        }
+
+        Result<List<AudioClip>> clipResult = await _audioClipService.ListAsync(_clipScope);
+        _audioClips = clipResult.Data ?? [];
+
+        if (_audioClips.Where(c => !before.Contains(c.Id)).OrderByDescending(c => c.CreateDate).FirstOrDefault() is AudioClip added
+            && rowIndex < _actionRows.Count)
+        {
+            _actionRows[rowIndex].AudioClipIdString = added.Id.ToString();
+        }
+    }
 
     // Off when the company doesn't have audio clips. A rule that already plays one keeps the
     // option so it still shows what it does (the play is refused when the rule runs).
@@ -712,7 +801,7 @@
     // Runs before OnInitializedAsync's first await, so the first render already shows the saved
     // rule. The static-option selects (trigger type, trigger event) don't pick up a value that
     // changes after they've rendered, so setting these after loading the kiosk list left an
-    // edited rule's Trigger Type showing "Game Status Change" whatever it really was.
+    // edited rule's Trigger type showing "Game status change" whatever it really was.
     private void ApplySavedRule(AutomationRule saved)
     {
         _ruleName = saved.Name;
@@ -773,8 +862,11 @@
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
         if (_audioClipsEnabled && scopeResult.IsSuccess && scopeResult.Data is not null)
         {
+            _clipScope = scopeResult.Data;
             Result<List<AudioClip>> clipResult = await _audioClipService.ListAsync(scopeResult.Data);
             _audioClips = clipResult.Data ?? [];
+            // A Manager adds clips at their own location, so they need one.
+            _canAddClips = _clipScope.IsAdmin || (_clipScope.IsManager && _clipScope.LocationId is not null);
         }
 
         if (Content != null)
@@ -817,6 +909,16 @@
                         displayElement.ValueKind == JsonValueKind.Number)
                     {
                         row.DisplayIndexString = displayElement.GetInt32().ToString();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Repeat", out JsonElement repeatElement) && repeatElement.ValueKind == JsonValueKind.Number)
+                    {
+                        row.ShowRepeat = ((Lanyard.Shared.Projection.Shows.ShowTriggerRepeat)repeatElement.GetInt32()).ToString();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("Priority", out JsonElement priorityElement) && priorityElement.ValueKind == JsonValueKind.Number)
+                    {
+                        row.ShowPriority = ((Lanyard.Shared.Projection.Shows.ShowTriggerPriority)priorityElement.GetInt32()).ToString();
                     }
                 }
                 else if (action.ActionType == AutomationActionTypes.DmxSceneControl)
@@ -1125,7 +1227,9 @@
                 {
                     TargetClientId = targetClientId,
                     ProjectionProgramId = Guid.Parse(row.ProjectionProgramIdString),
-                    DisplayIndex = int.TryParse(row.DisplayIndexString, out int displayIndex) ? displayIndex : (int?)null
+                    DisplayIndex = int.TryParse(row.DisplayIndexString, out int displayIndex) ? displayIndex : (int?)null,
+                    Repeat = Enum.TryParse(row.ShowRepeat, out Lanyard.Shared.Projection.Shows.ShowTriggerRepeat repeat) ? repeat : Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp,
+                    Priority = Enum.TryParse(row.ShowPriority, out Lanyard.Shared.Projection.Shows.ShowTriggerPriority priority) ? priority : Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal
                 });
             }
             else if (row.ActionType == AutomationActionTypes.DmxSceneControl)

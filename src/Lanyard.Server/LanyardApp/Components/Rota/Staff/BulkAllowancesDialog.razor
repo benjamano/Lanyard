@@ -18,14 +18,16 @@
 
             @if (rows is null)
             {
-                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                    <FluentSpinner />
-                    <FluentText>Loading...</FluentText>
-                </FluentStack>
+                <LyLoading Shape="LySkeletonShape.Table" Count="5">
+                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                        <FluentSpinner />
+                        <FluentText>Loading...</FluentText>
+                    </FluentStack>
+                </LyLoading>
             }
             else if (rows.Count == 0)
             {
-                <FluentText Class="bulk-muted">No time-off types use an allowance yet. Set them up under Rota &gt; Time Off Types.</FluentText>
+                <FluentText Class="bulk-muted">No time-off types use an allowance yet. Set them up under Rota &gt; Time off types.</FluentText>
             }
             else
             {

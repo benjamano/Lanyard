@@ -28,6 +28,7 @@ public class YoungWorkerService(
 
         return ctx.YoungWorkerStatuses
             .AsNoTracking()
+            .TagWith("Under-18 status rows for some people at one company, for the rota's young worker rules")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId && userIds.Contains(x.UserId) && x.DateOfBirth > cutoff);
     }
@@ -63,6 +64,7 @@ public class YoungWorkerService(
 
             YoungWorkerStatus? row = await ctx.YoungWorkerStatuses
                 .AsNoTracking()
+                .TagWith("One person's under-18 status row, for their profile")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == company && x.UserId == userId);
 
@@ -95,7 +97,10 @@ public class YoungWorkerService(
                 return Result<YoungWorkerStatusView?>.Fail(error!);
             }
 
-            YoungWorkerStatus? row = await ctx.YoungWorkerStatuses.FirstOrDefaultAsync(x => x.CompanyId == company && x.UserId == userId);
+            YoungWorkerStatus? row = await ctx.YoungWorkerStatuses
+                .TagWith("One person's under-18 status row, to set, change or remove their date of birth")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.CompanyId == company && x.UserId == userId);
 
             if (dateOfBirth is not DateOnly newDateOfBirth)
             {
@@ -148,6 +153,7 @@ public class YoungWorkerService(
 
             Dictionary<string, YoungWorkerStatus> rows = await ctx.YoungWorkerStatuses
                 .AsNoTracking()
+                .TagWith("Under-18 status rows at a company, for the rota's young worker rules")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && x.DateOfBirth > cutoff)
                 .ToDictionaryAsync(x => x.UserId);
@@ -210,6 +216,7 @@ public class YoungWorkerService(
 
         List<YoungWorkerStatus> expired = await ctx.YoungWorkerStatuses
             .IgnoreQueryFilters()
+            .TagWith("Under-18 status rows for people who have turned 18, to delete them")
             .TagWithCallSite()
             .Where(x => x.DateOfBirth <= cutoff)
             .ToListAsync(cancellationToken);
@@ -233,6 +240,7 @@ public class YoungWorkerService(
         {
             UserProfile? editor = await ctx.Users
                 .AsNoTracking()
+                .TagWith("The user who last edited a young worker row, to show their name")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == editorId);
 
@@ -269,6 +277,7 @@ public class YoungWorkerService(
 
         List<int> userCompanies = await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Companies the user belongs to through their locations, to check the manager may edit their date of birth")
             .TagWithCallSite()
             .Where(x => x.UserId == userId && x.Location!.IsActive)
             .Select(x => x.Location!.CompanyId)
@@ -291,6 +300,7 @@ public class YoungWorkerService(
          where userRole.UserId == userId && role.Name == "Admin"
          select userRole.UserId)
             .AsNoTracking()
+            .TagWith("Whether the user has the Admin role")
             .TagWithCallSite()
             .AnyAsync();
 }

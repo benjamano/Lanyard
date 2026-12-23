@@ -1,21 +1,24 @@
 <HelpTab>
     <FluentText>
-        <a href="/manage/rota/requests">Shift Requests</a> lists everything waiting for you at the location,
-        in three groups.
+        <a href="/manage/rota/requests">Shift requests</a> lists everything waiting for you at the location,
+        in three groups. A request has <strong>Approve</strong> and <strong>Reject</strong>, and either one
+        asks you to confirm first, with room for a note the person will see. A request that can't be approved
+        says why and has only <strong>Reject</strong>.
     </FluentText>
 
-    <HelpSection Title="Can't make it">
+    <HelpSection Title="Call-offs">
         <FluentText>
-            Someone has said they can't work a shift. <strong>Let them off</strong> makes the shift open, and
-            everyone who could work it is told. <strong>Keep them on</strong> leaves them on it. Call-offs always
+            Someone has said they can't work a shift. <strong>Approve</strong> makes the shift open, and
+            everyone who could work it is told. <strong>Reject</strong> leaves them on it. Call-offs always
             come to a manager.
         </FluentText>
     </HelpSection>
 
     <HelpSection Title="Open shifts asked for">
         <FluentText>
-            Each open shift shows who has asked for it. Select <strong>Give it to them</strong> for one person,
-            or <strong>No</strong> to turn a request down.
+            Each open shift shows who has asked for it. <strong>Approve</strong> gives the shift to that person,
+            and anyone else who asked for it is told it went to someone else. <strong>Reject</strong> turns that
+            one person down and leaves the shift open.
         </FluentText>
         <FluentText>
             Requests are checked again when you decide. If the person can no longer work it (for example someone
@@ -25,7 +28,8 @@
 
     <HelpSection Title="Swaps agreed">
         <FluentText>
-            Two people have agreed to swap shifts. Select <strong>Approve swap</strong> or <strong>Turn down</strong>.
+            Two people have agreed to swap shifts. <strong>Approve</strong> swaps the two shifts straight away
+            and tells both people. <strong>Reject</strong> leaves each of them on their own shift.
         </FluentText>
     </HelpSection>
 
@@ -40,9 +44,10 @@
                 both people agree.</li>
         </ul>
         <FluentText>
-            To offer a shift yourself, open it on the Rota Builder and choose <strong>Open up for cover</strong>.
-            If a request can't be decided, for example because the person is missing required training, the
-            card says why.
+            To offer a shift yourself, open it on the Rota builder and choose <strong>Open up for cover</strong>.
+            If a request can't be approved, for example because the person is missing required training, the
+            card says why and only offers <strong>Reject</strong>. One that involves your own shift has neither
+            button, unless you are an admin: another manager needs to decide it.
         </FluentText>
     </HelpSection>
 </HelpTab>

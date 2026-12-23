@@ -465,7 +465,7 @@
     "details": [
       "Managers can put a shift on the rota with nobody on it yet: choose \"Open shift\" as the staff member, or use the new Open shifts row at the top of the Rota Builder. When it's published, everyone who could work it (right position, not already working, not booked off) gets a notification.",
       "If someone calls in sick, click their shift on the Rota Builder and choose \"Open up for cover\". They're taken off it and told, and it's offered to everyone who could cover.",
-      "Staff see open shifts under My Shifts > Up for grabs and can ask for one. By default a manager decides who gets it; each location can switch that off so the first person to pick it up gets it.",
+      "Staff see open shifts under My Shifts > Open shifts and can ask for one. By default a manager decides who gets it; each location can switch that off so the first person to pick it up gets it.",
       "Staff can say \"Can't make it\" on one of their shifts, with a reason. A manager decides; if they agree, the shift becomes open and is offered to everyone who could cover it.",
       "Staff can ask to swap a shift. Colleagues who could work it are told and can offer one of their own shifts in return; the person picks the offer they want. Where the location needs approval, a manager then approves the swap, and both shifts change hands at once.",
       "New Manage > Rota > Shift Requests page for managers, with pick-ups, call-offs and agreed swaps waiting at their location, and the switch for whether pick-ups and swaps need approval. The Rota menu badge now counts these as well as time-off requests. Managers can't approve requests involving their own shifts.",
@@ -493,7 +493,7 @@
       "Every location now has a team channel (for example \"Peterborough team\") and every company an everyone channel. You're in the channels for wherever you work, and they update by themselves when that changes. New starters can read back through the channel's history.",
       "Managers can pin posts in their location's channel, either an existing message or a new post written under Manage > Chat Channels; admins can do this in any channel. Pinned posts stay at the top of the channel and at the top of the Chat page, and everyone in the channel gets a notification.",
       "Managers can remove any message in their location's channel (it shows as \"Removed by a manager\"), and can switch off staff posting there if a channel is being misused. Manage > Chat Channels lists recent removals.",
-      "When a shift is opened up for cover or someone asks for a swap, a card appears in that location's channel showing whether it's still up for grabs, with a link to pick it up or offer a swap.",
+      "When a shift is opened up for cover or someone asks for a swap, a card appears in that location's channel showing whether it is still available, with a link to pick it up or offer a swap.",
       "New notification settings for channel messages (off by default) and pinned posts (on by default).",
       "Only the person who started a group, or a manager or admin in it, can now rename the group or add people to it. Everyone else can still post, mute it or leave.",
       "Chat is now kept for two years. Messages older than that are deleted automatically (pinned posts stay until they're unpinned), along with reports two years after they were dealt with.",
@@ -573,7 +573,7 @@
     "releaseDate": "2026-09-29",
     "summary": "Managers can now update positions, contract requirements and time-off allowances for many staff at once.",
     "details": [
-      "On a phone, the Shifts button in the bottom bar now stays highlighted when you open your time off or shifts up for grabs, not just your upcoming shifts.",
+      "On a phone, the Shifts button in the bottom bar now stays highlighted when you open your time off or open shifts, not just your upcoming shifts.",
       "Added a new Staff page under Manage > Rota that lists everyone at your company with their positions, contract and personal allowances.",
       "Tick people (or \"Select everyone\"), then add, remove or replace their positions and choose their primary position in one go.",
       "Set, keep or reset (inherit) each contract requirement for everyone selected, such as minimum and maximum hours per week.",
@@ -656,7 +656,7 @@
     "details": [
       "Positions can now require training. Under Manage > Rota > Positions, open a position's settings and tick the courses someone must pass before they can work it, such as Laser Arena Marshalling for Marshals.",
       "Staff can't pick up an open shift, or take one in a swap, for a position until they've passed its required courses. For a course that has to be renewed, the pass must still be in date on the day of the shift.",
-      "Up for grabs still shows those shifts, with the reason and a button that goes straight to the course.",
+      "Open shifts still shows those shifts, with the reason and a button that goes straight to the course.",
       "Open-shift and swap notifications only go to people who have the training. A pending request from someone without it can't be approved until they've done the course.",
       "Managers can still put anyone on the rota. Saving a shift for someone who is missing the training shows a warning instead of stopping you.",
       "The rota builder marks upcoming shifts whose person is missing the position's training with a graduation-cap icon. Hover over it, or on a phone read the line under the shift, to see which course. Opening the shift explains it too.",
@@ -1146,7 +1146,7 @@
   {
     "version": "1.4.42",
     "releaseDate": "2026-11-27",
-    "summary": "Safer rotas for staff under 18, easier staff phone set-up, live dashboard views, clearer dark-mode text dividers, more flexible automation music controls and kiosk volume and EQ on dashboards.",
+    "summary": "Safer rotas for staff under 18, easier staff phone set-up, live dashboard views, clearer dark-mode text dividers, kiosk volume and EQ, more flexible automation music controls and projection programs that wait for a laser game.",
     "details": [
       "Mark staff who are under 18 (Managers and Admins): on a person's Rota tab under Manage > Users, the new Under 18 section takes their date of birth and shows when they turn 18 and, for anyone under 16, when they're over school leaving age. It's only kept for staff under 18 and deleted on their 18th birthday, and staff can't see it.",
       "Staff now shows who is currently marked as under 18, and Rota Settings has a new choice for the night hours staff under 18 can't work: 22:00 to 06:00, or 23:00 to 07:00 if their contract says so.",
@@ -1165,16 +1165,495 @@
       "Dividers in text widgets are now easy to see in dark mode, both on the kiosk screen and while editing. Opening a text widget to edit it no longer removes the dividers already in it.",
       "Coming back to Lanyard on a phone after pressing the home button now reconnects in about a second, instead of showing Reconnecting for a minute or more. If the phone's network is still waking up, it reconnects within a few seconds of the network coming back.",
       "View any dashboard live from the Dashboards page: select View on its card to open it on its own page, working just as it does on a home screen. Full screen fills the screen with it (press Esc to leave), handy for a spare monitor or TV. Managers and Admins can also select Open live in the dashboard designer.",
-      "The Now playing dashboard widget can now show the kiosk's volume slider and EQ button: turn on Show volume and EQ in the widget's settings. They work the same as on the Music page."
+      "The Now playing dashboard widget can now show the kiosk's volume slider and EQ button: turn on Show volume and EQ in the widget's settings. They work the same as on the Music page.",
+      "Projection programs have a new Wait for Game step (Managers and Admins, on Projection). It holds the program until a laser kiosk's game gets ready, starts, ends, or has a set number of seconds left, and keeps the previous screen up meanwhile. One program can now run your attract loop, the live scoreboard and the results with no automation rules. Give Up After moves on anyway if the game never comes.",
+      "Projection Control and the Projection Status widget show what a Wait for Game step is waiting for, and warn when its laser kiosk isn't sending game updates.",
+      "Steps can be added to a projection program without dragging: each step in the toolbox has an Add button that puts it at the end. The program editor now uses the full width on a phone.",
+      "Fixed: a setting added to a projection step that was already saved could be lost when the program was saved again."
     ]
   },
   {
     "version": "1.4.43",
     "releaseDate": "2026-11-28",
-    "summary": "Watch a kiosk's camera live from the Clients page.",
+    "summary": "Watch a kiosk's camera live from the Clients page, and gun names show on the laser scoreboard widget.",
     "details": [
       "Added a Live camera button on the Clients page for kiosks with a camera or capture card plugged in. It shows that camera live in a dialog, with a picker when there's more than one camera.",
-      "A kiosk already showing the same camera in a Live Capture step keeps working while you watch."
+      "A kiosk already showing the same camera in a Live Capture step keeps working while you watch.",
+      "The laser scoreboard dashboard widget's Name column was blank. It now shows each player's gun, such as Gun 4, and sorting by Name puts guns in number order."
+    ]
+  },
+  {
+    "version": "1.4.44",
+    "releaseDate": "2026-11-28",
+    "summary": "Show a kiosk's camera live on a dashboard, past games on the Laser game status card, and a solo layout for the laser scoreboard.",
+    "details": [
+      "New Live capture dashboard widget (under Kiosks & projection). Pick a camera or capture card plugged into any of your kiosks and it plays live in the tile, the same picture a projection Live Capture step shows.",
+      "On a kiosk screen it plays straight away and keeps trying on its own if the camera drops out. On a signed-in dashboard only Admins and Managers see the picture.",
+      "Sound is off unless you turn on Play the camera's sound. In a browser it then starts muted, with a speaker button to turn it on. Fill the tile crops the picture to fill the tile instead of showing bars.",
+      "While you edit a dashboard the tile shows the camera's name instead of the picture, so the camera only switches on when you preview or view the dashboard.",
+      "The Laser Scoreboard dashboard widget now follows the game mode: solo games show one blue Solo list ranked by score instead of putting everyone under Red Team. Team games still show Red Team and Green Team. Kiosks need client 1.0.50 or later to report the mode.",
+      "The Laser game status dashboard card can now list the kiosk's past games: turn on Show past games in its settings and choose How many games. Each game shows when it started, which team won, both teams' scores and how many players there were, and a new game appears as soon as it finishes. Equal team totals show as a Draw, and when nobody was on a team the gun with the top score wins."
+    ]
+  },
+  {
+    "version": "1.4.45",
+    "releaseDate": "2026-11-28",
+    "summary": "Record a real laser game on a kiosk and replay it later, to test scoreboards, screens and lights without anyone playing.",
+    "details": [
+      "New Record / replay games button on the Clients page (Admins). Record a real laser game as it happens, stopping after the next game ends or when you press Stop recording, with an optional note. The recording uploads to a Packet captures folder in File Manager.",
+      "Replay any recording on a kiosk at real speed or 2, 5 or 10 times faster. The kiosk's scoreboards, dashboards and screens follow it exactly as they did the real game, and the laser game status and scoreboard widgets show a Replay badge.",
+      "A replay never counts as a real game: nothing is added to the Hall of Fame, game history, top scores or insights. A replay can't start during a real game, and a real game starting on the arena stops a replay straight away.",
+      "Turn on Run automation rules to test lights, sound and screens with a replay. Those runs are logged in each rule's history as test runs, labelled packet replay by you, and don't raise Operations alerts.",
+      "A kiosk's row on the Clients page shows Recording or Replaying while it's doing either. Kiosks need client 1.0.51 or later."
+    ]
+  },
+  {
+    "version": "1.4.45",
+    "releaseDate": "2026-11-28",
+    "summary": "Type an announcement and have a voice say it over the music.",
+    "details": [
+      "Add clip on Audio Clips now has Type an announcement: type what to say, choose one of nine British voices, set the speed and pitch, and press Preview to hear it.",
+      "Announcements play, schedule and work in automation rules just like uploaded clips. Pair one with Time remaining drops below to call a two minute warning in a laser tag game.",
+      "Kiosks now download the clips their automation rules play ahead of time, so they start right on the moment.",
+      "The voices run on the Lanyard server itself, so the words aren't sent to anyone else."
+    ]
+  },
+  {
+    "version": "1.4.46",
+    "releaseDate": "2026-11-28",
+    "summary": "Save voice presets for typed announcements.",
+    "details": [
+      "Audio Clips has a new Voice presets section: save a voice with its speed and pitch, such as an Arena announcer or a Party host, and preview it.",
+      "When typing an announcement, choose a preset as its voice. Change the preset later and every announcement using it is spoken again, and kiosks fetch the new version.",
+      "Presets can be for every location (Admins) or one location (that location's Managers), like clips."
+    ]
+  },
+  {
+    "version": "1.4.47",
+    "releaseDate": "2026-11-28",
+    "summary": "Effects and ready-made voice presets for announcements.",
+    "details": [
+      "Voice presets now have an Effect: Arena echo for a big sports-hall sound, Hall reverb, Radio for a walkie-talkie crackle, or Robot.",
+      "Start a new preset from Arena announcer, Party host, Radio or Robot, then change anything you like.",
+      "Changing a preset's effect speaks every announcement using it again."
+    ]
+  },
+  {
+    "version": "1.4.48",
+    "releaseDate": "2026-11-28",
+    "summary": "Announcements with live party and game details.",
+    "details": [
+      "Insert a live part into a typed announcement: the birthday child's first name, the party welcome or what's next, the game's time left or the team in the lead, and more. They're filled in at the moment it plays, for the party in that kiosk's room.",
+      "Add a sentence to say instead for when there's nothing to fill in, such as when no party is on.",
+      "Party settings has a new Announcements switch, Speak the birthday child's first name in announcements. It's off to start with and separate from screens.",
+      "In an automation rule, game parts describe the trigger kiosk's game, so \"{game.live-leading-team} are winning with {game.live-time-left} to go!\" works on the arena speakers.",
+      "Live announcements need kiosk version 1.0.51; older kiosks say the other sentence."
+    ]
+  },
+  {
+    "version": "1.4.49",
+    "releaseDate": "2026-11-28",
+    "summary": "Announce: type something and have it spoken now, from your phone.",
+    "details": [
+      "New Announce page under Music: type what to say, choose a voice or preset, tick the kiosks and select Speak now. It works well on a phone.",
+      "For Admins, Managers and anyone with the CanPlayAudioClips role, at their own location. What was said shows in Recently played on Audio Clips for 30 days, with who said it.",
+      "Automation rules: New announcement… under Play Audio Clip types an announcement without leaving the rule.",
+      "Typed announcements need kiosk version 1.0.51."
+    ]
+  },
+  {
+    "version": "1.4.50",
+    "releaseDate": "2026-11-28",
+    "summary": "Checklist readings can have an acceptable range, a reading outside it alerts a manager, and each task has a readings history.",
+    "details": [
+      "A number task on a checklist, such as a fridge temperature, can have a lowest and highest acceptable reading",
+      "A reading outside the range shows a warning before and after it's ticked, on a phone, the clock-in terminal and kiosk checklist cards, with an optional note to say what was done",
+      "Each task chooses whether a reading outside its range raises an Operations Alert and notifies the location's Managers, raises an alert only, or is just flagged on the task",
+      "The alert clears itself when a reading inside the range is recorded for that task the same day",
+      "Fixed kiosk checklist cards checking the wrong location's Checklists switch",
+      "Each number task has a readings history for Managers and Admins: a chart and a list of every reading for up to 3 months, each marked in range, too high or too low, with a CSV export"
+    ]
+  },
+  {
+    "version": "1.4.40",
+    "releaseDate": "2026-11-26",
+    "summary": "Managers are told when a party change leaves the built rota with the wrong party staff.",
+    "details": [
+      "When a party or private hire is booked, moved, changed or cancelled after the rota for its day was built (today or the next 14 days), a Party staffing out of date alert appears on Operations alerts and the company's Admins and the location's Managers get a push.",
+      "Rerun Auto-build for that day, on the alert or on the party, opens the rota with Auto-build ready for just that day. The alert clears itself once the day matches the bookings again.",
+      "A published shift for a cancelled or moved party is never changed for you: the alert names it so you can change it on the rota and publish.",
+      "Bookings brought in, moved or cancelled by the Just Step booking import are checked the same way, once per import, so a season of new bookings is a single push rather than one per day.",
+      "Changing Party staffing on Party Settings checks today and the next 14 days the same way. Turn the push off under Notifications if you'd rather only see the alert.",
+      "The Just Step Online booking import now only brings bookings in at locations that have Parties switched on, and the Booking Import page is hidden while Parties is off.",
+      "A failed booking import now shows as Booking import failed on the Alerts page, with an Open Booking Import link."
+    ]
+  },
+  {
+    "version": "1.4.51",
+    "releaseDate": "2026-11-28",
+    "summary": "A kiosk's camera can be shown by its own projection and watched from dashboards at the same time.",
+    "details": [
+      "A projection Live Capture step showing a camera or capture card on its own kiosk no longer locks everyone else out of it, so a dashboard's Live capture widget and the Clients page Live camera can watch while the projection shows it.",
+      "When a kiosk can't start its camera or capture card, the Live capture widget, the Clients page Live camera and the Live Capture step now say so straight away, instead of waiting 20 seconds and saying the camera didn't respond.",
+      "The message suggests the likely cause: a capture card whose source device is switched off, or a camera another app is using.",
+      "Live camera pictures are sharper: the picture is sent at a higher quality where the network allows.",
+      "Kiosks now try a busy camera again for a few seconds before giving up, and open it once instead of twice."
+    ]
+  },
+  {
+    "version": "1.4.52",
+    "releaseDate": "2026-11-29",
+    "summary": "Live camera pictures keep their shape.",
+    "details": [
+      "A kiosk's camera or capture card is no longer squashed into 4:3 when the first screen to show it is a 4:3 projector. It's always captured in widescreen and each screen gets it at the right shape, with bars where needed."
+    ]
+  },
+  {
+    "version": "1.4.53",
+    "releaseDate": "2026-11-29",
+    "summary": "Capture cards open in widescreen more reliably.",
+    "details": [
+      "A capture card that offers both widescreen and 4:3 modes is now asked for its widescreen 1080p mode, instead of sometimes opening in a 4:3 mode and squashing the picture."
+    ]
+  },
+  {
+    "version": "1.4.54",
+    "releaseDate": "2026-11-29",
+    "summary": "Capture cards stay in widescreen after a kiosk restarts.",
+    "details": [
+      "Kiosks now open a capture card once, straight in its widescreen mode, and ask it to switch if it comes up in a smaller one. This is to stop a card opening in a small 4:3 mode after the kiosk restarts, which only came right once something else, like the Windows Camera app, had opened it."
+    ]
+  },
+  {
+    "version": "1.4.55",
+    "releaseDate": "2026-11-29",
+    "summary": "Solo laser games no longer show a team as the winner.",
+    "details": [
+      "In the Laser Game Status widget's past games, a solo game now shows the top gun as the winner (for example \"Gun 7 won\", marked Solo) instead of \"Red won\". Hall of Fame team totals also leave solo games out, and a projection screen showing the last game's winner names the top gun after a solo game."
+    ]
+  },
+  {
+    "version": "1.4.56",
+    "releaseDate": "2026-11-29",
+    "summary": "Dashboard buttons can show an icon.",
+    "details": [
+      "Button widgets now have an Icon setting in the dashboard designer. Pick from a set of icons (play, stop, megaphone, lights and more) to show one with the button's label, or on its own if the label is left blank."
+    ]
+  },
+  {
+    "version": "1.4.57",
+    "releaseDate": "2026-11-29",
+    "summary": "The What's On Today widget scrolls to the party that's on now.",
+    "details": [
+      "Later in the day the What's On Today dashboard widget scrolls its list to the most recent party to start (or the next one, before any have started), instead of starting at the parties from hours ago. Earlier parties still running stay above it, and parties under way are marked \"On now\"."
+    ]
+  },
+  {
+    "version": "1.4.58",
+    "releaseDate": "2026-11-29",
+    "summary": "Projection videos can play to the end, and songs can be queued to play next and reordered on a dashboard.",
+    "details": [
+      "On the Music page, a song's ⋯ menu now has Play next and Add to queue. Added songs play before the playlist carries on from where it was, and are marked Added in Up next.",
+      "New Up next dashboard widget: the songs a kiosk plays next. Songs people added can be dragged into a new order, moved with the arrow buttons, or removed.",
+      "Play a Video steps in projection programs have a new Wait Until Video Ends switch. With it on, the program stays on the step until the video finishes, then moves on, instead of cutting the video off after a set time. A briefing started from a dashboard button now plays in full, then its window closes and the screen goes back to what it normally shows.",
+      "Pausing a projection program now pauses the video on screen too, and resuming carries on from the same point."
+    ]
+  },
+  {
+    "version": "1.4.59",
+    "releaseDate": "2026-11-29",
+    "summary": "A Song search dashboard widget for playing or queueing any song.",
+    "details": [
+      "New Song search dashboard widget: find a song by name or album and play it now, play it next, or add it to the queue. It can search one playlist instead of the whole library, and is off on kiosk screens unless you allow it."
+    ]
+  },
+  {
+    "version": "1.4.60",
+    "releaseDate": "2026-11-29",
+    "summary": "A Soundboard dashboard widget for playing audio clips with one tap.",
+    "details": [
+      "New Soundboard dashboard widget: big buttons that play the audio clips you choose on a kiosk, with a Stop button while one plays. It can play on whichever kiosk is showing the dashboard."
+    ]
+  },
+  {
+    "version": "1.4.61",
+    "releaseDate": "2026-11-29",
+    "summary": "An All kiosks' music dashboard widget, with Pause all and Resume all.",
+    "details": [
+      "New All kiosks' music dashboard widget: what every kiosk at a location (or all of them) is playing, with play and pause for each and Pause all / Resume all after a confirm."
+    ]
+  },
+  {
+    "version": "1.4.62",
+    "releaseDate": "2026-11-29",
+    "summary": "A Music schedule today dashboard widget.",
+    "details": [
+      "New Music schedule today dashboard widget: today's parts of the day at a location with what each plays, a 24-hour bar with the time now, and where each kiosk is in the schedule."
+    ]
+  },
+  {
+    "version": "1.4.63",
+    "releaseDate": "2026-11-29",
+    "summary": "A Beat pulse dashboard widget that shows the song's tempo.",
+    "details": [
+      "New Beat pulse dashboard widget: the tempo of the song a kiosk is playing, with a light that pulses (or counts 1 2 3 4) on the beat."
+    ]
+  },
+  {
+    "version": "1.4.64",
+    "releaseDate": "2026-11-29",
+    "summary": "Groundwork for rebuilt projection shows: existing projection programs are converted automatically.",
+    "details": [
+      "Projection programs are now stored as shows made of scenes, ready for the new show player and editor. Every existing program is converted automatically when the app starts and keeps its id, so kiosk assignments, automations, buttons and widgets carry on working. Nothing changes on screen yet."
+    ]
+  },
+  {
+    "version": "1.4.65",
+    "releaseDate": "2026-11-29",
+    "summary": "A new show player for projection screens: smooth transitions, layouts, and screens that carry on where they were after a reload.",
+    "details": [
+      "Projection screens now play shows with a new player. Scenes can fade, slide or zoom in, and can be split into layouts (split screen, lower third, L-shape, picture in picture, grid) with text, titles, pictures, videos, dashboards and live cameras in each part.",
+      "Text sizes itself to fit its space, and live data (like today's top score or the birthday child's name) can sit inside any sentence.",
+      "The next scene's pictures and videos load in the background, so scenes change without a blank gap.",
+      "If a kiosk's screen reloads or briefly loses its connection, the show carries on from the scene it was on instead of starting again.",
+      "Stop on the Projection Control page now clears the screen, like the Stop button on dashboards, instead of leaving the last picture frozen.",
+      "Existing programs look the same, except that their text now grows to fill the screen."
+    ]
+  },
+  {
+    "version": "1.4.66",
+    "releaseDate": "2026-11-29",
+    "summary": "A new Show Studio for building what projection screens play, with a live preview.",
+    "details": [
+      "Projection Programs is now Shows (Kiosks > Shows). Build a show from scenes: pick a layout, then put a title, text, picture, video, dashboard or live camera in each part, over a colour, picture or video background.",
+      "A big preview shows the selected scene as screens will, with today's live data filled in. Scenes sit in a filmstrip underneath: drag to reorder, or copy and delete them from there.",
+      "Choose how each scene moves on (after a set time, when its video ends, when something happens in a laser game, or only when someone presses Next) and how it comes on (cut, fade, slide or zoom).",
+      "Changes save as you go, with Undo. Screens keep playing the last published version until you select Publish, and Discard throws unpublished changes away.",
+      "Shows can be renamed and duplicated, and deleting one asks first.",
+      "The Projection Templates page has gone: shows don't need templates."
+    ]
+  },
+  {
+    "version": "1.4.67",
+    "releaseDate": "2026-11-29",
+    "summary": "Schedules for projection screens, and triggered shows that hand the screen back where it was.",
+    "details": [
+      "Each kiosk screen can now have a schedule: select Set times beside it on the kiosk's projection tab to play other shows on chosen days and times, such as a party show at weekends. The screen switches over at the end of its current scene.",
+      "When a button or automation plays a show on a screen, the screen goes back to its usual show afterwards from the scene it was on, instead of starting it again.",
+      "The Start Projection Program automation action can now say whether the show plays once or until it's stopped, and give it a high priority so a normal start can't cut into it. Existing rules carry on as before."
+    ]
+  },
+  {
+    "version": "1.4.68",
+    "releaseDate": "2026-11-30",
+    "summary": "Clocks, countdowns, QR codes, picture slideshows, and scenes that only show at the right time.",
+    "details": [
+      "Show scenes can now hold a clock, a countdown to a time of day (such as doors opening), a QR code for a web address, or a slideshow of pictures.",
+      "A scene can have conditions under When it shows: a time of day, days, a laser game running, opening hours, or a party being on. Screens skip it whenever they don't hold, so a party welcome only appears during parties."
+    ]
+  },
+  {
+    "version": "1.4.69",
+    "releaseDate": "2026-11-30",
+    "summary": "Start a show from a ready-made one, and try it on a real screen before publishing.",
+    "details": [
+      "New show now offers ready-made shows to start from: Leaderboard loop, Party welcome, Game in progress, and Opening hours and things to do, as well as Blank.",
+      "Play on a screen (in the Show Studio's … menu) plays a show on a chosen kiosk screen straight away, including the unpublished draft, so you can check it on the real screen before publishing."
+    ]
+  },
+  {
+    "version": "1.4.70",
+    "releaseDate": "2026-11-30",
+    "summary": "Screens play whole scenes when a kiosk loses the server (kiosk 1.0.52).",
+    "details": [
+      "Kiosks on 1.0.52 or later keep playing a screen's show offline with its layouts, pictures, slideshows, clocks, countdowns, QR codes and transitions, instead of just its text and videos.",
+      "Offline, a scene that moves on when its video ends now waits for the video to finish, as it does online.",
+      "Kiosks now also keep the show's pictures in their offline cache, within the same cache limit as videos."
+    ]
+  },
+  {
+    "version": "1.4.71",
+    "releaseDate": "2026-12-01",
+    "summary": "The Lanyard phone app keeps your shifts so you can see them with no signal.",
+    "details": [
+      "In the Lanyard app for iPhone and Android, your published shifts for the next six weeks are saved on your phone each time you open it. With no signal, the app shows them laid out as on My Shifts, with when they were last updated, instead of a connection error, and goes back to the full app when the signal returns.",
+      "Only your own shifts are saved, never their notes, and signing out removes them from the phone. Nothing can be changed or requested while offline.",
+      "In the app, notifications are the phone's own: turn them on from Account Management as usual, and tapping one opens the page it's about. The phone appears under Your devices as the Lanyard app.",
+      "Account Management has a new Delete Your Account section: you can ask for your account to be deleted, and an administrator approves (erasing your personal details) or declines it. Admins are notified, and see waiting requests on Users, on the person's page and as an operations alert where those are on.",
+      "Once the Lanyard app is in the App Store and Google Play, the install steps on iPhones and Android phones link straight to it."
+    ]
+  },
+  {
+    "version": "1.4.72",
+    "releaseDate": "2026-12-02",
+    "summary": "Face ID and fingerprint sign-in work in the Android app, which now has the Lanyard icon.",
+    "details": [
+      "In the Lanyard app for Android, Face ID & Fingerprint Sign-in can now be set up from Account Management and used on the sign-in page, as in Chrome. Passkeys already set up in Chrome on the same phone work in the app too.",
+      "If the phone's Android System WebView is too old for it, the app now says to update it, instead of telling you to open Lanyard on your phone.",
+      "The Android app's icon, on the home screen and beside its notifications, is now the Lanyard λ instead of a placeholder."
+    ]
+  },
+  {
+    "version": "1.4.73",
+    "releaseDate": "2026-12-02",
+    "summary": "The privacy policy now covers the Lanyard app and how to delete your account.",
+    "details": [
+      "The privacy policy lists everything Lanyard keeps (including chat messages, uploads, training, bookings and notification devices), what the iPhone and Android apps store on your phone, and the services that handle data for Lanyard.",
+      "It has a new Deleting your account section explaining how to ask for your account to be deleted, what is erased and what stays without your name.",
+      "Approving someone's account deletion no longer fails, or deletes the venue's lighting fixtures, when that person had set up or edited DMX fixtures; the fixtures stay without their name."
+    ]
+  },
+  {
+    "version": "1.4.74",
+    "releaseDate": "2026-12-02",
+    "summary": "The iPhone app fills the screen properly, and Chat fits on phones.",
+    "details": [
+      "In the Lanyard iPhone app, the white strips above and below the page are gone: the header's colour runs up behind the clock and battery, the bottom bar runs down behind the home indicator, and Chat and Logout no longer sit in the screen's rounded corners. Needs the app update that comes with it.",
+      "The scroll bar no longer flashes down the right-hand side of pages in the iPhone app, and the side menu's close button stays clear of the clock.",
+      "On phones, Chat no longer runs off the right-hand side of the screen, so the New button and the end of each message preview are visible again."
+    ]
+  },
+  {
+    "version": "1.4.75",
+    "releaseDate": "2026-12-02",
+    "summary": "The Just Step booking import now says when Just Step wants the account's email verified.",
+    "details": [
+      "If Just Step Online holds the import's account on its \"Verify your email address\" page, the failed import run and its alert now say so and explain how to clear it, instead of a general error.",
+      "Imports that fail because Just Step is busy or its pages changed are no longer shown as Login failed; that label is now only used when the email or password is rejected."
+    ]
+  },
+  {
+    "version": "1.4.76",
+    "releaseDate": "2026-12-02",
+    "summary": "Kiosk screens showing a single scene on repeat no longer reload every few seconds.",
+    "details": [
+      "A kiosk show with one scene used to redraw that scene each time its duration ran out (every 10 seconds by default), restarting live cameras and reloading dashboards, notes included. The scene now stays on screen as it is until the show moves to a different scene. Pressing Skip still redraws it, if a screen needs a refresh.",
+      "This applies while a kiosk is connected to Lanyard. A kiosk playing its offline copy of a show still redraws the scene each time, until a later kiosk update."
+    ]
+  },
+  {
+    "version": "1.4.77",
+    "releaseDate": "2026-12-02",
+    "summary": "The Christmas theme no longer has Christmas lights or falling snow.",
+    "details": [
+      "The string of twinkling Christmas lights on the top card of each page has gone, and so has the falling snow. Cards still get a layer of snow on top.",
+      "Fixed the Halloween theme's pumpkins, bats and cobwebs not showing, caused by a mistake in the theme's stylesheet."
+    ]
+  },
+  {
+    "version": "1.4.78",
+    "releaseDate": "2026-12-03",
+    "summary": "Kiosk music copes better with a busy PC.",
+    "details": [
+      "Music on kiosks is less likely to skip when the PC is busy with video or projection (needs kiosk client 1.0.53)"
+    ]
+  },
+  {
+    "version": "1.4.79",
+    "releaseDate": "2026-12-03",
+    "summary": "The privacy policy now covers health information.",
+    "details": [
+      "The privacy policy now says that Lanyard holds sickness absence, and that party bookings hold the birthday child's name and age and any allergy or dietary notes."
+    ]
+  },
+  {
+    "version": "1.4.80",
+    "releaseDate": "2026-12-03",
+    "summary": "The Christmas theme is now just falling snow.",
+    "details": [
+      "Falling snow is back in the Christmas theme, and cards no longer have a layer of snow on top."
+    ]
+  },
+  {
+    "version": "1.4.81",
+    "releaseDate": "2026-12-04",
+    "summary": "Pop-up messages no longer cover the clock in the iPhone app.",
+    "details": [
+      "In the Lanyard iPhone app, pop-up messages now appear below the clock and battery instead of overlapping them.",
+      "In the same app, the Feedback and What's new panels now open below the header instead of over it."
+    ]
+  },
+  {
+    "version": "1.4.84",
+    "releaseDate": "2026-12-15",
+    "summary": "The iPhone and Android app now opens on the sign-in screen, welcomes you on your first sign-in, and no longer shows pop-ups.",
+    "details": [
+      "The Lanyard app from the App Store or Google Play goes straight to the sign-in screen instead of the Lanyard homepage.",
+      "The first time you sign in on a phone, a few short welcome screens help you turn on notifications and set up Face ID or fingerprint sign-in. Every step can be skipped.",
+      "The app no longer shows pop-ups on its own, such as the install and notification reminders or the rating question.",
+      "Feedback in the app is now under Send feedback in the menu."
+    ]
+  },
+  {
+    "version": "1.4.85",
+    "releaseDate": "2026-12-16",
+    "summary": "Kiosks stay confirmed for longer between uses.",
+    "details": [
+      "A kiosk now stays confirmed for 24 hours after it was last used, up from 12, so text you can edit on the screen is less likely to say the screen \"couldn't be confirmed as a kiosk\"."
+    ]
+  },
+  {
+    "version": "1.5.0",
+    "releaseDate": "2026-12-22",
+    "summary": "A new look for Lanyard: a new design with a new menu, home page and search.",
+    "details": [
+      "Everyone gets the new look from this version. To go back to the old one on the device you're using, turn on Use the classic look under Appearance in Account Management. The classic look has the same switch at the top of every page, to come back.",
+      "It has a cleaner design in light and dark, a reorganised menu, and search: press Ctrl+K (⌘K on a Mac) to jump to any page.",
+      "It still looks like Lanyard: the Lanλard name and your company's colour sit at the top of the menu, along the top of a phone and behind your greeting on the home page.",
+      "The new look has Lanyard's own drawn λ, a staff badge at the top of Home for staff on a phone, badges to tap on clock-in terminals (your badge swings as you clock in), a tick when you publish the rota, and a ring on Checklists that closes when the day's checklists are done.",
+      "In the iPhone and Android app, the new look has a new first run: a welcome screen, a \"Where do you work?\" list that fills the screen with your company's colour, sign-in in that colour, then your badge to finish (notifications, Face ID or fingerprint, and your clock-in PIN), which swings once when you're all set.",
+      "My shifts, the Rota builder and Chat are redesigned in the new look: shifts as cards with a date tile, the week you're building as the Rota builder's title with whether it's published beside it, and your own chat messages in your company's colour.",
+      "Its home page shows your next shift, your hours this week, your training and unread messages, plus anything waiting for your approval.",
+      "The public homepage is rebuilt in the new look: the three demo sign-ins are staff badges to pick up at the top of the page, one set of tabs shows the rota, chat, automation, timesheets, dashboards and the phone screens in the new look (in light or dark to match yours), and the page is about half as long. The button at the top now says Sign in. The classic look's homepage keeps its layout, and its four pictures are retaken to show the app as it is now.",
+      "In both looks: the Kiosks help page has its menu back, File manager's buttons no longer have oversized icons, and the Music mini player no longer covers the bar along the bottom of a phone.",
+      "In both looks: Lanyard's own colour is now indigo instead of green, for the sign-in pages and any company that hasn't chosen a colour (companies with their own colour keep it), and the sign-in page now stays dark if you use dark mode.",
+      "Pop-up windows in the new look have plain headings, larger boxes to type in and even spacing; on a phone they slide up from the bottom of the screen. Companies on the sign-in list show their initials in their own colour.",
+      "My training, Timesheets, Users and Parties are redesigned in the new look: training split into To do and Done with certificates to hand, the timesheet week as its title with each person's clocked hours against their rota, everyone on one searchable list, and each day of parties under a date.",
+      "In both looks: Companies & locations shows a live preview of your company's menu, sign-in and staff badge as you pick a colour and logo, and warns when a colour is too pale for white text.",
+      "In both looks: the Lanyard app icon, browser tab icon and phone app splash screen now use the new indigo λ, and the new look's loading screen shows it too.",
+      "In both looks: Lanyard's emails have a new design, like a staff badge: your company's colour across the top with its logo, a clear heading, buttons that stay readable on pale colours, and the Lanyard λ at the bottom. Lanyard's logo has the new λ too.",
+      "Time off requests, Shift requests, Checklists today, checklist readings, What's on, Announcements, Operations alerts and dashboards are redesigned in the new look: a clear title with what's waiting, filters in one row, and Announcements as a list that works on a phone.",
+      "The set-up pages are redesigned in the new look too: Rota settings, Positions, Staff, Time off types, Shift templates, Holidays, Clock-in terminals, Party settings, Roles, Staff set-up, Onboarding, Staff document types and Chat channels. Rota settings is grouped into sections, with a save bar that stays in view once you change something.",
+      "The party, checklist, training course and user editors are redesigned in the new look too. Their save button is on a bar that says when something isn't saved and offers Discard, and on a phone a row of buttons under the title jumps to each part of a long form.",
+      "In the new look, leaving Rota settings or an editor with unsaved changes asks \"Leave without saving?\" first, and closing the tab gets the browser's warning.",
+      "In both looks: saving a section or quiz question on a training course no longer undoes course details you'd changed but not saved yet.",
+      "In both looks: Face ID and two-factor settings on Account Management no longer occasionally fail to load, and screen readers now name every box and list.",
+      "In the new look, pressing Tab on a page with Lanyard's menu shows Skip to content, which jumps past the menu to the page. Status labels such as Completed and Due soon are easier to read, and screen readers now read the rota grid row by row and say which music playlist and Insights day are picked.",
+      "In the new look on a phone or tablet, buttons are easier to tap: ordinary buttons, the Week/Month style switches, Ask to swap and Can't work this shift, and small buttons such as the repeat days on a checklist are taller, and the small edit and delete buttons in lists have a bigger tap area. Timesheet labels are a little larger on a phone.",
+      "The music pages are redesigned in the new look: Music, Audio clips, Announce and Music schedule get the same title and buttons as the rest, Audio clips is split into clips, schedules, voice presets and recent plays, Music schedule shows On or Off at a glance, and Announce shows which kiosks are ready.",
+      "The kiosk pages are redesigned in the new look: Clients, Automation, Booking import and Kiosk releases list one row per kiosk, rule, import or release instead of cramped tables, Clients shows how many kiosks are online, and Automation shows whether the engine is on.",
+      "Courses, Checklists, Chat reports, Lanyard feedback, the Training dashboard, the course preview, What's new and the privacy policy are redesigned in the new look, with lists that fit a phone.",
+      "In the new look, pages no longer have a paragraph of explanation under their titles, cards and empty lists, so the page starts with what you came for (the help pages still explain everything). Pages that count things, such as Time off requests and Operations alerts, still show the count. Checklists today has a Set up checklists button, the course player and course preview fit the window so Next is always on screen, and music lists jump rather than glide when your device is set to reduce motion.",
+      "In the new look, titles and big numbers, such as the time on Home, your hours this week and your time off left, are in a new typeface, Outfit. So are the titles of pop-up windows and the name on your badge. The rest of the text is in the same typeface as before.",
+      "In the new look, taking one small thing off a list no longer asks \"Are you sure?\". It goes straight away and a bar at the bottom offers Undo for eight seconds (Ctrl+Z works too); nothing is saved until the bar goes. This covers deleting an announcement, removing a song from a playlist, deleting an audio clip schedule, an unused voice preset or a part of the day on the music schedule, removing a holiday, unassigning someone from a course, removing a time from your availability, and removing a party staffing line, a party menu item or a checklist task. Bigger things, such as deleting a course, a playlist or a user, still ask first.",
+      "In the new look, lists move instead of jumping: when something is removed, added or moved, the rows around it slide into place, and the numbers in the menu roll to their new value. While a page loads, grey blocks show where its content will be, instead of a spinner. If the connection drops, a small \"Reconnecting…\" message at the top of the page replaces the box in the middle of the screen, and a page that stops working says \"Something went wrong\" with a Reload button in the same place. Nothing slides or rolls when your device is set to reduce motion.",
+      "In the new look, on a phone: the bar at the top shows your company and location, and the page's title moves up into it as you scroll (tap it to go back to the top). Pull a page down from its top to reload it. On Shift requests and Time off requests, swipe a waiting request right to approve it or left to reject it; you are asked to confirm as before. And you can choose which four pages sit in the bar along the bottom: open Menu, then Change tabs.",
+      "In the new look, in the iPhone and Android app (after the app's next update): the phone ticks when you have pulled a page or swiped a request far enough, and buzzes once when Undo appears. The app's icon shows how many things are waiting for you, the same counts as the menu added together, while notifications are turned on. And holding the icon down gives shortcuts to the pages on your bottom bar.",
+      "In the new look, the whole clock-in terminal has the new look: your venue and a large clock at the top, a PIN pad and checklists in your company's colour, and clocking in from your phone after scanning the code.",
+      "In the new look, Account management is laid out in sections you can jump between on a phone, with one Save changes button for your details and home screen. Companies and locations has the same layout, with the branding preview beside the fields, and the page for setting your password from an invite has the new look too.",
+      "In the new look, Help has the new look. The list of guides is easier to scan and is a plain list on a phone, each guide keeps its text to a comfortable reading width, and its tabs scroll sideways on a phone and no longer stack up. Help tab names now use plain capitals, such as Building the rota, in both looks.",
+      "In the new look, Dashboards, party Printouts, File manager and Today's checklists are tidied to match the rest: the same page titles, no paragraphs of explanation under them (it is all in Help), and the boxes on a printout's drawing are in your company's colour.",
+      "In the new look, Insights and Compliance have the new look: Help and Export CSV sit beside the title, the hours to look at are a plain list, and each Compliance section shows its count as a large number. In both looks, the legends under the Insights charts no longer overlap the chart below on a phone.",
+      "In the new look, Projection control has a proper page title and says Nothing is playing when no show is running, and the Show studio's panels, titles and selected scenes match the rest of the new look.",
+      "In the new look, the DMX desk and scene editor keep their buttons on one row where they fit, the Blackout and Blind banners are easier to read in dark mode, and empty lists use the shared design. In both looks, DMX labels such as Manage fixtures and Loop on use sentence case.",
+      "In the new look, the dashboard designer shows the dashboard's name in the new typeface, widgets on the canvas are outlined, and section labels use sentence case.",
+      "In the new look, Roles lists roles in plain rows that read properly on a phone, and several pages lose their explanatory paragraphs (rota Staff, Availability, Announce, the dashboard designer, a person's Rota tab, and the contract, time-off allowance, training and clock-in PIN boxes on Rota settings, Positions, Time off types and Account Management). The PIN box says 4 to 6 digits inside it, and the training box on Positions says that saving assigns a course and emails people once you tick one.",
+      "The DMX desk's kiosk box no longer shows a kiosk that hasn't been chosen. Scene keybinds are now called keyboard shortcuts.",
+      "More labels use sentence case: Roles, a person's details, course details, Privacy policy and Clock-in terminals.",
+      "Fixed: saving your details or a person's details now says when the save was refused and why, where it used to say it had saved. A chat you can't open no longer shows Loading above the message.",
+      "In the new look, cards, buttons and the side menu are flat (no drop shadows or fade), pages no longer repeat their menu section above the title, and playlists show a plain colour tile.",
+      "In the new look, every pop-up window has its buttons in one place at the bottom right, and a long one scrolls inside instead of running off the screen. Dropdowns are the same height as text boxes, and status labels, notices, switches and tabs match the rest of the new design.",
+      "If you open a page your role doesn't allow, Lanyard now says you don't have access instead of showing the sign-in page.",
+      "On the clock-in terminal, a wrong PIN is shown above the keypad so you can try again straight away.",
+      "In the rota's month view, shift times with minutes (such as 09:30) stay inside their own day.",
+      "Labels, buttons and page titles use sentence case throughout: \"My shifts\", \"Rota builder\", \"Due date\".",
+      "\"Up for grabs\" on My shifts is now \"Open shifts\", and \"Can't make it\" is \"Can't work this shift\". Managers see those requests under \"Call-offs\".",
+      "In both looks, the buttons on Shift requests are the same two as on Time off requests, Approve and Reject, whatever the kind of request. They used to change with it (\"Give it to them\", \"Let them off\", \"Turn down\").",
+      "In the new look, with the keyboard: after you approve or reject a request in its pop-up window, the keyboard carries on from the request that takes its place (or from the start of the page when none does), where it used to go back to the very top, and closing search with Escape puts it back where it was. Screen readers say \"Loading\" once for a page, not once for each part of it that is loading.",
+      "In the new look, Reload on \"Something went wrong\" can be pressed while a pop-up window is open. On a phone, a row of tabs opens on the tab you are on and no longer moves a moment after the page appears. Timesheets no longer says \"Loading this week's hours...\" above the grey blocks that show it is loading, and in both looks its button reads Approve until the week has arrived, where it said \"Nothing to approve\" for a moment.",
+      "In the demo, the request waiting on Shift requests can now be approved: it used to clash with a shift the person was already working.",
+      "Lanyard says \"Sign in\" and \"Sign out\" everywhere, in place of a mix with \"Log in\" and \"Logout\".",
+      "Confirmation messages are shorter (\"Role created.\", \"Saved.\"), and several explanatory notes on settings pages have moved to the help pages."
     ]
   }
 ]

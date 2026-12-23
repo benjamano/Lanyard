@@ -152,3 +152,54 @@ jobs:
 
       - name: Build Docker image
         run: docker build -f Dockerfile .
+
+  # Tests that need a real Postgres (TestCategory "Postgres"): query translation, the tenant filter
+  # in SQL, raw-SQL constraints and the migrations themselves. EF InMemory can't check any of
+  # those. Its own job because build-and-test runs on Windows, which can't host the Linux
+  # postgres service container; there these tests are skipped as inconclusive.
+  postgres-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: lanyard_test
+          POSTGRES_PASSWORD: lanyard_test_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lanyard_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Test against Postgres
+        env:
+          LANYARD_TEST_POSTGRES: Host=localhost;Port=5432;Username=lanyard_test;Password=lanyard_test_password;Database=postgres
+        run: dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj -c Release -p:EnableWindowsTargeting=true --filter "TestCategory=Postgres"
+
+  # Whitespace formatting, by the repo's .editorconfig. Runs on Linux because the Windows checkout
+  # converts line endings to CRLF. Not a required check until it's added to the branch ruleset.
+  # To fix a failure locally (--exclude .claude, because --folder ignores .gitignore and would
+  # otherwise reformat other sessions' worktrees under .claude/worktrees):
+  #   dotnet format whitespace --folder --exclude .claude
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Check formatting
+        run: dotnet format whitespace --folder --exclude .claude --verify-no-changes --verbosity minimal

@@ -1,0 +1,13 @@
+@using Lanyard.Shared.Projection.Shows
+
+<FluentSelect TOption="string" TValue="string" Label="Fit"
+              Value="@Value.ToString()"
+              ValueChanged="@(v => ValueChanged.InvokeAsync(Enum.Parse<SceneImageFit>(v!)))">
+    <FluentOption Value="@nameof(SceneImageFit.Cover)">Fill the space (may crop)</FluentOption>
+    <FluentOption Value="@nameof(SceneImageFit.Contain)">Show all of it</FluentOption>
+</FluentSelect>
+
+@code {
+    [Parameter] public SceneImageFit Value { get; set; }
+    [Parameter] public EventCallback<SceneImageFit> ValueChanged { get; set; }
+}

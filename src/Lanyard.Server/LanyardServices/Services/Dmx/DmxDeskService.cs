@@ -42,6 +42,7 @@ public class DmxDeskService(
 
         bool visible = await context.Clients
             .AsNoTracking()
+            .TagWith("Whether the kiosk client is visible to the current company, for DMX desk access")
             .TagWithCallSite()
             .AnyAsync(c => c.Id == clientId);
 
@@ -73,6 +74,7 @@ public class DmxDeskService(
 
         Guid? sceneClientId = await context.DmxScenes
             .AsNoTracking()
+            .TagWith("Kiosk client that owns a DMX scene, to check desk access")
             .TagWithCallSite()
             .Where(s => s.Id == sceneId)
             .Select(s => (Guid?)s.ClientId)

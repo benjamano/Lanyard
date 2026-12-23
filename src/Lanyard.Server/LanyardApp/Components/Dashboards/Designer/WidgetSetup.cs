@@ -13,8 +13,13 @@ public static class WidgetSetup
         ClientZoneLaserScoreboardWidget w => w.ClientId is null,
         ClientZoneLaserGameStatusWidget w => w.ClientId is null,
         MusicTimelineWidget w => w.ClientId is null,
+        MusicUpNextWidget w => w.ClientId is null,
+        MusicSongSearchWidget w => w.ClientId is null,
+        MusicBeatPulseWidget w => w.ClientId is null,
+        AudioClipSoundboardWidget w => (w.ClientId is null && !w.PlayOnScreenKiosk) || w.GetClipIds().Count == 0,
         MusicPlaylistSelectorWidget w => w.ClientId is null,
         ProjectionStatusWidget w => w.ClientId is null,
+        LiveCaptureWidget w => w.ClientId is null || string.IsNullOrWhiteSpace(w.DeviceName),
         AutomationRuleStatusWidget w => w.AutomationRuleId is null,
         ButtonWidget w => w.ActionType is null or ButtonActionType.Unknown
             || w.ClientId is null

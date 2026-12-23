@@ -1,11 +1,11 @@
-<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Class="my-2">
+<HelpTab>
     <FluentMessageBar Intent="MessageBarIntent.Info">
         Training is one of the few areas of the app that's location-scoped. Don't assume the same
         rules apply elsewhere, most other modules (Clients, Zones, Automation, Dashboards) aren't
         split by location the way Training is.
     </FluentMessageBar>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Ownership and sharing</FluentText>
+    <HelpSection Title="Ownership and sharing">
     <FluentText>
         Every course belongs to exactly one location. By default, only that location can see or
         manage it. Turning on <strong>Share this course across all locations</strong> makes it
@@ -14,7 +14,9 @@
         it. Only the owning location (or an Admin) can make changes.
     </FluentText>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Managers vs Admins</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Managers vs Admins">
     <FluentText>
         A Manager only manages courses and assignments belonging to their own location, including
         bulk-assigning by role, which for a Manager only ever reaches people at their own
@@ -22,18 +24,23 @@
         course to a different owning location.
     </FluentText>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">Assignment location vs course location</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Assignment location vs course location">
     <FluentText>
         An assignment records the location of whoever assigned it, which isn't always the same as
         the course's own owning location, this matters mainly for a shared course, where a
         Manager at a different location may have assigned it to one of their own staff.
     </FluentText>
 
-    <FluentText As="TextTag.H5" Size="TextSize.Size400">"Couldn't work out which location" error</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="&quot;Couldn't work out which location&quot; error">
     <FluentText>
         Any Training page can occasionally fail to resolve which location you're working in and
         show this error instead of its usual content. It's normally temporary, use the
         <strong>Reload</strong> button that appears with it, or sign out and back in if it
         persists.
     </FluentText>
-</FluentStack>
+    </HelpSection>
+</HelpTab>

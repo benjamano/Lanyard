@@ -8,6 +8,15 @@ retryButton.addEventListener("click", retry);
 const resumeButton = document.getElementById("components-resume-button");
 resumeButton.addEventListener("click", resume);
 
+// The preview look's strip (LyReconnect) has two things the box doesn't. A Reload button, for when
+// resuming failed. And Escape leaves it up: it isn't in the way of reading the page, and without
+// it the page would look live when it isn't.
+document.getElementById("components-reload-button")?.addEventListener("click", () => location.reload());
+
+if (reconnectModal.classList.contains("ly-reconnect")) {
+    reconnectModal.addEventListener("cancel", event => event.preventDefault());
+}
+
 // Brief blips (a phone waking up, a server restart) usually reconnect within a couple of the
 // 1-second retries configured in blazorStart.js, so hold the modal back until the connection
 // has been down for this long. If it reconnects first, the user never sees anything.

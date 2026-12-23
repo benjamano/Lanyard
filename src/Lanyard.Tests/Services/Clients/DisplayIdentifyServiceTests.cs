@@ -58,7 +58,7 @@ public class DisplayIdentifyServiceTests
             DisplayIndex = displayIndex,
             ProgramId = Guid.NewGuid(),
             ProgramName = programName,
-            Steps = [],
+            Scenes = [],
             CurrentStepIndex = 0,
             IsPaused = false,
             IsTemporaryTrigger = true

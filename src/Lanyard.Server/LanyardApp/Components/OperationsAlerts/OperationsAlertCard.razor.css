@@ -79,3 +79,33 @@
 .ops-alert-link {
     margin-left: auto;
 }
+
+/* Preview look: no coloured edge; the severity label says it in words. */
+html[data-look="new"] .ops-alert {
+    gap: 6px;
+    padding: 14px 18px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .ops-alert--compact {
+    padding: 10px 12px;
+}
+
+html[data-look="new"] .ops-alert-type,
+html[data-look="new"] .ops-alert-meta,
+html[data-look="new"] .ops-alert-when,
+html[data-look="new"] .ops-alert-status {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+html[data-look="new"] .ops-alert-status {
+    border-color: var(--ly-border);
+}
+
+html[data-look="new"] .ops-alert-title {
+    font-weight: 600;
+    color: var(--ly-text);
+}

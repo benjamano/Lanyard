@@ -38,6 +38,7 @@ public class DmxSceneService(
             // the steps themselves are counted in SQL rather than loaded (and tracked) per scene.
             List<DmxSceneDTO> scenes = await context.DmxScenes
                 .AsNoTracking()
+                .TagWith("Active DMX scenes for a kiosk with their step counts, for the scene lists")
                 .TagWithCallSite()
                 .Where(s => s.ClientId == clientId && s.IsActive)
                 .OrderBy(s => s.Name)
@@ -96,6 +97,7 @@ public class DmxSceneService(
             // Tenant-filtered: a kiosk from another company is simply not found.
             bool clientVisible = await context.Clients
                 .AsNoTracking()
+                .TagWith("Whether the kiosk is visible to this company, before creating a scene")
                 .TagWithCallSite()
                 .AnyAsync(c => c.Id == clientId);
 
@@ -135,6 +137,7 @@ public class DmxSceneService(
 
             DmxSceneDTO? scene = await context.DmxScenes
                 .AsNoTracking()
+                .TagWith("One active DMX scene with its details, by id")
                 .TagWithCallSite()
                 .Where(s => s.Id == sceneId && s.IsActive)
                 .Select(s => new DmxSceneDTO
@@ -187,6 +190,7 @@ public class DmxSceneService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxScene? existingScene = await context.DmxScenes
+                .TagWith("Active DMX scene being updated, by id")
                 .TagWithCallSite()
                 .Where(s => s.Id == scene.Id && s.IsActive)
                 .FirstOrDefaultAsync();
@@ -233,6 +237,7 @@ public class DmxSceneService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxScene? scene = await context.DmxScenes
+                .TagWith("Active DMX scene being deleted, by id")
                 .TagWithCallSite()
                 .Where(s => s.Id == sceneId && s.IsActive)
                 .FirstOrDefaultAsync();
@@ -265,6 +270,7 @@ public class DmxSceneService(
 
             List<DmxSceneStep> steps = await context.DmxSceneSteps
                 .AsNoTracking()
+                .TagWith("Steps of a DMX scene in order, with their channel values")
                 .TagWithCallSite()
                 .Where(s => s.SceneId == sceneId && s.Scene!.IsActive)
                 .OrderBy(s => s.StepNumber)
@@ -287,6 +293,7 @@ public class DmxSceneService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxSceneStep? step = await context.DmxSceneSteps
+                .TagWith("DMX scene step being deleted, by id")
                 .TagWithCallSite()
                 .Where(s => s.Id == stepId)
                 .FirstOrDefaultAsync();
@@ -300,6 +307,7 @@ public class DmxSceneService(
             // step goes for good. The rest close up behind it, keeping numbers 1..N with no gaps:
             // progress is shown as number / count, which used to pass 100% after a delete.
             List<DmxSceneStep> later = await context.DmxSceneSteps
+                .TagWith("Later steps of the scene, renumbered after a step is deleted")
                 .TagWithCallSite()
                 .Where(s => s.SceneId == step.SceneId && s.StepNumber > step.StepNumber)
                 .ToListAsync();
@@ -341,6 +349,7 @@ public class DmxSceneService(
 
             bool sceneVisible = await context.DmxScenes
                 .AsNoTracking()
+                .TagWith("Whether the DMX scene exists and is active, before adding a step")
                 .TagWithCallSite()
                 .AnyAsync(s => s.Id == sceneId && s.IsActive);
 
@@ -350,6 +359,7 @@ public class DmxSceneService(
             }
 
             int nextStepNumber = await context.DmxSceneSteps
+                .TagWith("Highest step number in the scene, to number the new step")
                 .TagWithCallSite()
                 .Where(s => s.SceneId == sceneId)
                 .MaxAsync(s => (int?)s.StepNumber) ?? 0;
@@ -421,6 +431,7 @@ public class DmxSceneService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxSceneStep? step = await context.DmxSceneSteps
+                .TagWith("Active DMX scene step being edited, by id")
                 .TagWithCallSite()
                 .Where(s => s.Id == stepId && s.Scene!.IsActive)
                 .FirstOrDefaultAsync();
@@ -479,6 +490,7 @@ public class DmxSceneService(
             // so without this a step id from another company could be written to.
             DmxSceneStep? step = await context.DmxSceneSteps
                 .AsNoTracking()
+                .TagWith("DMX scene step whose channel values are being saved, checked through the tenant filter")
                 .TagWithCallSite()
                 .Where(s => s.Id == stepId && s.Scene!.IsActive)
                 .FirstOrDefaultAsync();
@@ -499,6 +511,7 @@ public class DmxSceneService(
             List<int> channels = [.. wanted.Keys];
 
             Dictionary<int, DmxSceneStepChannelValue> existing = await context.DmxSceneStepChannelValues
+                .TagWith("Existing channel values of the step for the channels being saved")
                 .TagWithCallSite()
                 .Where(c => c.SceneStepId == stepId && channels.Contains(c.ChannelNumber))
                 .ToDictionaryAsync(c => c.ChannelNumber);
@@ -557,6 +570,7 @@ public class DmxSceneService(
 
             bool clientVisible = await context.Clients
                 .AsNoTracking()
+                .TagWith("Whether the kiosk is visible to this company, before stopping its scenes")
                 .TagWithCallSite()
                 .AnyAsync(c => c.Id == clientId);
 
@@ -591,6 +605,7 @@ public class DmxSceneService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxSceneStep? step = await context.DmxSceneSteps
+                .TagWith("DMX scene step being renamed, by id")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(s => s.Id == stepId && s.Scene!.IsActive);
 
@@ -629,6 +644,7 @@ public class DmxSceneService(
 
             DmxSceneStep? source = await context.DmxSceneSteps
                 .AsNoTracking()
+                .TagWith("DMX scene step being duplicated, with its channel values")
                 .TagWithCallSite()
                 .Include(s => s.ChannelValues)
                 .FirstOrDefaultAsync(s => s.Id == stepId && s.Scene!.IsActive);
@@ -639,6 +655,7 @@ public class DmxSceneService(
             }
 
             List<DmxSceneStep> later = await context.DmxSceneSteps
+                .TagWith("Steps after the duplicated one, shifted along to make room")
                 .TagWithCallSite()
                 .Where(s => s.SceneId == source.SceneId && s.StepNumber > source.StepNumber)
                 .ToListAsync();
@@ -695,6 +712,7 @@ public class DmxSceneService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             List<DmxSceneStep> steps = await context.DmxSceneSteps
+                .TagWith("Steps of the scene being reordered")
                 .TagWithCallSite()
                 .Where(s => s.SceneId == sceneId && s.Scene!.IsActive)
                 .ToListAsync();
@@ -751,6 +769,7 @@ public class DmxSceneService(
 
             DmxSceneStep? step = await context.DmxSceneSteps
                 .AsNoTracking()
+                .TagWith("DMX scene step whose channel values are being replaced, checked through the tenant filter")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(s => s.Id == stepId && s.Scene!.IsActive);
 
@@ -760,6 +779,7 @@ public class DmxSceneService(
             }
 
             List<DmxSceneStepChannelValue> existing = await context.DmxSceneStepChannelValues
+                .TagWith("Existing channel values of the step, removed before replacing them")
                 .TagWithCallSite()
                 .Where(v => v.SceneStepId == stepId)
                 .ToListAsync();
@@ -801,6 +821,7 @@ public class DmxSceneService(
 
             // Loaded through the tenant filter (via the step's scene), so only this company's rows.
             DmxSceneStepChannelValue? value = await context.DmxSceneStepChannelValues
+                .TagWith("One channel value of a step, being cleared")
                 .TagWithCallSite()
                 .Include(v => v.SceneStep)
                 .FirstOrDefaultAsync(v => v.SceneStepId == stepId && v.ChannelNumber == channelNumber && v.SceneStep!.Scene!.IsActive);
@@ -837,6 +858,7 @@ public class DmxSceneService(
             // Cheap text filter in SQL, then an exact read of each candidate's parameters.
             var candidates = await context.AutomationRuleActions
                 .AsNoTracking()
+                .TagWith("Active automation rule actions that may run the scene, to list the rules using it")
                 .TagWithCallSite()
                 .Where(a => a.IsActive && a.ActionType == AutomationActionTypes.DmxSceneControl
                     && a.AutomationRule!.IsActive && a.ParametersJson.Contains(id))

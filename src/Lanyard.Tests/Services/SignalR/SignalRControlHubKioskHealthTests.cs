@@ -64,7 +64,9 @@ public class SignalRControlHubKioskHealthTests
             new KioskConnectionRegistry(),
             kioskHealthService.Object,
             Mock.Of<IAudioClipPlaybackService>(),
-            new KioskFleetEventBus())
+            new KioskFleetEventBus(),
+            Mock.Of<ILaserGameStatusIngestService>(),
+            new PacketCaptureStore(TimeProvider.System))
         {
             Context = hubCallerContextMock.Object
         };

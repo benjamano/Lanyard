@@ -1,0 +1,24 @@
+.kiosk-show {
+    position: fixed;
+    inset: 0;
+}
+
+.kiosk-show-error {
+    position: fixed;
+    left: 24px;
+    bottom: 24px;
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 16px;
+    border-radius: 8px;
+    background: var(--colorNeutralBackground1);
+}
+
+.kiosk-debug {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 10;
+}

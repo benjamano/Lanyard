@@ -67,7 +67,10 @@
     z-index: 3;
 }
 
-.designer-item.is-dragging {
+/* The script adds is-dragging; the first re-render during a drag rewrites the class attribute and
+   leaves only is-source, so both mean "this is the widget being dragged". */
+.designer-item.is-dragging,
+.designer-item.is-source {
     z-index: 10;
     cursor: grabbing;
     opacity: 0.85;
@@ -238,4 +241,27 @@
     font-size: var(--fontSizeBase500);
     font-weight: var(--fontWeightSemibold);
     color: var(--colorNeutralForeground2);
+}
+
+/* Preview look: widgets on the canvas are flat, like cards elsewhere; the widget's own card
+   already draws the border, so the item adds none. Hovering darkens that same line. A widget
+   being dragged keeps its shadow, since it really is above the page then. */
+html[data-look="new"] .designer-item {
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    box-shadow: none;
+}
+
+html[data-look="new"] .designer-item:hover:not(.is-selected) {
+    outline: 1px solid var(--ly-border-strong);
+    outline-offset: -1px;
+}
+
+html[data-look="new"] .designer-item.is-dragging,
+html[data-look="new"] .designer-item.is-source {
+    box-shadow: var(--ly-shadow-md);
+}
+
+html[data-look="new"] .designer-drop-target {
+    border-radius: var(--ly-r-lg);
 }

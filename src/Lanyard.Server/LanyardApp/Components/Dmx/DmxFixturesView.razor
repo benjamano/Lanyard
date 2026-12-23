@@ -7,11 +7,22 @@
     }
     else if (State.Fixtures.Count == 0)
     {
+        @if (Look.IsNew)
+        {
+            <LyEmptyState Icon="lightbulb" Title="No fixtures yet">
+                <Actions>
+                    <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@(() => OnManageFixtures.InvokeAsync())">Add fixtures</LyButton>
+                </Actions>
+            </LyEmptyState>
+        }
+        else
+        {
         <div class="dmx-empty">
             <FluentText Weight="TextWeight.Semibold">No fixtures yet</FluentText>
             <FluentText>Add the kiosk's lights with <strong>Fixtures</strong> to control them here by brightness and colour, or use the <strong>Channels</strong> tab for raw faders.</FluentText>
             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="new Icons.Regular.Size20.Add()" OnClick="OnManageFixtures">Add fixtures</FluentButton>
         </div>
+        }
     }
     else
     {
@@ -32,6 +43,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required DmxDeskState State { get; set; }
 

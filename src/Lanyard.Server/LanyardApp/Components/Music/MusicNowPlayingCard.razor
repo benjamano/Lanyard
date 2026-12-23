@@ -93,10 +93,18 @@
                     </div>
                 }
                 <ol class="music-up-next-list">
-                    @foreach (MusicTrackInfo track in Snapshot.UpNext)
+                    @for (int i = 0; i < Snapshot.UpNext.Count; i++)
                     {
-                        <li @key="track.Id">
-                            <span class="music-up-next-name">@track.Name</span>
+                        MusicTrackInfo track = Snapshot.UpNext[i];
+                        @* Added songs come first; the same song can be added twice, so key on place too. *@
+                        <li @key="@($"{i}|{track.Id}")">
+                            <span class="music-up-next-name">
+                                @if (i < Snapshot.AddedSongCount)
+                                {
+                                    <span class="music-up-next-added">Added</span>
+                                }
+                                @track.Name
+                            </span>
                             <span class="music-up-next-length">@MusicProgress.FormatTime(track.DurationSeconds)</span>
                         </li>
                     }

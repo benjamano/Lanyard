@@ -143,3 +143,17 @@
     border-radius: 50%;
     background: var(--colorPaletteRedBorder2, #d13438);
 }
+
+/* Preview look: the booking is a soft tinted block, with no coloured edge. */
+html[data-look="new"] .wo-block {
+    border: 1px solid var(--ly-accent-soft-2);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-accent-soft);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .wo-block:hover,
+html[data-look="new"] .wo-block:focus-visible {
+    box-shadow: none;
+    border-color: var(--ly-accent);
+}

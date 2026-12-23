@@ -25,3 +25,12 @@
     flex-wrap: wrap;
     gap: 8px;
 }
+
+/* Preview look: the page header comes from LyPageHeader; tabs sit flush under it. */
+html[data-look="new"] .my-shifts-page {
+    padding: 0 !important;
+}
+
+html[data-look="new"] .my-shifts-page ::deep .my-shifts-ly-header {
+    margin-bottom: 4px;
+}

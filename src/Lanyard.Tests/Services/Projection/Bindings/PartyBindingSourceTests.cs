@@ -126,13 +126,13 @@ public class PartyBindingSourceTests
         }
     }
 
-    private static ISystemDbContextFactory CompanyWithSwitch(bool showNames)
+    private static ISystemDbContextFactory CompanyWithSwitch(bool showNames, bool speakNames = false)
     {
         DbContextOptions<ApplicationDbContext> options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
 
         using (ApplicationDbContext ctx = new(options))
         {
-            ctx.Companies.Add(new Company { Id = CompanyId, Name = "Play2Day", IsActive = true, ShowPartyNamesOnScreens = showNames });
+            ctx.Companies.Add(new Company { Id = CompanyId, Name = "Play2Day", IsActive = true, ShowPartyNamesOnScreens = showNames, SpeakPartyNamesAloud = speakNames });
             ctx.SaveChanges();
         }
 
@@ -227,4 +227,34 @@ public class PartyBindingSourceTests
         Assert.AreEqual("Leo", room1[valueId], "Room 1 must not get Room 2's cached name.");
         Assert.AreEqual("Ava", room2Again[valueId]);
     }
+
+    [TestMethod]
+    public async Task SpeechHasItsOwnSwitch_TheScreensSwitchNeverLetsANameBeSpoken_OrTheOtherWayRound()
+    {
+        FakeSchedule schedule = new(Party("Ava Smith", Now.AddMinutes(-10)));
+        ProjectionBindingContext speech = Context() with { Purpose = BindingPurpose.Speech };
+
+        Result<string?> screensOnlyOnSpeaker = await new PartyChildNameBindingSource(schedule, CompanyWithSwitch(showNames: true, speakNames: false)).ResolveAsync(speech, CancellationToken.None);
+        Result<string?> speechOnlyOnScreen = await new PartyChildNameBindingSource(schedule, CompanyWithSwitch(showNames: false, speakNames: true)).ResolveAsync(Context(), CancellationToken.None);
+        Result<string?> speechOn = await new PartyChildNameBindingSource(schedule, CompanyWithSwitch(showNames: false, speakNames: true)).ResolveAsync(speech, CancellationToken.None);
+
+        Assert.IsNull(screensOnlyOnSpeaker.Data);
+        Assert.IsNull(speechOnlyOnScreen.Data);
+        Assert.AreEqual("Ava", speechOn.Data);
+    }
+
+    [TestMethod]
+    public async Task Resolver_KeepsSpokenAndScreenValuesApart()
+    {
+        FakeSchedule schedule = new(Party("Ava Smith", Now.AddMinutes(-10)));
+        ProjectionBindingResolver resolver = new([new PartyChildNameBindingSource(schedule, CompanyWithSwitch(showNames: true, speakNames: false))], Mock.Of<ILogger<ProjectionBindingResolver>>())
+        {
+            CacheDuration = TimeSpan.FromMinutes(10)
+        };
+
+        Assert.AreEqual("Ava", await resolver.ResolveTextAsync(ProjectionBindingKeys.PartyChildName, Context()));
+        Assert.IsNull(await resolver.ResolveTextAsync(ProjectionBindingKeys.PartyChildName, Context() with { Purpose = BindingPurpose.Speech }),
+            "A name cached for a screen must never be spoken.");
+    }
 }
+

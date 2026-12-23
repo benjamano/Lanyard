@@ -60,6 +60,9 @@ public static class FileUploadPolicy
         [".csv"] = "text/csv",
         [".json"] = "application/json",
         [".zip"] = "application/zip",
+
+        // Laser game recordings (Manage > Clients > Record / replay): one JSON object per line.
+        [".lanyardcap"] = "application/x-ndjson",
     };
 
     /// <summary>Null when the upload is allowed, otherwise the reason to show the person.</summary>

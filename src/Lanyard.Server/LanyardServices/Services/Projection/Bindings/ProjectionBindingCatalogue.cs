@@ -14,6 +14,8 @@ public static class ProjectionBindingKeys
     public const string PartyWelcome = "party.welcome";
     public const string PartyChildName = "party.child-name";
     public const string PartyNextUp = "party.next-up";
+    public const string GameTimeLeft = "game.live-time-left";
+    public const string GameLeadingTeam = "game.live-leading-team";
 }
 
 public sealed record ProjectionBindingDescriptor(string Key, string DisplayName, string Description, string DefaultFallback);
@@ -55,7 +57,17 @@ public static class ProjectionBindingCatalogue
         new(ProjectionBindingKeys.PartyNextUp,
             "Party: what's next",
             "The next laser tag or food time for the party on now, such as \"Laser tag at 14:30\". Shows no name.",
-            "Have a great party!")
+            "Have a great party!"),
+
+        new(ProjectionBindingKeys.GameTimeLeft,
+            "Game: time left",
+            "How long is left in the game on now, such as \"2 minutes\" or \"45 seconds\". For an automation rule, the trigger kiosk's game.",
+            "Not long"),
+
+        new(ProjectionBindingKeys.GameLeadingTeam,
+            "Game: team in the lead",
+            "Which team has the most points in the game on now, such as \"Red team\". Nothing when it's a draw.",
+            "Everyone")
     ];
 
     private static readonly Dictionary<string, ProjectionBindingDescriptor> ByKey =

@@ -81,3 +81,23 @@
     order: 1;
     flex-basis: 100%;
 }
+
+/* An action: its fields wrap on the left; the remove button stays on the right, level with the
+   first line's boxes (a spacer the height of a field label above it, and the field's 12px margin). */
+.automation-action-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start;
+}
+
+.automation-action-remove {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-block: 12px;
+}
+
+.automation-action-spacer {
+    height: var(--lineHeightBase300);
+}

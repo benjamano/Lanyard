@@ -4,6 +4,7 @@
 @implements IDisposable
 
 @inject NavigationManager NavigationManager
+@inject FeedbackPanelState FeedbackPanel
 @inject ISecurityService SecurityService
 @inject AuthenticationStateProvider AuthStateProvider
 @inject Lanyard.Application.Services.Feedback.IFeedbackService Feedback
@@ -42,7 +43,7 @@
             {
                 <FluentNavItem Href="/training" IconRest="@(new Icons.Regular.Size20.BookOpen())"
                                IconActive="@(new Icons.Filled.Size20.BookOpen())">
-                    My Training
+                    My training
                 </FluentNavItem>
             }
 
@@ -50,7 +51,7 @@
             {
                 <FluentNavItem Href="/rota" IconRest="@(new Icons.Regular.Size20.CalendarLtr())"
                                IconActive="@(new Icons.Filled.Size20.CalendarLtr())" Match="NavLinkMatch.All">
-                    My Shifts
+                    My shifts
                 </FluentNavItem>
             }
 
@@ -92,17 +93,17 @@
             @* Me: the person's own work. *@
             @if (Has(CompanyFeature.StaffScheduling) || Has(CompanyFeature.Training) || MusicLinks.Any || ShowOwnAnnouncementsLink)
             {
-                <FluentNavSectionHeader Title="My Work" />
+                <FluentNavSectionHeader Title="My work" />
 
                 @if (Has(CompanyFeature.StaffScheduling))
                 {
                     <FluentNavItem Href="/rota" IconRest="@(new Icons.Regular.Size20.CalendarLtr())"
                                    IconActive="@(new Icons.Filled.Size20.CalendarLtr())" Match="NavLinkMatch.All">
-                        My Shifts
+                        My shifts
                     </FluentNavItem>
                     <FluentNavItem Href="/rota/time-off" IconRest="@(new Icons.Regular.Size20.CalendarPerson())"
                                    IconActive="@(new Icons.Filled.Size20.CalendarPerson())">
-                        Time Off
+                        Time off
                     </FluentNavItem>
                 }
 
@@ -110,7 +111,7 @@
                 {
                     <FluentNavItem Href="/training" IconRest="@(new Icons.Regular.Size20.BookOpen())"
                                    IconActive="@(new Icons.Filled.Size20.BookOpen())">
-                        My Training
+                        My training
                     </FluentNavItem>
                 }
 
@@ -130,17 +131,18 @@
                                        IconActive="@(new Icons.Filled.Size20.MusicNote2())">
                         @if (MusicLinks.Player)
                         {
-                            <FluentNavItem Href="/music" Match="NavLinkMatch.All">Music Player</FluentNavItem>
+                            <FluentNavItem Href="/music" Match="NavLinkMatch.All">Music player</FluentNavItem>
                         }
 
                         @if (MusicLinks.AudioClips)
                         {
-                            <FluentNavItem Href="/manage/audio-clips">Audio Clips</FluentNavItem>
+                            <FluentNavItem Href="/manage/audio-clips">Audio clips</FluentNavItem>
+                            <FluentNavItem Href="/announce">Announce</FluentNavItem>
                         }
 
                         @if (MusicLinks.Schedule)
                         {
-                            <FluentNavItem Href="/manage/music-schedule">Music Schedule</FluentNavItem>
+                            <FluentNavItem Href="/manage/music-schedule">Music schedule</FluentNavItem>
                         }
                     </FluentNavCategory>
                 }
@@ -154,7 +156,7 @@
                 {
                     <FluentNavItem Href="/manage/whats-on" IconRest="@(new Icons.Regular.Size20.CalendarAgenda())"
                                    IconActive="@(new Icons.Filled.Size20.CalendarAgenda())">
-                        What's On
+                        What's on
                     </FluentNavItem>
                 }
 
@@ -163,7 +165,7 @@
                     <FluentNavItem Href="/manage/alerts" Match="NavLinkMatch.All" IconRest="@(new Icons.Regular.Size20.Alert())"
                                    IconActive="@(new Icons.Filled.Size20.Alert())">
                         <span class="nav-item-with-count">
-                            Operations Alerts
+                            Operations alerts
                             @if (_openAlerts > 0)
                             {
                                 <FluentCounterBadge Count="@_openAlerts" OverflowCount="99" aria-label="@($"{_openAlerts} open {(_openAlerts == 1 ? "alert" : "alerts")}")" />
@@ -184,7 +186,7 @@
                 {
                     <FluentNavItem Href="/files" IconRest="@(new Icons.Regular.Size20.Folder())"
                                    IconActive="@(new Icons.Filled.Size20.Folder())">
-                        File Manager
+                        File manager
                     </FluentNavItem>
                 }
 
@@ -193,10 +195,10 @@
                     @* Day-to-day pages first, then the set-up pages. *@
                     <FluentNavCategory Title="Rota" data-pending-count="@CountAttribute(_pendingTimeOff + _pendingShiftRequests)" Tooltip="@RotaTooltip"
                                        IconRest="@(new Icons.Regular.Size20.CalendarClock())" IconActive="@(new Icons.Filled.Size20.CalendarClock())">
-                        <FluentNavItem Href="/manage/rota" Match="NavLinkMatch.All">Rota Builder</FluentNavItem>
+                        <FluentNavItem Href="/manage/rota" Match="NavLinkMatch.All">Rota builder</FluentNavItem>
                         <FluentNavItem Href="/manage/rota/requests" Match="NavLinkMatch.All" Tooltip="@ShiftRequestsTooltip">
                             <span class="nav-item-with-count">
-                                Shift Requests
+                                Shift requests
                                 @if (_pendingShiftRequests > 0)
                                 {
                                     <FluentCounterBadge Count="@_pendingShiftRequests" OverflowCount="99" aria-label="@ShiftRequestsTooltip" />
@@ -205,7 +207,7 @@
                         </FluentNavItem>
                         <FluentNavItem Href="/manage/rota/time-off" Match="NavLinkMatch.All" Tooltip="@PendingTooltip">
                             <span class="nav-item-with-count">
-                                Time Off Requests
+                                Time off requests
                                 @if (_pendingTimeOff > 0)
                                 {
                                     <FluentCounterBadge Count="@_pendingTimeOff" OverflowCount="99" aria-label="@PendingTooltip" />
@@ -215,16 +217,16 @@
                         <FluentNavItem Href="/manage/rota/timesheets">Timesheets</FluentNavItem>
                         <FluentNavItem Href="/manage/rota/staff">Staff</FluentNavItem>
                         <FluentNavItem Href="/manage/rota/positions">Positions</FluentNavItem>
-                        <FluentNavItem Href="/manage/rota/templates">Shift Templates</FluentNavItem>
+                        <FluentNavItem Href="/manage/rota/templates">Shift templates</FluentNavItem>
                         @if (Has(CompanyFeature.Checklists))
                         {
-                            <FluentNavItem Href="/manage/checklists/today">Checklists Today</FluentNavItem>
+                            <FluentNavItem Href="/manage/checklists/today">Checklists today</FluentNavItem>
                             <FluentNavItem Href="/manage/checklists" Match="NavLinkMatch.All">Checklists</FluentNavItem>
                         }
                         <FluentNavItem Href="/manage/rota/holidays">Holidays</FluentNavItem>
-                        <FluentNavItem Href="/manage/rota/time-off/types">Time Off Types</FluentNavItem>
-                        <FluentNavItem Href="/manage/rota/terminals">Clock-In Terminals</FluentNavItem>
-                        <FluentNavItem Href="/manage/rota/settings">Rota Settings</FluentNavItem>
+                        <FluentNavItem Href="/manage/rota/time-off/types">Time off types</FluentNavItem>
+                        <FluentNavItem Href="/manage/rota/terminals">Clock-in terminals</FluentNavItem>
+                        <FluentNavItem Href="/manage/rota/settings">Rota settings</FluentNavItem>
                     </FluentNavCategory>
                 }
 
@@ -233,13 +235,13 @@
                     <FluentNavCategory Title="Parties" IconRest="@(new Icons.Regular.Size20.Balloon())"
                                        IconActive="@(new Icons.Filled.Size20.Balloon())">
                         <FluentNavItem Href="/manage/parties" Match="NavLinkMatch.All">Parties</FluentNavItem>
-                        <FluentNavItem Href="/manage/parties/new">Book a Party</FluentNavItem>
+                        <FluentNavItem Href="/manage/parties/new">Book a party</FluentNavItem>
                         <FluentNavItem Href="/manage/parties/printouts">Printouts</FluentNavItem>
                         @if (_isAdmin)
                         {
-                            <FluentNavItem Href="/manage/booking-import">Booking Import</FluentNavItem>
+                            <FluentNavItem Href="/manage/booking-import">Booking import</FluentNavItem>
                         }
-                        <FluentNavItem Href="/manage/parties/settings">Party Settings</FluentNavItem>
+                        <FluentNavItem Href="/manage/parties/settings">Party settings</FluentNavItem>
                     </FluentNavCategory>
                 }
 
@@ -247,11 +249,11 @@
                                    IconActive="@(new Icons.Filled.Size20.PeopleTeam())">
                     <FluentNavItem Href="/manage/users">Users</FluentNavItem>
                     <FluentNavItem Href="/manage/roles">Roles</FluentNavItem>
-                    <FluentNavItem Href="/manage/staff-setup">Staff Set-up</FluentNavItem>
+                    <FluentNavItem Href="/manage/staff-setup">Staff set-up</FluentNavItem>
                     @if (Has(CompanyFeature.Onboarding))
                     {
                         <FluentNavItem Href="/manage/onboarding">Onboarding</FluentNavItem>
-                        <FluentNavItem Href="/manage/staff-documents/types">Staff Document Types</FluentNavItem>
+                        <FluentNavItem Href="/manage/staff-documents/types">Staff document types</FluentNavItem>
                     }
                     @if (Has(CompanyFeature.Training) || Has(CompanyFeature.Onboarding))
                     {
@@ -263,7 +265,7 @@
                 {
                     <FluentNavCategory Title="Training" IconRest="@(new Icons.Regular.Size20.HatGraduation())"
                                        IconActive="@(new Icons.Filled.Size20.HatGraduation())">
-                        <FluentNavItem Href="/manage/training" Match="NavLinkMatch.All">Training Dashboard</FluentNavItem>
+                        <FluentNavItem Href="/manage/training" Match="NavLinkMatch.All">Training dashboard</FluentNavItem>
                         <FluentNavItem Href="/manage/training/courses">Courses</FluentNavItem>
                     </FluentNavCategory>
                 }
@@ -278,10 +280,10 @@
                         }
                         @if (Has(CompanyFeature.Chat))
                         {
-                            <FluentNavItem Href="/manage/chat/channels" Match="NavLinkMatch.All">Chat Channels</FluentNavItem>
+                            <FluentNavItem Href="/manage/chat/channels" Match="NavLinkMatch.All">Chat channels</FluentNavItem>
                             <FluentNavItem Href="/manage/chat/reports" Match="NavLinkMatch.All">
                                 <span class="nav-item-with-count">
-                                    Chat Reports
+                                    Chat reports
                                     @if (_openChatReports > 0)
                                     {
                                         <FluentCounterBadge Count="@_openChatReports" OverflowCount="99" aria-label="@($"{_openChatReports} reported messages to review")" />
@@ -304,11 +306,11 @@
                     <FluentNavCategory Title="Kiosks" IconRest="@(new Icons.Regular.Size20.Desktop())"
                                        IconActive="@(new Icons.Filled.Size20.Desktop())">
                         <FluentNavItem Href="/manage/clients">Clients</FluentNavItem>
-                        <FluentNavItem Href="/manage/projectionprograms">Projection Programs</FluentNavItem>
-                        <FluentNavItem Href="/manage/projectioncontrol">Projection Control</FluentNavItem>
+                        <FluentNavItem Href="/manage/shows">Shows</FluentNavItem>
+                        <FluentNavItem Href="/manage/projectioncontrol">Projection control</FluentNavItem>
                         @if (_isPlatformAdmin)
                         {
-                            <FluentNavItem Href="/manage/client-releases">Kiosk Releases</FluentNavItem>
+                            <FluentNavItem Href="/manage/client-releases">Kiosk releases</FluentNavItem>
                         }
                     </FluentNavCategory>
 
@@ -322,7 +324,7 @@
                 {
                     <FluentNavItem Href="/dmx" IconRest="@(new Icons.Regular.Size20.Lightbulb())"
                                    IconActive="@(new Icons.Filled.Size20.Lightbulb())">
-                        DMX Control
+                        DMX control
                     </FluentNavItem>
                 }
             }
@@ -341,7 +343,7 @@
                     <FluentNavItem Href="/manage/feedback" Match="NavLinkMatch.All" IconRest="@(new Icons.Regular.Size20.PersonFeedback())"
                                    IconActive="@(new Icons.Filled.Size20.PersonFeedback())">
                         <span class="nav-item-with-count">
-                            Lanyard Feedback
+                            Lanyard feedback
                             @if (_unreviewedFeedback > 0)
                             {
                                 <FluentCounterBadge Count="@_unreviewedFeedback" OverflowCount="99" aria-label="@($"{_unreviewedFeedback} feedback to review")" />
@@ -363,20 +365,28 @@
                                IconActive="@(new Icons.Filled.Size20.QuestionCircle())">
                     Help
                 </FluentNavItem>
+                @* The iPhone and Android app has no header Feedback button (see MainLayout), so it's here. *@
+                @if (ShowFeedback)
+                {
+                    <FluentNavItem OnClick="@(() => FeedbackPanel.Open())" IconRest="@(new Icons.Regular.Size20.PersonFeedback())"
+                                   IconActive="@(new Icons.Filled.Size20.PersonFeedback())">
+                        Send feedback
+                    </FluentNavItem>
+                }
                 <FluentNavItem Href="/account/manage" IconRest="@(new Icons.Regular.Size20.Person())"
                                IconActive="@(new Icons.Filled.Size20.Person())">
                     @_displayName
                 </FluentNavItem>
                 <FluentNavItem OnClick="Logout" IconRest="@(new Icons.Regular.Size20.SignOut())"
                                IconActive="@(new Icons.Filled.Size20.SignOut())">
-                    Logout
+                    Sign out
                 </FluentNavItem>
             }
             else
             {
                 <FluentNavItem Href="/login" IconRest="@(new Icons.Regular.Size20.ArrowEnter())"
                                IconActive="@(new Icons.Filled.Size20.ArrowEnter())">
-                    Login
+                    Sign in
                 </FluentNavItem>
             }
         </FluentNav>
@@ -385,6 +395,8 @@
 
 @code {
     [Parameter] public string? CompanyLogoUrl { get; set; }
+
+    [Parameter] public bool ShowFeedback { get; set; }
 
     private bool _isAuthenticated;
     private bool _isAdmin;
@@ -427,7 +439,7 @@
         _ => count.ToString()
     };
 
-    // People who can post announcements see the link under My Work, unless they're a manager, in
+    // People who can post announcements see the link under My work, unless they're a manager, in
     // which case it sits with the rest of Communication.
     private bool CanSeeAnnouncements => _canPostAnnouncements && Has(CompanyFeature.Announcements);
     private bool ShowOwnAnnouncementsLink => CanSeeAnnouncements && !_isManager;

@@ -28,7 +28,7 @@
                 <TemplateColumn Title="Screen">
                     @DisplayIdentifyRules.ScreenTitle(context.Index)
                 </TemplateColumn>
-                <PropertyColumn Property="x => x.Name" Title="Screen Name" />
+                <PropertyColumn Property="x => x.Name" Title="Screen name" />
                 <TemplateColumn Title="Size">
                     @context.Width x @(context.Height)px
                 </TemplateColumn>
@@ -42,15 +42,15 @@
                     <FluentValidationSummary />
                     <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Left">
                         <FluentCheckbox Class="mb-2" @bind-Value="newClientProjectionSettings.RepeatInfinitely">
-                            Repeat Infinitely
+                            Repeat infinitely
                         </FluentCheckbox>
                         <FluentCheckbox Class="mb-2" @bind-Value="newClientProjectionSettings.IsDarkTheme">
-                            Dark Mode Theme
+                            Dark mode theme
                         </FluentCheckbox>
                         <AuthorizeView Roles="Admin" Context="_context">
                             <Authorized>
                                 <FluentCheckbox Class="mb-2" @bind-Value="newClientProjectionSettings.ShowDebugMode">
-                                    Debug Mode
+                                    Debug mode
                                 </FluentCheckbox>
                             </Authorized>
                         </AuthorizeView>
@@ -90,9 +90,9 @@
                 </FluentDataGrid>
 
                 <FluentStack HorizontalAlignment="HorizontalAlignment.Right">
-                    <a href="/manage/projectionprograms" target="_blank" style="text-decoration: none">
+                    <a href="/manage/shows" target="_blank" style="text-decoration: none">
                         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.FormNew()">
-                            Create New Program
+                            Make a show
                         </FluentButton>
                     </a>
                 </FluentStack>
@@ -102,12 +102,12 @@
         {
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
                 <FluentCard Appearance="CardAppearance.Subtle">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Screen Selection</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Screen selection</FluentText>
                     @if (selectedScreen is not null)
                     {
                         <FluentStack>
                             <FluentText>Display Number: @selectedScreen.Index</FluentText>
-                            <FluentText>Screen Name: @selectedScreen.Name</FluentText>
+                            <FluentText>Screen name: @selectedScreen.Name</FluentText>
                             <FluentText>Resolution: @selectedScreen.Width x @selectedScreen.Height px</FluentText>
                         </FluentStack>
                     }
@@ -118,7 +118,7 @@
                 </FluentCard>
 
                 <FluentCard Appearance="CardAppearance.Subtle">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Screen Settings</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Screen settings</FluentText>
                     <FluentStack>
                         <FluentText>Full Screen: @(newClientProjectionSettings.IsFullScreen ? "Yes" : "No")</FluentText>
                         <FluentText>Borderless: @(newClientProjectionSettings.IsBorderless ? "Yes" : "No")</FluentText>
@@ -128,7 +128,7 @@
                 </FluentCard>
 
                 <FluentCard Appearance="CardAppearance.Subtle">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Projection Program</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Projection program</FluentText>
                     @if (newClientProjectionSettings.ProjectionProgram is not null)
                     {
                         <FluentText>Name: @newClientProjectionSettings.ProjectionProgram.Name</FluentText>
@@ -170,10 +170,10 @@
     private int currentStepIndex = 0;
     private List<string> steps = new()
     {
-        "Select Screen",
-        "Configure Screen Settings",
-        "Select Projection Program",
-        "Review & Confirm"
+        "Select screen",
+        "Configure screen settings",
+        "Select projection program",
+        "Review and confirm"
     };
 
     private string nextButtonText = "Next";
@@ -300,7 +300,7 @@
 
         if (addResult.IsSuccess)
         {
-            _toastService.ShowSuccess("Projection added successfully!");
+            _toastService.ShowSuccess("Projection added.");
             await Dialog.CancelAsync();
         }
         else
