@@ -15,12 +15,12 @@
             <FluentButton Appearance="ButtonAppearance.Outline"
                           IconStart="@(new Icons.Regular.Size20.QrCode())"
                           OnClick="OpenEnableAuthenticatorDialog">
-                Set Up Authenticator App
+                Set up authenticator app
             </FluentButton>
             <FluentButton Appearance="ButtonAppearance.Outline"
                           IconStart="@(new Icons.Regular.Size20.Mail())"
                           OnClick="EnableEmail">
-                Enable Email Codes
+                Enable email codes
             </FluentButton>
         </FluentStack>
     }
@@ -36,7 +36,7 @@
             <FluentButton Appearance="ButtonAppearance.Outline"
                           IconStart="@(new Icons.Regular.Size20.ArrowSync())"
                           OnClick="RegenerateRecoveryCodes">
-                Regenerate Recovery Codes
+                Regenerate recovery codes
             </FluentButton>
             @if (status.IsRequiredByCompany)
             {
@@ -47,7 +47,7 @@
                     <FluentButton Appearance="ButtonAppearance.Outline"
                                   IconStart="@(new Icons.Regular.Size20.QrCode())"
                                   OnClick="OpenEnableAuthenticatorDialog">
-                        Switch to Authenticator App
+                        Switch to authenticator app
                     </FluentButton>
                 }
             }
@@ -98,7 +98,7 @@
     {
         DialogResult result = await _dialogService.ShowDialogAsync<EnableAuthenticatorDialog>(options =>
         {
-            options.Header.Title = "Set Up Authenticator App";
+            options.Header.Title = "Set up authenticator app";
             options.Width = "460px";
             options.Modal = true;
         });
@@ -157,7 +157,7 @@
     {
         await _dialogService.ShowDialogAsync<RecoveryCodesDialog>(options =>
         {
-            options.Header.Title = "Save Your Recovery Codes";
+            options.Header.Title = "Save your recovery codes";
             options.Width = "460px";
             options.Modal = true;
             options.Parameters.Add(nameof(RecoveryCodesDialog.Codes), codes);
@@ -168,7 +168,7 @@
     {
         DialogResult result = await _dialogService.ShowDialogAsync<DisableTwoFactorDialog>(options =>
         {
-            options.Header.Title = "Disable Two-Factor Authentication";
+            options.Header.Title = "Disable two-factor authentication";
             options.Width = "420px";
             options.Modal = true;
         });

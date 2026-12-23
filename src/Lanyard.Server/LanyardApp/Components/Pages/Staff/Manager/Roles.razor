@@ -4,10 +4,22 @@
 @using Lanyard.App.Components.Manager
 @using Lanyard.Application.Services.Authentication
 
-<div class="p-2">
-    <div class="d-flex justify-content-end">
-        <HelpButton AreaKey="@HelpRegistry.Users" Topic="roles" />
-    </div>
+<div class="@(Look.IsNew ? "roles-new" : "p-2")">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Title>Roles</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Users" Topic="roles" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
+        <div class="d-flex justify-content-end">
+            <HelpButton AreaKey="@HelpRegistry.Users" Topic="roles" />
+        </div>
+    }
 
     <UserRolesManager @ref="_userRoleManager" />
 
@@ -18,6 +30,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private IEnumerable<ApplicationRole> roles = Array.Empty<ApplicationRole>();
     private UserRolesManager? _userRoleManager;
     private bool isAdmin;

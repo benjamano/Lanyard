@@ -1,0 +1,7 @@
+.company-settings-picker {
+    margin-bottom: 24px;
+}
+
+.company-settings-picker ::deep fluent-field {
+    margin: 0;
+}

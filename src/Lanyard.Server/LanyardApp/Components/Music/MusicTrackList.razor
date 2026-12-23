@@ -9,7 +9,6 @@
                       IsPlaying="@(Playlist is not null && Playlist.Id == PlayingPlaylistId && IsPlaying)"
                       Size="MusicArtwork.ArtworkSize.Large" />
         <div class="music-tracks-heading">
-            <div class="music-section-label">@(Playlist is null ? "Library" : "Playlist")</div>
             <h2 class="music-tracks-title">@(Playlist?.Name ?? "All songs")</h2>
             @if (!string.IsNullOrWhiteSpace(Playlist?.Description))
             {

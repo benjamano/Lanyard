@@ -39,3 +39,7 @@
     background: var(--colorNeutralBackground1);
     box-shadow: var(--shadow16);
 }
+
+html[data-look="new"] .tv-preview-screen {
+    box-shadow: none;
+}

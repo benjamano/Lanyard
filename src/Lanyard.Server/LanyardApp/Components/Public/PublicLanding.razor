@@ -1,6 +1,8 @@
 @* The page an anonymous visitor sees at "/". Rendered by RouteAuthorizationGate in place of the
    usual redirect to login, so Home.razor (the staff dashboard) keeps its [Authorize] and signed-in
-   users never see this. Deliberately static: no data, no services beyond configuration. *@
+   users never see this. Deliberately static: no data, no services beyond configuration.
+   This file is the classic look's page and what both looks share (the title and the tags below);
+   the preview look's page is NewLanding. *@
 
 @inject IConfiguration Configuration
 @inject IJSRuntime JS
@@ -26,6 +28,12 @@
     <meta name="twitter:image" content="@PublicSite.Value.Url("/logo.png")" />
 </HeadContent>
 
+@if (Look.IsNew)
+{
+    <NewLanding DemoEnabled="DemoEnabled" ContactEmail="@(HasContact ? ContactEmail : null)" MailTo="@MailTo" Description="@Description" />
+}
+else
+{
 <div class="landing">
     <section class="landing-hero">
         <div class="landing-hero-inner">
@@ -46,7 +54,7 @@
                 }
                 <FluentAnchorButton Href="/login" Appearance="ButtonAppearance.Outline" Class="landing-cta landing-cta-secondary"
                                     IconStart="@(new Icons.Regular.Size20.ArrowEnter())">
-                    Log in
+                    Sign in
                 </FluentAnchorButton>
             </div>
             @if (HasContact)
@@ -196,8 +204,13 @@
 
     <Lanyard.App.Components.Public.Sections.LandingFooter ShowDemo="DemoEnabled" ContactEmail="@(HasContact ? ContactEmail : null)" Description="@Description" />
 </div>
+}
 
 @code {
+    // The preview look has its own page (NewLanding); the classic one is the markup above.
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
     private sealed record Feature(Icon Icon, string Title, string Description);
 
     private sealed record DemoRole(string Key, Icon Icon, string Title, string Description);

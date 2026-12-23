@@ -24,7 +24,8 @@
 const DRAG_THRESHOLD = 5;
 
 export function scrollToWidget(elementId) {
-    document.getElementById(elementId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(elementId)?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
 }
 
 export function init(canvas, palette, dotNet, options) {

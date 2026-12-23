@@ -19,7 +19,7 @@
 @inject ICompanyFeatureService CompanyFeatures
 @inject ILogger<GetStarted> Logger
 
-<PageTitle>Get Started</PageTitle>
+<PageTitle>Get started</PageTitle>
 
 @* The page staff open (from a QR code at a staff meeting, or straight after setting their password)
    to get their phone ready: the app on the Home Screen, notifications on, and optionally Face ID or
@@ -28,7 +28,7 @@
     <div class="get-started-header">
         <div class="get-started-title">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size700" role="heading" aria-level="1">
-                @(string.IsNullOrEmpty(firstName) ? "Get set up on Lanyard" : $"Hi {firstName}, let's get you set up")
+                @(Look.IsNew ? "Get started" : "Get set up on Lanyard")
             </FluentText>
             @if (status is not null)
             {
@@ -281,6 +281,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     public const string GetStartedPath = "/get-started";
 
     private enum TestState
@@ -310,7 +313,6 @@
     private bool HasStoreApp => MobileStoreLinks.For(device, MobileApp.Value) is not null;
     private string? browserEndpoint;
     private string? userId;
-    private string? firstName;
     private bool isManager;
     private bool isBusy;
     private bool canPromptNatively;
@@ -364,7 +366,6 @@
             }
 
             userId = user.Data.Id;
-            firstName = user.Data.FirstName;
             isManager = await _securityService.IsCurrentUserInRoleAsync("Admin") || await _securityService.IsCurrentUserInRoleAsync("Manager");
             shareUrl = _navigationManager.ToAbsoluteUri(GetStartedPath).ToString();
 
@@ -500,7 +501,7 @@
         try
         {
             PushSendSummary summary = await PushSender.SendToUserAsync(userId!,
-                new PushContent("You're all set", "This is how shift reminders, rota changes and messages will look.",
+                new PushContent("Notifications are on", "This is how shift reminders, rota changes and messages will look.",
                     GetStartedPath + "?test=sent", "lanyard-test", PushMessageUrgency.Normal, TimeSpan.FromHours(1)),
                 onlyEndpoint: browserEndpoint);
 
@@ -508,7 +509,7 @@
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Get Started test notification failed for {UserId}", userId);
+            Logger.LogWarning(ex, "Get started test notification failed for {UserId}", userId);
         }
         finally
         {
@@ -517,7 +518,7 @@
 
         if (!delivered)
         {
-            _toastService.ShowError("The test couldn't be delivered. Try turning notifications off and on again in Account Management.");
+            _toastService.ShowError("The test couldn't be delivered. Try turning notifications off and on again in Account management.");
         }
 
         await RefreshAsync();

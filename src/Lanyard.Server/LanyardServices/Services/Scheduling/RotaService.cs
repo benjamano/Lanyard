@@ -964,7 +964,7 @@ public class RotaService(
     }
 
     // After saving a shift change: tells the people whose requests it withdrew, and refreshes open
-    // Up for grabs and Shift Requests pages. The change is already saved, so a failure here is
+    // Open shifts and Shift Requests pages. The change is already saved, so a failure here is
     // logged, never reported as the save failing.
     private async Task AfterClaimsChangedAsync(ApplicationDbContext ctx, int locationId, List<ShiftClaim> withdrawn, bool openShiftChanged)
     {

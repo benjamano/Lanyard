@@ -33,13 +33,13 @@
         @if (_currentStepIndex == 0)
         {
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
-                <FluentTextInput Label="Rule Name"
+                <FluentTextInput Label="Rule name"
                                  @bind-Value="_ruleName"
                                  Required="true"
                                  Appearance="TextInputAppearance.Outline"
                                  Style="width: 100%;" />
 
-                <FluentSelect Label="@(IsClientOnlyALabel ? "Associated Client" : "Trigger Client")"
+                <FluentSelect Label="@(IsClientOnlyALabel ? "Associated client" : "Trigger client")"
                               TOption="ClientConnectedDTO"
                               TValue="string"
                               Items="@_clients"
@@ -61,13 +61,13 @@
                     </FluentText>
                 }
 
-                <FluentSelect Label="Trigger Type"
+                <FluentSelect Label="Trigger type"
                               TOption="string"
                               TValue="string"
                               @bind-Value="_triggerTypeString"
                               Style="width: 100%;">
-                    <FluentOption Value="@AutomationTriggerType.GameStatusTransition.ToString()">Game Status Change</FluentOption>
-                    <FluentOption Value="@AutomationTriggerType.ClientIdle.ToString()">Client Idle</FluentOption>
+                    <FluentOption Value="@AutomationTriggerType.GameStatusTransition.ToString()">Game status change</FluentOption>
+                    <FluentOption Value="@AutomationTriggerType.ClientIdle.ToString()">Client idle</FluentOption>
                     <FluentOption Value="@AutomationTriggerType.Scheduled.ToString()">Scheduled</FluentOption>
                     <FluentOption Value="@AutomationTriggerType.TimeRemainingBelow.ToString()">Time remaining drops below</FluentOption>
                     <FluentOption Value="@AutomationTriggerType.ScoreThreshold.ToString()">Score reaches</FluentOption>
@@ -80,7 +80,7 @@
 
                 @if (_triggerTypeString == AutomationTriggerType.ClientIdle.ToString())
                 {
-                    @* Trigger Event is meaningless for an idle rule, so it is hidden rather than
+                    @* Trigger event is meaningless for an idle rule, so it is hidden rather than
                        left on screen implying it still has an effect. *@
                     <FluentNumberInput TValue="int?"
                                        Label="Idle for (minutes)"
@@ -91,7 +91,7 @@
                 }
                 else if (_triggerTypeString == AutomationTriggerType.Scheduled.ToString())
                 {
-                    @* Trigger Event and idle threshold are both meaningless for a scheduled rule. *@
+                    @* Trigger event and idle threshold are both meaningless for a scheduled rule. *@
                     <AnyTimePicker @bind-Value="_scheduledTimeOfDay"
                                    Label="At time (UK time)"
                                    Style="width: 100%;" />
@@ -224,13 +224,13 @@
                 }
                 else
                 {
-                    <FluentSelect Label="Trigger Event"
+                    <FluentSelect Label="Trigger event"
                                   TOption="string"
                                   TValue="string"
                                   @bind-Value="_triggerEventString"
                                   Style="width: 100%;">
-                        <FluentOption Value="@GameStatus.InGame.ToString()">In Game</FluentOption>
-                        <FluentOption Value="@GameStatus.NotStarted.ToString()">Not Started</FluentOption>
+                        <FluentOption Value="@GameStatus.InGame.ToString()">In game</FluentOption>
+                        <FluentOption Value="@GameStatus.NotStarted.ToString()">Not started</FluentOption>
                     </FluentSelect>
                 }
             </FluentStack>
@@ -259,25 +259,25 @@
                         <div>
                             <FluentSelect TOption="string"
                                 TValue="string"
-                                Label="Action Type"
+                                Label="Action type"
                                 Value="@_actionRows[index].ActionType"
                                 ValueChanged="@((string? type) => OnRowActionTypeChangedAsync(index, type))"
                                 Style="width: 180px;">
-                                <FluentOption Value="@AutomationActionTypes.MusicControl">Music Control</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.StartProjectionProgram">Start Projection Program</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.StopProjectionProgram">Stop Projection Program</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.DmxSceneControl">DMX Scene Control</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.ProjectionProgramControl">Projection Program Control</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.MusicControl">Music control</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.StartProjectionProgram">Start projection program</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.StopProjectionProgram">Stop projection program</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.DmxSceneControl">DMX scene control</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.ProjectionProgramControl">Projection program control</FluentOption>
                                 @if (_audioClipsEnabled || _actionRows[index].ActionType == AutomationActionTypes.PlayAudioClip)
                                 {
-                                    <FluentOption Value="@AutomationActionTypes.PlayAudioClip">Play Audio Clip</FluentOption>
+                                    <FluentOption Value="@AutomationActionTypes.PlayAudioClip">Play audio clip</FluentOption>
                                 }
                             </FluentSelect>
                         </div>
                         <div>
                             <FluentSelect TOption="ClientConnectedDTO"
                                 TValue="string"
-                                Label="Target Client"
+                                Label="Target client"
                                 Items="@_clients"
                                 OptionText="@(c => c?.Name ?? string.Empty)"
                                 OptionValue="@(c => c?.Id.ToString())"
@@ -308,8 +308,8 @@
                             <div>
                                 <FluentSelect TOption="ProjectionProgram"
                                     TValue="string"
-                                    Label="Projection Program"
-                                    Placeholder="Select Program"
+                                    Label="Projection program"
+                                    Placeholder="Select program"
                                     Items="@_programs"
                                     OptionText="@(p => p?.Name ?? string.Empty)"
                                     OptionValue="@(p => p?.Id.ToString())"
@@ -364,8 +364,8 @@
                                     <FluentOption Value="@ProjectionProgramControlActionExecutor.Stop">Stop</FluentOption>
                                     <FluentOption Value="@ProjectionProgramControlActionExecutor.Pause">Pause</FluentOption>
                                     <FluentOption Value="@ProjectionProgramControlActionExecutor.Resume">Resume</FluentOption>
-                                    <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToNext">Skip to Next Step</FluentOption>
-                                    <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToPrevious">Skip to Previous Step</FluentOption>
+                                    <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToNext">Skip to next step</FluentOption>
+                                    <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToPrevious">Skip to previous step</FluentOption>
                                 </FluentSelect>
                             </div>
                             @if (_actionRows[index].ProjectionControlOperation == ProjectionProgramControlActionExecutor.Start)
@@ -373,8 +373,8 @@
                                 <div>
                                     <FluentSelect TOption="ProjectionProgram"
                                         TValue="string"
-                                        Label="Projection Program"
-                                        Placeholder="Select Program"
+                                        Label="Projection program"
+                                        Placeholder="Select program"
                                         Items="@_programs"
                                         OptionText="@(p => p?.Name ?? string.Empty)"
                                         OptionValue="@(p => p?.Id.ToString())"
@@ -407,9 +407,9 @@
                                     Value="@_actionRows[index].DmxOperation"
                                     ValueChanged="@((string? op) => _actionRows[index].DmxOperation = op ?? DmxSceneControlActionExecutor.StartScene)"
                                     Style="width: 150px;">
-                                    <FluentOption Value="@DmxSceneControlActionExecutor.StartScene">Start Scene</FluentOption>
-                                    <FluentOption Value="@DmxSceneControlActionExecutor.StopScene">Stop Scene</FluentOption>
-                                    <FluentOption Value="@DmxSceneControlActionExecutor.StopAllScenes">Stop All Scenes</FluentOption>
+                                    <FluentOption Value="@DmxSceneControlActionExecutor.StartScene">Start scene</FluentOption>
+                                    <FluentOption Value="@DmxSceneControlActionExecutor.StopScene">Stop scene</FluentOption>
+                                    <FluentOption Value="@DmxSceneControlActionExecutor.StopAllScenes">Stop all scenes</FluentOption>
                                 </FluentSelect>
                             </div>
                             @if (_actionRows[index].DmxOperation != DmxSceneControlActionExecutor.StopAllScenes)
@@ -418,7 +418,7 @@
                                     <FluentSelect TOption="DmxSceneDTO"
                                         TValue="string"
                                         Label="Scene"
-                                        Placeholder="Select Scene"
+                                        Placeholder="Select scene"
                                         Items="@_actionRows[index].Scenes"
                                         OptionText="@(s => s?.Name ?? string.Empty)"
                                         OptionValue="@(s => s?.Id.ToString())"
@@ -483,7 +483,7 @@
                                     <FluentSelect TOption="Playlist"
                                         TValue="string"
                                         Label="Playlist"
-                                        Placeholder="Select Playlist"
+                                        Placeholder="Select playlist"
                                         Items="@_playlists"
                                         OptionText="@(p => p?.Name ?? string.Empty)"
                                         OptionValue="@(p => p?.Id.ToString())"
@@ -541,7 +541,7 @@
                     <FluentButton Appearance="ButtonAppearance.Outline"
                                   IconStart="new Icons.Regular.Size20.Add()"
                                   OnClick="AddActionRow">
-                        Add Action
+                        Add action
                     </FluentButton>
                 </div>
 
@@ -579,7 +579,7 @@
                           Loading="@_isSaving"
                           Disabled="@(_actionRows.Count == 0 || _actionRows.Any(r => !IsRowValid(r)))"
                           OnClick="SaveRuleAsync">
-                Save Rule
+                Save rule
             </FluentButton>
             <FluentButton OnClick="CancelDialogAsync">Cancel</FluentButton>
         }
@@ -640,7 +640,7 @@
     }
 
     private int _currentStepIndex = 0;
-    private List<string> _steps = ["Rule Details", "Conditions", "Actions"];
+    private List<string> _steps = ["Rule details", "Conditions", "Actions"];
 
     private IEnumerable<Location> _locations = [];
 
@@ -745,7 +745,7 @@
     private bool _canAddClips;
 
     // Types an announcement without leaving the rule, then picks it for this action. Uses the
-    // Audio Clips dialog, so it has the same voices, presets, live parts and checks.
+    // Audio clips dialog, so it has the same voices, presets, live parts and checks.
     private async Task NewAnnouncementAsync(int rowIndex)
     {
         if (_clipScope is null)
@@ -801,7 +801,7 @@
     // Runs before OnInitializedAsync's first await, so the first render already shows the saved
     // rule. The static-option selects (trigger type, trigger event) don't pick up a value that
     // changes after they've rendered, so setting these after loading the kiosk list left an
-    // edited rule's Trigger Type showing "Game Status Change" whatever it really was.
+    // edited rule's Trigger type showing "Game status change" whatever it really was.
     private void ApplySavedRule(AutomationRule saved)
     {
         _ruleName = saved.Name;

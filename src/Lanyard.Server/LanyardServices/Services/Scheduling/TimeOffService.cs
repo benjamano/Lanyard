@@ -99,7 +99,7 @@ public class TimeOffService(
         // Recording saves straight as approved, so recording your own would skip approval.
         if (userId == managerUserId && !scope.IsAdmin)
         {
-            return Result<TimeOffSubmitResult>.Fail("You can't record your own time off. Request it from My Shifts, or ask another manager.");
+            return Result<TimeOffSubmitResult>.Fail("You can't record your own time off. Request it from My shifts, or ask another manager.");
         }
 
         return await CreateAsync(userId, locationId, draft, requestedBy: managerUserId, recordedByManager: true);

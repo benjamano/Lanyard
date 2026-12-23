@@ -87,3 +87,23 @@
         min-width: 0;
     }
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.ops-filterbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.ops-filterbar ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+html[data-look="new"] .ops-page {
+    gap: 16px;
+    padding: 0;
+    max-width: none;
+}

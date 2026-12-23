@@ -90,3 +90,19 @@
     font-size: var(--fontSizeBase200);
     color: var(--colorNeutralForeground3);
 }
+
+/* Preview look: section labels in sentence case, like the rest of Lanyard. */
+html[data-look="new"] .inspector-section-title {
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ly-text-2);
+}
+
+/* What Fill the screen does is in Dashboards help. */
+html[data-look="new"] .inspector-hint.is-help-note {
+    display: none;
+}
+
+html[data-look="new"] .inspector-heading-description.is-help-note {
+    display: none;
+}

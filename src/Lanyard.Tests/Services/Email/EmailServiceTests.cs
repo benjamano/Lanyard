@@ -247,7 +247,7 @@ namespace Lanyard.Tests.Services.Email
                 locationName: null);
 
             Assert.IsTrue(result.IsSuccess, result.Error);
-            Assert.DoesNotContain("Log in at:", handler.LastRequestBody!);
+            Assert.DoesNotContain("Sign in at:", handler.LastRequestBody!);
         }
 
         [TestMethod]

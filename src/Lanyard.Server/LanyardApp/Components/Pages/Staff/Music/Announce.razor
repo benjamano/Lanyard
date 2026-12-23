@@ -14,13 +14,24 @@
 <PageTitle>Announce</PageTitle>
 
 <div class="announce">
-    <div class="announce-heading">
-        <div>
-            <FluentText As="@TextTag.H1" Weight="TextWeight.Semibold" Size="TextSize.Size600">Announce</FluentText>
-            <FluentText Class="announce-muted">Type something and it's spoken over the kiosk speakers straight away. The music dips while it plays.</FluentText>
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Title>Announce</Title>
+            <Actions><HelpButton AreaKey="@HelpRegistry.Music" Topic="announce" /></Actions>
+        </LyPageHeader>
+    }
+    else
+    {
+        <div class="announce-heading">
+            <div>
+                <FluentText As="@TextTag.H1" Weight="TextWeight.Semibold" Size="TextSize.Size600">Announce</FluentText>
+                <FluentText Class="announce-muted">Type something and it's spoken over the kiosk speakers straight away. The music dips while it plays.</FluentText>
+            </div>
+            <HelpButton AreaKey="@HelpRegistry.Music" Topic="announce" />
         </div>
-        <HelpButton AreaKey="@HelpRegistry.Music" Topic="announce" />
-    </div>
+
+    }
 
     @if (loadError is not null)
     {
@@ -28,10 +39,12 @@
     }
     else if (kiosks is null)
     {
-        <FluentStack HorizontalGap="8" VerticalAlignment="VerticalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="3" Card="true">
+            <FluentStack HorizontalGap="8" VerticalAlignment="VerticalAlignment.Center">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {
@@ -41,8 +54,7 @@
                                 Maxlength="@LiveAnnouncementService.MaxLength"
                                 Placeholder="e.g. The blue car in the car park has its lights on." />
                 <FluentText Class="announce-muted">
-                    @(words?.Length ?? 0) of @LiveAnnouncementService.MaxLength characters. What you type is kept for 30 days, with your name,
-                    so managers can see who announced what.
+                    @(words?.Length ?? 0) of @LiveAnnouncementService.MaxLength characters@(Look.IsNew ? "" : ". What you type is kept for 30 days, with your name, so managers can see who announced what.")
                 </FluentText>
 
                 <FluentSelect TOption="string" TValue="string" @bind-Value="voiceValue" Label="Voice" Width="100%">
@@ -59,7 +71,7 @@
                 </FluentSelect>
 
                 <div class="announce-kiosks">
-                    <FluentText Weight="TextWeight.Semibold">Kiosks</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Class="announce-kiosks-title">Kiosks</FluentText>
                     @if (kiosks.Count == 0)
                     {
                         <FluentText Class="announce-muted">There are no kiosks at your location.</FluentText>
@@ -70,9 +82,18 @@
                         <div class="announce-kiosk">
                             <FluentCheckbox Value="@chosen.Contains(kiosk.Id)" ValueChanged="@((bool on) => Toggle(captured.Id, on))"
                                             Disabled="@(KioskProblem(kiosk) is not null)" Label="@kiosk.Name" />
-                            <FluentText Class="announce-muted">
-                                @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName} · ready"))
-                            </FluentText>
+                            @if (Look.IsNew)
+                            {
+                                <LyBadge Tone="@(KioskProblem(kiosk) is null ? LyTone.Success : LyTone.Neutral)" Dot="@(KioskProblem(kiosk) is null)">
+                                    @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName} · ready"))
+                                </LyBadge>
+                            }
+                            else
+                            {
+                                <FluentText Class="announce-muted">
+                                    @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName} · ready"))
+                                </FluentText>
+                            }
                         </div>
                     }
                 </div>
@@ -118,6 +139,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private const string PresetPrefix = "preset:";
 
     private LocationScope? scope;
@@ -270,7 +293,7 @@
 
         if (SpeechTemplate.HasParts(words))
         {
-            errorMessage = "Live parts like {party.child-name} only work in saved announcements on Audio Clips.";
+            errorMessage = "Live parts like {party.child-name} only work in saved announcements on Audio clips.";
             return;
         }
 

@@ -114,3 +114,58 @@
     gap: 4px;
     flex-shrink: 0;
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.rh-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    max-width: 960px;
+}
+
+.rh-new ::deep .ly-page-header { margin-bottom: 4px; }
+
+.rh-filterbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+}
+
+.rh-filterbar ::deep fluent-field { margin: 0; }
+
+/* The related page, for this location, at the far end of the filter row. */
+.rh-filterbar ::deep .rh-related { margin-left: auto; }
+
+.rh-row { align-items: flex-start; }
+
+.rh-row.is-past .ly-list-main { opacity: 0.6; }
+
+.rh-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+}
+
+.rh-name {
+    font-weight: 560;
+    color: var(--ly-text);
+    overflow-wrap: anywhere;
+}
+
+.rh-dates {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.rh-wrap { white-space: normal; }
+
+.rh-actions {
+    display: flex;
+    flex: none;
+    gap: 2px;
+}

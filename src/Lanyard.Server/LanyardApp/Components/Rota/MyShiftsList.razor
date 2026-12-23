@@ -7,10 +7,12 @@
 
 @if (shifts is null)
 {
-    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-        <FluentSpinner />
-        <FluentText>Loading...</FluentText>
-    </FluentStack>
+    <LyLoading Card="true">
+        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+            <FluentSpinner />
+            <FluentText>Loading...</FluentText>
+        </FluentStack>
+    </LyLoading>
 }
 else if (shifts.Count == 0)
 {
@@ -66,7 +68,7 @@ else
                             {
                                 <div class="my-shift-request">
                                     <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">
-                                        @(request.Kind == ShiftClaimKind.Drop ? "You've said you can't make it" : "You're looking for a swap")
+                                        @(request.Kind == ShiftClaimKind.Drop ? "You've said you can't work it" : "You're looking for a swap")
                                     </FluentBadge>
                                     <a href="/rota/open">See progress</a>
                                 </div>
@@ -80,7 +82,7 @@ else
                                     </button>
                                     <button type="button" class="my-shift-action" @onclick="@(() => AskAsync(shift, ShiftClaimKind.Drop))">
                                         <FluentIcon Value="@(new Icons.Regular.Size16.CalendarCancel())" Color="Color.Custom" CustomColor="currentColor" />
-                                        Can't make it
+                                        Can't work this shift
                                     </button>
                                 </div>
                             }
@@ -184,7 +186,7 @@ else
         }
     }
 
-    // Called by the page when something changed on the Up for grabs tab (a swap went through).
+    // Called by the page when something changed on the Open shifts tab (a swap went through).
     public async Task ReloadAsync()
     {
         await OnInitializedAsync();

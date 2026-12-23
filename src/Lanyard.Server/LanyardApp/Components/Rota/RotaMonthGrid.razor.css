@@ -172,3 +172,13 @@
 .month-day-header.is-closed:not(.is-today) {
     background-color: color-mix(in srgb, var(--colorStatusDangerBackground3) 14%, var(--colorNeutralBackground3));
 }
+
+/* Preview look (Lanyard UI): no coloured edges; the open row has its shade and label, warnings
+   their icon. */
+html[data-look="new"] .month-name-cell.has-warning {
+    box-shadow: 1px 0 0 var(--ly-border);
+}
+
+html[data-look="new"] .month-open-name {
+    box-shadow: none;
+}

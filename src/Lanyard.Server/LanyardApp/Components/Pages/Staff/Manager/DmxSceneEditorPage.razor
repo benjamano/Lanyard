@@ -82,11 +82,23 @@
 
     @if (loadError != null)
     {
+        @if (Look.IsNew)
+        {
+            <LyEmptyState Icon="triangle-exclamation-point" Title="Scene not found">
+                <Description>@loadError</Description>
+                <Actions>
+                    <LyButton Href="/dmx">Back to the DMX desk</LyButton>
+                </Actions>
+            </LyEmptyState>
+        }
+        else
+        {
         <div class="dmx-empty">
             <FluentText Weight="TextWeight.Semibold">Scene not found</FluentText>
             <FluentText>@loadError</FluentText>
             <a href="/dmx">Back to the DMX desk</a>
         </div>
+        }
     }
     else if (scene == null)
     {
@@ -171,10 +183,17 @@
 
             @if (steps.Count == 0)
             {
+                @if (Look.IsNew)
+                {
+                    <LyEmptyState Icon="layers" Title="No steps yet" />
+                }
+                else
+                {
                 <div class="dmx-empty">
                     <FluentText Weight="TextWeight.Semibold">No steps yet</FluentText>
                     <FluentText>A step is one look: the levels the lights go to, and how long they hold. Press <strong>Add step</strong>, then set the lights below.</FluentText>
                 </div>
+                }
             }
             else if (state.EditingStep is DmxSceneStep selectedStep)
             {
@@ -251,6 +270,9 @@
 </DmxSurface>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public Guid SceneId { get; set; }
 

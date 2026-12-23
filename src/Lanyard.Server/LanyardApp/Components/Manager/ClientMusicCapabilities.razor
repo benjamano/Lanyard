@@ -28,7 +28,7 @@
                               OptionText="@(x => x.Label)"
                               OptionValue="@(x => x.Id)"
                               @bind-Value="_selectedAudioDeviceId"
-                              Label="Default Audio Output"
+                              Label="Default audio output"
                               Width="100%" />
                 @if (_selectedAudioDeviceIsMissing)
                 {
@@ -52,7 +52,7 @@
                 <MusicEqualiserControls @bind-Value="_eqSettings" />
             </div>
             <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Disabled="!isClientConnected" IconStart="new Icons.Regular.Size20.ArrowDownload()" @onclick="GetCachedSongs">
-                Get Cached Songs
+                Get cached songs
             </FluentButton>
             <FluentButton class="ms-auto me-0" Type="ButtonType.Submit" Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.Save()">
                 Save

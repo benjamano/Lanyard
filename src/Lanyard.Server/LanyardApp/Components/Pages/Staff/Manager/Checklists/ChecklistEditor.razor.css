@@ -202,3 +202,38 @@
         padding-left: 38px;
     }
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.checklist-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.checklist-back:hover { color: var(--ly-text); }
+
+html[data-look="new"] .editor-section {
+    padding: 18px 20px 20px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    /* The jump row lands each section just under itself rather than behind it. */
+    scroll-margin-top: 64px;
+}
+
+/* The jump row undoes the content area's 12px; this page adds 8px of its own. */
+.checklist-editor ::deep .ly-section-nav { margin-inline: -20px; }
+
+/* On a phone the seven days share one row evenly instead of wrapping Sat and Sun underneath. */
+@media (max-width: 767.98px) {
+    .day-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .day-chip { min-width: 0; padding: 0; }
+}
+
+/* The narrowest phones (320px): seven chips are about 30px each, so a slightly smaller label. */
+@media (max-width: 359.98px) {
+    .day-chip { font-size: var(--ly-text-sm, 0.8125rem); }
+}

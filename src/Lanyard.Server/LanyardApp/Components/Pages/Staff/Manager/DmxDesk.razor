@@ -16,12 +16,12 @@
 @inject IDmxSceneService _dmxSceneService
 @inject IJSRuntime JS
 
-<PageTitle>DMX Desk</PageTitle>
+<PageTitle>DMX desk</PageTitle>
 
 <DmxSurface>
     <div class="dmx-toolbar" role="toolbar" aria-label="DMX desk">
         <div class="dmx-toolbar-kiosk">
-            <ClientSelector InitialClientId="@initialClientId" OnClientSelected="SetSelectedClientAsync" />
+            <ClientSelector InitialClientId="@initialClientId" OnClientSelected="SetSelectedClientAsync" OnClientsLoaded="@(count => kioskCount = count)" />
         </div>
 
         <div class="dmx-segmented" role="radiogroup" aria-label="Output">
@@ -106,10 +106,20 @@
             <div class="dmx-main-content">
             @if (NoClient)
             {
-                <div class="dmx-empty">
-                    <FluentText Weight="TextWeight.Semibold">Choose a kiosk</FluentText>
-                    <FluentText>Pick the kiosk whose lights you want to control. Kiosks that are off show as offline: you can still set up their fixtures and scenes.</FluentText>
-                </div>
+                @if (Look.IsNew)
+                {
+                    @if (kioskCount is int count)
+                    {
+                        <LyEmptyState Icon="monitor" Title="@(count == 0 ? "No kiosks yet" : "Choose a kiosk")" />
+                    }
+                }
+                else
+                {
+                    <div class="dmx-empty">
+                        <FluentText Weight="TextWeight.Semibold">Choose a kiosk</FluentText>
+                        <FluentText>Pick the kiosk whose lights you want to control. Kiosks that are off show as offline: you can still set up their fixtures and scenes.</FluentText>
+                    </div>
+                }
             }
             else if (tab == DeskTab.Channels)
             {
@@ -133,6 +143,9 @@
 </DmxSurface>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [SupplyParameterFromQuery(Name = "client")]
     public Guid? ClientQuery { get; set; }
 
@@ -153,6 +166,9 @@
     private int _renderPending;
 
     private bool NoClient => state.ClientId == null;
+
+    // Null until the kiosk list has loaded, so the preview doesn't say "Choose a kiosk" too early.
+    private int? kioskCount;
 
     private string MasterPercent => $"{Math.Round(state.OutputState.GrandMaster / 2.55)}%";
 

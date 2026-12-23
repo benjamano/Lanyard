@@ -78,7 +78,7 @@
     private static string StarLabel(int stars) => stars switch
     {
         1 => "Poor",
-        2 => "Not great",
+        2 => "Below average",
         3 => "OK",
         4 => "Good",
         5 => "Excellent",
@@ -181,7 +181,7 @@
                 return;
             }
 
-            _toastService.ShowSuccess("Thanks for rating Lanyard!");
+            _toastService.ShowSuccess("Thanks for rating Lanyard.");
             Hide();
         }
         finally

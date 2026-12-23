@@ -8,8 +8,8 @@ public static class CourseAssignmentDisplayExtensions
 {
     public static string GetStatusLabel(this CourseAssignment assignment) => assignment.GetStatus() switch
     {
-        CourseAssignmentStatus.NotStarted => "Not Started",
-        CourseAssignmentStatus.InProgress => "In Progress",
+        CourseAssignmentStatus.NotStarted => "Not started",
+        CourseAssignmentStatus.InProgress => "In progress",
         CourseAssignmentStatus.Completed => "Completed",
         CourseAssignmentStatus.Overdue => "Overdue",
         _ => "Unknown"

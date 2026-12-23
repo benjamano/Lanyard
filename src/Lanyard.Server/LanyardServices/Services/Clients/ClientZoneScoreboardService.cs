@@ -89,7 +89,7 @@ public class ClientZoneScoreboardService(
                 {
                     ClientId = clientId,
                     MacAddress = PhysicalAddress.Parse(i.PhysicalAddress),
-                    Name = i.Name ?? "Unnamed Interface",
+                    Name = i.Name ?? "Unnamed interface",
                     LastSeenDate = DateTime.UtcNow,
                     IsActive = true
                 }).ToList();

@@ -38,7 +38,7 @@ public record ShiftMarketplace(List<OpenShiftView> OpenShifts, List<SwapRequestV
     // The viewer's locations: only changes at these need the page refreshed.
     public List<int> LocationIds { get; init; } = [];
 
-    // For the "Up for grabs" badge: things the viewer could act on right now.
+    // For the "Open shifts" badge: things the viewer could act on right now.
     public int ActionableCount =>
         OpenShifts.Count(x => x.MyClaim is null && x.NotEligibleReason is null)
         + SwapRequests.Count(x => x.MyOffer is null && x.ShiftsICanOffer.Count > 0)

@@ -72,7 +72,7 @@
                 <p class="capture-muted capture-small">
                     Only the laser game's own messages are kept, never anything else on the network. Recording stops after
                     @PacketCaptureRules.DefaultMaxMinutes minutes whatever happens. When it stops, the kiosk uploads the recording to
-                    File Manager, in the <strong>Packet captures</strong> folder.
+                    File manager, in the <strong>Packet captures</strong> folder.
                 </p>
 
                 <div class="capture-actions">
@@ -462,7 +462,7 @@
             {
                 PacketCaptureMode.Recording => $"{elapsed} · {_state.Packets.ToString("N0", UkCulture)} packets recorded"
                     + (_state.Dropped > 0 ? $" · {_state.Dropped.ToString("N0", UkCulture)} missed" : string.Empty),
-                PacketCaptureMode.Downloading => $"Fetching {Quoted(_state.Name)} from File Manager…",
+                PacketCaptureMode.Downloading => $"Fetching {Quoted(_state.Name)} from File manager…",
                 PacketCaptureMode.Replaying => $"{Quoted(_state.Name)} at {SpeedLabel(_state.Speed)} · {_state.ProgressPercent}%",
                 PacketCaptureMode.ReplayFinished => $"{Quoted(_state.Name)} has finished. Its final scores stay up until the next game starts or you stop the replay.",
                 _ => "Not recording or replaying.",

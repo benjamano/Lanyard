@@ -40,7 +40,7 @@
         @if (grantName is null)
         {
             <section class="panel-people" aria-labelledby="people-heading">
-                <h2 id="people-heading" class="panel-section-title">Who's ticking?</h2>
+                <h2 id="people-heading" class="panel-section-title">Tap your name</h2>
                 @if (people is null)
                 {
                     <p class="panel-muted">Loading...</p>
@@ -227,8 +227,8 @@
 
             if (error.Contains("PIN isn't right", StringComparison.Ordinal))
             {
-                pinPad?.Reset();
-                message = "That PIN isn't right. Try again.";
+                message = null;
+                pinPad?.ShowWrongPin();
             }
             else
             {

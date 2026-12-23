@@ -733,3 +733,89 @@
     font-size: 12px;
     color: var(--colorNeutralForeground3);
 }
+
+/* Preview look. The studio's colours already come through the theme tokens; these bring the
+   corners, the titles and the selected states in line with the rest of Lanyard UI. */
+html[data-look="new"] .studio-shows,
+html[data-look="new"] .studio-main,
+html[data-look="new"] .studio-inspector {
+    background: var(--ly-surface);
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    padding: 16px;
+}
+
+html[data-look="new"] .studio-title,
+html[data-look="new"] .inspector-heading {
+    font-family: var(--ly-font-display);
+    letter-spacing: -0.005em;
+}
+
+html[data-look="new"] .studio-title {
+    font-size: var(--ly-text-xl);
+}
+
+html[data-look="new"] .inspector-heading {
+    font-size: var(--ly-text-md);
+}
+
+html[data-look="new"] .studio-show {
+    border-radius: var(--ly-r-md);
+}
+
+/* Room for the focus ring, which the list's own scrolling would otherwise clip. */
+html[data-look="new"] .studio-show-list {
+    padding: 4px;
+    margin: -4px;
+}
+
+html[data-look="new"] .studio-show:hover {
+    background: var(--ly-hover);
+}
+
+html[data-look="new"] .studio-show.is-selected {
+    background: var(--ly-accent-soft);
+    border-color: var(--ly-accent-text);
+}
+
+html[data-look="new"] .studio-show:focus-visible,
+html[data-look="new"] .filmstrip-select:focus-visible,
+html[data-look="new"] .layout-option:focus-visible,
+html[data-look="new"] .template-card:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: var(--ly-focus);
+}
+
+html[data-look="new"] .studio-empty,
+html[data-look="new"] .inspector-hint,
+html[data-look="new"] .token-text-hint,
+html[data-look="new"] .studio-status,
+html[data-look="new"] .template-description {
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .filmstrip-item,
+html[data-look="new"] .layout-option,
+html[data-look="new"] .template-card,
+html[data-look="new"] .slot-editor {
+    border-radius: var(--ly-r-md);
+}
+
+html[data-look="new"] .filmstrip-item.is-selected,
+html[data-look="new"] .layout-option.is-selected,
+html[data-look="new"] .template-card.is-selected {
+    border-color: var(--ly-accent-text);
+    background: var(--ly-accent-soft);
+}
+
+html[data-look="new"] .studio-menu {
+    background: var(--ly-surface);
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-md);
+    box-shadow: var(--ly-shadow-md);
+}
+
+html[data-look="new"] .template-name {
+    font-family: var(--ly-font-display);
+}

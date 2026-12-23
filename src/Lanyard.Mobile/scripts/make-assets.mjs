@@ -1,7 +1,7 @@
 // Builds the source images @capacitor/assets turns into every icon and splash size (npm run assets),
 // from the site's λ icons so the app matches the installed web app.
 //   assets/icon-only.png      1024px full-bleed λ (iPhone icon; Android's pre-8 icon)
-// The λ only exists as a 512px image, so it's scaled up; a vector original would be sharper.
+// The λ is drawn from the 512px images, so it's scaled up; wwwroot/favicon.svg is the vector original.
 //   assets/splash.png         2732px λ on white, assets/splash-dark.png on dark grey
 // and, straight into the Android project, the adaptive icon's λ layer and background colour
 // (mipmap-*/ic_launcher_foreground.png, values/ic_launcher_background.xml) and the status-bar icon
@@ -20,7 +20,7 @@ const out = resolve(here, '../assets');
 await sharp(resolve(site, 'icon-maskable-512.png'))
     .extract({ left: 56, top: 56, width: 400, height: 400 })
     .resize(1024, 1024, { kernel: 'lanczos3' })
-    .flatten({ background: '#171717' })
+    .flatten({ background: '#3b45b5' })
     .png()
     .toFile(resolve(out, 'icon-only.png'));
 
@@ -42,7 +42,7 @@ for (const [density, scale] of Object.entries({ ldpi: 0.75, mdpi: 1, hdpi: 1.5, 
         .toFile(resolve(res, `mipmap-${density}`, 'ic_launcher_foreground.png'));
 }
 writeFileSync(resolve(res, 'values/ic_launcher_background.xml'),
-    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#171717</color>\n</resources>\n');
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#3b45b5</color>\n</resources>\n');
 
 const badge = await sharp(resolve(site, 'icon-512.png')).resize(480, 480, { kernel: 'lanczos3' }).png().toBuffer();
 

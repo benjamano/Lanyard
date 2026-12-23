@@ -16,14 +16,17 @@
 @inject IStaffDocumentService _staffDocumentService
 @inject IStaffDocumentTypeService _staffDocumentTypeService
 @inject ICompanyFeatureService _companyFeatureService
+@inject IJSRuntime JS
 
 <PageTitle>@(user?.GetName() ?? "User")</PageTitle>
 
 @if (isLoadingUser)
 {
-    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-        <FluentSpinner />
-    </FluentStack>
+    <LyLoading Shape="LySkeletonShape.Fields" Count="5">
+        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+            <FluentSpinner />
+        </FluentStack>
+    </LyLoading>
 }
 else if (user is null)
 {
@@ -34,7 +37,7 @@ else if (user is null)
             </FluentMessageBar>
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowLeft())"
                           OnClick="@(() => _navigationManager.NavigateTo("/manage/users"))">
-                Back to Users
+                Back to users
             </FluentButton>
         </FluentStack>
     </FluentCard>
@@ -42,25 +45,42 @@ else if (user is null)
 else
 {
     <div class="user-editor-page">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Context><a class="user-editor-back ly-back" href="/manage/users"><LyIcon Name="arrow-left" Size="14" />Users</a></Context>
+            <Title>@user.GetName()</Title>
+            <Description>@(user.Email ?? "No email set") &bull; @StatusText</Description>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Users" Topic="profile" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
     <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowLeft())"
                       OnClick="@(() => _navigationManager.NavigateTo("/manage/users"))">
-            Back to Users
+            Back to users
         </FluentButton>
         <HelpButton AreaKey="@HelpRegistry.Users" Topic="profile" />
     </div>
+    }
 
     <FluentCard Height="auto" Class="user-editor-card">
+        @if (!Look.IsNew)
+        {
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="2" Class="mb-3">
             <FluentText As="@TextTag.H3">@user.GetName()</FluentText>
             <FluentText Style="color: var(--neutral-foreground-hint);">
                 @(user.Email ?? "No email set") &bull; @StatusText
             </FluentText>
         </FluentStack>
+        }
 
         @if (user.AccountDeletionRequestedUtc is DateTime deletionRequested)
         {
-            @* Asked for from their Account Management page (AccountDeletionService). *@
+            @* Asked for from their Account management page (AccountDeletionService). *@
             <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false" Class="mb-3">
                 <div class="user-editor-deletion">
                     <span>@user.GetName() asked for their account to be deleted on @RotaFormat.DayAndTime(deletionRequested).</span>
@@ -99,27 +119,35 @@ else
                 <EditForm EditContext="@_detailsEditContext" OnValidSubmit="HandleSaveDetails">
                     <DataAnnotationsValidator />
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="6" Class="user-editor-tab-content">
-                        <FluentTextInput @bind-Value="detailsModel.FirstName" Label="First Name" Required="true"
+                        <FluentTextInput @bind-Value="detailsModel.FirstName" Label="First name" Required="true"
                                          Message="@_detailsEditContext.GetValidationMessage(() => detailsModel.FirstName)"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Person())" Slot="start" />
                         </FluentTextInput>
-                        <FluentTextInput @bind-Value="detailsModel.LastName" Label="Last Name" Required="true"
+                        <FluentTextInput @bind-Value="detailsModel.LastName" Label="Last name" Required="true"
                                          Message="@_detailsEditContext.GetValidationMessage(() => detailsModel.LastName)"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Person())" Slot="start" />
                         </FluentTextInput>
-                        <FluentTextInput @bind-Value="detailsModel.PhoneNumber" Label="Phone Number"
+                        <FluentTextInput @bind-Value="detailsModel.PhoneNumber" Label="Phone number"
                                          TextInputType="TextInputType.Telephone"
                                          Message="@_detailsEditContext.GetValidationMessage(() => detailsModel.PhoneNumber)"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Phone())" Slot="start" />
                         </FluentTextInput>
 
+                        @if (Look.IsNew)
+                        {
+                            <LySaveBar Dirty="@DetailsDirty" GuardWhen="@(() => DetailsDirty)" Saving="@isSavingDetails" OnSave="@SaveDetailsFromBarAsync"
+                                       OnDiscard="@DiscardDetails" SaveLabel="Save details" />
+                        }
+                        else
+                        {
                         <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit"
                                       Disabled="@isSavingDetails" IconStart="@(new Icons.Regular.Size20.Save())">
                             @(isSavingDetails ? "Saving..." : "Save")
                         </FluentButton>
+                        }
                     </FluentStack>
                 </EditForm>
             </FluentTab>
@@ -136,12 +164,12 @@ else
                                 <FluentIcon Value="@(new Icons.Regular.Size16.LockClosed())" Slot="start" />
                             </FluentTextInput>
                         }
-                        <FluentTextInput @bind-Value="passwordModel.NewPassword" Label="New Password" Required="true"
+                        <FluentTextInput @bind-Value="passwordModel.NewPassword" Label="New password" Required="true"
                                          TextInputType="TextInputType.Password"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Key())" Slot="start" />
                         </FluentTextInput>
-                        <FluentTextInput @bind-Value="passwordModel.ConfirmPassword" Label="Confirm Password" Required="true"
+                        <FluentTextInput @bind-Value="passwordModel.ConfirmPassword" Label="Confirm password" Required="true"
                                          TextInputType="TextInputType.Password"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Key())" Slot="start" />
@@ -149,7 +177,7 @@ else
 
                         <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit"
                                       Disabled="@isChangingPassword" IconStart="@(new Icons.Regular.Size20.Key())">
-                            @(isChangingPassword ? "Changing..." : "Change Password")
+                            @(isChangingPassword ? "Changing..." : "Change password")
                         </FluentButton>
                     </FluentStack>
                 </EditForm>
@@ -163,13 +191,13 @@ else
                     {
                         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.LockOpen()"
                                       Disabled="@isUnlocking" OnClick="@UnlockAsync">
-                            @(isUnlocking ? "Unlocking..." : "Unlock Account")
+                            @(isUnlocking ? "Unlocking..." : "Unlock account")
                         </FluentButton>
                     }
 
                     <FluentButton Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.MailArrowClockwise()"
                                   Disabled="@isSendingEmail" OnClick="@SendSetPasswordLinkAsync">
-                        @(isSendingEmail ? "Sending..." : (user.PasswordSetDate is null ? "Resend Invite" : "Send Password Reset Email"))
+                        @(isSendingEmail ? "Sending..." : (user.PasswordSetDate is null ? "Resend invite" : "Send password reset email"))
                     </FluentButton>
                 </FluentStack>
             </FluentTab>
@@ -180,16 +208,18 @@ else
                     <div class="documents-tab-content">
                         @if (isLoadingDocuments)
                         {
-                            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                                <FluentSpinner />
-                                <FluentText>Loading...</FluentText>
-                            </FluentStack>
+                            <LyLoading Shape="LySkeletonShape.Fields" Count="3">
+                                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                                    <FluentSpinner />
+                                    <FluentText>Loading...</FluentText>
+                                </FluentStack>
+                            </LyLoading>
                         }
                         else if (documentTypes is null || documentTypes.Count == 0)
                         {
                             <FluentText Style="color: var(--neutral-foreground-hint);">
                                 No document types have been configured yet. An admin or manager can add some under
-                                People &gt; Staff Document Types.
+                                People &gt; Staff document types.
                             </FluentText>
                         }
                         else
@@ -220,7 +250,7 @@ else
                                             </div>
                                             <div class="documents-list-actions">
                                                 <FluentButton IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Title="Download"
-                                                              OnClick="@(() => DownloadDocument(doc.Id))" />
+                                                              OnClick="@(() => DownloadDocumentAsync(doc.Id))" />
                                                 <FluentButton IconStart="@(new Icons.Regular.Size16.Delete())" Title="Delete"
                                                               OnClick="@(() => DeleteDocumentAsync(doc.Id))" />
                                             </div>
@@ -231,7 +261,7 @@ else
 
                             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowUpload())"
                                           OnClick="OpenUploadDialog">
-                                Upload Document
+                                Upload document
                             </FluentButton>
                         }
                     </div>
@@ -244,7 +274,9 @@ else
                     <div class="rota-tab-content">
                         @if (isLoadingDocuments)
                         {
-                            <FluentSpinner />
+                            <LyLoading Count="2">
+                                <FluentSpinner />
+                            </LyLoading>
                         }
                         else
                         {
@@ -254,14 +286,14 @@ else
                 </FluentTab>
             }
 
-            <FluentTab Id="user-danger" Header="Danger Zone" IconStart="new Icons.Regular.Size20.ShieldError()">
+            <FluentTab Id="user-danger" Header="Danger zone" IconStart="new Icons.Regular.Size20.ShieldError()">
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Class="user-editor-tab-content">
                     <AuthorizeView Roles="Admin" Context="authContext">
                         <Authorized>
                             <FluentButton Appearance="ButtonAppearance.Outline" Color="Color.Error"
                                           IconStart="new Icons.Regular.Size20.PersonDelete()"
                                           Disabled="@isErasing" OnClick="@ConfirmGdprEraseAsync">
-                                @(isErasing ? "Erasing..." : "Delete User Data (GDPR)")
+                                @(isErasing ? "Erasing..." : "Delete user data (GDPR)")
                             </FluentButton>
                         </Authorized>
                     </AuthorizeView>
@@ -269,7 +301,7 @@ else
                     <FluentButton Appearance="ButtonAppearance.Outline" Color="Color.Error"
                                   IconStart="new Icons.Regular.Size20.Delete()"
                                   Disabled="@isDeleting" OnClick="@ConfirmDeleteAsync">
-                        @(isDeleting ? "Deleting..." : "Delete User")
+                        @(isDeleting ? "Deleting..." : "Delete user")
                     </FluentButton>
                 </FluentStack>
             </FluentTab>
@@ -298,6 +330,42 @@ else
     private PasswordModel passwordModel = new();
 
     private bool isSavingDetails;
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // The Details tab differs from what's saved on the user (blank and missing count as the same).
+    // Set once the account has been deleted or erased, so leaving for the Users page doesn't ask
+    // about unsaved details that no longer have anywhere to go.
+    private bool accountGone;
+
+    private bool DetailsDirty => user is not null && !accountGone
+        && ((detailsModel.FirstName ?? string.Empty) != (user.FirstName ?? string.Empty)
+            || (detailsModel.LastName ?? string.Empty) != (user.LastName ?? string.Empty)
+            || (detailsModel.PhoneNumber ?? string.Empty) != (user.PhoneNumber ?? string.Empty));
+
+    // The save bar's button isn't inside the form's submit path, so validate the same way a submit would.
+    private async Task SaveDetailsFromBarAsync()
+    {
+        if (_detailsEditContext.Validate())
+        {
+            await HandleSaveDetails();
+        }
+    }
+
+    private void DiscardDetails()
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        detailsModel.FirstName = user.FirstName ?? string.Empty;
+        detailsModel.LastName = user.LastName ?? string.Empty;
+        detailsModel.PhoneNumber = user.PhoneNumber;
+
+        // A fresh context drops any validation messages from the discarded values.
+        _detailsEditContext = new EditContext(detailsModel);
+    }
     private bool isChangingPassword;
     private bool isUnlocking;
     private bool isSendingEmail;
@@ -316,7 +384,7 @@ else
         user is not null && user.LockoutEnabled && user.LockoutEnd is DateTimeOffset end && end > DateTimeOffset.UtcNow;
 
     private string StatusText =>
-        IsLockedOut ? "Locked" : user?.PasswordSetDate is null ? "Invite Pending" : "Active";
+        IsLockedOut ? "Locked" : user?.PasswordSetDate is null ? "Invite pending" : "Active";
 
     // Tabs for modules this company doesn't have (see CompanyFeatureService). Admins get none hidden.
     private IReadOnlySet<CompanyFeature> _hiddenFeatures = new HashSet<CompanyFeature>();
@@ -430,9 +498,20 @@ else
         }
     }
 
-    private void DownloadDocument(Guid staffDocumentId)
+    // A hidden download link rather than a page navigation, so unsaved Details don't raise the
+    // browser's "Leave site?" warning for what is only a download.
+    private async Task DownloadDocumentAsync(Guid staffDocumentId)
     {
-        _navigationManager.NavigateTo($"api/staff-documents/{staffDocumentId}/file", forceLoad: true);
+        string url = $"api/staff-documents/{staffDocumentId}/file";
+
+        try
+        {
+            await using IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/lyDownload.js");
+            await module.InvokeVoidAsync("download", url);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 
     private async Task DeleteDocumentAsync(Guid staffDocumentId)
@@ -466,18 +545,30 @@ else
 
         isSavingDetails = true;
 
+        // What was saved before, so a failed save leaves `user` as it was and the save bar still says
+        // something is unsaved.
+        (string? firstName, string? lastName, string? phone) = (user.FirstName, user.LastName, user.PhoneNumber);
+
         try
         {
             user.FirstName = detailsModel.FirstName;
             user.LastName = detailsModel.LastName;
             user.PhoneNumber = detailsModel.PhoneNumber;
 
-            await _securityService.UpdateUserProfileAsync(user);
+            Result<bool> saveResult = await _securityService.UpdateUserProfileAsync(user);
 
-            ToastService.ShowSuccess("User details updated!");
+            if (!saveResult.IsSuccess)
+            {
+                (user.FirstName, user.LastName, user.PhoneNumber) = (firstName, lastName, phone);
+                ToastService.ShowError(saveResult.Error ?? "Couldn't save the details.");
+                return;
+            }
+
+            ToastService.ShowSuccess("User details updated.");
         }
         catch (Exception ex)
         {
+            (user.FirstName, user.LastName, user.PhoneNumber) = (firstName, lastName, phone);
             ToastService.ShowError($"Error updating user: {ex.Message}");
         }
         finally
@@ -507,7 +598,7 @@ else
 
             if (result.IsSuccess)
             {
-                ToastService.ShowSuccess($"Password changed successfully for '{user.GetName()}'!");
+                ToastService.ShowSuccess($"Password changed for {user.GetName()}.");
                 passwordModel = new();
             }
             else
@@ -599,6 +690,7 @@ else
 
         await _securityService.DeleteUserAsync(user.Id);
 
+        accountGone = true;
         _navigationManager.NavigateTo("/manage/users");
     }
 
@@ -639,6 +731,7 @@ else
         }
 
         ToastService.ShowSuccess("The account has been deleted.");
+        accountGone = true;
         _navigationManager.NavigateTo("/manage/users");
     }
 
@@ -677,7 +770,7 @@ else
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
                 $"This will permanently remove {user.GetName()}'s personal data and delete their account. " +
                 "Content they authored will be kept but no longer attributed to them. This cannot be undone.");
-            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Erase Data");
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Erase data");
         });
 
         if (result.Cancelled)
@@ -696,6 +789,7 @@ else
             return;
         }
 
+        accountGone = true;
         _navigationManager.NavigateTo("/manage/users");
     }
 

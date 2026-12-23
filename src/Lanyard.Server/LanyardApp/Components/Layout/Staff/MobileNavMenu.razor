@@ -34,8 +34,8 @@
 
                         @if (Has(CompanyFeature.StaffScheduling))
                         {
-                            @* Prefix, not All: /rota/time-off and /rota/open are the same My Shifts page
-                               opened on another tab, and there's no separate Time Off item on this bar. *@
+                            @* Prefix, not All: /rota/time-off and /rota/open are the same My shifts page
+                               opened on another tab, and there's no separate Time off item on this bar. *@
                             <FluentAppBarItem Href="/rota" Match="NavLinkMatch.Prefix"
                                               IconRest="new Icons.Regular.Size28.CalendarLtr()" IconActive="new Icons.Filled.Size28.CalendarLtr()"
                                               Text="Shifts" />
@@ -57,7 +57,7 @@
                     <div style="flex: 1;" class="d-flex justify-content-end">
                         <FluentAppBarItem OnClick="@(_ => Logout())"
                                           IconRest="new Icons.Regular.Size28.ArrowExit()"
-                                          IconActive="new Icons.Filled.Size28.ArrowExit()" Text="Logout" />
+                                          IconActive="new Icons.Filled.Size28.ArrowExit()" Text="Sign out" />
                     </div>
                 </div>
             </FluentAppBar>

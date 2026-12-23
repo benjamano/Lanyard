@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/shortcut-icons.mjs from the site's "message-square-heart" icon (Lucide, ISC licence). Don't edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M 22 17 a 2 2 0 0 1 -2 2 H 6.828 a 2 2 0 0 0 -1.414 0.586 l -2.202 2.202 A 0.71 0.71 0 0 1 2 21.286 V 5 a 2 2 0 0 1 2 -2 h 16 a 2 2 0 0 1 2 2 z"
+        android:fillColor="#00000000"
+        android:strokeColor="@color/notification_accent"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M 7.5 9.5 c 0 0.687 0.265 1.383 0.697 1.844 l 3.009 3.264 a 1.14 1.14 0 0 0 0.407 0.314 a 1 1 0 0 0 0.783 -0.004 a 1.14 1.14 0 0 0 0.398 -0.31 l 3.008 -3.264 A 2.77 2.77 0 0 0 16.5 9.5 A 2.5 2.5 0 0 0 12 8 a 2.5 2.5 0 0 0 -4.5 1.5"
+        android:fillColor="#00000000"
+        android:strokeColor="@color/notification_accent"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

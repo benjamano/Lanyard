@@ -1,0 +1,11 @@
+.claim-section-title {
+    margin: 0;
+}
+
+/* A count, not an alert: grey rather than the accent the menu's unread counts use. */
+.claim-section-count {
+    margin-left: 6px;
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-2);
+    vertical-align: 1px;
+}

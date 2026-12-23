@@ -122,6 +122,13 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - **JavaScript**: everything in `App.razor` downloads on every page, so keep it for what most pages need. A script one component (or a couple) uses belongs in a module that component imports: `export` its functions, then `_module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/x.js")` and dispose it in `DisposeAsync` (see `ContactForm.razor`). A genuinely global script goes in `App.razor` with `defer`, above `blazorStart.js`, which must stay the last script the app calls into; only `bootCloak.js` and `statusBarColor.js` may block rendering. Third-party libraries are vendored under `wwwroot/lib/<name>/<version>/` (see its README), never loaded from a CDN: the CSP only allows `'self'`. `FirstLoadAssetsIntegrationTests` checks all of this.
 - **Mobile-first for new UI**: actively design new pages/components for phone-sized viewports rather than shrinking a desktop layout after the fact — be willing to propose a different flow (e.g. sequential drill-down instead of side-by-side master/detail) for narrow screens. Not a mandate to retroactively rework shipped pages.
 
+### 5a) The new look (Lanyard UI) and the classic one
+
+- Lanyard has two looks: the new one (the default since 1.5.0) and the classic Fluent one, which a browser can still choose with **Use the classic look**. Read `src/Lanyard.Server/LanyardApp/Components/UI/README.md` before changing menus, layouts, the home page or sign-in.
+- **A new page or menu item goes in both menus**: `Layout/Staff/NavMenu.razor` and `Layout/Staff/Shell/AppSidebar.razor`.
+- Pages shared by both looks keep using Fluent. `Ly*` components only work inside the new look, as their styles aren't loaded in the classic one.
+- To see the classic look in a browser test, set the cookie `lanyard.look=classic`. Pages a kiosk opens by itself (`/kiosk/...`, `/video-publisher/...`) stay classic unless the cookie is `new`.
+
 ### 6) SignalR patterns
 
 - Keep server/client hub event names consistent.
@@ -215,6 +222,7 @@ If troubleshooting local auth, inspect `src/Lanyard.Server/LanyardApp/Data/Devel
    ```
 
    Each test gets its own throwaway database copied from a migrated template; nothing touches `lanyarddb`. See the `service-testing-patterns` skill.
+6. What a kiosk shows and plays is checked by the virtual kiosk: CI runs the real kiosk app on a Windows PC, looks at its screen, listens to its speakers and comments on the PR with pictures. It runs by itself on PRs that touch kiosk code. When a change to the kiosk app, its shows, music, pairing or offline mode isn't covered yet, add a scenario under `src/Lanyard.Tests/VirtualKiosk/` — see the `virtual-kiosk` skill, which also says what still needs a real venue.
 
 ### When a service-level unit test isn't enough
 
@@ -242,4 +250,4 @@ When you do need one, reuse `src/Lanyard.Tests/Integration/CustomWebApplicationF
 
 ## Deep-Dive Skills
 
-Area-specific gotchas — Fluent UI v5, charting, route authorization history, the email/invite system, client build troubleshooting, the kiosk dev stack, dashboard widgets, location scoping, the DMX/automation engines, service testing patterns, and API controller conventions — live in skills rather than in this file. See the table in `CLAUDE.md`'s "Deep-Dive Skills" section for the full list.
+Area-specific gotchas — Fluent UI v5, charting, route authorization history, the email/invite system, client build troubleshooting, the kiosk dev stack, the virtual kiosk, dashboard widgets, location scoping, the DMX/automation engines, service testing patterns, and API controller conventions — live in skills rather than in this file. See the table in `CLAUDE.md`'s "Deep-Dive Skills" section for the full list.
