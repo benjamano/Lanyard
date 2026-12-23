@@ -1526,6 +1526,10 @@ button.ly-list-row {
 /* LySkeleton: those blocks laid out in the shape of what is loading. It holds back for a moment,
    so a page that loads straight away never shows it, but it takes its room from the start. */
 .ly-skel {
+    /* Holds its own hidden label. Without this the label of a skeleton far down a long page sat
+       that far down the shell's outer box, which a jump to a section could then scroll, taking
+       the top bar off the screen. */
+    position: relative;
     display: flex;
     flex-direction: column;
     /* As wide as the content will be, also inside a stack that would shrink it to nothing. */
