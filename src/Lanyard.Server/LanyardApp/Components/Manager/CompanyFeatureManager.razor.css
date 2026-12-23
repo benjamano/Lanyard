@@ -86,3 +86,8 @@
         overflow-wrap: anywhere;
     }
 }
+
+/* Preview look: the section name is the heading, so "Features for ..." and its paragraph go. */
+.cfm-new ::deep .cfm-hint {
+    color: var(--ly-text-3);
+}

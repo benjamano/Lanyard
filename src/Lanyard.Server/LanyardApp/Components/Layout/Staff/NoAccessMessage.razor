@@ -1,0 +1,28 @@
+@* What a signed-in person sees in place of a page their role doesn't allow. Shown by the
+   /no-access page (a request the server refused) and by RouteAuthorizationGate (a link followed
+   inside the app). *@
+
+@if (Look.IsNew)
+{
+    <div class="ly-container">
+        <LyEmptyState LanyardMark="true" Title="You don't have access to this page">
+            <Description>Ask a manager if you need it.</Description>
+            <Actions>
+                <LyButton Href="/" Variant="LyVariant.Primary" Icon="house">Go home</LyButton>
+            </Actions>
+        </LyEmptyState>
+    </div>
+}
+else
+{
+    <div class="p-4">
+        <h3>You don't have access to this page</h3>
+        <p>Ask a manager if you need it.</p>
+        <p><a href="/">Go home</a></p>
+    </div>
+}
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+}

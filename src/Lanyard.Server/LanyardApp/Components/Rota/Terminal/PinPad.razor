@@ -4,7 +4,14 @@
     <div class="pin-card" role="dialog" aria-modal="true" aria-label="@($"Enter the PIN for {PersonName}")"
          tabindex="0" @ref="_cardRef" @onclick:stopPropagation="true" @onkeydown="OnKeyDownAsync">
         <div class="pin-name">@PersonName</div>
-        <div class="pin-prompt">Enter your PIN</div>
+        @if (_wrongPin)
+        {
+            <div class="pin-prompt is-error" role="alert">Wrong PIN. Try again.</div>
+        }
+        else
+        {
+            <div class="pin-prompt">Enter your PIN</div>
+        }
 
         <div class="pin-dots" aria-live="polite" aria-label="@($"{_digits.Length} digits entered")">
             @for (int i = 0; i < MaxDigits; i++)
@@ -53,6 +60,7 @@
     public EventCallback OnActivity { get; set; }
 
     private string _digits = string.Empty;
+    private bool _wrongPin;
     private ElementReference _cardRef;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -64,10 +72,12 @@
         }
     }
 
-    // The parent clears the pad after a wrong PIN by calling this.
-    public void Reset()
+    // The parent calls this after a wrong PIN: the pad empties and says so above the dots, where
+    // the person is already looking, and stays usable for the next try.
+    public void ShowWrongPin()
     {
         _digits = string.Empty;
+        _wrongPin = true;
         StateHasChanged();
     }
 
@@ -77,6 +87,8 @@
         {
             _digits += digit;
         }
+
+        _wrongPin = false;
 
         OnActivity.InvokeAsync();
     }

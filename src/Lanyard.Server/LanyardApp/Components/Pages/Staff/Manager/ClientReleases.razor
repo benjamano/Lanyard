@@ -9,12 +9,111 @@
 
 @inject IClientReleaseAdminService _releaseAdminService
 
-<PageTitle>Kiosk Releases</PageTitle>
+<PageTitle>Kiosk releases</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Title>Kiosk releases</Title>
+        <Actions>
+            <LyButton Icon="refresh-cw" Loading="@_loading" Disabled="@_loading" OnClick="@(() => LoadAsync(forceRefresh: true))">
+                Check GitHub
+            </LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    @if (_error is not null)
+    {
+        <LyAlert Tone="LyTone.Danger" Title="Couldn't load the releases">@_error</LyAlert>
+    }
+    else if (_releases is null)
+    {
+        <div class="cr-loading" aria-busy="true" aria-label="Loading kiosk releases"></div>
+    }
+    else
+    {
+        <LyCard Title="Releases" Flush="true">
+            @if (_releases.Count == 0)
+            {
+                <LyEmptyState Icon="download" Title="No kiosk releases yet">
+                </LyEmptyState>
+            }
+            else
+            {
+                <ul class="ly-list">
+                    @foreach (ClientReleaseOverviewDTO item in _releases)
+                    {
+                        bool withdrawn = item.Release.WithdrawnAt is not null;
+
+                        <li class="ly-list-row cr-row @(withdrawn ? "is-withdrawn" : null)" @key="item.Release.Version">
+                            <div class="ly-list-main">
+                                <div class="cr-title">
+                                    <span class="ly-list-title cr-version">v@(item.Release.Version)</span>
+                                    @if (item.Release.Version == _currentStable)
+                                    {
+                                        <LyBadge Tone="LyTone.Success" Dot="true">Current stable</LyBadge>
+                                    }
+                                    else if (item.Release.Version == _currentCanary)
+                                    {
+                                        <LyBadge Tone="LyTone.Info" Dot="true">Current canary</LyBadge>
+                                    }
+
+                                    @if (withdrawn)
+                                    {
+                                        <LyBadge Tone="LyTone.Danger">Withdrawn</LyBadge>
+                                    }
+                                    else if (item.IsStable)
+                                    {
+                                        <LyBadge Tone="LyTone.Success">Stable</LyBadge>
+                                    }
+                                    else
+                                    {
+                                        <LyBadge Tone="LyTone.Info">Canary only</LyBadge>
+                                    }
+                                </div>
+                                <span class="ly-list-meta cr-wrap">
+                                    Published @FormatDate(item.Release.PublishedAt)
+                                    · @item.ReportedPcCount @(item.ReportedPcCount == 1 ? "PC" : "PCs") running it
+                                    @if (item.Release.PromotedToStableAt is DateTime promotedAt)
+                                    {
+                                        @($" · Promoted {FormatDate(promotedAt)}")
+                                    }
+                                </span>
+                                @if (item.Release.WithdrawnAt is DateTime withdrawnAt)
+                                {
+                                    <span class="cr-reason">Withdrawn @FormatDate(withdrawnAt): @item.Release.WithdrawnReason</span>
+                                }
+                            </div>
+                            <div class="cr-actions">
+                                @if (withdrawn)
+                                {
+                                    <LyButton Size="LySize.Small" Disabled="@_busy"
+                                              OnClick="@(() => RunActionAsync(ClientReleaseAction.Restore, item.Release.Version))">Restore</LyButton>
+                                }
+                                else
+                                {
+                                    @if (!item.IsStable)
+                                    {
+                                        <LyButton Variant="LyVariant.Primary" Size="LySize.Small" Disabled="@_busy"
+                                                  OnClick="@(() => RunActionAsync(ClientReleaseAction.Promote, item.Release.Version))">Promote</LyButton>
+                                    }
+                                    <LyButton Size="LySize.Small" Disabled="@_busy"
+                                              OnClick="@(() => RunActionAsync(ClientReleaseAction.Withdraw, item.Release.Version))">Withdraw</LyButton>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </LyCard>
+    }
+}
+else
+{
 <FluentCard Height="auto">
     <div class="releases-header">
         <div>
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Kiosk Releases</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Kiosk releases</FluentText>
             <p class="releases-intro">
                 New kiosk software goes to Canary PCs first. When it has run well there, promote it so every Stable PC gets it.
                 If a release causes problems, withdraw it and PCs move back to the one before. This affects every company.
@@ -106,8 +205,11 @@
         </div>
     }
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private IReadOnlyList<ClientReleaseOverviewDTO>? _releases;
     private string? _currentStable;
     private string? _currentCanary;

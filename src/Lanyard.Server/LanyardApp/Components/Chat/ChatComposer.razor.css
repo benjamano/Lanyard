@@ -130,3 +130,57 @@
 .composer-send:hover {
     background: var(--colorBrandBackgroundHover);
 }
+
+/* Preview look (Lanyard UI). */
+html[data-look="new"] .composer {
+    padding: 10px 14px 12px;
+    border-top-color: var(--ly-border);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .composer-box {
+    border-color: var(--ly-border-strong);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    transition: border-color var(--ly-fast) var(--ly-ease), box-shadow var(--ly-fast) var(--ly-ease);
+}
+
+html[data-look="new"] .composer-box:focus-within {
+    border-color: var(--ly-accent);
+    box-shadow: 0 0 0 3px var(--ly-accent-ring);
+}
+
+html[data-look="new"] .composer-box ::deep .ql-toolbar.ql-snow {
+    border-bottom-color: var(--ly-border);
+    background: var(--ly-surface-2);
+}
+
+html[data-look="new"] .composer-box ::deep .ql-editor {
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .composer-box ::deep .ql-snow button:hover .ql-stroke,
+html[data-look="new"] .composer-box ::deep .ql-snow button.ql-active .ql-stroke {
+    stroke: var(--ly-accent-text);
+}
+
+html[data-look="new"] .composer-disabled {
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .composer-send {
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    transition: background-color var(--ly-fast) var(--ly-ease), transform var(--ly-fast) var(--ly-ease);
+}
+
+html[data-look="new"] .composer-send:hover {
+    background: var(--ly-accent-hover);
+}
+
+html[data-look="new"] .composer-send:active {
+    transform: scale(0.96);
+}

@@ -71,3 +71,27 @@
         display: contents;
     }
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+html[data-look="new"] .view-dashboard-header {
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+html[data-look="new"] .view-dashboard-title {
+    font-size: var(--ly-text-2xl);
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--ly-text);
+}
+
+@media (max-width: 600px) {
+    html[data-look="new"] .view-dashboard-title {
+        font-size: var(--ly-text-xl);
+    }
+
+    .view-dashboard-actions ::deep .vd-label {
+        display: none;
+    }
+}

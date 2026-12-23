@@ -1,9 +1,12 @@
 using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.Notifications;
+using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Scheduling;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Tests.Services.Scheduling;
@@ -88,12 +91,12 @@ public class DemoResetServiceTests
         await _connection.DisposeAsync();
     }
 
-    private DemoResetService BuildService(bool enabled = true) => new(
+    private DemoResetService BuildService(bool enabled = true, TimeProvider? clock = null) => new(
         _options,
         _provider.GetRequiredService<IServiceScopeFactory>(),
         Options.Create(new DemoOptions { Enabled = enabled }),
-        new DemoDirectory(new SystemDbContextFactory(_options), TimeProvider.System),
-        TimeProvider.System,
+        new DemoDirectory(new SystemDbContextFactory(_options), clock ?? TimeProvider.System),
+        clock ?? TimeProvider.System,
         _cache,
         NullLogger<DemoResetService>.Instance);
 
@@ -136,6 +139,124 @@ public class DemoResetServiceTests
         }
 
         Assert.IsNotNull(await BuildService().GetLastResetUtcAsync());
+    }
+
+    private ShiftClaimService RequestsAsTheDemo(int demoId, TimeProvider clock)
+    {
+        Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
+        factory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new ApplicationDbContext(_options, new FixedTenantProvider(demoId)));
+
+        return new(factory.Object, Mock.Of<INotificationDispatcher>(), Mock.Of<IShiftClaimEventBus>(), clock, NullLogger<ShiftClaimService>.Instance);
+    }
+
+    // What stops the one request waiting on Shift requests from being approved, as the demo's
+    // manager is shown it: null when nothing does.
+    private async Task<string?> WhatStopsSamsRequestAsync(int demoId, TimeProvider clock)
+    {
+        await using ApplicationDbContext demo = new(_options, new FixedTenantProvider(demoId));
+
+        int locationId = await demo.ShiftClaims
+            .Where(x => x.Kind == ShiftClaimKind.Pickup && x.Status == ShiftClaimStatus.Pending)
+            .Select(x => x.Shift!.LocationId)
+            .SingleAsync();
+
+        Result<ShiftClaimReview> review = await RequestsAsTheDemo(demoId, clock).GetReviewAsync(
+            new LocationScope(IsAdmin: false, locationId, demoId, null, IsManager: true), locationId, DemoAccounts.ManagerUserId);
+
+        Assert.IsTrue(review.IsSuccess, review.Error);
+
+        ClaimReviewItem request = review.Data!.Pickups.SelectMany(x => x.Claims).Single();
+
+        Assert.AreEqual("lanyard-demo-sam", request.Claim.UserId);
+
+        return request.Problem;
+    }
+
+    // What stops the Staff account asking for the open marshal shift once it has done the course
+    // the shift sends it to: null when nothing does.
+    private async Task<string?> WhatStopsTheStaffAccountOnceTrainedAsync(int demoId, TimeProvider clock)
+    {
+        ShiftClaimService requests = RequestsAsTheDemo(demoId, clock);
+
+        // What the Staff account sees under Open shifts: the one marshal shift, with the course
+        // it needs.
+        Result<ShiftMarketplace> before = await requests.GetMarketplaceAsync(DemoAccounts.StaffUserId);
+
+        Assert.IsTrue(before.IsSuccess, before.Error);
+
+        OpenShiftView open = before.Data!.OpenShifts.Single();
+
+        Assert.AreEqual("Marshal", open.Shift.StaffPosition!.Name);
+        Assert.AreEqual("Laser Arena Marshalling", open.MissingTraining.Single().CourseName);
+
+        // The visitor finishes the course.
+        await using (ApplicationDbContext demo = new(_options, new FixedTenantProvider(demoId)))
+        {
+            Guid courseId = open.MissingTraining.Single().CourseId;
+            CourseAssignment assignment = await demo.CourseAssignments.SingleAsync(x => x.UserId == DemoAccounts.StaffUserId && x.CourseId == courseId);
+
+            assignment.CompletedDate = clock.GetUtcNow().UtcDateTime;
+            await demo.SaveChangesAsync();
+        }
+
+        Result<ShiftMarketplace> after = await requests.GetMarketplaceAsync(DemoAccounts.StaffUserId);
+
+        Assert.IsTrue(after.IsSuccess, after.Error);
+
+        return after.Data!.OpenShifts.Single().NotEligibleReason;
+    }
+
+    // The one request waiting in Shift requests has to be one a visitor can approve. The open
+    // shift Sam asked for must not overlap a shift Sam already has (or anything else that stops
+    // them working it), or the page only offers to reject it.
+    [TestMethod]
+    public async Task FirstReset_SeedsAShiftRequestThatCanBeApproved()
+    {
+        Assert.IsTrue((await BuildService().ResetAsync()).IsSuccess);
+
+        string? problem = await WhatStopsSamsRequestAsync(await DemoCompanyIdAsync(), TimeProvider.System);
+
+        Assert.IsNull(problem, problem);
+    }
+
+    // The same open shift is the one the demo's Staff account is sent to the marshalling course
+    // for. Once the visitor has done the course nothing else may stand in the way, so the shift
+    // must not overlap one the Staff account already has that day.
+    [TestMethod]
+    public async Task FirstReset_SeedsAnOpenShiftTheStaffAccountCanAskForOnceTrained()
+    {
+        Assert.IsTrue((await BuildService().ResetAsync()).IsSuccess);
+
+        string? reason = await WhatStopsTheStaffAccountOnceTrainedAsync(await DemoCompanyIdAsync(), TimeProvider.System);
+
+        Assert.IsNull(reason, reason);
+    }
+
+    // Those two see only the day they are run on, and the seeder lays the rota out from the day
+    // it runs. The demo is reset every night, so a reset on each day of a week has to leave both
+    // true.
+    [TestMethod]
+    public async Task Reset_OnEachDayOfAWeek_LeavesTheOpenShiftFreeForBothDemoAccounts()
+    {
+        TestClock clock = new(new DateTime(2027, 3, 1, 12, 0, 0, DateTimeKind.Utc)); // a Monday
+        DemoResetService service = BuildService(clock: clock);
+
+        for (int day = 0; day < 7; day++)
+        {
+            Assert.IsTrue((await service.ResetAsync()).IsSuccess);
+
+            int demoId = await DemoCompanyIdAsync();
+            DayOfWeek on = clock.UtcNow.DayOfWeek;
+
+            string? problem = await WhatStopsSamsRequestAsync(demoId, clock);
+            Assert.IsNull(problem, $"Reset on a {on}, Sam's request: {problem}");
+
+            string? reason = await WhatStopsTheStaffAccountOnceTrainedAsync(demoId, clock);
+            Assert.IsNull(reason, $"Reset on a {on}, the Staff account: {reason}");
+
+            clock.Advance(TimeSpan.FromDays(1));
+        }
     }
 
     [TestMethod]

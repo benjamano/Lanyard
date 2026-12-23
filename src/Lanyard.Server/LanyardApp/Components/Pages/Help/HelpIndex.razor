@@ -11,61 +11,165 @@
 
 <PageTitle>Help</PageTitle>
 
-<FluentCard Height="auto">
-    <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px">
-        <FluentStack Orientation="Orientation.Vertical" VerticalGap="4px">
-            <FluentText As="TextTag.H4" Size="TextSize.Size500">Help</FluentText>
-            <FluentText>Guides for each part of Lanyard. Pick an area, or search for what you're trying to do.</FluentText>
-        </FluentStack>
+@if (Look.IsNew)
+{
+    <div class="ly-container help-hub @(_search.Trim().Length > 0 ? "is-searching" : null)">
+        <LyPageHeader>
+            <Title>Help</Title>
+            <Actions>
+                <label class="ly-control help-search">
+                    <LyIcon Name="search" Size="16" />
+                    <input class="ly-input" type="search" placeholder="Search help" aria-label="Search help"
+                           value="@_search" @oninput="@(e => _search = e.Value?.ToString() ?? string.Empty)" />
+                </label>
+            </Actions>
+        </LyPageHeader>
 
-        <div>
-            <FluentTextInput Value="@_search" ValueChanged="@(v => _search = v ?? string.Empty)" Immediate="true"
-                             Placeholder="Search help" aria-label="Search help"
-                             IconStart="@(new Icons.Regular.Size16.Search())" />
-        </div>
-
-        @if (_visible.Count == 0)
+        @if (!_loaded)
         {
-            <FluentText>There's no help available for your account yet.</FluentText>
+        }
+        else if (_visible.Count == 0)
+        {
+            <LyEmptyState Icon="circle-question-mark" Title="No help for your account yet" />
         }
         else if (!Filtered.Any())
         {
-            <FluentText>Nothing matches "@_search". Try a shorter word.</FluentText>
+            <LyEmptyState Icon="search" Title="@($"Nothing matches \"{_search.Trim()}\"")" />
         }
         else
         {
             @foreach (IGrouping<HelpAudience, HelpArea> group in Filtered.GroupBy(a => a.Audience).OrderBy(g => g.Key))
             {
-                <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
-                    <FluentText As="TextTag.H5" Size="TextSize.Size400" Weight="TextWeight.Semibold">@HeadingFor(group.Key)</FluentText>
+                <section class="help-group" aria-label="@HeadingFor(group.Key)">
+                    <h2 class="ly-section-title">@HeadingFor(group.Key)</h2>
 
-                    <div class="help-grid">
+                    <div class="help-areas">
                         @foreach (HelpArea area in group.OrderBy(a => a.Title))
                         {
-                            <div class="help-card">
-                                <a class="help-card-title" href="@area.Route">
-                                    <FluentIcon Value="@area.Icon()" />
-                                    <span>@area.Title</span>
+                            <article class="help-area">
+                                <a class="help-area-link" href="@area.Route">
+                                    <span class="help-area-icon" aria-hidden="true"><LyIcon Name="@GlyphFor(area.Key)" Size="18" /></span>
+                                    <span class="help-area-text">
+                                        <span class="help-area-title">@area.Title</span>
+                                        <span class="help-area-summary">@area.Summary</span>
+                                    </span>
+                                    <LyIcon Name="chevron-right" Size="16" Class="help-area-chevron" />
                                 </a>
-                                <p class="help-card-summary">@area.Summary</p>
-                                <ul class="help-card-topics">
-                                    @foreach (HelpTopic topic in area.Topics)
-                                    {
-                                        <li><a href="@area.UrlFor(topic.Key)">@topic.Title</a></li>
-                                    }
-                                </ul>
-                            </div>
+                                @if (area.Topics.Count > 1 || _search.Trim().Length > 0)
+                                {
+                                    <ul class="help-area-topics">
+                                        @foreach (HelpTopic topic in area.Topics)
+                                        {
+                                            <li><a href="@area.UrlFor(topic.Key)">@topic.Title</a></li>
+                                        }
+                                    </ul>
+                                }
+                            </article>
                         }
                     </div>
-                </FluentStack>
+                </section>
             }
         }
-    </FluentStack>
-</FluentCard>
+    </div>
+}
+else
+{
+    <FluentCard Height="auto">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="4px">
+                <FluentText As="TextTag.H4" Size="TextSize.Size500" Class="ly-display">Help</FluentText>
+                <FluentText>Guides for each part of Lanyard. Pick an area, or search for what you're trying to do.</FluentText>
+            </FluentStack>
+
+            <div>
+                <FluentTextInput Value="@_search" ValueChanged="@(v => _search = v ?? string.Empty)" Immediate="true"
+                                 Placeholder="Search help" aria-label="Search help"
+                                 IconStart="@(new Icons.Regular.Size16.Search())" />
+            </div>
+
+            @if (_loaded && _visible.Count == 0)
+            {
+                <FluentText>There's no help available for your account yet.</FluentText>
+            }
+            else if (_loaded && !Filtered.Any())
+            {
+                <FluentText>Nothing matches "@_search". Try a shorter word.</FluentText>
+            }
+            else
+            {
+                @foreach (IGrouping<HelpAudience, HelpArea> group in Filtered.GroupBy(a => a.Audience).OrderBy(g => g.Key))
+                {
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
+                        <FluentText As="TextTag.H5" Size="TextSize.Size400" Weight="TextWeight.Semibold">@HeadingFor(group.Key)</FluentText>
+
+                        <div class="help-grid">
+                            @foreach (HelpArea area in group.OrderBy(a => a.Title))
+                            {
+                                <div class="help-card">
+                                    <a class="help-card-title" href="@area.Route">
+                                        <FluentIcon Value="@area.Icon()" />
+                                        <span>@area.Title</span>
+                                    </a>
+                                    <p class="help-card-summary">@area.Summary</p>
+                                    <ul class="help-card-topics">
+                                        @foreach (HelpTopic topic in area.Topics)
+                                        {
+                                            <li><a href="@area.UrlFor(topic.Key)">@topic.Title</a></li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                        </div>
+                    </FluentStack>
+                }
+            }
+        </FluentStack>
+    </FluentCard>
+}
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    // The preview look draws its own icons, so each area gets one by key; anything new falls back
+    // to the question mark until it's given one here.
+    private static string GlyphFor(string key) => key switch
+    {
+        HelpRegistry.GetStarted => "monitor-smartphone",
+        HelpRegistry.MyTraining => "book-open",
+        HelpRegistry.Checklists => "list-checks",
+        HelpRegistry.MyShifts => "calendar",
+        HelpRegistry.Account => "user",
+        HelpRegistry.Chat => "message-square",
+        HelpRegistry.ChatModeration => "messages-square",
+        HelpRegistry.Announcements => "megaphone",
+        HelpRegistry.Files => "folder",
+        HelpRegistry.Dashboards => "layout-dashboard",
+        HelpRegistry.Music => "eighth-notes",
+        HelpRegistry.Projection => "monitor",
+        HelpRegistry.Automation => "workflow",
+        HelpRegistry.Dmx => "lightbulb",
+        HelpRegistry.Kiosks => "tv-minimal",
+        HelpRegistry.Insights => "chart-column",
+        HelpRegistry.WhatsOn => "calendar-days",
+        HelpRegistry.Parties => "party-popper",
+        HelpRegistry.BookingImport => "download",
+        HelpRegistry.Feedback => "message-square-heart",
+        HelpRegistry.ManageTraining => "graduation-cap",
+        HelpRegistry.ManageChecklists => "clipboard-list",
+        HelpRegistry.OperationsAlerts => "bell",
+        HelpRegistry.Compliance => "shield-check",
+        HelpRegistry.Onboarding => "file-text",
+        HelpRegistry.Rota => "calendar-range",
+        HelpRegistry.Users => "users",
+        _ => "circle-question-mark"
+    };
+
     private List<HelpArea> _visible = [];
     private string _search = string.Empty;
+
+    // Until the list has loaded there's nothing to say; "no help for your account" would be wrong.
+    private bool _loaded;
 
     private IEnumerable<HelpArea> Filtered
     {
@@ -98,5 +202,6 @@
         IReadOnlySet<CompanyFeature> hidden = await CompanyFeatures.GetHiddenFeaturesForCurrentUserAsync();
 
         _visible = HelpRegistry.Areas.Where(a => a.IsVisibleTo(state.User, hidden)).ToList();
+        _loaded = true;
     }
 }

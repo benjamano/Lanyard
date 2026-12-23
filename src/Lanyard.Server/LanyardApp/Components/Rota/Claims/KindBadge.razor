@@ -1,0 +1,15 @@
+@* The kind of request on a Shift requests card, in whichever look is on. *@
+@if (IsNew)
+{
+    <LyBadge Tone="@Color.ToLyTone()">@Label</LyBadge>
+}
+else
+{
+    <FluentBadge Appearance="BadgeAppearance.Tint" Color="@Color">@Label</FluentBadge>
+}
+
+@code {
+    [Parameter, EditorRequired] public required string Label { get; set; }
+    [Parameter] public BadgeColor Color { get; set; }
+    [Parameter] public bool IsNew { get; set; }
+}

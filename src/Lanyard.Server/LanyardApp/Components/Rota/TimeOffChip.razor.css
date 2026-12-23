@@ -47,3 +47,9 @@
 .time-off-chip.is-compact .time-off-chip-label {
     font-size: 0.7rem;
 }
+
+/* Preview look (Lanyard UI): the stripes say "time off"; no coloured edge as well. */
+html[data-look="new"] .time-off-chip {
+    border-left: none;
+    border-radius: var(--ly-r-sm);
+}

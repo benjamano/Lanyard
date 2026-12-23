@@ -10,21 +10,24 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="new Icons.Regular.Size24.Lightbulb()" Margin="@Margin.End2" />
-            <FluentText Size="@TextSize.Size500">Manage Fixtures</FluentText>
+            <FluentText Size="@TextSize.Size500">Manage fixtures</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         <div class="fixture-manager">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px">
+                @if (!Look.IsNew)
+                {
                 <FluentText Size="TextSize.Size300">
                     Fixtures map a starting channel to a kind of light, so the preview can show it as a coloured light and Lanyard knows which channels it uses. Pick a generic type, or find your exact light in the Open Fixture Library.
                 </FluentText>
+                }
 
                 <FluentCard Appearance="CardAppearance.Subtle" Padding="@Padding.All3" Class="fixture-add-card">
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
                         <div class="fixture-form-row">
                             <FluentTextInput Label="Name" Value="@newName" ValueChanged="@(v => newName = v)" Immediate="true" Class="fixture-name-input" />
-                            <FluentNumberInput TValue="int" Label="Start Channel" Value="@newStartChannel" ValueChanged="@(v => newStartChannel = v)" Min="1" Max="512" Width="120px" />
+                            <FluentNumberInput TValue="int" Label="Start channel" Value="@newStartChannel" ValueChanged="@(v => newStartChannel = v)" Min="1" Max="512" Width="120px" />
                         </div>
 
                         <FluentRadioGroup TValue="FixtureSource" Label="Fixture type" Orientation="Orientation.Horizontal" Value="@newSource" ValueChanged="@((FixtureSource source) => OnSourceChanged(source))" Class="fixture-source">
@@ -70,7 +73,7 @@
                                     </FluentText>
                                     <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Wrench())"
                                                   OnClick="@(() => OpenCustomFixtureEditorAsync(null))">
-                                        Create a Fixture Type
+                                        Create a fixture type
                                     </FluentButton>
                                 </FluentStack>
                                 break;
@@ -108,7 +111,7 @@
                                               Appearance="ButtonAppearance.Primary"
                                               Disabled="@(string.IsNullOrWhiteSpace(newName) || isSaving || NewChannelCount == null || RunsPastUniverse(newStartChannel, NewChannelCount.Value))"
                                               OnClick="CreateFixture">
-                                    Add Fixture
+                                    Add fixture
                                 </FluentButton>
                                 @if (NewChannelCount is int newCount)
                                 {
@@ -140,7 +143,7 @@
                                     <div class="fixture-list-body">
                                         <div class="fixture-form-row">
                                             <FluentTextInput Label="Name" Value="@editName" ValueChanged="@(v => editName = v)" Immediate="true" Class="fixture-name-input" />
-                                            <FluentNumberInput TValue="int" Label="Start Channel" Value="@editStartChannel" ValueChanged="@(v => editStartChannel = v)" Min="1" Max="512" Width="120px" />
+                                            <FluentNumberInput TValue="int" Label="Start channel" Value="@editStartChannel" ValueChanged="@(v => editStartChannel = v)" Min="1" Max="512" Width="120px" />
                                             <FluentSelect TOption="Guid" TValue="Guid" Label="Type" @bind-Value="editModeId" Class="fixture-type-select">
                                                 @foreach (DmxFixtureMode mode in ModeChoicesFor(fixture))
                                                 {
@@ -192,6 +195,9 @@
 </FluentDialogBody>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }
 
@@ -346,7 +352,7 @@
                 newName = string.Empty;
                 newStartChannel = FirstFreeChannel(result.Data.StartChannel + channelCount.Value, channelCount.Value);
 
-                _toastService.ShowSuccess("Fixture added successfully.");
+                _toastService.ShowSuccess("Fixture added.");
             }
             else
             {
@@ -459,7 +465,7 @@
     {
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Delete Fixture Type";
+            options.Header.Title = "Delete fixture type";
             options.Width = "450px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete {definition.Manufacturer} {definition.Model} from your saved types? Fixtures already using it must be changed first.");
@@ -532,7 +538,7 @@
 
                 await LoadFixtures();
 
-                _toastService.ShowSuccess("Fixture updated successfully.");
+                _toastService.ShowSuccess("Fixture updated.");
             }
             else
             {
@@ -576,7 +582,7 @@
     {
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Delete Fixture";
+            options.Header.Title = "Delete fixture";
             options.Width = "450px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Are you sure you want to delete '{fixture.Name}'? This action cannot be undone.");
@@ -591,7 +597,7 @@
             {
                 fixtures.Remove(fixture);
 
-                _toastService.ShowSuccess($"Fixture '{fixture.Name}' deleted successfully.");
+                _toastService.ShowSuccess($"Fixture '{fixture.Name}' deleted.");
             }
             else
             {

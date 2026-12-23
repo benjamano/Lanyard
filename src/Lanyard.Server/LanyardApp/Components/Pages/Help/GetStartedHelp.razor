@@ -5,16 +5,19 @@
 @using Lanyard.App.Components.Help.GetStarted
 
 <HelpPage AreaKey="@HelpRegistry.GetStarted">
-    <FluentTab Id="help-phone" Header="Setting Up Your Phone" IconStart="@(new Icons.Regular.Size16.Phone())">
+    <FluentTab Id="help-phone" Header="Setting up your phone" IconStart="@(new Icons.Regular.Size16.Phone())">
         <GetStartedPhoneHelpTab />
     </FluentTab>
-    <FluentTab Id="help-troubleshooting" Header="Notifications Not Arriving" IconStart="@(new Icons.Regular.Size16.AlertOff())" DeferredLoading="true">
+    <FluentTab Id="help-troubleshooting" Header="Notifications not arriving" IconStart="@(new Icons.Regular.Size16.AlertOff())" DeferredLoading="true">
         <GetStartedTroubleshootingHelpTab />
     </FluentTab>
-    <FluentTab Id="help-team" Header="Setting Up Your Team" IconStart="@(new Icons.Regular.Size16.People())" DeferredLoading="true">
+    <FluentTab Id="help-team" Header="Setting up your team" IconStart="@(new Icons.Regular.Size16.People())" DeferredLoading="true">
         <GetStartedTeamHelpTab />
     </FluentTab>
-    <FluentTab Id="help-app" Header="Using the Phone App" IconStart="@(new Icons.Regular.Size16.PhoneCheckmark())" DeferredLoading="true">
+    <FluentTab Id="help-app" Header="Using the phone app" IconStart="@(new Icons.Regular.Size16.PhoneCheckmark())" DeferredLoading="true">
         <GetStartedAppHelpTab />
+    </FluentTab>
+    <FluentTab Id="help-new-look" Header="The new look" IconStart="@(new Icons.Regular.Size16.Sparkle())" DeferredLoading="true">
+        <GetStartedNewLookHelpTab />
     </FluentTab>
 </HelpPage>

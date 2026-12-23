@@ -8,10 +8,14 @@
 
 <FluentCard Height="auto" Class="mt-2">
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
-        <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Onboarding</FluentText>
-            <HelpButton AreaKey="@HelpRegistry.Onboarding" Topic="welcome" />
-        </FluentStack>
+        @* In the preview look the page header carries the title and Help. *@
+        @if (!Look.IsNew)
+        {
+            <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Onboarding</FluentText>
+                <HelpButton AreaKey="@HelpRegistry.Onboarding" Topic="welcome" />
+            </FluentStack>
+        }
 
         @if (_locations is not null && _locations.Count > 0)
         {
@@ -28,10 +32,12 @@
 
         @if (settings is null)
         {
-            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                <FluentSpinner />
-                <FluentText>Loading...</FluentText>
-            </FluentStack>
+            <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                    <FluentSpinner />
+                    <FluentText>Loading...</FluentText>
+                </FluentStack>
+            </LyLoading>
         }
         else
         {
@@ -48,13 +54,13 @@
                         <BlazoredTextEditor @ref="_editor" Placeholder="Write a welcome message...">
                             <ToolbarContent>
                                 <span class="ql-formats">
-                                    <button class="ql-bold"></button>
-                                    <button class="ql-italic"></button>
-                                    <button class="ql-underline"></button>
+                                    <button class="ql-bold" aria-label="Bold"></button>
+                                    <button class="ql-italic" aria-label="Italic"></button>
+                                    <button class="ql-underline" aria-label="Underline"></button>
                                 </span>
                                 <span class="ql-formats">
-                                    <button class="ql-list" value="ordered"></button>
-                                    <button class="ql-list" value="bullet"></button>
+                                    <button class="ql-list" value="ordered" aria-label="Numbered list"></button>
+                                    <button class="ql-list" value="bullet" aria-label="Bulleted list"></button>
                                 </span>
                             </ToolbarContent>
                             <EditorContent></EditorContent>
@@ -70,7 +76,9 @@
 
                     @if (attachments is null)
                     {
-                        <FluentSpinner />
+                        <LyLoading Count="2">
+                            <FluentSpinner />
+                        </LyLoading>
                     }
                     else if (attachments.Count == 0)
                     {
@@ -98,26 +106,38 @@
 
                         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Add())"
                                       OnClick="OpenAttachmentPickerAsync">
-                            Add Attachment
+                            Add attachment
                         </FluentButton>
                     }
                     else
                     {
                         <FluentText Style="color: var(--neutral-foreground-hint);">
-                            Adding a standing attachment requires the Admin or "Can Manage Files" role.
+                            Adding a standing attachment requires the Admin or "Can manage files" role.
                         </FluentText>
                     }
                 }
             }
 
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveAsync">
-                Save
-            </FluentButton>
+            @if (Look.IsNew)
+            {
+                <div>
+                    <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@_saving" OnClick="SaveAsync">Save</LyButton>
+                </div>
+            }
+            else
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveAsync">
+                    Save
+                </FluentButton>
+            }
         }
     </FluentStack>
 </FluentCard>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+    private bool _saving;
+
     [Parameter, EditorRequired]
     public required int CompanyId { get; set; }
 
@@ -295,7 +315,9 @@
             }
         }
 
+        _saving = true;
         Result<CompanyOnboardingSettings> result = await _onboardingService.SaveSettingsAsync(settings);
+        _saving = false;
 
         if (!result.IsSuccess)
         {
@@ -308,7 +330,7 @@
     }
 
     // A well-known top-level folder so standing-attachment uploads land somewhere findable in
-    // the File Manager afterwards, instead of scattering across whatever folder happened to be
+    // the File manager afterwards, instead of scattering across whatever folder happened to be
     // open last time someone browsed. Looked up by name rather than a stored id since the file
     // library has no other concept of "the onboarding folder" to persist a reference against.
     // Suffixed with the company id because Folders/FileMetadata have no CompanyId of their own -
@@ -317,7 +339,7 @@
     private string OnboardingDocumentsFolderName => $"Onboarding Documents (Company {CompanyId})";
 
     // Guards the lookup-then-create race in GetOrCreateOnboardingDocumentsFolderAsync: without
-    // it, two admins clicking "Add Attachment" for the first time at the same moment could both
+    // it, two admins clicking "Add attachment" for the first time at the same moment could both
     // see no existing folder and both create one, leaving two duplicate folders of the same name.
     private static readonly SemaphoreSlim _folderCreationLock = new(1, 1);
 

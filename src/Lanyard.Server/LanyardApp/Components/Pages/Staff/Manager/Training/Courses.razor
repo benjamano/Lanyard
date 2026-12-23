@@ -10,12 +10,97 @@
 @inject INotificationService _toastService
 @inject NavigationManager _navigationManager
 
-<PageTitle>Training Courses</PageTitle>
+<PageTitle>Training courses</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Title>Courses</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
+            <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@scopeFailed" OnClick="CreateCourseAsync">New course</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <div class="co-new">
+        @if (scopeFailed)
+        {
+            <LyAlert Tone="LyTone.Danger" Title="Couldn't work out your location">
+                Your courses can't be listed until it's known. Try again, or sign out and back in.
+                <div class="co-retry">
+                    <LyButton Size="LySize.Small" Icon="refresh-cw" OnClick="LoadCoursesAsync">Reload</LyButton>
+                </div>
+            </LyAlert>
+        }
+        else if (isLoading)
+        {
+            <div class="co-loading" aria-busy="true" aria-label="Loading courses"></div>
+        }
+        else
+        {
+            <LyCard Title="@(allLocations ? "Courses at every location" : "Courses")" Flush="true">
+                <Actions>
+                    @* Admins are the only role that can read across locations, so the switch is theirs alone. *@
+                    @if (currentScope?.IsAdmin == true)
+                    {
+                        <LyCheckbox Switch="true" Value="@allLocations" ValueChanged="@SetAllLocationsAsync"
+                                    Label="Show all locations" Class="co-switch" />
+                    }
+                </Actions>
+                <ChildContent>
+                    @if (courses.Count == 0)
+                    {
+                        <LyEmptyState Icon="graduation-cap"
+                                      Title="@(currentScope?.IsAdmin == true && !allLocations ? $"No courses at {currentScope.LocationDisplayName ?? "this location"}" : "No courses yet")">
+                            <Actions>
+                                <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="CreateCourseAsync">New course</LyButton>
+                            </Actions>
+                        </LyEmptyState>
+                    }
+                    else
+                    {
+                        <ul class="ly-list">
+                            @foreach (Course course in courses)
+                            {
+                                bool canWrite = CanWrite(course);
+
+                                <li class="ly-list-row co-row" @key="course.Id">
+                                    <span class="co-icon" aria-hidden="true"><LyIcon Name="graduation-cap" Size="18" /></span>
+                                    <div class="ly-list-main">
+                                        <span class="ly-list-title co-wrap">@course.Name</span>
+                                        <span class="ly-list-meta co-wrap">
+                                            Pass mark @course.PassMarkPercent% ·
+                                            @(course.Location == null ? "Unassigned" : course.Location.GetDisplayName())
+                                        </span>
+                                    </div>
+                                    @if (course.AutoAssignOnUserCreation)
+                                    {
+                                        <LyBadge Tone="LyTone.Accent" title="Given to everyone new automatically">Auto-assign</LyBadge>
+                                    }
+                                    <div class="co-actions">
+                                        <LyButton Size="LySize.Small" Icon="@(canWrite ? "pencil" : "eye")"
+                                                  AriaLabel="@($"{(canWrite ? "Edit" : "View")} {course.Name}")"
+                                                  OnClick="@(() => EditCourse(course.Id))">@(canWrite ? "Edit" : "View")</LyButton>
+                                        <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="trash"
+                                                  Title="@(canWrite ? "Delete course" : "This course belongs to another location")"
+                                                  AriaLabel="@($"Delete {course.Name}")" Disabled="@(!canWrite)"
+                                                  OnClick="@(() => DeleteCourseAsync(course.Id, course.Name))" />
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </ChildContent>
+            </LyCard>
+        }
+    </div>
+}
+else
+{
 <FluentCard Height="auto">
     <FluentStack Orientation="Orientation.Horizontal" Class="w-100" VerticalAlignment="VerticalAlignment.Center"
                  HorizontalGap="6" Wrap="true">
-        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training Courses</FluentText>
+        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training courses</FluentText>
 
         @* Admins are the only role that can read across locations, so the switch is theirs alone.
            It defaults to off: the list should reflect the location you actually signed in to. *@
@@ -32,7 +117,7 @@
         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.FormNew())"
                       Class="@(currentScope?.IsAdmin == true ? null : "ms-auto")"
                       Disabled="@scopeFailed" OnClick="CreateCourseAsync">
-            New Course
+            New course
         </FluentButton>
 
         <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
@@ -104,20 +189,29 @@
                     {
                         <span>
                             No courses for @(currentScope.LocationDisplayName ?? "this location") - turn on
-                            "Show all locations" to see courses owned elsewhere, or click "New Course" to build one.
+                            "Show all locations" to see courses owned elsewhere, or click "New course" to build one.
                         </span>
                     }
                     else
                     {
-                        <span>No courses yet - click "New Course" to build one.</span>
+                        <span>No courses yet - click "New course" to build one.</span>
                     }
                 </EmptyContent>
             </FluentDataGrid>
         </div>
     }
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private async Task SetAllLocationsAsync(bool value)
+    {
+        allLocations = value;
+        await LoadCoursesAsync();
+    }
+
     private List<Course> courses = [];
     private bool isLoading;
     private bool scopeFailed;
@@ -210,7 +304,7 @@
         Result<Course> result = await _courseService.SaveCourseAsync(new Course
         {
             Id = Guid.Empty,
-            Name = "New Course",
+            Name = "New course",
             PassMarkPercent = 80,
             // SaveCourseAsync honours the supplied LocationId for an Admin and ignores it for
             // everyone else. Without this an Admin's new course was created with no location at

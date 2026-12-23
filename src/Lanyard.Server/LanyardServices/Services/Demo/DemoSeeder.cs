@@ -341,9 +341,18 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
             worked.AddRange(AddDay(ctx, locations[Harbourside], positions, harboursidePattern, date, day + historyDays, published, random));
         }
 
-        // Up for grabs next week: one open to anyone, one only for marshals.
+        // Open shifts next week: one open to anyone, one only for marshals. Two accounts have to
+        // be free for the marshal one. Sam asks for it below, so it is on a day Sam has off: on a
+        // day Sam works, every marshal shift in the pattern overlaps an evening, and a manager
+        // could only reject the request. And the demo's Staff account is sent to the marshalling
+        // course for it (SeedTraining). That account is the one marshal in on Sam's day off, on
+        // the pattern's 10:00 to 18:00, so the open shift starts when that ends: any earlier and
+        // the Staff account is told it is already working. DemoResetServiceTests holds both.
+        Person sam = People.Single(p => p.Id == "lanyard-demo-sam");
+        DateOnly samsDayOff = Enumerable.Range(7, 7).Select(weekStart.AddDays).First(date => IsDayOff(sam, date));
+
         Shift openAny = NewShift(locations[Riverside], null, positions["Front desk"], weekStart.AddDays(9), new(12, 0), new(18, 0), published: true);
-        Shift openMarshal = NewShift(locations[Riverside], null, positions["Marshal"], weekStart.AddDays(12), new(16, 0), new(22, 0), published: true);
+        Shift openMarshal = NewShift(locations[Riverside], null, positions["Marshal"], samsDayOff, new(18, 0), new(22, 0), published: true);
         ctx.Shifts.AddRange(openAny, openMarshal);
 
         // Sam has asked to pick up the marshal shift - it's waiting in Shift Requests.
@@ -531,7 +540,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
 
         // Marshals need the marshalling course before they can pick up a Riverside marshal shift.
         // Sam and Ben have done it (Sam's pending pickup stays valid); the demo staff account
-        // hasn't finished it yet, so Up for grabs shows the open marshal shift with its link.
+        // hasn't finished it yet, so Open shifts shows the open marshal shift with its link.
         ctx.StaffPositionRequiredCourses.Add(new StaffPositionRequiredCourse
         {
             Id = Guid.NewGuid(),

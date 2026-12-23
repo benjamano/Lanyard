@@ -14,6 +14,12 @@ site, so pages and fixes ship with the website and only native changes need a st
   in the app and share the site's sign-ins; `App/PrivacyInfo.xcprivacy` is Apple's privacy manifest.
   Built on GitHub's Macs (`.github/workflows/mobile-ios.yml`), so no Mac is needed.
 - `assets/`: icon and splash sources, made by `scripts/make-assets.mjs` from the site's λ icons.
+- App touches: `@capacitor/haptics`, `@capawesome/capacitor-badge` and `@capawesome/capacitor-app-shortcuts`
+  give the site a tick under the finger, a number on the app's icon and shortcuts when the icon is held
+  down. The site decides when (`lanyardShell.js`, "App touches"); the app only carries the plugins, the
+  shortcut icons (`android/app/src/main/res/drawable/shortcut_*.xml`, made by `npm run shortcut-icons`
+  from the site's own icons) and two small hooks: `SceneDelegate.swift` passes a tapped shortcut to the
+  plugin, and `MainActivity` takes the old link off a shortcut's intent.
 
 Needs Node 24 or later (the Capacitor CLI refuses older), JDK 21 and the Android SDK for local builds.
 
@@ -21,6 +27,7 @@ Needs Node 24 or later (the Capacitor CLI refuses older), JDK 21 and the Android
 npm ci
 npm run sync            # copy the offline page's script, then cap sync
 npm run assets          # regenerate icons and splash screens
+npm run shortcut-icons  # redraw the Android shortcut icons after a menu icon is added
 cd android && ./gradlew assembleDebug
 ```
 

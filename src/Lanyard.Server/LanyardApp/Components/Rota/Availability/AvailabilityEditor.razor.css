@@ -17,6 +17,17 @@
     color: var(--colorNeutralForeground3);
 }
 
+/* No intro beside it (the new look): the button is at the end of its row, or at the start on a phone. */
+.availability-header.is-bare {
+    justify-content: flex-end;
+}
+
+@media (max-width: 767.98px) {
+    .availability-header.is-bare {
+        justify-content: flex-start;
+    }
+}
+
 .availability-list {
     list-style: none;
     margin: 0;

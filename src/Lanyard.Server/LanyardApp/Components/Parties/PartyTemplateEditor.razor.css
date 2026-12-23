@@ -198,3 +198,48 @@
         grid-template-columns: 1fr 1fr;
     }
 }
+
+/* Preview look: Lanyard surfaces, the display face on the title, and boxes in the company colour
+   in place of Fluent blue. The selected box keeps a solid outline so it never relies on colour. */
+.tpl-new {
+    padding: 20px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+.tpl-new .tpl-heading h2 {
+    margin: 0;
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-lg);
+    letter-spacing: -0.005em;
+}
+
+.tpl-new .tpl-drawing {
+    background: var(--ly-surface-sunken);
+    border-radius: var(--ly-r-md);
+}
+
+.tpl-new .tpl-paper {
+    stroke: var(--ly-border-strong);
+}
+
+/* The paper is white in both themes, so the boxes use the accent as it reads on a light surface. */
+.tpl-new {
+    --tpl-ink: var(--ly-accent-on-light, color-mix(in oklab, var(--ly-accent) 92%, black));
+}
+
+.tpl-new .tpl-box rect {
+    fill: color-mix(in oklab, var(--tpl-ink) 14%, transparent);
+    stroke: var(--tpl-ink);
+}
+
+.tpl-new .tpl-box text {
+    fill: var(--tpl-ink);
+}
+
+.tpl-new .tpl-box-selected rect {
+    fill: color-mix(in oklab, var(--tpl-ink) 30%, transparent);
+    stroke: var(--tpl-ink);
+    stroke-width: 0.9;
+}

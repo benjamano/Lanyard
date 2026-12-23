@@ -1,0 +1,95 @@
+@* The frame for a company-wide settings page (Rota settings, Positions, Time off types...): loads
+   the companies this person can set up, offers a Company picker when there's more than one, and
+   renders the page's content for the chosen company. In the preview look it also draws the page
+   header, so the title sits above the picker. *@
+
+@if (Look.IsNew)
+{
+    <LyPageHeader Description="@Description" Actions="@Actions">
+        <Title>@Title</Title>
+    </LyPageHeader>
+
+    @if (companies is null)
+    {
+        <LySkeleton Shape="LySkeletonShape.Fields" Count="5" Card="true" />
+    }
+    else if (companies.Count == 0)
+    {
+        <LyCard>
+            <LyEmptyState Icon="building" Title="No companies yet">
+                <Description>Add one under Companies and locations first.</Description>
+            </LyEmptyState>
+        </LyCard>
+    }
+    else
+    {
+        @if (companies.Count > 1)
+        {
+            <div class="company-settings-picker">
+                <FluentSelect TOption="Company" TValue="string" Items="@companies" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                              @bind-Value="selectedCompanyId" Label="Company" Width="320px" />
+            </div>
+        }
+
+        @if (SelectedCompany is not null)
+        {
+            <div class="ly-settings">
+                @ChildContent(SelectedCompany)
+            </div>
+        }
+    }
+}
+else
+{
+    <div class="p-2">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px">
+            @if (companies is null)
+            {
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                    <FluentSpinner />
+                    <FluentText>Loading...</FluentText>
+                </FluentStack>
+            }
+            else if (companies.Count == 0)
+            {
+                <FluentText>No companies exist yet. Add one under Companies &amp; Locations first.</FluentText>
+            }
+            else
+            {
+                @if (companies.Count > 1)
+                {
+                    <FluentSelect TOption="Company" TValue="string" Items="@companies" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                                  @bind-Value="selectedCompanyId" Label="Company" Width="320px" />
+                }
+
+                @if (SelectedCompany is not null)
+                {
+                    @ChildContent(SelectedCompany)
+                }
+            }
+        </FluentStack>
+    </div>
+}
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    /// <summary>The page's content for the chosen company.</summary>
+    [Parameter, EditorRequired] public required RenderFragment<Company> ChildContent { get; set; }
+
+    // The preview look's header. The classic look keeps each page's own heading, inside its content.
+    [Parameter, EditorRequired] public required string Title { get; set; }
+    [Parameter] public RenderFragment? Description { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    private List<Company>? companies;
+    private string? selectedCompanyId;
+
+    private Company? SelectedCompany => companies?.FirstOrDefault(c => c.Id.ToString() == selectedCompanyId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        companies = await ManagerCompanyAccess.GetCompaniesForCurrentUserAsync(_securityService, _companyLocationService);
+        selectedCompanyId = companies.FirstOrDefault()?.Id.ToString();
+    }
+}

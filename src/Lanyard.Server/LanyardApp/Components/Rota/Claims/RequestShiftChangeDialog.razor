@@ -5,7 +5,7 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(IsDrop ? (Icon)new Icons.Regular.Size24.CalendarCancel() : new Icons.Regular.Size24.ArrowSwap())" />
-            <FluentText As="@TextTag.H3">@(IsDrop ? "Can't make this shift" : "Ask to swap this shift")</FluentText>
+            <FluentText As="@TextTag.H3">@(IsDrop ? "Can't work this shift" : "Ask to swap this shift")</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
@@ -27,7 +27,7 @@
             </FluentText>
 
             <FluentTextArea @bind-Value="note" Rows="3" Maxlength="500" Style="width: 100%;"
-                            Label="@(IsDrop ? "Why can't you make it?" : "Note for colleagues (optional)")"
+                            Label="@(IsDrop ? "Why can't you work it?" : "Note for colleagues (optional)")"
                             Placeholder="@(IsDrop ? "e.g. Family emergency" : "e.g. Happy to take any weekday late instead")" />
 
             @if (errorMessage is not null)
@@ -72,7 +72,7 @@
 
         if (IsDrop && string.IsNullOrWhiteSpace(note))
         {
-            errorMessage = "Say why you can't make it, so your manager can find cover.";
+            errorMessage = "Say why you can't work it, so your manager can find cover.";
             return;
         }
 

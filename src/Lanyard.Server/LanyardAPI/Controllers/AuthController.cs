@@ -141,7 +141,7 @@ namespace Lanyard.API.Controllers
 
             if (user is null)
             {
-                return Redirect(BuildLoginErrorRedirect("Your session expired. Please log in again.", company));
+                return Redirect(BuildLoginErrorRedirect("Your session expired. Please sign in again.", company));
             }
 
             bool isValid = provider == "RecoveryCode"
@@ -196,7 +196,7 @@ namespace Lanyard.API.Controllers
 
             if (user is null)
             {
-                return Redirect(BuildLoginErrorRedirect("Your session expired. Please log in again.", company));
+                return Redirect(BuildLoginErrorRedirect("Your session expired. Please sign in again.", company));
             }
 
             string code = await _userManager.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
@@ -468,7 +468,7 @@ namespace Lanyard.API.Controllers
                             <button type="submit">Continue</button>
                         </noscript>
                     </form>
-                    {(keepNotifications ? PushSignOut.PlainSubmitScript("signOutForm") : PushSignOut.SubmitScript("signOutForm"))}
+                    {(keepNotifications ? PushSignOut.TimedOutSubmitScript("signOutForm") : PushSignOut.SubmitScript("signOutForm"))}
                 </body>
                 </html>
                 """;

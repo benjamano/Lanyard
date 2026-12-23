@@ -28,9 +28,28 @@
 }
 else if (isLoading || course is null)
 {
-    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-        <FluentSpinner />
-    </FluentStack>
+    <LyLoading Shape="LySkeletonShape.Lines" Count="6">
+        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+            <FluentSpinner />
+        </FluentStack>
+    </LyLoading>
+}
+else if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Context>Course preview · last saved version</Context>
+        <Title>@course.Name</Title>
+        <Actions>
+            @* Shows managers the same tour new staff get on their first course. *@
+            <LyButton Variant="LyVariant.Ghost" Icon="circle-question-mark" OnClick="@(() => runnerRef?.StartWalkthrough())">How this works</LyButton>
+            <LyButton Icon="arrow-left" Href="@($"/manage/training/courses/{CourseId}")">Back to editor</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <LyCard>
+        <CourseWizardRunner @ref="runnerRef" Course="course" EnableScrollGate="false" ChromeHeight="380"
+                             GradeQuizAsync="GradeLocallyAsync" OnPassed="HandlePreviewPassedAsync" />
+    </LyCard>
 }
 else
 {
@@ -63,6 +82,8 @@ else
 }
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private CourseWizardRunner? runnerRef;
 
     [Parameter]

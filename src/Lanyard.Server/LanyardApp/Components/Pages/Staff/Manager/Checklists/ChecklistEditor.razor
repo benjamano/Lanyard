@@ -14,6 +14,18 @@
 <PageTitle>@(ChecklistId is null ? "New checklist" : name)</PageTitle>
 
 <div class="checklist-editor">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Context><a class="checklist-back ly-back" href="@ListLink"><LyIcon Name="arrow-left" Size="14" />Checklists</a></Context>
+            <Title>@(ChecklistId is null ? "New checklist" : name)</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="setup" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
     <nav class="editor-back" aria-label="Breadcrumb">
         <a href="@ListLink">
             <FluentIcon Value="@(new Icons.Regular.Size16.ArrowLeft())" aria-hidden="true" />
@@ -25,6 +37,7 @@
         <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">@(ChecklistId is null ? "New checklist" : name)</FluentText>
         <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="setup" />
     </div>
+    }
 
     @if (loadError is not null)
     {
@@ -32,14 +45,21 @@
     }
     else if (!loaded)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {
-        <section class="editor-section" aria-labelledby="settings-heading">
+        @if (Look.IsNew && ChecklistId is not null)
+        {
+            <LySectionNav Sections="@JumpSections" />
+        }
+
+        <section class="editor-section" id="checklist-settings" aria-labelledby="settings-heading">
             <h2 id="settings-heading" class="editor-section-title">Settings</h2>
 
             @if (saveError is not null)
@@ -103,16 +123,35 @@
                 Anyone on today's rota at this location can tick tasks, plus its Managers and Admins. Choose a position to limit it to people who hold it.
             </div>
 
+            @if (Look.IsNew)
+            {
+                @* Settings save here; tasks save as each one is added or changed, so the bar
+                   only follows the screen once a setting has changed (or before it's created). *@
+                @if (ChecklistId is null)
+                {
+                    <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" />
+                    <LySaveBar AlwaysSticky="true" NewText="Not created yet" Saving="@isSaving" OnSave="@SaveAsync"
+                               SaveLabel="Create checklist" />
+                }
+                else
+                {
+                    <LySaveBar Dirty="@IsDirty" Saving="@isSaving" OnSave="@SaveAsync" OnDiscard="@Discard"
+                               SaveLabel="Save settings" DirtyText="Settings not saved" CleanText="Settings saved" />
+                }
+            }
+            else
+            {
             <div class="editor-actions">
                 <FluentButton Appearance="ButtonAppearance.Primary" Loading="@isSaving" OnClick="@SaveAsync">
                     @(ChecklistId is null ? "Create checklist" : "Save settings")
                 </FluentButton>
             </div>
+            }
         </section>
 
         @if (ChecklistId is not null)
         {
-            <section class="editor-section" aria-labelledby="tasks-heading">
+            <section class="editor-section" id="checklist-tasks" aria-labelledby="tasks-heading">
                 <div class="tasks-header">
                     <h2 id="tasks-heading" class="editor-section-title">Tasks</h2>
                     <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" Disabled="@isBusy"
@@ -125,12 +164,12 @@
                 }
                 else
                 {
-                    <ol class="task-list" aria-label="Tasks">
+                    <ol class="task-list" aria-label="Tasks" data-ly-flow>
                         @for (int i = 0; i < tasks.Count; i++)
                         {
                             ChecklistTask task = tasks[i];
                             int index = i;
-                            <li class="task-item">
+                            <li @key="task.Id" class="task-item">
                                 <span class="task-number" aria-hidden="true">@(index + 1)</span>
                                 <div class="task-info">
                                     <span class="task-title">@task.Title</span>
@@ -174,6 +213,21 @@
 
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static readonly IReadOnlyList<(string Id, string Label)> JumpSections =
+    [
+        ("checklist-settings", "Settings"),
+        ("checklist-tasks", "Tasks")
+    ];
+
+    // The settings as last loaded or saved, so the save bar can say when one has changed and
+    // Discard can put them back. Tasks aren't part of it: each task change saves straight away.
+    private Checklist? savedSettings;
+    private string? cleanSnapshot;
+
+    private bool IsDirty => loaded && cleanSnapshot is not null && Snapshot() != cleanSnapshot;
 
     private readonly List<RuleOption> ruleOptions =
     [
@@ -254,10 +308,22 @@
 
         await LoadPositionsAsync();
         loaded = true;
+        MarkClean();
     }
 
     private void Fill(Checklist checklist)
     {
+        FillSettings(checklist);
+        tasks = TasksOf(checklist);
+    }
+
+    // In order, without a task that is being removed (the Undo toast is still up).
+    private List<ChecklistTask> TasksOf(Checklist checklist) =>
+        [.. checklist.Tasks.Where(x => !_undoService.IsHeld(UndoKey.For<ChecklistTask>(x.Id))).OrderBy(x => x.SortOrder)];
+
+    private void FillSettings(Checklist checklist)
+    {
+        savedSettings = checklist;
         locationId = checklist.LocationId;
         name = checklist.Name;
         description = checklist.Description;
@@ -267,7 +333,20 @@
         offsetMinutes = checklist.DueRule is ChecklistDueRule.AfterOpening or ChecklistDueRule.BeforeClosing ? checklist.DueOffsetMinutes : 15;
         dueTime = checklist.DueTime ?? new TimeOnly(10, 0);
         positionId = checklist.StaffPositionId?.ToString() ?? AnyonePosition;
-        tasks = [.. checklist.Tasks.OrderBy(x => x.SortOrder)];
+    }
+
+    private string Snapshot() => string.Join("|",
+        name, description, days, onlyWhenOpen, dueRule, offsetMinutes, dueTime.ToString("HH:mm"), positionId);
+
+    private void MarkClean() => cleanSnapshot = Snapshot();
+
+    private void Discard()
+    {
+        if (savedSettings is not null)
+        {
+            saveError = null;
+            FillSettings(savedSettings);
+        }
     }
 
     // The company's active positions, plus the checklist's own if it has since been archived.
@@ -353,10 +432,15 @@
         if (ChecklistId is null)
         {
             _toastService.ShowSuccess($"{result.Data.Name} created. Now add its tasks.");
+            MarkClean();
             _navigationManager.NavigateTo($"/manage/checklists/{result.Data.Id}", replace: true);
             return;
         }
 
+        // Show what was actually saved (trimmed, unused due values cleared), so the clean snapshot and
+        // Discard both start from it.
+        FillSettings(result.Data);
+        MarkClean();
         _toastService.ShowSuccess($"{result.Data.Name} saved.");
     }
 
@@ -371,7 +455,7 @@
 
         if (result.IsSuccess && result.Data is not null)
         {
-            tasks = [.. result.Data.Tasks.OrderBy(x => x.SortOrder)];
+            tasks = TasksOf(result.Data);
         }
     }
 
@@ -381,6 +465,9 @@
         {
             return;
         }
+
+        // A new task goes on the end of the saved list, so a task on its way out goes first.
+        await _undoService.FlushAsync();
 
         DialogResult result = await _dialogService.ShowDialogAsync<AddEditChecklistTaskDialog>(options =>
         {
@@ -410,6 +497,9 @@
             return;
         }
 
+        // The order is counted along the saved list, so a task on its way out goes first.
+        await _undoService.FlushAsync();
+
         isBusy = true;
         Result<bool> result = await _checklistService.MoveTaskAsync(scope, task.Id, direction, actingUser.Data);
         isBusy = false;
@@ -434,6 +524,27 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
+            return;
+        }
+
+        // The preview look takes it off the list at once and offers Undo; it is removed when the
+        // toast goes. The classic look removes it straight away, as it always has.
+        if (_undoService.IsAvailable)
+        {
+            LocationScope removeScope = scope;
+            string removedBy = actingUser.Data;
+
+            if (!_undoService.Hold(
+                $"Removed {task.Title}",
+                UndoKey.For<ChecklistTask>(task.Id),
+                () => _checklistService.RemoveTaskAsync(removeScope, task.Id, removedBy),
+                $"Couldn't remove {task.Title}",
+                EventCallback.Factory.Create(this, ReloadTasksAsync)))
+            {
+                return;
+            }
+
+            tasks.Remove(task);
             return;
         }
 

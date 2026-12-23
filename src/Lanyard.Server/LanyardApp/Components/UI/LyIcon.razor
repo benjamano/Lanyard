@@ -1,0 +1,21 @@
+@* A Lucide icon, drawn inline so it takes its colour from the text around it. Names are the
+   Lucide ones listed in LyIcons.cs; an unknown name draws nothing rather than failing the page. *@
+
+<svg class="ly-icon @Class" width="@Size" height="@Size" viewBox="0 0 24 24" stroke-width="@StrokeWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+     aria-hidden="@(Label is null ? "true" : null)" role="@(Label is null ? null : "img")" aria-label="@Label" focusable="false" @attributes="AdditionalAttributes">@((MarkupString)(LyIcons.Paths.GetValueOrDefault(Name) ?? string.Empty))</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    [Parameter] public int Size { get; set; } = 16;
+
+    // 1.75 reads as the same weight as Inter's medium text at 14-16px; heavier for tiny sizes.
+    [Parameter] public double StrokeWidth { get; set; } = 1.75;
+
+    [Parameter] public string? Class { get; set; }
+
+    // Only for an icon that means something on its own; decorative icons stay hidden from screen readers.
+    [Parameter] public string? Label { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

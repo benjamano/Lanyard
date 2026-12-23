@@ -19,6 +19,8 @@ public class FirstLoadAssetsIntegrationTests
     private static readonly Regex ScriptTag = new("<script\\b[^>]*>", RegexOptions.IgnoreCase);
     private static readonly Regex SrcAttribute = new("\\bsrc=\"([^\"]+)\"", RegexOptions.IgnoreCase);
     private static readonly Regex StylesheetHref = new("<link\\b[^>]*\\bhref=\"([^\"]+\\.css)\"", RegexOptions.IgnoreCase);
+    private static readonly Regex LinkTag = new("<link\\b[^>]*>", RegexOptions.IgnoreCase);
+    private static readonly Regex HrefAttribute = new("\\bhref=\"([^\"]+)\"", RegexOptions.IgnoreCase);
 
     private CustomWebApplicationFactory _factory = null!;
 
@@ -139,6 +141,34 @@ public class FirstLoadAssetsIntegrationTests
         StringAssert.Contains(csp, "script-src 'self' 'unsafe-inline';");
         StringAssert.Contains(csp, "style-src 'self' 'unsafe-inline';");
         Assert.IsFalse(csp.Contains("jsdelivr"), csp);
+    }
+
+    // A preloaded font is only used when the stylesheet asks for the very same URL. lanyard-ui.css can't
+    // carry fingerprinted names, so the preloads have to use the plain path as well: a fingerprinted
+    // preload is downloaded and thrown away, and the font is then fetched a second time.
+    [TestMethod]
+    public async Task PreviewLook_PreloadsTheFontUrlsItsStylesheetAsksFor()
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, "/login");
+        request.Headers.Add("Cookie", "lanyard.look=new");
+        using HttpResponseMessage response = await Client().SendAsync(request);
+        string html = await response.Content.ReadAsStringAsync();
+
+        List<string> fontPreloads = LinkTag.Matches(html)
+            .Select(m => m.Value)
+            .Where(tag => tag.Contains("rel=\"preload\"", StringComparison.OrdinalIgnoreCase) && tag.Contains("as=\"font\"", StringComparison.OrdinalIgnoreCase))
+            .Select(tag => HrefAttribute.Match(tag).Groups[1].Value)
+            .ToList();
+
+        Assert.IsTrue(fontPreloads.Count >= 2, "The preview look preloads its text and display typefaces.");
+
+        string css = await Client().GetStringAsync("/css/lanyard-ui.css");
+
+        foreach (string href in fontPreloads)
+        {
+            StringAssert.Contains(css, $"url('../{href}')",
+                $"{href} is preloaded, but lanyard-ui.css asks for a different URL, so the font would be downloaded twice.");
+        }
     }
 
     // The vendored libraries and the modules pages import on demand.

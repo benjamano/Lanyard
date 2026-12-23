@@ -34,7 +34,9 @@
 
             @if (people is null)
             {
-                <FluentSpinner />
+                <LyLoading Leading="true" Count="4">
+                    <FluentSpinner />
+                </LyLoading>
             }
             else
             {

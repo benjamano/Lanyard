@@ -20,7 +20,7 @@
             <FluentSelect TOption="string" TValue="string" Label="Plays" Value="@_repeat.ToString()"
                           ValueChanged="@((string? v) => _repeat = Enum.Parse<ShowTriggerRepeat>(v!))">
                 <FluentOption Value="@nameof(ShowTriggerRepeat.Once)">Once, then hand the screen back</FluentOption>
-                <FluentOption Value="@nameof(ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped (on Projection Control)</FluentOption>
+                <FluentOption Value="@nameof(ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped (on Projection control)</FluentOption>
             </FluentSelect>
 
             @if (_error is not null)

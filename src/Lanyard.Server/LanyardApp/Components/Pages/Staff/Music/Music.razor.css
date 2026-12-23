@@ -140,10 +140,8 @@
 /* ---------- Shared bits ---------- */
 
 .music-page ::deep .music-section-label {
-    font-size: var(--fontSizeBase100, 10px);
+    font-size: var(--fontSizeBase200, 12px);
     font-weight: var(--fontWeightSemibold);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--colorNeutralForeground3);
 }
 
@@ -693,6 +691,7 @@
 }
 
 .music-page ::deep .music-tracks-title {
+    font-family: var(--ly-font-display);
     margin: 0;
     font-size: var(--fontSizeBase600);
     line-height: 1.2;
@@ -1164,10 +1163,14 @@
     background: var(--colorNeutralBackground1);
     border: 1px solid var(--colorNeutralStroke2);
     box-shadow: var(--shadow16, 0 8px 24px rgb(0 0 0 / 0.2));
-    transition: transform 200ms ease;
+    /* Hidden as well as moved: on a phone it sits above the tab bar, so sliding down by its own
+       height still leaves it showing over that. */
+    visibility: hidden;
+    transition: transform 200ms ease, visibility 200ms;
 }
 
 .music-page ::deep .music-compact-bar.is-visible {
+    visibility: visible;
     transform: translate(-50%, 0);
 }
 
@@ -1235,4 +1238,51 @@
     .music-page ::deep .music-compact-bar {
         transition: none;
     }
+}
+
+/* ---------- Preview look (Lanyard UI) ----------
+   Flat surfaces with hairline borders: no tinted gradient behind the player, the selected kiosk
+   marked by its border alone, and the same radii as the rest of the preview. The classic look
+   above is unchanged. */
+
+html[data-look="new"] .music-page { gap: 20px; }
+
+/* Loading: the same flat, breathing blocks as LySkeleton, in place of the shimmer. */
+html[data-look="new"] .music-skeleton {
+    border-radius: var(--ly-r-lg);
+    background: color-mix(in oklab, var(--ly-text) 9%, transparent);
+    animation: ly-skeleton 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-look="new"] .music-skeleton { animation: none; }
+}
+
+html[data-look="new"] .music-page ::deep .music-now-playing {
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    border-color: var(--ly-border);
+}
+
+html[data-look="new"] .music-page ::deep .music-kiosk-chip {
+    border-radius: var(--ly-r-md);
+    border-color: var(--ly-border);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .music-page ::deep .music-kiosk-chip:hover {
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 4%);
+}
+
+html[data-look="new"] .music-page ::deep .music-kiosk-chip.is-selected {
+    border-color: var(--ly-accent);
+    box-shadow: inset 0 0 0 1px var(--ly-accent);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .music-page ::deep .music-kiosk-chip .music-kiosk-chip-song { font-style: normal; color: var(--ly-text-3); }
+
+html[data-look="new"] .music-page ::deep .music-tracks-title {
+    font-weight: 650;
+    letter-spacing: -0.02em;
 }

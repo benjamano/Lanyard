@@ -17,10 +17,12 @@
 
             @if (positions is null)
             {
-                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                    <FluentSpinner />
-                    <FluentText>Loading...</FluentText>
-                </FluentStack>
+                <LyLoading Shape="LySkeletonShape.Table" Count="5">
+                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                        <FluentSpinner />
+                        <FluentText>Loading...</FluentText>
+                    </FluentStack>
+                </LyLoading>
             }
             else if (positions.Count == 0)
             {

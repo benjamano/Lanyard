@@ -115,7 +115,7 @@
     justify-content: flex-end;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
     .timesheet-line {
         grid-template-columns: 1fr 1fr;
     }
@@ -129,4 +129,131 @@
     .timesheet-line-actions {
         justify-content: flex-start;
     }
+}
+
+/* Preview look: the week is the title (as on the Rota builder), each person a bordered card with
+   their initials and a bar of clocked against scheduled hours, each day a date tile. */
+html[data-look="new"] .timesheets-page {
+    gap: 16px;
+    padding: 0;
+}
+
+.timesheets-weekbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.timesheets-weeknav {
+    display: flex;
+    gap: 6px;
+}
+
+html[data-look="new"] .timesheet-people {
+    gap: 16px;
+}
+
+html[data-look="new"] .timesheet-person {
+    padding: 0;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    overflow: hidden;
+}
+
+html[data-look="new"] .timesheet-person-header {
+    align-items: center;
+    gap: 12px;
+    flex-wrap: nowrap;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ly-border);
+}
+
+.timesheet-person-text {
+    flex: 1;
+    min-width: 0;
+}
+
+html[data-look="new"] .timesheet-person-name {
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .timesheet-person-totals {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+    font-variant-numeric: tabular-nums;
+}
+
+.timesheet-person-progress {
+    flex: none;
+    width: 120px;
+}
+
+html[data-look="new"] .timesheet-line {
+    grid-template-columns: 48px minmax(120px, 1fr) minmax(180px, 1.5fr) minmax(150px, 1.2fr) 150px;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--ly-border-subtle);
+}
+
+html[data-look="new"] .timesheet-line:last-child {
+    border-bottom: none;
+}
+
+html[data-look="new"] .timesheet-line.is-missed {
+    background: color-mix(in oklab, var(--ly-danger) 6%, var(--ly-surface));
+}
+
+html[data-look="new"] .timesheet-line.is-missed .timesheet-date {
+    border-color: color-mix(in oklab, var(--ly-danger) 40%, var(--ly-border));
+}
+
+html[data-look="new"] .timesheet-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ly-text-3);
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+html[data-look="new"] .timesheet-cell {
+    color: var(--ly-text);
+    font-variant-numeric: tabular-nums;
+}
+
+html[data-look="new"] .timesheet-note {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+@media (max-width: 900px) {
+    html[data-look="new"] .timesheet-line {
+        grid-template-columns: 48px 1fr 1fr;
+        align-items: start;
+        padding: 12px 14px;
+    }
+
+    html[data-look="new"] .timesheet-date {
+        grid-column: 1;
+        grid-row: 1 / span 3;
+    }
+
+    html[data-look="new"] .timesheet-status,
+    html[data-look="new"] .timesheet-line-actions {
+        grid-column: 2 / -1;
+    }
+
+    .timesheet-person-progress {
+        width: 64px;
+    }
+}
+
+/* The field labels (Rota, Clocked, Break...) are read at arm's length on a phone. */
+@media (max-width: 767.98px) {
+    html[data-look="new"] .timesheet-label { font-size: var(--ly-text-xs); }
 }

@@ -68,3 +68,29 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.cc-new {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    max-width: 1080px;
+}
+
+.cc-new ::deep .ly-page-header { margin-bottom: 0; }
+
+.cc-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 16px;
+}
+
+.cc-cards ::deep .ly-card-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.cc-wrap { white-space: normal; }

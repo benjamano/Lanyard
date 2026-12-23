@@ -48,12 +48,12 @@
         </div>
 
         <div class="heatmap-list">
-            <div class="heatmap-days" role="tablist" aria-label="Day of the week">
+            <div class="heatmap-days" role="group" aria-label="Day of the week">
                 @foreach (DayOfWeek day in InsightsDisplay.WeekOrder)
                 {
                     DayOfWeek current = day;
                     <FluentButton Appearance="@(current == SelectedDay ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                                  Size="ButtonSize.Small" OnClick="@(() => SelectedDay = current)">
+                                  Size="ButtonSize.Small" aria-pressed="@(current == SelectedDay ? "true" : "false")" OnClick="@(() => SelectedDay = current)">
                         @InsightsDisplay.ShortDay(current)
                     </FluentButton>
                 }

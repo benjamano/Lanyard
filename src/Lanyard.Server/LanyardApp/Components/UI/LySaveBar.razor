@@ -1,0 +1,70 @@
+@* The save bar at the foot of a settings page or editor. It sits after the form until something
+   changes, then follows the bottom of the screen. It says whether anything is unsaved, offers
+   Discard only when something is, and asks before leaving the page with unsaved changes. Save stays enabled either way: a number box only reports its
+   change when it loses focus, so "nothing to save" can be out of date as someone presses Save. *@
+
+@if (GuardLeaving)
+{
+    <LyLeaveGuard Dirty="@Dirty" When="@GuardWhen" />
+}
+
+<div class="@CssClass" role="region" aria-label="Save changes">
+    <span class="ly-savebar-status" role="status">
+        @if (NewText is not null)
+        {
+            <span class="ly-savebar-dot is-new" aria-hidden="true"></span>
+            <span>@NewText</span>
+        }
+        else if (Dirty)
+        {
+            <span class="ly-savebar-dot" aria-hidden="true"></span>
+            <span>@DirtyText</span>
+        }
+        else
+        {
+            <LyIcon Name="check" Size="16" />
+            <span>@CleanText</span>
+        }
+    </span>
+    <span class="ly-savebar-actions">
+        @if (Dirty && OnDiscard.HasDelegate)
+        {
+            <LyButton Variant="LyVariant.Ghost" Disabled="@Saving" OnClick="@OnDiscard">Discard</LyButton>
+        }
+        <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@Saving" OnClick="@OnSave">@SaveLabel</LyButton>
+    </span>
+</div>
+
+@code {
+    [Parameter] public bool Dirty { get; set; }
+    [Parameter] public bool Saving { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnDiscard { get; set; }
+    [Parameter] public string SaveLabel { get; set; } = "Save changes";
+    [Parameter] public string DirtyText { get; set; } = "You have unsaved changes";
+    [Parameter] public string CleanText { get; set; } = "Everything is saved";
+    [Parameter] public string? Class { get; set; }
+
+    // For something that hasn't been created yet (a new booking): this text replaces the saved /
+    // unsaved status, since there's nothing saved to compare with.
+    [Parameter] public string? NewText { get; set; }
+
+    // Keep the bar in view the whole time, not only once something has changed. Long editors use it
+    // so the save button is always one tap away.
+    [Parameter] public bool AlwaysSticky { get; set; }
+
+    // Ask before leaving the page while Dirty (see LyLeaveGuard). On by default; turn it off only
+    // where the page has its own guard.
+    [Parameter] public bool GuardLeaving { get; set; } = true;
+
+    // A live version of Dirty for the guard; see LyLeaveGuard.When.
+    [Parameter] public Func<bool>? GuardWhen { get; set; }
+
+    private string CssClass => string.Join(" ", new[]
+    {
+        "ly-savebar",
+        Dirty ? "is-dirty" : null,
+        Dirty || AlwaysSticky ? "is-sticky" : null,
+        Class
+    }.Where(x => !string.IsNullOrEmpty(x)));
+}

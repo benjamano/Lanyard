@@ -436,3 +436,135 @@
     font-weight: 600;
     color: color-mix(in srgb, var(--colorBrandForeground1) 75%, var(--colorNeutralForeground1));
 }
+
+/* Preview look (Lanyard UI): your own messages in the company colour, everyone else's on the
+   surface, on a quiet canvas. */
+html[data-look="new"] .thread {
+    background: var(--ly-surface-2);
+}
+
+html[data-look="new"] .thread-header {
+    min-height: 64px;
+    border-bottom-color: var(--ly-border);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .thread-name {
+    font-size: var(--ly-text-lg);
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .thread-subtitle {
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .thread-icon-button {
+    border-radius: var(--ly-r-md);
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .thread-icon-button:hover {
+    background: var(--ly-hover);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .menu {
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    box-shadow: var(--ly-shadow-lg);
+}
+
+html[data-look="new"] .menu button {
+    border-radius: var(--ly-r-sm);
+}
+
+html[data-look="new"] .menu button:hover {
+    background: var(--ly-hover);
+}
+
+html[data-look="new"] .thread-day span {
+    border: 1px solid var(--ly-border);
+    background: var(--ly-surface);
+    color: var(--ly-text-3);
+    font-weight: 560;
+}
+
+html[data-look="new"] .msg-author {
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .msg-bubble {
+    padding: 8px 12px 5px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .msg.is-mine .msg-bubble:not(.is-deleted) {
+    border-color: transparent;
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+html[data-look="new"] .msg.is-mine .msg-bubble.is-deleted {
+    border-radius: var(--ly-r-lg);
+}
+
+html[data-look="new"] .msg.is-mine .msg-bubble:not(.is-deleted) .msg-meta,
+html[data-look="new"] .msg.is-mine .msg-bubble:not(.is-deleted) .msg-pinned {
+    color: var(--ly-on-accent);
+    opacity: 0.75;
+}
+
+html[data-look="new"] .msg.is-mine .msg-bubble:not(.is-deleted) .msg-body ::deep a {
+    color: inherit;
+}
+
+html[data-look="new"] .msg.is-mine .msg-bubble:not(.is-deleted) .msg-reply {
+    border-left: none;
+    background: color-mix(in srgb, var(--ly-on-accent) 16%, transparent);
+}
+
+html[data-look="new"] .msg.is-mine .msg-bubble:not(.is-deleted) .msg-reply-text {
+    color: inherit;
+    opacity: 0.8;
+}
+
+/* Shift-request cards keep their own surface so their colours read the same in either bubble. */
+html[data-look="new"] .msg.is-mine .msg-bubble:not(.is-deleted) .msg-card {
+    margin: 2px 0 4px;
+    padding: 8px 10px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .msg-reply {
+    border-left: none;
+    border-radius: var(--ly-r-sm);
+    background: var(--ly-surface-sunken);
+}
+
+html[data-look="new"] .msg-meta {
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .typing-dots {
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+}
+
+html[data-look="new"] .thread-pinned {
+    border-bottom-color: var(--ly-border);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .msg-card {
+    border-left: none;
+    padding-left: 0;
+}
