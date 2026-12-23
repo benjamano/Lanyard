@@ -9,16 +9,19 @@
         <FluentText Weight="TextWeight.Semibold" Size="@TitleSize">@Title</FluentText>
     }
 
-    <FluentText Class="allowance-intro">
-        @if (Tier == ContractTier.Company)
-        {
-            <text>How much of each type everyone gets per holiday year, unless their position or they personally have something different.</text>
-        }
-        else
-        {
-            <text>Leave a type on "Inherit" to use the allowance from the tier below.</text>
-        }
-    </FluentText>
+    @if (!Look.IsNew)
+    {
+        <FluentText Class="allowance-intro">
+            @if (Tier == ContractTier.Company)
+            {
+                <text>How much of each type everyone gets per holiday year, unless their position or they personally have something different.</text>
+            }
+            else
+            {
+                <text>Leave a type on "Inherit" to use the allowance from the tier below.</text>
+            }
+        </FluentText>
+    }
 
     @if (rows is null)
     {
@@ -70,6 +73,11 @@
     private const string InheritMode = "inherit";
     private const string UnlimitedMode = "unlimited";
     private const string AmountMode = "amount";
+
+    // The new look has no paragraph of explanation above the fields: each type says where its
+    // allowance comes from, and the rest is in Rota help.
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
 
     [Parameter, EditorRequired]
     public required int CompanyId { get; set; }

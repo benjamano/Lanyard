@@ -1,4 +1,4 @@
-/* Takes its colour from the header around it: white on the classic one, dark or light on the new one. */
+/* Takes its colour from the classic header around it: white on the brand colour. */
 .preview-switch {
     display: inline-flex;
     align-items: center;
@@ -42,8 +42,8 @@
     transition: left 120ms ease;
 }
 
-/* On only shows in the classic header, which is the brand colour: a filled track in the text colour
-   with the knob in the brand colour, so the switch reads as on there. */
+/* On is how it is seen, since it is only in the classic header, which is the brand colour: a filled
+   track in the text colour with the knob in the brand colour, so the switch reads as on there. */
 .preview-switch input:checked {
     border-color: currentColor;
     background: currentColor;

@@ -10,16 +10,19 @@
         <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">@Title</FluentText>
     }
 
-    <FluentText Style="color: var(--colorNeutralForeground3);">
-        @if (Tier == ContractTier.Company)
-        {
-            <text>The default for everyone at this company. Positions and individual staff can override any single value.</text>
-        }
-        else
-        {
-            <text>Leave a field blank to inherit the value from the tier below it.</text>
-        }
-    </FluentText>
+    @if (!Look.IsNew)
+    {
+        <FluentText Style="color: var(--colorNeutralForeground3);">
+            @if (Tier == ContractTier.Company)
+            {
+                <text>The default for everyone at this company. Positions and individual staff can override any single value.</text>
+            }
+            else
+            {
+                <text>Leave a field blank to inherit the value from the tier below it.</text>
+            }
+        </FluentText>
+    }
 
     @if (isLoading)
     {
@@ -65,6 +68,11 @@
 </div>
 
 @code {
+    // The new look has no paragraph of explanation above the fields: each field says where its value
+    // comes from, and the rest is in Rota help.
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required int CompanyId { get; set; }
 

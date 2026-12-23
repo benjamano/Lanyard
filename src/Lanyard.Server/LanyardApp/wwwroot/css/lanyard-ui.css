@@ -1763,7 +1763,13 @@ button.ly-list-row {
     background: var(--ly-surface);
     border: 1px solid var(--ly-border);
     border-radius: var(--ly-r-lg);
+    /* Clipped, and not scrollable by anything, the page's own scripts included. "hidden" alone
+       still lets the box be scrolled: one thing that overflowed it (a hidden label placed against
+       it, on /design) gave it room to scroll, and a jump to a section then moved the whole box,
+       top bar and all, off the top of the screen. Only .ly-content scrolls. A browser that
+       doesn't know "clip" keeps "hidden". */
     overflow: hidden;
+    overflow: clip;
 }
 
 .ly-content {
@@ -2413,6 +2419,26 @@ div#blazor-error-ui.ly-error-ui {
     text-align: left;
     pointer-events: auto;
 }
+
+/* The strip in a window of its own, on top of a window that was already open over the page
+   (errorStrip.js): only what is in the top window can be pressed. The window itself is nothing
+   to look at, with no box and no wash, so the page looks as it did. */
+dialog.ly-error-top {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
+}
+
+dialog.ly-error-top::backdrop { background: none; }
+dialog.ly-error-top:focus { outline: 0; }
 
 /* The strips' buttons are flex boxes (the connection strip shows and hides its parts that way), so
    the label is centred by hand. Reload on the error strip is a link, so that it works when nothing

@@ -1,8 +1,16 @@
 @* What is on its way, drawn as flat blocks in its shape, while a page or a card loads: Rows for a
    list, Fields for a form, Table for a grid, Tiles for cards, Lines for anything else. Card draws
-   the card the content will arrive in. *@
+   the card the content will arrive in.
 
-<div class="@CssClass" role="status" @attributes="AdditionalAttributes">
+   On a page of the new look it is not a status region: a page that loaded in four parts was read
+   out by a screen reader as "Loading" four times over. The page has one region of its own, which
+   loadingVoice.js fills in while a skeleton that can be seen is showing (App.razor), so the word
+   is said once. Each skeleton keeps the word for someone reading down the page.
+
+   In a pop-up window it is one still. A window that is open keeps everything outside it from a
+   screen reader, the page's region included. *@
+
+<div class="@CssClass" role="@(SpeaksForItself ? "status" : null)" @attributes="AdditionalAttributes">
     @switch (Shape)
     {
         case LySkeletonShape.Rows:
@@ -60,6 +68,15 @@
 </div>
 
 @code {
+    // Outside the new look's page (the classic look, or a component drawn on its own) there is
+    // no region for the page, and each skeleton speaks for itself.
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // The window this is in, when it is in one: Fluent gives it to everything a dialog draws.
+    [CascadingParameter] private IDialogInstance? Window { get; set; }
+
+    private bool SpeaksForItself => !Look.IsNew || Window is not null;
+
     [Parameter] public LySkeletonShape Shape { get; set; } = LySkeletonShape.Rows;
 
     // How many rows, fields, tiles or lines. A table also gets its header.

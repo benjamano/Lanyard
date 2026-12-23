@@ -94,6 +94,37 @@ public class LookPreferenceIntegrationTests
         Assert.IsFalse(html.Contains("ly-error-strip"));
     }
 
+    // The new look's loading placeholders are not status regions (a page that loaded in four parts
+    // said "Loading" four times). The page has the one region instead, empty until loadingVoice.js
+    // puts the word in it, and the script that does.
+    [TestMethod]
+    public async Task NewLook_HasOneRegionThatSaysLoadingForThePage()
+    {
+        string html = await GetLoginPageAsync(UiPreference.NewValue);
+
+        Assert.AreEqual(1, Count(html, "id=\"ly-loading-voice\""));
+        Assert.IsTrue(LoadingRegion().IsMatch(html), "A status region, with nothing in it yet.");
+        Assert.HasCount(1, LoadingVoiceScript().Matches(html));
+    }
+
+    // The classic look keeps its own "Loading..." text, and loads none of this.
+    [TestMethod]
+    public async Task ClassicLook_HasNoLoadingRegionOrItsScript()
+    {
+        string html = await GetLoginPageAsync(UiPreference.ClassicValue);
+
+        Assert.IsFalse(html.Contains("ly-loading-voice"));
+        Assert.HasCount(0, LoadingVoiceScript().Matches(html));
+    }
+
+    // The page's elements carry its scoped-style attribute, and the import map lists every script
+    // by name in both looks, so neither is looked for as plain text.
+    private static System.Text.RegularExpressions.Regex LoadingRegion() =>
+        new("<div id=\"ly-loading-voice\" class=\"ly-sr-only\" role=\"status\"[^>]*></div>");
+
+    private static System.Text.RegularExpressions.Regex LoadingVoiceScript() =>
+        new("<script[^>]*\\ssrc=\"[^\"]*js/loadingVoice[^\"]*\"[^>]*\\sdefer");
+
     [TestMethod]
     [DataRow("/kiosk/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002")]
     [DataRow("/video-publisher/00000000-0000-0000-0000-000000000001")]

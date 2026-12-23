@@ -1,6 +1,6 @@
 @inject IShiftClaimService _shiftClaimService
 
-@* Approving or turning down a pick-up, call-off or swap, with an optional note the person sees. *@
+@* Approving or rejecting a pick-up, call-off or swap, with an optional note the person sees. *@
 <FluentDialogBody>
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
@@ -34,7 +34,7 @@
     </ChildContent>
     <ActionTemplate>
         <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">
-            @(isBusy ? "Saving..." : ConfirmLabel)
+            @(isBusy ? "Saving..." : Approve ? "Approve" : "Reject")
         </FluentButton>
         <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
@@ -55,9 +55,6 @@
 
     [Parameter, EditorRequired]
     public required string Title { get; set; }
-
-    [Parameter, EditorRequired]
-    public required string ConfirmLabel { get; set; }
 
     [Parameter]
     public List<string> Summary { get; set; } = [];

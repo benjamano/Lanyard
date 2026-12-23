@@ -6,9 +6,12 @@
             A position can also have:
         </FluentText>
         <ul>
-            <li><strong>Required training</strong>: courses staff must have completed before they can pick up its
-                open shifts. Expand a position on the Positions page to set it. If you put someone without the
-                training on a shift, the rota flags it.</li>
+            <li><strong>Required training</strong>: courses staff must have passed before they can pick up one of
+                its open shifts or take one in a swap. For a course that has to be renewed, the pass must still be
+                in date when the shift starts. Expand a position on the Positions page, tick the courses under
+                <strong>Training needed to work as</strong> the position, and press <strong>Save training</strong>.
+                Saving assigns each newly ticked course to everyone in the position who hasn't done it, and emails
+                them. You can still put someone without the training on a shift yourself, and the rota flags it.</li>
             <li>Contract requirements and time-off allowances that apply to everyone whose primary position it is.</li>
         </ul>
     </HelpSection>
@@ -111,6 +114,14 @@
             availability and their clock-in PIN.
         </FluentText>
         <FluentText>
+            Someone with more than one position has a <strong>Primary position</strong>: their contract requirements
+            and time-off allowances follow that one. <strong>Clock-in PIN</strong> sets the 4 to 6 digit PIN they type
+            on the clock-in terminal after tapping their name; only they and their managers should know it.
+            <strong>App and notifications</strong> shows whether they have the app and have notifications on. Someone
+            with notifications off still gets rota emails, and can turn notifications on for themselves under
+            <strong>Notifications</strong> on Account management.
+        </FluentText>
+        <FluentText>
             Under <strong>Availability</strong> on that tab, <strong>Add a time</strong> records a time they can't
             work, or would rather work, each week, the same as they can for themselves on My shifts.
             <strong>Suggest staff</strong> and <strong>Auto-build</strong> leave people out at times they can't work,
@@ -159,7 +170,8 @@
         <FluentText>
             Minimum and maximum hours per week, minimum shifts per week and minimum shift length. Set a company
             default in Rota settings, then override any single value for a position or a person. Leave a field
-            blank to inherit it. The rota warns when someone's week doesn't meet their contract.
+            blank to inherit it: the line under each field says <strong>Set here</strong>, or what it inherits and
+            from where. The rota warns when someone's week doesn't meet their contract.
         </FluentText>
     </HelpSection>
 

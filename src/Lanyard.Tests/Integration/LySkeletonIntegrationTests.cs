@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Lanyard.App.Components.Layout;
 using Lanyard.App.Components.UI;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.Integration;
@@ -29,8 +31,9 @@ public class LySkeletonIntegrationTests
     [ClassCleanup]
     public static void StopHost() => _factory.Dispose();
 
-    // Renders one component to a string, inside the look that Routes.razor would cascade to it.
-    private static async Task<string> RenderAsync<TComponent>(Dictionary<string, object?> parameters, bool newLook = true)
+    // Renders one component to a string, inside the look that Routes.razor would cascade to it,
+    // and, for inWindow, inside a dialog as Fluent draws one: everything in it is given the dialog.
+    private static async Task<string> RenderAsync<TComponent>(Dictionary<string, object?> parameters, bool newLook = true, bool inWindow = false)
         where TComponent : IComponent
     {
         using IServiceScope scope = _factory.Services.CreateScope();
@@ -38,10 +41,18 @@ public class LySkeletonIntegrationTests
 
         return await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            RenderFragment inner = builder =>
+            RenderFragment component = builder =>
             {
                 builder.OpenComponent<TComponent>(0);
                 builder.AddMultipleAttributes(1, parameters!);
+                builder.CloseComponent();
+            };
+
+            RenderFragment inner = !inWindow ? component : builder =>
+            {
+                builder.OpenComponent<CascadingValue<IDialogInstance>>(0);
+                builder.AddComponentParameter(1, nameof(CascadingValue<IDialogInstance>.Value), AnyDialog());
+                builder.AddComponentParameter(2, nameof(CascadingValue<IDialogInstance>.ChildContent), component);
                 builder.CloseComponent();
             };
 
@@ -54,6 +65,12 @@ public class LySkeletonIntegrationTests
             return (await renderer.RenderComponentAsync<CascadingValue<UiPreference>>(cascade)).ToHtmlString();
         });
     }
+
+    // Fluent's own dialog object, made without running its constructor: all a skeleton asks is
+    // whether it has been given one. The interface can't be mocked, because it has members that
+    // only Fluent's assembly can implement.
+    private static IDialogInstance AnyDialog() => (IDialogInstance)RuntimeHelpers.GetUninitializedObject(
+        typeof(IDialogInstance).Assembly.GetType("Microsoft.FluentUI.AspNetCore.Components.DialogInstance", throwOnError: true)!);
 
     private static int Count(string html, string cssClass) => Regex.Matches(html, $"class=\"[^\"]*\\b{Regex.Escape(cssClass)}\\b(?!-)[^\"]*\"").Count;
 
@@ -100,13 +117,57 @@ public class LySkeletonIntegrationTests
     // A screen reader hears one word, not a pile of empty blocks. The label is last so that the
     // stylesheet can count the blocks from the first child.
     [TestMethod]
-    public async Task SaysLoadingOnce_AndHidesTheBlocks()
+    public async Task KeepsItsWord_AndHidesTheBlocks()
     {
         string html = await RenderAsync<LySkeleton>(new() { [nameof(LySkeleton.Shape)] = LySkeletonShape.Lines, [nameof(LySkeleton.Count)] = 3, [nameof(LySkeleton.Label)] = "Loading shifts" });
 
-        StringAssert.Contains(html, "role=\"status\"");
         Assert.HasCount(3, Regex.Matches(html, "aria-hidden=\"true\""));
         StringAssert.EndsWith(html.TrimEnd(), "<span class=\"ly-sr-only\">Loading shifts</span></div>");
+    }
+
+    // A page with three cards on their way has three skeletons, and a screen reader said "Loading"
+    // for each. In the new look none of them is a status region: the page has one of its own,
+    // which loadingVoice.js fills in while a skeleton that can be seen is showing (App.razor, and
+    // LookPreferenceIntegrationTests for the page's side of it).
+    [TestMethod]
+    public async Task InTheNewLook_IsNotAStatusRegion_ThePageSaysLoadingForIt()
+    {
+        string html = await RenderAsync<LySkeleton>(new());
+
+        StringAssert.StartsWith(html.TrimStart(), "<div class=\"ly-skel ly-skel--rows\">");
+        Assert.DoesNotContain("role=", html);
+        StringAssert.Contains(html, "<span class=\"ly-sr-only\">Loading</span>");
+    }
+
+    // The classic look's page has no such region, and neither has a skeleton drawn on its own.
+    [TestMethod]
+    public async Task OutsideTheNewLook_SpeaksForItself()
+    {
+        string html = await RenderAsync<LySkeleton>(new(), newLook: false);
+
+        StringAssert.StartsWith(html.TrimStart(), "<div class=\"ly-skel ly-skel--rows\" role=\"status\">");
+    }
+
+    // A window that is open keeps a screen reader from everything outside it, the page's region
+    // included. A skeleton in one (New conversation while its people load, say) would be silent
+    // if it left the word to the page.
+    [TestMethod]
+    public async Task InAWindow_SpeaksForItself_ThePageCannotBeHeardFromUnderOne()
+    {
+        string html = await RenderAsync<LySkeleton>(new(), inWindow: true);
+
+        StringAssert.StartsWith(html.TrimStart(), "<div class=\"ly-skel ly-skel--rows\" role=\"status\">");
+        StringAssert.Contains(html, "<span class=\"ly-sr-only\">Loading</span>");
+    }
+
+    // The wrapper both looks share passes it on: most windows use that one.
+    [TestMethod]
+    public async Task Loading_InAWindow_ItsSkeletonSpeaksForItself()
+    {
+        string html = await RenderAsync<LyLoading>(new() { [nameof(LyLoading.ChildContent)] = Spinner }, inWindow: true);
+
+        StringAssert.Contains(html, "<div class=\"ly-skel ly-skel--rows\" role=\"status\">");
+        Assert.DoesNotContain("classic-spinner", html);
     }
 
     [TestMethod]

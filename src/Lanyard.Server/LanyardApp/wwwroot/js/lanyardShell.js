@@ -224,9 +224,19 @@ let putDown = false;      // ...because someone clicked or tapped somewhere else
 let pressing = false;     // a click or a tap is being dealt with this very moment
 let removedAction = null; // what the button did that the keyboard was on when its row left
 let undoneAt = 0;         // when Undo was pressed with the keyboard on it; 0 once that is dealt with
+let lastPage = null;      // the page the keyboard was on, by its address
+let cameFrom = null;      // while the keyboard is in a window: { control, action, window, page } it went in from
 
 const off = ':disabled, [disabled], [aria-disabled="true"]';
 const controls = 'a[href], button, input, select, textarea, summary, fluent-button, fluent-anchor-button, fluent-menu-button';
+
+// What opens over the page and takes the keyboard: a dialog, and search.
+const windows = 'dialog, fluent-dialog, [role="dialog"], [role="alertdialog"]';
+
+// Whether a window is open that keeps the keyboard from everything under it. A Fluent dialog's
+// own is inside it, out of sight of the page.
+const underWindow = () => [...document.querySelectorAll('dialog, fluent-dialog')]
+    .some(one => (one.shadowRoot?.querySelector('dialog') ?? one).matches(':modal'));
 
 // What a control does, as far as the page shows it: its words and its icon. Not its name for a
 // screen reader, which usually has the row's own name in it ("Remove Tom").
@@ -234,8 +244,19 @@ const actionOf = control => `${control.localName}|${control.textContent.trim()}|
 
 // Read while the control is at rest: by the time its row leaves it may be showing a spinner.
 const onFocusIn = event => {
-    lastFocus = event.target instanceof Element ? event.target : null;
+    const target = event.target instanceof Element ? event.target : null;
+    const inside = target?.closest(windows) ?? null;
+
+    if (!inside) {
+        cameFrom = null;
+    } else if (lastFocus && event.relatedTarget === lastFocus && !lastFocus.closest(windows)) {
+        // Straight from a control on the page: where the keyboard goes back to (backFromWindow).
+        cameFrom = { control: lastFocus, action: lastAction, window: inside, page: location.pathname };
+    }
+
+    lastFocus = target;
     lastAction = lastFocus?.matches(controls) && lastFocus.closest('[data-ly-flow]') ? actionOf(lastFocus) : null;
+    lastPage = location.pathname;
     focusLostAt = 0;
     switchedOff = false;
     putDown = false;
@@ -306,6 +327,17 @@ function handOver(list, left) {
         removedAction = lastAction;
     }
 
+    // The keyboard is in a window that a button in one of these rows opened (the row's request
+    // was approved in the window that asks to confirm). The way back from the window is now to
+    // whoever has the row's place.
+    if (cameFrom?.control && !cameFrom.control.isConnected) {
+        const from = left.find(change => change.row.contains(cameFrom.control));
+
+        if (from) {
+            cameFrom.control = heir(list, from, cameFrom.control, cameFrom.action);
+        }
+    }
+
     if (!mislaid()) {
         return;
     }
@@ -325,6 +357,15 @@ function handOver(list, left) {
         return;
     }
 
+    const target = heir(list, gone, lastFocus, lastAction);
+
+    if (target && !target.matches(off)) {
+        target.focus({ preventScroll: true });
+    }
+}
+
+// Who gets the keyboard's place when a row leaves with it: null when nobody does.
+function heir(list, gone, control, action) {
     // The row that moved up into the gap, or the one before it when the last row left. Blazor
     // leaves comments and text between rows, so the nearest sibling isn't always a row.
     const rowFrom = (node, step) => {
@@ -338,7 +379,7 @@ function handOver(list, left) {
     const neighbour = rowFrom(gone.next, 'nextSibling') ?? rowFrom(gone.previous, 'previousSibling');
 
     if (!neighbour) {
-        return;
+        return null;
     }
 
     // The button that does the same thing in that row. Rows don't all have the same buttons (a
@@ -347,13 +388,54 @@ function handOver(list, left) {
     // that, a row with one thing to press (a list of links) passes on to the next row's one
     // thing, and a row that is itself the link passes on to the row.
     const theirs = [...neighbour.querySelectorAll(controls)];
-    const target = gone.row === lastFocus
-        ? neighbour
-        : theirs.find(control => actionOf(control) === lastAction)
-            ?? (theirs.length === 1 && gone.row.querySelectorAll(controls).length === 1 ? theirs[0] : null);
 
-    if (target && !target.matches(off)) {
-        target.focus({ preventScroll: true });
+    return gone.row === control
+        ? neighbour
+        : theirs.find(other => actionOf(other) === action)
+            ?? (theirs.length === 1 && gone.row.querySelectorAll(controls).length === 1 ? theirs[0] : null);
+}
+
+// A window that closes hands the keyboard back to the button that opened it. Fluent does that
+// for its dialogs a moment after they close, but not when the dialog's own button was switched
+// off while it saved: the keyboard was on nothing by then, and stayed there. And by the time it
+// tries, a row whose request was just approved has left the page.
+function backFromWindow() {
+    if (!cameFrom || cameFrom.window.isConnected || (document.activeElement && document.activeElement !== document.body)) {
+        return;
+    }
+
+    // Another window is still open over the page (the first one opened it, and went), and
+    // nothing under it can take the keyboard. This is tried again when that one has gone too.
+    if (underWindow()) {
+        return;
+    }
+
+    const { control, action, page } = cameFrom;
+    cameFrom = null;
+
+    if (control?.isConnected) {
+        if (!control.matches(off)) {
+            control.focus({ preventScroll: true });
+        }
+
+        return;
+    }
+
+    // Its row left while the window was still up, and nobody has the row's place: the last
+    // request, say. The keyboard carries on from the page, as it does when the window closes
+    // first and the row leaves after (fallBack).
+    if (action !== null && page === location.pathname) {
+        document.getElementById('main-content')?.focus({ preventScroll: true });
+    }
+}
+
+// The row the keyboard was on has left, and nobody took its place: it was the last one (its list
+// may have gone with it), or the row after it has no such button. The keyboard carries on from
+// the page, not from nowhere, where the next Tab would start again at the top. Not after a move
+// to another page, which takes everything with it.
+function fallBack() {
+    if (lastAction !== null && !lastFocus.isConnected && lastPage === location.pathname && mislaid()) {
+        document.getElementById('main-content')?.focus({ preventScroll: true });
     }
 }
 
@@ -481,6 +563,9 @@ function onChanges(records) {
         }
     }
 
+    backFromWindow();
+    fallBack();
+
     if (switchedOn) {
         giveBack();
     }
@@ -527,6 +612,8 @@ function stopMotion() {
     settled = false;
     lastFocus = null;
     lastAction = null;
+    lastPage = null;
+    cameFrom = null;
     removedAction = null;
     undoneAt = 0;
     document.removeEventListener('focusin', onFocusIn);
@@ -1129,59 +1216,3 @@ export function revealActive() {
 export function scrollToTop() {
     document.querySelector('.ly-content')?.scrollTo({ top: 0, behavior: 'instant' });
 }
-
-// A row of Fluent tabs scrolls sideways when it's wider than the page (lanyard-ui.css), so the
-// current tab is brought into view whenever it changes or a tab list is added: a page can open on
-// a later tab, which would otherwise sit out of sight on a phone.
-const revealTab = tab => {
-    const list = tab.closest('fluent-tablist');
-    if (!list || list.scrollWidth <= list.clientWidth) {
-        return;
-    }
-
-    const box = list.getBoundingClientRect();
-    const own = tab.getBoundingClientRect();
-    if (own.left < box.left || own.right > box.right) {
-        list.scrollLeft += own.left - box.left - (box.width - own.width) / 2;
-    }
-};
-
-new MutationObserver(records => {
-    const tabs = new Set();
-    for (const record of records) {
-        if (record.type === 'attributes') {
-            if (record.target.localName === 'fluent-tab' && record.target.getAttribute('aria-selected') === 'true') {
-                tabs.add(record.target);
-            }
-            continue;
-        }
-
-        for (const node of record.addedNodes) {
-            if (node instanceof Element) {
-                const found = node.matches('fluent-tab[aria-selected="true"]') ? [node] : node.querySelectorAll('fluent-tab[aria-selected="true"]');
-                found.forEach(tab => tabs.add(tab));
-            }
-        }
-    }
-
-    if (tabs.size > 0) {
-        requestAnimationFrame(() => tabs.forEach(revealTab));
-    }
-}).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
-
-const revealSelectedTabs = () => document.querySelectorAll('fluent-tab[aria-selected="true"]').forEach(revealTab);
-
-// Tabs that were already on the page when this module loaded make no change for the observer to
-// see: a page opened on a later tab by its address, or reloaded. One pass for them.
-requestAnimationFrame(revealSelectedTabs);
-
-// A row that fitted can stop fitting when the page gets narrower (a phone turned upright), which
-// changes nothing the observer watches either. Width only: a phone browser's address bar sliding
-// away changes the height on every scroll, and must not pull back a row someone has scrolled.
-let tabsWidthSeen = window.innerWidth;
-window.addEventListener('resize', () => {
-    if (window.innerWidth !== tabsWidthSeen) {
-        tabsWidthSeen = window.innerWidth;
-        requestAnimationFrame(revealSelectedTabs);
-    }
-});

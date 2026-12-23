@@ -11,12 +11,15 @@
         <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">@Title</FluentText>
     }
 
-    <div class="training-editor-hint">
-        Staff can only pick up a @PositionName shift, or take one in a swap, once they've passed these courses. For a
-        course that has to be renewed, their pass must still be in date on the day of the shift. You can still put
-        anyone on the rota yourself - you'll just get a warning. Saving assigns a newly ticked course to anyone in
-        this position who hasn't done it yet, and emails them.
-    </div>
+    @if (!Look.IsNew)
+    {
+        <div class="training-editor-hint">
+            Staff can only pick up a @PositionName shift, or take one in a swap, once they've passed these courses. For a
+            course that has to be renewed, their pass must still be in date on the day of the shift. You can still put
+            anyone on the rota yourself - you'll just get a warning. Saving assigns a newly ticked course to anyone in
+            this position who hasn't done it yet, and emails them.
+        </div>
+    }
 
     @if (isLoading)
     {
@@ -80,6 +83,13 @@
                 </div>
             }
 
+            @if (Look.IsNew && HasNewCourse)
+            {
+                <div class="training-editor-hint">
+                    Saving assigns each newly ticked course to everyone in this position who hasn't done it, and emails them.
+                </div>
+            }
+
             <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
                 <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
                               Disabled="@(isSaving || !HasChanges)" OnClick="@SaveAsync">
@@ -95,6 +105,11 @@
 </div>
 
 @code {
+    // The new look has no paragraph of explanation under the title: it is in Rota help, under
+    // Positions. What saving will do to people is said above the button instead, once it applies.
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required int CompanyId { get; set; }
 
@@ -123,6 +138,9 @@
     private bool isSaving;
 
     private bool HasChanges => !selectedCourseIds.SetEquals(savedCourseIds);
+
+    // A course ticked since the last save: saving assigns it to the people in the position and emails them.
+    private bool HasNewCourse => selectedCourseIds.Except(savedCourseIds).Any();
 
     private string CoverageText
     {

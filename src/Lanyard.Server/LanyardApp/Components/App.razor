@@ -61,6 +61,14 @@
         <link rel="preload" href="lib/inter/5.3.0/inter-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="lib/outfit/5.3.1/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="stylesheet" href="@Assets["css/lanyard-ui.css"]" />
+        @* Three jobs that can't wait for lanyardShell.js (the layout imports that once the page is
+           live) or lean on Blazor: the selected tab of a row that scrolls is in view when the page
+           is first shown, Reload on the "Something went wrong" strip can be pressed while a
+           window is open over the page, and a screen reader hears "Loading" once while part of
+           the page is loading. *@
+        <script src="@Assets["js/tabReveal.js"]" defer></script>
+        <script src="@Assets["js/errorStrip.js"]" defer></script>
+        <script src="@Assets["js/loadingVoice.js"]" defer></script>
     }
     @* Quill's content styles (lists, alignment, indents) for saved rich text shown read-only in .ql-editor
        (dashboard text widgets, course sections, chat). The editor itself and its toolbar theme load on
@@ -371,9 +379,18 @@
     }
     <script src="@Assets["js/registerServiceWorker.js"]" defer></script>
 
+    @* What a screen reader hears while part of the page is loading: the one word, however many
+       placeholders are showing. loadingVoice.js fills it in and empties it; the placeholders
+       themselves (LySkeleton) are not status regions in this look. *@
+    @if (UsesNewLook)
+    {
+        <div id="ly-loading-voice" class="ly-sr-only" role="status"></div>
+    }
+
     @* What Blazor shows when a page hits an error it can't carry on from: it finds this by its id,
        shows it, and makes .reload reload the page. The preview look draws it as the same strip
-       as the connection one (lanyard-ui.css); there is one on the page at a time. *@
+       as the connection one (lanyard-ui.css); there is one on the page at a time. errorStrip.js
+       moves it on top of a window that is open over the page, so Reload can always be pressed. *@
     @if (UsesNewLook)
     {
         <div id="blazor-error-ui" class="ly-error-ui" role="alert" data-nosnippet>

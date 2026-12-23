@@ -114,7 +114,7 @@
                 <div class="request-cards" data-ly-flow>
                     @foreach (ClaimReviewItem item in review.Drops)
                     {
-                        <section @key="item.Claim.Id" class="request-card" data-ly-swipe-right="Let them off" data-ly-swipe-left="Keep them on">
+                        <section @key="item.Claim.Id" class="request-card" data-ly-swipe-right="Approve" data-ly-swipe-left="Reject">
                             <div class="request-card-top">
                                 <div>
                                     <div class="request-name">@item.PersonName</div>
@@ -127,10 +127,9 @@
                                 <div class="request-note">“@note”</div>
                             }
                             <div class="request-meta">Asked @RequestedLabel(item.Claim)</div>
-                            <Actions Item="@item" ApproveLabel="Let them off" RejectLabel="Keep them on"
-                                     OnApprove="@(() => DecideAsync(item, true, "Let them off the shift", "Let them off",
-                                         "The shift becomes open, and everyone who could work it is told."))"
-                                     OnReject="@(() => DecideAsync(item, false, "Keep them on the shift", "Keep them on", null))" />
+                            <Actions Item="@item"
+                                     OnApprove="@(() => DecideAsync(item, true, "Approve call-off", "The shift becomes open, and everyone who could work it is told."))"
+                                     OnReject="@(() => DecideAsync(item, false, "Reject call-off", "They stay on the shift."))" />
                         </section>
                     }
                 </div>
@@ -155,7 +154,7 @@
                             <ul class="request-people" data-ly-flow>
                                 @foreach (ClaimReviewItem item in group.Claims)
                                 {
-                                    <li @key="item.Claim.Id" data-ly-swipe-right="Give it to them" data-ly-swipe-left="No">
+                                    <li @key="item.Claim.Id" data-ly-swipe-right="Approve" data-ly-swipe-left="Reject">
                                         <div class="request-person">
                                             <span class="request-person-name">@item.PersonName</span>
                                             <span class="request-meta">Asked @RequestedLabel(item.Claim)</span>
@@ -164,10 +163,10 @@
                                                 <span class="request-note">“@note”</span>
                                             }
                                         </div>
-                                        <Actions Item="@item" ApproveLabel="Give it to them" RejectLabel="No"
-                                                 OnApprove="@(() => DecideAsync(item, true, $"Give the shift to {item.PersonName}", "Give it to them",
+                                        <Actions Item="@item"
+                                                 OnApprove="@(() => DecideAsync(item, true, $"Approve {item.PersonName}'s request",
                                                      group.Claims.Count > 1 ? "Everyone else who asked is told it went to someone else." : null))"
-                                                 OnReject="@(() => DecideAsync(item, false, $"Turn down {item.PersonName}", "Turn down", null))" />
+                                                 OnReject="@(() => DecideAsync(item, false, $"Reject {item.PersonName}'s request", null))" />
                                     </li>
                                 }
                             </ul>
@@ -184,7 +183,7 @@
                 <div class="request-cards" data-ly-flow>
                     @foreach (ClaimReviewItem item in review.Swaps)
                     {
-                        <section @key="item.Claim.Id" class="request-card" data-ly-swipe-right="Approve swap" data-ly-swipe-left="Turn down">
+                        <section @key="item.Claim.Id" class="request-card" data-ly-swipe-right="Approve" data-ly-swipe-left="Reject">
                             <div class="request-card-top">
                                 <div class="request-name">@item.PersonName ⇄ @item.OtherPersonName</div>
                                 <KindBadge Label="Swap" Color="BadgeColor.Informative" IsNew="@Look.IsNew" />
@@ -197,9 +196,9 @@
                             {
                                 <div class="request-note">“@note”</div>
                             }
-                            <Actions Item="@item" ApproveLabel="Approve swap" RejectLabel="Turn down"
-                                     OnApprove="@(() => DecideAsync(item, true, "Approve the swap", "Approve swap", "Both shifts change hands now, and both people are told."))"
-                                     OnReject="@(() => DecideAsync(item, false, "Turn down the swap", "Turn down", "They keep their own shifts."))" />
+                            <Actions Item="@item"
+                                     OnApprove="@(() => DecideAsync(item, true, "Approve swap", "Both shifts change hands now, and both people are told."))"
+                                     OnReject="@(() => DecideAsync(item, false, "Reject swap", "They keep their own shifts."))" />
                         </section>
                     }
                 </div>
@@ -352,7 +351,7 @@
 
     private static string RequestedLabel(ShiftClaim claim) => RotaTime.ToVenueLocal(claim.RequestedUtc).ToString("ddd d MMM, HH:mm", RotaFormat.Uk);
 
-    private async Task DecideAsync(ClaimReviewItem item, bool approve, string title, string confirmLabel, string? consequence)
+    private async Task DecideAsync(ClaimReviewItem item, bool approve, string title, string? consequence)
     {
         if (currentUserId is null)
         {
@@ -375,7 +374,6 @@
             options.Parameters.Add(nameof(DecideShiftClaimDialog.DeciderUserId), currentUserId);
             options.Parameters.Add(nameof(DecideShiftClaimDialog.Approve), approve);
             options.Parameters.Add(nameof(DecideShiftClaimDialog.Title), title);
-            options.Parameters.Add(nameof(DecideShiftClaimDialog.ConfirmLabel), confirmLabel);
             options.Parameters.Add(nameof(DecideShiftClaimDialog.Summary), summary);
             options.Parameters.Add(nameof(DecideShiftClaimDialog.Consequence), consequence);
         });
