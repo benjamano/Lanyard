@@ -113,7 +113,7 @@
                         }
                         else
                         {
-                            <div class="npl-frame">@Shot(tab.Image!, tab.Alt!, eager: false)</div>
+                            <div class="@(tab.Wide ? "npl-frame npl-frame--wide" : "npl-frame")">@Shot(tab.Image!, tab.Alt!, eager: false)</div>
                         }
                     </div>
                 }
@@ -193,7 +193,9 @@
 
     private sealed record DemoBadge(string Role, string As, string Initials, string Name, string Position, string Can, int Drop);
 
-    private sealed record LandingTab(string Label, string Title, string Text, string? Image = null, string? Alt = null, (string Name, string Alt)[]? Phones = null);
+    // Wide: the picture was taken in a wider window and drawn smaller to fit (landing-screenshots.mjs
+    // says which), so a phone's close-up of it is scaled up to match the others.
+    private sealed record LandingTab(string Label, string Title, string Text, string? Image = null, string? Alt = null, (string Name, string Alt)[]? Phones = null, bool Wide = false);
 
     private sealed record Feature(string Title, string Description);
 
@@ -216,7 +218,7 @@
     private static readonly LandingTab[] Tabs =
     [
         new("Rota", "Rota builder.", "Plan the week for each site, copy last week, and publish when it's ready.",
-            "rota", "The rota builder: a week of shifts for each member of staff, coloured by position."),
+            "rota", "The rota builder: a week of shifts for each member of staff, coloured by position.", Wide: true),
         new("On a phone", "For staff.", "Their badge, their shifts and their training, on their own phone.", Phones:
         [
             ("phone-home", "Home on a phone: a member of staff's badge, their next shift and their hours this week."),

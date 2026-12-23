@@ -1,6 +1,8 @@
 .design-toc {
     position: sticky;
-    top: -28px;
+    /* It sticks below the scrolling area's padding (.ly-content: 24px, and 16px below desktop
+       width), so that much is taken off to bring it to the top. */
+    top: -24px;
     z-index: 5;
     display: flex;
     gap: 4px;
@@ -126,9 +128,6 @@
     color: var(--ly-text);
 }
 
-/* The row sticks below the scrolling area's padding, so that much is taken off to bring it to the
-   top. Below desktop width the padding is 16px (.ly-content); left at 0 the page showed through
-   a gap above the row. */
 @media (max-width: 1199.98px) {
     .design-toc { top: -16px; }
 }
