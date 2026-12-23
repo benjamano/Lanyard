@@ -113,7 +113,7 @@
                         }
                         else
                         {
-                            <div class="@(tab.Wide ? "npl-frame npl-frame--wide" : "npl-frame")">@Shot(tab.Image!, tab.Alt!, eager: false)</div>
+                            <div class="@(tab.Wide ? "npl-frame npl-frame--wide" : "npl-frame")">@Shot(tab.Image!, tab.Alt!, eager: false, wide: tab.Wide)</div>
                         }
                     </div>
                 }
@@ -193,8 +193,8 @@
 
     private sealed record DemoBadge(string Role, string As, string Initials, string Name, string Position, string Can, int Drop);
 
-    // Wide: the picture was taken in a wider window and drawn smaller to fit (landing-screenshots.mjs
-    // says which), so a phone's close-up of it is scaled up to match the others.
+    // Wide: the picture was taken in a wider window, 1440 by 900 (landing-screenshots.mjs says which),
+    // so a phone's close-up of it is scaled up to match the others.
     private sealed record LandingTab(string Label, string Title, string Text, string? Image = null, string? Alt = null, (string Name, string Alt)[]? Phones = null, bool Wide = false);
 
     private sealed record Feature(string Title, string Description);
@@ -265,15 +265,15 @@
     ];
 
     // One picture in both themes; the page's theme decides which is shown (and so which is fetched).
-    private static RenderFragment Shot(string name, string alt, bool eager) => __builder =>
+    private static RenderFragment Shot(string name, string alt, bool eager, bool wide = false) => __builder =>
     {
         <img class="ly-only-light" src="@($"/images/landing/new/{name}-light.webp")" alt="@alt"
-             width="@Width(name)" height="@Height(name)" loading="@(eager ? "eager" : "lazy")" decoding="async" />
+             width="@Width(name, wide)" height="@Height(name, wide)" loading="@(eager ? "eager" : "lazy")" decoding="async" />
         <img class="ly-only-dark" src="@($"/images/landing/new/{name}-dark.webp")" alt="@alt"
-             width="@Width(name)" height="@Height(name)" loading="lazy" decoding="async" />
+             width="@Width(name, wide)" height="@Height(name, wide)" loading="lazy" decoding="async" />
     };
 
-    private static int Width(string name) => name.StartsWith("phone-", StringComparison.Ordinal) ? 780 : 1280;
+    private static int Width(string name, bool wide) => name.StartsWith("phone-", StringComparison.Ordinal) ? 780 : wide ? 1440 : 1280;
 
-    private static int Height(string name) => name.StartsWith("phone-", StringComparison.Ordinal) ? 1688 : 800;
+    private static int Height(string name, bool wide) => name.StartsWith("phone-", StringComparison.Ordinal) ? 1688 : wide ? 900 : 800;
 }

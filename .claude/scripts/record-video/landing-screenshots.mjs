@@ -5,8 +5,8 @@
 //      a new database, so the demo data is untouched.
 //   2. node landing-screenshots.mjs --base-url http://localhost:5096
 //
-// That takes the classic look's four pictures: light mode, demo banner hidden. Needs ffmpeg with
-// libwebp for the conversion.
+// That takes the classic look's pictures, of which there are four: light mode, demo banner hidden.
+// Needs ffmpeg with libwebp for the conversion.
 //
 // The new look's homepage has its own pictures, in light and in dark (images/landing/new/):
 //   node landing-screenshots.mjs --base-url http://localhost:5096 --look new
@@ -16,8 +16,9 @@
 //
 // --only rota,chat retakes just those pictures, of the look being taken.
 //
-// Two pictures are of a screen the demo doesn't show as it comes. Each is left as it is, and the
-// run ends with an error naming it, until the screen is there:
+// Two pictures are of a screen the demo doesn't show as it comes. Until the screen is there, each
+// is left as it is and the run names it at the end. A run that asked for one by name with --only
+// ends with an error:
 //
 //   music (classic) is of a kiosk playing a song. The demo's kiosks are never connected, and the
 //   page then says "This kiosk is offline". Connect one first: the kiosk app paired with this
@@ -35,12 +36,19 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+// A value given as "--name value" or as "--name=value". Another option is not a value.
+const arg = name => {
+  const joined = process.argv.find(word => word.startsWith(`${name}=`));
+  if (joined) return joined.slice(name.length + 1);
+  const next = process.argv[process.argv.indexOf(name) + 1];
+  return process.argv.includes(name) && !next?.startsWith('--') ? next : undefined;
+};
+const given = name => process.argv.some(word => word === name || word.startsWith(`${name}=`));
 const base = arg('--base-url') ?? 'http://localhost:5096';
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '../../../src/Lanyard.Server/LanyardApp/wwwroot/images/landing');
 const work = mkdtempSync(join(tmpdir(), 'landing-shots-'));
 const newLook = arg('--look') === 'new';
-const only = arg('--only')?.split(',').map(name => name.trim());
+const only = given('--only') ? (arg('--only') ?? '').split(',').map(name => name.trim()).filter(Boolean) : undefined;
 const wanted = shot => !only || only.includes(shot.name);
 // The pictures left as they were, because the page wasn't the screen they are of.
 const skipped = [];
@@ -51,16 +59,23 @@ const shots = [
     name: 'chat', role: 'admin', path: '/chat', width: 1440, height: 900, scale: 1,
     prepare: async page => { await page.getByText('Riverside team', { exact: true }).first().click(); await page.waitForTimeout(1500); },
   },
-  { name: 'music', role: 'admin', path: '/music', width: 1440, height: 900, scale: 1, shows: '.music-transport' },
+  {
+    name: 'music', role: 'admin', path: '/music', width: 1440, height: 900, scale: 1,
+    // The controls are there for any connected kiosk, playing or not, so the test is a song's name
+    // above a Pause button.
+    needs: 'a kiosk playing a song',
+    shows: '.music-now-playing:has(.music-now-playing-title:not(.is-muted)) .music-play-button[aria-label="Pause"]',
+  },
   { name: 'my-shifts', role: 'staff', path: '/rota', width: 390, height: 844, scale: 2 },
 ];
 
 // The new look's pictures: each one in light and in dark, so the homepage can show the one that
 // matches the visitor's theme.
 const newShots = [
-  // The week's seven days only fit in the wider window, drawn at eight ninths so the picture is still
-  // 1280 by 800. NewLanding marks the tab Wide, so that a phone's close-up of it matches the others.
-  { name: 'rota', role: 'admin', path: '/manage/rota', width: 1440, height: 900, scale: 1280 / 1440 },
+  // The week's seven days only fit in the wider window, so this picture is 1440 by 900. NewLanding
+  // marks the tab Wide, which gives the picture that size and a phone's close-up of it the same
+  // scale as the others.
+  { name: 'rota', role: 'admin', path: '/manage/rota', width: 1440, height: 900, scale: 1 },
   {
     name: 'chat', role: 'admin', path: '/chat', width: 1280, height: 800, scale: 1,
     prepare: async page => { await page.getByText('Riverside team', { exact: true }).first().click(); await page.waitForTimeout(1500); },
@@ -68,18 +83,20 @@ const newShots = [
   { name: 'automation', role: 'admin', path: '/automation', width: 1280, height: 800, scale: 1 },
   { name: 'timesheets', role: 'admin', path: '/manage/rota/timesheets', width: 1280, height: 800, scale: 1 },
   { name: 'dashboards', role: 'admin', path: '/manage/dashboards', width: 1280, height: 800, scale: 1 },
-  { name: 'phone-home', role: 'staff', path: '/', width: 390, height: 844, scale: 2, shows: '.home-badge' },
+  { name: 'phone-home', role: 'staff', path: '/', width: 390, height: 844, scale: 2, needs: 'the overview with the badge', shows: '.home-badge' },
   { name: 'phone-shifts', role: 'staff', path: '/rota', width: 390, height: 844, scale: 2 },
   { name: 'phone-training', role: 'staff', path: '/training', width: 390, height: 844, scale: 2 },
 ];
 
-// --only with no names would take every picture, and a name that matches nothing would take none
-// and say nothing.
+// Stops before anything is taken: --only with no names would take every picture, a name that
+// matches nothing would take none and say nothing, and a misspelt look would take the classic one.
 const unknown = only?.filter(name => !(newLook ? newShots : shots).some(shot => shot.name === name)) ?? [];
-if (unknown.length || (process.argv.includes('--only') && !only)) {
-  console.error(unknown.length
-    ? `--only: the ${newLook ? 'new' : 'classic'} look has no picture called ${unknown.join(', ')}`
-    : '--only needs the names of the pictures to take, with commas between them');
+const mistake = given('--look') && !['new', 'classic'].includes(arg('--look')) ? '--look is new or classic'
+  : only?.length === 0 ? '--only needs the names of the pictures to take, with commas between them'
+  : unknown.length ? `--only: the ${newLook ? 'new' : 'classic'} look has no picture called ${unknown.join(', ')}`
+  : null;
+if (mistake) {
+  console.error(mistake);
   rmSync(work, { recursive: true, force: true });
   process.exit(1);
 }
@@ -87,7 +104,7 @@ if (unknown.length || (process.argv.includes('--only') && !only)) {
 // True, with a warning, when the page isn't the screen the picture is meant to be of.
 const missing = async (page, shot, file) => {
   if (!shot.shows || await page.locator(shot.shows).first().isVisible()) return false;
-  console.warn(`skipped ${file}: ${shot.shows} isn't on the page (see the note at the top of this file)`);
+  console.warn(`skipped ${file}: the page isn't showing ${shot.needs} (see the note at the top of this file)`);
   skipped.push(file);
   return true;
 };
@@ -167,5 +184,6 @@ rmSync(work, { recursive: true, force: true });
 
 if (skipped.length) {
   console.error(`Not retaken: ${skipped.join(', ')}`);
-  process.exitCode = 1;
+  // Every run on the demo as it comes leaves one picture, so only one that was asked for is an error.
+  if (only) process.exitCode = 1;
 }

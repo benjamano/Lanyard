@@ -734,8 +734,8 @@
         margin-left: -44%;
     }
 
-    /* The rota is taken in a window nine eighths as wide, so that the week fits, and drawn at eight
-       ninths. The same close-up of it is nine eighths as wide. */
+    /* The rota is taken in a window nine eighths as wide, so that the week fits. The same close-up of
+       it is nine eighths as wide. */
     .npl ::deep .npl-frame.npl-frame--wide img {
         width: calc(215% * 9 / 8);
     }
