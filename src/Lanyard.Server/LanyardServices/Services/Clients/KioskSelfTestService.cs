@@ -202,7 +202,7 @@ public class KioskSelfTestService(
             {
                 // Raised when the kiosk has no RunSelfTest handler, i.e. a client from before it.
                 _logger.LogWarning("Client {ClientId} could not run self-test {RunId}: {Error}", run.ClientId, run.Id, ex.Message);
-                Finish(run, ClientSelfTestStatus.KioskTooOld, "This kiosk runs an older Lanyard Client without the self-test. Use Restart, then Restart Lanyard Client, to update it and try again.");
+                Finish(run, ClientSelfTestStatus.KioskTooOld, "This kiosk runs an older Lanyard Client without the self-test. Use Restart, then Restart Lanyard client, to update it and try again.");
                 return;
             }
         }

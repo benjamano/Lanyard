@@ -95,3 +95,24 @@ deletion (Account Management).
 | Device ID / push token | Notifications |
 
 Not collected by the app: location, contacts, financial info, browsing history, advertising data.
+
+## 6. App touches (site 1.5.0): check on a real phone
+
+The tick under the finger, the number on the app's icon and the shortcuts when the icon is held down were
+built without a phone to hand. They need a new store build (the plugins are native code); with an older app
+the site does nothing. After installing the new build, with the preview look on:
+
+- Pull a page down, and swipe a time off request: one tick at the point where letting go will act. Remove a
+  holiday on Holidays: one buzz as Undo appears.
+- With notifications on, open the app with something unread, then go to the home screen: the icon shows the
+  menu's total. On iPhone no permission prompt should come from this. On Android the number shows on
+  Samsung and similar launchers; a Pixel shows nothing (its launcher only has notification dots).
+- Hold the icon down: Shifts, Training and Chat, each with its icon. Tap one with the app closed, and again
+  with it open. Use Menu > Change tabs and look again. Sign out: the shortcuts and the number are gone.
+- Android: open the app from a link in an email, then use a shortcut. It should open the shortcut's page,
+  not the email's.
+- Android: use a shortcut, swipe the app away, then open it again from the recent apps list. It should open
+  on Home, not on the shortcut's page again.
+- Read the last unread message and go straight to the home screen: the number should drop at once.
+
+No new store answers are needed: Android gains the ordinary vibrate permission, and nothing new is collected.

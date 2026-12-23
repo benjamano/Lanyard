@@ -97,7 +97,7 @@ public static class DashboardWidgetCatalog
             WidgetCategory.Management, () => new Icons.Regular.Size20.TaskListLtr(), () => new ChecklistCardWidget(), typeof(RenderChecklistCardWidget), typeof(ChecklistCardWidgetSettings)),
         new(WidgetType.PendingTimeOff, "Time off to approve", "Time-off requests waiting for the viewing manager.",
             WidgetCategory.Management, () => new Icons.Regular.Size20.CalendarClock(), () => new PendingTimeOffWidget(), typeof(RenderPendingTimeOffWidget), typeof(PendingTimeOffWidgetSettings)),
-        new(WidgetType.ComplianceSummary, "Compliance at a glance", "Overdue training and expiring staff documents.",
+        new(WidgetType.ComplianceSummary, "Compliance summary", "Overdue training and expiring staff documents.",
             WidgetCategory.Management, () => new Icons.Regular.Size20.ShieldError(), () => new ComplianceSummaryWidget(), typeof(RenderComplianceSummaryWidget), typeof(ComplianceSummaryWidgetSettings)),
         new(WidgetType.DemandStaffing, "Demand and staffing", "Labour hours against how busy it was.",
             WidgetCategory.Management, () => new Icons.Regular.Size20.DataArea(), () => new DemandStaffingWidget(), typeof(RenderDemandStaffingWidget), typeof(DemandStaffingWidgetSettings)),

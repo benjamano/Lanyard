@@ -19,10 +19,18 @@
 
             @if (preview is null && errorMessage is null)
             {
-                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                    <FluentSpinner />
-                    <FluentText>Working out who could work each shift...</FluentText>
-                </FluentStack>
+                @if (Look.IsNew)
+                {
+                    <p class="auto-build-working">Working out who could work each shift...</p>
+                    <LySkeleton Shape="LySkeletonShape.Lines" Count="4" />
+                }
+                else
+                {
+                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                        <FluentSpinner />
+                        <FluentText>Working out who could work each shift...</FluentText>
+                    </FluentStack>
+                }
             }
             else if (preview is not null)
             {
@@ -48,7 +56,7 @@
                 {
                     <FluentText>
                         Auto-build fills the rota from this location's shift templates and party staffing, and there's nothing set up yet.
-                        Add the shifts you need every week on <a href="@TemplatesLink">Shift Templates</a> first.
+                        Add the shifts you need every week on <a href="@TemplatesLink">Shift templates</a> first.
                     </FluentText>
                 }
                 else if (!preview.HasChanges)
@@ -99,7 +107,7 @@
                                 <ul>
                                     @foreach (AutoBuildLine line in day)
                                     {
-                                        <li class="auto-build-line @(line.IsOpen ? "auto-build-line-open" : "")">
+                                        <li class="auto-build-line">
                                             <div class="auto-build-line-what">
                                                 <span class="auto-build-time">@RotaFormat.TimeRange(line.StartUtc, line.EndUtc)</span>
                                                 <span>@line.Name · @line.PositionName</span>
@@ -145,6 +153,8 @@
 @code {
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     [Parameter, EditorRequired]
     public required int LocationId { get; set; }

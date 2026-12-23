@@ -201,7 +201,12 @@
     // On mobile the stepper moves to the Top and the page itself scrolls, so there's no "side"
     // stepper affordance to keep a constant height for - a fixed calc(100vh - ...) height there
     // just clips content taller than the viewport instead of letting the card grow with it.
-    private string wizardHeight => stepperPosition == StepperPosition.Top ? "auto" : "calc(100vh - 180px)";
+    private string wizardHeight => stepperPosition == StepperPosition.Top ? "auto" : $"calc(100vh - {ChromeHeight}px)";
+
+    // How much of the window sits above and below the player on a desktop (top bar, page title,
+    // padding), so the side stepper and its Next button fit on screen without scrolling.
+    [Parameter]
+    public int ChromeHeight { get; set; } = 180;
 
     private readonly Dictionary<Guid, Guid> selectedAnswers = [];
     private bool quizSubmitted;

@@ -12,10 +12,12 @@
 <div class="rota-profile">
     @if (isLoading)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else if (CompanyId is null)
     {
@@ -50,14 +52,17 @@
                     <FluentSelect TOption="StaffPosition" TValue="string" Items="@SelectedPositions" OptionText="@(x => x.Name)"
                                   OptionValue="@(x => x.Id.ToString())" @bind-Value="primaryPositionId"
                                   Label="Primary position" Width="100%" />
-                    <FluentText Style="color: var(--colorNeutralForeground3);">
-                        Contract requirements and time-off allowances follow the primary position.
-                    </FluentText>
+                    @if (!Look.IsNew)
+                    {
+                        <FluentText Style="color: var(--colorNeutralForeground3);">
+                            Contract requirements and time-off allowances follow the primary position.
+                        </FluentText>
+                    }
                 }
 
                 <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
                               Disabled="@isSavingPositions" OnClick="@SavePositionsAsync">
-                    @(isSavingPositions ? "Saving..." : "Save Positions")
+                    @(isSavingPositions ? "Saving..." : "Save positions")
                 </FluentButton>
             }
         </section>
@@ -114,7 +119,7 @@
                         @(reach.PushDevices switch { 0 => "Notifications off", 1 => "Notifications on for 1 device", int n => $"Notifications on for {n} devices" })
                     </FluentBadge>
                 </FluentStack>
-                @if (reach.PushDevices == 0)
+                @if (reach.PushDevices == 0 && !Look.IsNew)
                 {
                     <FluentText Style="color: var(--colorNeutralForeground3);">They'll still get rota emails. They can switch notifications on under Account › Notifications.</FluentText>
                 }
@@ -131,6 +136,10 @@
 </div>
 
 @code {
+    // The new look leaves out the sentences that explain a section: they are in Rota help, under Staff.
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required string UserId { get; set; }
 

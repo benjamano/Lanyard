@@ -130,7 +130,7 @@ public class PacketCaptureService(
 
             if (recording?.File is not { IsActive: true })
             {
-                return Result<PacketCaptureStateDTO>.Fail("That recording isn't available any more. Its file may have been deleted from File Manager.");
+                return Result<PacketCaptureStateDTO>.Fail("That recording isn't available any more. Its file may have been deleted from File manager.");
             }
 
             StartPacketReplayRequestDTO request = new()
@@ -467,6 +467,6 @@ public class PacketCaptureService(
             ? "an older Lanyard Client"
             : $"Lanyard Client {reportedVersion}";
 
-        return $"This kiosk runs {runs}, which can't record or replay games (that needs {PacketCaptureRules.MinimumClientVersion} or later). Use Restart, then Restart Lanyard Client, to update it and try again.";
+        return $"This kiosk runs {runs}, which can't record or replay games (that needs {PacketCaptureRules.MinimumClientVersion} or later). Use Restart, then Restart Lanyard client, to update it and try again.";
     }
 }

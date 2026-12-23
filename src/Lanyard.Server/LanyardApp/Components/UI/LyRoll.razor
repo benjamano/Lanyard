@@ -1,0 +1,11 @@
+@* A number that rolls to its next value instead of swapping: up when it rose, down when it fell.
+   lanyardShell.js does the rolling, so this only marks the number out. Pop is for a count that is
+   not always there (the unread pill): it arrives with a small pop when it first turns up. *@
+
+<span class="ly-roll @Class" data-ly-roll="@(Pop ? "pop" : "roll")"><span class="ly-roll-wheel">@ChildContent</span></span>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public bool Pop { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

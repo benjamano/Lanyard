@@ -1230,7 +1230,7 @@ public class ChatService(
         (string status, bool open) = !shift.IsActive ? ("No longer needed", false)
             : shift.UserId is not null ? ($"Covered by {shift.User?.FirstName ?? RotaNames.For(shift.User)}", false)
             : shift.StartUtc <= now ? ("Started", false)
-            : ("Up for grabs", true);
+            : ("Available", true);
 
         return new ChatCardView("Open shift", ShiftLine(shift), status, open, "See open shifts", "/rota/open");
     }

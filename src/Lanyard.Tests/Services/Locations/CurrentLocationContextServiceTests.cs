@@ -205,6 +205,6 @@ public class CurrentLocationContextServiceTests
         Result<LocationScope> result = await service.GetScopeAsync();
 
         Assert.IsFalse(result.Success);
-        Assert.AreEqual("Your selected location is no longer available. Please log in again.", result.Error);
+        Assert.AreEqual("Your selected location is no longer available. Please sign in again.", result.Error);
     }
 }

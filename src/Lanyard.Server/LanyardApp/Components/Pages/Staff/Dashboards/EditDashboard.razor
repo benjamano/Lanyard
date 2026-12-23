@@ -4,7 +4,7 @@
 @using Lanyard.App.Components.Dashboards.Designer
 @using Lanyard.App.Components.Dialogs
 
-<PageTitle>@(Dashboard is null ? "Edit Dashboard" : $"{Dashboard.Name} - Dashboard designer")</PageTitle>
+<PageTitle>@(Dashboard is null ? "Edit dashboard" : $"{Dashboard.Name} - Dashboard designer")</PageTitle>
 
 @inject IDashboardService DashboardService
 @inject ICompanyFeatureService CompanyFeatures
@@ -525,7 +525,7 @@ else
 
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Delete Dashboard";
+            options.Header.Title = "Delete dashboard";
             options.Width = "450px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Are you sure you want to delete '{Dashboard.Name}'? This action cannot be undone.");
@@ -539,7 +539,7 @@ else
             if (deleteResult.IsSuccess)
             {
                 _leaving = true;
-                _toastService.ShowSuccess($"Dashboard '{Dashboard.Name}' deleted successfully.");
+                _toastService.ShowSuccess($"Dashboard '{Dashboard.Name}' deleted.");
 
                 NavigationManager.NavigateTo("/manage/dashboards");
             }

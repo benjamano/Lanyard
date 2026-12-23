@@ -3,12 +3,24 @@
 
 @using Lanyard.App.Components.Manager
 
-<PageTitle>Companies & Locations</PageTitle>
+<PageTitle>Companies & locations</PageTitle>
 
-<div class="p-2">
-    <div class="d-flex justify-content-end mb-2">
-        <HelpButton AreaKey="@HelpRegistry.Users" Topic="locations" />
-    </div>
+<div class="@(Look.IsNew ? "ly-container companies-new" : "p-2")">
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Title>Companies and locations</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Users" Topic="locations" />
+            </Actions>
+        </LyPageHeader>
+    }
+    else
+    {
+        <div class="d-flex justify-content-end mb-2">
+            <HelpButton AreaKey="@HelpRegistry.Users" Topic="locations" />
+        </div>
+    }
 
     <AuthorizeView Roles="@LanyardRoles.PlatformAdmin">
         <DemoResetCard />
@@ -20,6 +32,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private CompanyLocationManager? _companyLocationManager;
     private UserLocationsManager? _userLocationsManager;
 

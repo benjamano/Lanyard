@@ -206,8 +206,11 @@ export function unobserveCard(bar) {
     bar?._musicObserver?.disconnect();
 }
 
+// Jumps instead of gliding for anyone who has asked their device for less motion.
+const scrollBehavior = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
 export function scrollIntoView(element) {
-    element?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    element?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
 }
 
 /** Places a menu next to the button that opened it, keeping it on screen. */
@@ -324,7 +327,7 @@ export function revealSelected(root) {
         const row = el.parentElement;
         if (row && row.scrollWidth > row.clientWidth) {
             const left = el.offsetLeft - row.offsetLeft - 12;
-            row.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+            row.scrollTo({ left: Math.max(0, left), behavior: scrollBehavior() });
         }
     });
 }

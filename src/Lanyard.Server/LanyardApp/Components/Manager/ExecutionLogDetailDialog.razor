@@ -10,13 +10,13 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="@(new Icons.Regular.Size24.Pen())" />
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Execution Detail</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Execution detail</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
             <FluentText><strong>Rule:</strong> @Content.RuleName</FluentText>
-            <FluentText><strong>Trigger Event:</strong> @Content.TriggerEvent</FluentText>
+            <FluentText><strong>Trigger event:</strong> @Content.TriggerEvent</FluentText>
             @if (Content.IsTestRun)
             {
                 <FluentText>

@@ -8,9 +8,11 @@
 @using Lanyard.App
 @using Lanyard.App.Components
 @using Lanyard.App.Components.Layout
+@using Lanyard.App.Components.UI
 @using Lanyard.App.Components.Editor
 @using Lanyard.App.Extensions
 @using Lanyard.App.Help
+@using Lanyard.App.Services.Undo
 @using Lanyard.App.Components.Help
 @using Lanyard.Application.Services
 @using Lanyard.Application.Services.Authentication
@@ -40,4 +42,5 @@
 @inject ICompanyLocationService _companyLocationService
 @inject ICurrentLocationContext _currentLocationContext
 @inject INotificationService _toastService
+@inject IUndoService _undoService
 @inject NavigationManager _navigationManager

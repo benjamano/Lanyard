@@ -55,7 +55,7 @@
                 {
                     <FluentSelect TOption="AlertOption" TValue="string" Items="@alertOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
                                   @bind-Value="readingAlert" Label="When a reading is outside the range" Width="100%" />
-                    <div class="task-dialog-hint">Alerts show in Operations Alerts. Notifying sends a push to this location's Managers and the Admins.</div>
+                    <div class="task-dialog-hint">Alerts show in Operations alerts. Notifying sends a push to this location's Managers and the Admins.</div>
                 }
             }
             else if (response == nameof(ChecklistResponse.TickWithNote))

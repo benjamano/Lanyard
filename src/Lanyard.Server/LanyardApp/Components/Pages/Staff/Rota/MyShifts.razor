@@ -14,25 +14,38 @@
 @implements IDisposable
 @inject Lanyard.Application.Services.Scheduling.IYoungWorkerService _youngWorkerService
 
-<PageTitle>My Shifts</PageTitle>
+<PageTitle>My shifts</PageTitle>
 
 <div class="p-2 my-shifts-page">
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px">
-        <div class="my-shifts-header">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size700">My Shifts</FluentText>
-            <div class="my-shifts-header-actions">
-                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.CalendarAdd())" OnClick="OpenCalendarFeedAsync">
-                    Add to calendar
-                </FluentButton>
-                <HelpButton AreaKey="@HelpRegistry.MyShifts" Topic="@HelpTopicForActiveTab" />
+        @if (Look.IsNew)
+        {
+            <LyPageHeader Class="my-shifts-ly-header">
+                <Title>My shifts</Title>
+                <Actions>
+                    <HelpButton AreaKey="@HelpRegistry.MyShifts" Topic="@HelpTopicForActiveTab" />
+                    <LyButton Variant="LyVariant.Secondary" Icon="calendar-days" OnClick="OpenCalendarFeedAsync">Add to calendar</LyButton>
+                </Actions>
+            </LyPageHeader>
+        }
+        else
+        {
+            <div class="my-shifts-header">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size700">My shifts</FluentText>
+                <div class="my-shifts-header-actions">
+                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.CalendarAdd())" OnClick="OpenCalendarFeedAsync">
+                        Add to calendar
+                    </FluentButton>
+                    <HelpButton AreaKey="@HelpRegistry.MyShifts" Topic="@HelpTopicForActiveTab" />
+                </div>
             </div>
-        </div>
+        }
         @if (isYoungWorker)
         {
             <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
                 Young worker hours apply to you: at most 8 hours a day and 40 a week, a 30 minute break on shifts over
                 4.5 hours, 12 hours off between working days, 48 hours off in a row each week, and no night work. Shifts
-                that would go over these show as unavailable under Up for grabs.
+                that would go over these show as unavailable under Open shifts.
             </FluentMessageBar>
         }
         <FluentTabs @bind-ActiveTabId="activeTabId">
@@ -41,9 +54,9 @@
                     <MyShiftsList @ref="shiftsList" WeeksAhead="6" />
                 </div>
             </FluentTab>
-            <FluentTab Id="open" Header="Up for grabs" IconStart="@(new Icons.Regular.Size20.PeopleSwap())" DeferredLoading="true">
+            <FluentTab Id="open" Header="Open shifts" IconStart="@(new Icons.Regular.Size20.PeopleSwap())" DeferredLoading="true">
                 <div class="pt-3">
-                    <UpForGrabsPanel OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" />
+                    <OpenShiftsPanel OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" />
                 </div>
             </FluentTab>
             <FluentTab Id="hours" Header="My hours" IconStart="@(new Icons.Regular.Size20.Clock())" DeferredLoading="true">
@@ -69,9 +82,11 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private string? activeTabId;
 
-    // Maps each tab to the My Shifts help topic that explains it.
+    // Maps each tab to the My shifts help topic that explains it.
     private string HelpTopicForActiveTab => activeTabId switch
     {
         "open" => "changes",
@@ -84,7 +99,7 @@
     private MyShiftsList? shiftsList;
     private bool isYoungWorker;
 
-    // /rota/time-off opens straight on the Time off tab (it's what the nav's "Time Off" link and any
+    // /rota/time-off opens straight on the Time off tab (it's what the nav's "Time off" link and any
     // "your request was decided" link point at). /rota and /rota/time-off are the same component,
     // so moving between them reuses this instance without re-initialising it - the tab follows the
     // address on every navigation instead. Clicking a tab doesn't navigate, so it never snaps back.

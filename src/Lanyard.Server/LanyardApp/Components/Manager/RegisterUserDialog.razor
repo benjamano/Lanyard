@@ -9,7 +9,7 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.PersonAdd())" />
-            <FluentText As="@TextTag.H3">Register a New User</FluentText>
+            <FluentText As="@TextTag.H3">Register a new user</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
@@ -18,12 +18,12 @@
             <EditForm EditContext="@_editContext" OnValidSubmit="HandleRegisterUser">
                 <DataAnnotationsValidator />
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="6">
-                    <FluentTextInput @bind-Value="model.FirstName" Label="First Name" Required="true" Placeholder="Ben"
+                    <FluentTextInput @bind-Value="model.FirstName" Label="First name" Required="true" Placeholder="Ben"
                                      Style="width: 100%;" Message="@_editContext.GetValidationMessage(() => model.FirstName)"
                                      MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                         <FluentIcon Value="@(new Icons.Regular.Size16.Person())" Slot="start" />
                     </FluentTextInput>
-                    <FluentTextInput @bind-Value="model.LastName" Label="Last Name" Required="true" Placeholder="Mercer"
+                    <FluentTextInput @bind-Value="model.LastName" Label="Last name" Required="true" Placeholder="Mercer"
                                      Style="width: 100%;" Message="@_editContext.GetValidationMessage(() => model.LastName)"
                                      MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                         <FluentIcon Value="@(new Icons.Regular.Size16.Person())" Slot="start" />
@@ -76,13 +76,13 @@
                                         <BlazoredTextEditor @ref="_editor" Placeholder="Write a welcome message...">
                                             <ToolbarContent>
                                                 <span class="ql-formats">
-                                                    <button class="ql-bold"></button>
-                                                    <button class="ql-italic"></button>
-                                                    <button class="ql-underline"></button>
+                                                    <button class="ql-bold" aria-label="Bold"></button>
+                                                    <button class="ql-italic" aria-label="Italic"></button>
+                                                    <button class="ql-underline" aria-label="Underline"></button>
                                                 </span>
                                                 <span class="ql-formats">
-                                                    <button class="ql-list" value="ordered"></button>
-                                                    <button class="ql-list" value="bullet"></button>
+                                                    <button class="ql-list" value="ordered" aria-label="Numbered list"></button>
+                                                    <button class="ql-list" value="bullet" aria-label="Bulleted list"></button>
                                                 </span>
                                             </ToolbarContent>
                                             <EditorContent></EditorContent>
@@ -103,7 +103,7 @@
                             }
                             else
                             {
-                                <span>Create User</span>
+                                <span>Create user</span>
                             }
                         </FluentButton>
                         <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelDialog"
@@ -127,7 +127,7 @@
                 {
                     <FluentMessageBar Intent="MessageBarIntent.Warning">
                         User '@createdUserResult.User.UserName' was created, but the invite email couldn't be sent
-                        (@createdUserResult.EmailError). Use "Resend Invite" from the user list to try again.
+                        (@createdUserResult.EmailError). Use "Resend invite" from the user list to try again.
                     </FluentMessageBar>
                 }
                 <FluentStack Orientation="Orientation.Horizontal">

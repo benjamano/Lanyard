@@ -16,7 +16,7 @@ namespace Lanyard.Tests.Integration;
 public class AudioClipPageAuthorizationIntegrationTests
 {
     private const string Password = "Audio-Clip-Pw1!";
-    private const string PageText = "Short recordings to play over the kiosk music";
+    private const string PageText = "class=\"ac-new\"";
 
     private CustomWebApplicationFactory _factory = null!;
 

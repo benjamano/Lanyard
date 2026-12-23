@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Tints the λ in notifications. -->
-    <color name="notification_accent">#171717</color>
+    <color name="notification_accent">#3b45b5</color>
 </resources>
