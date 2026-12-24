@@ -1,4 +1,4 @@
-// Seasonal decorations for the staff app (Christmas snow, Halloween pumpkins).
+// Seasonal decorations for the staff app (Christmas snow and greenery, Halloween pumpkins).
 // MainLayout imports this module and calls apply(season) whenever the resolved season changes;
 // "none" tears everything down. Nothing here takes clicks (pointer-events: none) and nothing is
 // announced to screen readers (aria-hidden). The stylesheet is only fetched the first time a
@@ -69,9 +69,316 @@ export function apply(season) {
 
 // --- Christmas ---------------------------------------------------------------------------------
 
+// The classic look has falling snow over the page and nothing else, so reduced motion leaves it
+// plain. The new look has decorations drawn by the page itself (ChristmasPage.razor and
+// ChristmasScene.razor), and the snow falls behind them.
 function buildChristmas(root, animate) {
-    // Falling snow is the whole theme, so reduced motion leaves Christmas with no decoration.
-    return animate ? buildSnow(root) : null;
+    const back = document.querySelector(".season-back");
+
+    if (!back) {
+        return animate ? buildSnow(root) : null;
+    }
+
+    const stops = [keepPlaced()];
+
+    if (animate) {
+        stops.push(buildSnow(back), snowFromTicks(root));
+    }
+
+    return () => stops.forEach((stop) => stop());
+}
+
+// Finds the holly, the robin and the forest their places, and finds them again whenever the page
+// changes. Nothing is ever put over text or a control: if there's no clear spot, it isn't shown.
+function keepPlaced() {
+    const GAP = 40;
+    const CARDS = ".ly-card, .run-card, .fluent-card, .home-badge";
+    // Asks that come and go above the page, and aren't part of it.
+    const PROMPTS = ".dbp, .feedback-prompt, .install-prompt";
+    const CONTROLS = "a, button, input, select, textarea, label, img, svg, canvas, video, iframe, [role='button'], fluent-button";
+
+    let area = null;
+    let frame = 0;
+    let timer = 0;
+    let lastRun = 0;
+    let perch = null;
+    let perchPath = "";
+
+    const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+    // Text or a control under this spot? Only looks inside elements that reach it, so it stays
+    // cheap on a page with thousands of them.
+    function isTaken(element, spot) {
+        for (const node of element.childNodes) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                if (node.data.trim()) {
+                    const range = document.createRange();
+                    range.selectNodeContents(node);
+                    if ([...range.getClientRects()].some((rect) => overlaps(rect, spot))) return true;
+                }
+            } else if (node.nodeType === Node.ELEMENT_NODE && !node.matches(".season-over, .season-ground, .season-scene, link, script, style")) {
+                const rect = node.getBoundingClientRect();
+                const empty = rect.width === 0 && rect.height === 0;
+
+                if (!empty && !overlaps(rect, spot)) continue;
+                if (!empty && node.matches(CONTROLS) && !node.matches(CARDS)) return true;
+                if (isTaken(node, spot)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    function cards() {
+        const limit = area.getBoundingClientRect().top - area.scrollTop + area.clientHeight * 1.5;
+
+        return [...area.querySelectorAll(CARDS)].filter((card) => {
+            if (card.parentElement.closest(CARDS) || card.closest(`${PROMPTS}, dialog, fluent-dialog, [popover]`)) return false;
+            const rect = card.getBoundingClientRect();
+            return rect.width >= 120 && rect.height >= 48 && rect.top < limit && getComputedStyle(card).visibility !== "hidden";
+        });
+    }
+
+    function put(element, origin, left, top) {
+        // "translate", not "transform": a transform is turned by the holly's tilt and lands elsewhere.
+        const place = `${Math.round(left - origin.left)}px ${Math.round(top - origin.top)}px`;
+        if (element.style.translate !== place) element.style.translate = place;
+        element.classList.add("is-placed");
+    }
+
+    // Back to the top as well as out of sight: left where it was, it would keep a page that has
+    // since got shorter scrolling down to it.
+    function takeAway(element) {
+        element.classList.remove("is-placed");
+        element.style.translate = "";
+    }
+
+    function placeHolly(holly, origin, found) {
+        const inset = area.clientWidth < 700 ? 5 : 11;
+
+        for (const card of found.slice(0, 4)) {
+            const rect = card.getBoundingClientRect();
+            const left = rect.left - inset;
+            const top = rect.top - 13;
+
+            // It hangs at an angle, so its low left half and high right half are checked apart: a
+            // card's title often sits just under the one and beside the other.
+            const lower = { left: left - 1, right: left + 33, top: top + 4, bottom: top + 31 };
+            const upper = { left: left + 22, right: left + 48, top: top - 8, bottom: top + 22 };
+
+            if (left >= area.getBoundingClientRect().left && !isTaken(area, lower) && !isTaken(area, upper)) {
+                put(holly, origin, left, top);
+                return card;
+            }
+        }
+
+        takeAway(holly);
+        return null;
+    }
+
+    // A different card each day, and not the same one on every page. Stays where it is while the
+    // page changes around it, for as long as that card still has room.
+    function placeRobin(robin, origin, found, hollyCard) {
+        const width = robin.offsetWidth;
+        const height = width * 54 / 64;
+
+        const spot = (card) => {
+            const rect = card.getBoundingClientRect();
+            const left = rect.right - Math.max(rect.width * 0.12, 18) - width;
+            return { left, right: left + width, top: rect.top - height + 1, bottom: rect.top + 1 };
+        };
+
+        const areaTop = area.getBoundingClientRect().top - area.scrollTop;
+        const hasRoom = (card) => spot(card).top >= areaTop && !isTaken(area, spot(card));
+
+        if (perchPath !== location.pathname) {
+            perch = null;
+            perchPath = location.pathname;
+        }
+
+        if (!perch || !found.includes(perch) || !hasRoom(perch)) {
+            const free = found.slice(0, 12).filter(hasRoom);
+            const others = free.filter((card) => card !== hollyCard);
+            const choices = others.length ? others : free;
+            const now = new Date();
+            const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000);
+            const page = [...perchPath].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
+
+            perch = choices[(day + page) % choices.length] ?? null;
+        }
+
+        if (perch) {
+            const { left, top } = spot(perch);
+            put(robin, origin, left, top);
+        } else {
+            takeAway(robin);
+        }
+    }
+
+    // At the end of a page that scrolls, and along the bottom of the window on one with room to
+    // spare. A page that fills the window exactly (Chat, the rota) has no end to put it at, and
+    // it must never be what makes a page scroll.
+    function placeForest(ground) {
+        const style = getComputedStyle(area);
+        const bounds = area.getBoundingClientRect();
+        const below = parseFloat(style.paddingBottom);
+        const padding = parseFloat(style.paddingTop) + below;
+        let end = 0;
+        let fillsWindow = false;
+
+        for (const child of area.children) {
+            if (child === ground || child.matches(".season-over")) continue;
+            const rect = child.getBoundingClientRect();
+            if (rect.height > 0 && getComputedStyle(child).position !== "fixed") {
+                end = Math.max(end, rect.bottom - bounds.top + area.scrollTop);
+                fillsWindow ||= rect.height >= area.clientHeight - padding - 8 && rect.height <= area.clientHeight + 8;
+            }
+        }
+
+        // Sizes as in seasonal-themes.css. The small one also does for a page with only a little room.
+        const spare = area.clientHeight - end;
+        const scrolls = spare < below - 8;
+        const small = window.innerWidth < 768 || (!scrolls && spare < 150 + 16);
+        const height = small ? 96 : 150;
+
+        // A page made to fill the window still scrolls when a prompt has pushed it down.
+        const fit = fillsWindow && area.querySelector(PROMPTS)?.offsetHeight ? null : scrolls ? "end" : spare >= height + 8 ? "floor" : null;
+
+        if (!fit) {
+            delete ground.dataset.fit;
+            return;
+        }
+
+        const margin = `${fit === "end" ? GAP : Math.floor(spare - height)}px -${style.paddingRight} -${style.paddingBottom} -${style.paddingLeft}`;
+        if (ground.style.margin !== margin) ground.style.margin = margin;
+        ground.dataset.size = small ? "small" : "full";
+        ground.dataset.fit = fit;
+    }
+
+    const resizes = new ResizeObserver(later);
+    const changes = new MutationObserver((records) => {
+        if (records.some((record) => !record.target.closest?.(".season-back"))) later();
+    });
+
+    function place() {
+        frame = 0;
+        lastRun = performance.now();
+
+        const current = document.querySelector(".ly-shell:not(.ly-shell--bare) .ly-content");
+        const over = current?.querySelector(".season-over");
+        const ground = current?.querySelector(".season-ground");
+
+        if (!over || !ground) return;
+
+        if (area !== current) {
+            area = current;
+            resizes.disconnect();
+            resizes.observe(area);
+        }
+
+        // Watching one that's already watched does nothing, and ones that have gone are forgotten.
+        for (const child of area.children) {
+            if (child !== ground && child !== over) resizes.observe(child);
+        }
+
+        placeForest(ground);
+
+        const origin = over.getBoundingClientRect();
+        const found = cards();
+        const hollyCard = placeHolly(over.querySelector(".season-holly"), origin, found);
+        placeRobin(over.querySelector(".season-robin"), origin, found, hollyCard);
+    }
+
+    // Before the next paint, so nothing is seen out of place, but no more than ten times a second
+    // on a page that never stops changing.
+    function later() {
+        if (frame || timer) return;
+
+        const wait = 100 - (performance.now() - lastRun);
+
+        if (wait > 0) {
+            timer = window.setTimeout(() => {
+                timer = 0;
+                frame = requestAnimationFrame(place);
+            }, wait);
+        } else {
+            frame = requestAnimationFrame(place);
+        }
+    }
+
+    changes.observe(document.querySelector(".ly-shell"), { childList: true, subtree: true });
+    place();
+
+    return () => {
+        cancelAnimationFrame(frame);
+        window.clearTimeout(timer);
+        resizes.disconnect();
+        changes.disconnect();
+
+        document.querySelectorAll(".season-over > *").forEach((element) => takeAway(element));
+        document.querySelectorAll(".season-ground").forEach((element) => delete element.dataset.fit);
+    };
+}
+
+// Ticking a job off a checklist knocks a little snow off the box.
+function snowFromTicks(root) {
+    // The snowflake is six of Lanyard's own marks, as in SeasonalArt.cs.
+    const arm = '<path d="M22 8H40L84 94H66Z"/><path d="M46 56L55 74L44 94H26Z"/>';
+    const flake = `<svg viewBox="-100 -100 200 200" focusable="false">${[0, 60, 120, 180, 240, 300]
+        .map((turn) => `<g transform="rotate(${turn}) translate(0 10) rotate(15.6) scale(.92) translate(-31 -8)">${arm}</g>`)
+        .join("")}</svg>`;
+
+    function onChange(event) {
+        const box = event.target;
+
+        if (!box.matches?.(".run-check") || !box.checked) {
+            return;
+        }
+
+        const rect = box.getBoundingClientRect();
+        const puff = document.createElement("div");
+        puff.className = "season-puff";
+        puff.style.left = `${rect.left + rect.width / 2}px`;
+        puff.style.top = `${rect.top + rect.height / 2}px`;
+        root.appendChild(puff);
+
+        const flying = [];
+
+        for (let i = 0; i < 18; i++) {
+            const isFlake = i < 6;
+            const angle = (isFlake ? i * 60 - 82 : Math.random() * 360) * Math.PI / 180;
+            const distance = isFlake ? 46 : 26 + Math.random() * 34;
+            const size = isFlake ? 13 : 3 + Math.random() * 2.5;
+            const drop = isFlake ? 30 : 44;
+            const spin = Math.random() * 90 - 45;
+            const x = Math.cos(angle) * distance;
+            const y = Math.sin(angle) * distance;
+
+            const piece = document.createElement("span");
+            piece.style.cssText = `width:${size}px;height:${size}px;left:${-size / 2}px;top:${-size / 2}px`;
+            if (isFlake) piece.innerHTML = flake;
+            else piece.style.background = "currentColor";
+            puff.appendChild(piece);
+
+            // Out fast, then falling: the same curve all the way, sampled.
+            const steps = [0, 0.1, 0.2, 0.35, 0.55, 0.75, 1].map((t) => {
+                const out = 1 - Math.pow(1 - Math.min(1, t / 0.75), 4);
+                return {
+                    offset: t,
+                    transform: `translate(${x * out}px, ${y * out + drop * t * t}px) rotate(${spin * out}deg) scale(${Math.min(1, 0.4 + out)})`,
+                    opacity: t > 0.55 ? (1 - t) / 0.45 : 1,
+                };
+            });
+
+            flying.push(piece.animate(steps, { duration: 900, easing: "linear", fill: "forwards" }).finished);
+        }
+
+        Promise.allSettled(flying).then(() => puff.remove());
+    }
+
+    document.addEventListener("change", onChange);
+
+    return () => document.removeEventListener("change", onChange);
 }
 
 function buildSnow(root) {
@@ -102,8 +409,8 @@ function buildSnow(root) {
 
     function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        width = window.innerWidth;
-        height = window.innerHeight;
+        width = root.clientWidth;
+        height = root.clientHeight;
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
         canvas.style.width = `${width}px`;
@@ -160,15 +467,19 @@ function buildSnow(root) {
         document.hidden ? stop() : start();
     }
 
+    // The page area also changes size when the menu is hidden or shown.
+    const resizes = new ResizeObserver(resize);
+
     resize();
-    window.addEventListener("resize", resize);
+    resizes.observe(root);
     document.addEventListener("visibilitychange", onVisibility);
     if (!document.hidden) start();
 
     return () => {
         stop();
-        window.removeEventListener("resize", resize);
+        resizes.disconnect();
         document.removeEventListener("visibilitychange", onVisibility);
+        canvas.remove();
     };
 }
 

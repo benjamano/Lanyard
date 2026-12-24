@@ -3,6 +3,7 @@
 
 @using Lanyard.App.Components.Notifications
 @using Lanyard.App.Components.Layout.Staff.Shell
+@using Lanyard.App.Components.Seasonal
 @using Lanyard.App.Components.UI
 
 @inject NavigationManager NavigationManager
@@ -51,12 +52,23 @@
 }
 else
 {
+    @if (IsChristmas)
+    {
+        @* The same stylesheet js/seasonalThemes.js loads, under the same id. Here so the decorations
+           arrive drawn with the page. *@
+        <link id="lanyard-season-css" rel="stylesheet" href="@Assets["css/seasonal-themes.css"]" />
+    }
+
     <div class="ly-shell" data-drawer="@(_drawerOpen ? "open" : "closed")">
         <LySkipLink />
         <AppSidebar OnSearch="OpenPaletteAsync" ShowFeedback="@(IsLanyardApp == true && !_isDemoSession)" OnClose="CloseDrawerAsync" OnShown="RevealCurrentLinkAsync" ShortcutLabel="@_shortcutLabel" OnChooseTabs="ChooseTabsAsync" />
         <div class="ly-sidebar-scrim" @onclick="CloseDrawerAsync" aria-hidden="true"></div>
 
         <div class="ly-main" inert="@_drawerOpen">
+            @if (IsChristmas)
+            {
+                <ChristmasPage Place="ChristmasPage.Where.Back" />
+            }
             <AppTopbar OnMenu="ToggleMenuAsync" OnSearch="OpenPaletteAsync" OnThemeChanged="SyncThemeAsync" ShowFeedback="!_isDemoSession" ShowFeedbackButton="@(IsLanyardApp == false)" />
 
             @* Pull to refresh on a phone: the badge comes down from under the bar on its cord as
@@ -79,6 +91,10 @@ else
             }
 
             <main class="ly-content" id="main-content" tabindex="-1">
+                @if (IsChristmas)
+                {
+                    <ChristmasPage Place="ChristmasPage.Where.Over" />
+                }
                 <AutoLogoutManager />
                 <DeviceSync />
                 @* Nothing pops up on its own in the iPhone and Android app: it's already installed,
@@ -97,6 +113,10 @@ else
                     }
                 }
                 @PageBody
+                @if (IsChristmas)
+                {
+                    <ChristmasPage Place="ChristmasPage.Where.End" />
+                }
             </main>
 
             <LyUndoToast Module="_shellModule" />
@@ -408,11 +428,47 @@ else
 
         _lastPath = ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
 
+        // Known before the first render when prerendering passed it on, so nothing comes and goes.
+        SetSeason(SeasonAtLoad ?? SeasonalTheme.None);
+
         AuthenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
         DemoBranding.Changed += OnDemoBrandingChanged;
         SeasonalThemeState.Changed += OnSeasonalThemeChanged;
         NavigationManager.LocationChanged += OnLocationChanged;
         Shell.Changed += OnShellChanged;
+    }
+
+    // Christmas is drawn by the page itself (ChristmasPage, ChristmasScene), so the season has to be
+    // known while it's being put together rather than once it's on screen.
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public SeasonalTheme? SeasonAtLoad { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (SeasonAtLoad is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+
+            if (scope.Success && scope.Data is { CompanyId: int companyId })
+            {
+                Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
+
+                if (branding.Success && branding.Data is not null)
+                {
+                    SeasonAtLoad = await ResolveSeasonAsync(branding.Data.SeasonalThemeSetting);
+                    SetSeason(SeasonAtLoad.Value);
+                }
+            }
+        }
+        catch
+        {
+            // Only decoration: ApplyBrandingAsync works it out again once the page is live.
+        }
     }
 
     private Task OnSeasonalThemeChanged() => InvokeAsync(ApplyBrandingAsync);
@@ -602,15 +658,25 @@ else
 
         Shell.SetBranding(_companyName, _locationDisplayName is null ? null : DemoBranding.RebrandLocationName(_locationDisplayName), _companyLogoUrl);
 
-        _season = await ResolveSeasonAsync(companySeasonSetting);
-        await ApplySeasonAsync();
+        SetSeason(await ResolveSeasonAsync(companySeasonSetting));
 
+        // Rendered first: the season's script fills in what ChristmasPage has put on the page.
         StateHasChanged();
+        await ApplySeasonAsync();
     }
 
     // --- Seasonal decorations ---------------------------------------------------------------
 
     private SeasonalTheme _season = SeasonalTheme.None;
+
+    private bool IsChristmas => _season == SeasonalTheme.Christmas;
+
+    private void SetSeason(SeasonalTheme season)
+    {
+        _season = season;
+        Shell.SetSeason(season);
+    }
+
     private IJSObjectReference? _seasonModule;
     private string? _appliedSeason;
 
@@ -640,7 +706,8 @@ else
     {
         // Login and 2FA (both under /login) stay plain. The public homepage is signed-out only, and a
         // signed-out visitor always resolves to None; kiosk/terminal pages never use this layout.
-        SeasonalTheme season = IsLoginPage ? SeasonalTheme.None : _season;
+        // The phone app's welcome screens have no shell for Christmas to be drawn in.
+        SeasonalTheme season = IsLoginPage || (IsWelcomePage && IsChristmas) ? SeasonalTheme.None : _season;
 
         string name = season.ToString().ToLowerInvariant();
 
