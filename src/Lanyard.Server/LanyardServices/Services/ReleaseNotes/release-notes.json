@@ -1664,5 +1664,18 @@
       "File preview on a phone: a long file name is shortened, so Close, Download and the arrows stay on the screen.",
       "Six error messages that showed technical error text (when changing a password, adding or editing a user, or setting up two-factor authentication) now say what went wrong in plain words."
     ]
+  },
+  {
+    "version": "1.5.1",
+    "releaseDate": "2026-12-22",
+    "summary": "Kiosk music carries on after a lost connection, and a kiosk's show stays in front of other windows.",
+    "details": [
+      "If a song ended while a kiosk couldn't reach Lanyard, such as during a Lanyard update or a short loss of Wi-Fi, the next song now starts as soon as the kiosk reconnects. Before, the music could stay off until somebody pressed play.",
+      "A kiosk that goes offline now starts playing its saved songs even when the last song ended just before it noticed the connection had gone.",
+      "Fixed a kiosk's music sometimes stopping for good when its connection came back just as a song ended.",
+      "A full-screen show on a kiosk now stays in front of other windows on that PC, much like a screen saver. Touch the PC's mouse or keyboard and any windows that were open in front of the show come back. Two minutes after the last touch, the show covers them again.",
+      "A kiosk PC without the driver for a DMX lighting adapter no longer shows \"Failed to load FTD2XX.DLL\" messages over its show.",
+      "Kiosks need client 1.0.55 or later."
+    ]
   }
 ]
