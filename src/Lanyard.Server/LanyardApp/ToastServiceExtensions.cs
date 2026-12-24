@@ -11,19 +11,25 @@ public static class ToastServiceExtensions
     private static readonly ConditionalWeakTable<INotificationService, HashSet<string>> Showing = [];
 
     public static void ShowSuccess(this INotificationService service, string message)
-        => Show(service, ToastIntent.Success, message);
+        => ShowMessage(service, ToastIntent.Success, message);
 
     public static void ShowError(this INotificationService service, string message)
-        => Show(service, ToastIntent.Error, message);
+        => ShowMessage(service, ToastIntent.Error, message);
 
     public static void ShowWarning(this INotificationService service, string message)
-        => Show(service, ToastIntent.Warning, message);
+        => ShowMessage(service, ToastIntent.Warning, message);
 
     public static void ShowInfo(this INotificationService service, string message)
-        => Show(service, ToastIntent.Info, message);
+        => ShowMessage(service, ToastIntent.Info, message);
 
-    private static void Show(INotificationService service, ToastIntent intent, string message)
+    internal static void ShowMessage(this INotificationService service, ToastIntent intent, string message)
     {
+        // The new look has its own (LyMessages). What follows is the classic look's.
+        if (MessageOutlet.For(service).TryShow(intent, message))
+        {
+            return;
+        }
+
         bool isError = intent == ToastIntent.Error;
         HashSet<string> showing = Showing.GetOrCreateValue(service);
         string key = $"{(int)intent}:{message}";
