@@ -1592,7 +1592,7 @@
       "Taking one small thing off a list, such as an announcement, a holiday or a song in a playlist, no longer asks \"Are you sure?\". A bar at the bottom offers Undo for eight seconds. Bigger things, such as deleting a course or a user, still ask first.",
       "Editors and Rota settings say when something isn't saved and offer Discard. Leaving with unsaved changes asks first.",
       "Pop-up windows keep their buttons in one place at the bottom, say what is missing under the box it belongs to, and name the thing you are about to delete.",
-      "Messages at the edge of the screen stay long enough to read, and errors say what couldn't be done in plain words instead of technical text.",
+      "Messages such as \"Shift added.\" now appear at the bottom of the page, in the same bar as Undo, and stay long enough to read. Errors stay until you close them and say what couldn't be done in plain words instead of technical text.",
       "If the connection drops, a small \"Reconnecting…\" message at the top of the page replaces the box in the middle of the screen. A page that stops working says \"Something went wrong\" with a Reload button.",
       "Pages have less explanatory text. What it said is in Help, which has a guide for every area.",
       "The Clients page is now called Kiosks. Each kiosk has Settings, Restart and a More menu, and the page shows how many are online.",
