@@ -1683,7 +1683,7 @@
       "A full-screen show on a kiosk now stays in front of other windows on that PC, much like a screen saver. Touch the PC's mouse or keyboard and any windows that were open in front of the show come back. Two minutes after the last touch, the show covers them again.",
       "A kiosk PC without the driver for a DMX lighting adapter no longer shows \"Failed to load FTD2XX.DLL\" messages over its show.",
       "Kiosks need client 1.0.55 or later.",
-      "The demo no longer shows the \"Part of a company?\" card. Try your own branding is still in the bar at the top."
+      "The homepage and the demo have less text, and the demo no longer shows the \"Part of a company?\" card. Try your own branding is still in the bar at the top."
     ]
   }
 ]
