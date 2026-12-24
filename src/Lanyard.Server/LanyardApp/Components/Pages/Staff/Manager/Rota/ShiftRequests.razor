@@ -20,7 +20,7 @@
 <div class="requests-page">
     @if (Look.IsNew)
     {
-        <LyPageBar Name="Shift requests" Count="@review?.Count" View="@(locationOptions.Count > 1 ? LocationFilter : null)"
+        <LyPageBar Name="Shift requests" Count="@review?.Count" CountLabel="waiting" Place="@LocationName" View="@(locationOptions.Count > 1 ? LocationFilter : null)"
                    HelpArea="@HelpRegistry.Rota" HelpTopic="requests">
             <More>
                 @if (review is not null)
@@ -202,6 +202,8 @@
                                                        OptionValue="@(x => x.Id.ToString())" SelectedValue="@locationId?.ToString()"
                                                        SelectedValueChanged="@OnLocationChanged" />;
 
+    private string? LocationName => locationOptions.Count > 1 ? locationOptions.FirstOrDefault(l => l.Id == locationId)?.Name : null;
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 
@@ -260,7 +262,7 @@
             return;
         }
 
-        if (locationId != loadedLocationId)
+        if (locationId != loadedLocationId || review is null)
         {
             await LoadAsync();
         }
@@ -273,9 +275,21 @@
             return;
         }
 
+        // Another location's count and approval switch must not stay up while this one loads, or if it can't.
+        if (location != loadedLocationId)
+        {
+            review = null;
+            loadError = null;
+        }
+
         loadedLocationId = location;
 
         Result<ShiftClaimReview> result = await _shiftClaimService.GetReviewAsync(scope, location, currentUserId);
+
+        if (location != locationId)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {
