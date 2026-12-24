@@ -3515,8 +3515,10 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-main:has(.ly-content .ly-page-title) .ly-topbar-venue { display: block; }
     /* A page the menu has no name for (the no-access screen): the venue, not an empty line. */
     .ly-topbar:not(:has(.ly-crumbs-current)) .ly-topbar-venue { display: block; }
-    /* "‹ Rota set-up" in the venue's place (AppTopbar). The whole height of the bar is the tap area. */
-    a.ly-topbar-back { padding: 14px 12px 14px 0; text-decoration: none; }
+    /* "‹ Rota set-up" in the venue's place (AppTopbar). The tap area is the height
+       of the bar; the negative margin keeps that from pushing the location line out of it. */
+    a.ly-topbar-back { position: relative; z-index: 1; margin-block: -14px; padding: 14px 12px 14px 0; text-decoration: none; }
+    .ly-crumbs:has(> .ly-topbar-back) { align-self: stretch; justify-content: center; }
     a.ly-topbar-back:hover { color: var(--ly-on-accent); text-decoration: underline; }
     .ly-topbar-back > .ly-icon { margin: -3px 2px 0 -4px; vertical-align: middle; }
     a.ly-topbar-back:focus-visible { outline: 2px solid var(--ly-on-accent); outline-offset: -4px; }
