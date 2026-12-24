@@ -815,7 +815,8 @@ function watchTitle() {
         // Off the top. A title that is off the bottom hasn't been reached yet, and one with no
         // height isn't drawn at all (it is inside something hidden).
         if (!entry.isIntersecting && entry.boundingClientRect.height > 0 && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0)) {
-            const text = title.textContent.trim();
+            // A LyPageBar's title holds a button and a line for the location, so it says its own name.
+            const text = title.dataset.barTitle ?? title.textContent.trim();
 
             if (slot.textContent !== text) {
                 slot.textContent = text;

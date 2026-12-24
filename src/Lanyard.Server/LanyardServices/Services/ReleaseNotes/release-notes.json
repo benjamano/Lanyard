@@ -1583,6 +1583,7 @@
       "My shifts can also be a calendar: a month with your shifts, the hours you've worked and open shifts you could work. Select a day for its details and buttons.",
       "\"Up for grabs\" is now \"Open shifts\", and \"Can't make it\" is \"Can't work this shift\". Managers see those requests under \"Call-offs\".",
       "Shift requests and Time off requests have the same two buttons, Approve and Reject. On a phone, swipe a request right to approve it or left to reject it; you are asked to confirm first.",
+      "Shift requests keeps its title, location filter and More menu in one row, so the first request is higher up on a phone. The switch for whether pick-ups and swaps need approval is in the More menu.",
       "The Rota builder shows the week you're building as its title, with whether it's published beside it. In the month view, shift times with minutes (such as 09:30) stay inside their own day, and the message after Auto-build can be dismissed.",
       "Timesheets shows each person's clocked hours against their rota, writes hours as \"10 h 15 min\" and counts what Approve all will approve. The payroll export has one Period list.",
       "Learn from past rota is a page of its own, with a card for each day. Tick a whole day or single templates, and see how often each shift ran.",
