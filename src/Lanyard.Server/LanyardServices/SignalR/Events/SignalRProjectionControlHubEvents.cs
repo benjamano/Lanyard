@@ -7,9 +7,11 @@ using Microsoft.Extensions.DependencyInjection;
 public class SignalRProjectionControlHubEvents(IServiceScopeFactory serviceScopeFactory)
 {
     private readonly IServiceScopeFactory _serviceScopeFactory = serviceScopeFactory;
-    public event Action<Result<IEnumerable<CachedSongDTO>>>? OnReceiveCachedSongs;
 
-    public async Task RaiseReceiveCachedSongs(Result<IEnumerable<CachedSongDTO>> result)
+    /// <summary>A kiosk's saved songs, with the kiosk they came from. Every page hears every kiosk.</summary>
+    public event Action<Guid, Result<IEnumerable<CachedSongDTO>>>? OnReceiveCachedSongs;
+
+    public async Task RaiseReceiveCachedSongs(Guid clientId, Result<IEnumerable<CachedSongDTO>> result)
     {
         await using AsyncServiceScope scope = _serviceScopeFactory.CreateAsyncScope();
         IMusicService musicService = scope.ServiceProvider.GetRequiredService<IMusicService>();
@@ -26,6 +28,6 @@ public class SignalRProjectionControlHubEvents(IServiceScopeFactory serviceScope
             cachedSong.Name = names.TryGetValue(cachedSong.Id, out string? name) ? name : string.Empty;
         }
 
-        OnReceiveCachedSongs?.Invoke(result);
+        OnReceiveCachedSongs?.Invoke(clientId, result);
     }
 }

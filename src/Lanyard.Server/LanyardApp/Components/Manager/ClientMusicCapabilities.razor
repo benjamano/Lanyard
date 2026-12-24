@@ -254,8 +254,13 @@
         await _musicPlayerService.GetCachedSongsAsync(ClientId.Value);
     }
 
-    private void HandleReceiveCachedSongs(Result<IEnumerable<CachedSongDTO>> cachedSongsResult)
+    private void HandleReceiveCachedSongs(Guid clientId, Result<IEnumerable<CachedSongDTO>> cachedSongsResult)
     {
+        if (clientId != ClientId)
+        {
+            return;
+        }
+
         if (cachedSongsResult.IsSuccess)
         {
             IEnumerable<CachedSongDTO> cachedSongs = cachedSongsResult.Data!;

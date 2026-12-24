@@ -14,14 +14,13 @@
 
 @implements IAsyncDisposable
 
-@inject IClientService _clientService
 @inject IKioskClientListService _kioskClientList
 @inject IKioskFleetEventBus _fleetEvents
 @inject ITenantContext _tenantContext
 @inject IJSRuntime _js
 @inject IClientUpdatePolicyService _updatePolicyService
 @inject IKioskHealthService _kioskHealthService
-@inject IDisplayIdentifyService _displayIdentifyService
+@inject IKioskActions _kioskActions
 @inject INotificationService _toastService
 
 <PageTitle>Kiosks</PageTitle>
@@ -117,28 +116,12 @@
                                 @* Settings and Restart are the everyday two; the rest are in More, where each has its name. *@
                                 <div class="cl-actions">
                                     <LyButton Size="LySize.Small" AriaLabel="@($"Settings for {client.Name}")"
-                                              OnClick="@(() => OpenClientSettingsDialog(client.Id))">Settings</LyButton>
+                                              Href="@($"/manage/clients/{client.Id}")">Settings</LyButton>
                                     <LyButton Size="LySize.Small" AriaLabel="@($"Restart {client.Name}")"
                                               Title="@(client.IsCurrentlyConnected ? null : "The kiosk is offline")"
                                               Disabled="@(!client.IsCurrentlyConnected)"
                                               OnClick="@(() => OpenRestartClientDialogAsync(client))">Restart</LyButton>
-                                    <FluentButton Id="@($"kiosk-more-{client.Id}")" Appearance="ButtonAppearance.Subtle"
-                                                  IconStart="@(new Icons.Regular.Size20.MoreHorizontal())"
-                                                  Title="More"
-                                                  aria-label="@($"More for {client.Name}")" />
-                                    <FluentMenu Trigger="@($"kiosk-more-{client.Id}")">
-                                        <FluentMenuList>
-                                            <FluentMenuItem Disabled="@(!client.IsCurrentlyConnected)" OnClick="@(() => OpenScreensDialogAsync(client))">Screens</FluentMenuItem>
-                                            @if (client.VideoDeviceCount > 0)
-                                            {
-                                                <FluentMenuItem Disabled="@(!client.IsCurrentlyConnected)" OnClick="@(() => OpenCameraDialogAsync(client))">Live camera</FluentMenuItem>
-                                            }
-                                            <FluentMenuItem Disabled="@(!client.IsCurrentlyConnected)" OnClick="@(() => IdentifyDisplaysAsync(client))">Identify displays</FluentMenuItem>
-                                            <FluentMenuItem Disabled="@(!client.IsCurrentlyConnected)" OnClick="@(() => OpenSelfTestDialogAsync(client))">Self-test</FluentMenuItem>
-                                            <FluentMenuItem Disabled="@(!client.IsCurrentlyConnected)" OnClick="@(() => OpenDiagnosticsDialogAsync(client))">Diagnostics</FluentMenuItem>
-                                            <FluentMenuItem OnClick="@(() => OpenPacketCaptureDialogAsync(client))">Record and replay games</FluentMenuItem>
-                                        </FluentMenuList>
-                                    </FluentMenu>
+                                    <KioskMoreMenu Kiosk="@client" />
                                 </div>
                             </li>
                         }
@@ -254,26 +237,26 @@ else
                                       Title="@(context.IsCurrentlyConnected ? "Diagnostics" : "Diagnostics (kiosk is offline)")"
                                       IconStart="@(new Icons.Regular.Size20.DocumentSearch())"
                                       Disabled="@(!context.IsCurrentlyConnected)"
-                                      OnClick="() => OpenDiagnosticsDialogAsync(context)" />
+                                      OnClick="() => _kioskActions.OpenDiagnosticsAsync(context)" />
                         <FluentButton Appearance="ButtonAppearance.Transparent"
                                       Title="@(context.IsCurrentlyConnected ? "Screens" : "Screens (kiosk is offline)")"
                                       IconStart="@(new Icons.Regular.Size20.Desktop())"
                                       Disabled="@(!context.IsCurrentlyConnected)"
-                                      OnClick="() => OpenScreensDialogAsync(context)" />
+                                      OnClick="() => _kioskActions.OpenScreensAsync(context)" />
                         @if (context.VideoDeviceCount > 0)
                         {
                             <FluentButton Appearance="ButtonAppearance.Transparent"
                                           Title="@(context.IsCurrentlyConnected ? "Live camera" : "Live camera (kiosk is offline)")"
                                           IconStart="@(new Icons.Regular.Size20.Video())"
                                           Disabled="@(!context.IsCurrentlyConnected)"
-                                          OnClick="() => OpenCameraDialogAsync(context)" />
+                                          OnClick="() => _kioskActions.OpenCameraAsync(context)" />
                         }
                         <FluentButton Appearance="ButtonAppearance.Transparent"
                                       Title="@(context.IsCurrentlyConnected ? "Self-test" : "Self-test (kiosk is offline)")"
                                       IconStart="@(new Icons.Regular.Size20.Stethoscope())"
                                       Disabled="@(!context.IsCurrentlyConnected)"
-                                      OnClick="() => OpenSelfTestDialogAsync(context)" />
-                        <PacketCaptureButton ClientId="@context.Id" OnClick="() => OpenPacketCaptureDialogAsync(context)" />
+                                      OnClick="() => _kioskActions.OpenSelfTestAsync(context)" />
+                        <PacketCaptureButton ClientId="@context.Id" OnClick="() => _kioskActions.OpenPacketCaptureAsync(context)" />
                         <IdentifyDisplaysButton ClientId="@context.Id" ClientName="@context.Name" IsConnected="@context.IsCurrentlyConnected" />
                     </FluentStack>
                 </TemplateColumn>
@@ -333,26 +316,26 @@ else
                                   Title="@(client.IsCurrentlyConnected ? "Diagnostics" : "Diagnostics (kiosk is offline)")"
                                   IconStart="@(new Icons.Regular.Size20.DocumentSearch())"
                                   Disabled="@(!client.IsCurrentlyConnected)"
-                                  OnClick="() => OpenDiagnosticsDialogAsync(client)" />
+                                  OnClick="() => _kioskActions.OpenDiagnosticsAsync(client)" />
                     <FluentButton Appearance="ButtonAppearance.Transparent"
                                   Title="@(client.IsCurrentlyConnected ? "Screens" : "Screens (kiosk is offline)")"
                                   IconStart="@(new Icons.Regular.Size20.Desktop())"
                                   Disabled="@(!client.IsCurrentlyConnected)"
-                                  OnClick="() => OpenScreensDialogAsync(client)" />
+                                  OnClick="() => _kioskActions.OpenScreensAsync(client)" />
                     @if (client.VideoDeviceCount > 0)
                     {
                         <FluentButton Appearance="ButtonAppearance.Transparent"
                                       Title="@(client.IsCurrentlyConnected ? "Live camera" : "Live camera (kiosk is offline)")"
                                       IconStart="@(new Icons.Regular.Size20.Video())"
                                       Disabled="@(!client.IsCurrentlyConnected)"
-                                      OnClick="() => OpenCameraDialogAsync(client)" />
+                                      OnClick="() => _kioskActions.OpenCameraAsync(client)" />
                     }
                     <FluentButton Appearance="ButtonAppearance.Transparent"
                                   Title="@(client.IsCurrentlyConnected ? "Self-test" : "Self-test (kiosk is offline)")"
                                   IconStart="@(new Icons.Regular.Size20.Stethoscope())"
                                   Disabled="@(!client.IsCurrentlyConnected)"
-                                  OnClick="() => OpenSelfTestDialogAsync(client)" />
-                    <PacketCaptureButton ClientId="@client.Id" OnClick="() => OpenPacketCaptureDialogAsync(client)" />
+                                  OnClick="() => _kioskActions.OpenSelfTestAsync(client)" />
+                    <PacketCaptureButton ClientId="@client.Id" OnClick="() => _kioskActions.OpenPacketCaptureAsync(client)" />
                     <IdentifyDisplaysButton ClientId="@client.Id" ClientName="@client.Name" IsConnected="@client.IsCurrentlyConnected" />
                 </div>
             </div>
@@ -689,90 +672,9 @@ else
 
     private async Task OpenRestartClientDialogAsync(ClientConnectedWithCapabilitiesDTO client)
     {
-        DialogResult result = await _dialogService.ShowDialogAsync<RestartClientDialog>(options =>
+        if (await _kioskActions.RestartAsync(client))
         {
-            options.Header.Title = $"Restart {client.Name}";
-            options.Width = "min(480px, 95vw)";
-            options.Modal = true;
-            options.Parameters.Add(nameof(RestartClientDialog.ClientName), client.Name);
-        });
-
-        if (result.Cancelled || result.Value is not ClientRestartType restartType)
-        {
-            return;
-        }
-
-        Result<bool> restartResult = await _clientService.RestartClientAsync(client.Id, restartType);
-
-        if (restartResult.IsSuccess)
-        {
-            _toastService.ShowSuccess(restartType == ClientRestartType.Computer
-                ? $"{client.Name} accepted the restart, its PC will restart shortly."
-                : $"{client.Name} accepted the restart, it will reconnect in a few seconds.");
-        }
-        else
-        {
-            _toastService.ShowError($"Couldn't restart {client.Name}: {restartResult.Error}");
-        }
-
-        await RefreshAsync(showErrors: true, force: true);
-    }
-
-    private async Task OpenDiagnosticsDialogAsync(ClientConnectedWithCapabilitiesDTO client)
-    {
-        await _dialogService.ShowDialogAsync<ClientDiagnosticsDialog>(options =>
-        {
-            options.Header.Title = $"Diagnostics for {client.Name}";
-            options.Width = "min(1100px, 95vw)";
-            options.Modal = true;
-            options.Parameters.Add(nameof(ClientDiagnosticsDialog.ClientId), client.Id);
-            options.Parameters.Add(nameof(ClientDiagnosticsDialog.ClientName), client.Name);
-        });
-    }
-
-    private async Task OpenScreensDialogAsync(ClientConnectedWithCapabilitiesDTO client)
-    {
-        await _dialogService.ShowDialogAsync<ClientScreensDialog>(options =>
-        {
-            options.Header.Title = $"Screens on {client.Name}";
-            options.Width = "min(1100px, 95vw)";
-            options.Modal = true;
-            options.Parameters.Add(nameof(ClientScreensDialog.ClientId), client.Id);
-            options.Parameters.Add(nameof(ClientScreensDialog.ClientName), client.Name);
-        });
-    }
-
-    private async Task OpenCameraDialogAsync(ClientConnectedWithCapabilitiesDTO client)
-    {
-        await _dialogService.ShowDialogAsync<ClientCameraDialog>(options =>
-        {
-            options.Header.Title = $"Live camera on {client.Name}";
-            options.Width = "min(900px, 95vw)";
-            options.Modal = true;
-            options.Parameters.Add(nameof(ClientCameraDialog.ClientId), client.Id);
-            options.Parameters.Add(nameof(ClientCameraDialog.ClientName), client.Name);
-        });
-    }
-
-    private async Task IdentifyDisplaysAsync(ClientConnectedWithCapabilitiesDTO client)
-    {
-        Result<DisplayIdentifyView> result = await _displayIdentifyService.IdentifyAsync(client.Id);
-
-        if (!result.IsSuccess || result.Data is not DisplayIdentifyView view)
-        {
-            _toastService.ShowError(result.Error ?? "Couldn't identify the displays.");
-            return;
-        }
-
-        string summary = IdentifyDisplaysButton.SummaryFor(view, client.Name);
-
-        if (view.AnyChanged)
-        {
-            _toastService.ShowWarning($"{summary} Some screen numbers changed since this kiosk last reported its screens; open Settings to see which.");
-        }
-        else
-        {
-            _toastService.ShowSuccess(summary);
+            await RefreshAsync(showErrors: true, force: true);
         }
     }
 
@@ -791,31 +693,6 @@ else
         }
     }
     
-    private async Task OpenPacketCaptureDialogAsync(ClientConnectedWithCapabilitiesDTO client)
-    {
-        await _dialogService.ShowDialogAsync<ClientPacketCaptureDialog>(options =>
-        {
-            options.Header.Title = $"Record and replay games on {client.Name}";
-            options.Width = "min(760px, 95vw)";
-            options.Modal = true;
-            options.Parameters.Add(nameof(ClientPacketCaptureDialog.ClientId), client.Id);
-            options.Parameters.Add(nameof(ClientPacketCaptureDialog.ClientName), client.Name);
-            options.Parameters.Add(nameof(ClientPacketCaptureDialog.IsConnected), client.IsCurrentlyConnected);
-        });
-    }
-
-    private async Task OpenSelfTestDialogAsync(ClientConnectedWithCapabilitiesDTO client)
-    {
-        await _dialogService.ShowDialogAsync<ClientSelfTestDialog>(options =>
-        {
-            options.Header.Title = $"Test {client.Name}";
-            options.Width = "min(900px, 95vw)";
-            options.Modal = true;
-            options.Parameters.Add(nameof(ClientSelfTestDialog.ClientId), client.Id);
-            options.Parameters.Add(nameof(ClientSelfTestDialog.ClientName), client.Name);
-        });
-    }
-
     private async Task OpenClientSettingsDialog(Guid clientId)
     {
         await _dialogService.ShowDialogAsync<ClientSettingsDialog>(options =>

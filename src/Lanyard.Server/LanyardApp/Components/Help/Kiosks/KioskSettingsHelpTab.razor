@@ -1,21 +1,31 @@
 <HelpTab>
-    <FluentText>Select <strong>Settings</strong> on a kiosk to open its settings. Each section saves on its own.</FluentText>
+    <FluentText>
+        Select <strong>Settings</strong> on a kiosk to open its page. The sections are listed down the side, or behind the
+        button at the top on a phone. <strong>Save changes</strong> saves every section at once, and
+        <strong>Discard</strong> puts back what was saved. Leaving with unsaved changes asks first. In the classic look the
+        settings open in a window, where each section has its own <strong>Save</strong>.
+    </FluentText>
     <ul>
-        <li><strong>General</strong>: the <strong>Client name</strong>, which can't be left blank, and its <strong>Location</strong>. The location
+        <li><strong>General</strong>: the <strong>Kiosk name</strong>, which can't be left blank, and its <strong>Location</strong>. The location
             decides which music schedule it follows, which audio clips and schedules play on it, and which
             opening hours apply. Set it on every kiosk. <strong>Party room (optional)</strong> is the party room the kiosk's screen
             is in, typed as it is in a booking's Room or table, or picked from the rooms already used. Party live text on its
-            screen then shows that room's party. Leave it blank to show the location's party.</li>
+            screen then shows that room's party. Leave it blank to show the location's party.
+            <strong>Restart the PC on a schedule</strong> restarts it every so many days or weeks, or monthly, at a set time.
+            A monthly restart runs on that day of every month. (In the classic look this is under
+            <strong>Auto restart</strong>.)</li>
         <li><strong>Health</strong>: version, uptime, memory, disk space, audio and DMX devices, projection windows and
             offline readiness.</li>
-        <li><strong>Projection</strong>: which show plays on which screen, full screen or borderless, and its size.
-            Use <strong>Add projection</strong> to add one: choose the screen, its settings and the show, check them, then
-            <strong>Save</strong>. The clock button opens a screen's schedule, and the bin removes the projection.
-            <strong>Identify displays</strong> at the top shows which screen is which (see below). A full-screen show stays
+        <li><strong>Screens</strong> (<strong>Projection</strong> in the classic look): which show plays on which screen, full
+            screen or borderless, and its size. Use <strong>Add screen</strong> to add one: choose the screen, its settings
+            and the show, check them, then <strong>Save</strong>. <strong>Set times</strong> opens a screen's schedule, and
+            the bin takes the show off the screen. These save straight away.
+            <strong>Identify displays</strong> shows which screen is which (see below). A full-screen show stays
             in front of other windows on the kiosk PC, much like a screen saver. Touch that PC's mouse or keyboard and any
             windows that were open in front of the show come back. Two minutes after the last touch, the show covers them
             again. This needs kiosk version 1.0.55 or later.</li>
-        <li><strong>Offline</strong>: turn on <strong>Keep screens playing when the server can't be reached</strong>. The kiosk
+        <li><strong>When the server can't be reached</strong>, in Screens (<strong>Offline</strong> in the classic look): turn
+            on <strong>Keep screens playing</strong>. The kiosk
             keeps a copy of its shows, with their pictures and videos, and plays them if it loses the server or internet.
             <strong>Switch to offline after</strong> is how long to wait first, from 10 to 600 seconds, so a short gap like a
             server restart doesn't switch the screens over. <strong>Cache limit</strong> is the space for those files, at
@@ -24,11 +34,11 @@
             <a href="/help/projection">Shows help</a> for what plays offline.</li>
         <li><strong>Music</strong>: the <strong>Default audio output</strong>. The kiosk checks every minute and switches back
             to it, so a TV or projector that reconnects can't take over the sound. If that output isn't plugged in, the kiosk goes back to it as soon as it is. Also the music cache limit, and the
-            <strong>Equaliser</strong>: Bass, Mid and Treble sliders and presets for this kiosk's music, saved with
-            <strong>Save</strong>. Audio clips aren't affected. Staff can change the same equaliser live from the <strong>EQ</strong> button on the
-            Music page.</li>
-        <li><strong>DMX</strong>: which DMX device the kiosk sends lighting to.</li>
-        <li><strong>Zone scoreboard</strong>: the network settings for reading the laser game's scores. The
+            <strong>Equaliser</strong>: Bass, Mid and Treble sliders and presets for this kiosk's music. Audio clips aren't affected. Staff can change the same equaliser live from the <strong>EQ</strong> button on the
+            Music page. <strong>Get list</strong> beside <strong>Saved songs</strong> shows the songs the kiosk has kept to
+            play without a connection.</li>
+        <li><strong>Lighting</strong>: which DMX device the kiosk sends lighting to. Automatic uses the first one it has.</li>
+        <li><strong>Laser tag</strong>: the network settings for reading the laser game's scores. The
             <strong>Source IP</strong> is the laser game control box, and the <strong>Destination IP</strong> is where it
             sends to, usually a broadcast address like 192.168.0.255. Pick the network card that's plugged into the
             game's network.
@@ -44,21 +54,19 @@
                     shows a warning rather than "no network traffic".</li>
             </ul>
         </li>
-        <li><strong>Auto restart</strong>: turn on <strong>Restart the PC on a schedule</strong> to restart every so many days or weeks, or
-            monthly, at a set time. A monthly restart runs on that day of every month.</li>
         <li><strong>Security</strong>: how the kiosk signs in. <strong>Rotate</strong> gives it a new credential and retires the
             old one, for example if you think the old one was copied. The kiosk must be connected, and reconnects by itself a
             moment later. <strong>Revoke</strong> stops the kiosk connecting at once. It then shows a pairing code, and only
             works again once an Admin pairs it with <strong>Add kiosk</strong>.</li>
-        <li><strong>Updates</strong>: which version the kiosk runs (see Updates in the list of topics).</li>
+        <li><strong>Updates</strong>: which version the kiosk runs (see Updates &amp; releases in the list of topics).</li>
     </ul>
 
     <HelpSection Title="Identify displays">
         <FluentText>
             Lanyard numbers a kiosk's screens Screen 1, Screen 2 and so on, in the order Windows lists them. That isn't
             always left to right, so use <strong>Identify displays</strong> to see which number is which physical screen.
-            It's under <strong>More</strong> on the Kiosks page (the # button in the classic look), and a button at the top of the
-            <strong>Projection</strong> section here, in <strong>Add projection</strong>, in the <strong>Screens</strong>
+            It's under <strong>More</strong> on the Kiosks page (the # button in the classic look), and a button in the
+            <strong>Screens</strong> section here, in <strong>Add projection</strong>, in the <strong>Screens</strong>
             window, and beside every <strong>Screen</strong> picker in Automation and dashboard widgets.
         </FluentText>
         <ul>
@@ -67,7 +75,7 @@
                 button again to show the numbers again.</li>
             <li>Whatever is playing carries on underneath, and the numbers can't be clicked or closed at the kiosk.
                 They show even during a game, so customers may see them.</li>
-            <li>In the Projection section the same details are listed under the button, so you can match them up without
+            <li>In the Screens section the same details are listed under the screens, so you can match them up without
                 standing at the kiosk.</li>
             <li>If a screen is marked <strong>Changed</strong>, Windows has renumbered the screens since the kiosk last
                 reported them, usually after a screen was unplugged or swapped. Anything set up for that number now plays

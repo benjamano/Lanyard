@@ -1596,6 +1596,7 @@
       "If the connection drops, a small \"Reconnecting…\" message at the top of the page replaces the box in the middle of the screen. A page that stops working says \"Something went wrong\" with a Reload button.",
       "Pages have less explanatory text. What it said is in Help, which has a guide for every area.",
       "The Clients page is now called Kiosks. Each kiosk has Settings, Restart and a More menu, and the page shows how many are online.",
+      "A kiosk's settings are now a page of their own, in eight sections from General to Security, with one Save changes button for all of them. Zone scoreboard is now called Laser tag, and DMX is under Lighting.",
       "Labels, buttons and page titles use the same style throughout, and Lanyard says \"Sign in\" and \"Sign out\" everywhere.",
       "If you open a page your role doesn't allow, Lanyard now says you don't have access instead of showing the sign-in page.",
       "Signing in: after a wrong password the form keeps your username and location, and still takes you where you were going. Empty fields are marked with a message under each one.",

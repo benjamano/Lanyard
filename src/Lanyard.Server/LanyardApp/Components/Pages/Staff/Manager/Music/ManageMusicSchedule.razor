@@ -56,7 +56,7 @@
             {
                 <LyAlert Tone="LyTone.Warning" Title="No kiosks here yet">
                     The schedule has nothing to control until a kiosk is set to this location.
-                    @(isAdmin ? "Set a kiosk's location in Clients, under Settings > General." : "Ask an admin to set the kiosks' location in Clients.")
+                    @(isAdmin ? "Set a kiosk's location in Kiosks, under Settings > General." : "Ask an admin to set the kiosks' location in Kiosks.")
                 </LyAlert>
             }
 
@@ -144,7 +144,7 @@ else
                     {
                         <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
                             No kiosks are set to this location yet, so the schedule has nothing to control.
-                            @(isAdmin ? "Set a kiosk's location in Clients, under Settings > General." : "Ask an admin to set the kiosks' location in Clients.")
+                            @(isAdmin ? "Set a kiosk's location in Kiosks, under Settings > General." : "Ask an admin to set the kiosks' location in Kiosks.")
                         </FluentMessageBar>
                     }
                     else

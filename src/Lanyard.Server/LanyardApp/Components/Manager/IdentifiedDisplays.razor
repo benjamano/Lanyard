@@ -1,0 +1,42 @@
+@using Lanyard.Shared.Kiosk
+
+@* Which screen is which, after Identify displays has put the numbers on them. *@
+<section class="identify-displays-result" aria-label="Screens on this kiosk">
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
+        <FluentText>@IdentifyDisplaysButton.SummaryFor(View, ClientName)</FluentText>
+
+        @if (View.AnyChanged)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                Some screen numbers now point at a different screen than before. Anything set up for those numbers plays on the new screen; change it if that's wrong.
+            </FluentMessageBar>
+        }
+
+        <ul class="identify-displays-list">
+            @foreach (IdentifiedDisplayView display in View.Displays)
+            {
+                <li class="identify-displays-item">
+                    <span class="identify-displays-number" aria-hidden="true">@display.Number</span>
+                    <div class="identify-displays-text">
+                        <FluentText Weight="TextWeight.Semibold">@DisplayIdentifyRules.ScreenTitle(display.Index)</FluentText>
+                        <span class="identify-displays-detail">@DisplayIdentifyRules.Describe(display.DeviceName, display.Width, display.Height, display.IsPrimary)</span>
+                        <span>@DisplayIdentifyRules.ProgramLine(display.ProgramName)</span>
+                        @if (display.Changed)
+                        {
+                            <span class="identify-displays-warning">Changed: this number was @display.PreviousDeviceName before.</span>
+                        }
+                        @if (!display.Shown)
+                        {
+                            <span class="identify-displays-warning">The overlay couldn't be shown here@(display.Error == null ? "." : $": {display.Error}")</span>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    </FluentStack>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public required DisplayIdentifyView View { get; set; }
+    [Parameter] public string? ClientName { get; set; }
+}
