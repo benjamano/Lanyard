@@ -3217,6 +3217,8 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-settings-section {
         grid-template-columns: 260px minmax(0, 1fr);
         gap: 32px;
+        /* Each side as tall as its own contents, so a button stays under the section's name. */
+        align-items: start;
     }
 
     .ly-settings-section-head {

@@ -11,8 +11,13 @@ public interface IAutomationRuleService
     Task<Result<IEnumerable<AutomationRule>>> GetRulesAsync();
     Task<Result<AutomationRule?>> GetRuleAsync(Guid id);
     Task<Result<IEnumerable<AutomationRule>>> GetRulesByTriggerAsync(Guid triggerClientId, GameStatus triggerEvent);
+    /// <summary>Saves a new rule, switched on or off as its IsEnabled says (on unless it's set to false).</summary>
     Task<Result<AutomationRule>> CreateRuleAsync(AutomationRule rule);
-    Task<Result<AutomationRule>> UpdateRuleAsync(AutomationRule rule);
+    /// <summary>
+    /// Saves an edit. The rule's own IsEnabled is ignored, so an edit can't switch a rule back on by
+    /// accident; pass <paramref name="isEnabled"/> to switch it on or off in the same save.
+    /// </summary>
+    Task<Result<AutomationRule>> UpdateRuleAsync(AutomationRule rule, bool? isEnabled = null);
     Task<Result<bool>> DeleteRuleAsync(Guid id);
     Task<Result<AutomationRule>> SetRuleEnabledAsync(Guid id, bool isEnabled);
 

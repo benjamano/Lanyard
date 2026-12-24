@@ -1,0 +1,504 @@
+@page "/automation/new"
+@page "/automation/{RuleId:guid}"
+@attribute [Authorize(Roles = "Admin")]
+@inherits Lanyard.App.Components.Automation.AutomationRuleEditorBase
+@implements IAsyncDisposable
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Automation
+@using Lanyard.App.Components.Conditions
+@using Lanyard.Infrastructure.DataAccess
+
+@inject IAutomationRuleService _ruleService
+@inject IDbContextFactory<ApplicationDbContext> _dbContextFactory
+@inject IJSRuntime JS
+
+@* One automation rule, in the new look. The classic look edits rules in a window
+   (AddEditAutomationRuleDialog), so there this address goes to the rules list. *@
+
+<PageTitle>@PageName</PageTitle>
+
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Context><a class="rule-back ly-back" href="/automation"><LyIcon Name="arrow-left" Size="14" />Automation</a></Context>
+        <Title>@PageName</Title>
+        <TitleAside>
+            @if (_saved is not null)
+            {
+                <LyBadge Tone="@(_saved.IsEnabled ? LyTone.Success : LyTone.Neutral)" Dot="true">@(_saved.IsEnabled ? "On" : "Off")</LyBadge>
+            }
+        </TitleAside>
+        <Actions>
+            @if (_saved is not null)
+            {
+                <LyButton Icon="play" Loading="@_testing" Disabled="@(TestBlockedBecause is not null)" Title="@TestBlockedBecause"
+                          OnClick="@TestAsync">Test rule</LyButton>
+            }
+            <HelpButton AreaKey="@HelpRegistry.Automation" />
+        </Actions>
+    </LyPageHeader>
+
+    @if (_loadError is not null)
+    {
+        <LyEmptyState Icon="workflow" Title="@_loadError">
+            <Actions>
+                <LyButton Href="/automation">Back to automation</LyButton>
+            </Actions>
+        </LyEmptyState>
+    }
+    else if (!_ready)
+    {
+        <LySkeleton Shape="LySkeletonShape.Fields" Count="5" Card="true" />
+    }
+    else
+    {
+        @* A discard or a save starts the fields afresh: Fluent's dropdowns don't pick up a value that
+           changes under them. Nothing can be edited during a save, since the page then shows what
+           was stored. *@
+        <div class="ly-settings" @key="_version" inert="@_saving">
+            <div id="rule-name">
+                <LySettingsSection Title="Rule">
+                    <div class="ly-settings-fields">
+                        <div class="ly-settings-field">
+                            <FluentTextInput Label="Rule name" Width="100%"
+                                             @bind-Value="Form.Name" @bind-Value:after="StateHasChanged"
+                                             Message="@(_checked && string.IsNullOrWhiteSpace(Form.Name) ? "Enter a rule name." : null)"
+                                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                             MessageState="MessageState.Error" />
+                        </div>
+                        <div class="ly-settings-field rule-on">
+                            <LyCheckbox Switch="true" @bind-Value="Form.IsEnabled" Label="Rule is on" />
+                        </div>
+                    </div>
+                </LySettingsSection>
+            </div>
+
+            <div id="rule-when">
+                <LySettingsSection Title="When">
+                    <AutomationTriggerFields Form="@Form" Options="@Options" Checked="@_checked" TwoColumns="true"
+                                             OnPartyLocationChange="@ChangePartyLocationAsync" OnChanged="@StateHasChanged" />
+                </LySettingsSection>
+            </div>
+
+            <div id="rule-only-if">
+                <LySettingsSection Title="Only if" Flush="true">
+                    <Actions>
+                        <LyButton Size="LySize.Small" Icon="plus" OnClick="@AddCondition">Add condition</LyButton>
+                    </Actions>
+                    <ChildContent>
+                        @if (Form.Conditions.Count == 0)
+                        {
+                            <p class="rule-none">No conditions</p>
+                        }
+                        else
+                        {
+                            <ul class="ly-list" data-ly-flow>
+                                @foreach (ConditionRow row in Form.Conditions)
+                                {
+                                    string summary = AutomationRuleText.Condition(row, Options);
+                                    string? error = _checked ? ConditionFields.ErrorFor(row) : null;
+
+                                    <li class="rule-row @(IsOpen(row) ? "is-open" : null)" @key="row">
+                                        <div class="rule-row-head">
+                                            <span class="rule-row-icon"><LyIcon Name="@AutomationRuleText.ConditionIcon(row.ConditionType)" Size="18" /></span>
+                                            <span class="ly-list-main">
+                                                <span class="ly-list-title rule-wrap">@summary</span>
+                                                @if (error is not null && !IsOpen(row))
+                                                {
+                                                    <span class="ly-list-meta rule-wrap rule-error">@error</span>
+                                                }
+                                            </span>
+                                            <span class="rule-row-actions">
+                                                <LyButton Size="LySize.Small" AriaLabel="@($"{(IsOpen(row) ? "Done with" : "Edit")} condition: {summary}")"
+                                                          aria-expanded="@(IsOpen(row) ? "true" : "false")"
+                                                          OnClick="@(() => Toggle(row))">@(IsOpen(row) ? "Done" : "Edit")</LyButton>
+                                                <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" Title="Remove"
+                                                          AriaLabel="@($"Remove condition: {summary}")"
+                                                          OnClick="@(() => Form.Conditions.Remove(row))" />
+                                            </span>
+                                        </div>
+                                        @if (IsOpen(row))
+                                        {
+                                            <div class="rule-row-fields">
+                                                <ConditionFields Row="@row" Clients="@Options.Clients" Locations="@Options.Locations"
+                                                                 PartiesEnabled="@Options.PartiesEnabled" Label="Condition"
+                                                                 Checked="@_checked" OnChanged="@StateHasChanged" />
+                                            </div>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </ChildContent>
+                </LySettingsSection>
+            </div>
+
+            <div id="rule-then">
+                <LySettingsSection Title="Then" Flush="true">
+                    <Actions>
+                        <LyButton Size="LySize.Small" Icon="plus" OnClick="@AddAction">Add action</LyButton>
+                    </Actions>
+                    <ChildContent>
+                        @if (Form.Actions.Count == 0)
+                        {
+                            <p class="rule-none @(_checked ? "rule-error" : null)" role="@(_checked ? "alert" : null)">@(_checked ? "Add at least one action." : "No actions")</p>
+                        }
+                        <ul class="ly-list" data-ly-flow>
+                            @foreach (AutomationActionRow row in Form.Actions)
+                            {
+                                int index = Form.Actions.IndexOf(row);
+                                string summary = AutomationRuleText.Action(row, Options);
+                                string? error = _checked ? row.FirstError : null;
+                                string menuId = $"rule-action-more-{row.Key:N}";
+
+                                <li class="rule-row @(IsOpen(row) ? "is-open" : null)" @key="row">
+                                    <div class="rule-row-head">
+                                        <span class="rule-row-icon"><LyIcon Name="@AutomationRuleText.ActionIcon(row.ActionType)" Size="18" /></span>
+                                        <span class="ly-list-main">
+                                            <span class="ly-list-title rule-wrap">@summary</span>
+                                            @if (!IsOpen(row))
+                                            {
+                                                <span class="ly-list-meta rule-wrap @(error is not null ? "rule-error" : null)">@(error ?? AutomationRuleText.ActionDetail(row, Options))</span>
+                                            }
+                                        </span>
+                                        <span class="rule-row-actions">
+                                            <LyButton Size="LySize.Small" AriaLabel="@($"{(IsOpen(row) ? "Done with" : "Edit")} action: {summary}")"
+                                                      aria-expanded="@(IsOpen(row) ? "true" : "false")"
+                                                      OnClick="@(() => Toggle(row))">@(IsOpen(row) ? "Done" : "Edit")</LyButton>
+                                            @if (Form.Actions.Count > 1)
+                                            {
+                                                <FluentButton Id="@menuId" Appearance="ButtonAppearance.Subtle"
+                                                              IconStart="@(new Icons.Regular.Size20.MoreHorizontal())"
+                                                              Title="More" aria-label="@($"More for action: {summary}")" />
+                                                <FluentMenu Trigger="@menuId">
+                                                    <FluentMenuList>
+                                                        <FluentMenuItem Disabled="@(index == 0)" OnClick="@(() => Move(row, -1))">Move up</FluentMenuItem>
+                                                        <FluentMenuItem Disabled="@(index == Form.Actions.Count - 1)" OnClick="@(() => Move(row, 1))">Move down</FluentMenuItem>
+                                                        <FluentMenuItem OnClick="@(() => Form.Actions.Remove(row))">Remove</FluentMenuItem>
+                                                    </FluentMenuList>
+                                                </FluentMenu>
+                                            }
+                                        </span>
+                                    </div>
+                                    @if (IsOpen(row))
+                                    {
+                                        <div class="rule-row-fields">
+                                            <AutomationActionFields Row="@row" Options="@Options" Checked="@_checked"
+                                                                    OnTypeChange="@((string? type) => ChangeActionTypeAsync(row, type))"
+                                                                    OnKioskChange="@((string? id) => ChangeActionKioskAsync(row, id))"
+                                                                    OnNewAnnouncement="@(() => NewAnnouncementAsync(row))"
+                                                                    OnChanged="@StateHasChanged" />
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </ChildContent>
+                </LySettingsSection>
+            </div>
+        </div>
+
+        @if (_saved is null)
+        {
+            <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" />
+            <LySaveBar AlwaysSticky="true" NewText="Not saved yet" GuardLeaving="false" Saving="@_saving" OnSave="@SaveAsync" SaveLabel="Save rule" />
+        }
+        else
+        {
+            <LySaveBar Dirty="@IsDirty" GuardWhen="@(() => IsDirty)" Saving="@_saving" OnSave="@SaveAsync" OnDiscard="@DiscardAsync"
+                       SaveLabel="Save rule" DirtyText="Unsaved changes" />
+        }
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid? RuleId { get; set; }
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    // The rule as it's stored; null while a new one hasn't been saved.
+    private AutomationRule? _saved;
+    private string? _cleanSnapshot;
+
+    private bool _optionsLoaded;
+    private bool _ready;
+    private string? _loadError;
+    private bool _saving;
+    private bool _testing;
+
+    // Set when Save finds something missing, so nothing is marked wrong before there's been a chance
+    // to fill it in.
+    private bool _checked;
+
+    // The condition or action being edited: one at a time.
+    private object? _open;
+    private int _version;
+    private string? _jumpTo;
+    private IJSObjectReference? _jumpModule;
+
+    private string PageName => _saved?.Name ?? (RuleId is null ? "New rule" : "Automation rule");
+
+    private bool IsDirty => _ready && _cleanSnapshot is not null && Form.Snapshot() != _cleanSnapshot;
+
+    // A test runs the rule as it's stored, and only a rule that's on.
+    private string? TestBlockedBecause =>
+        _testing ? null
+        : IsDirty ? "Save the rule to test it"
+        : _saved?.IsEnabled != true ? "Switch the rule on to test it"
+        : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Look.IsNew)
+        {
+            _navigationManager.NavigateTo("/automation", replace: true);
+            return;
+        }
+
+        // A first save moves from /automation/new to the rule's own address, already showing it.
+        if (_ready && RuleId == _saved?.Id)
+        {
+            return;
+        }
+
+        _ready = false;
+        _loadError = null;
+        _saved = null;
+
+        if (!_optionsLoaded)
+        {
+            _optionsLoaded = await LoadOptionsAsync();
+
+            // Without its lists the page would call things deleted that aren't.
+            if (!_optionsLoaded)
+            {
+                _loadError = "Couldn't load the rule";
+                return;
+            }
+        }
+
+        if (RuleId is not Guid id)
+        {
+            AutomationRuleForm form = new();
+            StartNewRule(form);
+            Show(form);
+            _open = form.Actions[0];
+            return;
+        }
+
+        Result<AutomationRule?> result = await _ruleService.GetRuleAsync(id);
+
+        if (!result.IsSuccess)
+        {
+            _loadError = "Couldn't load the rule";
+        }
+        else if (result.Data is not { IsActive: true } rule)
+        {
+            _loadError = "Rule not found";
+        }
+        else
+        {
+            await ShowSavedAsync(rule);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_jumpTo is not string section)
+        {
+            return;
+        }
+
+        _jumpTo = null;
+
+        try
+        {
+            _jumpModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/lySectionNav.js");
+            await _jumpModule.InvokeVoidAsync("jumpTo", section);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit has gone; there's nothing left to scroll.
+        }
+    }
+
+    private async Task ShowSavedAsync(AutomationRule rule)
+    {
+        AutomationRuleForm form = AutomationRuleForm.FromDetails(rule);
+        form.Actions = await LoadActionsAsync(rule);
+
+        _saved = rule;
+        Show(form);
+        await LoadRoomSuggestionsAsync();
+    }
+
+    private void Show(AutomationRuleForm form)
+    {
+        Form = form;
+        _cleanSnapshot = form.Snapshot();
+        _checked = false;
+        _open = null;
+        _version++;
+        _ready = true;
+    }
+
+    private bool IsOpen(object row) => ReferenceEquals(_open, row);
+
+    private void Toggle(object row) => _open = IsOpen(row) ? null : row;
+
+    private void AddCondition()
+    {
+        // A new row isn't marked as unfinished until Save is pressed again.
+        _checked = false;
+        ConditionRow row = new();
+        Form.Conditions.Add(row);
+        _open = row;
+    }
+
+    private void AddAction()
+    {
+        _checked = false;
+        AutomationActionRow row = new() { TargetClientIdString = Form.TriggerClientIdString };
+        Form.Actions.Add(row);
+        _open = row;
+    }
+
+    private void Move(AutomationActionRow row, int by)
+    {
+        int from = Form.Actions.IndexOf(row);
+        int to = from + by;
+
+        if (from < 0 || to < 0 || to >= Form.Actions.Count)
+        {
+            return;
+        }
+
+        Form.Actions.RemoveAt(from);
+        Form.Actions.Insert(to, row);
+    }
+
+    // Opens the first thing that isn't finished and scrolls to it.
+    private void ShowWhatsMissing()
+    {
+        _checked = true;
+
+        if (string.IsNullOrWhiteSpace(Form.Name))
+        {
+            _jumpTo = "rule-name";
+        }
+        else if (!Form.AreDetailsValid)
+        {
+            _jumpTo = "rule-when";
+        }
+        else if (Form.Conditions.FirstOrDefault(x => ConditionFields.ErrorFor(x) is not null) is ConditionRow condition)
+        {
+            _open = condition;
+            _jumpTo = "rule-only-if";
+        }
+        else
+        {
+            _open = Form.Actions.FirstOrDefault(x => !x.IsValid);
+            _jumpTo = "rule-then";
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving)
+        {
+            return;
+        }
+
+        if (!Form.IsValid)
+        {
+            ShowWhatsMissing();
+            return;
+        }
+
+        _saving = true;
+
+        try
+        {
+            Result<AutomationRule> result = _saved is null
+                ? await _ruleService.CreateRuleAsync(Form.ToRule(Guid.NewGuid()))
+                : await _ruleService.UpdateRuleAsync(Form.ToRule(_saved.Id), Form.IsEnabled);
+
+            if (!result.IsSuccess || result.Data is not AutomationRule stored)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save the rule.");
+                return;
+            }
+
+            // Read back, so a new condition or action has its stored id and isn't added again by the
+            // next save.
+            Result<AutomationRule?> reloaded = await _ruleService.GetRuleAsync(stored.Id);
+
+            if (reloaded.Data is not AutomationRule rule)
+            {
+                _toastService.ShowError(reloaded.Error ?? "The rule was saved, but couldn't be shown.");
+                _cleanSnapshot = Form.Snapshot();
+                _navigationManager.NavigateTo("/automation");
+                return;
+            }
+
+            await ShowSavedAsync(rule);
+            _toastService.ShowSuccess("Rule saved.");
+
+            if (RuleId is null)
+            {
+                _navigationManager.NavigateTo($"/automation/{rule.Id}", replace: true);
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DiscardAsync()
+    {
+        if (_saved is AutomationRule rule)
+        {
+            await ShowSavedAsync(rule);
+        }
+    }
+
+    private async Task TestAsync()
+    {
+        if (_saved is not AutomationRule rule || TestBlockedBecause is not null || _testing)
+        {
+            return;
+        }
+
+        await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
+        bool engineEnabled = await ctx.AppSettings
+            .AsNoTracking()
+            .TagWith("Whether the automation engine is switched on, for a rule's test window")
+            .TagWithCallSite()
+            .AnyAsync(s => s.Key == "AutomationEngine.Enabled" && s.Value == "true");
+
+        await AutomationTestRun.RunAsync(rule, Options.ClientName(rule.TriggerClientId) ?? "a deleted kiosk", engineEnabled,
+            _ruleService, _dialogService, _toastService, running =>
+            {
+                _testing = running;
+                StateHasChanged();
+                return Task.CompletedTask;
+            });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_jumpModule is not null)
+        {
+            try
+            {
+                await _jumpModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

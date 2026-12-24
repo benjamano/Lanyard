@@ -107,7 +107,6 @@ public class AutomationRuleService(
 
             rule.CreateDate = DateTime.UtcNow;
             rule.IsActive = true;
-            rule.IsEnabled = true;
             ctx.AutomationRules.Add(rule);
             await ctx.SaveChangesAsync();
             _engineService.InvalidateRuleCache();
@@ -129,9 +128,10 @@ public class AutomationRuleService(
     /// Deliberately not ctx.Update(rule) on the detached graph: that marks every child with a key
     /// set as Modified, so a row added while editing (its Guid is generated client-side) became an
     /// UPDATE of nothing and failed the save. It also overwrote IsEnabled with whatever the caller
-    /// sent, re-enabling a disabled rule on edit; IsEnabled is only changed by SetRuleEnabledAsync.
+    /// sent, re-enabling a disabled rule on edit; IsEnabled is only changed when asked for, by
+    /// isEnabled here or by SetRuleEnabledAsync.
     /// </remarks>
-    public async Task<Result<AutomationRule>> UpdateRuleAsync(AutomationRule rule)
+    public async Task<Result<AutomationRule>> UpdateRuleAsync(AutomationRule rule, bool? isEnabled = null)
     {
         try
         {
@@ -172,11 +172,20 @@ public class AutomationRuleService(
             existing.PartyRoom = rule.PartyRoom;
             existing.LastUpdateDate = DateTime.UtcNow;
 
+            bool switched = isEnabled is bool wanted && wanted != existing.IsEnabled;
+            existing.IsEnabled = isEnabled ?? existing.IsEnabled;
+
             SyncActions(ctx, existing, rule.Actions);
             SyncConditions(ctx, existing, rule.Conditions);
 
             await ctx.SaveChangesAsync();
             _engineService.InvalidateRuleCache();
+
+            if (switched)
+            {
+                _engineService.NotifyRuleEnabledChanged(existing.Id, existing.IsEnabled);
+            }
+
             await PrefetchClipsAsync(ctx, existing.Id);
             return Result<AutomationRule>.Ok(existing);
         }
@@ -844,7 +853,7 @@ public class AutomationRuleService(
     }
 
     /// <summary>
-    /// Public so AddEditAutomationRuleDialog can gate its conditions step against the same rule
+    /// Public so the rule editors (AutomationRuleForm) can check their conditions against the same rule
     /// CreateRuleAsync/UpdateRuleAsync will apply. Doesn't check that kiosks or locations exist -
     /// that needs the database.
     /// </summary>
@@ -864,7 +873,7 @@ public class AutomationRuleService(
     }
 
     /// <summary>
-    /// Public so AddEditAutomationRuleDialog can gate its wizard's "Next" step against the exact
+    /// Public so the rule editors (AutomationRuleForm) can check their trigger against the exact
     /// same rule CreateRuleAsync/UpdateRuleAsync will apply, instead of hand-mirroring it.
     /// </summary>
     public static string? ValidateTrigger(

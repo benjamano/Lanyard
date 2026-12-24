@@ -1,0 +1,32 @@
+/* One full-width column on a phone, two where there's room. */
+.action-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+    min-width: 0;
+}
+
+.action-fields > * {
+    min-width: 0;
+}
+
+.action-fields ::deep fluent-field,
+.action-fields ::deep fluent-dropdown,
+.action-fields ::deep fluent-text-input {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+}
+
+/* The "carry on where it left off" tick box gets a line of its own, so its long label doesn't
+   wrap inside one column. */
+.automation-music-resume {
+    grid-column: 1 / -1;
+}
+
+@media (min-width: 600px) {
+    .action-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
