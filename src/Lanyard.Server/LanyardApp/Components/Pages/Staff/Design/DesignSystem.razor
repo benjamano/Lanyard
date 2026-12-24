@@ -29,6 +29,25 @@
         }
     </nav>
 
+    @* Page bar ----------------------------------------------------------------------------- *@
+    <section id="page-bar" class="design-section">
+        <h2 class="ly-section-title">Page bar</h2>
+        <LyPageBar Name="Rota" Period="4 – 10 Jan" PeriodLong="4 – 10 January 2027" Place="Riverside" Filtered="true"
+                   OnPrevious="@(() => { })" OnNext="@(() => { })" PreviousLabel="Previous week" NextLabel="Next week"
+                   HelpArea="@HelpRegistry.Rota" MainLabel="Add shift" MainShort="Add" MainIcon="plus">
+            <View>
+                <LySelect TItem="string" Label="Location" Items="@(["Riverside", "Harbourside"])" OptionText="@(x => x)" OptionValue="@(x => x)" SelectedValue="Riverside" />
+            </View>
+            <More>
+                <LyBarItem Icon="copy" Label="Copy last week" />
+                <LyBarItem Icon="send" Label="Publish" NarrowOnly="true" />
+            </More>
+            <Extra>
+                <LyButton Icon="send">Publish</LyButton>
+            </Extra>
+        </LyPageBar>
+    </section>
+
     @* Colour ------------------------------------------------------------------------------- *@
     <section id="colour" class="design-section">
         <h2 class="ly-section-title">Colour</h2>
@@ -268,7 +287,7 @@
 
     private int _unread = 3;
 
-    private static readonly string[] Sections = ["Colour", "Type", "Buttons", "Inputs", "Feedback", "Surfaces", "Loading", "Motion", "Icons"];
+    private static readonly string[] Sections = ["Page bar", "Colour", "Type", "Buttons", "Inputs", "Feedback", "Surfaces", "Loading", "Motion", "Icons"];
     private static readonly string[] Rooms = ["Party Room 1", "Party Room 2", "Laser arena", "Café"];
 
     private static string Slug(string section) => section.ToLowerInvariant();
