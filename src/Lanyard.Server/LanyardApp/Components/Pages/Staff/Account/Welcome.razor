@@ -129,7 +129,6 @@
                     <LyIcon Name="chevron-left" Size="18" />
                     Back
                 </button>
-                <span class="fr-step-hero"><LyIcon Name="@StepIcon(openStep.Value)" Size="24" /></span>
 
                 @switch (openStep)
                 {
@@ -175,7 +174,7 @@
 
                     case WelcomeStep.Pin:
                         <h1 class="fr-title">Set your clock-in PIN</h1>
-                        <form class="fr-pin" @onsubmit="SavePinAsync" @onsubmit:preventDefault>
+                        <form class="fr-pin @(pinTouched ? "is-typing" : null)" @onsubmit="SavePinAsync" @onsubmit:preventDefault>
                             @if (!string.IsNullOrEmpty(pinSaveError))
                             {
                                 <LyAlert Tone="LyTone.Danger">@pinSaveError</LyAlert>
@@ -184,14 +183,14 @@
                                 <span>PIN</span>
                                 <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"
                                        aria-invalid="@(pinError is not null ? "true" : null)" aria-describedby="fr-pin-hint"
-                                       @bind="pin" @bind:event="oninput" @bind:after="ClearPinErrors" disabled="@isBusy" />
+                                       @bind="pin" @bind:event="oninput" @bind:after="ClearPinErrors" disabled="@isBusy" @onfocus="@(() => pinTouched = true)" />
                                 <span class="fr-hint" id="fr-pin-hint" role="@(pinError is not null ? "alert" : null)">@(pinError ?? "4 to 6 digits")</span>
                             </label>
                             <label class="fr-field @(pinAgainError is not null ? "is-invalid" : null)">
                                 <span>PIN again</span>
                                 <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"
                                        aria-invalid="@(pinAgainError is not null ? "true" : null)" aria-describedby="fr-pin-again-hint"
-                                       @bind="pinAgain" @bind:event="oninput" @bind:after="ClearPinErrors" disabled="@isBusy" />
+                                       @bind="pinAgain" @bind:event="oninput" @bind:after="ClearPinErrors" disabled="@isBusy" @onfocus="@(() => pinTouched = true)" />
                                 @if (pinAgainError is not null)
                                 {
                                     <span class="fr-hint" id="fr-pin-again-hint" role="alert">@pinAgainError</span>
@@ -426,6 +425,7 @@ else
     private bool showPin;
     private bool hasPin;
     private string pin = string.Empty;
+    private bool pinTouched;
     private string pinAgain = string.Empty;
     private string? pinError;
     private string? pinAgainError;
@@ -791,6 +791,7 @@ else
 
         openStep = step;
         bound = false;
+        pinTouched = false;
         passkeyMessage = null;
         ClearPinErrors();
     }
