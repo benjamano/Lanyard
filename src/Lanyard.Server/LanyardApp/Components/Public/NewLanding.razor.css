@@ -27,6 +27,10 @@
     scroll-margin-top: 60px;
 }
 
+/* The footer's other two jumps, clear of the sticky bar as well. */
+.npl ::deep .npl-hero { scroll-margin-top: 60px; }
+.npl ::deep #features-heading { scroll-margin-top: 84px; }
+
 .npl ::deep .npl-title {
     font-size: 34px;
     font-weight: 650;

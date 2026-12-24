@@ -1777,6 +1777,18 @@ button.ly-list-row {
     min-height: 100dvh;
 }
 
+/* Fluent's own stylesheet fixes the body to the height of the screen and clips it, for an app that
+   scrolls inside itself. The signed-in shell does; a signed-out page is one long document, so the
+   window has to scroll it. */
+body:has(.ly-shell--bare) {
+    height: auto;
+    overflow: hidden auto;
+}
+
+/* Bootstrap makes the window scroll smoothly, and Blazor's own jump to the top of the next page
+   with it: the page would open part-way down and glide up. */
+html:has(.ly-shell--bare) { scroll-behavior: auto; }
+
 .ly-main {
     /* The Undo toast is placed against it. */
     position: relative;

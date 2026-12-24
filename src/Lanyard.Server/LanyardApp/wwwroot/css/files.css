@@ -1359,6 +1359,21 @@ a.files-crumb:hover {
 
 /* Preview */
 
+/* The dialog body is a one-column grid, and a grid column is never narrower than its content
+   unless told so: one long file name made the whole sheet as wide as the name and pushed Close,
+   Download and the Next arrow off a phone's screen. */
+fluent-dialog-body:has(> [slot="title"] > .file-preview-title) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+fluent-dialog-body:has(> [slot="title"] > .file-preview-title)::part(title) {
+    min-width: 0;
+}
+
+fluent-dialog-body > [slot="title"]:has(> .file-preview-title) {
+    min-width: 0;
+}
+
 .file-preview-title {
     display: flex;
     flex-direction: column;
