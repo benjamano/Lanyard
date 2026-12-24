@@ -105,7 +105,7 @@ body:has(.season-back),
     to { transform: none; }
 }
 
-/* A narrower band has the trees along the bottom (StaffHome.razor.css makes room for them), and one
+/* A narrower band has the trees along the bottom (the Home components make room for them), and one
    snowflake up in the corner. */
 @container (max-width: 1039.98px) {
     .season-hill { height: 54px; }

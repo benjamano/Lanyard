@@ -1,0 +1,727 @@
+@* A location's day drawn against the clock: parties, laser games, checklists and everyone on the
+   rota. On a computer the hours run across; on a phone the same board stands on its end. Both are
+   rendered and the CSS shows one, so turning a phone or resizing a window never reloads anything.
+   It only draws: HomeManager loads the day and moves the clock. *@
+
+@using System.Globalization
+@using Lanyard.Application.Services.Home
+@using Lanyard.Infrastructure.DTO.Home
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@if (IsUpcoming || Board.IsEmpty)
+{
+    <section class="hb-band hb-band--solo @(IsChristmas ? "has-scene" : null)">
+        @if (IsChristmas)
+        {
+            <Lanyard.App.Components.Seasonal.ChristmasScene />
+        }
+        @Head(showTime: true)
+    </section>
+}
+
+@if (!Board.IsEmpty)
+{
+    @if (IsUpcoming)
+    {
+        <h2 class="hb-next">@UpcomingTitle</h2>
+    }
+
+    <section class="hb @(IsUpcoming ? "is-upcoming" : null)" aria-label="@(IsUpcoming ? UpcomingTitle : "Today")">
+        <div class="hb-band @(IsChristmas && !IsUpcoming ? "has-scene" : null)">
+            @if (!IsUpcoming)
+            {
+                @if (IsChristmas)
+                {
+                    <Lanyard.App.Components.Seasonal.ChristmasScene />
+                }
+                @Head(showTime: !ShowsNow)
+            }
+            <div class="hb-ruler" aria-hidden="true">
+                <div class="hb-track">
+                    @foreach (DateTime hour in _window.Hours)
+                    {
+                        double fromNow = ShowsNow ? Math.Abs(_window.Percent(hour) - _window.Percent(NowUtc)) : 100;
+
+                        if (fromNow < 5.4)
+                        {
+                            continue;
+                        }
+
+                        <span class="@(IsShut(hour) ? "is-shut" : null) @(fromNow < 8.5 ? "is-near" : null)" style="left:@Percent(hour)">@HourLabel(hour)</span>
+                    }
+                    @if (ShowsNow)
+                    {
+                        <time style="left:@Percent(NowUtc)">@RotaFormat.LocalTime(NowUtc)</time>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @* ---- Computer ---- *@
+        <div class="hb-desk">
+            <div class="hb-grid" aria-hidden="true">
+                @foreach (DateTime hour in _window.Hours)
+                {
+                    <i class="hb-hour" style="left:@Percent(hour)"></i>
+                }
+            </div>
+            @if (ShowsNow)
+            {
+                @* One line over the whole board. The bars must never draw a piece of it themselves, or
+                   it stops being straight where it crosses them. *@
+                <div class="hb-grid hb-grid--now" aria-hidden="true"><i class="hb-now" style="left:@Percent(NowUtc)"></i></div>
+            }
+
+            @foreach ((string label, List<HomeParty> parties) in _partyRows)
+            {
+                <div class="hb-row hb-row--party">
+                    <div class="hb-label"><b>@label</b></div>
+                    <div class="hb-track">
+                        @foreach (HomeParty party in parties)
+                        {
+                            <a class="hb-bar hb-bar--party @(IsOver(party.EndUtc) ? "is-over" : null)" href="@($"/manage/parties/{party.Id}")"
+                               style="@Bar(party.StartUtc, party.EndUtc)" title="@PartyTitle(party)" aria-label="@PartyTitle(party)">
+                                @Elapsed(party.StartUtc, party.EndUtc)
+                                <span class="hb-text" style="@ClearOfNow(party.StartUtc, party.EndUtc)">
+                                    <b>@party.Title</b>
+                                    <span>@PartyShortDetail(party)@if (Day.ShowsRota && party.HostName is null && !party.IsPrivateHire)
+                                        {<text>, </text><em class="hb-warn">no host</em>}</span>
+                                    @if (party.Allergies is not null)
+                                    {
+                                        <span class="hb-allergy"><LyIcon Name="triangle-exclamation-point" Size="12" />@party.Allergies</span>
+                                    }
+                                </span>
+                            </a>
+                        }
+                    </div>
+                </div>
+            }
+            @if (Day.ShowsParties && _partyRows.Count == 0)
+            {
+                <div class="hb-row">
+                    <div class="hb-label"><b>Parties</b></div>
+                    <div class="hb-track"><span class="hb-none">No parties@(IsUpcoming ? null : " today")</span></div>
+                </div>
+            }
+
+            @if (Board.Games.Count > 0 || Game is not null || LaserToCome.Count > 0)
+            {
+                <div class="hb-row">
+                    <div class="hb-label"><b>Laser tag</b></div>
+                    <div class="hb-track">
+                        @foreach (HomeGame game in Board.Games)
+                        {
+                            <i class="hb-game" style="@Bar(game.StartUtc, game.EndUtc)" title="@($"Game at {RotaFormat.LocalTime(game.StartUtc)}")"></i>
+                        }
+                        @foreach (HomeParty party in LaserToCome)
+                        {
+                            <i class="hb-game is-next" style="@Bar(party.LaserTagUtc!.Value, party.LaserTagUtc.Value.AddMinutes(15))"
+                               title="@($"{party.Title}, {RotaFormat.LocalTime(party.LaserTagUtc.Value)}")"></i>
+                        }
+                        @if (Game is HomeRunningGame running)
+                        {
+                            <i class="hb-game is-on" style="@Bar(running.StartUtc, running.EndUtc)"></i>
+                            <span class="hb-game-left" style="left:calc(@Percent(running.EndUtc) + 8px)">@running.Text</span>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (Board.Checklists.Count > 0)
+            {
+                @foreach (List<HomeChecklist> line in _checklistLines)
+                {
+                    <div class="hb-row">
+                        <div class="hb-label">@if (line == _checklistLines[0])
+                            {<b>Checklists</b>}</div>
+                        <div class="hb-track">
+                            @foreach (HomeChecklist checklist in line)
+                            {
+                                <a class="hb-check @(checklist.IsDone ? "is-done" : null) @(IsLive && HomeDayRules.NeedsDoing(checklist, NowUtc) ? "hb-warn" : null) @(EndsLate(checklist) ? "is-end" : null)"
+                                   href="@ChecklistsHref"
+                                   style="@(EndsLate(checklist) ? $"right:calc({Inverse(checklist.DueUtc)} - 7px)" : $"left:calc({Percent(checklist.DueUtc)} - 7px)")">
+                                    <LyIcon Name="@(checklist.IsDone ? "circle-check" : "list-checks")" Size="14" />
+                                    <span>@ChecklistText(checklist)</span>
+                                </a>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+
+            @if (_rows.Count > 0)
+            {
+                <div class="hb-rule"></div>
+                @foreach (HomeRow row in _rows)
+                {
+                    <div class="hb-row">
+                        <div class="hb-label @(row.Gap is null ? null : "hb-warn")"><b title="@NameOf(row)">@NameOf(row)</b><span>@row.Position</span></div>
+                        <div class="hb-track">
+                            @if (row.Gap is HomeGap gap)
+                            {
+                                <a class="hb-bar hb-bar--gap" href="@GapHref(gap)" style="@Bar(gap.StartUtc, gap.EndUtc)" title="@GapTitle(gap)" aria-label="@GapTitle(gap)">
+                                    <span class="hb-text" style="@ClearOfNow(gap.StartUtc, gap.EndUtc)">@RotaFormat.TimeRange(gap.StartUtc, gap.EndUtc)@if (HomeDayRules.AskedText(gap) is string asked)
+                                        {<em>@asked</em>}</span>
+                                    @if (HomeDayRules.NeedsCover(gap, NowUtc))
+                                    {
+                                        <span class="hb-fill">@GapAction(gap)</span>
+                                    }
+                                </a>
+                            }
+                            @foreach (HomeShift shift in row.Shifts)
+                            {
+                                <a class="hb-bar" href="@RotaHref" style="@Bar(shift.StartUtc, shift.EndUtc)" title="@ShiftTitle(shift)" aria-label="@ShiftTitle(shift)">
+                                    @Elapsed(shift.StartUtc, shift.EndUtc)
+                                    <span class="hb-text" style="@ClearOfNow(shift.StartUtc, shift.EndUtc)">
+                                        @RotaFormat.TimeRange(shift.StartUtc, shift.EndUtc)
+                                        @if (IsLate(shift))
+                                        {
+                                            <em class="hb-warn"><LyIcon Name="clock" Size="12" />Not clocked in</em>
+                                        }
+                                    </span>
+                                </a>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+
+        @* ---- Phone ---- *@
+        <div class="hb-phone">
+            @if (HasAttention)
+            {
+                <ul class="ly-list hb-attention" aria-label="Needs attention">
+                    @foreach (HomeGap gap in Board.Gaps.Where(x => HomeDayRules.NeedsCover(x, NowUtc)))
+                    {
+                        <li>
+                            <a class="ly-list-row" href="@GapHref(gap)">
+                                <LyIcon Name="users" Size="18" />
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title d-block">@gap.Position, @RotaFormat.TimeRange(gap.StartUtc, gap.EndUtc)</span>
+                                    <span class="ly-list-meta d-block">@(HomeDayRules.AskedText(gap) ?? "Nobody on")</span>
+                                </span>
+                                <span class="ly-btn ly-btn--sm"><span class="ly-btn-label">@GapAction(gap)</span></span>
+                            </a>
+                        </li>
+                    }
+                    @if (IsLive)
+                    {
+                        @foreach (HomeShift shift in Board.Shifts.Where(IsLate))
+                        {
+                            <li>
+                                <a class="ly-list-row" href="@RotaHref">
+                                    <LyIcon Name="clock" Size="18" />
+                                    <span class="ly-list-main">
+                                        <span class="ly-list-title d-block">@shift.Name</span>
+                                        <span class="ly-list-meta d-block">Not clocked in, started @RotaFormat.LocalTime(shift.StartUtc)</span>
+                                    </span>
+                                    <LyIcon Name="chevron-right" Size="16" />
+                                </a>
+                            </li>
+                        }
+                        @foreach (HomeChecklist checklist in Board.Checklists.Where(x => HomeDayRules.NeedsDoing(x, NowUtc)))
+                        {
+                            <li>
+                                <a class="ly-list-row" href="@ChecklistsHref">
+                                    <LyIcon Name="list-checks" Size="18" />
+                                    <span class="ly-list-main">
+                                        <span class="ly-list-title d-block">@checklist.Name</span>
+                                        <span class="ly-list-meta d-block">@checklist.Done of @checklist.Total done, due @RotaFormat.LocalTime(checklist.DueUtc)</span>
+                                    </span>
+                                    <LyIcon Name="chevron-right" Size="16" />
+                                </a>
+                            </li>
+                        }
+                    }
+                </ul>
+            }
+
+            @if (_columns.Count > 0 || Board.Parties.Count > 0)
+            {
+                @if (ShowsNames)
+                {
+                    <div class="hb-names @(_columns.Count > 9 ? "is-tight" : null)">
+                        <div>
+                            @for (int i = 0; i < _columns.Count; i++)
+                            {
+                                Column column = _columns[i];
+                                <button type="button" class="@(i % 2 == 0 ? "is-high" : "is-low") @(column.Warns ? "hb-warn" : null) @(column.Key == _picked ? "is-picked" : null)"
+                                        style="@NameStyle(i)" aria-pressed="@((column.Key == _picked).ToString().ToLowerInvariant())" aria-label="@column.Describe" @onclick="() => Pick(column.Key)">
+                                    <span>@column.Name.First</span>@if (column.Name.Suffix is not null)
+                                    {<span class="hb-suffix">@column.Name.Suffix</span>}
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+                <div class="hb-stand" style="height:@(Height + 30)px">
+                    <div class="hb-hours" aria-hidden="true">
+                        @foreach (DateTime hour in _window.Hours)
+                        {
+                            if (ShowsNow && Math.Abs((hour - NowUtc).TotalMinutes) < 18)
+                            {
+                                continue;
+                            }
+
+                            <span class="@(IsShut(hour) ? "is-shut" : null)" style="top:@(Y(hour))px">@HourLabel(hour)</span>
+                        }
+                        @if (ShowsNow)
+                        {
+                            <time style="top:@(Y(NowUtc))px">@RotaFormat.LocalTime(NowUtc)</time>
+                        }
+                    </div>
+                    <div class="hb-area">
+                        @foreach (DateTime hour in _window.Hours)
+                        {
+                            <i class="hb-hour" style="top:@(Y(hour))px"></i>
+                        }
+
+                        <div class="hb-parties" style="right:@(PartyRight)px">
+                            @foreach (HomeLane<HomeParty> lane in _partyLanes)
+                            {
+                                HomeParty party = lane.Item;
+                                bool narrow = lane.LaneCount > 1;
+                                <a class="hb-party @(IsOver(party.EndUtc) ? "is-over" : null)" href="@($"/manage/parties/{party.Id}")" aria-label="@PartyTitle(party)"
+                                   style="top:@(Y(party.StartUtc))px;height:@(Y(party.EndUtc) - Y(party.StartUtc) - 2)px;left:@Share(lane.Lane, lane.LaneCount);width:calc(@Share(1, lane.LaneCount) - 3px)">
+                                    @if (PushDown(party.StartUtc, party.EndUtc, 56) is int push)
+                                    {
+                                        <i class="hb-push" style="height:@(push)px"></i>
+                                    }
+                                    <b>@(narrow ? party.Title.Replace(", turning", ",") : party.Title)</b>
+                                    @if (narrow)
+                                    {
+                                        <span><LyIcon Name="users" Size="12" /> @party.Children</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@Guests(party)</span>
+                                    }
+                                    @if (Day.ShowsRota && party.HostName is null && !party.IsPrivateHire)
+                                    {
+                                        <em class="hb-warn">No host</em>
+                                    }
+                                    @if (party.Allergies is not null)
+                                    {
+                                        <span>@(narrow ? "Allergy" : party.Allergies)</span>
+                                    }
+                                </a>
+                            }
+                        </div>
+
+                        @if (ShowsNames)
+                        {
+                            @for (int i = 0; i < _columns.Count; i++)
+                            {
+                                <i class="hb-lead" style="@LeadStyle(i)"></i>
+                            }
+                        }
+
+                        @for (int i = 0; i < _columns.Count; i++)
+                        {
+                            Column column = _columns[i];
+                            int index = i;
+
+                            if (column.Group is HomePositionGroup group)
+                            {
+                                @foreach (HomeHeadcount headcount in group.Headcounts)
+                                {
+                                    <button type="button" class="hb-block @(column.Key == _picked ? "is-picked" : null)" tabindex="-1" aria-hidden="true"
+                                            style="@BlockStyle(index, headcount.StartUtc, headcount.EndUtc)" @onclick="() => Pick(column.Key)">
+                                        @ElapsedDown(headcount.StartUtc, headcount.EndUtc)
+                                        <span class="hb-count" style="margin-top:@(PushDown(headcount.StartUtc, headcount.EndUtc, 24) ?? 0)px">@headcount.Count</span>
+                                    </button>
+                                }
+                                @foreach (HomeGap gap in group.Rows.Select(x => x.Gap).OfType<HomeGap>())
+                                {
+                                    <button type="button" class="hb-block hb-block--gap hb-block--part" tabindex="-1" aria-hidden="true"
+                                            style="@BlockStyle(index, gap.StartUtc, gap.EndUtc)" @onclick="() => Pick(column.Key)"></button>
+                                }
+                                continue;
+                            }
+
+                            if (column.Row!.Gap is HomeGap open)
+                            {
+                                <button type="button" class="hb-block hb-block--gap @(ShowsNames ? null : "is-wide") @(column.Key == _picked ? "is-picked" : null)"
+                                        tabindex="@(ShowsNames ? -1 : 0)" aria-hidden="@(ShowsNames ? "true" : null)" aria-label="@GapTitle(open)"
+                                        style="@BlockStyle(index, open.StartUtc, open.EndUtc)" @onclick="() => Pick(column.Key)">
+                                    @if (!ShowsNames)
+                                    {
+                                        <span class="hb-wide" style="margin-top:@(PushDown(open.StartUtc, open.EndUtc, 52) ?? 0)px"><b>Nobody</b>@RotaFormat.LocalTime(open.StartUtc)<br />@RotaFormat.LocalTime(open.EndUtc)</span>
+                                    }
+                                </button>
+                            }
+
+                            @foreach (HomeShift shift in column.Row.Shifts)
+                            {
+                                <button type="button" class="hb-block @(ShowsNames ? null : "is-wide") @(IsLate(shift) ? "is-late" : null) @(column.Key == _picked ? "is-picked" : null)"
+                                        tabindex="@(ShowsNames ? -1 : 0)" aria-hidden="@(ShowsNames ? "true" : null)" aria-label="@ShiftTitle(shift)"
+                                        style="@BlockStyle(index, shift.StartUtc, shift.EndUtc)" @onclick="() => Pick(column.Key)">
+                                    @ElapsedDown(shift.StartUtc, shift.EndUtc)
+                                    @if (!ShowsNames)
+                                    {
+                                        <span class="hb-wide" style="margin-top:@(PushDown(shift.StartUtc, shift.EndUtc, 52) ?? 0)px"><b>@column.Name</b>@RotaFormat.LocalTime(shift.StartUtc)<br />@RotaFormat.LocalTime(shift.EndUtc)</span>
+                                    }
+                                </button>
+                            }
+                        }
+
+                        @if (ShowsNow)
+                        {
+                            @* The same single line as on a computer. *@
+                            <i class="hb-now" style="top:@(Y(NowUtc) - 1)px"></i>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+
+    @if (_columns.FirstOrDefault(x => x.Key == _picked) is Column picked)
+    {
+        <div class="hb-picked" role="status">
+            <div class="hb-picked-main">
+                <b>@(picked.Group?.Position ?? NameOf(picked.Row!))</b>
+                @if (picked.Group is HomePositionGroup everyone)
+                {
+                    <ul>
+                        @foreach (HomeRow row in everyone.Rows.OrderBy(x => x.StartUtc))
+                        {
+                            <li class="@(row.Gap is null ? null : "hb-warn")"><span>@NameOf(row)</span><span>@Times(row)</span></li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <span>@picked.Row!.Position, @Times(picked.Row)@(picked.Warns && picked.Row.Gap is null ? ", not clocked in" : null)</span>
+                }
+            </div>
+            @if (picked.Row?.Gap is HomeGap pickedGap)
+            {
+                @if (HomeDayRules.NeedsCover(pickedGap, NowUtc))
+                {
+                    <LyButton Size="LySize.Small" Href="@GapHref(pickedGap)">@GapAction(pickedGap)</LyButton>
+                }
+            }
+            else
+            {
+                <LyButton Size="LySize.Small" Href="@RotaHref">Open rota</LyButton>
+            }
+            <LyButton Variant="LyVariant.Ghost" Icon="x" AriaLabel="Close" OnClick="() => Pick(null)" />
+        </div>
+    }
+}
+
+@code {
+    // A laser game being played now. The kiosk reports it every second; Home shows it by the minute.
+    public sealed record HomeRunningGame(DateTime StartUtc, DateTime EndUtc, DateTime NowUtc)
+    {
+        public string Text => $"{Math.Max(1, (int)Math.Ceiling((EndUtc - NowUtc).TotalMinutes))} min left";
+    }
+
+    // One column of the phone board: a person, a gap, or (on a busy day) a whole position.
+    private sealed record Column(string Key, HomeShortName Name, string Describe, bool Warns, HomeRow? Row, HomePositionGroup? Group);
+
+    [Parameter, EditorRequired] public HomeDay Day { get; set; } = default!;
+    [Parameter, EditorRequired] public DateTime NowUtc { get; set; }
+    [Parameter, EditorRequired] public string DateText { get; set; } = string.Empty;
+    [Parameter] public string? ViewerId { get; set; }
+    [Parameter] public HomeRunningGame? Game { get; set; }
+    [Parameter] public bool IsChristmas { get; set; }
+
+    // Stands in for the location's name, where it can be changed.
+    [Parameter] public RenderFragment? LocationPicker { get; set; }
+
+    private HomeWindow _window = default!;
+    private List<HomeRow> _rows = [];
+    private List<Column> _columns = [];
+    private List<(string Label, List<HomeParty> Parties)> _partyRows = [];
+    private List<HomeLane<HomeParty>> _partyLanes = [];
+    private List<List<HomeChecklist>> _checklistLines = [];
+    private string? _picked;
+
+    private HomeBoard Board => Day.NextOpenDay ?? Day.Today;
+    private bool IsUpcoming => Day.NextOpenDay is not null;
+    private bool IsLive => !IsUpcoming;
+    private bool ShowsNow => IsLive && _window.Contains(NowUtc);
+
+    private string UpcomingTitle
+    {
+        get
+        {
+            DateOnly today = RotaTime.Today(NowUtc);
+            string date = Board.Date.ToString("dddd d MMMM", RotaFormat.Uk);
+            return Board.Date == today.AddDays(1) ? $"Tomorrow, {date}" : date;
+        }
+    }
+
+    private List<HomeParty> LaserToCome => [.. Board.Parties.Where(x => x.LaserTagUtc is DateTime at && (!IsLive || at > NowUtc))];
+
+    private bool HasAttention => Board.Gaps.Any(x => HomeDayRules.NeedsCover(x, NowUtc))
+        || (IsLive && (Board.Shifts.Any(IsLate) || Board.Checklists.Any(x => HomeDayRules.NeedsDoing(x, NowUtc))));
+
+    protected override void OnParametersSet()
+    {
+        _window = HomeDayRules.Window(Board);
+        _rows = HomeDayRules.Rows(Board);
+        _checklistLines = ChecklistLines();
+
+        _partyLanes = HomeDayRules.Lanes(Board.Parties, x => x.StartUtc, x => x.EndUtc);
+        _partyRows = [.. Board.Parties
+            .GroupBy(x => x.Room)
+            .OrderBy(x => x.Key is null)
+            .ThenBy(x => x.Key)
+            .SelectMany(room => HomeDayRules.Lanes(room, x => x.StartUtc, x => x.EndUtc)
+                .GroupBy(x => x.Lane)
+                .OrderBy(x => x.Key)
+                .Select(x => (room.Key ?? "Parties", x.Select(p => p.Item).ToList())))];
+
+        _columns = _rows.Count > HomeDayRules.MaxPersonColumns
+            ? [.. HomeDayRules.Groups(_rows).Select(ToColumn)]
+            : ToColumns(_rows);
+
+        if (_columns.All(x => x.Key != _picked))
+        {
+            _picked = null;
+        }
+    }
+
+    private Column ToColumn(HomePositionGroup group)
+    {
+        int people = group.Rows.Count(x => x.Gap is null);
+        bool open = group.Rows.Any(x => x.Gap is HomeGap gap && HomeDayRules.NeedsCover(gap, NowUtc));
+
+        return new Column(
+            $"position:{group.Position}",
+            new HomeShortName(group.Position, null),
+            $"{group.Position}, {people} {(people == 1 ? "person" : "people")}{(open ? ", someone needed" : "")}",
+            open || group.Rows.SelectMany(x => x.Shifts).Any(IsLate),
+            null,
+            group);
+    }
+
+    private List<Column> ToColumns(List<HomeRow> rows)
+    {
+        // "You" is left out, so nobody has an initial added because of a name that isn't shown.
+        Dictionary<string, HomeShortName> names = HomeDayRules.ShortNames(rows
+            .Where(x => x.Gap is null && x.Key != ViewerId)
+            .Select(x => (x.Key, x.Shifts[0].FirstName, x.Shifts[0].LastName, x.Shifts[0].Name)));
+
+        return [.. rows.Select(x => new Column(
+            x.Key,
+            x.Gap is not null ? new HomeShortName("Nobody", null) : x.Key == ViewerId ? new HomeShortName("You", null) : names[x.Key],
+            x.Gap is null ? string.Join(". ", x.Shifts.Select(ShiftTitle)) : GapTitle(x.Gap),
+            x.Gap is HomeGap gap ? HomeDayRules.NeedsCover(gap, NowUtc) : x.Shifts.Any(IsLate),
+            x,
+            null))];
+    }
+
+    private void Pick(string? key) => _picked = _picked == key ? null : key;
+
+    private bool IsLate(HomeShift shift) => IsLive && HomeDayRules.IsLate(shift, Board, NowUtc);
+    private bool IsOver(DateTime endUtc) => IsLive && endUtc <= NowUtc;
+    private bool IsShut(DateTime hour) => Board.OpensUtc is DateTime opens && Board.ClosesUtc is DateTime closes && (hour < opens || hour > closes);
+
+    // ---- Words -----------------------------------------------------------------------------------
+
+    private string NameOf(HomeRow row) => row.Gap is null && row.Key == ViewerId ? "You" : row.Name;
+
+    private static string Times(HomeRow row) => row.Gap is HomeGap gap
+        ? RotaFormat.TimeRange(gap.StartUtc, gap.EndUtc)
+        : string.Join(", ", row.Shifts.Select(x => RotaFormat.TimeRange(x.StartUtc, x.EndUtc)));
+
+    private static string HourLabel(DateTime hour) => RotaTime.ToVenueLocal(hour).ToString("HH", CultureInfo.InvariantCulture);
+
+    private static string Guests(HomeParty party) =>
+        $"{party.Children} {(party.IsPrivateHire ? party.Children == 1 ? "guest" : "guests" : party.Children == 1 ? "child" : "children")}";
+
+    private static string PartyDetail(HomeParty party) => party.HostName is null ? Guests(party) : $"{Guests(party)}, {party.HostName}";
+
+    // A two-hour party has room for a first name; the full one is in the tooltip.
+    private static string PartyShortDetail(HomeParty party) => party.HostName is null ? Guests(party) : $"{Guests(party)}, {party.HostName.Split(' ')[0]}";
+
+    private static string PartyTitle(HomeParty party) => string.Join(", ", new[]
+    {
+        party.Title, RotaFormat.TimeRange(party.StartUtc, party.EndUtc), party.Room, PartyDetail(party), party.Allergies
+    }.Where(x => x is not null));
+
+    private string ShiftTitle(HomeShift shift) =>
+        $"{(shift.UserId == ViewerId ? "You" : shift.Name)}, {shift.Position}, {RotaFormat.TimeRange(shift.StartUtc, shift.EndUtc)}{(IsLate(shift) ? ", not clocked in" : "")}";
+
+    private static string GapTitle(HomeGap gap) =>
+        $"Nobody on, {gap.Position}, {RotaFormat.TimeRange(gap.StartUtc, gap.EndUtc)}{(HomeDayRules.AskedText(gap) is string asked ? $", {asked}" : "")}";
+
+    private static string GapAction(HomeGap gap) => gap.AskedBy.Count > 0 ? "Review" : "Fill shift";
+
+    private static string ChecklistText(HomeChecklist checklist) =>
+        checklist.IsDone ? $"{checklist.Name} done" : $"{checklist.Name}, {checklist.Done} of {checklist.Total}";
+
+    // ---- Links -----------------------------------------------------------------------------------
+
+    private string RotaHref => $"/manage/rota?location={Day.LocationId}&date={Board.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&view=day";
+
+    private string GapHref(HomeGap gap) => gap.AskedBy.Count > 0 ? $"/manage/rota/requests?location={Day.LocationId}" : RotaHref;
+    private string ChecklistsHref => $"/manage/checklists/today?location={Day.LocationId}";
+
+    // ---- Computer: across, in percent ------------------------------------------------------------
+
+    private string Percent(DateTime utc) => Percent(_window.Percent(utc));
+    private string Inverse(DateTime utc) => Percent(100 - _window.Percent(utc));
+    private static string Percent(double value) => FormattableString.Invariant($"{value:0.####}%");
+    private static string Share(int part, int of) => Percent(100.0 * part / of);
+
+    private string Bar(DateTime startUtc, DateTime endUtc) =>
+        $"left:{Percent(startUtc)};width:{Percent(_window.Percent(endUtc) - _window.Percent(startUtc))}";
+
+    private bool EndsLate(HomeChecklist checklist) => _window.Percent(checklist.DueUtc) > 80;
+
+    // Two checklists due close together go on separate lines, so one name never covers another.
+    private List<List<HomeChecklist>> ChecklistLines()
+    {
+        List<List<HomeChecklist>> lines = [];
+
+        foreach (HomeChecklist checklist in Board.Checklists)
+        {
+            List<HomeChecklist>? line = lines.FirstOrDefault(x => LabelStart(checklist) >= LabelEnd(x[^1]));
+
+            if (line is null)
+            {
+                lines.Add([checklist]);
+            }
+            else
+            {
+                line.Add(checklist);
+            }
+        }
+
+        return lines;
+    }
+
+    // Roughly how much of the board a checklist's name takes up, in percent.
+    private static double LabelWidth(HomeChecklist checklist) => 4 + ChecklistText(checklist).Length * 0.85;
+    private double LabelStart(HomeChecklist checklist) => _window.Percent(checklist.DueUtc) - (EndsLate(checklist) ? LabelWidth(checklist) : 0);
+    private double LabelEnd(HomeChecklist checklist) => _window.Percent(checklist.DueUtc) + (EndsLate(checklist) ? 1 : LabelWidth(checklist));
+
+    // The words in a bar start at its left end. When that is where the line for the time is, they
+    // move to just after it, as long as there is room for them there.
+    private string? ClearOfNow(DateTime startUtc, DateTime endUtc)
+    {
+        const double words = 9;
+
+        double before = _window.Percent(NowUtc) - _window.Percent(startUtc);
+        double after = _window.Percent(endUtc) - _window.Percent(NowUtc);
+
+        return ShowsNow && before is > 0 and < words && after > words
+            ? $"padding-left:calc({Percent(100 * before / (before + after))} + 8px)"
+            : null;
+    }
+
+    private RenderFragment? Elapsed(DateTime startUtc, DateTime endUtc)
+    {
+        if (!IsLive || NowUtc <= startUtc)
+        {
+            return null;
+        }
+
+        double done = Math.Min(1, (NowUtc - startUtc) / (endUtc - startUtc)) * 100;
+        return @<i class="hb-elapsed" style="width:@Percent(done)"></i>;
+    }
+
+    // ---- Phone: down, in whole pixels ------------------------------------------------------------
+    // Whole numbers keep the edges of the columns and the line for the time on the same pixels.
+
+    private const int ColumnGap = 2;
+
+    private double PixelsPerMinute => (_window.Minutes > 600 ? 45 : 52) / 60.0;
+    private int Height => (int)Math.Round(_window.Minutes * PixelsPerMinute);
+    private int Y(DateTime utc) => (int)Math.Round(Math.Clamp((utc - _window.StartUtc).TotalMinutes, 0, _window.Minutes) * PixelsPerMinute);
+
+    // The phone's ClearOfNow: how far down to move words that are this many pixels tall.
+    private int? PushDown(DateTime startUtc, DateTime endUtc, int words)
+    {
+        int before = Y(NowUtc) - Y(startUtc);
+        int after = Y(endUtc) - Y(NowUtc);
+
+        return ShowsNow && before > 0 && before < words && after > words ? before : null;
+    }
+
+    // Beside parties the columns have a set width; with none they share the whole board.
+    private bool BesideParties => Board.Parties.Count > 0;
+
+    // With no parties and few people, a column is wide enough to hold its own name and times.
+    private bool ShowsNames => _columns.Count > 0 && (BesideParties || _columns.Count > 5 || _columns.Any(x => x.Group is not null));
+
+    private int ColumnWidth => _columns.Any(x => x.Group is not null)
+        ? Math.Min(38, 200 / _columns.Count - ColumnGap)
+        : _columns.Count switch { > 9 => 18, > 7 => 20, > 5 => 24, _ => 30 };
+
+    private int PartyRight => _columns.Count == 0 ? 0 : _columns.Count * (ColumnWidth + ColumnGap) + 6;
+
+    private int FromRight(int index) => (_columns.Count - 1 - index) * (ColumnWidth + ColumnGap);
+
+    private string BlockStyle(int index, DateTime startUtc, DateTime endUtc)
+    {
+        string across = BesideParties
+            ? $"right:{FromRight(index)}px;width:{ColumnWidth}px"
+            : $"left:{Share(index, _columns.Count)};width:calc({Share(1, _columns.Count)} - {ColumnGap}px)";
+
+        return $"top:{Y(startUtc)}px;height:{Y(endUtc) - Y(startUtc)}px;{across}";
+    }
+
+    // The middle of a column, measured from the right.
+    private string Middle(int index) => BesideParties
+        ? $"{FromRight(index) + ColumnWidth / 2}px"
+        : Percent(100.0 * (_columns.Count - index - 0.5) / _columns.Count);
+
+    // Names sit on two lines, so each can run over its neighbour's column - but not off the board.
+    private string NameStyle(int index)
+    {
+        int width = 2 * (ColumnWidth + ColumnGap) + 1;
+        bool last = index == _columns.Count - 1;
+
+        return BesideParties
+            ? $"right:{Middle(index)};max-width:{(last ? Math.Min(width, ColumnWidth + 18) : width)}px"
+            : $"right:{Middle(index)};max-width:{Share(last || index == 0 ? 1 : 2, _columns.Count)}";
+    }
+
+    private string LeadStyle(int index) => $"right:{Middle(index)};height:{Y(ColumnStart(_columns[index])) + 16}px";
+
+    private static DateTime ColumnStart(Column column) => column.Row?.StartUtc ?? column.Group!.Rows.Min(x => x.StartUtc);
+
+    private RenderFragment? ElapsedDown(DateTime startUtc, DateTime endUtc)
+    {
+        if (!IsLive || NowUtc <= startUtc)
+        {
+            return null;
+        }
+
+        int done = Y(NowUtc < endUtc ? NowUtc : endUtc) - Y(startUtc);
+        return @<i class="hb-elapsed" style="height:@(done)px"></i>;
+    }
+
+    private RenderFragment Head(bool showTime) =>
+        @<div class="hb-head">
+            <div>
+                <h1>@DateText</h1>
+                <p>
+                    @if (LocationPicker is not null)
+                    {
+                        @LocationPicker
+                    }
+                    else
+                    {
+                        <span class="hb-location">@Day.LocationName</span>
+                    }
+                    <span>@HomeDayRules.DescribeOpening(Day.Opening, NowUtc)</span>
+                    @if (Game is not null)
+                    {
+                        <span class="hb-head-game">Game, @Game.Text</span>
+                    }
+                </p>
+            </div>
+            @if (showTime)
+            {
+                <time aria-label="@($"The time is {RotaFormat.LocalTime(NowUtc)}")">@RotaFormat.LocalTime(NowUtc)</time>
+            }
+        </div>;
+}
