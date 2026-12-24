@@ -3910,6 +3910,19 @@ html[data-look="new"] .app-splash-spinner::before {
     color: var(--ly-text-3);
 }
 
+/* The title over the location, in the height of the buttons beside them. */
+.ly-bar-title--place { display: grid; grid-template-columns: minmax(0, auto) 1fr; gap: 0 8px; }
+
+.ly-bar-place {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.25;
+    color: var(--ly-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .ly-bar-period {
     position: relative;
     display: flex;
@@ -4063,6 +4076,7 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-bar-count { font-size: var(--ly-text-2xl); }
 
     .ly-bar-period,
+    .ly-bar-place,
     .ly-bar-filter,
     .ly-bar-main-short,
     .ly-bar-sheet-title,
@@ -4126,4 +4140,34 @@ html[data-look="new"] .app-splash-spinner::before {
     }
 
     .ly-bar-item { min-height: 38px; gap: 12px; font-size: var(--ly-text-md); }
+}
+
+/* A browser too old for popovers shows the filters and the menu in place. Left as they are, the closed
+   sheets would lie over the page and take every tap. */
+@supports not selector(:popover-open) {
+    .ly-bar { flex-wrap: wrap; }
+
+    .ly-bar .ly-bar-filter,
+    .ly-bar .ly-bar-more,
+    .ly-bar .ly-bar-done,
+    .ly-bar-period,
+    .ly-bar-sheet-title { display: none; }
+
+    .ly-bar-period-long { display: inline; }
+    .ly-bar-pop { position: static; width: auto; height: auto; background: none; overflow: visible; }
+    .ly-bar-view { order: 2; flex: 1 0 100%; }
+    .ly-bar-actions { order: 3; flex: 1 0 100%; flex-wrap: wrap; }
+
+    .ly-bar-pop > .ly-bar-sheet,
+    .ly-bar-menu > .ly-bar-sheet {
+        position: static;
+        width: auto;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        box-shadow: none;
+        overflow: visible;
+    }
 }
