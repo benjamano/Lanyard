@@ -1,22 +1,17 @@
 @* The signed-in staff home screen. Rendered by Pages/Staff/Home/Home.razor, which shows the public
    homepage instead to anyone who isn't signed in. Someone with a home-screen dashboard gets that;
-   everyone else gets the overview: their next shifts, their training, and anything waiting on them. *@
+   managers and admins get today at their location (HomeManager), and staff get their own day
+   (HomeStaff). *@
 
 @using Lanyard.App.Components.Layout.Staff.Shell
 @using Lanyard.App.Components.Dashboards
-@using Lanyard.App.Components.Rota
+@using Lanyard.Infrastructure.DTO.Scheduling
 @using Lanyard.Application.Services.Authentication
-@using Lanyard.Application.Services.Scheduling
-@using Lanyard.Application.Services.Training
-@using Microsoft.AspNetCore.Authorization
 @implements IDisposable
 
 @inject ISecurityService _securityService
 @inject IDashboardService _dashboardService
 @inject ILogger<StaffHome> _logger
-@inject ICompanyFeatureService _companyFeatureService
-@inject IRotaService _rotaService
-@inject ICourseAssignmentService _courseAssignmentService
 @inject ShellNavState _shell
 
 <PageTitle>Staff home</PageTitle>
@@ -46,215 +41,28 @@
 }
 else
 {
-    <div class="ly-container home @(ShowBadge ? "has-badge" : null)">
-        @* Staff on a phone get their badge instead of the greeting band (the CSS swaps them at phone
-           width); managers keep the band, whose summary carries their to-dos. *@
-        @if (ShowBadge)
+    <div class="ly-container">
+        @if (_scope is { IsAdmin: true } or { IsManager: true })
         {
-            <section class="home-badge-wrap" aria-label="Your badge">
-                <span class="home-badge-clip" aria-hidden="true"><LyMark /></span>
-                <a class="home-badge" href="/account/manage" aria-label="@($"{_userName}, open your account")">
-                    <span class="home-badge-slot" aria-hidden="true"></span>
-                    <span class="home-badge-photo" aria-hidden="true">@Initials</span>
-                    <span class="home-badge-name">@_userName</span>
-                    <span class="home-badge-role">@BadgeRole</span>
-                    <span class="home-badge-meta">
-                        <span class="home-badge-status @BadgeStatusClass">@BadgeStatus</span>
-                        @if (TodaysShift is PublishedShift today)
-                        {
-                            <span class="ly-num">@TimeRange(today)</span>
-                        }
-                        @if (_shell.LocationName is not null)
-                        {
-                            <span>@_shell.LocationName</span>
-                        }
-                    </span>
-                    @if (_shell.CompanyName is not null)
-                    {
-                        <span class="home-badge-company">@_shell.CompanyName</span>
-                    }
-                </a>
-            </section>
+            <HomeManager Scope="_scope" UserId="@_userId" NowUtc="_nowUtc" DateText="@DateText" IsChristmas="IsChristmas" />
         }
-
-        @* The greeting on the company's colour: the one place on Home that says whose Lanyard this is. *@
-        <section class="home-hero @(IsChristmas ? "has-scene" : null)" aria-labelledby="home-greeting">
-            @if (IsChristmas)
+        else if (_scope is not null)
+        {
+            <HomeStaff Scope="_scope" UserId="@_userId" UserName="@_userName" NowUtc="_nowUtc" DateText="@DateText" IsChristmas="IsChristmas" />
+        }
+        else if (_failed)
+        {
+            @if (_scopeError is not null)
             {
-                <Lanyard.App.Components.Seasonal.ChristmasScene />
+                <LyAlert Tone="LyTone.Danger" Title="@_scopeError">
+                    <LyButton Size="LySize.Small" Href="/logout?returnUrl=/">Sign in again</LyButton>
+                </LyAlert>
             }
-            <div class="home-hero-text">
-                <div class="home-hero-eyebrow">
-                    <span class="ly-num">@DateText</span>
-                    @if (_shell.LocationName is not null)
-                    {
-                        <span>@_shell.LocationName</span>
-                    }
-                </div>
-                <h1 class="home-hero-title" id="home-greeting">@Greeting@(FirstName is null ? "" : $", {FirstName}")</h1>
-                <p class="home-hero-summary">@Summary</p>
-            </div>
-            <div class="home-hero-clock ly-num" aria-label="@($"The time is {_now:HH:mm}")">@_now.ToString("HH:mm")</div>
-        </section>
-
-        <div class="ly-grid ly-grid--4 home-stats">
-            @if (_showShifts)
+            else
             {
-                <LyStat Label="Next shift" Icon="calendar" Href="/rota" Loading="_loading">
-                    <Value>@(NextShift is PublishedShift next ? DayLabel(next.StartUtc) : "None")</Value>
-                    <Hint>@(NextShift is PublishedShift n ? $"{TimeRange(n)}{(n.PositionName is null ? "" : $", {n.PositionName}")}" : null)</Hint>
-                </LyStat>
-                <LyStat Label="Hours this week" Icon="clock" Href="/rota" Loading="_loading">
-                    <Value>@HoursThisWeek.ToString("0.#")<span class="home-unit">h</span></Value>
-                    <Hint>@ShiftsThisWeek @(ShiftsThisWeek == 1 ? "shift" : "shifts") Mon–Sun</Hint>
-                </LyStat>
+                <LyAlert Tone="LyTone.Danger" Title="Home couldn't be loaded">Reload the page to try again.</LyAlert>
             }
-            @if (_showTraining)
-            {
-                <LyStat Label="Training to do" Icon="graduation-cap" Href="/training" Loading="_loading">
-                    <Value>@_training.Count</Value>
-                    <Hint>@(OverdueTraining > 0 ? $"{OverdueTraining} overdue" : _training.Count == 0 ? "None to do" : "None overdue")</Hint>
-                </LyStat>
-            }
-            @if (ChatLink is NavItem chat)
-            {
-                <LyStat Label="Unread messages" Icon="messages-square" Href="/chat">
-                    <Value><LyRoll>@chat.Count</LyRoll></Value>
-                </LyStat>
-            }
-        </div>
-
-        <div class="home-columns">
-            <div class="ly-stack">
-                @if (_showShifts)
-                {
-                    <LyCard Title="Upcoming shifts" Flush="true">
-                        <Actions>
-                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/rota">All shifts</LyButton>
-                        </Actions>
-                        <ChildContent>
-                            @if (_loading)
-                            {
-                                <div class="home-skeletons">
-                                    <span class="ly-skeleton"></span><span class="ly-skeleton"></span><span class="ly-skeleton"></span>
-                                </div>
-                            }
-                            else if (!Upcoming.Any())
-                            {
-                                <div class="home-empty">
-                                    <span>No shifts coming up</span>
-                                    <LyButton Href="/rota/open" Size="LySize.Small">Open shifts</LyButton>
-                                </div>
-                            }
-                            else
-                            {
-                                <ul class="ly-list">
-                                    @foreach (PublishedShift shift in Upcoming.Take(6))
-                                    {
-                                        DateTime local = RotaTime.ToVenueLocal(shift.StartUtc);
-                                        <li>
-                                            <a class="ly-list-row" href="/rota">
-                                                <span class="home-date theme-colour" style="@PositionColours.CssVariables(shift.PositionColorIndex)">
-                                                    <span class="home-date-day">@local.ToString("ddd")</span>
-                                                    <span class="home-date-num ly-num">@local.Day</span>
-                                                </span>
-                                                <span class="ly-list-main">
-                                                    <span class="ly-list-title d-block">@TimeRange(shift)</span>
-                                                    <span class="ly-list-meta d-block">@(shift.PositionName ?? "No position")@(shift.LocationName is null ? "" : $", {shift.LocationName}")</span>
-                                                </span>
-                                                @if (RotaTime.LocalDate(shift.StartUtc) == Today)
-                                                {
-                                                    <LyBadge Tone="LyTone.Accent" Dot="true">Today</LyBadge>
-                                                }
-                                                <span class="home-hours ly-num">@shift.PaidHours.ToString("0.#")h</span>
-                                            </a>
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                        </ChildContent>
-                    </LyCard>
-                }
-
-                @if (QuickLinks.Count > 0)
-                {
-                    <section aria-labelledby="home-jump">
-                        <h2 class="ly-section-title" id="home-jump">Shortcuts</h2>
-                        <div class="ly-grid ly-grid--3">
-                            @foreach (NavItem link in QuickLinks)
-                            {
-                                <a class="ly-card ly-card--interactive home-tile" href="@link.Href">
-                                    <span class="home-tile-icon"><LyIcon Name="@link.Icon" Size="18" /></span>
-                                    <span class="home-tile-label">@link.Label</span>
-                                    <LyIcon Name="arrow-up-right" Size="14" Class="home-tile-arrow" />
-                                </a>
-                            }
-                        </div>
-                    </section>
-                }
-            </div>
-
-            <div class="ly-stack">
-                @if (Attention.Count > 0)
-                {
-                    <LyCard Title="Needs your attention" Flush="true" Class="home-attention">
-                        <ul class="ly-list">
-                            @foreach ((NavItem item, string? area) in Attention)
-                            {
-                                <li>
-                                    <a class="ly-list-row" href="@item.Href">
-                                        <span class="home-attention-count ly-num">@item.Count</span>
-                                        <span class="ly-list-main">
-                                            <span class="ly-list-title d-block">@item.Label</span>
-                                            <span class="ly-list-meta d-block">@(item.CountLabel ?? area)</span>
-                                        </span>
-                                        <LyIcon Name="chevron-right" Size="16" />
-                                    </a>
-                                </li>
-                            }
-                        </ul>
-                    </LyCard>
-                }
-
-                @if (_showTraining)
-                {
-                    <LyCard Title="My training" Flush="true">
-                        <Actions>
-                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/training">All training</LyButton>
-                        </Actions>
-                        <ChildContent>
-                            @if (_loading)
-                            {
-                                <div class="home-skeletons">
-                                    <span class="ly-skeleton"></span><span class="ly-skeleton"></span>
-                                </div>
-                            }
-                            else if (_training.Count == 0)
-                            {
-                                <p class="home-empty">No training to do</p>
-                            }
-                            else
-                            {
-                                <ul class="ly-list">
-                                    @foreach (CourseAssignment assignment in _training.Take(5))
-                                    {
-                                        <li>
-                                            <a class="ly-list-row" href="@($"/training/{assignment.Id}")">
-                                                <span class="ly-list-main">
-                                                    <span class="ly-list-title d-block">@assignment.Course?.Name</span>
-                                                    <span class="ly-list-meta d-block">@(assignment.DueDate is DateTime due ? $"Due {RotaTime.ToVenueLocal(due):d MMM}" : "No due date")</span>
-                                                </span>
-                                                <LyBadge Tone="@TrainingTone(assignment)" Dot="true">@assignment.GetStatusLabel()</LyBadge>
-                                            </a>
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                        </ChildContent>
-                    </LyCard>
-                }
-            </div>
-        </div>
+        }
     </div>
 }
 
@@ -282,164 +90,32 @@ else
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool HomeScreenIsOrganisationDefault { get; set; }
 
-    // Not persisted: they're cached lookups, and a stale prerender value would show a module the
-    // company has just lost.
-    private bool _showTraining;
-    private bool _showShifts;
-
-    // The overview. Loaded on both the prerender and interactive passes; both are small queries.
-    private bool _loading = true;
-    private List<PublishedShift> _shifts = [];
-    private List<CourseAssignment> _training = [];
-    private string? _userName;
-    private DateTime _now = RotaTime.ToVenueLocal(DateTime.UtcNow);
+    private LocationScope? _scope;
+    private string _userId = string.Empty;
+    private string _userName = string.Empty;
+    private bool _failed;
+    private string? _scopeError;
+    private DateTime _nowUtc = DateTime.UtcNow;
     private PeriodicTimer? _clockTimer;
     private CancellationTokenSource? _clockCancellation;
 
-    private DateOnly Today => DateOnly.FromDateTime(_now);
-
-    // The phone badge: for staff (not managers or admins) once their name is known.
-    private bool ShowBadge => _shell.RoleLabel == "Staff" && !string.IsNullOrWhiteSpace(_userName);
-
-    private string Initials => string.Concat((_userName ?? string.Empty)
-        .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
-
-    private string BadgeRole => TodaysShift?.PositionName ?? NextShift?.PositionName ?? "Staff";
-
-    private string BadgeStatus => TodaysShift switch
-    {
-        null => "Not on today",
-        PublishedShift s when DateTime.UtcNow < s.StartUtc => "On today",
-        PublishedShift s when DateTime.UtcNow < s.EndUtc => "On shift",
-        _ => "Done for today"
-    };
-
-    private string BadgeStatusClass => BadgeStatus == "On shift" ? "is-on" : string.Empty;
-
-    private string Greeting => _now.Hour switch
-    {
-        < 12 => "Good morning",
-        < 18 => "Good afternoon",
-        _ => "Good evening"
-    };
-
     private bool IsChristmas => _shell.Season == SeasonalTheme.Christmas;
 
-    private string DateText => IsChristmas && _now is { Month: 12, Day: 24 or 25 }
-        ? _now.Day == 24 ? "Christmas Eve" : "Christmas Day"
-        : _now.ToString("dddd d MMMM");
-
-    private string? FirstName => string.IsNullOrWhiteSpace(_userName) ? null : _userName.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
-
-    // Shifts not yet over. _shifts also holds earlier this week, for the hours total.
-    private IEnumerable<PublishedShift> Upcoming => _shifts.Where(x => x.EndUtc > DateTime.UtcNow);
-
-    private PublishedShift? NextShift => Upcoming.FirstOrDefault();
-
-    // With two shifts in a day: the one under way or still to come, else the last one (done).
-    private PublishedShift? TodaysShift
+    private string DateText
     {
         get
         {
-            List<PublishedShift> today = _shifts.Where(x => RotaTime.LocalDate(x.StartUtc) == Today).ToList();
-            return today.FirstOrDefault(x => x.EndUtc > DateTime.UtcNow) ?? today.LastOrDefault();
+            DateTime now = RotaTime.ToVenueLocal(_nowUtc);
+
+            return IsChristmas && now is { Month: 12, Day: 24 or 25 }
+                ? now.Day == 24 ? "Christmas Eve" : "Christmas Day"
+                : now.ToString("dddd d MMMM", RotaFormat.Uk);
         }
     }
-
-    private IEnumerable<PublishedShift> ThisWeek
-    {
-        get
-        {
-            DateOnly weekStart = RotaTime.GetWeekStart(Today);
-            return _shifts.Where(x => RotaTime.LocalDate(x.StartUtc) is DateOnly d && d >= weekStart && d < weekStart.AddDays(7));
-        }
-    }
-
-    private decimal HoursThisWeek => ThisWeek.Sum(x => x.PaidHours);
-    private int ShiftsThisWeek => ThisWeek.Count();
-    private int OverdueTraining => _training.Count(x => x.GetStatus() == CourseAssignmentStatus.Overdue);
-
-    private string Summary
-    {
-        get
-        {
-            if (_loading)
-            {
-                return "\u00A0";
-            }
-
-            List<string> parts = [];
-
-            if (_showShifts)
-            {
-                parts.Add(TodaysShift switch
-                {
-                    null => "You're not on the rota today",
-                    PublishedShift done when done.EndUtc <= DateTime.UtcNow => "Your shift today is done",
-                    PublishedShift today => $"You're working {TimeRange(today)} today"
-                });
-            }
-
-            if (_showTraining && _training.Count > 0)
-            {
-                parts.Add($"{_training.Count} training {(_training.Count == 1 ? "course" : "courses")} to finish");
-            }
-
-            int waiting = Attention.Sum(x => x.Item.Count);
-
-            if (waiting > 0)
-            {
-                parts.Add($"{waiting} {(waiting == 1 ? "thing needs" : "things need")} your attention");
-            }
-
-            return parts.Count == 0 ? "Nothing needs your attention today." : string.Join(". ", parts) + ".";
-        }
-    }
-
-    private NavItem? ChatLink => _shell.AllLinks().Select(x => x.Item).FirstOrDefault(x => x.Href == "/chat");
-
-    // Everything in the navigation with a count on it, other than chat (which has its own tile).
-    private List<(NavItem Item, string? Area)> Attention =>
-        _shell.AllLinks()
-            .Where(x => x.Item.Count > 0 && x.Item.Href != "/chat")
-            .Select(x => (x.Item, x.Group?.Label ?? x.Section.Title))
-            .ToList();
-
-    // The pages most people jump to: their own work first, then the management pages they run.
-    private List<NavItem> QuickLinks =>
-        _shell.Sections
-            .Where(s => s.Title is not null)
-            .SelectMany(s => s.Items)
-            .Select(i => i.IsGroup ? i.Children![0] with { Icon = i.Icon, Label = i.Children![0].Label } : i)
-            .Where(i => i.Href is not "/rota" and not "/training")
-            .DistinctBy(i => i.Href)
-            .Take(6)
-            .ToList();
-
-    private static string DayLabel(DateTime startUtc)
-    {
-        DateOnly date = RotaTime.LocalDate(startUtc);
-        DateOnly today = RotaTime.Today(DateTime.UtcNow);
-
-        return date == today ? "Today" : date == today.AddDays(1) ? "Tomorrow" : RotaTime.ToVenueLocal(startUtc).ToString("ddd d MMM");
-    }
-
-    private static string TimeRange(PublishedShift shift) =>
-        $"{RotaTime.ToVenueLocal(shift.StartUtc):HH:mm}–{RotaTime.ToVenueLocal(shift.EndUtc):HH:mm}";
-
-    private static LyTone TrainingTone(CourseAssignment assignment) => assignment.GetStatus() switch
-    {
-        CourseAssignmentStatus.Overdue => LyTone.Danger,
-        CourseAssignmentStatus.InProgress => LyTone.Info,
-        CourseAssignmentStatus.Completed => LyTone.Success,
-        _ => LyTone.Neutral
-    };
 
     protected override async Task OnInitializedAsync()
     {
         _shell.Changed += OnShellChanged;
-        _showTraining = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.Training);
-        _showShifts = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.StaffScheduling);
 
         if (Initialized)
         {
@@ -452,60 +128,30 @@ else
 
         if (_homeScreenDashboard is null)
         {
-            await LoadOverviewAsync();
+            await LoadPersonAsync();
             StartClock();
         }
     }
 
-    private async Task LoadOverviewAsync()
+    private async Task LoadPersonAsync()
     {
-        _userName = await _securityService.GetCurrentUserName();
+        _userName = await _securityService.GetCurrentUserName() ?? string.Empty;
         Result<string> userId = await _securityService.GetCurrentUserIdAsync();
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
 
-        if (!userId.IsSuccess || string.IsNullOrEmpty(userId.Data))
+        if (!userId.IsSuccess || string.IsNullOrEmpty(userId.Data) || !scope.IsSuccess || scope.Data is null)
         {
-            _loading = false;
+            _logger.LogWarning("Failed to work out who is looking at Home: {Error}", userId.Error ?? scope.Error);
+            _failed = true;
+            _scopeError = userId.IsSuccess ? scope.Error : null;
             return;
         }
 
-        if (_showShifts)
-        {
-            DateTime from = RotaTime.StartOfDayUtc(RotaTime.GetWeekStart(Today));
-            Result<List<PublishedShift>> shifts = await _rotaService.GetPublishedShiftsForUserAsync(userId.Data, from, DateTime.UtcNow.AddDays(14));
-
-            if (shifts.IsSuccess && shifts.Data is not null)
-            {
-                // The week so far counts towards the hours; the list only shows what's still to come.
-                _shifts = shifts.Data.OrderBy(x => x.StartUtc).ToList();
-            }
-            else
-            {
-                _logger.LogWarning("Failed to load upcoming shifts for the home page: {Error}", shifts.Error);
-            }
-        }
-
-        if (_showTraining)
-        {
-            Result<List<CourseAssignment>> assignments = await _courseAssignmentService.GetAssignmentsForUserAsync(userId.Data);
-
-            if (assignments.IsSuccess && assignments.Data is not null)
-            {
-                _training = assignments.Data
-                    .Where(x => x.GetStatus() != CourseAssignmentStatus.Completed)
-                    .OrderByDescending(x => x.GetStatus() == CourseAssignmentStatus.Overdue)
-                    .ThenBy(x => x.DueDate ?? DateTime.MaxValue)
-                    .ToList();
-            }
-            else
-            {
-                _logger.LogWarning("Failed to load training for the home page: {Error}", assignments.Error);
-            }
-        }
-
-        _loading = false;
+        _userId = userId.Data;
+        _scope = scope.Data;
     }
 
-    // The clock and greeting move on by the minute; nothing else on the page needs to.
+    // Home moves on by the minute: the line for the time, "you start in", what's late.
     private void StartClock()
     {
         if (_clockTimer is not null)
@@ -523,14 +169,14 @@ else
             {
                 while (await _clockTimer.WaitForNextTickAsync(token))
                 {
-                    DateTime now = RotaTime.ToVenueLocal(DateTime.UtcNow);
+                    DateTime now = DateTime.UtcNow;
 
-                    if (now.Minute == _now.Minute && now.Hour == _now.Hour)
+                    if (now.Minute == _nowUtc.Minute && now.Hour == _nowUtc.Hour)
                     {
                         continue;
                     }
 
-                    _now = now;
+                    _nowUtc = now;
                     await InvokeAsync(StateHasChanged);
                 }
             }
@@ -541,7 +187,7 @@ else
         });
     }
 
-    // The attention list and chat count come from the navigation, which fills in after this page.
+    // The counts and links come from the navigation, which fills in after this page.
     private void OnShellChanged() => _ = InvokeAsync(StateHasChanged);
 
     public void Dispose()
