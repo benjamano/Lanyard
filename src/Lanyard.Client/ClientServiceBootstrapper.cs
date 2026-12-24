@@ -73,6 +73,7 @@ public static class ClientServiceBootstrapper
         services.AddSingleton<IProjectionProgramsService, ProjectionProgramsService>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IKioskOfflineCache, KioskOfflineCache>();
+        services.AddSingleton<Lanyard.Shared.Music.NextSongChooser>();
         services.AddSingleton<IOfflineMusicService, OfflineMusicService>();
         services.AddSingleton<KioskConnectivityMonitor>();
         services.AddSingleton<DmxController, DmxController>();

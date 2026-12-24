@@ -201,7 +201,7 @@
     font-size: var(--fontSizeBase200);
 }
 
-/* The chart draws its slanted date labels and its legend below its own 240px box, so leave room
+/* The chart draws its date labels and its legend below its own 240px box, so leave room
    for them inside the card; without this they sit on top of whatever comes next. */
 .insights-chart {
     padding-bottom: 44px;
@@ -219,8 +219,8 @@
 }
 
 /* Preview look. The container sets the width; tiles and cards use Lanyard surfaces; the hints
-   under card titles go (they're in Insights help); flagged hours are plain rows with the ▲ / ▼
-   glyph in the status colour, in place of a coloured edge. */
+   under card titles and figures go (they're in Insights help); flagged hours are plain rows with the
+   flag icon in the status colour, in place of a coloured edge. */
 .insights-new {
     padding: 0;
     gap: 20px;
@@ -230,7 +230,8 @@
     margin-bottom: 0;
 }
 
-.insights-new .insights-card-hint {
+.insights-new .insights-card-hint,
+.insights-new .insights-kpi-note.is-definition {
     display: none;
 }
 
@@ -305,4 +306,10 @@
     html[data-look="new"] .insights-kpis:has(> :nth-child(7)) {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
+}
+
+/* Fluent's own field margin would push the date boxes up from the buttons beside them. */
+.insights-new .insights-toolbar ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
 }

@@ -5,13 +5,13 @@
 @using Lanyard.App.Components.Help.Account
 
 <HelpPage AreaKey="@HelpRegistry.Account">
-    <FluentTab Id="help-details" Header="Your details" IconStart="@(new Icons.Regular.Size16.Person())">
+    <LySection Id="help-details" Label="Your details" Icon="@(new Icons.Regular.Size16.Person())">
         <AccountDetailsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-notifications" Header="Notifications" IconStart="@(new Icons.Regular.Size16.Alert())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-notifications" Label="Notifications" Icon="@(new Icons.Regular.Size16.Alert())" Deferred="true">
         <NotificationsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-sign-in" Header="Signing in securely" IconStart="@(new Icons.Regular.Size16.ShieldLock())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-sign-in" Label="Signing in securely" Icon="@(new Icons.Regular.Size16.ShieldLock())" Deferred="true">
         <SignInHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

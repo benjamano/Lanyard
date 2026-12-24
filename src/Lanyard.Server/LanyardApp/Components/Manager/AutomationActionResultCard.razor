@@ -4,7 +4,7 @@
 <div class="automation-action-result">
     @if (Success)
     {
-        <FluentIcon Value="@(new Icons.Regular.Size20.CheckmarkCircle())" Color="Color.Success" aria-label="Passed" />
+        <FluentIcon Value="@(new Icons.Regular.Size20.CheckmarkCircle())" Color="Color.Success" aria-label="Worked" />
     }
     else
     {
@@ -18,7 +18,7 @@
         }
         @if (!Success && !string.IsNullOrEmpty(Error))
         {
-            <div class="automation-action-result-error">@Error</div>
+            <div class="automation-action-result-error">@FriendlyError</div>
         }
     </div>
 </div>
@@ -35,4 +35,8 @@
 
     [Parameter]
     public string? Error { get; set; }
+
+    // Stored by the action executors, and already in the log for past runs, so it's put into plain
+    // words here rather than where it's written.
+    private string? FriendlyError => Error == "Client not connected" ? "The kiosk wasn't connected." : Error;
 }

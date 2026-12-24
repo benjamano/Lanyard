@@ -33,6 +33,17 @@
     font-weight: 600;
 }
 
+.allowance-mode {
+    display: grid;
+    flex: 0 0 170px;
+    min-width: 0;
+}
+
+.allowance-error {
+    color: var(--colorPaletteRedForeground1);
+    font-size: 0.9rem;
+}
+
 .allowance-unit,
 .allowance-hint {
     color: var(--colorNeutralForeground3);
@@ -42,5 +53,9 @@
 @media (max-width: 520px) {
     .allowance-type {
         flex-basis: 100%;
+    }
+
+    .allowance-mode {
+        flex: 1 1 150px;
     }
 }

@@ -7,11 +7,6 @@
     <ChildContent>
         <div class="camera-dialog">
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="14px" Class="w-100">
-            <FluentText>
-                Watch a camera plugged into <strong>@ClientName</strong> live. Nothing is recorded, and
-                any kiosk already showing this camera carries on as normal.
-            </FluentText>
-
             @if (_devices.Count > 1)
             {
                 <FluentSelect TOption="string" TValue="string" Label="Camera" Class="camera-picker"
@@ -38,7 +33,7 @@
             else if (_devices.Count == 0)
             {
                 <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    @ClientName hasn't reported any cameras. Plug one in and restart the Lanyard Client to see it here.
+                    @ClientName hasn't reported any cameras. Plug one in and restart the kiosk to see it here.
                 </FluentMessageBar>
             }
             else if (!string.IsNullOrEmpty(_selectedDevice))
@@ -50,7 +45,7 @@
                 @if (_live)
                 {
                     <FluentText Size="TextSize.Size200" Class="camera-name">
-                        Live · video only, no sound
+                        Live, video only
                     </FluentText>
                 }
             }
@@ -58,9 +53,7 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton OnClick="@CloseAsync">Close</FluentButton>
-        </FluentStack>
+        <FluentButton OnClick="@CloseAsync">Close</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

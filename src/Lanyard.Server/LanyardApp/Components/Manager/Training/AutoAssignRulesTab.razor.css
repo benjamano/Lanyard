@@ -1,0 +1,54 @@
+.auto-assign-rules-tab {
+    max-width: 640px;
+}
+
+.auto-assign-head,
+.auto-assign-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.auto-assign-head {
+    padding: 12px 0 8px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--colorNeutralForeground3);
+}
+
+.auto-assign-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.auto-assign-row {
+    min-height: 48px;
+    padding: 6px 0;
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+.auto-assign-course {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.auto-assign-name {
+    overflow-wrap: anywhere;
+}
+
+.auto-assign-owner {
+    font-size: 0.8125rem;
+    color: var(--colorNeutralForeground3);
+}
+
+.auto-assign-switch {
+    flex-shrink: 0;
+}
+
+.auto-assign-switch ::deep fluent-field {
+    margin: 0;
+}

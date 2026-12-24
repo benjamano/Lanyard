@@ -4,48 +4,83 @@
 
 @inject ITimeEntryService _timeEntryService
 
-@if (entries is null)
+@* The time someone has clocked, week by week. Collapsible (My shifts in the new look) puts it behind
+   one row with the total, closed until it's pressed. *@
+@if (Collapsible)
 {
-    <LyLoading Card="true">
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
-    </LyLoading>
-}
-else if (entries.Count == 0)
-{
-    <FluentCard Height="auto">
-        <FluentText>You haven't clocked any time in the last @Weeks weeks.</FluentText>
-    </FluentCard>
+    <section class="my-hours-card">
+        <button type="button" class="my-hours-toggle" aria-expanded="@(isOpen ? "true" : "false")" aria-controls="my-hours-weeks"
+                @onclick="() => isOpen = !isOpen">
+            <LyIcon Name="clock" Size="18" />
+            <span class="my-hours-toggle-label">Hours worked</span>
+            @if (entries is not null)
+            {
+                <span class="my-hours-toggle-total">@RotaFormat.Hours(Total(entries)) in @Weeks weeks</span>
+            }
+            <LyIcon Name="@(isOpen ? "chevron-up" : "chevron-down")" Size="18" />
+        </button>
+        <div id="my-hours-weeks" class="my-hours-body" hidden="@(!isOpen)">
+            @WeekList
+        </div>
+    </section>
 }
 else
 {
-    <div class="my-hours">
-        @foreach (IGrouping<DateOnly, TimeEntry> week in entries.GroupBy(e => RotaTime.GetWeekStart(RotaTime.LocalDate(e.ClockInUtc))))
-        {
-            <section class="my-hours-week">
-                <div class="my-hours-week-header">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Week of @week.Key.ToString("d MMMM", RotaFormat.Uk)</FluentText>
-                    <FluentText Class="my-hours-total">@RotaFormat.Hours(Math.Round(week.Sum(e => e.ClockedHours ?? 0), 2))</FluentText>
-                </div>
-                @foreach (TimeEntry entry in week)
-                {
-                    <div class="my-hours-entry">
-                        <div class="my-hours-day">@RotaTime.LocalDate(entry.ClockInUtc).DayLabel()</div>
-                        <div class="my-hours-times">
-                            @(entry.ClockOutUtc is DateTime outUtc ? RotaFormat.TimeRange(entry.ClockInUtc, outUtc) : $"{RotaFormat.LocalTime(entry.ClockInUtc)} – now")
-                            <span class="my-hours-meta">@entry.Location?.Name</span>
-                        </div>
-                        <FluentBadge Appearance="BadgeAppearance.Filled" Color="@StatusColor(entry)">@StatusText(entry)</FluentBadge>
-                    </div>
-                }
-            </section>
-        }
-    </div>
+    @WeekList
 }
 
 @code {
+    [Parameter]
+    public bool Collapsible { get; set; }
+
+    private bool isOpen;
+
+    private RenderFragment WeekList => __builder =>
+    {
+        @if (entries is null)
+        {
+            <LyLoading Card="true">
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                    <FluentSpinner />
+                    <FluentText>Loading...</FluentText>
+                </FluentStack>
+            </LyLoading>
+        }
+        else if (entries.Count == 0)
+        {
+            <FluentCard Height="auto">
+                <FluentText>You haven't clocked any time in the last @Weeks weeks.</FluentText>
+            </FluentCard>
+        }
+        else
+        {
+            <div class="my-hours">
+                @foreach (IGrouping<DateOnly, TimeEntry> week in entries.GroupBy(e => RotaTime.GetWeekStart(RotaTime.LocalDate(e.ClockInUtc))))
+                {
+                    <section class="my-hours-week">
+                        <div class="my-hours-week-header">
+                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Week of @week.Key.ToString("d MMMM", RotaFormat.Uk)</FluentText>
+                            <FluentText Class="my-hours-total">@RotaFormat.Hours(Total(week))</FluentText>
+                        </div>
+                        @foreach (TimeEntry entry in week)
+                        {
+                            <div class="my-hours-entry">
+                                <div class="my-hours-day">@RotaTime.LocalDate(entry.ClockInUtc).DayLabel()</div>
+                                <div class="my-hours-times">
+                                    @(entry.ClockOutUtc is DateTime outUtc ? RotaFormat.TimeRange(entry.ClockInUtc, outUtc) : $"{RotaFormat.LocalTime(entry.ClockInUtc)} – now")
+                                    <span class="my-hours-meta">@entry.Location?.Name</span>
+                                </div>
+                                <FluentBadge Appearance="BadgeAppearance.Filled" Color="@entry.StatusColor()">@entry.StatusLabel()</FluentBadge>
+                            </div>
+                        }
+                    </section>
+                }
+            </div>
+        }
+    };
+
+    private static decimal Total(IEnumerable<TimeEntry> worked) => Math.Round(worked.Sum(e => e.ClockedHours ?? 0), 2);
+
     [Parameter]
     public int Weeks { get; set; } = 3;
 
@@ -67,20 +102,4 @@ else
         Result<List<TimeEntry>> result = await _timeEntryService.GetEntriesForUserAsync(user.Data, from, today);
         entries = result.IsSuccess ? result.Data ?? [] : [];
     }
-
-    private static string StatusText(TimeEntry entry) => entry switch
-    {
-        { IsOpen: true } => "On the clock",
-        { IsApproved: true } => "Approved",
-        { NeedsReview: true } => "Being checked",
-        _ => "Awaiting approval"
-    };
-
-    private static BadgeColor StatusColor(TimeEntry entry) => entry switch
-    {
-        { IsOpen: true } => BadgeColor.Informative,
-        { IsApproved: true } => BadgeColor.Success,
-        { NeedsReview: true } => BadgeColor.Warning,
-        _ => BadgeColor.Brand
-    };
 }

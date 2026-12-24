@@ -12,7 +12,7 @@
     </TitleTemplate>
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
-            <FluentMessageBar Intent="MessageBarIntent.Warning">
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
                 Save these codes somewhere safe. Each one can be used once to sign in if you lose access to your
                 authenticator app or email. They won't be shown again.
             </FluentMessageBar>
@@ -23,17 +23,12 @@
                     <span>@recoveryCode</span>
                 }
             </div>
-
-            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6">
-                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Copy())" OnClick="CopyCodes">
-                    Copy codes
-                </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CloseDialog">
-                    I've saved these
-                </FluentButton>
-            </FluentStack>
         </FluentStack>
     </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CloseDialog">Done</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="CopyCodes">Copy codes</FluentButton>
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -49,11 +44,11 @@
 
         if (success)
         {
-            ToastService.ShowSuccess("Recovery codes copied to clipboard.");
+            ToastService.ShowSuccess("Recovery codes copied.");
         }
         else
         {
-            ToastService.ShowError("Could not copy the codes. Your browser may be blocking clipboard access.");
+            ToastService.ShowError("Couldn't copy the codes. Your browser may be blocking clipboard access.");
         }
     }
 

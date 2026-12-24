@@ -135,7 +135,7 @@
     {
         if (s.OverrideUntilUtc is DateTime resumes)
         {
-            return $"Changed by hand · schedule takes over again {When(resumes, "at")}";
+            return $"Changed by hand, schedule takes over again {When(resumes, "at")}";
         }
 
         string until = s.NextChangeUtc is DateTime next ? $" until {When(next, null)}" : "";

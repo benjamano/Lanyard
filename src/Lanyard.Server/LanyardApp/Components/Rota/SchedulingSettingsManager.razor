@@ -124,13 +124,13 @@
             </ChildContent>
         </LySettingsSection>
 
-        <LySaveBar Dirty="@IsDirty" Saving="@isSaving" OnSave="@SaveAsync" OnDiscard="@Discard" SaveLabel="Save settings" />
-
         <LySettingsSection Title="Default contract requirements">
             <ChildContent>
                 <ContractRequirementEditor CompanyId="@CompanyId" />
             </ChildContent>
         </LySettingsSection>
+
+        <LySaveBar Dirty="@IsDirty" Saving="@isSaving" OnSave="@SaveAsync" OnDiscard="@Discard" SaveLabel="Save settings" />
     }
 }
 else
@@ -357,7 +357,7 @@ else
 
         if (loadFailed)
         {
-            _toastService.ShowError($"Failed to load rota settings: {result.Error}");
+            _toastService.ShowError($"Couldn't load rota settings: {result.Error}");
             settings = new CompanySchedulingSettings { CompanyId = CompanyId };
         }
         else
@@ -409,7 +409,7 @@ else
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
             isSaving = false;
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
             return;
         }
 
@@ -438,7 +438,7 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to save rota settings: {result.Error}");
+            _toastService.ShowError($"Couldn't save rota settings: {result.Error}");
             return;
         }
 

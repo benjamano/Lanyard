@@ -51,7 +51,7 @@ public static class DashboardWidgetCatalog
             WidgetCategory.General, () => new Icons.Regular.Size20.Clock(), () => new DigitalClockWidget(), typeof(RenderDigitalClockWidget), typeof(DigitalClockWidgetSettings)),
         new(WidgetType.TextArea, "Text", "Formatted text: notices, instructions, prices.",
             WidgetCategory.General, () => new Icons.Regular.Size20.TextAddT(), () => new TextAreaWidget(), typeof(RenderTextAreaWidget), typeof(TextAreaWidgetSettings)),
-        new(WidgetType.Button, "Button", "Starts, skips or stops a projection program on a kiosk.",
+        new(WidgetType.Button, "Button", "Starts, skips or stops a show on a kiosk.",
             WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.FlashPlay(), () => new ButtonWidget(), typeof(RenderButtonWidget), typeof(ButtonWidgetSettings)),
         new(WidgetType.ProjectionStatus, "Projection status", "What a kiosk is projecting right now, with optional controls.",
             WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.Live(), () => new ProjectionStatusWidget(), typeof(RenderProjectionStatusWidget), typeof(ProjectionStatusWidgetSettings)),

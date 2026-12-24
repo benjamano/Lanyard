@@ -30,7 +30,7 @@
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size700" role="heading" aria-level="1">
                 @(Look.IsNew ? "Get started" : "Get set up on Lanyard")
             </FluentText>
-            @if (status is not null)
+            @if (status is { StepsTotal: > 1 })
             {
                 <FluentText Class="get-started-progress">@status.StepsDone of @status.StepsTotal done</FluentText>
             }
@@ -70,7 +70,7 @@
         else if (!device!.IsPhoneOrTablet)
         {
             <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                You're on a computer. Open this page on your phone as well - that's where the app and shift reminders matter most.
+                You're on a computer. Open this page on your phone as well, for the app and shift reminders.
             </FluentMessageBar>
         }
 
@@ -259,7 +259,6 @@
                         <a class="get-started-tile" href="@link.Href">
                             <FluentIcon Value="@link.Icon" Color="Color.Custom" CustomColor="var(--colorBrandForeground1)" />
                             <span class="get-started-tile-title">@link.Title</span>
-                            <span class="get-started-tile-text">@link.Text</span>
                         </a>
                     }
                 </div>
@@ -270,9 +269,8 @@
         {
             <section class="get-started-share">
                 <FluentText Weight="TextWeight.Semibold">Share this page with your team</FluentText>
-                <FluentText Class="get-started-muted">Put this link (or a QR code of it) on screen. Everyone signs in and lands here.</FluentText>
                 <div class="get-started-share-row">
-                    <code>@shareUrl</code>
+                    <span class="get-started-share-url">@shareUrl</span>
                     <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Copy())" OnClick="CopyLinkAsync">Copy link</FluentButton>
                 </div>
             </section>
@@ -294,7 +292,7 @@
         Missing
     }
 
-    private sealed record TourLink(string Href, string Title, string Text, Icon Icon);
+    private sealed record TourLink(string Href, string Title, Icon Icon);
 
     // Tapping the test notification opens /get-started?test=sent, so the page carries on asking
     // whether it arrived instead of starting over.
@@ -359,7 +357,7 @@
 
             if (!user.IsSuccess || user.Data is null)
             {
-                _toastService.ShowError($"Failed to load your account: {user.Error}");
+                _toastService.ShowError($"Couldn't load your account: {user.Error}");
                 loadFailed = true;
                 StateHasChanged();
                 return;
@@ -557,29 +555,29 @@
     {
         bool Has(CompanyFeature feature) => !hidden.Contains(feature);
 
-        List<TourLink> links = [new("/", "Home", "Your start page, with what's coming up.", new Icons.Regular.Size24.Home())];
+        List<TourLink> links = [new("/", "Home", new Icons.Regular.Size24.Home())];
 
         if (Has(CompanyFeature.StaffScheduling))
         {
-            links.Add(new("/rota", "Rota", "Your shifts, swaps, time off and availability.", new Icons.Regular.Size24.CalendarLtr()));
+            links.Add(new("/rota", "Rota", new Icons.Regular.Size24.CalendarLtr()));
         }
 
         if (Has(CompanyFeature.Chat))
         {
-            links.Add(new("/chat", "Chat", "Message the team and your managers.", new Icons.Regular.Size24.Chat()));
+            links.Add(new("/chat", "Chat", new Icons.Regular.Size24.Chat()));
         }
 
         if (Has(CompanyFeature.Training))
         {
-            links.Add(new("/training", "Training", "Courses you've been asked to do.", new Icons.Regular.Size24.BookOpen()));
+            links.Add(new("/training", "Training", new Icons.Regular.Size24.BookOpen()));
         }
 
         if (Has(CompanyFeature.Checklists) && Has(CompanyFeature.StaffScheduling))
         {
-            links.Add(new("/checklists", "Checklists", "Opening, closing and cleaning tasks for your shift.", new Icons.Regular.Size24.TaskListLtr()));
+            links.Add(new("/checklists", "Checklists", new Icons.Regular.Size24.TaskListLtr()));
         }
 
-        links.Add(new("/help", "Help", "How everything works, whenever you need it.", new Icons.Regular.Size24.QuestionCircle()));
+        links.Add(new("/help", "Help", new Icons.Regular.Size24.QuestionCircle()));
 
         return links;
     }

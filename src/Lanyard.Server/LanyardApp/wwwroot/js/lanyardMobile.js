@@ -199,7 +199,7 @@ window.lanyardMobile = (() => {
         }
     }
 
-    // ---- rendering (shared with the app's offline.html). Mirrors MyShiftsList.razor and its CSS,
+    // ---- rendering (shared with the app's offline.html). Mirrors MyShiftsList.razor, MyShiftRow.razor and their CSS,
     // with Fluent's colours written out, since nothing of the app's stylesheet is available offline.
 
     const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

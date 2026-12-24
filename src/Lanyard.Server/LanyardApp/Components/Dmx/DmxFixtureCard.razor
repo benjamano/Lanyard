@@ -135,8 +135,8 @@
             DmxFixtureDefinition? definition = Fixture.FixtureMode?.Definition;
 
             return definition == null ? range
-                : definition.Source == DmxFixtureDefinitionSource.BuiltIn ? $"{range} · {definition.Model}"
-                : $"{range} · {definition.Manufacturer} {definition.Model}";
+                : definition.Source == DmxFixtureDefinitionSource.BuiltIn ? $"{range}, {definition.Model}"
+                : $"{range}, {definition.Manufacturer} {definition.Model}";
         }
     }
 

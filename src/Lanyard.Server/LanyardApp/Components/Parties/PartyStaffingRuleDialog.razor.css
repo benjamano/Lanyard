@@ -11,8 +11,3 @@
     grid-template-columns: 1fr 1fr;
     gap: 12px;
 }
-
-.staffing-dialog-hint {
-    font-size: 0.8rem;
-    color: var(--colorNeutralForeground3);
-}

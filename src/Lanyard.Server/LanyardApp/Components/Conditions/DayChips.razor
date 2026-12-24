@@ -1,0 +1,45 @@
+@* The days of the week as seven buttons, Monday first. The parent owns Days and is told after each
+   change. Used by rule conditions and by a scheduled automation rule. *@
+<div class="day-field">
+    <span id="@_labelId" class="day-label">@Label</span>
+    <div class="day-chips" role="group" aria-labelledby="@_labelId">
+        @foreach (DayOfWeek day in WeekOrder)
+        {
+            DayOfWeek current = day;
+            bool on = Days.Contains(current);
+            <button type="button"
+                    class="day-chip @(on ? "is-on" : "")"
+                    aria-pressed="@(on ? "true" : "false")"
+                    aria-label="@current.ToString()"
+                    @onclick="@(() => ToggleAsync(current))">
+                @(current.ToString()[..3])
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    public static readonly IReadOnlyList<DayOfWeek> WeekOrder = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private readonly string _labelId = $"days-{Guid.NewGuid():N}";
+
+    // The parent's set, edited in place.
+    [Parameter, EditorRequired]
+    public required HashSet<DayOfWeek> Days { get; set; }
+
+    [Parameter]
+    public string Label { get; set; } = "Days";
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private Task ToggleAsync(DayOfWeek day)
+    {
+        if (!Days.Remove(day))
+        {
+            Days.Add(day);
+        }
+
+        return OnChanged.InvokeAsync();
+    }
+}

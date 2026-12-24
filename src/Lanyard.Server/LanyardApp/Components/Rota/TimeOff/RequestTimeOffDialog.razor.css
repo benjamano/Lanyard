@@ -15,13 +15,6 @@
     gap: 12px;
 }
 
-.request-hours {
-    display: flex;
-    align-items: flex-end;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
 .request-balance {
     display: flex;
     justify-content: space-between;

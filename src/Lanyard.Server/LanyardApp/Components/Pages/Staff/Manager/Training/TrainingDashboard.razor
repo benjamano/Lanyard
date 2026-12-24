@@ -18,23 +18,23 @@
 
     <LyCard Class="td-card">
         <div class="training-tabs-host">
-            <FluentTabs ActiveTabId="@activeTabId" ActiveTabIdChanged="@OnTabChangedAsync" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
-                <FluentTab Id="dash-by-course" Header="By course" IconStart="@(new Icons.Regular.Size16.Board())">
+            <LySections Value="@activeTabId" ValueChanged="@OnTabChangedAsync" AriaLabel="Training reports" Across="true">
+                <LySection Id="dash-by-course" Label="By course" Icon="@(new Icons.Regular.Size16.Board())">
                     <ByCourseTrainingTab />
-                </FluentTab>
-                <FluentTab Id="dash-by-person" Header="By person" IconStart="@(new Icons.Regular.Size16.Person())" DeferredLoading="true">
+                </LySection>
+                <LySection Id="dash-by-person" Label="By person" Icon="@(new Icons.Regular.Size16.Person())" Deferred="true">
                     <ByPersonTrainingTab />
-                </FluentTab>
-                <FluentTab Id="dash-auto-assign" Header="Auto-assign rules" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" DeferredLoading="true">
+                </LySection>
+                <LySection Id="dash-auto-assign" Label="Auto-assign rules" Icon="@(new Icons.Regular.Size16.ArrowClockwise())" Deferred="true">
                     <AutoAssignRulesTab />
-                </FluentTab>
-                <FluentTab Id="dash-timing" Header="Timing" IconStart="@(new Icons.Regular.Size16.Timer())" DeferredLoading="true">
+                </LySection>
+                <LySection Id="dash-timing" Label="Timing" Icon="@(new Icons.Regular.Size16.Timer())" Deferred="true">
                     <TimingReportsTab />
-                </FluentTab>
-                <FluentTab Id="dash-analytics" Header="Analytics" IconStart="@(new Icons.Regular.Size16.ChartMultiple())" DeferredLoading="true">
+                </LySection>
+                <LySection Id="dash-analytics" Label="Analytics" Icon="@(new Icons.Regular.Size16.ChartMultiple())" Deferred="true">
                     <AnalyticsReportsTab />
-                </FluentTab>
-            </FluentTabs>
+                </LySection>
+            </LySections>
         </div>
     </LyCard>
 }

@@ -162,7 +162,7 @@ else
         else
         {
             loadFailed = true;
-            _toastService.ShowError($"Failed to load clients: {clientsResult.Error}");
+            _toastService.ShowError($"Couldn't load clients: {clientsResult.Error}");
         }
 
         runs = GetOwnRuns();
@@ -246,14 +246,14 @@ else
 
         if (!stopResult.IsSuccess)
         {
-            _toastService.ShowError(stopResult.Error ?? "The show could not be stopped.");
+            _toastService.ShowError(stopResult.Error ?? "Couldn't stop the show.");
         }
 
         Result<bool> closeResult = await _clientService.CloseTemporaryProjectionWindowOnClientAsync(clientId, displayIndex);
 
         if (!closeResult.IsSuccess)
         {
-            _toastService.ShowError(closeResult.Error ?? "Failed to close the projection window.");
+            _toastService.ShowError(closeResult.Error ?? "Couldn't close the projection window.");
         }
 
         Reload();

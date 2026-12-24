@@ -21,18 +21,18 @@ public class AutomationActionDescriptionsTests
 
     [TestMethod]
     [DataRow(AutomationActionTypes.MusicControl, "\"Operation\":\"Play\"", "Play the music on Arena 1")]
-    [DataRow(AutomationActionTypes.MusicControl, "\"Operation\":\"Play\",\"PlaylistId\":\"THING\"", "Play playlist 'Party' on Arena 1")]
+    [DataRow(AutomationActionTypes.MusicControl, "\"Operation\":\"Play\",\"PlaylistId\":\"THING\"", "Play playlist “Party” on Arena 1")]
     [DataRow(AutomationActionTypes.MusicControl, "\"Operation\":\"Pause\"", "Pause the music on Arena 1")]
-    [DataRow(AutomationActionTypes.MusicControl, "\"Operation\":\"Play\",\"PlaylistId\":\"THING\",\"ResumeIfLoaded\":true,\"Shuffle\":\"On\",\"Repeat\":\"All\"", "Play playlist 'Party' on Arena 1, carrying on if it's already loaded, shuffle on, repeat the playlist")]
+    [DataRow(AutomationActionTypes.MusicControl, "\"Operation\":\"Play\",\"PlaylistId\":\"THING\",\"ResumeIfLoaded\":true,\"Shuffle\":\"On\",\"Repeat\":\"All\"", "Play playlist “Party” on Arena 1, carrying on if it's already loaded, shuffle on, repeat the playlist")]
     [DataRow(AutomationActionTypes.MusicControl, "\"Operation\":\"Play\",\"ResumeIfLoaded\":true,\"Shuffle\":\"Off\",\"Repeat\":\"One\"", "Play the music on Arena 1, shuffle off, repeat the song")]
     [DataRow(AutomationActionTypes.MusicControl, "\"Operation\":\"Pause\",\"Shuffle\":\"On\"", "Pause the music on Arena 1")]
-    [DataRow(AutomationActionTypes.StartProjectionProgram, "\"ProjectionProgramId\":\"THING\"", "Start projection program 'Party' on Arena 1")]
-    [DataRow(AutomationActionTypes.StopProjectionProgram, "", "Stop the projection program on Arena 1")]
-    [DataRow(AutomationActionTypes.ProjectionProgramControl, "\"Operation\":\"Start\",\"ProjectionProgramId\":\"THING\"", "Start projection program 'Party' on Arena 1")]
-    [DataRow(AutomationActionTypes.ProjectionProgramControl, "\"Operation\":\"SkipToNext\"", "Skip to the next projection step on Arena 1")]
-    [DataRow(AutomationActionTypes.DmxSceneControl, "\"Operation\":\"StartScene\",\"SceneId\":\"THING\",\"HoldMilliseconds\":2500", "Start lighting scene 'Party' for 2.5 seconds on Arena 1")]
+    [DataRow(AutomationActionTypes.StartProjectionProgram, "\"ProjectionProgramId\":\"THING\"", "Start show “Party” on Arena 1")]
+    [DataRow(AutomationActionTypes.StopProjectionProgram, "", "Stop the show on Arena 1")]
+    [DataRow(AutomationActionTypes.ProjectionProgramControl, "\"Operation\":\"Start\",\"ProjectionProgramId\":\"THING\"", "Start show “Party” on Arena 1")]
+    [DataRow(AutomationActionTypes.ProjectionProgramControl, "\"Operation\":\"SkipToNext\"", "Skip to the next scene on Arena 1")]
+    [DataRow(AutomationActionTypes.DmxSceneControl, "\"Operation\":\"StartScene\",\"SceneId\":\"THING\",\"HoldMilliseconds\":2500", "Start lighting scene “Party” for 2.5 seconds on Arena 1")]
     [DataRow(AutomationActionTypes.DmxSceneControl, "\"Operation\":\"StopAllScenes\"", "Stop all lighting scenes on Arena 1")]
-    [DataRow(AutomationActionTypes.PlayAudioClip, "\"AudioClipId\":\"THING\"", "Play audio clip 'Party' on Arena 1")]
+    [DataRow(AutomationActionTypes.PlayAudioClip, "\"AudioClipId\":\"THING\"", "Play audio clip “Party” on Arena 1")]
     public void Describe_SaysWhatTheActionDoesAndWhere(string type, string extra, string expected)
     {
         string json = "{\"TargetClientId\":\"" + Kiosk + "\"" + (extra.Length > 0 ? "," + extra.Replace("THING", Thing.ToString()) : "") + "}";
@@ -45,7 +45,7 @@ public class AutomationActionDescriptionsTests
     {
         string json = $"{{\"TargetClientId\":\"{Kiosk}\",\"Operation\":\"StartScene\",\"SceneId\":\"{Thing}\"}}";
 
-        Assert.AreEqual("Start lighting scene 'a deleted scene' on a deleted kiosk", Describe(AutomationActionTypes.DmxSceneControl, json, namesKnown: false));
+        Assert.AreEqual("Start lighting scene “a deleted scene” on a deleted kiosk", Describe(AutomationActionTypes.DmxSceneControl, json, namesKnown: false));
     }
 
     [TestMethod]

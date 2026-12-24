@@ -96,3 +96,97 @@
 .quiz-option-radio-host ::deep fluent-field label {
     color: var(--colorNeutralForeground1) !important;
 }
+
+/* The side stepper took the width of its longest section title on one line, which squeezed the
+   reading column to a sliver. It keeps to a fixed share and long titles wrap. */
+.take-course-wizard-host ::deep .fluent-wizard[position="left"] > ol {
+    width: 240px;
+}
+
+.take-course-wizard-host ::deep .fluent-wizard[position="left"] .fluent-wizard-step-labels {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.take-course-wizard-host ::deep .fluent-wizard[position="left"] .fluent-wizard-title {
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+.take-course-wizard-host ::deep .fluent-wizard-content {
+    min-width: 0;
+}
+
+/* Lists from the section editor. Quill saves both kinds as <ol><li data-list="bullet|ordered">
+   and draws the markers itself on a span whose class is stripped when the section is cleaned, so
+   without these a list was indented lines with no bullets or numbers. Numbering restarts after a
+   run of bullets, as it does in the editor. */
+.take-course-section-body ::deep li[data-list] {
+    list-style: none;
+    position: relative;
+}
+
+.take-course-section-body ::deep li[data-list]::before {
+    position: absolute;
+    right: 100%;
+    margin-right: 8px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.take-course-section-body ::deep li[data-list="bullet"]::before {
+    content: "\2022";
+}
+
+.take-course-section-body ::deep li[data-list="ordered"] {
+    counter-increment: course-list;
+}
+
+.take-course-section-body ::deep li[data-list="ordered"]:first-child,
+.take-course-section-body ::deep li[data-list="bullet"] + li[data-list="ordered"] {
+    counter-reset: course-list;
+}
+
+.take-course-section-body ::deep li[data-list="ordered"]::before {
+    content: counter(course-list) ".";
+}
+
+/* The question with its Correct / Incorrect mark. The mark keeps its size beside a long question
+   and drops to its own line when there is no room. */
+.quiz-question-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+}
+
+.quiz-question-text {
+    font-weight: 600;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.quiz-question-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.quiz-question-mark.is-correct {
+    color: var(--colorStatusSuccessForeground1);
+}
+
+.quiz-question-mark.is-incorrect {
+    color: var(--colorStatusDangerForeground1);
+}
+
+.quiz-result-host {
+    width: 100%;
+}
+
+.quiz-result-host.has-result {
+    margin-bottom: 24px;
+}

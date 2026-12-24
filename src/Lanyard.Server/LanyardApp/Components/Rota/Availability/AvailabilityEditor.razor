@@ -18,7 +18,11 @@
     }
     else
     {
-        <div class="availability-header @(Look.IsNew ? "is-bare" : null)">
+        <div class="availability-header @(Look.IsNew && Heading is null ? "is-bare" : null)">
+            @if (Heading is not null)
+            {
+                <h2 id="@HeadingId" class="availability-heading">@Heading</h2>
+            }
             @* The new look has no paragraph of explanation here, for staff or for a manager: it is in the
                help. The button is then alone on its row (is-bare). *@
             @if (!Look.IsNew)
@@ -39,27 +43,10 @@
             </FluentButton>
         </div>
 
-        <section class="availability-wish" aria-labelledby="availability-wish-title">
-            <div class="availability-wish-text">
-                <span id="availability-wish-title" class="availability-wish-title">@(ForManager ? "How much they'd like to work" : "How much I'd like to work")</span>
-                <span class="availability-wish-hint">
-                    @(Look.IsNew
-                        ? "Optional. Leave a box empty for no limit."
-                        : ForManager
-                            ? "Optional. Suggestions and Auto-build put people who'd go past this behind everyone else, but they can still be picked. Their contract maximum still applies."
-                            : "Optional. Your managers try not to give you more than this each week, but it isn't a promise. Leave a box empty for no limit.")
-                </span>
-            </div>
-            <div class="availability-wish-fields">
-                <FluentNumberInput TValue="int?" @bind-Value="wishShifts" Label="At most shifts a week" Min="1" Max="14" Width="100%" />
-                <FluentNumberInput TValue="double?" @bind-Value="wishHours" Label="At most hours a week" Min="1" Max="100" Width="100%" />
-                <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@(isBusy || !WishChanged)" OnClick="@SaveWishAsync">Save</FluentButton>
-            </div>
-            @if (wishMessage is not null)
-            {
-                <FluentText Class="availability-wish-saved" role="status">@wishMessage</FluentText>
-            }
-        </section>
+        @if (!WishLast)
+        {
+            @Wish
+        }
 
         @if (actionError is not null)
         {
@@ -106,6 +93,11 @@
                 }
             </ul>
         }
+
+        @if (WishLast)
+        {
+            @Wish
+        }
     }
 </div>
 
@@ -119,6 +111,41 @@
 
     [Parameter]
     public bool ForManager { get; set; }
+
+    // A title on the button's row, where this is one part of a longer page (My shifts, new look).
+    // The times come first there, and the weekly limits after them.
+    [Parameter]
+    public string? Heading { get; set; }
+
+    [Parameter]
+    public string? HeadingId { get; set; }
+
+    private bool WishLast => Heading is not null;
+
+    private RenderFragment Wish => __builder =>
+    {
+        <section class="availability-wish" aria-labelledby="availability-wish-title">
+            <div class="availability-wish-text">
+                <span id="availability-wish-title" class="availability-wish-title">@(ForManager ? "How much they'd like to work" : "How much I'd like to work")</span>
+                <span class="availability-wish-hint">
+                    @(Look.IsNew
+                        ? "Optional. Leave a box empty for no limit."
+                        : ForManager
+                            ? "Optional. Suggestions and Auto-build put people who'd go past this behind everyone else, but they can still be picked. Their contract maximum still applies."
+                            : "Optional. Your managers try not to give you more than this each week, but it isn't a promise. Leave a box empty for no limit.")
+                </span>
+            </div>
+            <div class="availability-wish-fields">
+                <FluentNumberInput TValue="int?" @bind-Value="wishShifts" Label="At most shifts a week" Min="1" Max="14" Width="100%" />
+                <FluentNumberInput TValue="double?" @bind-Value="wishHours" Label="At most hours a week" Min="1" Max="100" Width="100%" />
+                <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@(isBusy || !WishChanged)" OnClick="@SaveWishAsync">Save</FluentButton>
+            </div>
+            @if (wishMessage is not null)
+            {
+                <FluentText Class="availability-wish-saved" role="status">@wishMessage</FluentText>
+            }
+        </section>
+    };
 
     private List<StaffAvailability>? rows;
     private string? loadError;

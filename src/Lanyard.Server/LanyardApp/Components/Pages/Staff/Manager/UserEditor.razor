@@ -17,6 +17,7 @@
 @inject IStaffDocumentTypeService _staffDocumentTypeService
 @inject ICompanyFeatureService _companyFeatureService
 @inject IJSRuntime JS
+@inject ILogger<UserEditor> _logger
 
 <PageTitle>@(user?.GetName() ?? "User")</PageTitle>
 
@@ -114,8 +115,8 @@ else
             </FluentMessageBar>
         }
 
-        <FluentTabs @bind-ActiveTabId="activeTabId">
-            <FluentTab Id="user-details" Header="Details" IconStart="new Icons.Regular.Size20.Edit()">
+        <LySections @bind-Value="activeTabId" AriaLabel="Sections">
+            <LySection Id="user-details" Label="Details" Icon="new Icons.Regular.Size20.Edit()">
                 <EditForm EditContext="@_detailsEditContext" OnValidSubmit="HandleSaveDetails">
                     <DataAnnotationsValidator />
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="6" Class="user-editor-tab-content">
@@ -150,9 +151,9 @@ else
                         }
                     </FluentStack>
                 </EditForm>
-            </FluentTab>
+            </LySection>
 
-            <FluentTab Id="user-password" Header="Password" IconStart="new Icons.Regular.Size20.Key()">
+            <LySection Id="user-password" Label="Password" Icon="new Icons.Regular.Size20.Key()">
                 <EditForm Model="@passwordModel" OnValidSubmit="HandleChangePassword">
                     <DataAnnotationsValidator />
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="6" Class="user-editor-tab-content">
@@ -181,9 +182,9 @@ else
                         </FluentButton>
                     </FluentStack>
                 </EditForm>
-            </FluentTab>
+            </LySection>
 
-            <FluentTab Id="user-account" Header="Account" IconStart="new Icons.Regular.Size20.PersonSettings()">
+            <LySection Id="user-account" Label="Account" Icon="new Icons.Regular.Size20.PersonSettings()">
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Class="user-editor-tab-content">
                     <FluentText>Status: <strong>@StatusText</strong></FluentText>
 
@@ -200,11 +201,11 @@ else
                         @(isSendingEmail ? "Sending..." : (user.PasswordSetDate is null ? "Resend invite" : "Send password reset email"))
                     </FluentButton>
                 </FluentStack>
-            </FluentTab>
+            </LySection>
 
             @if (!_hiddenFeatures.Contains(CompanyFeature.Onboarding))
             {
-                <FluentTab Id="user-documents" Header="Documents" IconStart="new Icons.Regular.Size20.DocumentBulletList()">
+                <LySection Id="user-documents" Label="Documents" Icon="new Icons.Regular.Size20.DocumentBulletList()">
                     <div class="documents-tab-content">
                         @if (isLoadingDocuments)
                         {
@@ -240,11 +241,11 @@ else
                                                     Uploaded @doc.UploadedDate.ToString("d MMM yyyy")
                                                     @if (doc.ExpiryDate is not null)
                                                     {
-                                                        <span> &middot; Expires @doc.ExpiryDate.Value.Date.ToString("d MMM yyyy")</span>
+                                                        <span>, expires @doc.ExpiryDate.Value.Date.ToString("d MMM yyyy")</span>
                                                     }
                                                     @if (doc.ReminderDate is not null)
                                                     {
-                                                        <span> &middot; Reminder @doc.ReminderDate.Value.Date.ToString("d MMM yyyy")</span>
+                                                        <span>, reminder @doc.ReminderDate.Value.Date.ToString("d MMM yyyy")</span>
                                                     }
                                                 </div>
                                             </div>
@@ -265,12 +266,12 @@ else
                             </FluentButton>
                         }
                     </div>
-                </FluentTab>
+                </LySection>
             }
 
             @if (!_hiddenFeatures.Contains(CompanyFeature.StaffScheduling))
             {
-                <FluentTab Id="user-rota" Header="Rota" IconStart="new Icons.Regular.Size20.CalendarLtr()">
+                <LySection Id="user-rota" Label="Rota" Icon="new Icons.Regular.Size20.CalendarLtr()">
                     <div class="rota-tab-content">
                         @if (isLoadingDocuments)
                         {
@@ -283,29 +284,29 @@ else
                             <UserRotaProfileTab UserId="@user.Id" CompanyId="@userCompanyId" />
                         }
                     </div>
-                </FluentTab>
+                </LySection>
             }
 
-            <FluentTab Id="user-danger" Header="Danger zone" IconStart="new Icons.Regular.Size20.ShieldError()">
+            <LySection Id="user-danger" Label="Danger zone" Icon="new Icons.Regular.Size20.ShieldError()">
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Class="user-editor-tab-content">
                     <AuthorizeView Roles="Admin" Context="authContext">
                         <Authorized>
-                            <FluentButton Appearance="ButtonAppearance.Outline" Color="Color.Error"
+                            <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button"
                                           IconStart="new Icons.Regular.Size20.PersonDelete()"
                                           Disabled="@isErasing" OnClick="@ConfirmGdprEraseAsync">
-                                @(isErasing ? "Erasing..." : "Delete user data (GDPR)")
+                                @(isErasing ? "Erasing..." : "Erase personal data (GDPR)")
                             </FluentButton>
                         </Authorized>
                     </AuthorizeView>
 
-                    <FluentButton Appearance="ButtonAppearance.Outline" Color="Color.Error"
+                    <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button"
                                   IconStart="new Icons.Regular.Size20.Delete()"
                                   Disabled="@isDeleting" OnClick="@ConfirmDeleteAsync">
                         @(isDeleting ? "Deleting..." : "Delete user")
                     </FluentButton>
                 </FluentStack>
-            </FluentTab>
-        </FluentTabs>
+            </LySection>
+        </LySections>
     </FluentCard>
     </div>
 }
@@ -404,7 +405,7 @@ else
     protected override void OnParametersSet()
     {
         // Seeded once from the query string (after OnInitializedAsync, so the hidden modules are
-        // known) - after that, tab clicks own this via @bind-ActiveTabId.
+        // known) - after that, tab clicks own this via @bind-Value.
         activeTabId ??= Tab switch
         {
             "password" => "user-password",
@@ -520,7 +521,7 @@ else
 
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
-            ToastService.ShowError(scopeResult.Error ?? "Could not work out your location.");
+            ToastService.ShowError(scopeResult.Error ?? "Couldn't work out your location.");
             return;
         }
 
@@ -528,7 +529,7 @@ else
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to delete document: {result.Error}");
+            ToastService.ShowError($"Couldn't delete document: {result.Error}");
             return;
         }
 
@@ -569,7 +570,8 @@ else
         catch (Exception ex)
         {
             (user.FirstName, user.LastName, user.PhoneNumber) = (firstName, lastName, phone);
-            ToastService.ShowError($"Error updating user: {ex.Message}");
+            _logger.LogError(ex, "Updating user {UserId} failed", user.Id);
+            ToastService.ShowError("Couldn't save the changes. Try again.");
         }
         finally
         {
@@ -603,12 +605,13 @@ else
             }
             else
             {
-                ToastService.ShowError($"Failed to change password: {result.Error}");
+                ToastService.ShowError($"Couldn't change password: {result.Error}");
             }
         }
         catch (Exception ex)
         {
-            ToastService.ShowError($"Error changing password: {ex.Message}");
+            _logger.LogError(ex, "Changing a user's password failed");
+            ToastService.ShowError("Couldn't change the password. Try again.");
         }
         finally
         {
@@ -634,7 +637,7 @@ else
         }
         else
         {
-            ToastService.ShowError(result.Error ?? "Failed to unlock account.");
+            ToastService.ShowError(result.Error ?? "Couldn't unlock account.");
         }
 
         isUnlocking = false;
@@ -660,7 +663,7 @@ else
         }
         else
         {
-            ToastService.ShowError($"Failed to send email: {result.Error}");
+            ToastService.ShowError($"Couldn't send email: {result.Error}");
         }
 
         isSendingEmail = false;
@@ -675,7 +678,7 @@ else
 
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Are you sure?";
+            options.Header.Title = "Delete user";
             options.Width = "500px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Content), user);
@@ -711,7 +714,7 @@ else
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Content), user);
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
                 $"{user.GetName()} asked for their account to be deleted. This permanently removes their personal data and " +
-                "deletes their account. Their shifts, hours and training records are kept without their name. This cannot be undone.");
+                "deletes their account. Their shifts, hours and training records are kept without their name. This can't be undone.");
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Approve and erase");
         });
 
@@ -763,13 +766,13 @@ else
 
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Erase User Data (GDPR)";
+            options.Header.Title = "Erase personal data";
             options.Width = "500px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Content), user);
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
-                $"This will permanently remove {user.GetName()}'s personal data and delete their account. " +
-                "Content they authored will be kept but no longer attributed to them. This cannot be undone.");
+                $"This permanently removes {user.GetName()}'s personal data and deletes their account. " +
+                "Content they wrote is kept without their name. This can't be undone.");
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Erase data");
         });
 
@@ -784,7 +787,7 @@ else
 
         if (!eraseResult.IsSuccess)
         {
-            ToastService.ShowError(eraseResult.Error ?? "Failed to erase user data.");
+            ToastService.ShowError(eraseResult.Error ?? "Couldn't erase user data.");
             isErasing = false;
             return;
         }

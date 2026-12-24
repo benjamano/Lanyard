@@ -30,15 +30,15 @@
 
                         if (cell is null)
                         {
-                            <div class="heatmap-cell is-closed" role="cell" title="@($"{InsightsDisplay.ShortDay(day)} {hour:00}:00 · closed")"></div>
+                            <div class="heatmap-cell is-closed" role="cell" title="@($"{InsightsDisplay.ShortDay(day)} {hour:00}:00, closed")"></div>
                         }
                         else
                         {
                             <div class="heatmap-cell heat-@Level(cell) @FlagClass(cell)" role="cell" title="@InsightsDisplay.Describe(cell)">
                                 <span class="heatmap-value">@ValueText(cell)</span>
-                                @if (InsightsDisplay.FlagGlyph(cell.Flag) is string glyph)
+                                @if (InsightsDisplay.IsFlagged(cell.Flag))
                                 {
-                                    <span class="heatmap-flag" aria-label="@InsightsDisplay.FlagLabel(cell.Flag)">@glyph</span>
+                                    <span class="heatmap-flag"><InsightsFlagIcon Flag="cell.Flag" Size="11" ShowLabel="true" /></span>
                                 }
                             </div>
                         }
@@ -68,14 +68,14 @@
                             <span class="heatmap-hour-label">@($"{cell.Hour:00}:00")</span>
                             <span class="heatmap-bar-track"><span class="heatmap-bar bar-@BarStep(cell)"></span></span>
                             <span class="heatmap-hour-detail">
-                                @InsightsDisplay.Format(cell.AverageGames) games · @InsightsDisplay.Format(cell.AverageStaff) staff
+                                @InsightsDisplay.Format(cell.AverageGames) games, @InsightsDisplay.Format(cell.AverageStaff) staff
                                 @if (cell.PartyGames > 0)
                                 {
-                                    <span> · @InsightsDisplay.Format(cell.AveragePartyGames) party</span>
+                                    <span>, @InsightsDisplay.Format(cell.AveragePartyGames) party games</span>
                                 }
-                                @if (InsightsDisplay.FlagGlyph(cell.Flag) is string glyph)
+                                @if (InsightsDisplay.IsFlagged(cell.Flag))
                                 {
-                                    <span class="heatmap-hour-flag">@glyph @InsightsDisplay.FlagLabel(cell.Flag)</span>
+                                    <span class="heatmap-hour-flag"><InsightsFlagIcon Flag="cell.Flag" /> @InsightsDisplay.FlagLabel(cell.Flag)</span>
                                 }
                             </span>
                         </li>
@@ -95,11 +95,11 @@
                 <span class="heatmap-swatch heat-@level"></span>
             }
             <span>More</span>
-            <span class="heatmap-legend-flag">▲ Busy for the staff on</span>
-            <span class="heatmap-legend-flag">▼ Quiet for the staff on</span>
+            <span class="heatmap-legend-flag"><InsightsFlagIcon Flag="StaffingFlag.Understaffed" /> Busy for the staff on</span>
+            <span class="heatmap-legend-flag"><InsightsFlagIcon Flag="StaffingFlag.Overstaffed" /> Quiet for the staff on</span>
             @if (Cells.Any(x => x.Flag == StaffingFlag.PartyHours))
             {
-                <span class="heatmap-legend-flag">● Mostly parties, not judged</span>
+                <span class="heatmap-legend-flag"><InsightsFlagIcon Flag="StaffingFlag.PartyHours" /> Mostly parties, not judged</span>
             }
         </div>
     }
@@ -139,7 +139,9 @@
 
     // No rate when nobody was really on: a dash, not a misleading 0.
     private string ValueText(InsightsCell cell) =>
-        Metric == InsightsMetric.GamesPerStaffHour && cell.GamesPerStaffHour is null ? "–" : InsightsDisplay.Format(Value(cell));
+        Metric == InsightsMetric.GamesPerStaffHour && cell.GamesPerStaffHour is null ? "–"
+        : Metric == InsightsMetric.GamesPerStaffHour ? InsightsDisplay.Ratio(Value(cell))
+        : InsightsDisplay.Format(Value(cell));
 
     private static string MetricLabel(InsightsMetric metric) => InsightsDisplay.MetricLabel(metric).ToLowerInvariant();
 

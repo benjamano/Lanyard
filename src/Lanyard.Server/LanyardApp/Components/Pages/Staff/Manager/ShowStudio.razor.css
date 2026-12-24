@@ -1,0 +1,12 @@
+/* No shows at all (classic look): one short message with its button. */
+.studio-none {
+    align-items: center;
+    padding-block: 32px;
+}
+
+/* On a phone the panels stack, so an empty one under the list is just a gap. */
+@media (max-width: 767.98px) {
+    .studio-empty-main {
+        display: none;
+    }
+}

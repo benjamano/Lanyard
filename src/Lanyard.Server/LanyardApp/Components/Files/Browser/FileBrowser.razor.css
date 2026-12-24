@@ -1,0 +1,9 @@
+.files-sort-new {
+    width: 170px;
+}
+
+/* One icon size down the list, whichever set the icon comes from. */
+.files-quick ::deep svg {
+    width: 20px;
+    height: 20px;
+}

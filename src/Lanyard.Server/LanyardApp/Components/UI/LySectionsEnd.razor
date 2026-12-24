@@ -1,0 +1,7 @@
+@* Drawn after the last LySection, so LySections knows it has heard from all of them. *@
+
+@code {
+    [Parameter, EditorRequired] public Action Reached { get; set; } = default!;
+
+    protected override void OnParametersSet() => Reached();
+}

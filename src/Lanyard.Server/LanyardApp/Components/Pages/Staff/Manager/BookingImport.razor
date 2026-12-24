@@ -6,6 +6,7 @@
 @using Lanyard.Application.Services.BookingImport
 @using Lanyard.Infrastructure.Enum
 @using Lanyard.Infrastructure.Models
+@using Lanyard.Infrastructure.DTO.Scheduling
 
 @inject IBookingImportService _bookingImportService
 
@@ -78,7 +79,7 @@
                 <span class="bi-actions-status">
                     @if (settings.UpdateDate is DateTime updated)
                     {
-                        @($"Last changed {updated:d MMM yyyy HH:mm} UTC")
+                        @($"Last changed {RotaTime.ToVenueLocal(updated).ToString("d MMM yyyy, HH:mm", RotaFormat.Uk)}")
                     }
                     else
                     {
@@ -113,14 +114,10 @@
                                     </span>
                                     <div class="ly-list-main">
                                         <span class="ly-list-title bi-wrap">
-                                            @BookingImportDisplay.StatusLabel(run.Status) <span class="bi-counts">· @BookingImportDisplay.Counts(run)</span>
+                                            @BookingImportDisplay.StatusLabel(run.Status) <span class="bi-counts">@BookingImportDisplay.Counts(run)</span>
                                         </span>
                                         <span class="ly-list-meta bi-wrap">
-                                            @run.StartedAtUtc.ToString("d MMM HH:mm") UTC · @BookingImportDisplay.TriggerLabel(run.Trigger)
-                                            @if (run.Duration is TimeSpan took)
-                                            {
-                                                @($" · took {took.TotalSeconds:0.0}s")
-                                            }
+                                            @RotaTime.ToVenueLocal(run.StartedAtUtc).ToString("d MMM, HH:mm", RotaFormat.Uk), @BookingImportDisplay.TriggerLabel(run.Trigger)
                                         </span>
                                         @if (!string.IsNullOrWhiteSpace(run.Error))
                                         {
@@ -214,7 +211,7 @@ else
 
                 @if (settings.UpdateDate is DateTime updated)
                 {
-                    <p class="settings-hint">Last changed @updated.ToString("d MMM yyyy HH:mm") UTC.</p>
+                    <p class="settings-hint">Last changed @RotaTime.ToVenueLocal(updated).ToString("d MMM yyyy, HH:mm", RotaFormat.Uk)</p>
                 }
             </section>
 
@@ -239,7 +236,7 @@ else
                     <div class="runs-grid-wrapper">
                         <FluentDataGrid Items="@runs.AsQueryable()" GridTemplateColumns="1.4fr 0.8fr 0.9fr 1.4fr 0.7fr" Class="runs-grid">
                             <TemplateColumn Title="When">
-                                @context.StartedAtUtc.ToString("d MMM HH:mm") <span class="runs-utc">UTC</span>
+                                @RotaTime.ToVenueLocal(context.StartedAtUtc).ToString("d MMM, HH:mm", RotaFormat.Uk)
                             </TemplateColumn>
                             <TemplateColumn Title="Trigger">
                                 @BookingImportDisplay.TriggerLabel(context.Trigger)

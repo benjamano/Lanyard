@@ -13,10 +13,12 @@
     </TitleTemplate>
     <ChildContent>
         <div class="entry-dialog">
-            <FluentText Class="entry-hint">
-                For cover shifts, forgotten clock-ins and corrections.
-                @(IsOwnTime ? "This is your own time, so another manager or an admin will need to approve it." : "Saving counts as your approval.")
-            </FluentText>
+            @if (IsOwnTime)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+                    This is your own time, so another manager or an admin has to approve it.
+                </FluentMessageBar>
+            }
 
             @if (errorMessage is not null)
             {
@@ -24,44 +26,43 @@
             }
 
             <FluentSelect TOption="EntryStaffOption" TValue="string" Items="@Staff" OptionText="@(x => x.Name)" OptionValue="@(x => x.UserId)"
-                          @bind-Value="userId" Label="Staff member" Width="100%" />
+                          @bind-Value="userId" Label="Staff member" Width="100%"
+                          Message="@staffError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
 
-            <FluentDatePicker TValue="DateTime?" @bind-Value="date" Label="Date" Culture="@RotaFormat.Uk" Style="width: 100%;" />
+            <FluentDatePicker TValue="DateTime?" @bind-Value="date" Label="Date" Culture="@RotaFormat.Uk" Width="100%"
+                              Message="@dateError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
 
             <div class="entry-times">
                 <AnyTimePicker @bind-Value="clockIn" Label="Clocked in" />
                 <AnyTimePicker @bind-Value="clockOut" Label="Clocked out" Disabled="@stillIn" />
+                @if (!stillIn)
+                {
+                    <div class="entry-total">@DurationHint</div>
+                }
             </div>
 
-            <FluentCheckbox @bind-Value="stillIn" Label="Still on the clock" />
-
-            @if (!stillIn)
-            {
-                <FluentText Class="entry-hint">@DurationHint</FluentText>
-            }
+            <FluentCheckbox @bind-Value="stillIn" Label="Not clocked out yet" />
 
             <FluentTextInput @bind-Value="notes" Label="Notes" Placeholder="e.g. Covered Tom's shift" Width="100%" />
         </div>
     </ChildContent>
     <ActionTemplate>
-        <div class="entry-actions">
-            @if (confirmingRemove)
+        @if (confirmingRemove)
+        {
+            <FluentText>Remove this time?</FluentText>
+            <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" Disabled="@isBusy" OnClick="@RemoveAsync">Remove</FluentButton>
+            <FluentButton Disabled="@isBusy" OnClick="@(() => confirmingRemove = false)">Cancel</FluentButton>
+        }
+        else
+        {
+            @if (Existing is not null)
             {
-                <FluentText>Remove this time?</FluentText>
-                <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@RemoveAsync">Remove</FluentButton>
-                <FluentButton Disabled="@isBusy" OnClick="@(() => confirmingRemove = false)">Keep</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Delete())" Margin="@Margin.EndAuto"
+                              Disabled="@isBusy" OnClick="@(() => confirmingRemove = true)">Remove</FluentButton>
             }
-            else
-            {
-                @if (Existing is not null)
-                {
-                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Delete())" Class="entry-remove"
-                                  Disabled="@isBusy" OnClick="@(() => confirmingRemove = true)">Remove</FluentButton>
-                }
-                <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
-                <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
-            }
-        </div>
+            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
+            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+        }
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -97,6 +98,8 @@
     private bool stillIn;
     private string? notes;
     private string? errorMessage;
+    private string? staffError;
+    private string? dateError;
     private bool isBusy;
     private bool confirmingRemove;
 
@@ -113,7 +116,7 @@
         get
         {
             TimeSpan length = EndsNextDay ? clockOut.ToTimeSpan() + TimeSpan.FromDays(1) - clockIn.ToTimeSpan() : clockOut - clockIn;
-            return $"{RotaFormat.Hours(Math.Round((decimal)length.TotalHours, 2))} on the clock.{(EndsNextDay ? " Ends the next day." : string.Empty)}";
+            return $"{RotaFormat.Hours(Math.Round((decimal)length.TotalHours, 2))} worked{(EndsNextDay ? ", ends the next day" : string.Empty)}";
         }
     }
 
@@ -152,10 +155,11 @@
     private async Task SaveAsync()
     {
         errorMessage = null;
+        staffError = string.IsNullOrEmpty(userId) ? "Choose a staff member." : null;
+        dateError = date is null ? "Choose a date." : null;
 
         if (string.IsNullOrEmpty(userId) || date is null)
         {
-            errorMessage = "Choose a staff member and a date.";
             return;
         }
 

@@ -1,0 +1,6 @@
+/* Five starting points: one row of five once there's room for them. */
+@media (min-width: 1060px) {
+    .template-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}

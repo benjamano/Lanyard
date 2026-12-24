@@ -255,10 +255,6 @@
     box-shadow: none;
 }
 
-.music-page ::deep .music-dot-sep {
-    margin: 0 0.375rem;
-}
-
 /* ---------- Kiosk strip ---------- */
 
 .music-page ::deep .music-kiosk-strip-scroll {
@@ -336,9 +332,7 @@
     gap: 1rem;
     padding: 1.25rem;
     border-radius: 16px;
-    background:
-        linear-gradient(180deg, color-mix(in srgb, var(--colorBrandBackground) 10%, transparent), transparent 55%),
-        var(--colorNeutralBackground1);
+    background: var(--colorNeutralBackground1);
     border: 1px solid var(--colorNeutralStroke2);
 }
 
@@ -353,11 +347,6 @@
 .music-page ::deep .music-now-playing-kiosk-name {
     font-weight: var(--fontWeightSemibold);
     color: var(--colorNeutralForeground2);
-}
-
-.music-page ::deep .music-now-playing-kiosk-state::before {
-    content: "·";
-    margin-right: 0.5rem;
 }
 
 .music-page ::deep .music-now-playing-track {
@@ -746,16 +735,6 @@
     font-size: 16px; /* 16px stops iOS zooming in on focus */
 }
 
-.music-page ::deep .music-tracks-hint {
-    margin: 0;
-    font-size: var(--fontSizeBase200);
-    color: var(--colorNeutralForeground3);
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    flex-wrap: wrap;
-}
-
 .music-page ::deep .music-track-list {
     display: flex;
     flex-direction: column;
@@ -1010,10 +989,6 @@
     }
 
     /* No dragging on a narrow page (the handle's hidden); the ⋯ menu moves songs instead. */
-    .music-page ::deep .music-tracks-hint {
-        display: none;
-    }
-
     /* Keep the songs in reach: three of what's next is plenty on a phone. */
     .music-page ::deep .music-up-next-list li:nth-child(n + 4) {
         display: none;

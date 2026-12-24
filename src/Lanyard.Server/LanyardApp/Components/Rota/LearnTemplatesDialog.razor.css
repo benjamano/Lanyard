@@ -6,7 +6,6 @@
     min-width: 0;
 }
 
-.learn-intro,
 .learn-read {
     margin: 0;
     color: var(--colorNeutralForeground2);
@@ -17,26 +16,23 @@
 }
 
 .learn-check {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    padding: 12px;
-    border-radius: 8px;
-    background: var(--colorNeutralBackground3);
-}
-
-.learn-check-number {
-    font-family: var(--ly-font-display);
-    font-size: 1.8rem;
-    font-weight: 600;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    min-width: 3.2ch;
+    color: var(--colorNeutralForeground1);
 }
 
 .learn-examples {
     margin-top: 6px;
     font-size: 0.85rem;
+}
+
+.learn-examples summary {
+    cursor: pointer;
+}
+
+@media (max-width: 767.98px) {
+    .learn-examples summary {
+        display: list-item;
+        padding: 12px 0;
+    }
 }
 
 .learn-examples ul {
@@ -48,9 +44,6 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    max-height: 45vh;
-    overflow-y: auto;
-    padding-right: 4px;
 }
 
 .learn-day h4 {

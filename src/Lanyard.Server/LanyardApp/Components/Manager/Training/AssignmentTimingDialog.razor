@@ -8,19 +8,37 @@
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="2px">
                 <FluentText Weight="TextWeight.Semibold">@PersonName</FluentText>
-                <FluentText Size="TextSize.Size200">
-                    Assigned @AssignedDate.ToString("d MMM yyyy")
-                    @(StartedDate.HasValue ? $" - Started {StartedDate.Value:d MMM yyyy}" : "")
-                    @(CompletedDate.HasValue ? $" - Completed {CompletedDate.Value:d MMM yyyy}" : "")
-                </FluentText>
             </FluentStack>
 
-            @if (StartedDate.HasValue && CompletedDate.HasValue)
-            {
-                <FluentText>
-                    Total time: <strong>@FormatMinutes((CompletedDate.Value - StartedDate.Value).TotalMinutes)</strong>
-                </FluentText>
-            }
+            <dl class="assignment-timing-facts">
+                <div>
+                    <dt>Assigned</dt>
+                    <dd>@AssignedDate.ToString("d MMM yyyy")</dd>
+                </div>
+                @if (StartedDate.HasValue)
+                {
+                    <div>
+                        <dt>Started</dt>
+                        <dd>@StartedDate.Value.ToString("d MMM yyyy")</dd>
+                    </div>
+                }
+                @if (CompletedDate.HasValue)
+                {
+                    <div>
+                        <dt>Completed</dt>
+                        <dd>@CompletedDate.Value.ToString("d MMM yyyy")</dd>
+                    </div>
+                }
+                @* The time in the sections below, not the gap between starting and finishing: that
+                   counted a night's sleep as a day of training. *@
+                @if (!isLoading && TotalSectionMinutes is double total)
+                {
+                    <div>
+                        <dt>Time in sections</dt>
+                        <dd>@TrainingDuration.Format(total)</dd>
+                    </div>
+                }
+            </dl>
 
             @if (isLoading)
             {
@@ -32,7 +50,7 @@
             }
             else if (timings.Count == 0)
             {
-                <FluentText>No section timing data recorded yet.</FluentText>
+                <FluentText>No section times recorded yet.</FluentText>
             }
             else
             {
@@ -42,7 +60,7 @@
                             @context.SectionTitle
                         </TemplateColumn>
                         <TemplateColumn Title="Time spent">
-                            @(context.DurationMinutes.HasValue ? FormatMinutes(context.DurationMinutes.Value) : "In progress")
+                            @(context.DurationMinutes.HasValue ? TrainingDuration.Format(context.DurationMinutes.Value) : "In progress")
                         </TemplateColumn>
                     </ChildContent>
                 </FluentDataGrid>
@@ -50,7 +68,7 @@
         </FluentStack>
     </ChildContent>
     <ActionTemplate>
-        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CloseAsync">Close</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="CloseAsync">Close</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -84,7 +102,7 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load section timings: {result.Error}");
+            _toastService.ShowError($"Couldn't load section timings: {result.Error}");
             timings = [];
         }
         else
@@ -95,8 +113,7 @@
         isLoading = false;
     }
 
-    private static string FormatMinutes(double minutes) =>
-        minutes < 1 ? $"{Math.Round(minutes * 60)} sec" : $"{Math.Round(minutes)} min";
+    private double? TotalSectionMinutes => TrainingDuration.Total(timings.Select(x => x.DurationMinutes));
 
     private async Task CloseAsync()
     {

@@ -91,7 +91,7 @@ namespace Lanyard.Infrastructure.Models
         public static string ShortLabel(RotaHolidayDay day) => day switch
         {
             { Closed: not null } => "Closed",
-            { BankHoliday: RotaHoliday bank } => $"Bank hol · like {DayName(bank.StaffedLike)[..3]}",
+            { BankHoliday: RotaHoliday bank } => $"Bank hol, like {DayName(bank.StaffedLike)[..3]}",
             { SchoolHoliday: not null } => "School hols",
             _ => string.Empty
         };

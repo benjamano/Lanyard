@@ -80,12 +80,6 @@
     }
 }
 
-.account-save-scope {
-    margin-right: auto;
-    color: var(--ly-text-3);
-    font-size: var(--ly-text-sm);
-}
-
 /* Sign-in and security: one row per way of signing in, its name on the left. */
 .account-rows {
     display: flex;
@@ -126,9 +120,6 @@
         padding-top: 0;
     }
 
-    .account-save-scope {
-        display: none;
-    }
 }
 
 .account-new ::deep .ly-card-footer {

@@ -22,7 +22,7 @@ else
         <div class="dashboards-header-text">
             <h1 class="dashboards-title">Dashboards</h1>
             <div class="dashboards-subtitle">
-                Screens for home pages and kiosk TVs. Pick yours with the house button.
+                Screens for home pages and kiosk TVs.
             </div>
         </div>
         <div class="dashboards-header-actions">
@@ -115,84 +115,115 @@ else
                     <div class="dashboard-card-badges">
                         @if (isHomeScreen)
                         {
-                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Your home screen</FluentBadge>
+                            @if (Look.IsNew)
+                            {
+                                <LyBadge Tone="LyTone.Accent">Your home screen</LyBadge>
+                            }
+                            else
+                            {
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Your home screen</FluentBadge>
+                            }
                         }
                         @if (isOrganisationHomeScreen)
                         {
-                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative">Everyone's home screen</FluentBadge>
+                            @if (Look.IsNew)
+                            {
+                                <LyBadge Tone="LyTone.Info">Everyone's home screen</LyBadge>
+                            }
+                            else
+                            {
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative">Everyone's home screen</FluentBadge>
+                            }
                         }
                         @if (card.ProjectionPrograms.Count > 0)
                         {
-                            @* The program's name is in the badge itself, not only a hover tooltip, which a
+                            @* The show's name is in the badge itself, not only a hover tooltip, which a
                                touch screen can't show. *@
-                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Important"
-                                         title="@($"Shown by: {string.Join(", ", card.ProjectionPrograms)}")">
-                                @(card.ProjectionPrograms.Count == 1
-                                    ? $"On a kiosk TV: {card.ProjectionPrograms[0]}"
-                                    : $"On a kiosk TV: {card.ProjectionPrograms[0]} +{card.ProjectionPrograms.Count - 1}")
-                            </FluentBadge>
+                            string shownBy = $"Shown by: {string.Join(", ", card.ProjectionPrograms)}";
+                            string onKiosk = card.ProjectionPrograms.Count == 1
+                                ? $"On a kiosk TV: {card.ProjectionPrograms[0]}"
+                                : $"On a kiosk TV: {card.ProjectionPrograms[0]} +{card.ProjectionPrograms.Count - 1}";
+
+                            @if (Look.IsNew)
+                            {
+                                <LyBadge title="@shownBy">@onKiosk</LyBadge>
+                            }
+                            else
+                            {
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Important" title="@shownBy">@onKiosk</FluentBadge>
+                            }
                         }
                         <span class="dashboard-card-meta">
                             @card.Widgets.Count widget@(card.Widgets.Count == 1 ? "" : "s")
                             @if (card.LastUpdateDate is DateTime updated)
                             {
-                                <span> · Updated @RotaTime.ToVenueLocal(updated).ToString("d MMM yyyy")</span>
+                                <span>, updated @RotaTime.ToVenueLocal(updated).ToString("d MMM yyyy")</span>
                             }
                         </span>
                     </div>
                 </div>
 
                 <div class="dashboard-card-actions">
-                    <FluentButton Appearance="ButtonAppearance.Subtle"
-                                  Title="@GetPersonalHomeScreenTitle(isHomeScreen)"
-                                  aria-label="@GetPersonalHomeScreenTitle(isHomeScreen)"
-                                  aria-pressed="@(isHomeScreen ? "true" : "false")"
-                                  IconStart="@(isHomeScreen ? new Icons.Filled.Size20.Home() : (Icon)new Icons.Regular.Size20.Home())"
-                                  OnClick="@(() => ToggleHomeScreen(card))" />
-                    @if (_canSetOrganisationDefault)
+                    @* Opens the dashboard live, as it looks on a home screen - for everyone. *@
+                    @if (Look.IsNew)
                     {
-                        <FluentButton Appearance="ButtonAppearance.Subtle"
-                                      Title="@(isOrganisationHomeScreen ? "This is everyone's home screen - click to clear it" : "Set as everyone's home screen")"
-                                      aria-label="@(isOrganisationHomeScreen ? "Clear everyone's home screen" : "Set as everyone's home screen")"
-                                      aria-pressed="@(isOrganisationHomeScreen ? "true" : "false")"
-                                      IconStart="@(isOrganisationHomeScreen ? new Icons.Filled.Size20.People() : (Icon)new Icons.Regular.Size20.People())"
-                                      OnClick="@(() => ToggleOrganisationHomeScreen(card))" />
+                        <LyButton Icon="eye" AriaLabel="@($"View {card.Name}")" OnClick="@(() => View(card.Id))">View</LyButton>
                     }
-
-                    <span class="dashboard-card-actions-spacer"></span>
-
-                    @if (_canSetOrganisationDefault)
+                    else
                     {
-                        <FluentButton Id="@($"dashboard-more-{card.Id}")" Appearance="ButtonAppearance.Subtle"
-                                      IconStart="@(new Icons.Regular.Size20.MoreHorizontal())"
-                                      aria-label="@($"More for {card.Name}")" />
-                        <FluentMenu Trigger="@($"dashboard-more-{card.Id}")">
-                            <FluentMenuList>
-                                <FluentMenuItem OnClick="@(() => DuplicateAsync(card))">Duplicate</FluentMenuItem>
-                                <FluentMenuItem OnClick="@(() => DeleteAsync(card))">Delete</FluentMenuItem>
-                            </FluentMenuList>
-                        </FluentMenu>
-                    }
-
-                    @* View and Edit stay together, and drop to their own row on a narrow card. *@
-                    <div class="dashboard-card-open">
-                        @* Opens the dashboard live, as it looks on a home screen - for everyone. *@
                         <FluentButton Appearance="ButtonAppearance.Outline"
                                       IconStart="@(new Icons.Regular.Size20.Eye())"
                                       aria-label="@($"View {card.Name}")"
                                       OnClick="@(() => View(card.Id))">
                             View
                         </FluentButton>
+                    }
 
-                        @if (_canSetOrganisationDefault)
+                    @if (_canSetOrganisationDefault)
+                    {
+                        @if (Look.IsNew)
+                        {
+                            <LyButton Icon="pencil" AriaLabel="@($"Edit {card.Name}")" OnClick="@(() => Open(card.Id))">Edit</LyButton>
+                        }
+                        else
                         {
                             <FluentButton Appearance="ButtonAppearance.Outline"
                                           IconStart="@(new Icons.Regular.Size20.Edit())"
+                                          aria-label="@($"Edit {card.Name}")"
                                           OnClick="@(() => Open(card.Id))">
                                 Edit
                             </FluentButton>
                         }
-                    </div>
+
+                        <span class="dashboard-card-actions-spacer"></span>
+
+                        <FluentButton Id="@($"dashboard-more-{card.Id}")" Appearance="ButtonAppearance.Subtle"
+                                      IconStart="@(new Icons.Regular.Size20.MoreHorizontal())"
+                                      Title="More"
+                                      aria-label="@($"More for {card.Name}")" />
+                        <FluentMenu Trigger="@($"dashboard-more-{card.Id}")">
+                            <FluentMenuList>
+                                <FluentMenuItem OnClick="@(() => ToggleHomeScreen(card))">@PersonalHomeScreenText(isHomeScreen)</FluentMenuItem>
+                                <FluentMenuItem OnClick="@(() => ToggleOrganisationHomeScreen(card))">
+                                    @(isOrganisationHomeScreen ? "Clear everyone's home screen" : "Set as everyone's home screen")
+                                </FluentMenuItem>
+                                <FluentMenuItem OnClick="@(() => DuplicateAsync(card))">Duplicate</FluentMenuItem>
+                                <FluentMenuItem Class="dashboard-menu-delete" OnClick="@(() => DeleteAsync(card))">Delete</FluentMenuItem>
+                            </FluentMenuList>
+                        </FluentMenu>
+                    }
+                    else if (Look.IsNew)
+                    {
+                        <LyButton Variant="LyVariant.Ghost" Icon="house" OnClick="@(() => ToggleHomeScreen(card))">@PersonalHomeScreenText(isHomeScreen)</LyButton>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Subtle"
+                                      IconStart="@(new Icons.Regular.Size20.Home())"
+                                      OnClick="@(() => ToggleHomeScreen(card))">
+                            @PersonalHomeScreenText(isHomeScreen)
+                        </FluentButton>
+                    }
                 </div>
             </article>
         }
@@ -249,7 +280,7 @@ else
         if (!organisationResult.IsSuccess)
         {
             Logger.LogWarning("Failed to load the organisation home screen dashboard: {Error}", organisationResult.Error);
-            _toastService.ShowError($"Failed to load the organisation home screen, {organisationResult.Error}");
+            _toastService.ShowError($"Couldn't load the organisation home screen: {organisationResult.Error}");
             return;
         }
 
@@ -276,7 +307,7 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to set everyone's home screen, {result.Error}");
+            _toastService.ShowError($"Couldn't set everyone's home screen: {result.Error}");
             return;
         }
 
@@ -284,7 +315,7 @@ else
 
         _toastService.ShowSuccess(newOrganisationDefaultId is null
             ? "Cleared everyone's home screen."
-            : $"\"{dashboard.Name}\" is now everyone's home screen.");
+            : $"“{dashboard.Name}” is now everyone's home screen.");
     }
 
     // This one change affects every user who has not picked their own home screen, so it asks
@@ -292,8 +323,8 @@ else
     private async Task<bool> ConfirmOrganisationHomeScreenChangeAsync(DashboardCard dashboard, Guid? newOrganisationDefaultId)
     {
         string message = newOrganisationDefaultId is null
-            ? $"Stop showing \"{dashboard.Name}\" as everyone's home screen? Anyone inheriting it will see the standard home page again."
-            : $"Show \"{dashboard.Name}\" as the home screen for everyone who has not chosen their own?";
+            ? $"Stop showing “{dashboard.Name}” as everyone's home screen? Anyone inheriting it will see the standard home page again."
+            : $"Show “{dashboard.Name}” as the home screen for everyone who has not chosen their own?";
 
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
@@ -314,7 +345,7 @@ else
         if (!userIdResult.IsSuccess || string.IsNullOrEmpty(userIdResult.Data))
         {
             Logger.LogWarning("Failed to resolve the current user for the home screen column: {Error}", userIdResult.Error);
-            _toastService.ShowError($"Failed to load your home screen setting, {userIdResult.Error}");
+            _toastService.ShowError($"Couldn't load your home screen setting: {userIdResult.Error}");
             return;
         }
 
@@ -325,26 +356,17 @@ else
         if (!defaultResult.IsSuccess)
         {
             Logger.LogWarning("Failed to load the home screen dashboard setting: {Error}", defaultResult.Error);
-            _toastService.ShowError($"Failed to load your home screen setting, {defaultResult.Error}");
+            _toastService.ShowError($"Couldn't load your home screen setting: {defaultResult.Error}");
             return;
         }
 
         _defaultDashboardId = defaultResult.Data;
     }
 
-    // Says what clearing will actually do, which depends on whether an admin has set an
-    // organisation home screen for this user to fall back to.
-    private string GetPersonalHomeScreenTitle(bool isHomeScreen)
-    {
-        if (!isHomeScreen)
-        {
-            return "Set as my home screen";
-        }
-
-        return _organisationDefaultDashboardName is null
-            ? "This is your home screen - click to go back to the standard home page"
-            : $"This is your home screen - click to go back to \"{_organisationDefaultDashboardName}\", the organisation default";
-    }
+    // The toast afterwards says what clearing went back to: the standard home page, or everyone's
+    // home screen if one is set.
+    private static string PersonalHomeScreenText(bool isHomeScreen) =>
+        isHomeScreen ? "Clear my home screen" : "Set as my home screen";
 
     private async Task ToggleHomeScreen(DashboardCard dashboard)
     {
@@ -362,7 +384,7 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to set your home screen, {result.Error}");
+            _toastService.ShowError($"Couldn't set your home screen: {result.Error}");
             return;
         }
 
@@ -370,7 +392,7 @@ else
 
         if (newDefaultId is not null)
         {
-            _toastService.ShowSuccess($"\"{dashboard.Name}\" is now your home screen.");
+            _toastService.ShowSuccess($"“{dashboard.Name}” is now your home screen.");
             return;
         }
 
@@ -378,7 +400,7 @@ else
         // organisation home screen, if one is set, is what takes over.
         _toastService.ShowSuccess(_organisationDefaultDashboardName is null
             ? "Your home screen is back to the standard home page."
-            : $"Your home screen is back to \"{_organisationDefaultDashboardName}\", the organisation default.");
+            : $"Your home screen is back to “{_organisationDefaultDashboardName}”, the organisation default.");
     }
 
     private async Task GetDashboards()
@@ -391,7 +413,7 @@ else
         }
         else
         {
-            _toastService.ShowError($"Failed to load dashboards, {response.Error}");
+            _toastService.ShowError($"Couldn't load dashboards: {response.Error}");
         }
 
         IsLoading = false;
@@ -406,7 +428,7 @@ else
         // The dialog opens the new dashboard in the designer itself.
         await _dialogService.ShowDialogAsync<CreateDashboardDialog>(options =>
         {
-            options.Width = "760px";
+            options.Width = "900px";
             options.Modal = true;
         });
     }
@@ -417,11 +439,11 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Couldn't duplicate \"{dashboard.Name}\": {result.Error}");
+            _toastService.ShowError($"Couldn't duplicate “{dashboard.Name}”: {result.Error}");
             return;
         }
 
-        _toastService.ShowSuccess($"Made a copy of \"{dashboard.Name}\".");
+        _toastService.ShowSuccess($"Made a copy of “{dashboard.Name}”.");
         await GetDashboards();
     }
 
@@ -432,7 +454,8 @@ else
             options.Header.Title = "Delete dashboard";
             options.Width = "450px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete \"{dashboard.Name}\"? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete “{dashboard.Name}”? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
         });
 
@@ -445,11 +468,11 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Couldn't delete \"{dashboard.Name}\": {result.Error}");
+            _toastService.ShowError($"Couldn't delete “{dashboard.Name}”: {result.Error}");
             return;
         }
 
-        _toastService.ShowSuccess($"Deleted \"{dashboard.Name}\".");
+        _toastService.ShowSuccess($"Deleted “{dashboard.Name}”.");
 
         if (_organisationDefaultDashboardId == dashboard.Id)
         {

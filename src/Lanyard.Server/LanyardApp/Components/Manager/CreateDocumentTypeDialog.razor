@@ -16,23 +16,18 @@
         <EditForm EditContext="@_editContext" OnValidSubmit="HandleCreateAsync">
             <DataAnnotationsValidator />
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
-                <FluentTextInput @bind-Value="model.Name" Label="Name" Required="true" Width="100%"
+                <FluentTextInput @bind-Value="model.Name" Label="Name" Width="100%"
                                   Message="@_editContext.GetValidationMessage(() => model.Name)"
                                   MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
                 <FluentTextInput @bind-Value="model.Description" Label="Description" Width="100%" />
                 <FluentCheckbox @bind-Value="model.RequiresExpiryDate" Label="Requires an expiry date" />
-
-                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6" Margin="@Margin.Top2">
-                    <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Disabled="@isSaving">
-                        @(isSaving ? "Creating..." : "Create")
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelAsync" Disabled="@isSaving">
-                        Cancel
-                    </FluentButton>
-                </FluentStack>
             </FluentStack>
         </EditForm>
     </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" Loading="@isSaving" OnClick="@SaveAsync">Save</FluentButton>
+        <FluentButton OnClick="@CancelAsync" Disabled="@isSaving">Cancel</FluentButton>
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -56,6 +51,16 @@
         _editContext = new EditContext(model);
     }
 
+    // The buttons are in the dialog's footer, outside the form, so Save checks it here. Enter in a
+    // field still submits the form itself.
+    private async Task SaveAsync()
+    {
+        if (_editContext.Validate())
+        {
+            await HandleCreateAsync();
+        }
+    }
+
     private async Task HandleCreateAsync()
     {
         isSaving = true;
@@ -73,11 +78,11 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to create document type: {result.Error}");
+            ToastService.ShowError($"Couldn't save the document type: {result.Error}");
             return;
         }
 
-        ToastService.ShowSuccess("Document type created.");
+        ToastService.ShowSuccess("Document type saved.");
         await Dialog.CloseAsync(true);
     }
 
@@ -88,7 +93,7 @@
 
     private class CreateModel
     {
-        [Required(ErrorMessage = "Name is required.")]
+        [Required(ErrorMessage = "Enter a name.")]
         public string Name { get; set; } = string.Empty;
 
         public string? Description { get; set; }

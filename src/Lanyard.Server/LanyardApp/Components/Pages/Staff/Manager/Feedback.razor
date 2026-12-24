@@ -38,7 +38,7 @@
         }
         else
         {
-            <LyCard Title="@(items.Count == 0 ? "Feedback" : Summary)" Flush="true">
+            <LyCard Title="@(items.Count == 0 ? null : Summary)" Flush="true">
                 @if (items.Count == 0)
                 {
                     <LyEmptyState Icon="message-square-heart" Title="@(unreviewedOnly ? "No feedback to review" : "No feedback yet")" />
@@ -65,7 +65,7 @@
                                 <div class="ly-list-main">
                                     <div class="fb-comment @(item.Comment is null ? "is-none" : null)">@(item.Comment ?? "No comment")</div>
                                     <div class="ly-list-meta fb-meta">
-                                        <span>@item.UserName@(item.UserEmail is string email ? $" · {email}" : null)</span>
+                                        <span>@item.UserName@(item.UserEmail is string email ? $", {email}" : null)</span>
                                         @if (Where(item) is string where)
                                         {
                                             <span>@where</span>
@@ -84,7 +84,7 @@
                                         <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="mail"
                                                   Href="@($"mailto:{replyTo}?subject={Uri.EscapeDataString("Your Lanyard feedback")}")">Reply</LyButton>
                                     }
-                                    <LyButton Size="LySize.Small" Variant="@(item.ReviewedUtc is null ? LyVariant.Primary : LyVariant.Secondary)"
+                                    <LyButton Size="LySize.Small"
                                               Disabled="@(busyId == item.Id)" OnClick="() => ToggleReviewedAsync(item)">
                                         @(item.ReviewedUtc is null ? "Mark reviewed" : "Mark unreviewed")
                                     </LyButton>
@@ -172,7 +172,7 @@ else
                     }
 
                     <div class="feedback-meta">
-                        <span>@item.UserName@(item.UserEmail is string email ? $" · {email}" : null)</span>
+                        <span>@item.UserName@(item.UserEmail is string email ? $", {email}" : null)</span>
                         @if (Where(item) is string where)
                         {
                             <span>@where</span>
@@ -293,10 +293,10 @@ else
 
             if (stars.Count > 0)
             {
-                parts.Add($"{stars.Average(x => x.Score):0.0}★ average from {stars.Count} rating{(stars.Count == 1 ? "" : "s")}");
+                parts.Add($"{stars.Average(x => x.Score):0.0} stars on average from {stars.Count} rating{(stars.Count == 1 ? "" : "s")}");
             }
 
-            return string.Join(" · ", parts);
+            return string.Join(", ", parts);
         }
     }
 }

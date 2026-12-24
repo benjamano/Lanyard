@@ -8,12 +8,7 @@
 <FluentDialogBody>
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px" Class="w-100">
-            <FluentText>
-                Fetch the last @ClientDiagnosticsService.LogTailLines lines that <strong>@ClientName</strong> has logged.
-                Results are kept for 10 minutes and are only visible to Admins.
-            </FluentText>
-
-            <FluentStack HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
+            <div class="dialog-tools">
                 <FluentButton Appearance="ButtonAppearance.Primary" Loading="@_fetching"
                               IconStart="@(new Icons.Regular.Size20.DocumentSearch())"
                               OnClick="FetchLogTailAsync">
@@ -24,7 +19,7 @@
                               OnClick="CopyLogTailAsync">
                     Copy to clipboard
                 </FluentButton>
-            </FluentStack>
+            </div>
 
             @if (_error != null)
             {
@@ -37,15 +32,8 @@
             {
                 <div class="diagnostics-meta">
                     <FluentText Size="TextSize.Size200">
-                        Captured @FormatTime(_capture.ReceivedAtUtc, "d MMM HH:mm:ss") by @_capture.RequestedBy
-                        · @_capture.LogTail.Lines.Count lines
-                        @if (!string.IsNullOrEmpty(_capture.LogTail.ClientVersion))
-                        {
-                            <span> · Lanyard Client @_capture.LogTail.ClientVersion</span>
-                        }
-                    </FluentText>
-                    <FluentText Size="TextSize.Size200">
-                        As reported by the kiosk. Secrets and URL tokens are replaced with [REDACTED].
+                        Captured @FormatTime(_capture.ReceivedAtUtc, "d MMM yyyy HH:mm:ss") by @_capture.RequestedBy,
+                        @_capture.LogTail.Lines.Count lines@(string.IsNullOrEmpty(_capture.LogTail.ClientVersion) ? null : $", Lanyard Client {_capture.LogTail.ClientVersion}")
                     </FluentText>
                 </div>
 
@@ -78,9 +66,7 @@
         </FluentStack>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton OnClick="@CloseAsync">Close</FluentButton>
-        </FluentStack>
+        <FluentButton OnClick="@CloseAsync">Close</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

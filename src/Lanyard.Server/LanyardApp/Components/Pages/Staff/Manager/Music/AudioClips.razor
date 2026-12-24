@@ -80,7 +80,7 @@
                                     </span>
                                     @if (clip.Kind == AudioClipKind.Speech && !string.IsNullOrWhiteSpace(clip.SpeechText))
                                     {
-                                        <span class="ac-words">"@clip.SpeechText"</span>
+                                        <span class="ac-words">“@clip.SpeechText”</span>
                                     }
                                     <span class="ly-list-meta ac-wrap">@ClipSummary(clip)</span>
                                     <audio class="ac-preview" controls preload="none" src="@($"/api/audioclips/{clip.Id}/audio?v={clip.FileMetadataId:N}")"
@@ -126,7 +126,7 @@
                                     <li @key="schedule.Id" class="ly-list-row ac-row">
                                         <span class="ly-list-main">
                                             <span class="ly-list-title">@schedule.Name</span>
-                                            <span class="ly-list-meta ac-wrap">@AudioClipScheduleRules.Describe(schedule) · @schedule.Location?.Name · plays "@schedule.AudioClip?.Name"</span>
+                                            <span class="ly-list-meta ac-wrap">@AudioClipScheduleRules.Describe(schedule), @schedule.Location?.Name, plays “@schedule.AudioClip?.Name”</span>
                                             @if (!schedule.IsEnabled)
                                             {
                                                 <span class="ly-list-meta">Off</span>
@@ -200,9 +200,9 @@
                                     <span class="ly-list-title">@play.ClipName</span>
                                     @if (play.AnnouncementText is not null)
                                     {
-                                        <span class="ac-words">"@play.AnnouncementText"</span>
+                                        <span class="ac-words">“@play.AnnouncementText”</span>
                                     }
-                                    <span class="ly-list-meta ac-wrap">@play.KioskName · @PlayedBy(play) · @RotaTime.ToVenueLocal(play.RequestedAtUtc).ToString("ddd d MMM, HH:mm")</span>
+                                    <span class="ly-list-meta ac-wrap">@play.KioskName, @PlayedBy(play), @RotaTime.ToVenueLocal(play.RequestedAtUtc).ToString("ddd d MMM, HH:mm")</span>
                                     @if (play.Error is not null && play.Status is not AudioClipPlayStatus.Finished)
                                     {
                                         <span class="ly-list-meta ac-wrap">@play.Error</span>
@@ -290,7 +290,7 @@ else
                                     </div>
                                     @if (clip.Kind == AudioClipKind.Speech && !string.IsNullOrWhiteSpace(clip.SpeechText))
                                     {
-                                        <FluentText Class="audio-clip-words">"@clip.SpeechText"</FluentText>
+                                        <FluentText Class="audio-clip-words">“@clip.SpeechText”</FluentText>
                                     }
                                     <FluentText Class="audio-clips-muted">@ClipSummary(clip)</FluentText>
                                     <audio class="audio-clip-preview" controls preload="none" src="@($"/api/audioclips/{clip.Id}/audio?v={clip.FileMetadataId:N}")"></audio>
@@ -393,7 +393,7 @@ else
                                     <div class="audio-clip-main">
                                         <FluentText Weight="TextWeight.Semibold" Class="audio-clip-name">@schedule.Name</FluentText>
                                         <FluentText Class="audio-clips-muted">
-                                            @AudioClipScheduleRules.Describe(schedule) · @schedule.Location?.Name · plays "@schedule.AudioClip?.Name"
+                                            @AudioClipScheduleRules.Describe(schedule), @schedule.Location?.Name, plays “@schedule.AudioClip?.Name”
                                         </FluentText>
                                         @if (!schedule.IsEnabled)
                                         {
@@ -435,10 +435,10 @@ else
                                     <FluentText Weight="TextWeight.Semibold">@play.ClipName</FluentText>
                                     @if (play.AnnouncementText is not null)
                                     {
-                                        <FluentText Class="audio-clip-words">"@play.AnnouncementText"</FluentText>
+                                        <FluentText Class="audio-clip-words">“@play.AnnouncementText”</FluentText>
                                     }
                                     <FluentText Class="audio-clips-muted">
-                                        @play.KioskName · @PlayedBy(play) · @RotaTime.ToVenueLocal(play.RequestedAtUtc).ToString("ddd d MMM, HH:mm")
+                                        @play.KioskName, @PlayedBy(play), @RotaTime.ToVenueLocal(play.RequestedAtUtc).ToString("ddd d MMM, HH:mm")
                                     </FluentText>
                                     @if (play.Error is not null && play.Status is not AudioClipPlayStatus.Finished)
                                     {
@@ -620,9 +620,10 @@ else
             options.Width = "450px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), clip.Kind == AudioClipKind.Speech
-                ? $"Delete \"{clip.Name}\"? Its spoken audio is deleted too."
-                : $"Delete \"{clip.Name}\"? Its audio file stays in the file manager.");
+                ? $"Delete “{clip.Name}”? Its spoken audio is deleted too."
+                : $"Delete “{clip.Name}”? Its audio file stays in the file manager.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Value is not true)
@@ -638,7 +639,7 @@ else
             return;
         }
 
-        _toastService.ShowSuccess($"Deleted \"{clip.Name}\".");
+        _toastService.ShowSuccess($"Deleted “{clip.Name}”.");
         await LoadAsync();
     }
 
@@ -707,8 +708,9 @@ else
             options.Header.Title = "Delete voice preset";
             options.Width = "450px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete \"{preset.Name}\"?");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete “{preset.Name}”?");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Value is not true)
@@ -724,7 +726,7 @@ else
             return;
         }
 
-        _toastService.ShowSuccess($"Deleted \"{preset.Name}\".");
+        _toastService.ShowSuccess($"Deleted “{preset.Name}”.");
         await LoadAsync();
     }
 
@@ -732,13 +734,13 @@ else
     {
         VoicePreset preset = summary.Preset;
         string voice = SpeechVoiceCatalogue.Find(preset.VoiceId)?.Name ?? preset.VoiceId;
-        string where = preset.Location is null ? "Every location" : $"{preset.Location.Name} only";
+        string where = preset.Location is null ? "every location" : $"{preset.Location.Name} only";
         string used = summary.UsedBy == 0 ? "not used yet" : $"used by {summary.UsedBy} announcement{(summary.UsedBy == 1 ? "" : "s")}";
 
         IReadOnlyList<Lanyard.Shared.Audio.SpeechEffect> effects = SpeechEffectCatalogue.Parse(preset.EffectsJson);
-        string effect = effects.Count == 0 ? string.Empty : $" · {string.Join(", ", effects.Select(SpeechEffectCatalogue.NameOf))}";
+        string effect = effects.Count == 0 ? string.Empty : $", {string.Join(", ", effects.Select(SpeechEffectCatalogue.NameOf))}";
 
-        return $"{voice} · speed {SpeechLabels.Rate((int)Math.Round(preset.Rate * 100))} · pitch {SpeechLabels.Pitch(preset.Pitch)}{effect} · {where} · {used}";
+        return $"{voice}, speed {SpeechLabels.Rate((int)Math.Round(preset.Rate * 100))}, pitch {SpeechLabels.Pitch(preset.Pitch)}{effect}, {where}, {used}";
     }
 
     private async Task PlayClipAsync(AudioClip clip)
@@ -831,8 +833,9 @@ else
             options.Header.Title = "Delete schedule";
             options.Width = "450px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete the schedule \"{schedule.Name}\"? The clip itself stays.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete the schedule “{schedule.Name}”? The clip itself stays.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Value is not true)
@@ -848,7 +851,7 @@ else
             return;
         }
 
-        _toastService.ShowSuccess($"Deleted \"{schedule.Name}\".");
+        _toastService.ShowSuccess($"Deleted “{schedule.Name}”.");
         await LoadAsync();
     }
 
@@ -884,16 +887,16 @@ else
 
     private static string ClipSummary(AudioClip clip)
     {
-        string where = clip.Location is null ? "Every location" : $"{clip.Location.Name} only";
+        string where = clip.Location is null ? "every location" : $"{clip.Location.Name} only";
         string dip = clip.EffectiveDuckToPercent == 0 ? "music goes silent" : $"music dips to {clip.EffectiveDuckToPercent}%";
 
         string voice = clip.Kind != AudioClipKind.Speech
             ? string.Empty
             : clip.VoicePreset is { } preset
-                ? $" · {preset.Name} voice"
-                : SpeechVoiceCatalogue.Find(clip.SpeechVoiceId) is { } spokenBy ? $" · spoken by {spokenBy.Name}" : string.Empty;
+                ? $", {preset.Name} voice"
+                : SpeechVoiceCatalogue.Find(clip.SpeechVoiceId) is { } spokenBy ? $", spoken by {spokenBy.Name}" : string.Empty;
 
-        return $"{AddEditAudioClipDialog.FormatDuration(clip.DurationSeconds)}{voice} · {where} · {dip}";
+        return $"{AddEditAudioClipDialog.FormatDuration(clip.DurationSeconds)}{voice}, {where}, {dip}";
     }
 
     private static string PlayedBy(AudioClipPlaySummary play) => play.Source switch

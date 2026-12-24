@@ -20,7 +20,7 @@
 <div class="ops-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader Summary="@(_counts is null ? null : CountsText(_counts))">
+        <LyPageHeader Summary="@(_counts is { } counts && counts.Open + counts.Acknowledged > 0 ? CountsText(counts) : null)">
             <Title>Operations alerts</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.OperationsAlerts" />
@@ -102,7 +102,7 @@
     else if (_items.Count == 0 && Look.IsNew)
     {
         <LyCard role="status">
-            <LyEmptyState Icon="circle-check" Title="@(_showHistory ? "No alerts were resolved in the last 90 days" : "Nothing needs attention right now")" />
+            <LyEmptyState Icon="circle-check" Title="@(_showHistory ? "No alerts were resolved in the last 90 days" : "No open alerts")" />
         </LyCard>
     }
     else if (_items.Count == 0)
@@ -408,7 +408,7 @@
     {
         if (counts.Open + counts.Acknowledged == 0)
         {
-            return "All clear";
+            return "No open alerts";
         }
 
         List<string> parts = [$"{counts.Open} open"];

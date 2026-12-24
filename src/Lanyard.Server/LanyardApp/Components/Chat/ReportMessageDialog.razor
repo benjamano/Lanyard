@@ -15,29 +15,18 @@
                 <div>@ChatHtml.Preview(Message.Message.BodyText, 300)</div>
             </div>
 
-            <FluentText Style="color: var(--colorNeutralForeground3);">
-                Your managers will see this message only, not the rest of the conversation. @Message.AuthorName isn't told who reported it.
-            </FluentText>
-
-            <fieldset class="report-reasons">
-                <legend>What's wrong with it?</legend>
+            <FluentRadioGroup TValue="ChatReportReason" Orientation="Orientation.Vertical" Label="Reason" @bind-Value="reason">
                 @foreach ((ChatReportReason value, string label) in Reasons)
                 {
-                    <label class="report-reason">
-                        <input type="radio" name="report-reason" checked="@(reason == value)" @onchange="() => reason = value" />
-                        @label
-                    </label>
+                    <FluentRadio Value="value" Label="@label" />
                 }
-            </fieldset>
+            </FluentRadioGroup>
 
-            <FluentTextArea @bind-Value="details" Rows="3" Maxlength="1000" Style="width: 100%;" Label="Anything else your manager should know? (optional)" />
+            <FluentTextArea @bind-Value="details" Rows="3" Maxlength="1000" Style="width: 100%;" Label="Details (optional)" />
 
             @if (IsDirect)
             {
-                <label class="report-block">
-                    <input type="checkbox" checked="@alsoBlock" @onchange="() => alsoBlock = !alsoBlock" />
-                    Also block @Message.AuthorName from messaging me
-                </label>
+                <FluentCheckbox @bind-Value="alsoBlock" Label="@($"Also block {Message.AuthorName} from messaging me")" />
             }
 
             @if (errorMessage is not null)

@@ -5,16 +5,16 @@
 @using Lanyard.App.Components.Help.Dashboards
 
 <HelpPage AreaKey="@HelpRegistry.Dashboards">
-    <FluentTab Id="help-overview" Header="Overview" IconStart="@(new Icons.Regular.Size16.Info())">
+    <LySection Id="help-overview" Label="Overview" Icon="@(new Icons.Regular.Size16.Info())">
         <DashboardsOverviewHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-editing" Header="Editing a dashboard" IconStart="@(new Icons.Regular.Size16.Edit())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-editing" Label="Editing a dashboard" Icon="@(new Icons.Regular.Size16.Edit())" Deferred="true">
         <EditingDashboardsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-devices" Header="Phones & TVs" IconStart="@(new Icons.Regular.Size16.Phone())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-devices" Label="Phones & TVs" Icon="@(new Icons.Regular.Size16.Phone())" Deferred="true">
         <DashboardDevicesHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-widgets" Header="Widgets" IconStart="@(new Icons.Regular.Size16.Grid())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-widgets" Label="Widgets" Icon="@(new Icons.Regular.Size16.Grid())" Deferred="true">
         <WidgetsHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

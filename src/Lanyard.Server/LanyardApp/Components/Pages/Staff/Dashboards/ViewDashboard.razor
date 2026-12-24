@@ -15,28 +15,26 @@
 <div class="view-dashboard mx-3">
     @if (Look.IsNew)
     {
-    <header class="view-dashboard-header">
-        <LyButton Variant="LyVariant.Ghost" Icon="arrow-left" Href="/manage/dashboards" AriaLabel="Back to dashboards" Title="Back to dashboards" />
-
-        <h1 class="view-dashboard-title" title="@DisplayName">@(_dashboard is null ? "Dashboard" : DisplayName)</h1>
-
-        <div class="view-dashboard-actions">
-            @* The labels hide on a phone; the aria-label keeps each button named. *@
-            @if (_dashboard is not null && _fullscreenSupported)
-            {
-                <LyButton Icon="maximize" AriaLabel="Full screen" Title="Show the dashboard full screen (press Esc to leave)" OnClick="EnterFullscreenAsync">
-                    <span class="vd-label">Full screen</span>
-                </LyButton>
-            }
-            @if (_dashboard is not null && _canEdit)
-            {
-                <LyButton Icon="pencil" AriaLabel="Edit" Title="Edit this dashboard" OnClick="EditDashboard">
-                    <span class="vd-label">Edit</span>
-                </LyButton>
-            }
-            <HelpButton AreaKey="@HelpRegistry.Dashboards" Topic="overview" Compact="true" />
-        </div>
-    </header>
+        <LyPageHeader Class="view-dashboard-page-header">
+            <Context><a class="view-dashboard-back ly-back" href="/manage/dashboards"><LyIcon Name="arrow-left" Size="14" />Dashboards</a></Context>
+            <Title>@(_dashboard is null ? "Dashboard" : DisplayName)</Title>
+            <Actions>
+                @* The labels hide on a phone; the aria-label keeps each button named. *@
+                @if (_dashboard is not null && _fullscreenSupported)
+                {
+                    <LyButton Icon="maximize" AriaLabel="Full screen" Title="Show the dashboard full screen (press Esc to leave)" OnClick="EnterFullscreenAsync">
+                        <span class="vd-label">Full screen</span>
+                    </LyButton>
+                }
+                @if (_dashboard is not null && _canEdit)
+                {
+                    <LyButton Icon="pencil" AriaLabel="Edit" Title="Edit this dashboard" OnClick="EditDashboard">
+                        <span class="vd-label">Edit</span>
+                    </LyButton>
+                }
+                <HelpButton AreaKey="@HelpRegistry.Dashboards" Topic="overview" Compact="true" />
+            </Actions>
+        </LyPageHeader>
     }
     else
     {

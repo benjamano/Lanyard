@@ -130,3 +130,17 @@
     .cr-row { flex-wrap: wrap; }
     .cr-row .ly-list-main { flex-basis: 100%; }
 }
+
+.cr-older { border-top: 1px solid var(--ly-border-subtle); }
+
+.cr-older summary {
+    padding: 14px 20px;
+    font-weight: 540;
+    color: var(--ly-text-2);
+    cursor: pointer;
+}
+
+.cr-older summary:focus-visible {
+    outline: 2px solid var(--ly-accent);
+    outline-offset: -2px;
+}

@@ -41,7 +41,10 @@
             @foreach (IGrouping<HelpAudience, HelpArea> group in Filtered.GroupBy(a => a.Audience).OrderBy(g => g.Key))
             {
                 <section class="help-group" aria-label="@HeadingFor(group.Key)">
-                    <h2 class="ly-section-title">@HeadingFor(group.Key)</h2>
+                    @if (_visible.Select(x => x.Audience).Distinct().Count() > 1)
+                    {
+                        <h2 class="ly-section-title">@HeadingFor(group.Key)</h2>
+                    }
 
                     <div class="help-areas">
                         @foreach (HelpArea area in group.OrderBy(a => a.Title))
@@ -51,7 +54,6 @@
                                     <span class="help-area-icon" aria-hidden="true"><LyIcon Name="@GlyphFor(area.Key)" Size="18" /></span>
                                     <span class="help-area-text">
                                         <span class="help-area-title">@area.Title</span>
-                                        <span class="help-area-summary">@area.Summary</span>
                                     </span>
                                     <LyIcon Name="chevron-right" Size="16" Class="help-area-chevron" />
                                 </a>

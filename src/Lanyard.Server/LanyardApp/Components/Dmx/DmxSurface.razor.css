@@ -574,13 +574,18 @@
         flex-basis: 100%;
     }
 
-    /* Icon-only buttons on a phone; the title/aria text still says what they are. */
-    .dmx-page ::deep .dmx-toolbar .dmx-toolbar-label {
-        display: none;
+    /* Buttons keep their words and wrap onto as many rows as they need, sharing each row. */
+    .dmx-page ::deep .dmx-toolbar fluent-button {
+        flex: 1 1 auto;
+        min-height: 44px;
     }
 
-    .dmx-page ::deep .dmx-toolbar fluent-button {
-        min-width: 40px;
+    .dmx-page ::deep .dmx-segmented button {
+        min-height: 44px;
+    }
+
+    .dmx-page ::deep .dmx-master {
+        min-height: 44px;
     }
 
     .dmx-page ::deep .dmx-master {
@@ -769,12 +774,6 @@
     margin-left: auto;
 }
 
-.dmx-page ::deep .dmx-hint {
-    margin: 0 0 8px;
-    font-size: var(--fontSizeBase200);
-    color: var(--colorNeutralForeground3);
-}
-
 @media (max-width: 600px) {
     .dmx-page ::deep .dmx-step-button {
         width: 128px;
@@ -834,7 +833,6 @@ html[data-look="new"] .dmx-page ::deep .dmx-editor-name {
     }
 
     html[data-look="new"] .dmx-page ::deep .dmx-toolbar fluent-button {
-        min-width: 40px;
         padding-inline: 8px;
     }
 }
@@ -843,6 +841,19 @@ html[data-look="new"] .dmx-page ::deep .dmx-editor-name {
 html[data-look="new"] .dmx-page ::deep .dmx-segmented button.is-blind {
     background: color-mix(in oklab, var(--ly-warning) 24%, var(--ly-surface));
     color: var(--ly-text);
+}
+
+/* One frame around the lights is enough: the fixtures inside it are divided rows, not boxes. */
+html[data-look="new"] .dmx-page ::deep .dmx-cards {
+    gap: 0 20px;
+}
+
+html[data-look="new"] .dmx-page ::deep .dmx-card {
+    padding: 14px 0;
+    border: 0;
+    border-bottom: 1px solid var(--ly-border-subtle);
+    border-radius: 0;
+    background: transparent;
 }
 
 /* Dark colours on a dark surface need an edge to be seen at all. */

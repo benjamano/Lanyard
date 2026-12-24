@@ -154,7 +154,6 @@
                     <div class="notifications-topic-row">
                         <div class="notifications-topic-text">
                             <span class="notifications-topic-label">@info.Label</span>
-                            <span class="notifications-topic-description">@info.Description</span>
                         </div>
                         @if (info.PushAvailable)
                         {
@@ -249,7 +248,7 @@
 
             if (!user.IsSuccess || string.IsNullOrEmpty(user.Data))
             {
-                _toastService.ShowError($"Failed to load your account: {user.Error}");
+                _toastService.ShowError($"Couldn't load your account: {user.Error}");
                 return;
             }
 
