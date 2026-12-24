@@ -1608,6 +1608,7 @@
       "Assigning a course to several people uses rows to tick. Saving a section or quiz question no longer undoes course details you'd changed but not saved yet.",
       "Music, Audio clips, Announce and Music schedule are easier to find your way around: Audio clips is split into clips, schedules, voice presets and recent plays, and Announce shows which kiosks are ready.",
       "Automation uses plainer words for triggers and actions, its day buttons start on Monday, and it shows whether the engine is on.",
+      "An automation rule has its own page instead of a three-step window: when it runs, what it checks and what it does, all in one place. Each action is one line until you edit it, and the More menu moves actions up and down.",
       "The DMX desk keeps its buttons on one row where they fit, and its kiosk box no longer shows a kiosk that hasn't been chosen. Scene keybinds are now called keyboard shortcuts.",
       "Projection control says Nothing is playing when no show is running.",
       "Dashboards have a labelled menu. Insights shows ratios to one decimal place, with a symbol as well as a colour, and its chart legends no longer overlap the next chart on a phone.",
