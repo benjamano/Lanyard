@@ -3112,41 +3112,10 @@ html[data-look="new"] .app-splash-spinner::before {
     position: sticky;
     top: -16px;
     z-index: 4;
-    display: flex;
-    gap: 6px;
     margin: 0 -12px 16px;
     padding: 8px 12px;
-    overflow-x: auto;
-    scrollbar-width: none;
     background: var(--ly-surface);
     border-bottom: 1px solid var(--ly-border-subtle);
-}
-
-.ly-section-nav::-webkit-scrollbar { display: none; }
-
-.ly-section-nav-item {
-    flex: none;
-    height: 32px;
-    padding: 0 12px;
-    border: 1px solid var(--ly-border);
-    border-radius: var(--ly-r-full);
-    background: var(--ly-surface);
-    color: var(--ly-text-2);
-    font: inherit;
-    font-size: var(--ly-text-sm);
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-.ly-section-nav-item:hover {
-    background: var(--ly-hover);
-    color: var(--ly-text);
-}
-
-.ly-section-nav-item:focus-visible {
-    outline: 2px solid var(--ly-accent);
-    outline-offset: 2px;
 }
 
 @media (min-width: 1100px) {
@@ -3414,4 +3383,185 @@ html[data-look="new"] .app-splash-spinner::before {
         gap: 3px;
         padding-top: 5px;
     }
+}
+
+/* List of sections (LySections, LySectionNav) -------------------------------------------------- */
+
+.ly-section-pick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ly-section-pick-label {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ly-section-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text-2);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ly-section-item:hover { background: var(--ly-hover); color: var(--ly-text); }
+
+.ly-section-item[aria-current="true"] {
+    background: var(--ly-selected);
+    color: var(--ly-text);
+    font-weight: 600;
+}
+
+:is(.ly-section-pick, .ly-section-item):focus-visible {
+    outline: 2px solid var(--ly-accent);
+    outline-offset: -2px;
+}
+
+/* Closed, the browser hides a popover; open, it is over everything, dialogs too. */
+.ly-section-pop {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ly-overlay);
+    color: inherit;
+    overflow: hidden;
+}
+
+.ly-section-sheet {
+    position: absolute;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 520px;
+    max-height: 80dvh;
+    margin: 0 auto;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    border: 1px solid var(--ly-border);
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    overflow-y: auto;
+}
+
+.ly-section-pop:popover-open > .ly-section-sheet { animation: ly-sheet-up 260ms var(--ly-ease-out) backwards; }
+
+.ly-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.ly-sections-body { min-width: 0; }
+.ly-section-panel { min-width: 0; }
+.ly-section-panel[hidden] { display: none; }
+
+.ly-sections--fixed { height: var(--ly-sections-height); }
+
+.ly-sections--fixed .ly-sections-body {
+    flex: 1;
+    min-height: 0;
+    /* Room for a field's focus ring, which the scrolling would cut off. */
+    margin: -4px;
+    padding: 4px;
+    overflow-y: auto;
+}
+
+/* A browser too old for popovers shows the list in place, and what held still or scrolled on its own
+   takes the height it needs. */
+@supports not selector(:popover-open) {
+    .ly-section-pick { display: none; }
+    .ly-section-pop { position: static; height: auto; background: none; }
+    .ly-section-sheet { position: static; max-width: none; max-height: none; padding: 0; border: 0; }
+    .ly-section-nav { position: static; }
+    .ly-sections--fixed { height: auto; }
+    .ly-sections--fixed .ly-sections-body { overflow: visible; }
+}
+
+@media (min-width: 1100px) {
+    .ly-sections:not(.ly-sections--across) {
+        display: grid;
+        grid-template-columns: 200px minmax(0, 1fr);
+        gap: 32px;
+    }
+
+    .ly-sections--fixed { grid-template-rows: minmax(0, 1fr); }
+
+    .ly-sections .ly-section-pick { display: none; }
+
+    .ly-sections .ly-section-list {
+        position: sticky;
+        top: 16px;
+        align-self: start;
+        max-height: 100%;
+        overflow-y: auto;
+    }
+
+    .ly-sections .ly-section-pop {
+        position: static;
+        display: block;
+        height: auto;
+        background: none;
+        overflow: visible;
+    }
+
+    .ly-sections .ly-section-sheet {
+        position: static;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        overflow: visible;
+    }
+
+    .ly-sections .ly-section-item { min-height: 36px; padding: 6px 12px; gap: 10px; }
+
+    .ly-sections--fixed .ly-section-list { top: 0; }
+
+    /* Along the top, for sections with tables that need the width. */
+    .ly-sections--across .ly-section-list {
+        position: static;
+        align-self: stretch;
+        border-bottom: 1px solid var(--ly-border);
+        padding-bottom: 8px;
+    }
+
+    .ly-sections--across .ly-section-sheet { flex-flow: row wrap; }
+    .ly-sections--across .ly-section-item { width: auto; }
 }
