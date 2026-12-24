@@ -173,7 +173,7 @@ public class PublicHomepageIntegrationTests
         StringAssert.Contains(demoHtml, "href=\"/api/auth/demo-login?role=manager\"");
         StringAssert.Contains(demoHtml, "href=\"/api/auth/demo-login?role=staff\"");
         StringAssert.Contains(demoHtml, "Alex Morgan");
-        StringAssert.Contains(demoHtml, "Priya Patel");
+        StringAssert.Contains(demoHtml, "Emma Taylor");
         StringAssert.Contains(demoHtml, "Jordan Lee");
     }
 
