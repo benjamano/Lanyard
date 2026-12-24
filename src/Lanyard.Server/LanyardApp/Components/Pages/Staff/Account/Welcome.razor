@@ -34,7 +34,7 @@
         {
             <section class="fr-screen fr-plain">
                 <h1 class="fr-title">Couldn't check this phone</h1>
-                <p class="fr-sub">You can set it up later from Account management.</p>
+                <p class="fr-sub">You can set it up from Account management.</p>
                 <button type="button" class="fr-btn fr-btn-primary" @onclick="Finish">Continue</button>
             </section>
         }
@@ -56,8 +56,11 @@
                         <span class="fr-name">@fullName</span>
                         <span class="fr-role">@BadgeRole</span>
                     </div>
-                    <h1 class="fr-done-title">@(string.IsNullOrEmpty(firstName) ? "You're ready" : $"You're ready, {firstName}")</h1>
-                    <p class="fr-done-text">@DoneText</p>
+                    <h1 class="fr-done-title">@(DoneCount == TotalCount ? "Set-up complete" : "Set-up not finished")</h1>
+                    @if (NextShiftText is not null)
+                    {
+                        <p class="fr-done-text">@NextShiftText</p>
+                    }
                 </div>
                 <button type="button" class="fr-btn fr-btn-light" @onclick="Finish">@FinishLabel</button>
             </section>
@@ -66,10 +69,9 @@
         {
             <section class="fr-screen">
                 <div class="fr-head">
-                    <h1 class="fr-title">Your badge is nearly ready</h1>
+                    <h1 class="fr-title">@(DoneCount == TotalCount ? "Set-up complete" : "Set up this phone")</h1>
                     <HelpButton AreaKey="@HelpRegistry.GetStarted" />
                 </div>
-                <p class="fr-sub">A few things so Lanyard works properly on this phone.</p>
 
                 <div class="fr-badge-wrap">
                     <span class="fr-clip" aria-hidden="true"><LyMark /></span>
@@ -78,22 +80,14 @@
                         <span class="fr-photo">@Initials</span>
                         <span class="fr-name">@fullName</span>
                         <span class="fr-role">@BadgeRole</span>
-                        <span class="fr-progress" role="progressbar" aria-label="Set-up" aria-valuemin="0" aria-valuemax="@TotalCount" aria-valuenow="@DoneCount">
+                        <span class="fr-progress" role="progressbar" aria-label="Set-up" aria-valuemin="0" aria-valuemax="@TotalCount" aria-valuenow="@DoneCount"
+                              aria-valuetext="@($"{DoneCount} of {TotalCount} done")">
                             <span style="@($"width:{DoneCount * 100 / TotalCount}%")"></span>
                         </span>
-                        <span class="fr-progress-label">@DoneCount of @TotalCount done</span>
                     </div>
                 </div>
 
                 <ul class="fr-steps">
-                    <li class="fr-step is-done">
-                        <span class="fr-step-icon"><LyIcon Name="user-round" Size="17" /></span>
-                        <span class="fr-step-text">
-                            <span class="fr-step-title">Signed in</span>
-                            <span class="fr-step-desc">@fullName</span>
-                        </span>
-                        <span class="fr-step-state"><LyIcon Name="check" Size="13" /></span>
-                    </li>
                     @foreach (WelcomeStep step in SetupSteps)
                     {
                         bool done = IsDone(step);
@@ -102,7 +96,10 @@
                                 <span class="fr-step-icon"><LyIcon Name="@StepIcon(step)" Size="17" /></span>
                                 <span class="fr-step-text">
                                     <span class="fr-step-title">@StepTitle(step)</span>
-                                    <span class="fr-step-desc">@StepDescription(step)</span>
+                                    @if (StepStatus(step) is string status)
+                                    {
+                                        <span class="fr-step-desc">@status</span>
+                                    }
                                 </span>
                                 <span class="fr-step-state">
                                     @if (done)
@@ -121,7 +118,7 @@
                 }
                 else
                 {
-                    <button type="button" class="fr-skip" @onclick="SkipRest">Skip for now</button>
+                    <button type="button" class="fr-skip" @onclick="SkipRest">Skip</button>
                 }
             </section>
         }
@@ -130,7 +127,7 @@
             <section class="fr-screen">
                 <button type="button" class="fr-back" disabled="@isBusy" @onclick="CloseStepAsync">
                     <LyIcon Name="chevron-left" Size="18" />
-                    Your badge
+                    Back
                 </button>
                 <span class="fr-step-hero"><LyIcon Name="@StepIcon(openStep.Value)" Size="24" /></span>
 
@@ -140,40 +137,29 @@
                         <h1 class="fr-title">Turn on notifications</h1>
                         @if (notifications == GetStartedNotifications.Blocked)
                         {
-                            <p class="fr-sub">Notifications are turned off for Lanyard in your phone's settings. @BlockedHelp Then come back here.</p>
+                            <p class="fr-sub">Notifications are turned off for Lanyard in your phone's settings. @BlockedHelp</p>
                             <div class="fr-actions">
                                 <button type="button" class="fr-btn fr-btn-primary" @onclick="RefreshAsync">Check again</button>
-                                <button type="button" class="fr-btn fr-btn-ghost" @onclick="CloseStepAsync">Not now</button>
+                                <button type="button" class="fr-btn fr-btn-ghost" @onclick="CloseStepAsync">Skip</button>
                             </div>
                         }
                         else
                         {
-                            <p class="fr-sub">
-                                Hear about new rotas, shift changes and messages straight away, with a reminder before
-                                each shift. Tap the button, then choose <strong>Allow</strong>.
-                            </p>
                             <div class="fr-actions">
                                 @* Plain element: the permission request must run inside the tap itself (see lanyardPush.js). *@
                                 <button type="button" class="fr-btn fr-btn-primary" @ref="enableButton" disabled="@isBusy">
                                     @(isBusy ? "Turning on..." : "Turn on notifications")
                                 </button>
-                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Not now</button>
+                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Skip</button>
                             </div>
                         }
                         break;
 
                     case WelcomeStep.Passkey:
                         <h1 class="fr-title">@PasskeyTitle</h1>
-                        <p class="fr-sub">
-                            Sign in with a glance or a touch instead of typing your password. Your face and fingerprint
-                            never leave your phone. Lanyard only keeps a key that your phone unlocks.
-                        </p>
                         @if (passkeyCount > 0)
                         {
-                            <p class="fr-sub fr-muted">
-                                You've already set this up on @(passkeyCount == 1 ? "one device" : $"{passkeyCount} devices"). If this
-                                phone already offers it when you sign in, you can skip this.
-                            </p>
+                            <p class="fr-sub">@AlreadySetUpText</p>
                         }
                         @if (!string.IsNullOrEmpty(passkeyMessage))
                         {
@@ -181,33 +167,39 @@
                         }
                         <div class="fr-actions">
                             <button type="button" class="fr-btn fr-btn-primary" disabled="@isBusy" @onclick="AddPasskeyAsync">
-                                @(isBusy ? "Waiting for your phone..." : "Set it up")
+                                @(isBusy ? "Waiting for your phone..." : "Set up")
                             </button>
-                            <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Not now</button>
+                            <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Skip</button>
                         </div>
                         break;
 
                     case WelcomeStep.Pin:
                         <h1 class="fr-title">Set your clock-in PIN</h1>
-                        <p class="fr-sub">The 4 to 6 digits you type on the tablet at work after tapping your name. Keep it to yourself.</p>
                         <form class="fr-pin" @onsubmit="SavePinAsync" @onsubmit:preventDefault>
-                            <label class="fr-field">
+                            @if (!string.IsNullOrEmpty(pinSaveError))
+                            {
+                                <LyAlert Tone="LyTone.Danger">@pinSaveError</LyAlert>
+                            }
+                            <label class="fr-field @(pinError is not null ? "is-invalid" : null)">
                                 <span>PIN</span>
                                 <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"
-                                       @bind="pin" @bind:event="oninput" disabled="@isBusy" />
+                                       aria-invalid="@(pinError is not null ? "true" : null)" aria-describedby="fr-pin-hint"
+                                       @bind="pin" @bind:event="oninput" @bind:after="ClearPinErrors" disabled="@isBusy" />
+                                <span class="fr-hint" id="fr-pin-hint" role="@(pinError is not null ? "alert" : null)">@(pinError ?? "4 to 6 digits")</span>
                             </label>
-                            <label class="fr-field">
-                                <span>Type it again</span>
+                            <label class="fr-field @(pinAgainError is not null ? "is-invalid" : null)">
+                                <span>PIN again</span>
                                 <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"
-                                       @bind="pinAgain" @bind:event="oninput" disabled="@isBusy" />
+                                       aria-invalid="@(pinAgainError is not null ? "true" : null)" aria-describedby="fr-pin-again-hint"
+                                       @bind="pinAgain" @bind:event="oninput" @bind:after="ClearPinErrors" disabled="@isBusy" />
+                                @if (pinAgainError is not null)
+                                {
+                                    <span class="fr-hint" id="fr-pin-again-hint" role="alert">@pinAgainError</span>
+                                }
                             </label>
-                            @if (!string.IsNullOrEmpty(pinMessage))
-                            {
-                                <p class="fr-error" role="alert">@pinMessage</p>
-                            }
                             <div class="fr-actions">
                                 <button type="submit" class="fr-btn fr-btn-primary" disabled="@isBusy">@(isBusy ? "Saving..." : "Save PIN")</button>
-                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Not now</button>
+                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Skip</button>
                             </div>
                         </form>
                         break;
@@ -223,7 +215,7 @@ else
         {
             <div class="welcome-card">
                 <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
-                    Couldn't check this phone. You can set it up later from Account management.
+                    Couldn't check this phone. You can set it up from Account management.
                 </FluentMessageBar>
                 <div class="welcome-actions">
                     <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Finish">Continue</FluentButton>
@@ -257,8 +249,7 @@ else
                         </div>
                         <h1 class="welcome-title">@(string.IsNullOrEmpty(firstName) ? "Welcome to Lanyard" : $"Welcome, {firstName}")</h1>
                         <p class="welcome-text">
-                            Your rota, messages from the team and your training, all on your phone.
-                            Setting it up takes about a minute.
+                            Set up notifications and sign-in on this phone.
                         </p>
                         <div class="welcome-actions">
                             <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Next">Start</FluentButton>
@@ -277,7 +268,7 @@ else
                             case GetStartedNotifications.On:
                                 <p class="welcome-text welcome-done">
                                     <FluentIcon Value="@(new Icons.Filled.Size20.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--colorStatusSuccessForeground1)" />
-                                    Notifications are on. New rotas, shift reminders and messages will come to this phone.
+                                    Notifications are on.
                                 </p>
                                 <div class="welcome-actions">
                                     <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Next">Next</FluentButton>
@@ -286,26 +277,22 @@ else
 
                             case GetStartedNotifications.Blocked:
                                 <p class="welcome-text">
-                                    Notifications are turned off for Lanyard in your phone's settings. @BlockedHelp Then come back here.
+                                    Notifications are turned off for Lanyard in your phone's settings. @BlockedHelp
                                 </p>
                                 <div class="welcome-actions">
                                     <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
                                                   OnClick="RefreshAsync">Check again</FluentButton>
-                                    <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="Next">Not now</FluentButton>
+                                    <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="Next">Skip</FluentButton>
                                 </div>
                                 break;
 
                             default:
-                                <p class="welcome-text">
-                                    Hear about new rotas, shift changes and messages straight away, with a reminder before
-                                    each shift. Tap the button, then choose <strong>Allow</strong>.
-                                </p>
                                 <div class="welcome-actions">
                                     @* Plain element: the permission request must run inside the tap itself (see lanyardPush.js). *@
                                     <button type="button" class="welcome-enable" @ref="enableButton" disabled="@isBusy">
                                         @(isBusy ? "Turning on..." : "Turn on notifications")
                                     </button>
-                                    <FluentButton Appearance="ButtonAppearance.Subtle" Disabled="@isBusy" OnClick="Next">Not now</FluentButton>
+                                    <FluentButton Appearance="ButtonAppearance.Subtle" Disabled="@isBusy" OnClick="Next">Skip</FluentButton>
                                 </div>
                                 break;
                         }
@@ -321,7 +308,7 @@ else
                         {
                             <p class="welcome-text welcome-done">
                                 <FluentIcon Value="@(new Icons.Filled.Size20.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--colorStatusSuccessForeground1)" />
-                                Done. Next time, tap <strong>Use Face ID or fingerprint</strong> on the sign-in screen.
+                                Face ID or fingerprint sign-in is set up.
                             </p>
                             <div class="welcome-actions">
                                 <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Next">Next</FluentButton>
@@ -329,16 +316,9 @@ else
                         }
                         else
                         {
-                            <p class="welcome-text">
-                                Sign in with a glance or a touch instead of typing your password. Your face and fingerprint
-                                never leave your phone. Lanyard only keeps a key that your phone unlocks.
-                            </p>
                             @if (passkeyCount > 0)
                             {
-                                <p class="welcome-text welcome-muted">
-                                    You've already set this up on @(passkeyCount == 1 ? "one device" : $"{passkeyCount} devices"). If this
-                                    phone already offers it when you sign in, you can skip this.
-                                </p>
+                                <p class="welcome-text welcome-muted">@AlreadySetUpText</p>
                             }
                             @if (!string.IsNullOrEmpty(passkeyMessage))
                             {
@@ -346,8 +326,8 @@ else
                             }
                             <div class="welcome-actions">
                                 <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.PersonKey())"
-                                              Loading="@isBusy" Disabled="@isBusy" OnClick="AddPasskeyAsync">Set it up</FluentButton>
-                                <FluentButton Appearance="ButtonAppearance.Subtle" Disabled="@isBusy" OnClick="Next">Not now</FluentButton>
+                                              Loading="@isBusy" Disabled="@isBusy" OnClick="AddPasskeyAsync">Set up</FluentButton>
+                                <FluentButton Appearance="ButtonAppearance.Subtle" Disabled="@isBusy" OnClick="Next">Skip</FluentButton>
                             </div>
                         }
                         break;
@@ -356,7 +336,7 @@ else
                         <div class="welcome-hero is-success">
                             <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--colorStatusSuccessForeground1)" />
                         </div>
-                        <h1 class="welcome-title">You're ready</h1>
+                        <h1 class="welcome-title">@(DoneCount == TotalCount ? "Set-up complete" : "Set-up not finished")</h1>
                         <ul class="welcome-summary">
                             @if (steps.Contains(WelcomeStep.Notifications))
                             {
@@ -375,9 +355,6 @@ else
                                 </li>
                             }
                         </ul>
-                        <p class="welcome-text welcome-muted">
-                            You can change these any time in <strong>Account management</strong>.
-                        </p>
                         <div class="welcome-actions">
                             <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Finish">Start using Lanyard</FluentButton>
                         </div>
@@ -438,7 +415,6 @@ else
     private GetStartedNotifications notifications = GetStartedNotifications.Off;
     private int passkeyCount;
     private bool passkeyAdded;
-    private bool hasBiometrics;
     private string? passkeyMessage;
     private ElementReference enableButton;
     private DotNetObjectReference<Welcome>? dotNetRef;
@@ -451,7 +427,9 @@ else
     private bool hasPin;
     private string pin = string.Empty;
     private string pinAgain = string.Empty;
-    private string? pinMessage;
+    private string? pinError;
+    private string? pinAgainError;
+    private string? pinSaveError;
     private PublishedShift? nextShift;
     private string? placeName;
 
@@ -462,9 +440,8 @@ else
         steps.Where(x => x is WelcomeStep.Notifications or WelcomeStep.Passkey)
             .Concat(showPin ? [WelcomeStep.Pin] : []);
 
-    // "Signed in" counts as the first one, already done.
-    private int TotalCount => 1 + SetupSteps.Count();
-    private int DoneCount => 1 + SetupSteps.Count(IsDone);
+    private int TotalCount => SetupSteps.Count();
+    private int DoneCount => SetupSteps.Count(IsDone);
 
     private bool IsDone(WelcomeStep step) => step switch
     {
@@ -477,24 +454,23 @@ else
     private string Initials => string.Concat((fullName ?? string.Empty)
         .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
 
-    private string BadgeRole => string.Join(" · ", new[] { nextShift?.PositionName, placeName }.Where(x => !string.IsNullOrEmpty(x)));
+    private string BadgeRole => string.Join(", ", new[] { nextShift?.PositionName, placeName }.Where(x => !string.IsNullOrEmpty(x)));
 
     private string StepTitle(WelcomeStep step) => step switch
     {
         WelcomeStep.Notifications => "Turn on notifications",
-        WelcomeStep.Passkey => device?.IsApple == true ? "Use Face ID to sign in" : hasBiometrics ? "Use your fingerprint to sign in" : "Sign in without a password",
+        WelcomeStep.Passkey => PasskeyTitle,
         WelcomeStep.Pin => "Set your clock-in PIN",
         _ => string.Empty
     };
 
-    private string StepDescription(WelcomeStep step) => step switch
-    {
-        WelcomeStep.Notifications when notifications == GetStartedNotifications.Blocked => "Turned off in your phone's settings",
-        WelcomeStep.Notifications => "Rota changes and messages",
-        WelcomeStep.Passkey => passkeyAdded ? "Set up on this phone" : "No password next time",
-        WelcomeStep.Pin => "For the tablet at work",
-        _ => string.Empty
-    };
+    // Only something that has gone wrong; what a step is for is on the help page.
+    private string? StepStatus(WelcomeStep step) =>
+        step == WelcomeStep.Notifications && notifications == GetStartedNotifications.Blocked
+            ? "Turned off in your phone's settings"
+            : null;
+
+    private string AlreadySetUpText => $"Already set up on {(passkeyCount == 1 ? "1 device" : $"{passkeyCount} devices")}.";
 
     private string StepIcon(WelcomeStep step) => step switch
     {
@@ -504,11 +480,9 @@ else
         _ => "check"
     };
 
-    private string DoneText => nextShift is PublishedShift shift
+    private string? NextShiftText => nextShift is PublishedShift shift
         ? $"Your next shift is {ShiftDay(shift.StartUtc)} {RotaTime.ToVenueLocal(shift.StartUtc):HH:mm}–{RotaTime.ToVenueLocal(shift.EndUtc):HH:mm}."
-        : DoneCount < TotalCount
-            ? "You can finish setting up any time from Account management."
-            : "Everything's ready on this phone.";
+        : null;
 
     private string FinishLabel => LanyardAppWelcome.SafeReturnUrl(ReturnUrl) == "/" ? "Go home" : "Continue";
 
@@ -522,7 +496,8 @@ else
 
     private WelcomeStep CurrentStep => steps[stepIndex];
 
-    private string PasskeyTitle => device?.IsApple == true ? "Sign in with Face ID" : hasBiometrics ? "Sign in with your fingerprint" : "Sign in without a password";
+    // The same words as the button on the sign-in page, so it's recognised there.
+    private const string PasskeyTitle = "Sign in with Face ID or fingerprint";
 
     private string BlockedHelp => device?.IsApple == true
         ? "Open Settings › Notifications › Lanyard and turn on Allow Notifications."
@@ -578,7 +553,6 @@ else
             device = DeviceDescriptor.Describe(browser.Report);
 
             bool passkeysSupported = await JS.InvokeAsync<bool>("lanyardPasskeys.isSupported");
-            hasBiometrics = passkeysSupported && await JS.InvokeAsync<bool>("lanyardPasskeys.hasPlatformAuthenticator");
 
             if (disposed)
             {
@@ -611,6 +585,9 @@ else
             {
                 followedStepQuery = StepQuery;
                 ShowStep(StepFromKey(StepQuery));
+
+                // Nothing this phone can do: straight to the end rather than an empty list.
+                finished = TotalCount == 0;
             }
 
             StateHasChanged();
@@ -736,10 +713,15 @@ else
             // Longer than the default interop timeout: the phone's passkey sheet waits on the person.
             PasskeyResult result = await JS.InvokeAsync<PasskeyResult>("lanyardPasskeys.register", TimeSpan.FromMinutes(5), []);
 
-            if (result.Ok)
+            // A phone that already has one can't add another, and has nothing left to do here.
+            if (result.Ok || result.AlreadyRegistered)
             {
                 passkeyAdded = true;
-                passkeyCount++;
+
+                if (result.Ok)
+                {
+                    passkeyCount++;
+                }
 
                 if (Look.IsNew)
                 {
@@ -750,7 +732,7 @@ else
             }
             else if (!result.Cancelled)
             {
-                passkeyMessage = result.Message ?? "Couldn't set it up. You can try again later from Account management.";
+                passkeyMessage = result.Message ?? "Couldn't set it up. Try again.";
             }
         }
         catch (JSDisconnectedException)
@@ -758,7 +740,7 @@ else
         }
         catch (Exception ex) when (ex is JSException or TaskCanceledException)
         {
-            passkeyMessage = "Couldn't set it up. You can try again later from Account management.";
+            passkeyMessage = "Couldn't set it up. Try again.";
         }
         finally
         {
@@ -810,7 +792,14 @@ else
         openStep = step;
         bound = false;
         passkeyMessage = null;
-        pinMessage = null;
+        ClearPinErrors();
+    }
+
+    private void ClearPinErrors()
+    {
+        pinError = null;
+        pinAgainError = null;
+        pinSaveError = null;
     }
 
     private static string? StepKey(WelcomeStep? step) => step switch
@@ -881,20 +870,21 @@ else
 
     private async Task SavePinAsync()
     {
+        ClearPinErrors();
+
         if (!System.Text.RegularExpressions.Regex.IsMatch(pin, @"^\d{4,6}$"))
         {
-            pinMessage = "A PIN must be 4 to 6 digits.";
+            pinError = "Enter 4 to 6 digits.";
             return;
         }
 
         if (pin != pinAgain)
         {
-            pinMessage = "The PINs don't match.";
+            pinAgainError = "The PINs don't match.";
             return;
         }
 
         isBusy = true;
-        pinMessage = null;
 
         Result<bool> result = await ClockInPinService.SetOwnPinAsync(userId!, pin);
 
@@ -903,7 +893,7 @@ else
         if (!result.IsSuccess)
         {
             Logger.LogWarning("Couldn't save the clock-in PIN for {UserId}: {Error}", userId, result.Error);
-            pinMessage = "Couldn't save your PIN. Try again, or set it later from Account management.";
+            pinSaveError = "Couldn't save your PIN. Try again.";
             return;
         }
 
@@ -938,7 +928,7 @@ else
         _navigationManager.NavigateTo(LanyardAppWelcome.SafeReturnUrl(ReturnUrl));
     }
 
-    private sealed record PasskeyResult(bool Ok, bool Cancelled, string? Message, string? Name);
+    private sealed record PasskeyResult(bool Ok, bool Cancelled, string? Message, string? Name, bool AlreadyRegistered = false);
 
     public async ValueTask DisposeAsync()
     {
