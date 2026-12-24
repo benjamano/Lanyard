@@ -944,27 +944,25 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         ctx.GameResults.Add(result);
     }
 
-    // The company's home screen: set as the organisation default, so every demo account lands on it.
+    // Neither is set as anyone's home screen, so every demo account opens on the standard Home.
     private void SeedDashboards(ApplicationDbContext ctx, Client arena, Client cafe)
     {
-        Dashboard home = new() { Id = Guid.NewGuid(), Name = "Team home", Description = "What everyone sees when they sign in.", IsActive = true, CreateDate = Now.AddDays(-30) };
-        home.Widgets.Add(Place(new GreetingWidget(), 0, 0, 8, 1));
-        home.Widgets.Add(Place(new DigitalClockWidget(), 8, 0, 4, 1));
-        home.Widgets.Add(Place(new MyShiftsWidget { Title = "My shifts" }, 0, 1, 4, 4));
-        home.Widgets.Add(Place(new WhoIsOnTodayWidget { Title = "Who's on today" }, 4, 1, 4, 4));
-        home.Widgets.Add(Place(new AnnouncementsWidget { Title = "Announcements" }, 8, 1, 4, 4));
-        home.Widgets.Add(Place(new MyTrainingWidget { Title = "My training" }, 0, 5, 4, 3));
-        home.Widgets.Add(Place(new HallOfFameWidget { Title = "Hall of fame", Period = HallOfFamePeriod.ThisMonth, ClientId = arena.Id }, 4, 5, 4, 3));
-        home.Widgets.Add(Place(new PendingTimeOffWidget { Title = "Time off to approve" }, 8, 5, 4, 3));
+        Dashboard team = new() { Id = Guid.NewGuid(), Name = "Team board", Description = "Shifts, announcements and training for the team.", IsActive = true, CreateDate = Now.AddDays(-30) };
+        team.Widgets.Add(Place(new GreetingWidget(), 0, 0, 8, 1));
+        team.Widgets.Add(Place(new DigitalClockWidget(), 8, 0, 4, 1));
+        team.Widgets.Add(Place(new MyShiftsWidget { Title = "My shifts" }, 0, 1, 4, 4));
+        team.Widgets.Add(Place(new WhoIsOnTodayWidget { Title = "Who's on today" }, 4, 1, 4, 4));
+        team.Widgets.Add(Place(new AnnouncementsWidget { Title = "Announcements" }, 8, 1, 4, 4));
+        team.Widgets.Add(Place(new MyTrainingWidget { Title = "My training" }, 0, 5, 4, 3));
+        team.Widgets.Add(Place(new HallOfFameWidget { Title = "Hall of fame", Period = HallOfFamePeriod.ThisMonth, ClientId = arena.Id }, 4, 5, 4, 3));
+        team.Widgets.Add(Place(new PendingTimeOffWidget { Title = "Time off to approve" }, 8, 5, 4, 3));
 
         Dashboard venue = new() { Id = Guid.NewGuid(), Name = "Venue control", Description = "Music, lighting and kiosks at Riverside.", IsActive = true, CreateDate = Now.AddDays(-30) };
         venue.Widgets.Add(Place(new KioskHealthWidget { Title = "Kiosks" }, 0, 0, 6, 3));
         venue.Widgets.Add(Place(new MusicPlaylistSelectorWidget { Title = "Café music", ClientId = cafe.Id }, 6, 0, 6, 3));
         venue.Widgets.Add(Place(new MusicTimelineWidget { Title = "Arena music", ClientId = arena.Id }, 0, 3, 12, 2));
 
-        ctx.Dashboards.AddRange(home, venue);
-
-        ctx.AppSettings.Add(new AppSetting { Id = Guid.NewGuid(), Key = "Dashboard.OrganisationDefaultDashboardId", Value = home.Id.ToString(), CreateDate = Now });
+        ctx.Dashboards.AddRange(team, venue);
     }
 
     private static DashboardWidget Place(DashboardWidget widget, int x, int y, int w, int h)
