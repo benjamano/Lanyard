@@ -42,8 +42,9 @@ public static class SeasonalArt
     // The forest at the end of a page: one 960 x 150 stretch that repeats without a seam.
     public static readonly MarkupString Forest = new(ForestTile());
 
+    // The parts that move have a class: js/seasonalThemes.js animates them.
     public static readonly MarkupString Robin = new("""
-        <svg viewBox="0 0 64 54" focusable="false"><path d="M26 44V53M34 45V53" stroke="#5a4636" stroke-width="2.4" stroke-linecap="round"/><path d="M14 27L1 17L4 25L0 28L13 35Z" fill="#5d4634"/><path d="M12 28C14 14 26 6 38 6C49 6 56 13 56 22C56 36 46 46 31 46C19 46 11 39 12 28Z" fill="#7b5c43"/><path d="M44 12C53 12 56 18 56 23C56 33 49 40 41 42C34 37 32 29 34 22C36 15 39 12 44 12Z" fill="#dd5a26"/><path d="M41 42C36 45 28 46 23 44C28 41 32 37 34 32C36 36 38 40 41 42Z" fill="#f3e6d4"/><path d="M14 27C20 22 28 22 32 26C31 34 24 39 15 37C13 34 12 31 14 27Z" fill="#5d4634"/><circle cx="46" cy="15.5" r="2.3" fill="#1b1512"/><circle cx="46.8" cy="14.8" r=".7" fill="#fff"/><path d="M55 16L63 19L55.6 21.5Z" fill="#3a2d24"/></svg>
+        <svg viewBox="0 0 64 54" focusable="false"><path class="robin-legs" d="M26 44V53M34 45V53" stroke="#5a4636" stroke-width="2.4" stroke-linecap="round"/><path class="robin-tail" d="M14 27L1 17L4 25L0 28L13 35Z" fill="#5d4634"/><path d="M12 28C14 14 26 6 38 6C49 6 56 13 56 22C56 36 46 46 31 46C19 46 11 39 12 28Z" fill="#7b5c43"/><path d="M44 12C53 12 56 18 56 23C56 33 49 40 41 42C34 37 32 29 34 22C36 15 39 12 44 12Z" fill="#dd5a26"/><path d="M41 42C36 45 28 46 23 44C28 41 32 37 34 32C36 36 38 40 41 42Z" fill="#f3e6d4"/><path class="robin-wing" d="M14 27C20 22 28 22 32 26C31 34 24 39 15 37C13 34 12 31 14 27Z" fill="#5d4634"/><g class="robin-eye"><circle cx="46" cy="15.5" r="2.3" fill="#1b1512"/><circle cx="46.8" cy="14.8" r=".7" fill="#fff"/></g><path d="M55 16L63 19L55.6 21.5Z" fill="#3a2d24"/></svg>
         """);
 
     public static readonly MarkupString Holly = new("""

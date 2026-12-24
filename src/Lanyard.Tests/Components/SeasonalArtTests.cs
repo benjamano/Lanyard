@@ -41,4 +41,15 @@ public class SeasonalArtTests
         Assert.IsTrue(SeasonalArt.MenuTrees.Value.Contains(snowOnATree, StringComparison.Ordinal));
         Assert.IsFalse(SeasonalArt.MenuTreesBare.Value.Contains(snowOnATree, StringComparison.Ordinal));
     }
+
+    // js/seasonalThemes.js finds these by class to move them, and fails without them.
+    [TestMethod]
+    [DataRow("robin-legs")]
+    [DataRow("robin-tail")]
+    [DataRow("robin-wing")]
+    [DataRow("robin-eye")]
+    public void Robin_HasThePartsTheScriptMoves(string part)
+    {
+        Assert.IsTrue(SeasonalArt.Robin.Value.Contains($"class=\"{part}\"", StringComparison.Ordinal));
+    }
 }

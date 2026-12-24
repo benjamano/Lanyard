@@ -164,6 +164,22 @@ body:has(.season-back),
 
 .season-robin { width: 34px; }
 
+/* Both do something when they're clicked, but only on the drawing itself: the space around it can be
+   over the edge of a card that's a link. Not with reduced motion, as all they do is move. */
+@media (prefers-reduced-motion: no-preference) {
+    .season-over > .is-placed:not(.is-flying) :is(path, circle) {
+        pointer-events: auto;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+}
+
+/* Each part turns about where it joins the body, in the drawing's own units. */
+.season-robin :is(.robin-tail, .robin-wing, .robin-eye) { transform-box: view-box; }
+.season-robin .robin-tail { transform-origin: 14px 30px; }
+.season-robin .robin-wing { transform-origin: 31px 27px; }
+.season-robin .robin-eye { transform-origin: 46px 15.5px; }
+
 /* The forest at the end of the page, edge to edge. The script sets data-fit once it knows there's
    room, the size that fits, and the margins that cancel the page's padding. */
 .season-ground {
@@ -212,6 +228,8 @@ body[data-theme="dark"] .season-puff { color: #dfe6f2; }
     position: absolute;
     border-radius: 50%;
 }
+
+.season-puff .season-berry { background: #c8262b; }
 
 .season-puff svg {
     display: block;

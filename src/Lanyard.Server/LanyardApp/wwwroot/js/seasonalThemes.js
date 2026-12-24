@@ -1,6 +1,6 @@
 // Seasonal decorations for the staff app (Christmas snow and greenery, Halloween pumpkins).
 // MainLayout imports this module and calls apply(season) whenever the resolved season changes;
-// "none" tears everything down. Nothing here takes clicks (pointer-events: none) and nothing is
+// "none" tears everything down. Nothing here takes clicks except the holly and the robin, and nothing is
 // announced to screen readers (aria-hidden). The stylesheet is only fetched the first time a
 // season is actually shown, so the rest of the year costs one tiny module and nothing else.
 
@@ -88,7 +88,7 @@ function buildChristmas(root, animate) {
     }
 
     return whenStyled(() => {
-        const stops = [keepPlaced()];
+        const stops = [keepPlaced(root, animate)];
 
         if (animate) {
             stops.push(buildSnow(back), snowFromTicks(root));
@@ -119,7 +119,7 @@ function whenStyled(build) {
 
 // Finds the holly, the robin and the forest their places, and finds them again whenever the page
 // changes. Nothing is ever put over text or a control: if there's no clear spot, it isn't shown.
-function keepPlaced() {
+function keepPlaced(root, animate) {
     const GAP = 40;
     const CARDS = ".ly-card, .run-card, .fluent-card, .home-badge";
     // Asks that come and go above the page, and aren't part of it.
@@ -134,6 +134,7 @@ function keepPlaced() {
     let lastRun = 0;
     let perch = null;
     let perchPath = "";
+    let flight = null;
 
     const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
@@ -180,6 +181,7 @@ function keepPlaced() {
     // Back to the top as well as out of sight: left where it was, it would keep a page that has
     // since got shorter scrolling down to it.
     function takeAway(element) {
+        element.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
         element.classList.remove("is-placed");
         element.style.translate = "";
     }
@@ -210,20 +212,22 @@ function keepPlaced() {
         return null;
     }
 
+    function perchSpot(robin, card) {
+        const width = robin.offsetWidth;
+        const rect = card.getBoundingClientRect();
+        const left = rect.right - Math.max(rect.width * 0.12, 18) - width;
+        return { left, right: left + width, top: rect.top - width * 54 / 64 + 1, bottom: rect.top + 1 };
+    }
+
+    function canPerch(robin, card) {
+        const spot = perchSpot(robin, card);
+        return spot.top >= area.getBoundingClientRect().top - area.scrollTop && !isTaken(area, spot);
+    }
+
     // A different card each day, and not the same one on every page. Stays where it is while the
     // page changes around it, for as long as that card still has room.
     function placeRobin(robin, origin, found, hollyCard) {
-        const width = robin.offsetWidth;
-        const height = width * 54 / 64;
-
-        const spot = (card) => {
-            const rect = card.getBoundingClientRect();
-            const left = rect.right - Math.max(rect.width * 0.12, 18) - width;
-            return { left, right: left + width, top: rect.top - height + 1, bottom: rect.top + 1 };
-        };
-
-        const areaTop = area.getBoundingClientRect().top - area.scrollTop;
-        const hasRoom = (card) => spot(card).top >= areaTop && !isTaken(area, spot(card));
+        const hasRoom = (card) => canPerch(robin, card);
 
         if (perchPath !== location.pathname) {
             perch = null;
@@ -239,10 +243,13 @@ function keepPlaced() {
             const page = [...perchPath].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
 
             perch = choices[(day + page) % choices.length] ?? null;
+
+            // On its way to a card that's gone, or on a page that has.
+            robin.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
         }
 
         if (perch) {
-            const { left, top } = spot(perch);
+            const { left, top } = perchSpot(robin, perch);
             put(robin, origin, left, top);
         } else {
             takeAway(robin);
@@ -344,10 +351,86 @@ function keepPlaced() {
         }
     }
 
+    // Clicked, the robin flies to another card on the screen, or just hops up and down again if
+    // there's nowhere else to sit.
+    function flyAway(robin) {
+        if (flight?.playState === "running" || !perch?.isConnected) return;
+
+        const view = area.getBoundingClientRect();
+        const others = cards().filter((card) => {
+            const spot = perchSpot(robin, card);
+            return card !== perch && spot.top >= view.top && spot.bottom <= view.bottom && canPerch(robin, card);
+        });
+
+        const from = perchSpot(robin, perch);
+        perch = others[Math.floor(Math.random() * others.length)] ?? perch;
+        const to = perchSpot(robin, perch);
+        put(robin, area.querySelector(".season-over").getBoundingClientRect(), to.left, to.top);
+
+        const x = from.left - to.left;
+        const y = from.top - to.top;
+        const distance = Math.hypot(x, y);
+        // Never above the top of the page area, where it would be cut off.
+        const climb = Math.min(24 + distance * 0.18, Math.max(12, Math.min(from.top, to.top) - view.top));
+        const duration = 600 + Math.min(distance, 900) * 0.9;
+
+        // It keeps facing the way it flew. The drawing faces right.
+        if (Math.abs(x) > 4) robin.style.scale = x > 0 ? "-1 1" : "";
+
+        const steps = Array.from({ length: 17 }, (_, i) => {
+            const t = i / 16;
+            const along = t * t * (3 - 2 * t);
+            const up = 4 * climb * t * (1 - t);
+            return { offset: t, translate: `${x * (1 - along)}px ${y * (1 - along) - up}px` };
+        });
+
+        flutter(robin, duration);
+        // Added to where it now belongs, so it still lands there if the page moves meanwhile.
+        flight = robin.animate(steps, { duration, composite: "add" });
+
+        // It passes over things that are there to be clicked.
+        robin.classList.add("is-flying");
+        flight.onfinish = flight.oncancel = () => robin.classList.remove("is-flying");
+    }
+
+    function onClick(event) {
+        const robin = event.target.closest?.(".season-robin");
+        const holly = event.target.closest?.(".season-holly");
+
+        if (robin) flyAway(robin);
+        if (holly) shakeHolly(holly, root);
+    }
+
+    // Every few seconds the robin does one small thing. Set off from here rather than looped in the
+    // stylesheet, so nothing is running in between.
+    let restless = 0;
+
+    function fidget() {
+        restless = window.setTimeout(fidget, 2500 + Math.random() * 4000);
+
+        const robin = area?.querySelector(".season-robin.is-placed");
+
+        if (document.hidden || !robin || flight?.playState === "running") return;
+
+        const spot = robin.getBoundingClientRect();
+        const view = area.getBoundingClientRect();
+
+        if (spot.bottom > view.top && spot.top < view.bottom) {
+            FIDGETS[Math.floor(Math.random() * FIDGETS.length)](robin);
+        }
+    }
+
+    if (animate) {
+        document.addEventListener("click", onClick);
+        restless = window.setTimeout(fidget, 1500);
+    }
+
     changes.observe(document.querySelector(".ly-shell"), { childList: true, subtree: true });
     place();
 
     return () => {
+        document.removeEventListener("click", onClick);
+        window.clearTimeout(restless);
         cancelAnimationFrame(frame);
         window.clearTimeout(timer);
         resizes.disconnect();
@@ -356,6 +439,110 @@ function keepPlaced() {
         document.querySelectorAll(".season-over > *").forEach((element) => takeAway(element));
         document.querySelectorAll(".season-ground").forEach((element) => delete element.dataset.fit);
     };
+}
+
+// --- What the robin does (its parts are in SeasonalArt.cs) ---
+
+function blink(robin) {
+    robin.querySelector(".robin-eye").animate({ transform: ["none", "scaleY(0.1)", "none"] }, 180);
+}
+
+function flickTail(robin) {
+    robin.querySelector(".robin-tail").animate(
+        { transform: ["none", "rotate(22deg)", "rotate(-6deg)", "rotate(16deg)", "none"] }, 420);
+}
+
+function hop(robin) {
+    robin.firstElementChild.animate(
+        [
+            { transform: "none", easing: "ease-out" },
+            { transform: "translateY(-5px)", easing: "ease-in", offset: 0.45 },
+            { transform: "translateY(0) scaleY(0.92)", offset: 0.85 },
+            { transform: "none" },
+        ],
+        { duration: 300, iterations: 2 });
+    flickTail(robin);
+}
+
+// Down and up on its feet, the way robins do.
+function bob(robin) {
+    robin.firstElementChild.animate(
+        { transform: ["none", "scaleY(0.88) rotate(5deg)", "none"] },
+        { duration: 260, iterations: 2, easing: "ease-in-out" });
+    blink(robin);
+}
+
+function lookRound(robin) {
+    robin.firstElementChild.animate(
+        [{ scale: "1 1", offset: 0 }, { scale: "1 1", offset: 0.04 }, { scale: "-1 1", offset: 0.08 }, { scale: "-1 1", offset: 0.93 }, { scale: "1 1", offset: 1 }],
+        1500);
+    window.setTimeout(() => blink(robin), 700);
+}
+
+const FIDGETS = [hop, bob, lookRound, flickTail, blink];
+
+function flutter(robin, duration) {
+    const beat = 110;
+
+    robin.firstElementChild.getAnimations().forEach((animation) => animation.cancel());
+    robin.querySelector(".robin-wing").animate(
+        { transform: ["rotate(-25deg)", "rotate(95deg)"] },
+        { duration: beat, iterations: Math.max(2, Math.round(duration / beat / 2) * 2), direction: "alternate" });
+    robin.querySelector(".robin-legs").animate({ opacity: [1, 0, 0, 1] }, duration);
+    // Settles on landing.
+    robin.firstElementChild.animate(
+        { transform: ["none", "scaleY(0.86) rotate(4deg)", "none"] }, { duration: 260, delay: duration });
+}
+
+// Clicked, the holly shakes, and drops some of its berries with a little snow. It's left as it was.
+function shakeHolly(holly, root) {
+    if (holly.getAnimations().length) return;
+
+    holly.animate({ rotate: ["-20deg", "-6deg", "-32deg", "-10deg", "-27deg", "-17deg", "-20deg"] }, { duration: 620, easing: "ease-in-out" });
+
+    const rect = holly.getBoundingClientRect();
+    const puff = createPuff(root, rect.left + rect.width / 2, rect.top + rect.height * 0.6);
+    const flying = [];
+
+    for (let i = 0; i < 14; i++) {
+        const isBerry = i < 4;
+        const size = isBerry ? 6 : 2.5 + Math.random() * 2.5;
+        const piece = createPiece(puff, size);
+        if (isBerry) piece.className = "season-berry";
+        else piece.style.background = "currentColor";
+
+        const start = (Math.random() - 0.5) * rect.width * 0.7;
+        const drift = (Math.random() - 0.5) * (isBerry ? 70 : 46);
+        const rise = isBerry ? 10 + Math.random() * 14 : 4;
+        const drop = isBerry ? 70 + Math.random() * 30 : 34 + Math.random() * 30;
+
+        // Berries jump, then fall faster and faster. Snow only sinks.
+        const steps = Array.from({ length: 11 }, (_, k) => {
+            const t = k / 10;
+            const y = isBerry ? -4 * rise * t * (1 - t) + drop * t * t : drop * t;
+            return { offset: t, transform: `translate(${start + drift * t}px, ${y}px)`, opacity: t > 0.65 ? (1 - t) / 0.35 : 1 };
+        });
+
+        flying.push(piece.animate(steps, { duration: isBerry ? 850 : 1100, delay: Math.random() * 180, fill: "both" }).finished);
+    }
+
+    Promise.allSettled(flying).then(() => puff.remove());
+}
+
+function createPuff(root, x, y) {
+    const puff = document.createElement("div");
+    puff.className = "season-puff";
+    puff.style.left = `${x}px`;
+    puff.style.top = `${y}px`;
+    root.appendChild(puff);
+    return puff;
+}
+
+function createPiece(puff, size) {
+    const piece = document.createElement("span");
+    piece.style.cssText = `width:${size}px;height:${size}px;left:${-size / 2}px;top:${-size / 2}px`;
+    puff.appendChild(piece);
+    return piece;
 }
 
 // Ticking a job off a checklist knocks a little snow off the box.
@@ -374,12 +561,7 @@ function snowFromTicks(root) {
         }
 
         const rect = box.getBoundingClientRect();
-        const puff = document.createElement("div");
-        puff.className = "season-puff";
-        puff.style.left = `${rect.left + rect.width / 2}px`;
-        puff.style.top = `${rect.top + rect.height / 2}px`;
-        root.appendChild(puff);
-
+        const puff = createPuff(root, rect.left + rect.width / 2, rect.top + rect.height / 2);
         const flying = [];
 
         for (let i = 0; i < 18; i++) {
@@ -392,11 +574,9 @@ function snowFromTicks(root) {
             const x = Math.cos(angle) * distance;
             const y = Math.sin(angle) * distance;
 
-            const piece = document.createElement("span");
-            piece.style.cssText = `width:${size}px;height:${size}px;left:${-size / 2}px;top:${-size / 2}px`;
+            const piece = createPiece(puff, size);
             if (isFlake) piece.innerHTML = flake;
             else piece.style.background = "currentColor";
-            puff.appendChild(piece);
 
             // Out fast, then falling: the same curve all the way, sampled.
             const steps = [0, 0.1, 0.2, 0.35, 0.55, 0.75, 1].map((t) => {
