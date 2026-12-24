@@ -1662,7 +1662,12 @@
       "In the phone app, going back from a set-up step returns to your badge, where it used to show the sign-in form. Opening the sign-in page when you are already signed in takes you to Home.",
       "Kiosk settings no longer saves a blank name. Disabled roles is only offered to people who can use it, and says so if the list can't be loaded, where it showed a loading placeholder for good.",
       "File preview on a phone: a long file name is shortened, so Close, Download and the arrows stay on the screen.",
-      "Six error messages that showed technical error text (when changing a password, adding or editing a user, or setting up two-factor authentication) now say what went wrong in plain words."
+      "Six error messages that showed technical error text (when changing a password, adding or editing a user, or setting up two-factor authentication) now say what went wrong in plain words.",
+      "Courses on a phone: the section number and title show above the text, the Previous and Next buttons are full size, and a line says to scroll to the end when Next is locked. The guide to how a course works opens only when you press How this works.",
+      "After a failed course quiz, your score and the pass mark show together with one Try again button. The answers you got wrong are marked, and the ones you got right are kept for the next try.",
+      "My training shows full course names, says how late an overdue course is, and gives the certificate its own button. Passing a course takes you to its finished page, with a button back to My training.",
+      "Signing in: empty fields are marked with a message under each one, a company that is no longer on Lanyard says so, and long company names fit. White, black and pale company colours keep readable text and visible buttons.",
+      "In the phone app, the sign-in code page matches the rest of sign-in and has a way back, the phone's back button works from the company list, and the set-up steps are shorter with clearer names."
     ]
   },
   {

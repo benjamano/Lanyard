@@ -1,0 +1,47 @@
+@* The band at the top of the phone app's sign-in screens (sign-in and its two-factor step): a way
+   back, and the company's logo and name on its own colour. The colour comes from --app-co and
+   --app-on-co, which the page sets around it. *@
+
+<header class="app-band">
+    @if (BackHref is not null)
+    {
+        <a class="app-back" href="@BackHref">
+            <LyIcon Name="chevron-left" Size="18" />
+            @BackLabel
+        </a>
+    }
+    else
+    {
+        <button type="button" class="app-back" @onclick="OnBack">
+            <LyIcon Name="chevron-left" Size="18" />
+            @BackLabel
+        </button>
+    }
+    <div class="app-brandrow">
+        @if (LogoUrl is not null)
+        {
+            <span class="app-co-logo has-image">
+                <img src="@LogoUrl" alt="" onerror="this.style.display='none'" />
+            </span>
+        }
+        else if (Name is not null)
+        {
+            <span class="app-co-logo is-on-band" aria-hidden="true">@BrandConstants.CompanyInitials(Name)</span>
+        }
+        <span class="app-brand-text">
+            <span class="app-band-wordmark" role="img" aria-label="Lanyard">Lan<LyMark Class="ly-wordmark-l" />ard</span>
+            <span class="app-band-name @(Name?.Length > LongName ? "is-long" : null)">@(Name ?? "Sign in")</span>
+        </span>
+    </div>
+</header>
+
+@code {
+    // Longer than this wraps at the full size, so it's drawn smaller (and cut at two lines).
+    private const int LongName = 24;
+
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string? LogoUrl { get; set; }
+    [Parameter, EditorRequired] public string BackLabel { get; set; } = string.Empty;
+    [Parameter] public string? BackHref { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+}

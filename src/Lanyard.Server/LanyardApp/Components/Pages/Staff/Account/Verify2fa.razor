@@ -2,6 +2,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
 @attribute [Lanyard.App.Components.Layout.AllowWithoutTwoFactor]
 
+@using Lanyard.Application.Services.MobileApp
 @using Lanyard.Infrastructure.Models
 @using Microsoft.AspNetCore.Identity
 
@@ -11,10 +12,79 @@
 
 <PageTitle>Verify your identity</PageTitle>
 
+@if (Look.IsNew && IsApp == true)
+{
+    @* The phone app: the same step under the company's band, like the sign-in screen before it. The
+       forms post the same fields to the same endpoints as the page below. *@
+    <div class="app-fr" style="@($"--app-co: {CompanyColour}; --app-on-co: {BrandConstants.ReadableTextOn(CompanyColour)}")">
+        <AppSignInBand Name="@CompanyName" LogoUrl="@CompanyLogoUrl" BackLabel="Back to sign in" BackHref="@BuildLoginRedirectUrl(null)" />
+        <section class="app-verify">
+            <h1 class="app-verify-title">Verify your identity</h1>
+
+            @if (!string.IsNullOrEmpty(ErrorMessage) && !errorDismissed)
+            {
+                <LyAlert Tone="LyTone.Danger">@ErrorMessage</LyAlert>
+            }
+
+            @if (CodeSent == true)
+            {
+                <LyAlert Tone="LyTone.Success">A code has been sent to your email.</LyAlert>
+            }
+
+            @if (Initialized)
+            {
+                @if (HasAuthenticator && HasEmail && !useRecoveryCode)
+                {
+                    <LySegmented TValue="string" Class="app-verify-ways" AriaLabel="Where the code comes from"
+                                 Options="ProviderOptions" Value="@selectedProvider" ValueChanged="SelectProvider" />
+                }
+
+                @if (!useRecoveryCode && selectedProvider == TokenOptions.DefaultEmailProvider)
+                {
+                    <form method="post" action="/api/auth/resend-2fa-code">
+                        <input type="hidden" name="rememberMe" value="@(RememberMe ? "true" : "false")" />
+                        <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                        <input type="hidden" name="locationId" value="@LocationId" />
+                        <input type="hidden" name="company" value="@CompanyId" />
+                        <LyButton Type="submit" Size="LySize.Large" Block="true" Class="app-verify-button">Send code to my email</LyButton>
+                    </form>
+                }
+
+                <FormFieldErrors Form="form.app-verify-form" OnMissing="@(_ => codeMissing = true)" OnFilled="@(_ => codeMissing = false)" />
+                <form method="post" action="/api/auth/verify-2fa-form" class="app-verify-form">
+                    <input type="hidden" name="provider" value="@(useRecoveryCode ? "RecoveryCode" : selectedProvider)" />
+                    <input type="hidden" name="rememberMe" value="@(RememberMe ? "true" : "false")" />
+                    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                    <input type="hidden" name="locationId" value="@LocationId" />
+                    <input type="hidden" name="company" value="@CompanyId" />
+
+                    <LyTextField @key="useRecoveryCode" Name="code" Label="@(useRecoveryCode ? "Recovery code" : "Verification code")"
+                                 Required="true" Placeholder="@(useRecoveryCode ? null : "6-digit code")"
+                                 Autocomplete="@(useRecoveryCode ? "off" : "one-time-code")"
+                                 Error="@(codeMissing ? (useRecoveryCode ? "Enter a recovery code." : "Enter the 6-digit code.") : null)"
+                                 inputmode="@(useRecoveryCode ? "text" : "numeric")" autocapitalize="none" spellcheck="false" />
+
+                    @if (!useRecoveryCode)
+                    {
+                        <LyCheckbox Name="rememberMachine" Label="Remember this device for 30 days" @bind-Value="rememberMachine" />
+                    }
+
+                    <LyButton Type="submit" Variant="LyVariant.Primary" Size="LySize.Large" Block="true" Class="app-verify-button app-verify-submit">Verify</LyButton>
+                </form>
+
+                <LyButton Variant="LyVariant.Ghost" Size="LySize.Large" Block="true" Class="app-verify-button" OnClick="ToggleRecoveryCode">
+                    @(useRecoveryCode ? "Use a verification code instead" : "Use a recovery code instead")
+                </LyButton>
+            }
+        </section>
+    </div>
+}
+else
+{
 <AuthPageShell Title="Verify your identity">
     <ChildContent>
         <div class="verify2fa-fields">
-            @if (!string.IsNullOrEmpty(ErrorMessage))
+            @if (!string.IsNullOrEmpty(ErrorMessage) && !errorDismissed)
             {
                 <FluentMessageBar Intent="MessageBarIntent.Error">@ErrorMessage</FluentMessageBar>
             }
@@ -88,8 +158,37 @@
         </div>
     </ChildContent>
 </AuthPageShell>
+}
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    // The iPhone or Android store app, read from the request while prerendering (as on the sign-in
+    // page) and carried into the interactive circuit with the company's branding.
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    [PersistentState]
+    public bool? IsApp { get; set; }
+
+    [PersistentState]
+    public string? CompanyName { get; set; }
+
+    [PersistentState]
+    public string? CompanyLogoUrl { get; set; }
+
+    [PersistentState]
+    public string? CompanyThemeColour { get; set; }
+
+    private string CompanyColour => BrandConstants.ResolveAccentColor(CompanyThemeColour);
+
+    private static readonly IReadOnlyList<(string Value, string Label, string? Icon)> ProviderOptions =
+    [
+        (TokenOptions.DefaultAuthenticatorProvider, "Authenticator app", null),
+        (TokenOptions.DefaultEmailProvider, "Email code", null)
+    ];
+
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnUrl { get; set; }
 
@@ -118,6 +217,10 @@
     public bool HasEmail { get; set; }
 
     private bool useRecoveryCode;
+    private bool rememberMachine;
+    private bool codeMissing;
+    // The message is about the code just sent, so it goes once the other kind of code is asked for.
+    private bool errorDismissed;
     private string selectedProvider = TokenOptions.DefaultAuthenticatorProvider;
 
     protected override async Task OnInitializedAsync()
@@ -127,6 +230,16 @@
         // re-initializes on the interactive circuit, the original response has already started
         // and any Identity call here throws "OnStarting cannot be set". [PersistentState] carries
         // the prerendered result forward so this block only ever runs once, during prerendering.
+        if (HttpContext is not null)
+        {
+            IsApp = LanyardAppWelcome.IsLanyardApp(HttpContext.Request.Headers.UserAgent.ToString());
+
+            if (IsApp == true && Look.IsNew)
+            {
+                await LoadBrandingAsync();
+            }
+        }
+
         if (!Initialized)
         {
             UserProfile? pendingUser = await SignInManager.GetTwoFactorAuthenticationUserAsync();
@@ -150,12 +263,41 @@
             Initialized = true;
         }
 
-        selectedProvider = HasAuthenticator ? TokenOptions.DefaultAuthenticatorProvider : TokenOptions.DefaultEmailProvider;
+        // Back from asking for an emailed code: that's the one about to be typed.
+        selectedProvider = HasAuthenticator && !(HasEmail && CodeSent == true)
+            ? TokenOptions.DefaultAuthenticatorProvider
+            : TokenOptions.DefaultEmailProvider;
+    }
+
+    // The name, logo and colour for the app's band. Without them it's Lanyard's own colour.
+    private async Task LoadBrandingAsync()
+    {
+        if (CompanyId is not int companyId)
+        {
+            return;
+        }
+
+        Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
+
+        if (branding.IsSuccess && branding.Data is not null)
+        {
+            CompanyName = branding.Data.Name;
+            CompanyThemeColour = branding.Data.ThemeColorHex;
+            CompanyLogoUrl = branding.Data.LogoFileId is Guid logoFileId ? $"/api/companies/{companyId}/logo?v={logoFileId:N}" : null;
+        }
+    }
+
+    private void SelectProvider(string provider)
+    {
+        selectedProvider = provider;
+        codeMissing = false;
     }
 
     private void ToggleRecoveryCode()
     {
         useRecoveryCode = !useRecoveryCode;
+        codeMissing = false;
+        errorDismissed = true;
     }
 
     private string BuildLoginRedirectUrl(string? error)
@@ -163,7 +305,8 @@
         return Navigation.GetUriWithQueryParameters("/login", new Dictionary<string, object?>
         {
             ["error"] = error,
-            ["company"] = CompanyId
+            ["company"] = CompanyId,
+            ["returnUrl"] = string.IsNullOrEmpty(ReturnUrl) ? null : ReturnUrl
         });
     }
 }

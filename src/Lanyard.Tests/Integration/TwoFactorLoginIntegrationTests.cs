@@ -135,4 +135,40 @@ public class TwoFactorLoginIntegrationTests
         HttpResponseMessage pageResponse = await client.GetAsync("/manage/dashboards");
         Assert.AreEqual(HttpStatusCode.OK, pageResponse.StatusCode);
     }
+
+    // The phone app draws its own version of the step, under the company's band. It must post the same
+    // fields to the same endpoint as the browser's page, which the sign-in test above covers.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task VerifyPage_InTheApp_IsUnderTheCompanysBand_AndPostsTheSameFields(bool inApp)
+    {
+        await EnableEmailTwoFactorForSeedAdminAsync();
+
+        HttpClient client = _factory.CreateClient();
+
+        if (inApp)
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148 LanyardApp");
+        }
+
+        HttpResponseMessage response = await client.PostAsync("/api/auth/login-form", new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["username"] = "admin",
+                ["password"] = CustomWebApplicationFactory.SeedAdminPassword,
+                ["locationId"] = ApplicationDbContext.SeedIpswichLocationId.ToString(),
+                ["company"] = "1"
+            }));
+
+        string html = await response.Content.ReadAsStringAsync();
+
+        StringAssert.Contains(html, "Verify your identity");
+        StringAssert.Contains(html, "action=\"/api/auth/verify-2fa-form\"");
+        StringAssert.Contains(html, "name=\"provider\"");
+        StringAssert.Contains(html, "name=\"code\"");
+        StringAssert.Contains(html, "name=\"rememberMachine\"");
+        Assert.AreEqual(inApp, html.Contains("Back to sign in", StringComparison.Ordinal));
+        Assert.AreEqual(inApp, html.Contains("app-band-name", StringComparison.Ordinal));
+    }
 }

@@ -90,9 +90,9 @@ window.lanyardPasskeys = (() => {
             case 'AbortError':
                 return { cancelled: true, message: 'Cancelled - nothing was changed.' };
             case 'InvalidStateError':
-                return { cancelled: false, message: 'This device already has a passkey for your account.' };
+                return { cancelled: false, message: 'Face ID or fingerprint sign-in is already set up on this device.' };
             case 'SecurityError':
-                return { cancelled: false, message: "Passkeys aren't available on this address. They need a secure (https) connection." };
+                return { cancelled: false, message: "Face ID and fingerprint sign-in isn't available on this address. It needs a secure (https) connection." };
             default:
                 return { cancelled: false, message: error?.message || 'Something went wrong. Please try again.' };
         }
