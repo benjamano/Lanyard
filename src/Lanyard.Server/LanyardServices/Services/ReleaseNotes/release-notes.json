@@ -1652,6 +1652,7 @@
       "In the demo, the request waiting on Shift requests can now be approved: it used to clash with a shift the person was already working.",
       "Lanyard says \"Sign in\" and \"Sign out\" everywhere, in place of a mix with \"Log in\" and \"Logout\".",
       "Confirmation messages are shorter (\"Role created.\", \"Saved.\"), and several explanatory notes on settings pages have moved to the help pages.",
+      "The dot on What's new that marks a release you haven't opened is easy to see on any company colour, in both looks. In the new look on a phone or tablet, so are your location's name and the pin beside it.",
       "A training course you leave part way opens where you left it, with the sections you had read still unlocked. It used to start again from the first section.",
       "A finished course opens as finished: the date and your score under its name, a Certificate button, every section unlocked for reading again, and your result where the quiz was.",
       "In a course quiz, going back to a question shows the answer you picked (some came back with nothing ticked). After a quiz each question says Correct or Incorrect in words, and screen readers hear the result.",
