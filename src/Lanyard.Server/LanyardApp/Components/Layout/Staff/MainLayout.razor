@@ -84,7 +84,7 @@ else
             {
                 <div class="ly-banner" role="note">
                     <LyIcon Name="sparkles" Size="16" />
-                    <span>You're exploring the Lanyard demo. Other visitors share it, and it resets to fresh sample data every night at 4am UK time.</span>
+                    <span>You're exploring the Lanyard demo.</span>
                     <a href="#" @onclick="OpenDemoBrandingAsync" @onclick:preventDefault>Try your own branding</a>
                     <a href="/api/auth/logout">Leave the demo</a>
                 </div>
@@ -103,11 +103,7 @@ else
                 @if (IsLanyardApp == false)
                 {
                     <InstallAppPrompt AppName="@_installLinks.AppName" IconHref="@_installLinks.AppleTouchIconHref" />
-                    @if (_isDemoSession)
-                    {
-                        <Lanyard.App.Components.Demo.DemoBrandingPrompt />
-                    }
-                    else
+                    @if (!_isDemoSession)
                     {
                         <FeedbackPrompt />
                     }

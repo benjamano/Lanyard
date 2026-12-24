@@ -10,7 +10,7 @@
 }
 
 /* :where() so the rules below, which set the gaps, still win. */
-.npl ::deep :where(.npl-hero h1, .npl-lede, .npl-fine, .npl-title, .npl-panel > p, .npl-for h3, .npl-groups h3, .npl-all, .npl-all dd) {
+.npl ::deep :where(.npl-hero h1, .npl-lede, .npl-title, .npl-for h3, .npl-groups h3, .npl-all, .npl-all dd) {
     margin: 0;
 }
 
@@ -219,15 +219,6 @@
     margin-top: 14px;
 }
 
-.npl ::deep .npl-fine {
-    grid-column: 1 / -1;
-    margin-top: 28px;
-    max-width: 75ch;
-    color: var(--ly-text-3);
-    font-size: 13px;
-    line-height: 1.5;
-}
-
 /* With the demo off: the headline beside a picture of the app. */
 .npl ::deep .npl-hero--plain .npl-wrap {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -313,18 +304,6 @@
 .npl ::deep .npl-panel {
     display: none;
     margin-top: 24px;
-}
-
-.npl ::deep .npl-panel > p {
-    margin-bottom: 18px;
-    max-width: 64ch;
-    font-size: 17px;
-    color: var(--ly-text-2);
-}
-
-.npl ::deep .npl-panel > p strong {
-    color: var(--ly-text);
-    font-weight: 600;
 }
 
 .npl ::deep .npl-phones {
@@ -426,13 +405,6 @@
 /* Names only: the classic page's icons are from another set and say nothing the name doesn't. */
 .npl ::deep .venue-type svg {
     display: none;
-}
-
-.npl ::deep .venue-types-note {
-    margin-top: 14px;
-    max-width: none;
-    color: var(--ly-text-2);
-    font-size: 15px;
 }
 
 /* Questions */
@@ -713,10 +685,6 @@
         width: auto;
         min-height: 40px;
         margin: 0;
-    }
-
-    .npl ::deep .npl-fine {
-        margin-top: 0;
     }
 
     .npl ::deep .npl-hero--plain .npl-wrap {

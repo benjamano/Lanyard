@@ -123,7 +123,7 @@ function keepPlaced(root, animate) {
     const GAP = 40;
     const CARDS = ".ly-card, .run-card, .fluent-card, .home-badge";
     // Asks that come and go above the page, and aren't part of it.
-    const PROMPTS = ".dbp, .feedback-prompt, .install-prompt";
+    const PROMPTS = ".feedback-prompt, .install-prompt";
     const CONTROLS = "a, button, input, select, textarea, label, img, svg, canvas, video, iframe, [role='button'], "
         // Their real controls are out of sight in shadow DOM.
         + "fluent-button, fluent-text-input, fluent-textarea, fluent-number-input, fluent-dropdown, fluent-combobox, fluent-switch, fluent-checkbox, fluent-radio, fluent-slider";
