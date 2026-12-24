@@ -30,10 +30,10 @@
 //   server, or anything that connects to /websocket with a kiosk's credential and reports a song
 //   playing. Then run with --only music.
 //
-//   phone-home (new) is the overview with the badge, which staff get only when no dashboard is
-//   their home screen. The demo company sets Team home as everyone's. Signed in as the demo admin,
-//   press "Clear everyone's home screen" on Team home in Dashboards, run with
-//   --look new --only phone-home, then press "Set as everyone's home screen" to put it back.
+//   phone-home (new) is the staff Home, which shows only when no dashboard is their home screen.
+//   The demo starts that way. If someone has set one since, sign in as the demo admin and press
+//   "Clear everyone's home screen" on it in Dashboards. Take it while the demo's Staff account is
+//   on shift (10:00 to 18:00 on most days), so the picture shows a day with something in it.
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -93,7 +93,7 @@ const newShots = [
   { name: 'automation', role: 'admin', path: '/automation', width: 1280, height: 800, scale: 1 },
   { name: 'timesheets', role: 'admin', path: '/manage/rota/timesheets', width: 1280, height: 800, scale: 1 },
   { name: 'dashboards', role: 'admin', path: '/manage/dashboards', width: 1280, height: 800, scale: 1 },
-  { name: 'phone-home', role: 'staff', path: '/', width: 390, height: 844, scale: 2, needs: 'the overview with the badge', shows: '.home-badge' },
+  { name: 'phone-home', role: 'staff', path: '/', width: 390, height: 844, scale: 2, needs: 'the staff Home', shows: '.home-badge' },
   { name: 'phone-shifts', role: 'staff', path: '/rota', width: 390, height: 844, scale: 2 },
   { name: 'phone-training', role: 'staff', path: '/training', width: 390, height: 844, scale: 2 },
 ];

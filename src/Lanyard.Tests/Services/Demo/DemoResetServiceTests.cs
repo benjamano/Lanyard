@@ -131,7 +131,11 @@ public class DemoResetServiceTests
 
         Assert.IsTrue(await demo.ChatMessages.AnyAsync());
         Assert.IsTrue(await demo.Dashboards.AnyAsync());
-        Assert.IsTrue(await demo.AppSettings.AnyAsync(x => x.Key == "Dashboard.OrganisationDefaultDashboardId"));
+
+        // Every demo account opens on the standard Home, not a dashboard.
+        Assert.IsFalse(await demo.AppSettings.AnyAsync(x => x.Key == "Dashboard.OrganisationDefaultDashboardId"));
+        string[] loginUserIds = [.. DemoAccounts.LoginUserIds];
+        Assert.IsFalse(await demo.Users.AnyAsync(x => loginUserIds.Contains(x.Id) && x.DefaultDashboardId != null));
 
         foreach (string userId in DemoAccounts.LoginUserIds)
         {
