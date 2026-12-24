@@ -3729,6 +3729,13 @@ html[data-look="new"] .app-splash-spinner::before {
 
 .ly-section-item:hover { background: var(--ly-hover); color: var(--ly-text); }
 
+/* A step that can't be opened yet, such as a course section before the one ahead of it is read. */
+.ly-section-item:disabled { background: none; color: var(--ly-text-3); cursor: default; }
+
+.ly-section-item > svg { flex: none; }
+
+.ly-section-done { flex: none; display: inline-flex; margin-left: auto; color: var(--ly-success); }
+
 .ly-section-item[aria-current="true"] {
     background: var(--ly-selected);
     color: var(--ly-text);

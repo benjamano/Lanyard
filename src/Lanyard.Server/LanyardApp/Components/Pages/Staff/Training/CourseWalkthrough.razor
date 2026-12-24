@@ -40,11 +40,12 @@
 }
 
 @code {
-    // Selectors point at the real player controls in CourseWizardRunner.razor. The stepper and
-    // its items are FluentWizard internals; a selector that matches nothing just centres the card.
-    public const string StepperSelector = ".take-course-wizard-host .fluent-wizard > ol";
-    public const string QuizStepSelector = ".take-course-wizard-host .fluent-wizard > ol > li:last-child";
-    public const string ContentSelector = ".take-course-wizard-host .fluent-wizard-content";
+    // Selectors point at the real controls in CourseWizardRunner.razor and CoursePlayer.razor (only
+    // one is on the page, and the first match on screen is used). The wizard's stepper and its items
+    // are FluentWizard internals; a selector that matches nothing just centres the card.
+    public const string StepperSelector = ".take-course-wizard-host .fluent-wizard > ol, .course-player .ly-section-list";
+    public const string QuizStepSelector = ".take-course-wizard-host .fluent-wizard > ol > li:last-child, .course-player .ly-section-item:last-child, .course-player .ly-section-pick";
+    public const string ContentSelector = ".take-course-wizard-host .fluent-wizard-content, .course-player .course-player-body";
     public const string NextSelector = "#take-course-next-slot";
     public const string PreviousSelector = "#take-course-previous-slot";
 
@@ -57,6 +58,10 @@
     // A phone: the stepper is a row of unnamed circles there, so its step is worded for that.
     [Parameter]
     public bool IsNarrow { get; set; }
+
+    // The new look's player, whose sections are a list, or on a phone one button that opens it.
+    [Parameter]
+    public bool InPlayer { get; set; }
 
     // Whether Next stays locked until the section has been scrolled to its end (not in the preview).
     [Parameter]
@@ -91,7 +96,9 @@
     {
         List<WalkthroughStep> list =
         [
-            new(StepperSelector, "Sections", IsNarrow
+            new(StepperSelector, "Sections", InPlayer
+                ? "The course is split into sections, in order. The one you are on is highlighted and the ones you have read are ticked. On a phone, one button shows the section you are on and opens the list."
+                : IsNarrow
                 ? "The course is split into sections, one circle each. The section you are on is filled in and finished sections are ticked. Its name is above the text."
                 : "The course is split into sections, listed here in order. The section you are on is highlighted and finished sections are ticked."),
             new(ContentSelector, "Section text", "Read the section through to the end."),

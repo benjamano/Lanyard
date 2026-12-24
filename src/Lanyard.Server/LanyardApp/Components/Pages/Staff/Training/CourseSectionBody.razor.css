@@ -1,0 +1,98 @@
+.course-section-body {
+    max-width: 100%;
+}
+
+/* The section editor's own padding, on top of the card's, squeezed the text on a phone. */
+@media (max-width: 767.98px) {
+    .course-section-body.ql-editor {
+        padding: 0;
+    }
+}
+
+/* Section content is saved verbatim from the Quill editor, which frequently
+   carries pasted-from-Word inline `style="color: ..."` spans - those inline
+   styles beat any plain stylesheet rule regardless of selector specificity,
+   so without !important a pasted black/near-black color renders unreadable
+   here in dark mode, same root cause as the equivalent override in
+   CourseEditor.razor.css. */
+.course-section-body,
+.course-section-body ::deep * {
+    color: var(--colorNeutralForeground1) !important;
+}
+
+.course-section-body ::deep p {
+    margin: 0 0 12px 0;
+}
+
+/* Headings from the section editor, on the app's own scale: the browser's sizes (40, 32 and
+   28px) were larger than the page title, and now stay under the section's own title too. */
+.course-section-body ::deep h1,
+.course-section-body ::deep h2,
+.course-section-body ::deep h3 {
+    margin: 0 0 12px 0;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.course-section-body ::deep h1 {
+    font-size: 18px;
+}
+
+.course-section-body ::deep h2 {
+    font-size: 16px;
+}
+
+.course-section-body ::deep h3 {
+    font-size: 15px;
+}
+
+.course-section-body ::deep ul,
+.course-section-body ::deep ol {
+    margin: 0 0 12px 0;
+    padding-left: 24px;
+}
+
+/* Images inserted via the section editor's image picker have no intrinsic
+   size limit - without this, a large uploaded image would overflow the
+   content column, most visibly on a phone viewport. */
+.course-section-body ::deep img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+}
+
+/* Lists from the section editor. Quill saves both kinds as <ol><li data-list="bullet|ordered">
+   and draws the markers itself on a span whose class is stripped when the section is cleaned, so
+   without these a list was indented lines with no bullets or numbers. Numbering restarts after a
+   run of bullets, as it does in the editor. */
+.course-section-body ::deep li[data-list] {
+    list-style: none;
+    position: relative;
+    /* The editor's own indent, on top of the list's, left the text a long way from its marker. */
+    padding-left: 0;
+}
+
+.course-section-body ::deep li[data-list]::before {
+    position: absolute;
+    right: 100%;
+    margin-right: 8px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.course-section-body ::deep li[data-list="bullet"]::before {
+    content: "\2022";
+}
+
+.course-section-body ::deep li[data-list="ordered"] {
+    counter-increment: course-list;
+}
+
+.course-section-body ::deep li[data-list="ordered"]:first-child,
+.course-section-body ::deep li[data-list="bullet"] + li[data-list="ordered"] {
+    counter-reset: course-list;
+}
+
+.course-section-body ::deep li[data-list="ordered"]::before {
+    content: counter(course-list) ".";
+}

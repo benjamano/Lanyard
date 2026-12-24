@@ -1,0 +1,293 @@
+@using Lanyard.Infrastructure.DTO.Training
+@inherits CourseRunnerBase
+
+@* The course player in the new look: the sections down the side (one button on a phone), how far
+   through the course you are, and the open section or question in a card with its buttons at the
+   end. The page scrolls, not the card. The classic look's is CourseWizardRunner. *@
+
+<div class="course-player" @ref="hostRef">
+    <div class="ly-sections">
+        <LySectionList Items="SectionItems" Current="@currentStepIndex.ToString()" AriaLabel="Course sections"
+                       OnChoose="@(id => GoToStep(int.Parse(id)))" />
+
+        <div class="ly-sections-body">
+            <div class="course-player-progress">
+                <span>@ProgressText</span>
+                @* The width is the only inline style: it is data. The words above say the same. *@
+                <div class="ly-progress" aria-hidden="true"><span style="width: @(ProgressPercent)%"></span></div>
+            </div>
+
+            <LyCard BodyClass="course-player-body">
+                <ChildContent>
+                    @if (!IsQuizStep)
+                    {
+                        CourseSection section = Course.Sections[currentStepIndex];
+                        <h2 class="course-player-title" tabindex="-1" @ref="headRef">@section.Title</h2>
+                        <CourseSectionBody Section="section" />
+                        @* The section has been read once this has been on screen (trainingScrollGate.js). *@
+                        <div data-course-end></div>
+                    }
+                    else if (CompletedContent is not null)
+                    {
+                        <h2 class="course-player-title" tabindex="-1" @ref="headRef">Course completed</h2>
+                        @CompletedContent
+                    }
+                    else if (Course.Questions.Count == 0)
+                    {
+                        <h2 class="course-player-title" tabindex="-1" @ref="headRef">Quiz</h2>
+                        <p>This course doesn't have a quiz yet.</p>
+                    }
+                    else if (quizSubmitted && lastGradeResult is not null)
+                    {
+                        <div class="course-player-result" tabindex="-1" @ref="headRef">
+                            @* Focus moves here when the marks arrive, which reads it out. *@
+                            <LyAlert Role="note" Tone="@(lastGradeResult.Passed ? LyTone.Success : LyTone.Warning)" Title="@ResultText" />
+                        </div>
+                        <ul class="course-player-marks">
+                            @foreach (CourseQuestion question in Course.Questions)
+                            {
+                                bool correct = WasQuestionCorrect(question.Id);
+                                <li class="@(correct ? "is-correct" : "is-incorrect")" @key="question.Id">
+                                    <LyIcon Name="@(correct ? "circle-check" : "circle-x")" Size="18" />
+                                    <span class="course-player-marked">
+                                        @question.QuestionText
+                                        @if (!correct)
+                                        {
+                                            <span class="course-player-given">@GivenAnswer(question)</span>
+                                        }
+                                    </span>
+                                    <span class="course-player-mark">@(correct ? "Correct" : "Incorrect")</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        CourseQuestion question = Course.Questions[currentQuestionIndex];
+                        Guid chosenOptionId = GetSelectedOptionId(question.Id);
+                        <h2 class="course-player-title" tabindex="-1" id="@QuestionElementId(question.Id)" @ref="headRef">@question.QuestionText</h2>
+                        @* Native radios, one full-width row each, so the whole row is the tap target.
+                           Keyed by question, so one question's ticked option never shows on the next. *@
+                        <div class="course-player-options" role="radiogroup" aria-labelledby="@QuestionElementId(question.Id)" @key="question.Id">
+                            @foreach (CourseQuestionOption option in GetDisplayOptions(question))
+                            {
+                                Guid optionId = option.Id;
+                                <label class="course-player-option @(optionId == chosenOptionId ? "is-chosen" : null)" @key="optionId">
+                                    <input type="radio" name="@QuestionElementId(question.Id)" value="@optionId" checked="@(optionId == chosenOptionId)"
+                                           disabled="@submitting" @onchange="@(() => SetSelectedOptionId(question.Id, optionId))" />
+                                    <span>@option.OptionText</span>
+                                </label>
+                            }
+                        </div>
+                    }
+                </ChildContent>
+                <Footer>
+                    <div class="course-player-foot" data-ly-bottom-bar>
+                        @if (IsLocked(currentStepIndex))
+                        {
+                            @* Why Next is off. In words: a tooltip never shows on a phone. *@
+                            <span id="take-course-next-reason">Scroll to the end of the section to continue.</span>
+                        }
+                        <div id="take-course-previous-slot">
+                            @if (ShowingResult)
+                            {
+                                if (Course.Sections.Count > 0)
+                                {
+                                    <LyButton OnClick="@(() => GoToStep(0))">Read the course again</LyButton>
+                                }
+                            }
+                            @* While the guide runs on the first section there's no Previous yet, so it shows a
+                               disabled one to point at rather than an empty space. *@
+                            else if (CanGoBack || walkthroughRef?.IsOpen == true)
+                            {
+                                <LyButton Disabled="@(!CanGoBack || submitting)" OnClick="Previous">Previous</LyButton>
+                            }
+                        </div>
+                        <div id="take-course-next-slot">
+                            @if (!IsQuizStep)
+                            {
+                                <LyButton Variant="LyVariant.Primary" Disabled="@IsLocked(currentStepIndex)"
+                                          aria-describedby="@(IsLocked(currentStepIndex) ? "take-course-next-reason" : null)"
+                                          OnClick="@(() => GoToStep(currentStepIndex + 1))">Next</LyButton>
+                            }
+                            else if (CompletedContent is not null || Course.Questions.Count == 0)
+                            {
+                                @* A finished course ends on its result: nothing to submit, nowhere further to go. *@
+                            }
+                            else if (ShowingResult)
+                            {
+                                if (!lastGradeResult!.Passed)
+                                {
+                                    <LyButton Variant="LyVariant.Primary" OnClick="TryAgain">Try again</LyButton>
+                                }
+                            }
+                            else if (currentQuestionIndex < Course.Questions.Count - 1)
+                            {
+                                <LyButton Variant="LyVariant.Primary" OnClick="NextQuestion">Next</LyButton>
+                            }
+                            else
+                            {
+                                <LyButton Variant="LyVariant.Primary" Loading="submitting" OnClick="DoneAsync">Done</LyButton>
+                            }
+                        </div>
+                    </div>
+                </Footer>
+            </LyCard>
+        </div>
+    </div>
+</div>
+
+<CourseWalkthrough @ref="walkthroughRef" HasQuiz="@(Course.Questions.Count > 0)" ScrollGate="EnableScrollGate" InPlayer="true"
+                   PassMarkPercent="Course.PassMarkPercent" OnFinished="@(() => StateHasChanged())" />
+
+@code {
+    private ElementReference headRef;
+    private bool focusHead;
+    private bool submitting;
+
+    // The page scrolls, so each section has to start from its top even where Next isn't held back.
+    protected override bool TracksScroll => true;
+
+    private bool ShowingResult => IsQuizStep && CompletedContent is null && quizSubmitted && lastGradeResult is not null;
+
+    private string ResultText => lastGradeResult!.Passed
+        ? $"You passed with a score of {lastGradeResult.ScorePercent}%."
+        : $"You scored {lastGradeResult.ScorePercent}%. The pass mark is {Course.PassMarkPercent}%.";
+
+    // A section can be opened once every one before it has been read.
+    private IReadOnlyList<LySectionItem> SectionItems
+    {
+        get
+        {
+            List<LySectionItem> items = [];
+            bool locked = false;
+
+            for (int i = 0; i < Course.Sections.Count; i++)
+            {
+                items.Add(new LySectionItem(i.ToString(), Course.Sections[i].Title, new Icons.Regular.Size16.BookOpen(),
+                    Done: IsRead(i) && i != currentStepIndex, Locked: locked));
+                locked |= IsLocked(i);
+            }
+
+            items.Add(new LySectionItem(Course.Sections.Count.ToString(), "Quiz", new Icons.Regular.Size16.QuestionCircle(),
+                Done: CompletedContent is not null, Locked: locked));
+
+            return items;
+        }
+    }
+
+    private string ProgressText => !IsQuizStep
+        ? $"Section {currentStepIndex + 1} of {Course.Sections.Count}"
+        : ShowingResult
+            ? $"Quiz, {CorrectCount} of {Course.Questions.Count} correct"
+            : CompletedContent is not null || Course.Questions.Count == 0
+                ? "Quiz"
+                : $"Quiz, question {currentQuestionIndex + 1} of {Course.Questions.Count}";
+
+    private int CorrectCount => Course.Questions.Count(x => WasQuestionCorrect(x.Id));
+
+    // Every section and every question counts the same.
+    private int ProgressPercent
+    {
+        get
+        {
+            int total = Course.Sections.Count + Course.Questions.Count;
+
+            if (CompletedContent is not null || total == 0)
+            {
+                return 100;
+            }
+
+            int reached = !IsQuizStep
+                ? currentStepIndex + 1
+                : Course.Sections.Count + (ShowingResult ? CorrectCount : Math.Min(currentQuestionIndex + 1, Course.Questions.Count));
+
+            return reached * 100 / total;
+        }
+    }
+
+    private string GivenAnswer(CourseQuestion question)
+    {
+        Guid optionId = GetSelectedOptionId(question.Id);
+
+        return question.Options.FirstOrDefault(x => x.Id == optionId) is CourseQuestionOption option
+            ? $"Your answer: {option.OptionText}"
+            : "Not answered";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Before the section is scrolled to its top, which has the last word on where the page is.
+        if (focusHead)
+        {
+            focusHead = false;
+            await headRef.FocusAsync();
+        }
+
+        await base.OnAfterRenderAsync(firstRender);
+    }
+
+    private void GoToStep(int stepIndex)
+    {
+        // Checked here too: a tap can arrive after the page has moved on.
+        if (submitting || stepIndex == currentStepIndex || stepIndex < 0 || stepIndex > Course.Sections.Count
+            || Enumerable.Range(0, stepIndex).Any(IsLocked))
+        {
+            return;
+        }
+
+        currentStepIndex = stepIndex;
+        focusHead = true;
+    }
+
+    private bool CanGoBack => currentStepIndex > 0 || (CompletedContent is null && currentQuestionIndex > 0);
+
+    private void Previous()
+    {
+        if (IsQuizStep && CompletedContent is null && currentQuestionIndex > 0)
+        {
+            currentQuestionIndex--;
+            focusHead = true;
+            return;
+        }
+
+        GoToStep(currentStepIndex - 1);
+    }
+
+    private void NextQuestion()
+    {
+        if (currentQuestionIndex < Course.Questions.Count - 1)
+        {
+            currentQuestionIndex++;
+            focusHead = true;
+        }
+    }
+
+    private void TryAgain()
+    {
+        RetryQuiz();
+        focusHead = true;
+    }
+
+    private async Task DoneAsync()
+    {
+        // One press, one attempt: every attempt is recorded.
+        if (submitting || quizSubmitted)
+        {
+            return;
+        }
+
+        submitting = true;
+
+        try
+        {
+            await SubmitQuizAsync();
+        }
+        finally
+        {
+            submitting = false;
+        }
+
+        focusHead = quizSubmitted;
+    }
+}

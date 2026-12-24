@@ -26,12 +26,16 @@
             @foreach (LySectionItem item in Items)
             {
                 <button type="button" class="ly-section-item" @key="item.Id"
-                        aria-current="@(item.Id == Current ? "true" : null)" @onclick="@(() => OnChoose.InvokeAsync(item.Id))">
+                        aria-current="@(item.Id == Current ? "true" : null)" disabled="@item.Locked" @onclick="@(() => OnChoose.InvokeAsync(item.Id))">
                     @if (item.Icon is not null)
                     {
                         <FluentIcon Value="@item.Icon" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
                     }
                     <span>@item.Label</span>
+                    @if (item.Done)
+                    {
+                        <span class="ly-section-done"><LyIcon Name="check" Size="14" /><span class="ly-sr-only">Done</span></span>
+                    }
                 </button>
             }
         </div>
