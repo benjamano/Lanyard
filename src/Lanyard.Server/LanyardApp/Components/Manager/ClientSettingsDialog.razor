@@ -14,8 +14,8 @@
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
-        <FluentTabs Orientation="Orientation.Horizontal" Size="TabsSize.Small" Height="min(600px, 70dvh)">
-            <FluentTab Header="General" IconStart="@(new Icons.Regular.Size16.Person())">
+        <LySections AriaLabel="Client settings sections" TabsSize="TabsSize.Small" Height="min(600px, 70dvh)">
+            <LySection Id="client-general" Label="General" Icon="@(new Icons.Regular.Size16.Person())">
                 <EditForm Model="_updateClientModel" OnValidSubmit="SaveGeneralAsync">
                     <FluentTextInput @bind-Value="_updateClientModel.Name" @bind-Value:after="ClearNameError"
                                      class="w-100" Label="Kiosk name" Maxlength="100"
@@ -51,35 +51,35 @@
                     <FluentButton Class="mt-2" Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit"
                                   IconStart="@(new Icons.Regular.Size20.Save())">Save</FluentButton>
                 </EditForm>
-            </FluentTab>
-            <FluentTab Header="Health" IconStart="@(new Icons.Regular.Size16.Heart())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-health" Label="Health" Icon="@(new Icons.Regular.Size16.Heart())" Deferred="true">
                 <ClientHealthDetails ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Projection" IconStart="@(new Icons.Regular.Size16.ProjectionScreenText())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-projection" Label="Projection" Icon="@(new Icons.Regular.Size16.ProjectionScreenText())" Deferred="true">
                 <ClientProjectionCapabilities ClientId="@ClientId" ClientName="@_clientName" />
-            </FluentTab>
-            <FluentTab Header="Offline" IconStart="@(new Icons.Regular.Size16.CloudOff())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-offline" Label="Offline" Icon="@(new Icons.Regular.Size16.CloudOff())" Deferred="true">
                 <ClientOfflineFallback ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Music" IconStart="@(new Icons.Regular.Size16.MusicNote2())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-music" Label="Music" Icon="@(new Icons.Regular.Size16.MusicNote2())" Deferred="true">
                 <ClientMusicCapabilities ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="DMX" IconStart="@(new Icons.Regular.Size16.Lightbulb())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-dmx" Label="DMX" Icon="@(new Icons.Regular.Size16.Lightbulb())" Deferred="true">
                 <ClientDmxConfig ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Zone scoreboard" IconStart="@(new Icons.Regular.Size16.Board())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-zone-scoreboard" Label="Zone scoreboard" Icon="@(new Icons.Regular.Size16.Board())" Deferred="true">
                 <ClientZoneScoreboardSettings ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Auto restart" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-auto-restart" Label="Auto restart" Icon="@(new Icons.Regular.Size16.ArrowClockwise())" Deferred="true">
                 <ClientRestartSchedule ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Updates" IconStart="@(new Icons.Regular.Size16.ArrowSync())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-updates" Label="Updates" Icon="@(new Icons.Regular.Size16.ArrowSync())" Deferred="true">
                 <ClientUpdateSettings ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Security" IconStart="@(new Icons.Regular.Size16.Shield())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-security" Label="Security" Icon="@(new Icons.Regular.Size16.Shield())" Deferred="true">
                 <ClientSecuritySettings ClientId="@ClientId" ClientName="@_clientName" />
-            </FluentTab>
-        </FluentTabs>
+            </LySection>
+        </LySections>
     </ChildContent>
     <ActionTemplate>
         <FluentButton OnClick="CloseDialog">Close</FluentButton>
