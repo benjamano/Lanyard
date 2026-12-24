@@ -36,6 +36,24 @@ internal static class DemoDataWiper
         await ctx.ChatConversations.TagWith("Demo wipe: delete all demo ChatConversations rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.ChatSuspensions.TagWith("Demo wipe: delete all demo ChatSuspensions rows").TagWithCallSite().ExecuteDeleteAsync(ct);
 
+        // Checklists (they point at positions and locations, so they go before both). Switched off
+        // first: a page a visitor has open makes today's runs for active checklists, and a new run
+        // would block the deletes. Then ticks first: their foreign key to the run's item is Restrict.
+        await ctx.Checklists.TagWith("Demo wipe: switch off the demo checklists so no new runs are made").TagWithCallSite().ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), ct);
+        await ctx.ChecklistCompletions.TagWith("Demo wipe: delete all demo ChecklistCompletions rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.ChecklistRunItems.TagWith("Demo wipe: delete all demo ChecklistRunItems rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.ChecklistRuns.TagWith("Demo wipe: delete all demo ChecklistRuns rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.ChecklistTasks.TagWith("Demo wipe: delete all demo ChecklistTasks rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.Checklists.TagWith("Demo wipe: delete all demo Checklists rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+
+        // Parties, with their settings, menus, printouts and booking import
+        await ctx.PartyBookings.TagWith("Demo wipe: delete all demo PartyBookings rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.PartyMenuItems.TagWith("Demo wipe: delete all demo PartyMenuItems rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.PartyLocationSettings.TagWith("Demo wipe: delete all demo PartyLocationSettings rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.PartyDocumentTemplates.TagWith("Demo wipe: delete all demo PartyDocumentTemplates rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.BookingImportRuns.TagWith("Demo wipe: delete all demo BookingImportRuns rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.BookingImportSettings.TagWith("Demo wipe: delete all demo BookingImportSettings rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+
         // Rota and time off
         await ctx.ShiftClaims.TagWith("Demo wipe: delete all demo ShiftClaims rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.TimeEntries.TagWith("Demo wipe: delete all demo TimeEntries rows").TagWithCallSite().ExecuteDeleteAsync(ct);

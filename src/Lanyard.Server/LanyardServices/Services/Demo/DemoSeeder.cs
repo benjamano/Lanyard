@@ -11,13 +11,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Lanyard.Application.Services.Demo;
 
 // Builds the public demo company: a made-up two-site entertainment venue with staff, a published
-// rota, time off, training, announcements, chat, dashboards and (hardware-less) venue controls.
+// rota, parties, checklists, time off, training, announcements, chat, dashboards and
+// (hardware-less) venue controls. Parties and checklists are in DemoSeeder.Venue.cs.
 // Everything is dated relative to "today" so the demo always looks current.
 //
 // Runs after DemoDataWiper has emptied the company, so it only ever inserts. The company, its two
 // locations and the people's accounts keep fixed identities across resets, which is what lets a
 // visitor's open session survive the nightly reset.
-public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, UserManager<UserProfile> userManager, TimeProvider timeProvider)
+public sealed partial class DemoSeeder(DbContextOptions<ApplicationDbContext> options, UserManager<UserProfile> userManager, TimeProvider timeProvider)
 {
     public const string CompanyName = "Starlight Leisure";
     private const string ThemeColorHex = "#6D28D9";
@@ -99,6 +100,9 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         company.ThemeColorHex = ThemeColorHex;
         company.LogoFileId = null;
         company.BackgroundImageFileId = null;
+        company.ShowPartyNamesOnScreens = false;
+        company.SpeakPartyNamesAloud = false;
+        company.SeasonalThemeSetting = SeasonalThemeSetting.Automatic;
         company.UpdateDate = Now;
 
         List<int> locationIds = await ctx.Locations.TagWith("Demo reset: ids of the demo company's locations").TagWithCallSite().Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
@@ -229,6 +233,8 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         await ctx.SaveChangesAsync(ct);
 
         SeedRota(ctx, locations, positions, random);
+        SeedParties(ctx, companyId, locations);
+        SeedChecklists(ctx, companyId, locations, positions);
         SeedTimeOff(ctx, companyId, locations);
         SeedTraining(ctx, locations, positions);
         SeedAnnouncements(ctx, locations);
