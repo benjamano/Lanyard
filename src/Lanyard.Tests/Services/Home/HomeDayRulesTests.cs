@@ -1,5 +1,6 @@
 using Lanyard.Application.Services.Home;
 using Lanyard.Infrastructure.DTO.Home;
+using Lanyard.Infrastructure.DTO.OperationsAlerts;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 
@@ -164,4 +165,39 @@ public class HomeDayRulesTests
         Assert.IsTrue(HomeDayRules.NeedsDoing(checklist, At(19)));
         Assert.IsFalse(HomeDayRules.NeedsDoing(checklist with { Done = 11 }, At(21)));
     }
+
+    [TestMethod]
+    public void Rows_KeepEachPositionSeparate_ForSomeoneWhoChangesDuringTheDay()
+    {
+        HomeBoard board = new() { Date = _day, Shifts = [Shift("Sam", At(10), At(14), "Bar", 1), Shift("Sam", At(15), At(19), "Party host", 2)] };
+
+        List<HomePositionGroup> groups = HomeDayRules.Groups(HomeDayRules.Rows(board));
+
+        CollectionAssert.AreEqual(new[] { "Bar", "Party host" }, groups.Select(x => x.Position).ToArray());
+        CollectionAssert.AreEqual(new[] { new HomeHeadcount(At(10), At(14), 1) }, groups[0].Headcounts.ToArray());
+        CollectionAssert.AreEqual(new[] { new HomeHeadcount(At(15), At(19), 1) }, groups[1].Headcounts.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(12, true, DisplayName = "While the board shows them as late")]
+    [DataRow(15, false, DisplayName = "Once the shift is over")]
+    public void IsOnBoard_LeavesANoShowInTheListOnceTheirShiftHasEnded(int hour, bool expected)
+    {
+        HomeBoard board = new() { Date = _day, LateAfterMinutes = 15, Shifts = [Shift("Sam", At(10), At(14))] };
+
+        Assert.AreEqual(expected, HomeDayRules.IsOnBoard(Alert(OperationsAlertType.MissedClockIn, "Missed clock-in", "Sam Tester", At(10, 15)), board, At(hour)));
+    }
+
+    [TestMethod]
+    public void IsOnBoard_LeavesYesterdaysChecklistInTheList()
+    {
+        HomeBoard board = new() { Date = _day, Checklists = [new HomeChecklist("Closing checks", At(20), 0, 11)] };
+
+        Assert.IsFalse(HomeDayRules.IsOnBoard(Alert(OperationsAlertType.ChecklistMissed, "Closing checks not finished", null, At(-3)), board, At(20, 30)));
+        Assert.IsTrue(HomeDayRules.IsOnBoard(Alert(OperationsAlertType.ChecklistMissed, "Closing checks not finished", null, At(20, 15)), board, At(20, 30)));
+        Assert.IsFalse(HomeDayRules.IsOnBoard(Alert(OperationsAlertType.KioskOffline, "Closing checks", null, At(20, 15)), board, At(20, 30)));
+    }
+
+    private static OperationsAlertView Alert(OperationsAlertType type, string title, string? subject, DateTime raised) =>
+        new(Guid.NewGuid(), type, OperationsAlertSeverity.Warning, OperationsAlertStatus.Open, title, null, subject, 1, null, null, raised, raised, 1, null, null, null, null, null, null);
 }

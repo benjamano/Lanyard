@@ -104,7 +104,7 @@
                 </div>
             }
 
-            @if (Board.Games.Count > 0 || Game is not null || LaserToCome.Count > 0)
+            @if (Board.Games.Count > 0 || GameNow is not null || LaserToCome.Count > 0)
             {
                 <div class="hb-row">
                     <div class="hb-label"><b>Laser tag</b></div>
@@ -118,7 +118,7 @@
                             <i class="hb-game is-next" style="@Bar(party.LaserTagUtc!.Value, party.LaserTagUtc.Value.AddMinutes(15))"
                                title="@($"{party.Title}, {RotaFormat.LocalTime(party.LaserTagUtc.Value)}")"></i>
                         }
-                        @if (Game is HomeRunningGame running)
+                        @if (GameNow is HomeRunningGame running)
                         {
                             <i class="hb-game is-on" style="@Bar(running.StartUtc, running.EndUtc)"></i>
                             <span class="hb-game-left" style="left:calc(@Percent(running.EndUtc) + 8px)">@running.Text</span>
@@ -443,7 +443,13 @@
     private HomeBoard Board => Day.NextOpenDay ?? Day.Today;
     private bool IsUpcoming => Day.NextOpenDay is not null;
     private bool IsLive => !IsUpcoming;
+    // The board can still be on yesterday, where a location closes after midnight.
+    private string Title => Day.Today.Date == RotaTime.Today(NowUtc) ? DateText : Day.Today.Date.ToString("dddd d MMMM", RotaFormat.Uk);
+
     private bool ShowsNow => IsLive && _window.Contains(NowUtc);
+
+    // Never drawn on another day's board, or outside the hours this one covers.
+    private HomeRunningGame? GameNow => ShowsNow ? Game : null;
 
     private string UpcomingTitle
     {
@@ -504,12 +510,12 @@
     {
         // "You" is left out, so nobody has an initial added because of a name that isn't shown.
         Dictionary<string, HomeShortName> names = HomeDayRules.ShortNames(rows
-            .Where(x => x.Gap is null && x.Key != ViewerId)
-            .Select(x => (x.Key, x.Shifts[0].FirstName, x.Shifts[0].LastName, x.Shifts[0].Name)));
+            .Where(x => x.Gap is null && x.UserId != ViewerId)
+            .Select(x => (x.UserId!, x.Shifts[0].FirstName, x.Shifts[0].LastName, x.Shifts[0].Name)));
 
         return [.. rows.Select(x => new Column(
             x.Key,
-            x.Gap is not null ? new HomeShortName("Nobody", null) : x.Key == ViewerId ? new HomeShortName("You", null) : names[x.Key],
+            x.Gap is not null ? new HomeShortName("Nobody", null) : x.UserId == ViewerId ? new HomeShortName("You", null) : names[x.UserId!],
             x.Gap is null ? string.Join(". ", x.Shifts.Select(ShiftTitle)) : GapTitle(x.Gap),
             x.Gap is HomeGap gap ? HomeDayRules.NeedsCover(gap, NowUtc) : x.Shifts.Any(IsLate),
             x,
@@ -524,7 +530,7 @@
 
     // ---- Words -----------------------------------------------------------------------------------
 
-    private string NameOf(HomeRow row) => row.Gap is null && row.Key == ViewerId ? "You" : row.Name;
+    private string NameOf(HomeRow row) => row.Gap is null && row.UserId == ViewerId ? "You" : row.Name;
 
     private static string Times(HomeRow row) => row.Gap is HomeGap gap
         ? RotaFormat.TimeRange(gap.StartUtc, gap.EndUtc)
@@ -702,7 +708,7 @@
     private RenderFragment Head(bool showTime) =>
         @<div class="hb-head">
             <div>
-                <h1>@DateText</h1>
+                <h1>@Title</h1>
                 <p>
                     @if (LocationPicker is not null)
                     {

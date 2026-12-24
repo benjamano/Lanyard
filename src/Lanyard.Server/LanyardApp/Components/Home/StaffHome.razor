@@ -52,7 +52,16 @@ else
         }
         else if (_failed)
         {
-            <LyAlert Tone="LyTone.Danger" Title="Home couldn't be loaded">Reload the page to try again.</LyAlert>
+            @if (_scopeError is not null)
+            {
+                <LyAlert Tone="LyTone.Danger" Title="@_scopeError">
+                    <LyButton Size="LySize.Small" Href="/logout?returnUrl=/">Sign in again</LyButton>
+                </LyAlert>
+            }
+            else
+            {
+                <LyAlert Tone="LyTone.Danger" Title="Home couldn't be loaded">Reload the page to try again.</LyAlert>
+            }
         }
     </div>
 }
@@ -85,6 +94,7 @@ else
     private string _userId = string.Empty;
     private string _userName = string.Empty;
     private bool _failed;
+    private string? _scopeError;
     private DateTime _nowUtc = DateTime.UtcNow;
     private PeriodicTimer? _clockTimer;
     private CancellationTokenSource? _clockCancellation;
@@ -133,6 +143,7 @@ else
         {
             _logger.LogWarning("Failed to work out who is looking at Home: {Error}", userId.Error ?? scope.Error);
             _failed = true;
+            _scopeError = userId.IsSuccess ? scope.Error : null;
             return;
         }
 

@@ -29,6 +29,16 @@
     <HomeDayBoard Day="_day" NowUtc="NowUtc" DateText="@DateText" ViewerId="@UserId" Game="RunningGame" IsChristmas="IsChristmas"
                   LocationPicker="@(_locations.Count > 1 ? Picker : null)" />
 }
+else if (_noLocations)
+{
+    <LyCard>
+        <LyEmptyState Icon="map-pin" Title="No locations yet">
+            <Actions>
+                <LyButton Href="/manage/companies-locations">Add a location</LyButton>
+            </Actions>
+        </LyEmptyState>
+    </LyCard>
+}
 else if (_loading)
 {
     <div class="home-loading" role="status" aria-label="Loading today"><span class="ly-skeleton"></span></div>
@@ -36,7 +46,7 @@ else if (_loading)
 else
 {
     <LyAlert Tone="LyTone.Danger" Title="Today couldn't be loaded">
-        <LyButton Size="LySize.Small" OnClick="() => ReloadAsync(fresh: true)">Try again</LyButton>
+        <LyButton Size="LySize.Small" OnClick="RetryAsync">Try again</LyButton>
     </LyAlert>
 }
 
@@ -152,15 +162,13 @@ else
 
     private const int MaxAlerts = 3;
 
-    // Already on the board itself.
-    private static readonly OperationsAlertType[] _alertsOnBoard = [OperationsAlertType.MissedClockIn, OperationsAlertType.ChecklistMissed];
-
     private HomeDay? _day;
     private List<HomeLocation> _locations = [];
     private List<OperationsAlertView> _alerts = [];
     private List<CourseAssignment> _training = [];
     private int? _locationId;
     private bool _loading = true;
+    private bool _noLocations;
     private bool _showsAlerts;
     private DateTime _loadedUtc;
     private int _load;
@@ -203,16 +211,19 @@ else
     {
         get
         {
-            List<WaitingRow> rows = [.. _alerts.Take(MaxAlerts).Select(x => new WaitingRow(
+            // What the board already points out isn't said twice.
+            List<OperationsAlertView> alerts = [.. _alerts.Where(x => _day is null || !HomeDayRules.IsOnBoard(x, _day.Today, NowUtc))];
+
+            List<WaitingRow> rows = [.. alerts.Take(MaxAlerts).Select(x => new WaitingRow(
                 "bell",
                 x.SubjectName is null ? x.Title : $"{x.Title}: {x.SubjectName}",
                 $"Since {(RotaTime.LocalDate(x.RaisedAtUtc) == RotaTime.Today(NowUtc) ? RotaFormat.LocalTime(x.RaisedAtUtc) : RotaFormat.DayAndTime(x.RaisedAtUtc))}",
                 null,
                 x.LinkUrl ?? "/manage/alerts"))];
 
-            if (_alerts.Count > MaxAlerts)
+            if (alerts.Count > MaxAlerts)
             {
-                rows.Add(new WaitingRow("bell", "More alerts", null, _alerts.Count - MaxAlerts, "/manage/alerts"));
+                rows.Add(new WaitingRow("bell", "More alerts", null, alerts.Count - MaxAlerts, "/manage/alerts"));
             }
 
             // Everything the menu counts. Alerts are listed above; chat goes last. The rota's counts are
@@ -285,11 +296,15 @@ else
         _showsAlerts = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.OperationsAlerts);
         _locationId = Scope.LocationId;
 
+        await RetryAsync();
+        await LoadTrainingAsync();
+    }
+
+    private async Task RetryAsync()
+    {
         await LoadLocationsAsync();
         _locationId ??= _locations.FirstOrDefault()?.Id;
-
-        await ReloadAsync();
-        await LoadTrainingAsync();
+        await ReloadAsync(fresh: _day is null && !_loading);
     }
 
     protected override void OnParametersSet()
@@ -318,11 +333,12 @@ else
 
         if (_showsAlerts)
         {
-            Result<List<OperationsAlertView>> open = await _operationsAlertService.GetOpenAsync(new OperationsAlertQuery(LocationId: locationId, OnlyUnacknowledged: true));
+            Result<List<OperationsAlertView>> open = await _operationsAlertService.GetOpenAsync(new OperationsAlertQuery(OnlyUnacknowledged: true));
 
             if (open.IsSuccess && open.Data is not null)
             {
-                alerts = [.. open.Data.Where(x => !_alertsOnBoard.Contains(x.Type))];
+                // Some belong to the whole company, such as a request to delete an account.
+                alerts = [.. open.Data.Where(x => x.LocationId is null || x.LocationId == locationId)];
             }
             else
             {
@@ -362,6 +378,7 @@ else
         if (locations.IsSuccess && locations.Data is not null)
         {
             _locations = locations.Data;
+            _noLocations = _locations.Count == 0;
         }
         else
         {

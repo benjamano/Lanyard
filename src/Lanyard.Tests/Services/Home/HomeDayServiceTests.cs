@@ -3,6 +3,7 @@ using Lanyard.Application.Services.Checklists;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Home;
 using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.Tenancy;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Checklists;
@@ -26,7 +27,7 @@ public class HomeDayServiceTests
 
     private static DateTime At(int hour, int day = 0) => RotaTime.StartOfDayUtc(_day.AddDays(day)).AddHours(hour);
 
-    private HomeDayService Service(CompanyFeature? off = null)
+    private HomeDayService Service(Location location, CompanyFeature? off = null, DateTime? now = null)
     {
         Mock<ICompanyFeatureService> features = new();
         features.Setup(x => x.IsEnabledForLocationAsync(It.IsAny<int>(), It.IsAny<CompanyFeature>()))
@@ -37,9 +38,14 @@ public class HomeDayServiceTests
             .ReturnsAsync(Result<ChecklistDayView>.Fail("None"));
 
         Mock<TimeProvider> clock = new();
-        clock.Setup(x => x.GetUtcNow()).Returns(new DateTimeOffset(At(13)));
+        clock.Setup(x => x.GetUtcNow()).Returns(new DateTimeOffset(now ?? At(13)));
+
+        // The company of the session, which is what has to match - not anything in the scope.
+        Mock<ITenantContext> tenant = new();
+        tenant.Setup(x => x.CompanyId).Returns(location.CompanyId);
 
         return new HomeDayService(SchedulingTestHelpers.GetFactory(_options), features.Object, checklists.Object,
+            tenant.Object,
             new MemoryCache(new MemoryCacheOptions()), clock.Object, NullLogger<HomeDayService>.Instance);
     }
 
@@ -72,9 +78,9 @@ public class HomeDayServiceTests
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
         (_, Location other) = await SchedulingTestHelpers.SeedCompanyAsync(_options, "Other", "Leeds");
 
-        Assert.IsFalse((await Service().GetDayAsync(SchedulingTestHelpers.StaffScopeFor(location), "u", location.Id)).IsSuccess);
-        Assert.IsFalse((await Service().GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(other), "u", location.Id)).IsSuccess);
-        Assert.IsTrue((await Service().GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(location), "u", location.Id)).IsSuccess);
+        Assert.IsFalse((await Service(location).GetDayAsync(SchedulingTestHelpers.StaffScopeFor(location), "u", location.Id)).IsSuccess);
+        Assert.IsFalse((await Service(location).GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(other), "u", location.Id)).IsSuccess);
+        Assert.IsTrue((await Service(location).GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(location), "u", location.Id)).IsSuccess);
     }
 
     [TestMethod]
@@ -87,7 +93,7 @@ public class HomeDayServiceTests
         await AddShiftAsync(location, grace.Id, At(9), At(11), published: false);
         await AddShiftAsync(location, null, At(14), At(18));
 
-        HomeBoard board = (await Service().GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(location), "u", location.Id)).Data!.Today;
+        HomeBoard board = (await Service(location).GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(location), "u", location.Id)).Data!.Today;
 
         Assert.AreEqual(At(13), board.Shifts.Single().StartUtc);
         Assert.AreEqual(At(14), board.Gaps.Single().StartUtc);
@@ -101,10 +107,10 @@ public class HomeDayServiceTests
         await AddShiftAsync(location, grace.Id, At(12), At(20));
         LocationScope scope = SchedulingTestHelpers.ManagerScopeFor(location);
 
-        Assert.IsNull((await Service().GetDayAsync(scope, "u", location.Id)).Data!.Today.LateAfterMinutes);
+        Assert.IsNull((await Service(location).GetDayAsync(scope, "u", location.Id)).Data!.Today.LateAfterMinutes);
 
         await SchedulingTestHelpers.SeedTerminalAsync(_options, location);
-        HomeBoard board = (await Service().GetDayAsync(scope, "u", location.Id)).Data!.Today;
+        HomeBoard board = (await Service(location).GetDayAsync(scope, "u", location.Id)).Data!.Today;
         Assert.AreEqual(15, board.LateAfterMinutes);
         Assert.IsFalse(board.Shifts.Single().HasClockedIn);
 
@@ -114,7 +120,7 @@ public class HomeDayServiceTests
             await ctx.SaveChangesAsync();
         }
 
-        Assert.IsTrue((await Service().GetDayAsync(scope, "u", location.Id)).Data!.Today.Shifts.Single().HasClockedIn);
+        Assert.IsTrue((await Service(location).GetDayAsync(scope, "u", location.Id)).Data!.Today.Shifts.Single().HasClockedIn);
     }
 
     [TestMethod]
@@ -130,7 +136,7 @@ public class HomeDayServiceTests
             await ctx.SaveChangesAsync();
         }
 
-        HomeDay day = (await Service().GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(location), "u", location.Id)).Data!;
+        HomeDay day = (await Service(location).GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(location), "u", location.Id)).Data!;
 
         Assert.IsTrue(day.Today.IsEmpty);
         Assert.AreEqual(_day.AddDays(1), day.NextOpenDay!.Date);
@@ -144,11 +150,11 @@ public class HomeDayServiceTests
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
         LocationScope scope = SchedulingTestHelpers.ManagerScopeFor(location);
 
-        Assert.AreEqual(new HomeSetup(false, false, false), (await Service().GetDayAsync(scope, "u", location.Id)).Data!.Setup);
+        Assert.AreEqual(new HomeSetup(false, false, false), (await Service(location).GetDayAsync(scope, "u", location.Id)).Data!.Setup);
 
         await AddShiftAsync(location, null, At(10, -30), At(18, -30));
 
-        Assert.IsNull((await Service().GetDayAsync(scope, "u", location.Id)).Data!.Setup);
+        Assert.IsNull((await Service(location).GetDayAsync(scope, "u", location.Id)).Data!.Setup);
     }
 
     [TestMethod]
@@ -157,7 +163,7 @@ public class HomeDayServiceTests
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
         await AddShiftAsync(location, null, At(10), At(18));
 
-        HomeDay day = (await Service(off: CompanyFeature.StaffScheduling).GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(location), "u", location.Id)).Data!;
+        HomeDay day = (await Service(location, off: CompanyFeature.StaffScheduling).GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(location), "u", location.Id)).Data!;
 
         Assert.IsTrue(day.Today.IsEmpty);
         Assert.IsNull(day.Setup);
@@ -179,7 +185,7 @@ public class HomeDayServiceTests
         await AddShiftAsync(location, null, At(14), At(20));
         await AddShiftAsync(elsewhere, grace.Id, At(14), At(20));
 
-        List<HomeColleague> colleagues = (await Service().GetColleaguesAsync(ellie.Id, mine.Id)).Data!;
+        List<HomeColleague> colleagues = (await Service(location).GetColleaguesAsync(ellie.Id, mine.Id)).Data!;
 
         Assert.AreEqual("Callum Tester", colleagues.Single().Name);
     }
@@ -191,7 +197,7 @@ public class HomeDayServiceTests
         UserProfile callum = await SchedulingTestHelpers.SeedUserAsync(_options, location, "Callum");
         Shift theirs = await AddShiftAsync(location, callum.Id, At(12), At(15));
 
-        Assert.IsFalse((await Service().GetColleaguesAsync("someone-else", theirs.Id)).IsSuccess);
+        Assert.IsFalse((await Service(location).GetColleaguesAsync("someone-else", theirs.Id)).IsSuccess);
     }
 
     // All staff see this. Positions, notes, hours, contact details and the like stay out of it.
@@ -208,7 +214,43 @@ public class HomeDayServiceTests
     {
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
 
-        Assert.IsFalse((await Service().GetLocationsAsync(SchedulingTestHelpers.ManagerScopeFor(location))).IsSuccess);
-        Assert.AreEqual(1, (await Service().GetLocationsAsync(SchedulingTestHelpers.AdminScope)).Data!.Count);
+        Assert.IsFalse((await Service(location).GetLocationsAsync(SchedulingTestHelpers.ManagerScopeFor(location))).IsSuccess);
+        Assert.AreEqual(1, (await Service(location).GetLocationsAsync(SchedulingTestHelpers.AdminScope)).Data!.Count);
+    }
+
+    [TestMethod]
+    [DataRow(2, 0, 0, DisplayName = "Until closing time")]
+    [DataRow(0, 0, 0, DisplayName = "Until the last shift ends, once it has closed")]
+    [DataRow(2, 3, 1, DisplayName = "Then the new day")]
+    public async Task GetDay_AfterMidnight_StaysOnTheOldDayUntilItIsOver(int closes, int hour, int expectedDay)
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        UserProfile grace = await SchedulingTestHelpers.SeedUserAsync(_options, location, "Grace");
+        await AddShiftAsync(location, grace.Id, At(18), At(26));
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.LocationOpeningHours.Add(new LocationOpeningHours { LocationId = location.Id, DayOfWeek = DayOfWeek.Saturday, OpensAt = new(10, 0), ClosesAt = new(closes, 0), IsActive = true });
+            await ctx.SaveChangesAsync();
+        }
+
+        HomeDay day = (await Service(location, now: At(hour, 1).AddMinutes(30)).GetDayAsync(SchedulingTestHelpers.ManagerScopeFor(location), "u", location.Id)).Data!;
+
+        Assert.AreEqual(_day.AddDays(expectedDay), day.Today.Date);
+        Assert.AreEqual(expectedDay == 0 ? 1 : 0, day.Today.Shifts.Count);
+    }
+
+    [TestMethod]
+    public async Task AnAdmin_NeverSeesAnotherCompanysLocations()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        (_, Location other) = await SchedulingTestHelpers.SeedCompanyAsync(_options, "Other", "Leeds");
+
+        // An Admin whose own location has gone has no company in their scope at all.
+        LocationScope scope = SchedulingTestHelpers.AdminScope with { LocationId = null, CompanyId = null };
+
+        Assert.IsFalse((await Service(location).GetDayAsync(scope, "u", other.Id)).IsSuccess);
+        Assert.IsTrue((await Service(location).GetDayAsync(scope, "u", location.Id)).IsSuccess);
+        Assert.AreEqual(location.Id, (await Service(location).GetLocationsAsync(scope)).Data!.Single().Id);
     }
 }

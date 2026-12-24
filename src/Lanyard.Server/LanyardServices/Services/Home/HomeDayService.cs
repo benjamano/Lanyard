@@ -2,6 +2,7 @@ using Lanyard.Application.Services.Checklists;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
+using Lanyard.Application.Services.Tenancy;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Checklists;
@@ -18,6 +19,7 @@ public class HomeDayService(
     IDbContextFactory<ApplicationDbContext> factory,
     ICompanyFeatureService featureService,
     IChecklistRunService checklistRunService,
+    ITenantContext tenant,
     IMemoryCache cache,
     TimeProvider timeProvider,
     ILogger<HomeDayService> logger) : IHomeDayService
@@ -26,6 +28,8 @@ public class HomeDayService(
     // opening it together; the page asks for a fresh copy when something changes.
     private static readonly TimeSpan _cacheFor = TimeSpan.FromSeconds(45);
 
+    private static readonly TimeSpan _smallHours = TimeSpan.FromHours(5);
+
     private const int DefaultLateAfterMinutes = 15;
     private const int DefaultClockInWindowMinutes = 60;
     private const int LookAheadDays = 14;
@@ -33,6 +37,7 @@ public class HomeDayService(
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly ICompanyFeatureService _featureService = featureService;
     private readonly IChecklistRunService _checklistRunService = checklistRunService;
+    private readonly ITenantContext _tenant = tenant;
     private readonly IMemoryCache _cache = cache;
     private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<HomeDayService> _logger = logger;
@@ -52,13 +57,15 @@ public class HomeDayService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            // Always asked, even when the day itself is cached: this is what keeps an Admin of one
-            // company out of another's locations.
+            // Always asked, even when the day itself is cached. Locations have no company filter of
+            // their own, so this is what keeps an Admin of one company out of another's.
+            int? companyId = _tenant.CompanyId;
+
             var location = await ctx.Locations
                 .AsNoTracking()
                 .TagWith("Location name and company, for the Home day board")
                 .TagWithCallSite()
-                .Where(x => x.Id == locationId && x.IsActive)
+                .Where(x => x.Id == locationId && x.IsActive && x.CompanyId == companyId)
                 .Select(x => new { x.Name, x.CompanyId })
                 .FirstOrDefaultAsync();
 
@@ -67,15 +74,14 @@ public class HomeDayService(
                 return Result<HomeDay>.Fail("Location not found.");
             }
 
-            DateOnly today = RotaTime.Today(Now);
-            string key = $"home-day:{locationId}:{today:yyyyMMdd}";
+            string key = $"home-day:{locationId}";
 
             if (!fresh && _cache.TryGetValue(key, out HomeDay? cached) && cached is not null)
             {
                 return Result<HomeDay>.Ok(cached);
             }
 
-            HomeDay day = await LoadDayAsync(ctx, scope, userId, locationId, location.CompanyId, location.Name, today);
+            HomeDay day = await LoadDayAsync(ctx, scope, userId, locationId, location.CompanyId, location.Name);
             _cache.Set(key, day, _cacheFor);
 
             return Result<HomeDay>.Ok(day);
@@ -98,13 +104,14 @@ public class HomeDayService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            int? companyId = scope.CompanyId;
+            // Not the scope's, which is empty for an Admin whose own location is missing.
+            int? companyId = _tenant.CompanyId;
 
             var locations = await ctx.Locations
                 .AsNoTracking()
                 .TagWith("The company's active locations, for the Home location picker")
                 .TagWithCallSite()
-                .Where(x => x.IsActive && (companyId == null || x.CompanyId == companyId))
+                .Where(x => x.IsActive && x.CompanyId == companyId)
                 .OrderBy(x => x.Name)
                 .Select(x => new { x.Id, x.Name })
                 .ToListAsync();
@@ -119,7 +126,7 @@ public class HomeDayService(
             List<int> ids = [.. locations.Select(x => x.Id)];
 
             List<LocationOpeningHours> hours = await HoursAsync(ctx, ids);
-            List<RotaHoliday> closures = await ClosuresAsync(ctx, ids, today);
+            List<RotaHoliday> closures = await ClosuresAsync(ctx, ids, today.AddDays(-1));
 
             Dictionary<int, int> working = await ctx.Shifts
                 .AsNoTracking()
@@ -144,9 +151,12 @@ public class HomeDayService(
             return Result<List<HomeLocation>>.Ok([.. locations.Select(x => new HomeLocation(
                 x.Id,
                 x.Name,
-                HomeDayRules.OpeningOn(today, [.. hours.Where(h => h.LocationId == x.Id)], [.. closures.Where(h => h.LocationId == x.Id)], LookAheadDays),
+                Opening([.. hours.Where(h => h.LocationId == x.Id)], [.. closures.Where(h => h.LocationId == x.Id)]),
                 working.GetValueOrDefault(x.Id),
                 alerts.GetValueOrDefault(x.Id)))]);
+
+            HomeOpening Opening(List<LocationOpeningHours> own, List<RotaHoliday> closed) =>
+                HomeDayRules.OpeningOn(HomeDayRules.CurrentDay(now, own, closed), own, closed, LookAheadDays);
         }
         catch (Exception ex)
         {
@@ -194,14 +204,15 @@ public class HomeDayService(
         }
     }
 
-    private async Task<HomeDay> LoadDayAsync(ApplicationDbContext ctx, LocationScope scope, string userId, int locationId, int companyId, string name, DateOnly today)
+    private async Task<HomeDay> LoadDayAsync(ApplicationDbContext ctx, LocationScope scope, string userId, int locationId, int companyId, string name)
     {
         bool rota = await _featureService.IsEnabledForLocationAsync(locationId, CompanyFeature.StaffScheduling);
         bool parties = await _featureService.IsEnabledForLocationAsync(locationId, CompanyFeature.Parties);
         bool checklists = await _featureService.IsEnabledForLocationAsync(locationId, CompanyFeature.Checklists);
 
         List<LocationOpeningHours> hours = await HoursAsync(ctx, [locationId]);
-        List<RotaHoliday> closures = await ClosuresAsync(ctx, [locationId], today);
+        List<RotaHoliday> closures = await ClosuresAsync(ctx, [locationId], RotaTime.Today(Now).AddDays(-1));
+        DateOnly today = await CurrentDayAsync(ctx, locationId, hours, closures);
 
         List<Guid> kiosks = await ctx.Clients
             .AsNoTracking()
@@ -221,7 +232,12 @@ public class HomeDayService(
 
         if (kiosks.Count > 0)
         {
-            board = board with { Games = await GamesAsync(ctx, kiosks, today) };
+            board = board with
+            {
+                Games = await GamesAsync(ctx, kiosks,
+                Later(RotaTime.StartOfDayUtc(today), HomeDayRules.HoursOn(today.AddDays(-1), hours, closures)?.ClosesUtc),
+                Later(RotaTime.StartOfDayUtc(today.AddDays(1)), opening.ClosesUtc))
+            };
         }
 
         if (checklists)
@@ -252,6 +268,27 @@ public class HomeDayService(
             Setup = rota && board.Shifts.Count == 0 && nextDay is null ? await SetupAsync(ctx, locationId, opening.HoursSet, kiosks.Count > 0) : null
         };
     }
+
+    // The day the location is on: yesterday's until it has closed and the last shift has finished.
+    private async Task<DateOnly> CurrentDayAsync(ApplicationDbContext ctx, int locationId, List<LocationOpeningHours> hours, List<RotaHoliday> closures)
+    {
+        DateTime now = Now;
+        DateOnly today = RotaTime.Today(now);
+        DateTime midnight = RotaTime.StartOfDayUtc(today);
+
+        if (HomeDayRules.CurrentDay(now, hours, closures) != today)
+        {
+            return today.AddDays(-1);
+        }
+
+        // Only worth asking in the small hours. By morning a night shift is part of the new day.
+        bool isStillWorking = now < midnight + _smallHours
+            && (await PublishedShiftsAsync(ctx, locationId, now, now.AddMinutes(1))).Any(x => x.StartUtc < midnight);
+
+        return isStillWorking ? today.AddDays(-1) : today;
+    }
+
+    private static DateTime Later(DateTime a, DateTime? b) => b > a ? b.Value : a;
 
     private static async Task<HomeBoard> LoadBoardAsync(ApplicationDbContext ctx, int locationId, DateOnly day, DateTime? opensUtc, DateTime? closesUtc, bool rota, bool parties)
     {
@@ -392,11 +429,8 @@ public class HomeDayService(
             x.LaserTagTimeUtc))];
     }
 
-    private static async Task<List<HomeGame>> GamesAsync(ApplicationDbContext ctx, List<Guid> kioskIds, DateOnly today)
+    private static async Task<List<HomeGame>> GamesAsync(ApplicationDbContext ctx, List<Guid> kioskIds, DateTime from, DateTime to)
     {
-        DateTime from = RotaTime.StartOfDayUtc(today);
-        DateTime to = RotaTime.StartOfDayUtc(today.AddDays(1));
-
         var games = await ctx.GameResults
             .AsNoTracking()
             .TagWith("Laser games finished today at the location, for the Home day board")
@@ -508,15 +542,15 @@ public class HomeDayService(
             .Where(x => locationIds.Contains(x.LocationId) && x.IsActive)
             .ToListAsync();
 
-    private static Task<List<RotaHoliday>> ClosuresAsync(ApplicationDbContext ctx, List<int> locationIds, DateOnly today)
+    private static Task<List<RotaHoliday>> ClosuresAsync(ApplicationDbContext ctx, List<int> locationIds, DateOnly from)
     {
-        DateOnly last = today.AddDays(LookAheadDays);
+        DateOnly last = from.AddDays(LookAheadDays + 1);
 
         return ctx.RotaHolidays
             .AsNoTracking()
             .TagWith("Closed days over the next two weeks at the locations shown on Home")
             .TagWithCallSite()
-            .Where(x => locationIds.Contains(x.LocationId) && x.IsActive && x.Kind == RotaHolidayKind.Closed && x.StartDate <= last && x.EndDate >= today)
+            .Where(x => locationIds.Contains(x.LocationId) && x.IsActive && x.Kind == RotaHolidayKind.Closed && x.StartDate <= last && x.EndDate >= from)
             .ToListAsync();
     }
 

@@ -33,7 +33,7 @@
                 <span class="home-badge-role">@BadgeRole<span class="home-badge-place">@(_shell.LocationName is null ? null : $", {_shell.LocationName}")</span></span>
             </span>
             <span class="home-badge-meta">
-                @if (_showsShifts)
+                @if (_showsShifts && !_shiftsFailed)
                 {
                     <span class="home-badge-status @(BadgeStatus == "On shift" ? "is-on" : null)">@BadgeStatus</span>
                 }
@@ -55,7 +55,7 @@
 
     <div class="ly-stack">
         @* When the headline is the date itself, there is no need to say it twice. *@
-        @if (_headline.Kind != HomeHeadlineKind.JustToday)
+        @if (_shiftsFailed || _headline.Kind != HomeHeadlineKind.JustToday)
         {
             <p class="hs-date">@DateText</p>
         }
@@ -71,12 +71,20 @@
             }
             else
             {
-                <h1 id="home-headline">@_headline.Title</h1>
-                @foreach (string line in _headline.Lines)
+                @if (_shiftsFailed)
                 {
-                    <p class="hs-line">@line</p>
+                    <h1 id="home-headline">Your shifts couldn't be loaded</h1>
+                    <button type="button" class="ly-btn hs-action" @onclick="RefreshAsync"><span class="ly-btn-label">Try again</span></button>
                 }
-                @if (_headline.Kind == HomeHeadlineKind.TrainingOverdue && Overdue is HomeOverdueCourse course)
+                else
+                {
+                    <h1 id="home-headline">@_headline.Title</h1>
+                    @foreach (string line in _headline.Lines)
+                    {
+                        <p class="hs-line">@line</p>
+                    }
+                }
+                @if (!_shiftsFailed && _headline.Kind == HomeHeadlineKind.TrainingOverdue && Overdue is HomeOverdueCourse course)
                 {
                     <a class="ly-btn hs-action" href="@($"/training/{course.AssignmentId}")"><span class="ly-btn-label">Continue training</span></a>
                 }
@@ -217,6 +225,8 @@
 
     private bool _loading = true;
     private bool _showsShifts;
+    // Never loaded, as opposed to a failed refresh, which leaves the last good ones up.
+    private bool _shiftsFailed;
     private bool _showsTraining;
     private bool _showsChecklists;
     private List<PublishedShift> _shifts = [];
@@ -248,6 +258,12 @@
     {
         get
         {
+            // A night shift is still today's until it ends.
+            if (_shifts.FirstOrDefault(x => x.StartUtc <= NowUtc && x.EndUtc > NowUtc) is PublishedShift current)
+            {
+                return current;
+            }
+
             List<PublishedShift> today = [.. _shifts.Where(x => RotaTime.LocalDate(x.StartUtc) == Today)];
             return today.FirstOrDefault(x => x.EndUtc > NowUtc) ?? today.LastOrDefault();
         }
@@ -289,7 +305,7 @@
                 rows.Add(new ToDoRow("hand", "Open shifts", "You can pick these up", "/rota/open", _openShifts));
             }
 
-            Guid? inHeadline = _headline.Kind == HomeHeadlineKind.TrainingOverdue ? Overdue?.AssignmentId : null;
+            Guid? inHeadline = !_shiftsFailed && _headline.Kind == HomeHeadlineKind.TrainingOverdue ? Overdue?.AssignmentId : null;
             rows.AddRange(_training.Where(x => IsOverdue(x) && x.Id != inHeadline).Select(Row));
 
             rows.AddRange(_checklists.Select(x => new ToDoRow("list-checks", x.Name,
@@ -385,6 +401,7 @@
             // someone forgot to clock out of.
             DateOnly from = RotaTime.GetWeekStart(Today) is DateOnly monday && monday < Today ? monday : Today.AddDays(-1);
             Result<List<PublishedShift>> shifts = await _rotaService.GetPublishedShiftsForUserAsync(UserId, RotaTime.StartOfDayUtc(from), NowUtc.AddDays(14));
+            _shiftsFailed = !shifts.IsSuccess && (_shiftsFailed || _loading);
             _shifts = Loaded(shifts, "shifts") ?? _shifts;
 
             Result<ClockState> clock = await _timeEntryService.GetClockStateAsync(UserId);
@@ -392,7 +409,7 @@
 
             _openShifts = 0;
 
-            if (_shifts.All(x => x.EndUtc <= NowUtc))
+            if (!_shiftsFailed && _shifts.All(x => x.EndUtc <= NowUtc))
             {
                 Result<ShiftMarketplace> market = await _shiftClaimService.GetMarketplaceAsync(UserId);
                 _openShifts = Loaded(market, "open shifts")?.OpenShifts.Count(x => x.MyClaim is null && x.NotEligibleReason is null) ?? 0;
@@ -523,9 +540,12 @@
         double left = Position(startUtc);
         double end = Position(endUtc);
         double? now = ShowsNow ? Position(NowUtc) : null;
-        HomeWordsPlace desk = HomeStaffRules.PlaceWords(left, end, now, DeskWords);
-        HomeWordsPlace phone = HomeStaffRules.PlaceWords(left, end, now, PhoneWords);
         string text = RotaFormat.TimeRange(startUtc, endUtc);
+
+        // "18:00–02:00 (+1)" is longer than most.
+        double length = text.Length / 11.0;
+        HomeWordsPlace desk = HomeStaffRules.PlaceWords(left, end, now, DeskWords * length);
+        HomeWordsPlace phone = HomeStaffRules.PlaceWords(left, end, now, PhoneWords * length);
 
         return @<span class="hs-bar">
             <i style="left:@Percent(left);width:@Percent(end - left)"></i>

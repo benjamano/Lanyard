@@ -1,4 +1,5 @@
 using Lanyard.Infrastructure.DTO.Home;
+using Lanyard.Infrastructure.DTO.OperationsAlerts;
 using Lanyard.Infrastructure.DTO.Scheduling;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
@@ -26,11 +27,12 @@ public sealed record HomeWindow(DateTime StartUtc, DateTime EndUtc)
     }
 }
 
-// One line (or, on a phone, one column) of the board: a person with every shift they have that day,
-// or a shift nobody is on.
+// One line (or, on a phone, one column) of the board: a person with the shifts they have in one
+// position that day, or a shift nobody is on. Someone who changes position has a line for each.
 public sealed record HomeRow(string Key, string Position, int PositionOrder, IReadOnlyList<HomeShift> Shifts, HomeGap? Gap)
 {
     public DateTime StartUtc => Gap?.StartUtc ?? Shifts[0].StartUtc;
+    public string? UserId => Gap is null ? Shifts[0].UserId : null;
     public string Name => Gap is null ? Shifts[0].Name : "Nobody on";
 }
 
@@ -87,6 +89,13 @@ public static class HomeDayRules
         return new HomeOpening(Valid(hours).Any(), today?.OpensUtc, today?.ClosesUtc, next);
     }
 
+    // A location that closes after midnight is still on yesterday's day until it does.
+    public static DateOnly CurrentDay(DateTime nowUtc, IEnumerable<LocationOpeningHours> hours, IEnumerable<RotaHoliday> holidays)
+    {
+        DateOnly today = RotaTime.Today(nowUtc);
+        return HoursOn(today.AddDays(-1), hours, holidays)?.ClosesUtc > nowUtc ? today.AddDays(-1) : today;
+    }
+
     public static string DescribeOpening(HomeOpening opening, DateTime nowUtc)
     {
         if (opening.OpensUtc is DateTime opens && opening.ClosesUtc is DateTime closes)
@@ -141,9 +150,9 @@ public static class HomeDayRules
     public static List<HomeRow> Rows(HomeBoard board)
     {
         IEnumerable<HomeRow> people = board.Shifts
-            .GroupBy(x => x.UserId)
+            .GroupBy(x => (x.UserId, x.Position))
             .Select(x => x.OrderBy(s => s.StartUtc).ToList())
-            .Select(x => new HomeRow(x[0].UserId, x[0].Position, x[0].PositionOrder, x, null));
+            .Select(x => new HomeRow($"{x[0].UserId}|{x[0].Position}", x[0].Position, x[0].PositionOrder, x, null));
 
         IEnumerable<HomeRow> gaps = board.Gaps
             .Select(x => new HomeRow(x.ShiftId.ToString(), x.Position, x.PositionOrder, [], x));
@@ -281,6 +290,15 @@ public static class HomeDayRules
 
     public static bool NeedsDoing(HomeChecklist checklist, DateTime nowUtc) =>
         !checklist.IsDone && checklist.DueUtc <= nowUtc.AddMinutes(ChecklistWarningMinutes);
+
+    // Whether the board is already pointing out what this alert is about. A no-show whose shift has
+    // ended, or yesterday's checklist, isn't on it any more and still needs somebody.
+    public static bool IsOnBoard(OperationsAlertView alert, HomeBoard board, DateTime nowUtc) => alert.Type switch
+    {
+        OperationsAlertType.MissedClockIn => board.Shifts.Any(x => x.Name == alert.SubjectName && alert.RaisedAtUtc >= x.StartUtc && IsLate(x, board, nowUtc)),
+        OperationsAlertType.ChecklistMissed => board.Checklists.Any(x => alert.Title.StartsWith(x.Name, StringComparison.Ordinal) && alert.RaisedAtUtc >= x.DueUtc && NeedsDoing(x, nowUtc)),
+        _ => false
+    };
 
     public static string? AskedText(HomeGap gap) => gap.AskedBy.Count switch
     {
