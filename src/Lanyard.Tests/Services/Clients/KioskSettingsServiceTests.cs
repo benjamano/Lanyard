@@ -1,6 +1,7 @@
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.ClientReleases;
 using Lanyard.Application.Services.Clients;
+using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
@@ -29,6 +30,9 @@ public class KioskSettingsServiceTests
     private readonly Mock<IClientZoneScoreboardService> _laser = new();
     private readonly Mock<IClientUpdatePolicyService> _updates = new();
     private readonly Mock<IClientReleaseCatalogService> _releases = new();
+    private readonly Mock<IGunNameService> _gunNames = new();
+
+    private readonly GunNameSheet _guns = new() { LocationId = 2, LocationName = "Harbour", Guns = [new(1, "Alpha"), new(2, "")] };
 
     // What the kiosk's row holds. GetClientFromIdAsync hands out a fresh copy each time.
     private readonly Func<Client> _row = () => new Client
@@ -50,6 +54,8 @@ public class KioskSettingsServiceTests
     [TestInitialize]
     public void Setup()
     {
+        _gunNames.Setup(x => x.GetForKioskAsync(KioskId)).ReturnsAsync(Result<GunNameSheet>.Ok(_guns));
+        _gunNames.Setup(x => x.SaveAsync(KioskId, It.IsAny<GunNameSheet>(), It.IsAny<GunNameSheet>())).ReturnsAsync(Result<bool>.Ok(true));
         _clients.Setup(x => x.GetClientFromIdAsync(KioskId)).ReturnsAsync(() => Result<Client?>.Ok(_row()));
         _clients.Setup(x => x.GetClientAvailableAudioDevicesAsync(KioskId)).ReturnsAsync(Result<IEnumerable<ClientAvailableAudioDevice>>.Ok([]));
         _clients.Setup(x => x.GetClientAvailableDmxDevicesAsync(KioskId)).ReturnsAsync(Result<IEnumerable<ClientAvailableDmxDevice>>.Ok([]));
@@ -70,7 +76,7 @@ public class KioskSettingsServiceTests
     }
 
     private KioskSettingsService Service() => new(
-        _clients.Object, _locations.Object, _laser.Object, _updates.Object, _releases.Object, NullLogger<KioskSettingsService>.Instance);
+        _clients.Object, _locations.Object, _laser.Object, _updates.Object, _releases.Object, _gunNames.Object, NullLogger<KioskSettingsService>.Instance);
 
     private async Task<KioskSettingsView> LoadAsync() => (await Service().GetAsync(KioskId)).Data!;
 
@@ -300,6 +306,37 @@ public class KioskSettingsServiceTests
 
         Assert.AreEqual("192.168.0.99", sent!.SourceIp);
         Assert.IsFalse(sent.PromiscuousCapture);
+    }
+
+    [TestMethod]
+    public async Task Save_GunNames_OnlyWhenOneChanged()
+    {
+        await SaveAsync(v => v with { Name = "Arena 2", GunNames = v.GunNames.With(3, "") });
+        _gunNames.Verify(x => x.SaveAsync(It.IsAny<Guid>(), It.IsAny<GunNameSheet>(), It.IsAny<GunNameSheet>()), Times.Never);
+
+        KioskSettingsSaveResult result = await SaveAsync(v => v with { GunNames = v.GunNames.With(2, "Cobra") });
+
+        Assert.AreEqual("Cobra", result.Saved.GunNames.NameOf(2));
+        _gunNames.Verify(x => x.SaveAsync(KioskId, _guns, It.Is<GunNameSheet>(g => g.NameOf(2) == "Cobra")), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task Save_TwoGunsWithOneName_SavesNothing()
+    {
+        KioskSettingsSaveResult result = await SaveAsync(v => v with { Name = "Arena 2", GunNames = v.GunNames.With(2, "alpha") });
+
+        Assert.IsTrue(result.FieldErrors.ContainsKey(nameof(KioskSettingsValues.GunNames)));
+        Assert.IsNull(_written);
+    }
+
+    [TestMethod]
+    public async Task Save_ANewLocation_RefreshesTheLiveNames()
+    {
+        _clients.Setup(x => x.SetClientLocationAsync(KioskId, 1)).ReturnsAsync(Result<bool>.Ok(true));
+
+        await SaveAsync(v => v with { LocationId = 1 });
+
+        _gunNames.Verify(x => x.KioskMoved(), Times.Once);
     }
 
     [TestMethod]

@@ -774,6 +774,10 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         cafe.LocationId = riverside.Id;
         ctx.Clients.AddRange(arena, cafe);
 
+        // One for each gun SeedGame can use.
+        string[] guns = ["Alpha", "Blaze", "Comet", "Dragon", "Eagle", "Falcon", "Ghost", "Hawk", "Inferno", "Viper"];
+        ctx.LaserGuns.AddRange(guns.Select((name, i) => new LaserGun { Id = Guid.NewGuid(), LocationId = riverside.Id, GunNumber = i + 1, Name = name, CreateDate = Now.AddDays(-90), UpdateDate = Now.AddDays(-90) }));
+
         return (arena, cafe);
     }
 

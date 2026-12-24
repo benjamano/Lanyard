@@ -4,9 +4,7 @@
 
 @inject IGameResultService _gameResultService
 
-@* Known limitation: the hardware identifies players by gun, not by person - nothing in the
-   packet pipeline populates a player name - so entries read "Gun 4" rather than a person's
-   name. GameResultPlayerScore.PlayerName exists for when that changes. *@
+@* The laser system knows guns, not people, so entries are listed by gun. *@
 
 <FluentCard Height="100%">
     <div class="hall-of-fame-body">
@@ -43,7 +41,7 @@
                         {
                             <div class="hall-of-fame-row">
                                 <span class="hall-of-fame-rank">@(index + 1)</span>
-                                <span class="hall-of-fame-name">@DescribePlayer(entry)</span>
+                                <span class="hall-of-fame-name">@GunLabel.For(entry.GunId, entry.PlayerName)</span>
                                 <span class="hall-of-fame-value">@entry.Score.ToString("N0")</span>
                             </div>
                         }
@@ -58,7 +56,7 @@
                         {
                             <div class="hall-of-fame-row">
                                 <span class="hall-of-fame-rank">@(index + 1)</span>
-                                <span class="hall-of-fame-name">@DescribePlayer(entry)</span>
+                                <span class="hall-of-fame-name">@GunLabel.For(entry.GunId, entry.PlayerName)</span>
                                 <span class="hall-of-fame-value">@entry.Accuracy%</span>
                             </div>
                         }
@@ -218,11 +216,6 @@
         {
             _isRefreshing = false;
         }
-    }
-
-    private static string DescribePlayer(HallOfFameEntryDTO entry)
-    {
-        return string.IsNullOrWhiteSpace(entry.PlayerName) ? $"Gun {entry.GunId}" : entry.PlayerName;
     }
 
     private static string DescribePeriod(HallOfFamePeriod period)

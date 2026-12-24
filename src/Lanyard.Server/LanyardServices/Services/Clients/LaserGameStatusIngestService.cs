@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
@@ -27,10 +28,13 @@ public sealed class LaserGameStatusIngestService(
     IAutomationEngineService automationEngine,
     IGameResultService gameResultService,
     IPacketCaptureStore captureStore,
+    ILiveGunNames gunNames,
     ILogger<LaserGameStatusIngestService> logger) : ILaserGameStatusIngestService
 {
     public async Task IngestAsync(Guid clientId, LaserGameStatusDTO status)
     {
+        await NameGunsAsync(clientId, status);
+
         // Read the previous status before overwriting it, so the InGame -> NotStarted edge can be
         // detected here. This has to be strictly edge-triggered: the kiosk goes on republishing
         // the finished game's scores for the whole idle period (GameStateService only clears them
@@ -83,6 +87,22 @@ public sealed class LaserGameStatusIngestService(
         else if (recordResult.Data)
         {
             statusStore.NotifyGameRecorded(clientId);
+        }
+    }
+
+    // Overwrites whatever the kiosk sent: the names on a public screen are the ones entered here.
+    private async Task NameGunsAsync(Guid clientId, LaserGameStatusDTO status)
+    {
+        if (status.PlayerScores.Count == 0)
+        {
+            return;
+        }
+
+        GunNameLookup names = await gunNames.ForKioskAsync(clientId);
+
+        foreach (PlayerScoreDTO score in status.PlayerScores)
+        {
+            score.GunName = names.NameOf(clientId, score.GunId);
         }
     }
 

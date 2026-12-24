@@ -49,6 +49,7 @@ internal static class DemoDataWiper
         await ctx.ClockInTerminals.TagWith("Demo wipe: delete all demo ClockInTerminals rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.LocationSchedulingSettings.TagWith("Demo wipe: delete all demo LocationSchedulingSettings rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.LocationOpeningHours.TagWith("Demo wipe: delete all demo LocationOpeningHours rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+        await ctx.LaserGuns.TagWith("Demo wipe: delete all demo LaserGuns rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.TimeOffRequests.TagWith("Demo wipe: delete all demo TimeOffRequests rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.TimeOffAllowances.TagWith("Demo wipe: delete all demo TimeOffAllowances rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.TimeOffTypes.TagWith("Demo wipe: delete all demo TimeOffTypes rows").TagWithCallSite().ExecuteDeleteAsync(ct);

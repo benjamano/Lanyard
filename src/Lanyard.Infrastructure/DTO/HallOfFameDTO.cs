@@ -6,8 +6,7 @@ public class HallOfFameEntryDTO
 {
     public int GunId { get; set; }
 
-    // Always null today - nothing in the pipeline populates a player name. Present so the UI can
-    // fall back to the gun number now and show a real name later without a shape change.
+    // The gun's name at the location it was played, or null when it has none. Show it with GunLabel.
     public string? PlayerName { get; set; }
 
     public int Score { get; set; }
@@ -43,6 +42,9 @@ public class RecentGameDTO
 
     // Set for a solo game (or when nobody had a team), where the top-scoring gun is the winner.
     public int? WinningGunId { get; set; }
+
+    // Null when that gun has no name. Show it with GunLabel.
+    public string? WinningGunName { get; set; }
 
     public int WinningScore { get; set; }
 

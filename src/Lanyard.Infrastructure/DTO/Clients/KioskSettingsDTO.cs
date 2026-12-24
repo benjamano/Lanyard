@@ -38,6 +38,9 @@ public sealed record KioskSettingsValues
     public bool LaserCaptureFilter { get; init; }
     public bool LaserPromiscuous { get; init; } = true;
 
+    /// <summary>Kept for the kiosk's location, not the kiosk.</summary>
+    public GunNameSheet GunNames { get; init; } = GunNameSheet.None;
+
     public ClientUpdateRing UpdateRing { get; init; } = ClientUpdateRing.Stable;
     public string? PinnedVersion { get; init; }
 
@@ -60,7 +63,8 @@ public sealed record KioskSettingsValues
             }
         }
 
-        return result;
+        // One box to the page, but each gun is its own.
+        return result with { GunNames = GunNames.Over(saved.GunNames, read.GunNames) };
     }
 }
 
@@ -85,6 +89,7 @@ public sealed record KioskSettingsView
     /// <summary>What couldn't be read, by section, in words for the page.</summary>
     public string? AudioProblem { get; init; }
     public string? LaserProblem { get; init; }
+    public string? GunNamesProblem { get; init; }
     public string? LightingProblem { get; init; }
     public string? UpdatesProblem { get; init; }
 }
