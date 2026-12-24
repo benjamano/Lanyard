@@ -848,6 +848,47 @@ public class CourseAssignmentService(
 
     private string? BuildLogoUrl(TrainingBranding branding) => EmailBranding.LogoUrl(_emailOptions.Value, branding);
 
+    public async Task<Result<List<Guid>>> GetReachedSectionIdsAsync(Guid assignmentId, string requestingUserId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            string? ownerId = await ctx.CourseAssignments
+                .AsNoTracking()
+                .TagWith("Owner of an active assignment, before reading how far they have got in it")
+                .TagWithCallSite()
+                .Where(x => x.Id == assignmentId && x.IsActive)
+                .Select(x => x.UserId)
+                .FirstOrDefaultAsync();
+
+            if (ownerId is null)
+            {
+                return Result<List<Guid>>.Fail("Assignment not found.");
+            }
+
+            if (ownerId != requestingUserId)
+            {
+                return Result<List<Guid>>.Fail("You do not have access to this assignment.");
+            }
+
+            List<Guid> sectionIds = await ctx.CourseSectionProgresses
+                .AsNoTracking()
+                .TagWith("Sections of one assignment the person has opened, to resume the course")
+                .TagWithCallSite()
+                .Where(x => x.AssignmentId == assignmentId)
+                .Select(x => x.SectionId)
+                .Distinct()
+                .ToListAsync();
+
+            return Result<List<Guid>>.Ok(sectionIds);
+        }
+        catch (Exception ex)
+        {
+            return Result<List<Guid>>.Fail($"Failed to read course progress: {ex.Message}");
+        }
+    }
+
     public async Task<Result<bool>> RecordSectionTransitionAsync(Guid assignmentId, string requestingUserId, Guid? departedSectionId, Guid? arrivedSectionId, DateTime transitionTimeUtc)
     {
         try
@@ -864,6 +905,12 @@ public class CourseAssignmentService(
             if (assignment.UserId != requestingUserId)
             {
                 return Result<bool>.Fail("You do not have access to this assignment.");
+            }
+
+            // Reading a finished course again isn't training time: nothing is recorded for it.
+            if (assignment.CompletedDate is not null)
+            {
+                return Result<bool>.Ok(true);
             }
 
             if (departedSectionId.HasValue)
@@ -896,12 +943,19 @@ public class CourseAssignmentService(
 
             if (arrivedSectionId.HasValue)
             {
-                bool arrivedExists = await ctx.CourseSectionProgresses
-                    .TagWith("Whether progress already exists for the section the person arrived at")
+                CourseSectionProgress? arrivedProgress = await ctx.CourseSectionProgresses
+                    .TagWith("Progress row of the section the person arrived at, if they have opened it before")
                     .TagWithCallSite()
-                    .AnyAsync(x => x.AssignmentId == assignmentId && x.SectionId == arrivedSectionId.Value);
+                    .FirstOrDefaultAsync(x => x.AssignmentId == assignmentId && x.SectionId == arrivedSectionId.Value);
 
-                if (!arrivedExists)
+                if (arrivedProgress is not null && arrivedProgress.LeftDate is null)
+                {
+                    // Opened before and never left: they closed the course on this section and have
+                    // come back to it (every move inside the player records the leaving first). The
+                    // clock starts again now, or the time away would count as time spent reading.
+                    arrivedProgress.EnteredDate = transitionTimeUtc;
+                }
+                else if (arrivedProgress is null)
                 {
                     ctx.CourseSectionProgresses.Add(new CourseSectionProgress
                     {
@@ -936,9 +990,6 @@ public class CourseAssignmentService(
                 .Where(x => x.CourseId == courseId && x.StartedDate != null && x.CompletedDate != null && (scope.IsAdmin || x.LocationId == scope.LocationId))
                 .ToListAsync();
 
-            double? averageTotalMinutes = assignments.Count == 0
-                ? null
-                : assignments.Average(x => (x.CompletedDate!.Value - x.StartedDate!.Value).TotalMinutes);
 
             List<CourseSection> sections = await ctx.CourseSections
                 .AsNoTracking()
@@ -954,6 +1005,15 @@ public class CourseAssignmentService(
                 .Include(x => x.Assignment)
                 .Where(x => x.Assignment!.CourseId == courseId && x.LeftDate != null && (scope.IsAdmin || x.Assignment!.LocationId == scope.LocationId))
                 .ToListAsync();
+
+            // The time spent in the sections, averaged over the completed assignments that have any.
+            // Not the gap between starting and finishing: a course read over two days isn't a day long.
+            HashSet<Guid> completedAssignmentIds = [.. assignments.Select(x => x.Id)];
+            List<double> totalsPerAssignment = [.. progressRows
+                .Where(x => completedAssignmentIds.Contains(x.AssignmentId))
+                .GroupBy(x => x.AssignmentId)
+                .Select(rows => rows.Sum(x => (x.LeftDate!.Value - x.EnteredDate).TotalMinutes))];
+            double? averageTotalMinutes = totalsPerAssignment.Count == 0 ? null : totalsPerAssignment.Average();
 
             List<SectionTimingSummary> sectionSummaries = [.. sections
                 .Select(section =>

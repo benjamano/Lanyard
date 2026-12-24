@@ -3,6 +3,7 @@
 
 @inject ApplicationRolesService _rApi
 @inject INotificationService ToastService
+@inject ILogger<DisabledRolesDialog> _logger
 
 <FluentDialogBody>
     <TitleTemplate>
@@ -12,7 +13,13 @@
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
-        @if (_roles is null)
+        @if (_loadError is not null)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false" role="alert">
+                @_loadError
+            </FluentMessageBar>
+        }
+        else if (_roles is null)
         {
             <LyLoading Count="3">
                 <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
@@ -64,6 +71,9 @@
 
     private IEnumerable<ApplicationRole>? _roles;
 
+    // Shown in place of the list. Without it a refused or failed load left the loading rows up for good.
+    private string? _loadError;
+
     protected override async Task OnInitializedAsync()
     {
         await LoadDisabledRolesAsync();
@@ -76,10 +86,12 @@
         if (result.IsSuccess)
         {
             _roles = result.Data!;
+            _loadError = null;
         }
         else
         {
-            ToastService.ShowError($"Failed to load disabled roles: {result.Error!}");
+            _logger.LogWarning("Could not load disabled roles: {Error}", result.Error);
+            _loadError = "Couldn't load disabled roles.";
         }
 
         StateHasChanged();

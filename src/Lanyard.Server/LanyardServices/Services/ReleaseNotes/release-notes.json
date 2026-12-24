@@ -1652,7 +1652,17 @@
       "In the demo, the request waiting on Shift requests can now be approved: it used to clash with a shift the person was already working.",
       "Lanyard says \"Sign in\" and \"Sign out\" everywhere, in place of a mix with \"Log in\" and \"Logout\".",
       "Confirmation messages are shorter (\"Role created.\", \"Saved.\"), and several explanatory notes on settings pages have moved to the help pages.",
-      "The dot on What's new that marks a release you haven't opened is easy to see on any company colour, in both looks. In the new look on a phone or tablet, so are your location's name and the pin beside it."
+      "The dot on What's new that marks a release you haven't opened is easy to see on any company colour, in both looks. In the new look on a phone or tablet, so are your location's name and the pin beside it.",
+      "A training course you leave part way opens where you left it, with the sections you had read still unlocked. It used to start again from the first section.",
+      "A finished course opens as finished: the date and your score under its name, a Certificate button, every section unlocked for reading again, and your result where the quiz was.",
+      "In a course quiz, going back to a question shows the answer you picked (some came back with nothing ticked). After a quiz each question says Correct or Incorrect in words, and screen readers hear the result.",
+      "Bulleted and numbered lists in a course show their bullets and numbers. A long section title no longer squeezes the course text into a narrow column.",
+      "Training timing shows the time spent in the sections (\"8 min\") where it showed the gap between starting and finishing (\"1440 min\"), with the dates set out as Assigned, Started and Completed.",
+      "In the new look, after a wrong password the sign-in form keeps your username and location, and still takes you where you were going once you sign in.",
+      "In the phone app, going back from a set-up step returns to your badge, where it used to show the sign-in form. Opening the sign-in page when you are already signed in takes you to Home.",
+      "Kiosk settings no longer saves a blank name. Disabled roles is only offered to people who can use it, and says so if the list can't be loaded, where it showed a loading placeholder for good.",
+      "File preview on a phone: a long file name is shortened, so Close, Download and the arrows stay on the screen.",
+      "Six error messages that showed technical error text (when changing a password, adding or editing a user, or setting up two-factor authentication) now say what went wrong in plain words."
     ]
   },
   {

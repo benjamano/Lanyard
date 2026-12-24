@@ -270,6 +270,14 @@ else
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool? IsApp { get; set; }
 
+    // After a failed attempt: the username and location that were typed (SignInRetryCookie), so the
+    // form doesn't come back empty. Read from the request while prerendering, like IsApp.
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? RetryUsername { get; set; }
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public int? RetryLocationId { get; set; }
+
     // The company this phone last signed in to (the cookie picking one on this page sets), so the
     // app's Sign in button goes straight back to it and "Where do you work?" is only asked once.
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
@@ -313,6 +321,13 @@ else
         {
             IsApp = LanyardAppWelcome.IsLanyardApp(HttpContext.Request.Headers.UserAgent.ToString());
             RememberedCompanyId = int.TryParse(HttpContext.Request.Cookies[AppInstallLinks.CompanyCookieName], out int remembered) ? remembered : null;
+
+            // Only straight after a failure: the cookie outlives the error by a few minutes.
+            Lanyard.Application.Services.Authentication.SignInRetryCookie.Retry? retry = string.IsNullOrEmpty(ErrorMessage)
+                ? null
+                : Lanyard.Application.Services.Authentication.SignInRetryCookie.Read(HttpContext.Request);
+            RetryUsername = retry?.Username;
+            RetryLocationId = retry?.LocationId;
         }
 
         if (StateLoaded && LoadedForCompanyId == CompanyId)
@@ -323,6 +338,8 @@ else
             {
                 CompanyId = null;
             }
+
+            ApplyRetryLocation();
 
             _pendingThemeColor = CompanyId is null
                 ? BrandConstants.PrimaryColorHex
@@ -383,6 +400,17 @@ else
             LocationOptions = result.Data!;
             LoadedForCompanyId = requestedCompanyId;
             StateLoaded = true;
+            ApplyRetryLocation();
+        }
+    }
+
+    // Puts back the location chosen before a failed attempt, unless one has been picked since.
+    private void ApplyRetryLocation()
+    {
+        if (_selectedLocationId is null && CompanyId is not null && RetryLocationId is int retryLocationId
+            && LocationOptions.Any(x => x.LocationId == retryLocationId))
+        {
+            OnLocationChanged(retryLocationId);
         }
     }
 
@@ -584,7 +612,7 @@ else
             <input type="hidden" name="returnUrl" value="@ReturnUrl" />
             <input type="hidden" name="company" value="@CompanyId" />
 
-            <LyTextField Name="username" Label="Username or email" Icon="user" Required="true"
+            <LyTextField Name="username" Label="Username or email" Icon="user" Required="true" Value="@RetryUsername"
                          Placeholder="you@example.com" Autocomplete="username" autocapitalize="none" spellcheck="false" />
 
             <LyTextField Name="password" Type="password" Label="Password" Icon="key-round" Required="true"
