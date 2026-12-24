@@ -65,6 +65,23 @@ public static class RotaDisplayExtensions
         _ => BadgeColor.Subtle
     };
 
+    // Where someone's own clocked time has got to.
+    public static string StatusLabel(this TimeEntry entry) => entry switch
+    {
+        { IsOpen: true } => "On the clock",
+        { IsApproved: true } => "Approved",
+        { NeedsReview: true } => "Being checked",
+        _ => "Awaiting approval"
+    };
+
+    public static BadgeColor StatusColor(this TimeEntry entry) => entry switch
+    {
+        { IsOpen: true } => BadgeColor.Informative,
+        { IsApproved: true } => BadgeColor.Success,
+        { NeedsReview: true } => BadgeColor.Warning,
+        _ => BadgeColor.Brand
+    };
+
     // "18 days left of 28 (2026/27)", "Unlimited", "No allowance set".
     public static string Summary(this TimeOffBalance balance, decimal hoursPerDay)
     {
