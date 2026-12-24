@@ -23,11 +23,8 @@
 else if (Look.IsNew)
 {
     <div class="ly-container course-page">
-        <a class="course-back" href="/training">
-            <LyIcon Name="chevron-left" Size="16" />
-            My training
-        </a>
         <LyPageHeader Summary="@(IsCompleted ? CompletedSummary : null)" TitleAside="DueBadge">
+            <Context><a class="course-back ly-back" href="/training"><LyIcon Name="arrow-left" Size="14" />My training</a></Context>
             <Title>@assignment.Course!.Name</Title>
             <Actions>
                 @if (IsCompleted)
@@ -38,13 +35,11 @@ else if (Look.IsNew)
             </Actions>
         </LyPageHeader>
 
-        <div class="course-runner">
-            <CourseWizardRunner @ref="runnerRef" Course="assignment.Course" EnableScrollGate="true" ChromeHeight="420"
-                                 StartStepIndex="resume.StartStepIndex" ReadStepIndexes="resume.ReadStepIndexes"
-                                 CompletedContent="@(IsCompleted ? CompletedContent : null)"
-                                 GradeQuizAsync="GradeAsync" OnPassed="ShowCompletedDialogAsync"
-                                 OnSectionTransition="HandleSectionTransition" />
-        </div>
+        <CoursePlayer @ref="runnerRef" Course="assignment.Course" EnableScrollGate="true"
+                      StartStepIndex="resume.StartStepIndex" ReadStepIndexes="resume.ReadStepIndexes"
+                      CompletedContent="@(IsCompleted ? CompletedContent : null)"
+                      GradeQuizAsync="GradeAsync" OnPassed="ShowCompletedDialogAsync"
+                      OnSectionTransition="HandleSectionTransition" />
     </div>
 }
 else
@@ -113,13 +108,23 @@ else
     // The last step of a finished course: the result in place of the quiz.
     private RenderFragment CompletedContent => __builder =>
     {
+        if (Look.IsNew)
+        {
+            <p class="course-done-summary">@CompletedSummary</p>
+            <div class="course-done-actions">
+                <LyButton Variant="LyVariant.Primary" Href="/training">Back to My training</LyButton>
+                <LyButton Icon="download" OnClick="DownloadCertificate">Certificate</LyButton>
+            </div>
+            return;
+        }
+
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
             <FluentText Weight="TextWeight.Semibold">@CompletedSummary</FluentText>
             <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalGap="8px" Wrap="true">
-                <FluentButton Appearance="ButtonAppearance.Primary" Class="course-done-button"
+                <FluentButton Appearance="ButtonAppearance.Primary"
                               OnClick="@(() => _navigationManager.NavigateTo("/training"))">Back to My training</FluentButton>
                 <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
-                              Class="course-done-button" OnClick="DownloadCertificate">Download certificate</FluentButton>
+                              OnClick="DownloadCertificate">Download certificate</FluentButton>
             </FluentStack>
         </FluentStack>
     };
@@ -132,7 +137,7 @@ else
 
     private bool isLoading;
     private string currentUserId = string.Empty;
-    private CourseWizardRunner? runnerRef;
+    private CourseRunnerBase? runnerRef;
 
     protected override async Task OnInitializedAsync()
     {
@@ -230,7 +235,7 @@ else
         // false near-zero-duration record that wins over the real, still-in-flight
         // arrival. Chaining every write onto the previous one forces them to apply
         // in the order the transitions actually happened, without ever blocking
-        // this method's caller. transitionTimeUtc is captured by CourseWizardRunner
+        // this method's caller. transitionTimeUtc is captured by CourseRunnerBase
         // at the moment the transition was detected, not when this queued write
         // finally executes, so queuing delay never skews the recorded timestamp.
         _pendingSectionTransition = ChainSectionTransitionAsync(_pendingSectionTransition, departedSectionId, arrivedSectionId, transitionTimeUtc);

@@ -1604,6 +1604,7 @@
       "After a wrong emailed code or recovery code at sign-in, the page stays on that kind of code. Before, it went back to the authenticator app, so the right code was refused.",
       "A training course you leave part way opens where you left it, with the sections you had read still unlocked. It used to start again from the first section.",
       "A finished course opens as finished, with the date, your score, a Certificate button and every section unlocked for reading again.",
+      "A course lists its sections down the side, or behind one button on a phone, with a bar showing how far through you are. After a quiz you don't pass, every question is listed as correct or incorrect, with Read the course again and Try again.",
       "Course quizzes show the answer you picked when you go back to a question. After a failed quiz, the answers you got wrong are marked and the ones you got right are kept for the next try.",
       "Bulleted and numbered lists in a course show their bullets and numbers, and a long section title no longer squeezes the text into a narrow column.",
       "My training is split into To do and Done, and says how late an overdue course is. Training timing shows the time spent in the sections, where it showed the gap between starting and finishing.",

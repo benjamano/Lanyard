@@ -35,14 +35,12 @@ export const courseWalkthrough = (() => {
             return null;
         }
 
-        const el = document.querySelector(targetSelector);
-
-        if (!el) {
-            return null;
-        }
-
-        const rect = el.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 ? el : null;
+        // The first match on screen: a selector can name one thing for a phone and another for a
+        // wider screen (the button that opens the section list, and the list).
+        return [...document.querySelectorAll(targetSelector)].find(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+        }) ?? null;
     }
 
     // The bars fixed to the top and bottom of the screen: the app's top bar, a phone's tab bar and

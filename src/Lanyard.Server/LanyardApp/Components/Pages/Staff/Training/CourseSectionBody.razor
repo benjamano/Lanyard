@@ -1,0 +1,20 @@
+@* A section's text, as written in the section editor. *@
+<div class="course-section-body ql-editor">@((MarkupString)safeBody)</div>
+
+@code {
+    [Parameter, EditorRequired] public CourseSection Section { get; set; } = null!;
+
+    private string? cleanedFrom;
+    private string safeBody = string.Empty;
+
+    // Sections are cleaned when they're saved; this also covers ones saved before that. Only done
+    // again for other text, not on every render.
+    protected override void OnParametersSet()
+    {
+        if (cleanedFrom != Section.BodyHtml)
+        {
+            cleanedFrom = Section.BodyHtml;
+            safeBody = Lanyard.Application.Services.Training.CourseHtml.Clean(Section.BodyHtml);
+        }
+    }
+}
