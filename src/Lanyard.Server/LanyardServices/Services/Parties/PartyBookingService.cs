@@ -284,6 +284,16 @@ public class PartyBookingService(
             }
         });
 
+    public async Task<Result<PartyBooking>> SetRoomAsync(LocationScope scope, Guid bookingId, string? room, string actingUserId)
+    {
+        if (room is not null && room.Trim().Length > PartyRooms.MaxLength)
+        {
+            return Result<PartyBooking>.Fail($"The room can be at most {PartyRooms.MaxLength} characters.");
+        }
+
+        return await UpdateAsync(scope, bookingId, actingUserId, "change the room", x => x.Room = PartyRooms.Normalise(room));
+    }
+
     public async Task<Result<List<string>>> GetPartyTypeSuggestionsAsync(LocationScope scope, int locationId)
     {
         try

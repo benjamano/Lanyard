@@ -1,0 +1,66 @@
+@* Every party coming up (or gone), day by day, to find one by name or phone. *@
+
+@foreach (IGrouping<DateOnly, PartyBooking> day in Parties.GroupBy(x => x.LocalDate()))
+{
+    <section class="pl">
+        <h2>@DayName(day.Key) <span>@day.Key.ToString(day.Key.Year == Today.Year ? "dddd d MMMM" : "dddd d MMMM yyyy", RotaFormat.Uk)</span></h2>
+        <ul>
+            @foreach (PartyBooking party in day)
+            {
+                WhatsOnItem item = PartyWhatsOnSource.ToItem(party);
+
+                <li @key="party.Id">
+                    <a href="@item.Href" class="@(item.IsCancelled ? "is-cancelled" : null)">
+                        <span class="pl-time"><b>@RotaFormat.LocalTime(party.StartUtc)</b> <span>@RotaFormat.LocalTime(party.EndUtc)</span></span>
+                        <span class="pl-main">
+                            <b>@item.Title</b>
+                            <span>@Facts(item)</span>
+                            @if (item.AllergyNotes is not null)
+                            {
+                                <span class="pl-allergy"><LyIcon Name="triangle-exclamation-point" Size="12" />@item.AllergyNotes</span>
+                            }
+                        </span>
+                        <span class="pl-room">@(PartyRooms.Normalise(item.Room) ?? (item.TakesWholeVenue ? "Whole venue" : "No room"))</span>
+                        <span class="pl-pay">
+                            @if (item.IsCancelled)
+                            {
+                                <LyBadge Tone="LyTone.Danger">Cancelled</LyBadge>
+                            }
+                            else
+                            {
+                                @if (item.IsProvisional)
+                                {
+                                    <LyBadge Tone="LyTone.Warning">Provisional</LyBadge>
+                                }
+                                <span>@Payment(party)</span>
+                            }
+                        </span>
+                    </a>
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PartyBooking> Parties { get; set; } = [];
+    [Parameter, EditorRequired] public DateOnly Today { get; set; }
+
+    private string? DayName(DateOnly day) => day == Today ? "Today" : day == Today.AddDays(1) ? "Tomorrow" : day == Today.AddDays(-1) ? "Yesterday" : null;
+
+    private static string Facts(WhatsOnItem item) => string.Join(", ", new[]
+    {
+        PartyDiaryText.People(item),
+        item.Subtitle,
+        item.MenuType?.Label().ToLowerInvariant()
+    }.Where(x => !string.IsNullOrEmpty(x)));
+
+    private static string Payment(PartyBooking party)
+    {
+        string status = party.PaymentStatus.Label();
+
+        return party.PaymentStatus != PartyPaymentStatus.PaidInFull && party.BalanceDue is decimal due and > 0
+            ? $"{status}, {PartyDiaryText.Money(due)} to pay"
+            : status;
+    }
+}

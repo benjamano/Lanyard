@@ -6,7 +6,10 @@
 @using Lanyard.App.Components.Help.Parties
 
 <HelpPage AreaKey="@HelpRegistry.Parties">
-    <LySection Id="help-bookings" Label="Booking a party" Icon="@(new Icons.Regular.Size16.Balloon())">
+    <LySection Id="help-diary" Label="The diary" Icon="@(new Icons.Regular.Size16.CalendarDay())">
+        <PartiesDiaryHelpTab />
+    </LySection>
+    <LySection Id="help-bookings" Label="Booking a party" Icon="@(new Icons.Regular.Size16.Balloon())" Deferred="true">
         <PartiesBookingsHelpTab />
     </LySection>
     <LySection Id="help-payments" Label="Payments &amp; cancelling" Icon="@(new Icons.Regular.Size16.Money())" Deferred="true">

@@ -168,6 +168,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<PartyBooking> PartyBookings { get; set; }
         public DbSet<PartyLocationSettings> PartyLocationSettings { get; set; }
         public DbSet<PartyMenuItem> PartyMenuItems { get; set; }
+        public DbSet<PartyRoom> PartyRooms { get; set; }
         public DbSet<PartyDocumentTemplate> PartyDocumentTemplates { get; set; }
         public DbSet<BookingImportSettings> BookingImportSettings { get; set; }
         public DbSet<BookingImportRun> BookingImportRuns { get; set; }
@@ -1040,6 +1041,19 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<PartyMenuItem>()
                 .HasIndex(x => new { x.LocationId, x.Kind, x.SortOrder });
 
+            modelBuilder.Entity<PartyRoom>()
+                .HasIndex(x => new { x.LocationId, x.SortOrder });
+
+            modelBuilder.Entity<PartyRoom>()
+                .Property(x => x.Name)
+                .HasMaxLength(100);
+
+            modelBuilder.Entity<PartyRoom>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             modelBuilder.Entity<PartyDocumentTemplate>()
                 .HasIndex(x => new { x.CompanyId, x.Document })
                 .IsUnique();
@@ -1684,6 +1698,7 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<TimeOffRequest>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<PartyLocationSettings>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<PartyMenuItem>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
+            modelBuilder.Entity<PartyRoom>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<LocationSchedulingSettings>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<MusicSchedule>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<MusicDaypart>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.MusicSchedule!.LocationId && l.CompanyId == TenantCompanyId));

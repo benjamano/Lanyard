@@ -43,6 +43,10 @@ public sealed partial class DemoSeeder
             new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = riverside.Id, DefaultLengthMinutes = 120, EatTimeOffsetMinutes = 75, LaserTagOffsetMinutes = 30, UpdateDate = Now },
             new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = harbourside.Id, DefaultLengthMinutes = 120, EatTimeOffsetMinutes = 75, UpdateDate = Now });
 
+        ctx.PartyRooms.AddRange(
+            new[] { (riverside, PartyRoom1), (riverside, PartyRoom2), (riverside, "Party room 3"), (riverside, "Café tables"), (harbourside, "Function room") }
+                .Select((x, i) => new PartyRoom { Id = Guid.NewGuid(), LocationId = x.Item1.Id, Name = x.Item2, SortOrder = i, CreateDate = Now }));
+
         SeedPartyMenu(ctx, riverside);
         SeedPartyMenu(ctx, harbourside);
 
@@ -70,6 +74,7 @@ public sealed partial class DemoSeeder
         DateOnly hireDate = Enumerable.Range(2, 7).Select(RotaTime.Today(Now).AddDays).First(x => x.DayOfWeek == DayOfWeek.Friday);
         PartyBooking hire = NewParty(rota, parties, companyId, riverside, hireDate, new(19, 0), PartyRoom2, number);
         hire.HireKind = PrivateHireKind.LaserTagAndPlay;
+        hire.Room = null;
         hire.PartyType = string.Empty;
         hire.ChildName = string.Empty;
         hire.ChildAgeTurning = null;

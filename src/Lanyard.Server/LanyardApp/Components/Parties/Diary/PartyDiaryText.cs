@@ -1,0 +1,48 @@
+using Lanyard.App.Components.WhatsOn;
+using Lanyard.App.Extensions;
+using Lanyard.Infrastructure.DTO.Scheduling;
+using Lanyard.Infrastructure.DTO.WhatsOn;
+using Lanyard.Infrastructure.Enum;
+
+namespace Lanyard.App.Components.Parties.Diary;
+
+// The words the diary, its week and its list share.
+public static class PartyDiaryText
+{
+    // "Party room 2" is "Room 2" at the top of a phone's narrow column.
+    public static string ShortRoom(string room)
+    {
+        const string prefix = "Party ";
+
+        return room.Length > prefix.Length && room.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? char.ToUpperInvariant(room[prefix.Length]) + room[(prefix.Length + 1)..]
+            : room;
+    }
+
+    // "14 children" / "28 guests".
+    public static string People(WhatsOnItem item) => item.CountsGuests
+        ? WhatsOnFormat.Plural(item.Children, "guest", "guests")
+        : WhatsOnFormat.Plural(item.Children, "child", "children");
+
+    // "£166 to pay", or null when it's all paid or no price was given.
+    public static string? ToPay(WhatsOnItem item) =>
+        item.PaymentStatus != PartyPaymentStatus.PaidInFull && item.BalanceDue is decimal due and > 0 ? $"{Money(due)} to pay" : null;
+
+    // Whole pounds without the pence: "£166", "£166.50".
+    public static string Money(decimal amount) =>
+        amount == decimal.Truncate(amount) ? amount.ToString("C0", RotaFormat.Uk) : PartyDisplayExtensions.Money(amount);
+
+    // "Leo and Isla overlap in Party room 2 from 14:00 to 14:30".
+    public static (string Who, string Where) Clash(PartyDiaryLayout.Clash clash)
+    {
+        string where = clash.Room is null ? "while the whole venue is hired" : $"in {clash.Room}";
+
+        return ($"{FirstName(clash.First)} and {FirstName(clash.Second)} overlap",
+            $"{where} from {RotaFormat.LocalTime(clash.FromUtc)} to {RotaFormat.LocalTime(clash.ToUtc)}");
+    }
+
+    // "Leo" from "Leo, 7": the age would make the sentence hard to follow.
+    private static string FirstName(WhatsOnItem item) => item.CountsGuests
+        ? item.ShortTitle ?? item.Title
+        : (item.ShortTitle ?? item.Title).Split(',')[0];
+}
