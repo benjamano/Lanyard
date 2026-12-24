@@ -7,6 +7,8 @@
 @using Lanyard.Infrastructure.DTO.Scheduling
 @using Lanyard.Infrastructure.Enum
 
+@implements IDisposable
+
 @inject ITemplateLearningService _learningService
 
 @* Shift templates learned from the published rota, in the new look. The classic look does this in a
@@ -111,7 +113,11 @@
                                             <span class="lt-line">
                                                 <span class="lt-position">@(line.HireOnly ? $"{line.PositionName} for private hires" : $"{line.Headcount} × {line.PositionName}")</span>
                                                 <span class="lt-who">
-                                                    @string.Join(", ", line.Regulars.Select(r => r.Name))
+                                                    @if (line.Regulars.Count > 0)
+                                                    {
+                                                        <span>@string.Join(", ", line.Regulars.Select(r => r.Name))</span>
+                                                        @(" ")
+                                                    }
                                                     @if (!together)
                                                     {
                                                         <span class="lt-often">@LearnedChoices.HowOften(line, template.DayOfWeek)</span>
@@ -199,6 +205,7 @@
     private bool _learning = true;
     private bool _saving;
     private bool _saved;
+    private bool _gone;
     private bool _showExamples;
     private string? _error;
 
@@ -231,7 +238,12 @@
         }
 
         _scope = scopeResult.Data;
-        await ChooseLocationAsync(_scope);
+
+        if (!await ChooseLocationAsync(_scope))
+        {
+            Stop("Couldn't load the locations. Reload the page and try again.");
+            return;
+        }
 
         if (_locationId is null)
         {
@@ -244,16 +256,23 @@
     }
 
     // Same rule as Shift templates: a Manager looks after the location they signed in under; an Admin
-    // may pick any active one.
-    private async Task ChooseLocationAsync(LocationScope scope)
+    // may pick any active one. False when the locations couldn't be read.
+    private async Task<bool> ChooseLocationAsync(LocationScope scope)
     {
         if (!scope.IsAdmin)
         {
             _locationId = scope.LocationId;
-            return;
+            return true;
         }
 
-        List<Location> locations = (await _companyLocationService.GetLocationsAsync()).Data?.OrderBy(x => x.GetDisplayName()).ToList() ?? [];
+        Result<List<Location>> result = await _companyLocationService.GetLocationsAsync();
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            return false;
+        }
+
+        List<Location> locations = [.. result.Data.OrderBy(x => x.GetDisplayName())];
 
         Location? location = locations.FirstOrDefault(x => x.Id == LocationQuery)
             ?? locations.FirstOrDefault(x => x.Id == scope.LocationId)
@@ -261,6 +280,8 @@
 
         _locationId = location?.Id;
         _locationName = locations.Count > 1 ? location?.GetDisplayName() : null;
+
+        return true;
     }
 
     private void Stop(string error)
@@ -297,14 +318,22 @@
 
         if (!learned.IsSuccess || learned.Data is null)
         {
-            _error = learned.Error ?? "Couldn't learn from the rota.";
+            // After a save that partly failed, what wasn't saved matters more.
+            _error ??= learned.Error ?? "Couldn't learn from the rota.";
             return;
         }
 
         // The first day is open to show what's in one; the rest are a line each.
-        if (_openGroups.Count == 0)
+        List<string> groups = [.. learned.Data.Templates.Select(x => RotaFormat.Uk.DateTimeFormat.GetDayName(x.DayOfWeek)).Distinct()];
+
+        if (learned.Data.HireStaffing.Count > 0)
         {
-            _openGroups.Add(learned.Data.Templates.Count > 0 ? RotaFormat.Uk.DateTimeFormat.GetDayName(learned.Data.Templates[0].DayOfWeek) : HireGroup);
+            groups.Add(HireGroup);
+        }
+
+        if (groups.Count > 0 && !groups.Any(_openGroups.Contains))
+        {
+            _openGroups.Add(groups[0]);
         }
     }
 
@@ -322,6 +351,7 @@
         }
 
         _saving = true;
+        _error = null;
 
         try
         {
@@ -338,23 +368,35 @@
             if (!saved.IsSuccess)
             {
                 // Some may have been saved. Learning again shows which, so they aren't saved twice.
-                _error = saved.Error;
+                _error = saved.Error ?? "Couldn't save the templates.";
                 await LearnAsync();
                 return;
             }
 
             // The month's suggestions, if there are any, have now been dealt with.
-            await _learningService.DismissSuggestionsAsync(_scope, location, actingUser.Data);
+            Result<bool> dismissed = await _learningService.DismissSuggestionsAsync(_scope, location, actingUser.Data);
+
+            if (!dismissed.IsSuccess)
+            {
+                _toastService.ShowError(dismissed.Error ?? "Couldn't dismiss the suggestions.");
+            }
 
             _saved = true;
             _toastService.ShowSuccess($"Saved {saved.Data} {(saved.Data == 1 ? "suggestion" : "suggestions")}. Try Auto-build on the rota.");
-            _navigationManager.NavigateTo(TemplatesLink);
+
+            // Someone who went to another page while it saved stays there.
+            if (!_gone)
+            {
+                _navigationManager.NavigateTo(TemplatesLink);
+            }
         }
         finally
         {
             _saving = false;
         }
     }
+
+    public void Dispose() => _gone = true;
 
     private void ToggleGroup(string name)
     {
@@ -389,14 +431,16 @@
 
         <header class="lt-day">
             <label class="ly-check lt-tick @(chosen > 0 && chosen < total ? "is-some" : null)">
-                <input type="checkbox" checked="@(total > 0 && chosen == total)" disabled="@(total == 0)" aria-label="@($"Choose all of {name}")"
+                <input type="checkbox" checked="@(total > 0 && chosen == total)" disabled="@(total == 0)" aria-label="@($"Choose all of {name}, {chosen} of {total} chosen")"
                        @onchange="@(e => chooseAll(e.Value is true))" />
             </label>
-            <button type="button" class="lt-toggle" aria-expanded="@(isOpen ? "true" : "false")" aria-controls="@GroupId(name)" @onclick="@(() => ToggleGroup(name))">
-                <h2 class="lt-day-name">@name</h2>
-                <span class="lt-count">@(total == 0 ? "All saved" : $"{chosen} of {total}")</span>
-                <LyIcon Name="@(isOpen ? "chevron-up" : "chevron-down")" Size="16" />
-            </button>
+            <h2 class="lt-day-heading">
+                <button type="button" class="lt-toggle" aria-expanded="@(isOpen ? "true" : "false")" aria-controls="@GroupId(name)" @onclick="@(() => ToggleGroup(name))">
+                    <span class="lt-day-name">@name</span>
+                    <span class="lt-count">@(total == 0 ? "All saved" : $"{chosen} of {total}")</span>
+                    <LyIcon Name="@(isOpen ? "chevron-up" : "chevron-down")" Size="16" />
+                </button>
+            </h2>
         </header>
     };
 }

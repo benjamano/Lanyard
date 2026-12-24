@@ -63,6 +63,41 @@ public class LearnedChoicesTests
     }
 
     [TestMethod]
+    public void LearningAgain_KeepsWhatWasUnticked_WhenItsTimesMoveALittle()
+    {
+        LearnedTemplate nine = Template(9);
+        LearnedTemplate shifted = nine with { StartTime = new TimeOnly(9, 10) };
+        LearnedChoices choices = new() { Result = Learned([nine, Template(12)]) };
+        choices.Choose(nine, false);
+
+        choices.Result = Learned([shifted, Template(12)]);
+
+        Assert.IsFalse(choices.IsChosen(shifted));
+
+        // And back again, or after choosing it.
+        choices.Result = Learned([nine, Template(12)]);
+        Assert.IsFalse(choices.IsChosen(nine));
+
+        choices.Choose(nine, true);
+        choices.Result = Learned([shifted, Template(12)]);
+        Assert.IsTrue(choices.IsChosen(shifted));
+    }
+
+    [TestMethod]
+    public void LearningAgain_KeepsAnUntickedChange_ToTheSameTemplate()
+    {
+        Guid existing = Guid.NewGuid();
+        LearnedTemplate change = Template(9, LearnedStatus.Changed) with { ExistingTemplateId = existing };
+        LearnedTemplate later = Template(10, LearnedStatus.Changed) with { ExistingTemplateId = existing };
+        LearnedChoices choices = new() { Result = Learned([change]) };
+        choices.Choose(change, false);
+
+        choices.Result = Learned([later]);
+
+        Assert.IsFalse(choices.IsChosen(later));
+    }
+
+    [TestMethod]
     public void AnUntickedTemplate_ThatIsNoLongerSuggested_IsNotAnEdit()
     {
         LearnedChoices choices = new() { Result = Learned([Template(9), Template(10)]) };
