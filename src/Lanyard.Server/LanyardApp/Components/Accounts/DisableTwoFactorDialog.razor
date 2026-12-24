@@ -2,6 +2,7 @@
 @using System.ComponentModel.DataAnnotations
 
 @inject INotificationService ToastService
+@inject ILogger<DisableTwoFactorDialog> _logger
 
 <FluentDialogBody>
     <TitleTemplate>
@@ -80,7 +81,8 @@
         }
         catch (Exception ex)
         {
-            ToastService.ShowError($"Error disabling two-factor authentication: {ex.Message}");
+            _logger.LogError(ex, "Turning off two-factor authentication failed");
+            ToastService.ShowError("Couldn't turn off two-factor authentication. Try again.");
         }
         finally
         {

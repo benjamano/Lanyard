@@ -2,7 +2,10 @@
 @attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
 @attribute [Lanyard.App.Components.Layout.AllowWithoutTwoFactor]
 
-@if (Look.IsNew)
+@if (_signedIn)
+{
+}
+else if (Look.IsNew)
 {
     <NewLogin />
 }
@@ -14,4 +17,32 @@ else
 @code {
     [CascadingParameter]
     private UiPreference Look { get; set; } = default!;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private bool _signedIn;
+
+    // Someone already signed in has nothing to do here. They mostly arrive by going back after
+    // signing in, and used to be shown the whole form again; with a second tab's sign-in link they
+    // go on to the page that link was for. Signed-in people are never sent here
+    // (RouteAuthorizationGate sends them to /no-access), so this can't loop.
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthenticationStateTask is not null && (await AuthenticationStateTask).User.Identity?.IsAuthenticated == true)
+        {
+            _signedIn = true;
+            string destination = Lanyard.Application.Services.MobileApp.LanyardAppWelcome.SafeReturnUrl(ReturnUrl);
+
+            if (destination.StartsWith("/login", StringComparison.OrdinalIgnoreCase))
+            {
+                destination = "/";
+            }
+
+            _navigationManager.NavigateTo(destination, replace: true);
+        }
+    }
 }

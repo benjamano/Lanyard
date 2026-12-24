@@ -17,8 +17,11 @@
         <FluentTabs Orientation="Orientation.Horizontal" Size="TabsSize.Small" Height="min(600px, 70dvh)">
             <FluentTab Header="General" IconStart="@(new Icons.Regular.Size16.Person())">
                 <EditForm Model="_updateClientModel" OnValidSubmit="SaveGeneralAsync">
-                    <FluentTextInput @bind-Value="_updateClientModel.Name" class="w-100" Label="Client name"
-                                     Placeholder="Enter new client name..." />
+                    <FluentTextInput @bind-Value="_updateClientModel.Name" @bind-Value:after="ClearNameError"
+                                     class="w-100" Label="Client name" Maxlength="100"
+                                     Message="@_nameError"
+                                     MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                     MessageState="MessageState.Error" />
                     @* Rendered once the locations are in: the dropdown doesn't reselect its value
                        when options arrive after it, so it would show "Not set" for a set kiosk. *@
                     @if (_locationsLoaded)
@@ -153,8 +156,21 @@
         }
     }
 
+    // Under the name box. A kiosk with no name shows as a blank row on the Clients page.
+    private string? _nameError;
+
+    private void ClearNameError() => _nameError = null;
+
     private async Task SaveGeneralAsync()
     {
+        if (string.IsNullOrWhiteSpace(_updateClientModel.Name))
+        {
+            _nameError = "Enter a name.";
+            return;
+        }
+
+        _updateClientModel.Name = _updateClientModel.Name.Trim();
+
         int? locationId = int.TryParse(_updateClientModel.LocationValue, out int parsed) ? parsed : null;
 
         // Without the list there's no picker on screen, so the value hasn't been chosen.

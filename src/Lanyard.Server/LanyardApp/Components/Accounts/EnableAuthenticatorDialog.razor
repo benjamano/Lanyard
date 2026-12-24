@@ -3,6 +3,7 @@
 @using System.ComponentModel.DataAnnotations
 
 @inject INotificationService ToastService
+@inject ILogger<EnableAuthenticatorDialog> _logger
 
 <FluentDialogBody>
     <TitleTemplate>
@@ -107,7 +108,8 @@
         }
         catch (Exception ex)
         {
-            ToastService.ShowError($"Error verifying code: {ex.Message}");
+            _logger.LogError(ex, "Verifying an authenticator code failed");
+            ToastService.ShowError("Couldn't check the code. Try again.");
         }
         finally
         {
