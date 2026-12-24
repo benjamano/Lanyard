@@ -130,6 +130,10 @@ internal static class DemoDataWiper
         await ctx.Playlists.TagWith("Demo wipe: delete all demo Playlists rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.Songs.TagWith("Demo wipe: delete all demo Songs rows").TagWithCallSite().ExecuteDeleteAsync(ct);
 
+        // Voice presets can belong to a location, so one left behind stops the reset deleting a
+        // location a visitor added. No demo clip can be using one: making a clip needs an upload.
+        await ctx.VoicePresets.TagWith("Demo wipe: delete all demo VoicePresets rows").TagWithCallSite().ExecuteDeleteAsync(ct);
+
         // Files: uploads are blocked in the demo, but anything seeded goes. Folders nest, so they
         // go leaves-first.
         await ctx.FileMetadata.TagWith("Demo wipe: delete all demo FileMetadata rows").TagWithCallSite().ExecuteDeleteAsync(ct);

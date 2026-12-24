@@ -416,6 +416,39 @@ public class DemoResetServiceTests
         }
     }
 
+    // A voice preset can belong to one location, so one left behind at a location a visitor added
+    // stops the reset deleting that location - and with it every reset after that.
+    [TestMethod]
+    public async Task Reset_RemovesVisitorsVoicePresets_AndLeavesARealCompanysAlone()
+    {
+        DemoResetService service = BuildService();
+        Assert.IsTrue((await service.ResetAsync()).IsSuccess);
+        int demoId = await DemoCompanyIdAsync();
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            Location added = new() { CompanyId = demoId, Name = "Added by a visitor", IsActive = true };
+            ctx.Locations.Add(added);
+            await ctx.SaveChangesAsync();
+
+            ctx.VoicePresets.AddRange(
+                new VoicePreset { CompanyId = demoId, Name = "At the added location", VoiceId = "test-voice", LocationId = added.Id, CreateDate = DateTime.UtcNow },
+                new VoicePreset { CompanyId = demoId, Name = "Deleted by the visitor", VoiceId = "test-voice", LocationId = added.Id, CreateDate = DateTime.UtcNow, DeleteDate = DateTime.UtcNow },
+                new VoicePreset { CompanyId = demoId, Name = "Every location", VoiceId = "test-voice", CreateDate = DateTime.UtcNow },
+                new VoicePreset { CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, Name = "Real", VoiceId = "test-voice", LocationId = ApplicationDbContext.SeedIpswichLocationId, CreateDate = DateTime.UtcNow });
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<bool> result = await service.ResetAsync();
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            Assert.AreEqual("Real", (await ctx.VoicePresets.SingleAsync()).Name);
+            Assert.AreEqual(2, await ctx.Locations.CountAsync(x => x.CompanyId == demoId));
+        }
+    }
+
     // The demo opens on Home, which shows today's parties, so whatever day it is reset there has
     // to be one at Riverside. They also have to be parties the booking form would accept: inside
     // opening hours, no room booked twice at once, and hosted by someone who is in.
