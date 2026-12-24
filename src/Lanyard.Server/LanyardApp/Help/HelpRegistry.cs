@@ -61,6 +61,7 @@ public sealed record HelpArea(
 // a page means adding its entry - see the help-pages skill.
 public static class HelpRegistry
 {
+    public const string Home = "home";
     public const string ManageTraining = "training";
     public const string MyTraining = "my-training";
     public const string Rota = "rota";
@@ -104,6 +105,17 @@ public static class HelpRegistry
                 new("new-look", "The new look")
             ],
             ["/get-started", "/welcome"]),
+
+        new(Home,
+            "Home",
+            "What Home shows when you sign in: your shift and what to do, or today at your location.",
+            HelpAudience.Everyone,
+            () => new Icons.Regular.Size20.Home(),
+            [
+                new("staff", "For staff"),
+                new("managers", "For managers")
+            ],
+            ["/"]),
 
         new(MyTraining,
             "My training",

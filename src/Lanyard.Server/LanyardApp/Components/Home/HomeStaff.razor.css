@@ -1,0 +1,395 @@
+.hs {
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    gap: 32px;
+    align-items: start;
+}
+
+.hs-date {
+    margin: 0;
+    font-family: var(--ly-font-display);
+    font-size: 20px;
+    font-weight: 600;
+}
+
+/* ---- The badge: a card clipped on by the λ ---- */
+.home-badge-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.home-badge-clip {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-bottom: -16px;
+    border: 3px solid var(--ly-canvas);
+    border-radius: 10px;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.home-badge-clip ::deep .ly-mark { width: 16px; height: 16px; }
+
+.home-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 26px 18px 16px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    text-align: center;
+    text-decoration: none;
+}
+
+.home-badge:active { background: var(--ly-surface-2); }
+
+.home-badge-slot {
+    width: 36px;
+    height: 6px;
+    margin: -12px 0 14px;
+    border: 1px solid var(--ly-border);
+    border-radius: 3px;
+    background: var(--ly-canvas);
+}
+
+.home-badge-photo {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    margin-bottom: 12px;
+    border-radius: 50%;
+    background: var(--ly-accent-soft-2);
+    color: var(--ly-accent-text);
+    font-size: 26px;
+    font-weight: 650;
+}
+
+.home-badge-who { display: flex; flex-direction: column; min-width: 0; }
+
+.home-badge-name {
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-xl);
+    font-weight: 650;
+    letter-spacing: -0.015em;
+}
+
+.home-badge-role { color: var(--ly-text-2); }
+.home-badge-place { display: none; }
+
+.home-badge-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 10px;
+    width: 100%;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--ly-border);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.home-badge-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+.home-badge-status::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ly-text-3);
+}
+
+.home-badge-status.is-on::before { background: var(--ly-success); }
+
+.home-badge-company {
+    margin-top: 10px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+/* ---- The box ---- */
+.hs-box {
+    --hs-line: color-mix(in oklab, var(--ly-on-accent) 26%, var(--ly-accent));
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 24px 26px;
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+.hs-box.has-scene { padding-bottom: 62px; }
+
+.hs-box i,
+.hs-box em { font-style: normal; }
+
+.hs-box h1 {
+    margin: 0;
+    color: inherit;
+    font-family: var(--ly-font-display);
+    font-size: 44px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    text-wrap: balance;
+}
+
+.hs-line { margin: 6px 0 0; font-size: 16px; }
+.hs-line + .hs-line { margin-top: 2px; }
+
+.hs-action {
+    --_h: 40px;
+    --_bg: var(--ly-on-accent);
+    --_fg: var(--ly-accent);
+    --_bd: transparent;
+    --_bg-hover: var(--ly-on-accent);
+    margin-top: 18px;
+}
+
+.hs-inside { display: grid; gap: 36px; margin-top: 22px; }
+.has-people .hs-inside:has(.hs-todo) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.hs-people { order: -1; min-width: 0; }
+
+.hs-box h2 {
+    margin: 0;
+    color: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 20px;
+}
+
+.hs-box ul { margin: 0; padding: 0; list-style: none; }
+
+.hs-todo ul { margin-top: 4px; }
+.hs-todo li + li { border-top: 1px solid var(--hs-line); }
+
+.hs-todo a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 54px;
+    padding: 6px 0;
+    color: inherit;
+    text-decoration: none;
+}
+
+.hs-todo a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.hs-todo ::deep .ly-icon { flex: none; }
+
+.hs-what { flex: 1; min-width: 0; line-height: 1.3; }
+.hs-what b { display: block; font-size: 15px; font-weight: 600; }
+.hs-what span { font-size: 13px; }
+
+.hs-todo strong { font-family: var(--ly-font-display); font-size: 18px; font-weight: 600; }
+
+.hs-todo em {
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--ly-on-accent);
+    color: var(--ly-accent);
+    font-size: 12px;
+    font-weight: 620;
+}
+
+.hs-box a:focus-visible,
+.hs-box button:focus-visible {
+    outline: 2px solid var(--ly-on-accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+    box-shadow: none;
+}
+
+/* Layers, from the back: bars, the line for the time, the words. */
+.hs-bars { --hs-names: 112px; position: relative; isolation: isolate; margin-top: 8px; }
+
+.hs-bars li {
+    display: grid;
+    grid-template-columns: var(--hs-names) minmax(0, 1fr);
+    align-items: center;
+    height: 30px;
+    font-size: 13px;
+}
+
+.hs-name { min-width: 0; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-short { display: none; }
+
+.hs-bar { position: relative; height: 24px; }
+
+.hs-bar i {
+    position: absolute;
+    inset: 0 auto;
+    border-radius: 5px;
+    background: color-mix(in oklab, var(--ly-on-accent) 16%, var(--ly-accent));
+}
+
+.hs-bar span {
+    position: absolute;
+    inset: 0 auto 0 var(--hs-desk);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    font-size: 12px;
+    font-weight: 540;
+    white-space: nowrap;
+}
+
+.hs-bars .is-me { height: 38px; font-weight: 650; }
+.is-me .hs-bar { height: 32px; }
+.is-me .hs-bar i { background: var(--ly-on-accent); }
+.is-me .hs-bar span { color: var(--ly-accent); font-weight: 650; }
+.is-me .hs-bar .is-out-desk { color: inherit; }
+
+.hs-now {
+    position: absolute;
+    inset: 0 0 0 var(--hs-names);
+    z-index: 1;
+    pointer-events: none;
+}
+
+/* Your own bar is the line's own colour, so the edges carry it across. */
+.hs-now i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    margin-left: -2px;
+    border: solid var(--ly-accent);
+    border-width: 0 1px;
+    background: var(--ly-on-accent);
+}
+
+.hs-more {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.hs-more[aria-expanded="true"] ::deep .ly-icon { transform: rotate(180deg); }
+.hs-on-phone,
+.hs-more.is-phone-only { display: none; }
+
+@media (min-width: 768px) {
+    .hs-todo:not(.is-open) li:nth-child(n + 6) { display: none; }
+    /* You, then six more. */
+    .is-cut-desk:not(.is-open) li:nth-child(n + 8) { display: none; }
+}
+
+/* ---- Coming up ---- */
+.hs-day {
+    flex: none;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-2);
+    font-size: 12px;
+    line-height: 1.1;
+    color: var(--ly-text-3);
+}
+
+.hs-day b { font-size: 16px; color: var(--ly-text); }
+.hs-hours { font-size: var(--ly-text-sm); color: var(--ly-text-3); }
+
+.hs-week {
+    margin: 0;
+    padding: 10px 20px 14px;
+    border-top: 1px solid var(--ly-border-subtle);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+@media (max-width: 1099.98px) {
+    .has-people .hs-inside:has(.hs-todo) { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+}
+
+@media (max-width: 767.98px) {
+    .hs { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .hs-date { display: none; }
+
+    /* One line: who you are, and whether you're on today. */
+    .home-badge {
+        position: relative;
+        flex-direction: row;
+        gap: 12px;
+        padding: 20px 16px 14px;
+        text-align: left;
+    }
+
+    .home-badge-slot { position: absolute; top: 13px; left: 50%; margin: 0 0 0 -18px; }
+    .home-badge-photo { width: 44px; height: 44px; margin: 0; font-size: 16px; }
+    .home-badge-who { flex: 1; line-height: 1.3; }
+    .home-badge-name { font-size: 17px; }
+    .home-badge-role { font-size: 13px; }
+    .home-badge-place { display: inline; }
+    .home-badge-meta { flex: none; width: auto; margin: 0; padding: 0; border: 0; }
+    .home-badge-extra,
+    .home-badge-company { display: none; }
+
+    .hs-box { padding: 20px; }
+    .hs-box.has-scene { padding-bottom: 62px; }
+    .hs-box h1 { font-size: 32px; }
+    .hs-inside { gap: 12px; margin-top: 10px; }
+
+    .hs-people { order: 0; }
+    .hs-todo + .hs-people { padding-top: 12px; border-top: 1px solid var(--hs-line); }
+
+    /* Straight under the headline it needs no heading to look at, only to hear. */
+    .hs-todo h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .hs-todo a { min-height: 50px; }
+
+    .hs-bars { --hs-names: 74px; margin-top: 4px; }
+    .hs-bars li { height: 28px; }
+    .hs-bars .is-me { height: 34px; }
+    .is-me .hs-bar { height: 28px; }
+    .hs-bar span { left: var(--hs-phone); }
+    .is-me .hs-bar .is-out-desk { color: var(--ly-accent); }
+    .is-me .hs-bar .is-out-phone { color: inherit; }
+
+    /* First names. The full name stays for screen readers. */
+    .hs-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .hs-short { display: flex; gap: 3px; }
+    .hs-short > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .hs-suffix { flex: none; }
+
+    .hs-more { min-height: 44px; }
+    .hs-more.is-phone-only { display: flex; }
+    .hs-on-phone { display: inline; }
+    .hs-on-desk { display: none; }
+
+    .hs-todo:not(.is-open) li:nth-child(n + 4) { display: none; }
+    /* You, then four more. */
+    .is-cut-phone:not(.is-open) li:nth-child(n + 6) { display: none; }
+
+    .hs-week { padding-left: 16px; padding-right: 16px; }
+}
