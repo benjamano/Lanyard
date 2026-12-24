@@ -133,6 +133,86 @@ public class ArenaScreenDirectorTests
     }
 
     [TestMethod]
+    public void TheClock_ShowsOnceATimeIsReported_EvenWithoutTheGamesLength()
+    {
+        // The length only comes with the box's settings, which a restarted kiosk hasn't had.
+        void SendWithoutLength(double at, GameStatus status, int left)
+        {
+            LaserGameStatusDTO sent = Status(status, left, Gun(1, 10));
+            sent.TotalTimeSeconds = 0;
+            _director.Apply(sent, Start.AddSeconds(at));
+        }
+
+        SendWithoutLength(0, GameStatus.InGame, 0);
+        Assert.IsFalse(At(1).Timed);
+
+        SendWithoutLength(2, GameStatus.InGame, 300);
+        Assert.IsTrue(At(3).Timed);
+        Assert.AreEqual(299, At(3).Time);
+        Assert.AreEqual(0, At(3).Total);
+    }
+
+    [TestMethod]
+    public void TheGamesLength_IsKept_WhenTheKioskClearsItAtTheEnd()
+    {
+        Send(0, GameStatus.InGame, 10, Gun(1, 900), Gun(2, 500, Team.Green));
+        LaserGameStatusDTO ended = Status(GameStatus.NotStarted, 0, Gun(1, 900), Gun(2, 500, Team.Green));
+        ended.TotalTimeSeconds = 0;
+        _director.Apply(ended, Start.AddSeconds(10));
+
+        Assert.AreEqual(600, At(10.5).Total);
+        Assert.IsTrue(At(10.5).Timed);
+    }
+
+    [TestMethod]
+    public void AGameWithOneTeamInIt_IsWonByAGun_AsThePastGamesListSays()
+    {
+        // Kiosks before 1.0.50 send no mode, and the box tags every solo player with the same team.
+        LaserGameStatusDTO WithoutMode(GameStatus status, int left)
+        {
+            LaserGameStatusDTO sent = Status(status, left, Gun(1, 100), Gun(7, 900));
+            sent.GameMode = null;
+            return sent;
+        }
+
+        _director.Apply(WithoutMode(GameStatus.InGame, 10), Start);
+        Assert.IsFalse(At(1).Solo, "One team having scored first doesn't make a live game solo.");
+
+        _director.Apply(WithoutMode(GameStatus.NotStarted, 0), Start.AddSeconds(10));
+
+        Assert.IsTrue(At(12).Solo);
+        Assert.AreEqual("Gun 7 wins", At(12).Result);
+    }
+
+    [TestMethod]
+    public void AGameThatStartedWhileTheKioskWasAway_IsANewGame()
+    {
+        Send(0, GameStatus.InGame, 100, Gun(1, 900));
+        int first = At(1).Game;
+        _director.Disconnect();
+
+        Send(60, GameStatus.InGame, 40, Gun(1, 950));
+        Assert.AreEqual(first, At(60).Game, "The same game, carrying on.");
+
+        _director.Disconnect();
+        Send(130, GameStatus.InGame, 580, Gun(2, 10));
+        Assert.AreEqual(first + 1, At(130).Game);
+        Assert.AreEqual(580, At(130).Time);
+    }
+
+    [TestMethod]
+    public void AnotherKiosksDirector_CarriesOnTheNumbering()
+    {
+        Send(0, GameStatus.InGame, 100, Gun(1, 900));
+        int first = At(0).Game;
+
+        ArenaScreenDirector other = new(_director);
+        other.Apply(Status(GameStatus.InGame, 100, Gun(2, 10)), Start);
+
+        Assert.AreNotEqual(first, other.View(Start, ArenaIdleData.Empty).Game);
+    }
+
+    [TestMethod]
     public void ScoresThatStopArriving_AreMarkedOutOfDate_ThenDropped()
     {
         Send(0, GameStatus.InGame, 500, Gun(1, 10));

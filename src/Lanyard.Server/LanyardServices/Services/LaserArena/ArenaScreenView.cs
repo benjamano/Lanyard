@@ -83,8 +83,13 @@ public sealed record ArenaScreenView
     public int Game { get; init; }
     public ArenaPhase Phase { get; init; }
 
-    /// <summary>Seconds left.</summary>
+    /// <summary>Seconds left, once <see cref="Timed"/>.</summary>
     public int Time { get; init; }
+
+    /// <summary>The kiosk has reported a time left in this game, which can take a few seconds.</summary>
+    public bool Timed { get; init; }
+
+    /// <summary>The game's length, or 0 when the kiosk doesn't know it.</summary>
     public int Total { get; init; }
     public string? Mode { get; init; }
     public bool Solo { get; init; }

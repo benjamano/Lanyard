@@ -126,7 +126,6 @@ function build(root, kept) {
         set = { bar: make(''), chip: make('arena-chip'), number: null, score: make(''), word: make('arena-sub arena-word'), name: make('arena-name'), hidden: true };
         set.all = [set.bar, set.chip, set.score, set.word, set.name];
         set.number = add(set.chip, '', String(player.gun));
-        set.chip.classList.add(solo || !player.team ? 'is-solo' : 'is-' + player.team);
         css(set.bar, { width: BW, height: 1000 });
         css(set.chip, { width: 2 * BW, height: 2 * BW, fontSize: 1.1 * BW });
         [set.score, set.word, set.name].forEach(e => css(e, { fontSize: 100 }));
@@ -159,6 +158,9 @@ function build(root, kept) {
         }
 
         const opacity = o.opacity ?? 1, text = fmt(player.score), team = player.team;
+        // Both can change during a game: a gun reported in one team first, then the other.
+        const shape = m.solo || !team ? 'solo' : team;
+        ['solo', 'red', 'green'].forEach(s => set.chip.classList.toggle('is-' + s, s === shape));
         set.bar.style.background = set.chip.style.background = colour(team, m);
         set.chip.style.color = textOn(team, m);
         setDigits(set.score, text);
@@ -314,8 +316,7 @@ function build(root, kept) {
         panel.style.visibility = shown ? '' : 'hidden';
         css(panel, { width: PW, height: PH() });
 
-        // The first time report can take a few seconds to arrive.
-        const known = m.total > 0 && !m.stale;
+        const known = m.timed && !m.stale;
         const last30 = m.phase === 'game' && m.time <= 30 && known, big = (last30 || m.phase === 'winner') && !tall && !tile;
         if (scores) { delete timeValue.dataset.value; setText(timeValue, 'Final'); }
         else setDigits(timeValue, known || m.phase === 'winner' ? clock(m.time) : '-:--');
@@ -558,6 +559,11 @@ function build(root, kept) {
         }
         drawPanel(m);
         const current = new Map(m.players.map(p => [p.gun, p]));
+        pieces.forEach((set, gun) => {
+            if (current.has(gun)) return;
+            set.hidden = true;
+            set.all.forEach(e => e.style.opacity = 0);
+        });
 
         if (m.phase === 'game') {
             // Places change at most once a second (every other second in the list), so a close pair
@@ -614,6 +620,9 @@ export async function start(root) {
         await Promise.all([document.fonts.load(`600 100px ${TITLE_FONT}`), document.fonts.load("600 100px 'Arena Text'")]);
     } catch { /* drawn in the fallback font */ }
 
+    // Called again when the first call's answer never got back.
+    if (instances.has(root)) return;
+
     const state = { screen: null, last: null, seen: 0 };
 
     const rebuild = () => {
@@ -640,6 +649,7 @@ export async function start(root) {
     state.watch = setInterval(() => {
         if (state.last?.phase === 'game' && !state.last.stale && Date.now() - state.seen > 20000) {
             state.last = { ...state.last, stale: true };
+            root.setAttribute('aria-label', describe(state.last));
             state.screen?.draw(state.last);
         }
     }, 5000);

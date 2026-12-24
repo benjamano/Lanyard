@@ -36,6 +36,8 @@ public sealed class ArenaScreenDirector
     private LaserGameStatusDTO? _status;
     private bool _disconnected;
     private int _game;
+    private int _total;
+    private bool _timed;
 
     private DateTime? _endedUtc;
     private DateTime? _idleSinceUtc;
@@ -47,12 +49,22 @@ public sealed class ArenaScreenDirector
     private int _shownSeconds;
 
     /// <summary>
+    /// Pass the director this one takes over from (the widget was pointed at another kiosk), so its
+    /// games aren't numbered the same and the screen starts again.
+    /// </summary>
+    public ArenaScreenDirector(ArenaScreenDirector? before = null) => _game = before is null ? 0 : before._game + 1;
+
+    /// <summary>
     /// Takes the kiosk's latest status. <paramref name="receivedUtc"/> is when it reached the server.
     /// </summary>
     public void Apply(LaserGameStatusDTO status, DateTime receivedUtc)
     {
         LaserGameStatusDTO? before = _status;
         bool wasPlaying = before?.Status == GameStatus.InGame && _endedUtc is null && !GivenUp(receivedUtc);
+
+        // The end of one game and the start of the next can both be missed while the kiosk is away.
+        bool missedAnEnd = (_disconnected || receivedUtc - _lastUpdateUtc >= StaleAfter)
+            && _timed && status.TimeRemainingSeconds > SecondsLeft(receivedUtc) + 2;
 
         _status = status;
         _disconnected = false;
@@ -61,9 +73,11 @@ public sealed class ArenaScreenDirector
         switch (status.Status)
         {
             case GameStatus.InGame:
-                if (before?.Status != GameStatus.InGame)
+                if (before?.Status != GameStatus.InGame || missedAnEnd)
                 {
                     _game++;
+                    _total = 0;
+                    _timed = false;
                     StartClock(status.TimeRemainingSeconds, receivedUtc);
                 }
                 else if (status.TimeRemainingSeconds != _reportedSeconds)
@@ -71,6 +85,9 @@ public sealed class ArenaScreenDirector
                     SetClock(status.TimeRemainingSeconds, receivedUtc);
                 }
 
+                // Only from a game in progress: the kiosk clears both once it's over.
+                _total = status.TotalTimeSeconds > 0 ? status.TotalTimeSeconds : _total;
+                _timed |= status.TimeRemainingSeconds > 0;
                 _endedUtc = null;
                 _idleSinceUtc = null;
                 break;
@@ -186,17 +203,23 @@ public sealed class ArenaScreenDirector
             _shownSeconds = SecondsLeft(nowUtc);
         }
 
-        bool solo = status.GameMode?.IsSolo() ?? false;
+        // A live game is only solo if its mode says so, as one team can simply have scored first. Once
+        // it's over, the winner is named by the same rule as the past games list.
+        bool solo = _endedUtc is null
+            ? status.GameMode?.IsSolo() ?? false
+            : GameResultService.IsSoloGame(status.GameMode, status.PlayerScores.Select(x => x.Team));
         List<ArenaPlayer> players = Rank(status.PlayerScores);
         int red = status.PlayerScores.Where(x => x.Team == Team.Red).Sum(x => x.Score);
         int green = status.PlayerScores.Where(x => x.Team == Team.Green).Sum(x => x.Score);
         (string? winner, string result) = Winner(solo, players, red, green);
+        int time = _shownSeconds == int.MaxValue ? 0 : _shownSeconds;
 
         return view with
         {
             // Holds at whatever it reached while the last scores settle, then the result covers it.
-            Time = _shownSeconds == int.MaxValue ? 0 : _shownSeconds,
-            Total = status.TotalTimeSeconds,
+            Time = time,
+            Timed = _timed,
+            Total = _total > 0 ? Math.Max(_total, time) : 0,
             Mode = ModeName(status.GameMode),
             Solo = solo,
             Stale = playing && (_disconnected || nowUtc - _lastUpdateUtc >= StaleAfter),
