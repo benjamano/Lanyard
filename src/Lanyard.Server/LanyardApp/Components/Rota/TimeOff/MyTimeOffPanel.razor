@@ -19,7 +19,7 @@
     {
         <div class="my-time-off-header">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Your allowance</FluentText>
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="@OpenRequestAsync">
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="@(() => OpenRequestAsync())">
                 Request time off
             </FluentButton>
         </div>
@@ -79,6 +79,10 @@
 </div>
 
 @code {
+    // Everything here has been drawn (or couldn't be): what's under it won't move any more.
+    [Parameter]
+    public EventCallback Loaded { get; set; }
+
     private LocationScope? scope;
     private string? userId;
     private TimeOffBalances? balances;
@@ -91,6 +95,12 @@
     private DateOnly Today => RotaTime.Today(DateTime.UtcNow);
 
     protected override async Task OnInitializedAsync()
+    {
+        await StartAsync();
+        await Loaded.InvokeAsync();
+    }
+
+    private async Task StartAsync()
     {
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
         Result<string> userResult = await _securityService.GetCurrentUserIdAsync();
@@ -143,7 +153,10 @@
     private bool CanCancel(TimeOffRequest request) =>
         request.Status == TimeOffStatus.Pending || (request.Status == TimeOffStatus.Approved && request.StartDate > Today);
 
-    private async Task OpenRequestAsync()
+    // From the calendar on My shifts: the same form, already on the day that was chosen there.
+    public Task RequestAsync(DateOnly day) => OpenRequestAsync(day);
+
+    private async Task OpenRequestAsync(DateOnly? day = null)
     {
         if (scope?.CompanyId is not int companyId || scope.LocationId is not int locationId || balances is null)
         {
@@ -159,11 +172,13 @@
             options.Parameters.Add(nameof(RequestTimeOffDialog.Types), types);
             options.Parameters.Add(nameof(RequestTimeOffDialog.HoursPerDay), balances.HoursPerDay);
             options.Parameters.Add(nameof(RequestTimeOffDialog.CurrentUserId), userId);
+            options.Parameters.Add(nameof(RequestTimeOffDialog.DefaultDate), day);
         });
 
         if (result.Value is true)
         {
             await LoadAsync();
+            StateHasChanged();
         }
     }
 

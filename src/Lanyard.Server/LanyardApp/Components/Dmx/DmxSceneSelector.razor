@@ -44,7 +44,7 @@
     }
     else if (!scenes.Any())
     {
-        <p class="dmx-scenes-note">No scenes yet. A scene is a list of steps the kiosk plays, like a chase or a wash. Press <strong>New scene</strong> to make one.</p>
+        <p class="dmx-scenes-note">No scenes yet</p>
     }
     else
     {
@@ -58,7 +58,7 @@
                     <div class="dmx-scene-main">
                         <span class="dmx-scene-name">@scene.Name</span>
                         <span class="dmx-scene-meta">
-                            @(scene.StepCount == 1 ? "1 step" : $"{scene.StepCount} steps")@(scene.IsMomentary ? " · hold to flash" : scene.Loop ? " · loops" : null)@(scene.BpmSyncEnabled ? " · BPM" : null)
+                            @(scene.StepCount == 1 ? "1 step" : $"{scene.StepCount} steps")@(scene.IsMomentary ? ", hold to flash" : scene.Loop ? ", loops" : null)@(scene.BpmSyncEnabled ? ", on the beat" : null)
                         </span>
                         @if (scene.KeyBindings.Count > 0)
                         {
@@ -295,7 +295,7 @@
                 {
                     _keyboardHeldSceneIds.Remove(scene.Id);
 
-                    _toastService.ShowError($"Failed to start scene '{scene.Name}': {startResult.Error}");
+                    _toastService.ShowError($"Couldn't start scene “{scene.Name}”: {startResult.Error}");
                 }
             }
             else
@@ -400,7 +400,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to {(isRunning ? "stop" : "start")} scene '{scene.Name}': {result.Error}");
+            _toastService.ShowError($"Couldn't {(isRunning ? "stop" : "start")} scene “{scene.Name}”: {result.Error}");
         }
     }
 
@@ -418,7 +418,7 @@
         {
             _pointerHeldSceneIds.Remove(scene.Id);
 
-            _toastService.ShowError($"Failed to start scene '{scene.Name}': {startResult.Error}");
+            _toastService.ShowError($"Couldn't start scene “{scene.Name}”: {startResult.Error}");
         }
     }
 
@@ -475,7 +475,7 @@
             }
             else
             {
-                _toastService.ShowError($"Failed to create scene: {createResult.Error}");
+                _toastService.ShowError($"Couldn't create scene: {createResult.Error}");
             }
         }
     }

@@ -23,6 +23,11 @@
     max-width: 110px;
 }
 
+.bulk-error {
+    color: var(--colorPaletteRedForeground1);
+    font-size: 0.85rem;
+}
+
 .bulk-fields {
     display: flex;
     flex-direction: column;
@@ -36,12 +41,22 @@
     gap: 8px 12px;
 }
 
+.bulk-field-mode {
+    display: grid;
+    flex: 1 1 150px;
+    min-width: 0;
+}
+
+.bulk-field .bulk-error {
+    flex-basis: 100%;
+}
+
 .bulk-field-label {
     flex: 0 0 150px;
     font-weight: 600;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 767.98px) {
     .bulk-field-label {
         flex-basis: 100%;
     }

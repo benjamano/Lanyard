@@ -12,7 +12,7 @@
     <div class="music-up-next-widget">
         @if (Widget.ClientId is not Guid clientId || clientId == Guid.Empty)
         {
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a Client to control</FluentBadge>
+            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">No kiosk chosen</FluentBadge>
         }
         else if (_snapshot is { } snapshot)
         {

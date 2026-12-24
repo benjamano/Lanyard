@@ -6,10 +6,10 @@
 @using Lanyard.App.Components.Help.ChatModeration
 
 <HelpPage AreaKey="@HelpRegistry.ChatModeration">
-    <FluentTab Id="help-channels" Header="Channels" IconStart="@(new Icons.Regular.Size16.PeopleTeam())">
+    <LySection Id="help-channels" Label="Channels" Icon="@(new Icons.Regular.Size16.PeopleTeam())">
         <ChatChannelsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-reports" Header="Reports" IconStart="@(new Icons.Regular.Size16.Flag())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-reports" Label="Reports" Icon="@(new Icons.Regular.Size16.Flag())" Deferred="true">
         <ChatReportsHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

@@ -91,10 +91,17 @@
             }
 
             <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
-                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
-                              Disabled="@(isSaving || !HasChanges)" OnClick="@SaveAsync">
-                    @(isSaving ? "Saving..." : "Save training")
-                </FluentButton>
+                @if (Look.IsNew)
+                {
+                    <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@isSaving" Disabled="@(!HasChanges)" OnClick="@SaveAsync">Save training</LyButton>
+                }
+                else
+                {
+                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
+                                  Disabled="@(isSaving || !HasChanges)" OnClick="@SaveAsync">
+                        @(isSaving ? "Saving..." : "Save training")
+                    </FluentButton>
+                }
                 @if (HasChanges)
                 {
                     <span class="training-editor-hint">Unsaved changes</span>
@@ -184,7 +191,7 @@
 
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
             isLoading = false;
             return;
         }
@@ -196,12 +203,12 @@
 
         if (!coursesResult.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load training courses: {coursesResult.Error}");
+            _toastService.ShowError($"Couldn't load training courses: {coursesResult.Error}");
         }
 
         if (!requiredResult.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load the required training: {requiredResult.Error}");
+            _toastService.ShowError($"Couldn't load the required training: {requiredResult.Error}");
         }
 
         List<Course> visible = (coursesResult.Data ?? []).Where(x => x.CompanyId == CompanyId).ToList();
@@ -270,7 +277,7 @@
 
             if (!userResult.IsSuccess || string.IsNullOrEmpty(userResult.Data))
             {
-                _toastService.ShowError($"Failed to identify you: {userResult.Error}");
+                _toastService.ShowError($"Couldn't identify you: {userResult.Error}");
                 return;
             }
 
@@ -278,7 +285,7 @@
 
             if (!result.IsSuccess)
             {
-                _toastService.ShowError($"Failed to save the required training: {result.Error}");
+                _toastService.ShowError($"Couldn't save the required training: {result.Error}");
                 return;
             }
 

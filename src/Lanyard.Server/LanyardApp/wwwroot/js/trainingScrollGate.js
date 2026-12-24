@@ -37,8 +37,21 @@ export const trainingScrollGate = (() => {
     let observedContentEl = null;
     let warnedMissingContent = false;
 
+    // Taller content alone isn't enough: an element whose overflow is visible or hidden can never
+    // be scrolled to its bottom, so choosing one would keep Next locked for good. The document's
+    // own scroller is the exception, since it scrolls whatever its overflow says.
     function isScrollable(el) {
-        return !!el && (el.scrollHeight - el.clientHeight) > BOTTOM_THRESHOLD_PX;
+        if (!el || (el.scrollHeight - el.clientHeight) <= BOTTOM_THRESHOLD_PX) {
+            return false;
+        }
+
+        if (el === document.scrollingElement) {
+            return true;
+        }
+
+        const overflowY = getComputedStyle(el).overflowY;
+
+        return overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay';
     }
 
     function resolveContentPane() {

@@ -68,6 +68,19 @@
         gap: 4px;
     }
 
+    /* Everything's already on there: its name alone would be a heading for nothing. */
+    .cfm-location-head:not(:has(fluent-button)) {
+        display: none;
+    }
+
+    .cfm-location-head ::deep fluent-button {
+        min-height: 44px;
+    }
+
+    .cfm-row:not(.cfm-head) .cfm-cell {
+        min-height: 44px;
+    }
+
     .cfm-row:not(.cfm-head) {
         display: flex;
         flex-direction: column;

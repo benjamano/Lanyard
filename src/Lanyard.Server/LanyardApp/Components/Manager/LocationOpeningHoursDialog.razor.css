@@ -57,3 +57,20 @@
     font-size: 0.85rem;
     color: var(--colorNeutralForeground3);
 }
+
+.opening-hours-error {
+    font-size: 0.85rem;
+    color: var(--colorStatusDangerForeground1);
+}
+
+/* On a phone the time boxes and the buttons are all 44px tall, so the remove button sits level
+   with the boxes beside it. */
+@media (max-width: 767.98px) {
+    .opening-hours-window { gap: 8px; }
+
+    .opening-hours-add ::deep fluent-button,
+    .opening-hours-remove ::deep fluent-button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}

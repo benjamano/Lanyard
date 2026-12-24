@@ -213,3 +213,14 @@ html[data-look="new"] .party-allergy {
     margin-top: 1px;
     color: var(--ly-warning);
 }
+
+/* The location picker keeps its width on a wide screen and fills the row on a phone. */
+.location-select {
+    display: grid;
+    flex: 0 1 280px;
+    min-width: 0;
+}
+
+@media (max-width: 767.98px) {
+    .location-select { flex-basis: 100%; }
+}

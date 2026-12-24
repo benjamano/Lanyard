@@ -15,9 +15,10 @@
     <header class="panel-header">
         <div class="panel-heading">
             <h1 id="checklist-panel-title" class="panel-title">Checklists</h1>
-            <span class="panel-sub">
-                @(grantName is null ? "Tap your name, then enter your PIN to tick tasks." : $"Ticking as {grantName}")
-            </span>
+            @if (grantName is not null)
+            {
+                <span class="panel-sub">Ticking as @grantName</span>
+            }
         </div>
         <div class="panel-actions">
             @if (grantName is not null)

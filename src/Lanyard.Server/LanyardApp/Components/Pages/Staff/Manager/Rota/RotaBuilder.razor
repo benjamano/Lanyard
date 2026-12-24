@@ -10,7 +10,6 @@
 @using Lanyard.Infrastructure.Enum
 
 @inject IRotaService _rotaService
-@inject IShiftClaimService _shiftClaimService
 @inject ITemplateLearningService _learningService
 @inject IJSRuntime JS
 
@@ -21,7 +20,7 @@
         @if (Look.IsNew)
         {
             <LyPageHeader Class="rota-ly-header">
-                <Context>Rota builder@(view is not null ? $" · {view.LocationName}" : string.Empty)</Context>
+                <Context>Rota builder@(view is not null ? $", {view.LocationName}" : string.Empty)</Context>
                 <Title>@RangeLabel</Title>
                 <Description>
                     @if (justPublished)
@@ -67,9 +66,11 @@
                 <LySegmented TValue="bool" Options="@ViewOptions" Value="@monthView" ValueChanged="@SetViewAsync" AriaLabel="Rota view" />
                 @if (locationOptions.Count > 1)
                 {
-                    <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                                  AriaLabel="Location" Width="220px" />
+                    <div class="location-select">
+                        <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                      OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                                      AriaLabel="Location" Width="100%" />
+                    </div>
                 }
                 <div class="rota-ly-bar-end">
                     <FluentCheckbox Label="Show staff without a position" Value="@includeAllMembers" ValueChanged="@OnIncludeAllChanged" />
@@ -128,7 +129,7 @@
             @if (!Look.IsNew)
             {
                 <FluentText Class="rota-status">
-                    @view.LocationName ·
+                    @view.LocationName:
                     @if (view.UnpublishedChangeCount == 0)
                     {
                         <span>everything in this @(monthView ? "month" : "week") is published.</span>
@@ -142,26 +143,23 @@
 
             @if (templateSuggestions is TemplateSuggestionRun suggestionRun)
             {
-                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    @if (suggestionRun.FirstSetup)
-                    {
-                        <text>Lanyard has learned your shift templates from the rota you've been building@(suggestionRun.MatchPercent is int match ? $" ({match}% match)" : string.Empty), so Auto-build can do it for you.</text>
-                        <a href="@($"/manage/rota/templates?location={locationId}")">Set up Auto-build</a>
-                    }
-                    else
-                    {
-                        <text>Last month's rota suggests @suggestionRun.Suggestions @(suggestionRun.Suggestions == 1 ? "change" : "changes") to your shift templates.</text>
-                        <a href="@($"/manage/rota/templates?location={locationId}")">Review @(suggestionRun.Suggestions == 1 ? "it" : "them")</a>
-                    }
-                </FluentMessageBar>
-            }
-
-            @if (pendingRequests > 0 && scope?.LocationId == locationId)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    @pendingRequests shift @(pendingRequests == 1 ? "request is" : "requests are") waiting for you (pick-ups, call-offs or swaps).
-                    <a href="/manage/rota/requests">Review @(pendingRequests == 1 ? "it" : "them")</a>
-                </FluentMessageBar>
+                @if (Look.IsNew)
+                {
+                    <LyAlert Tone="LyTone.Neutral" Icon="wand-sparkles">
+                        <div class="rota-ly-suggestion">
+                            <span>@SuggestionText(suggestionRun)</span>
+                            <LyButton Size="LySize.Small" Href="@TemplatesLink">@(suggestionRun.FirstSetup ? "Set up Auto-build" : "Review")</LyButton>
+                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Disabled="@isBusy" OnClick="@DismissSuggestionsAsync">Dismiss</LyButton>
+                        </div>
+                    </LyAlert>
+                }
+                else
+                {
+                    <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+                        @SuggestionText(suggestionRun)
+                        <a href="@TemplatesLink">@(suggestionRun.FirstSetup ? "Set up Auto-build" : "Review")</a>
+                    </FluentMessageBar>
+                }
             }
         }
     </div>
@@ -257,7 +255,6 @@
 
     private RotaRangeView? view;
     private string? loadError;
-    private int pendingRequests;
     private TemplateSuggestionRun? templateSuggestions;
     private bool isBusy;
     private string? loadedKey;
@@ -397,12 +394,35 @@
         loadError = null;
         view = result.Data;
 
-        Result<string> viewer = await _securityService.GetCurrentUserIdAsync();
-        Result<int> requests = await _shiftClaimService.CountPendingForNavAsync(scope, viewer.Data);
-        pendingRequests = requests.Data;
-
         Result<TemplateSuggestionRun?> suggestions = await _learningService.GetOpenSuggestionsAsync(scope, location);
         templateSuggestions = suggestions.Data;
+    }
+
+    private string TemplatesLink => $"/manage/rota/templates?location={locationId}";
+
+    private static string SuggestionText(TemplateSuggestionRun run) => run.FirstSetup
+        ? "Shift templates are ready for Auto-build."
+        : $"Last month's rota suggests {run.Suggestions} {(run.Suggestions == 1 ? "change" : "changes")} to your shift templates.";
+
+    // The same dismissal as on the Shift templates page, so it goes from both.
+    private async Task DismissSuggestionsAsync()
+    {
+        if (scope is null || locationId is not int location || await GetActingUserIdAsync() is not string actingUserId)
+        {
+            return;
+        }
+
+        isBusy = true;
+        Result<bool> result = await _learningService.DismissSuggestionsAsync(scope, location, actingUserId);
+        isBusy = false;
+
+        if (!result.IsSuccess)
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't dismiss the suggestions.");
+            return;
+        }
+
+        templateSuggestions = null;
     }
 
     // All navigation goes through the URL so the page is linkable and back/forward work;
@@ -465,7 +485,7 @@
             options.Parameters.Add(nameof(AddEditShiftDialog.DefaultUserId), cell.UserId);
         });
 
-        // Reload even on Cancel/Escape: "Save & add another" may have saved shifts first.
+        // Reload even on Cancel/Escape: "Save and add another" may have saved shifts first.
         await LoadAsync();
         _ = result;
     }
@@ -538,7 +558,7 @@
         }
         else if (result.Data.Copied == 0)
         {
-            _toastService.ShowInfo("Nothing new to copy - everyone already has shifts at those times.");
+            _toastService.ShowInfo("Nothing new to copy. Everyone already has shifts at those times.");
         }
         else
         {
@@ -677,7 +697,7 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError($"Couldn't confirm who you are - try reloading the page. {actingUser.Error}");
+            _toastService.ShowError($"Couldn't confirm who you are. Reload the page and try again. {actingUser.Error}");
             return null;
         }
 

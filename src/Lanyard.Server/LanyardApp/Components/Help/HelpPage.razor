@@ -1,5 +1,5 @@
 @* Shell for every help page: title, a link back to the hub, and the topic tabs. The page supplies
-   one FluentTab per topic in its HelpRegistry entry, with Id="@area.Topics[n].TabId". *@
+   one LySection per topic in its HelpRegistry entry, with Id="@area.Topics[n].TabId". *@
 
 <PageTitle>@Area.Title help</PageTitle>
 
@@ -14,9 +14,9 @@
         </LyPageHeader>
 
         <div class="help-tabs-host" @ref="_tabsHost">
-            <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
+            <LySections @bind-Value="activeTabId" AriaLabel="Help topics">
                 @ChildContent
-            </FluentTabs>
+            </LySections>
         </div>
     </div>
 }
@@ -35,9 +35,9 @@ else
         <div class="help-summary"><FluentText>@Area.Summary</FluentText></div>
 
         <div class="help-tabs-host" @ref="_tabsHost">
-            <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
+            <LySections @bind-Value="activeTabId" AriaLabel="Help topics">
                 @ChildContent
-            </FluentTabs>
+            </LySections>
         </div>
     </FluentCard>
 }
@@ -62,7 +62,8 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || activeTabId is null)
+        // The new look's list of sections falls back to the first one by itself (LySections).
+        if (!firstRender || Look.IsNew || activeTabId is null)
         {
             return;
         }
@@ -93,7 +94,7 @@ else
     protected override void OnParametersSet()
     {
         // Only seed from the query string once - after that, tab clicks own this field via
-        // @bind-ActiveTabId, and re-applying Topic on every render would snap the tab back.
+        // @bind-Value, and re-applying Topic on every render would snap the tab back.
         activeTabId ??= (Area.Topics.FirstOrDefault(t => t.Key == Topic) ?? Area.Topics[0]).TabId;
     }
 }

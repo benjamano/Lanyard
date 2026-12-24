@@ -40,40 +40,7 @@
 
     @if (ShowResults && _result != null)
     {
-        <section class="identify-displays-result" aria-label="Screens on this kiosk">
-            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
-                <FluentText>@Summary(_result)</FluentText>
-
-                @if (_result.AnyChanged)
-                {
-                    <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-                        Some screen numbers now point at a different screen than before. Anything set up for those numbers plays on the new screen; change it if that's wrong.
-                    </FluentMessageBar>
-                }
-
-                <ul class="identify-displays-list">
-                    @foreach (IdentifiedDisplayView display in _result.Displays)
-                    {
-                        <li class="identify-displays-item">
-                            <span class="identify-displays-number" aria-hidden="true">@display.Number</span>
-                            <div class="identify-displays-text">
-                                <FluentText Weight="TextWeight.Semibold">@DisplayIdentifyRules.ScreenTitle(display.Index)</FluentText>
-                                <span class="identify-displays-detail">@DisplayIdentifyRules.Describe(display.DeviceName, display.Width, display.Height, display.IsPrimary)</span>
-                                <span>@DisplayIdentifyRules.ProgramLine(display.ProgramName)</span>
-                                @if (display.Changed)
-                                {
-                                    <span class="identify-displays-warning">Changed: this number was @display.PreviousDeviceName before.</span>
-                                }
-                                @if (!display.Shown)
-                                {
-                                    <span class="identify-displays-warning">The overlay couldn't be shown here@(display.Error == null ? "." : $": {display.Error}")</span>
-                                }
-                            </div>
-                        </li>
-                    }
-                </ul>
-            </FluentStack>
-        </section>
+        <IdentifiedDisplays View="@_result" ClientName="@ClientName" />
     }
 </div>
 
@@ -94,6 +61,10 @@
     [Parameter]
     public bool ShowResults { get; set; }
 
+    /// <summary>For a page that lists the displays somewhere else, with IdentifiedDisplays. Null when it failed.</summary>
+    [Parameter]
+    public EventCallback<DisplayIdentifyView?> OnResult { get; set; }
+
     private bool _busy;
     private string? _announcement;
     private string? _error;
@@ -104,7 +75,7 @@
 
     private string ButtonTitle => ClientId == null
         ? "Identify displays (choose a kiosk first)"
-        : IsConnected ? "Identify displays" : "Identify displays (client is offline)";
+        : IsConnected ? "Identify displays" : "Identify displays (kiosk is offline)";
 
     private string AriaLabel => string.IsNullOrWhiteSpace(ClientName)
         ? ButtonTitle
@@ -148,6 +119,7 @@
                 _result = null;
                 _error = result.Error;
                 _announcement = $"Couldn't identify the displays. {result.Error}";
+                await OnResult.InvokeAsync(null);
 
                 if (!ShowResults)
                 {
@@ -160,7 +132,9 @@
             _result = result.Data!;
             _announcement = Summary(_result);
 
-            if (!ShowResults)
+            await OnResult.InvokeAsync(_result);
+
+            if (!ShowResults && !OnResult.HasDelegate)
             {
                 if (_result.AnyChanged)
                 {
@@ -178,10 +152,13 @@
         }
     }
 
-    private string Summary(DisplayIdentifyView result)
+    private string Summary(DisplayIdentifyView result) => SummaryFor(result, ClientName);
+
+    /// <summary>What happened, in one sentence. Also used by the Clients page's More menu.</summary>
+    public static string SummaryFor(DisplayIdentifyView result, string? clientName)
     {
         int shown = result.Displays.Count(x => x.Shown);
-        string where = string.IsNullOrWhiteSpace(ClientName) ? "this kiosk" : ClientName;
+        string where = string.IsNullOrWhiteSpace(clientName) ? "this kiosk" : clientName;
 
         return shown == 0
             ? $"{where} found {result.Displays.Count} {Plural(result.Displays.Count)} but couldn't show the numbers on them."

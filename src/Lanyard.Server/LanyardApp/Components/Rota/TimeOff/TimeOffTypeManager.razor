@@ -44,7 +44,7 @@
                                         @if (confirmingArchiveId == current.Id)
                                         {
                                             <LyButton Size="LySize.Small" Variant="LyVariant.Danger" OnClick="@(() => ArchiveAsync(current))">Archive</LyButton>
-                                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" OnClick="@(() => confirmingArchiveId = null)">Keep</LyButton>
+                                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" OnClick="@(() => confirmingArchiveId = null)">Cancel</LyButton>
                                         }
                                         else
                                         {
@@ -117,7 +117,7 @@ else
                             @if (confirmingArchiveId == type.Id)
                             {
                                 <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => ArchiveAsync(type))">Archive</FluentButton>
-                                <FluentButton OnClick="@(() => confirmingArchiveId = null)">Keep</FluentButton>
+                                <FluentButton OnClick="@(() => confirmingArchiveId = null)">Cancel</FluentButton>
                             }
                             else
                             {
@@ -169,7 +169,7 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load time-off types: {result.Error}");
+            _toastService.ShowError($"Couldn't load time-off types: {result.Error}");
         }
 
         types = result.Data ?? [];

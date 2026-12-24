@@ -11,7 +11,7 @@
 }
 else if (_summary is null)
 {
-    <FluentText Class="mt-2">Loading...</FluentText>
+    <FluentText Class="mt-2">Loading…</FluentText>
 }
 else
 {
@@ -39,22 +39,15 @@ else
         @if (_summary.LastAuthMethod == ClientAuthMethod.LegacySecret)
         {
             <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-                This kiosk last signed in with the old shared secret, which no longer works. Pair it again with Add kiosk to get it connecting.
+                This kiosk last signed in with the old shared secret, which no longer works. Pair it again to get it connecting.
             </FluentMessageBar>
         }
 
-        <FluentText>
-            <strong>Rotate</strong> gives the kiosk a new credential and retires the old one, for example if you think the old one was copied. The kiosk must be connected; it reconnects by itself a moment later.
-        </FluentText>
-        <FluentText>
-            <strong>Revoke</strong> stops the kiosk connecting at once. It shows a pairing code, and only works again once an Admin pairs it with Add kiosk.
-        </FluentText>
-
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalGap="8px" Wrap="true">
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowRotateClockwise())"
+            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowRotateClockwise())"
                           Disabled="@(!CanRotate || _busy)" Loading="@_rotating" OnClick="RotateAsync"
                           Title="@RotateTitle()">Rotate credential</FluentButton>
-            <FluentButton IconStart="@(new Icons.Regular.Size20.ShieldDismiss())" Disabled="@(_summary.Current is null || _busy)"
+            <FluentButton Class="danger-button" Appearance="ButtonAppearance.Primary" Disabled="@(_summary.Current is null || _busy)"
                           OnClick="RevokeAsync" Title="@(_summary.Current is null ? "This kiosk has no credential to revoke" : "Revoke this kiosk's credential")">Revoke</FluentButton>
         </FluentStack>
 
@@ -66,7 +59,7 @@ else
                     @foreach (KioskCredentialSummary entry in _summary.History)
                     {
                         <li>
-                            <span>@FormatUk(entry.CreatedUtc) · @SourceLabel(entry.Source)</span>
+                            <span>@FormatUk(entry.CreatedUtc), @SourceLabel(entry.Source).ToLowerInvariant()</span>
                             @if (entry.IsActive)
                             {
                                 <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Success">In use</FluentBadge>
@@ -138,7 +131,7 @@ else
     {
         DialogResult dialog = await _dialogService.ShowDialogAsync<RevokeKioskDialog>(options =>
         {
-            options.Header.Title = "Revoke kiosk";
+            options.Header.Title = $"Revoke {ClientName ?? "kiosk"}";
             options.Width = "min(480px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(RevokeKioskDialog.ClientName), ClientName ?? "this kiosk");
@@ -202,5 +195,5 @@ else
     };
 
     private static string FormatUk(DateTime utc) =>
-        utc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("en-GB"));
+        RotaTime.ToVenueLocal(utc).ToString("d MMM yyyy HH:mm", CultureInfo.GetCultureInfo("en-GB"));
 }

@@ -28,7 +28,11 @@
     @* Lanyard's own name on the company's colour, as the classic header has it, with the company
        and location the person signed in to underneath. *@
     @* The faint λ in the corner shows only when the company has no logo, so the two never compete. *@
-    <div class="ly-brand @(Shell.LogoUrl is null ? "has-mark" : null)">
+    <div class="ly-brand @(Shell.LogoUrl is null && !IsChristmas ? "has-mark" : null)">
+        @if (IsChristmas)
+        {
+            <Lanyard.App.Components.Seasonal.ChristmasScene Menu="true" LongText="HasLongBrandText" />
+        }
         <div class="ly-brand-top">
             <a href="/" class="ly-wordmark" aria-label="Lanyard home">Lan<LyMark Class="ly-wordmark-l" />ard</a>
             <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" Class="ly-sidebar-close" Title="Close menu" AriaLabel="Close menu" OnClick="OnClose" />
@@ -142,6 +146,13 @@
 </aside>
 
 @code {
+    private bool IsChristmas => Shell.Season == SeasonalTheme.Christmas;
+
+    // Roughly as many letters as fit before the last tree in the Christmas scene; a logo takes some
+    // of the room.
+    private bool HasLongBrandText =>
+        Math.Max(Shell.CompanyName?.Length ?? 0, Shell.LocationName?.Length ?? 0) > (Shell.LogoUrl is null ? 22 : 17);
+
     [Parameter] public EventCallback OnSearch { get; set; }
 
     [Parameter] public bool ShowFeedback { get; set; }
@@ -528,7 +539,7 @@
             {
                 List<NavItem> kiosks =
                 [
-                    new("Clients", "/manage/clients", "monitor", Keywords: "kiosks screens"),
+                    new("Kiosks", "/manage/clients", "monitor", Keywords: "clients screens"),
                     new("Shows", "/manage/shows", "monitor", Keywords: "projection"),
                     new("Projection control", "/manage/projectioncontrol", "monitor")
                 ];

@@ -29,9 +29,11 @@
             @* Outside the staff checks so an Admin can still switch away from an empty location. *@
             @if (locationOptions.Count > 1)
             {
-                <FluentSelect TOption="Location" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChangedAsync"
-                              Label="Location" Width="320px" />
+                <div class="staff-bulk-location">
+                    <FluentSelect TOption="Location" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChangedAsync"
+                                  Label="Location" Width="100%" />
+                </div>
             }
 
             @if (staff is null)
@@ -101,15 +103,7 @@
                                     }
                                 </div>
                                 <div class="staff-bulk-muted staff-bulk-small">
-                                    @ContractSummary(person.Contract)
-                                    @if (person.HasContractOverride)
-                                    {
-                                        <text> · personal contract</text>
-                                    }
-                                    @if (person.AllowanceOverrideCount > 0)
-                                    {
-                                        <text> · @person.AllowanceOverrideCount personal @(person.AllowanceOverrideCount == 1 ? "allowance" : "allowances")</text>
-                                    }
+                                    @RequirementsText(person)
                                 </div>
                             </div>
                         </div>
@@ -213,7 +207,7 @@
 
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
             scope = null;
             locationOptions = [];
             locationId = null;
@@ -265,7 +259,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load staff: {result.Error}");
+            _toastService.ShowError($"Couldn't load staff: {result.Error}");
         }
 
         staff = result.IsSuccess ? result.Data ?? [] : [];
@@ -335,6 +329,24 @@
             ? $"Under school leaving age until {status.SchoolLeavingDate.ToString("d MMM yyyy", RotaFormat.Uk)}"
             : $"Under 18 until {status.EighteenthBirthday.ToString("d MMM yyyy", RotaFormat.Uk)}";
 
+    // "8–40 h/wk, personal contract, 2 personal allowances".
+    private static string RequirementsText(StaffRotaSummary person)
+    {
+        List<string> parts = [ContractSummary(person.Contract)];
+
+        if (person.HasContractOverride)
+        {
+            parts.Add("personal contract");
+        }
+
+        if (person.AllowanceOverrideCount > 0)
+        {
+            parts.Add($"{person.AllowanceOverrideCount} personal {(person.AllowanceOverrideCount == 1 ? "allowance" : "allowances")}");
+        }
+
+        return string.Join(", ", parts);
+    }
+
     private static string ContractSummary(ResolvedContract contract)
     {
         if (!contract.HasAnyRequirement)
@@ -364,6 +376,6 @@
             _ => string.Empty
         });
 
-        return string.Join(" · ", parts.Where(x => x.Length > 0));
+        return string.Join(", ", parts.Where(x => x.Length > 0));
     }
 }

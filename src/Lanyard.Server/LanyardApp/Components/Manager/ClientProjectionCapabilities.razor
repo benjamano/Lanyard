@@ -1,58 +1,110 @@
-﻿@using Lanyard.Shared.Kiosk
+﻿@using Lanyard.App.Components.Clients
+@using Lanyard.Shared.Kiosk
 @inject IClientService _clientService
 @inject INotificationService _toastService
 
-@if (ClientId != null)
+@if (ClientId != null && Look.IsNew)
 {
-    <section class="client-projection-identify" aria-label="Identify this kiosk's screens">
-        <FluentText>
-            Not sure which screen is which? Identify displays shows each screen's number, name, resolution and program on the screen itself for a few seconds.
-        </FluentText>
-        <IdentifyDisplaysButton ClientId="@ClientId" ClientName="@ClientName" IsConnected="@IsConnected" ShowLabel="true" ShowResults="true" />
-    </section>
+    <div class="screens-card">
+        <LyCard Title="Screens" Flush="true">
+            <Actions>
+                <IdentifyDisplaysButton ClientId="@ClientId" ClientName="@ClientName" IsConnected="@IsConnected" ShowLabel="true"
+                                        OnResult="@(view => _identified = view)" />
+                <LyButton Icon="plus" OnClick="OpenAddProjectionDialog">Add screen</LyButton>
+            </Actions>
+            <ChildContent>
+                @if (!projectionSettings.Any())
+                {
+                    <LyEmptyState Icon="tv-minimal" Title="@(_loadFailed ? "Couldn't load this kiosk's screens" : _loaded ? "Nothing plays on this kiosk's screens yet" : "Loading…")" />
+                }
+                else
+                {
+                    <ul class="ly-list">
+                        @foreach (ClientProjectionSettings settings in projectionSettings.OrderBy(x => x.DisplayIndex))
+                        {
+                            string screen = DisplayIdentifyRules.ScreenTitle(settings.DisplayIndex);
 
-    <FluentStack Orientation="@Orientation.Horizontal" HorizontalAlignment="@HorizontalAlignment.Right" VerticalAlignment="@VerticalAlignment.Center" Margin="@Margin.Bottom2">
+                            <li class="ly-list-row screen-row" @key="settings.Id">
+                                <span class="screen-number" aria-hidden="true">@DisplayIdentifyRules.ScreenNumber(settings.DisplayIndex)</span>
+                                <div class="ly-list-main">
+                                    <span class="ly-list-title">@(settings.ProjectionProgram?.Name ?? "No show chosen")</span>
+                                    <span class="ly-list-meta">@screen@(settings.Width > 0 && settings.Height > 0 ? $", {settings.Width} × {settings.Height}" : null)</span>
+                                    <span class="ly-list-meta">@ScreenScheduleText.Describe(settings.ScheduleSlots)</span>
+                                </div>
+                                <div class="screen-actions">
+                                    <LyButton Size="LySize.Small" Icon="calendar-clock" AriaLabel="@($"Set times for {screen}")"
+                                              OnClick="@(() => OpenScheduleAsync(settings))">Set times</LyButton>
+                                    <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="trash" Title="Remove"
+                                              AriaLabel="@($"Remove the show on {screen}")"
+                                              OnClick="@(() => DeleteClientProjectionSettings(settings))" />
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+                @if (_identified is not null)
+                {
+                    <div class="screen-identify">
+                        <IdentifiedDisplays View="@_identified" ClientName="@ClientName" />
+                    </div>
+                }
+            </ChildContent>
+        </LyCard>
+    </div>
+}
+else if (ClientId != null)
+{
+    <div class="projection-tools">
         <FluentButton IconStart="new Icons.Regular.Size20.Add()" OnClick="OpenAddProjectionDialog">Add projection</FluentButton>
-    </FluentStack>
+        <IdentifyDisplaysButton ClientId="@ClientId" ClientName="@ClientName" IsConnected="@IsConnected" ShowLabel="true" ShowResults="true" />
+    </div>
 
-    <FluentStack>
-        <div class="client-projection-grid-wrapper">
-            <FluentDataGrid ShowHover="true" Items="@projectionSettings.OrderBy(x => x.DisplayIndex).AsQueryable()" GridTemplateColumns="1fr 1.4fr 1.2fr 1fr 0.6fr" Style="width: 100%;">
-                <ChildContent>
-                    <TemplateColumn Title="Screen">
-                        @DisplayIdentifyRules.ScreenTitle(context.DisplayIndex)
-                    </TemplateColumn>
-                    <PropertyColumn Property="x => x.ProjectionProgram!.Name" Title="Usual show" />
-                    <TemplateColumn Title="Schedule">
-                        <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.CalendarClock())"
-                                      OnClick="@(() => OpenScheduleAsync(context))">
-                            @(context.ScheduleSlots.Count(s => s.IsActive) is int n && n > 0 ? $"{n} {(n == 1 ? "time" : "times")}" : "Set times")
+    @* Rows rather than a FluentDataGrid: its fixed columns ran off the side of a phone. *@
+    @if (!projectionSettings.Any())
+    {
+        <p class="projection-empty">Nothing is set to play on this kiosk's screens yet.</p>
+    }
+    else
+    {
+        <ul class="projection-list">
+            @foreach (ClientProjectionSettings settings in projectionSettings.OrderBy(x => x.DisplayIndex))
+            {
+                string screen = DisplayIdentifyRules.ScreenTitle(settings.DisplayIndex);
+
+                <li class="projection-row" @key="settings.Id">
+                    <div class="projection-text">
+                        <span class="projection-screen">@screen</span>
+                        <span class="projection-show">@(settings.ProjectionProgram?.Name ?? "No show chosen")</span>
+                        @if (settings.Width > 0 && settings.Height > 0)
+                        {
+                            <span class="projection-size">@settings.Width × @settings.Height px</span>
+                        }
+                    </div>
+                    <div class="projection-actions">
+                        <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.CalendarClock())"
+                                      aria-label="@($"Schedule for {screen}")"
+                                      OnClick="@(() => OpenScheduleAsync(settings))">
+                            @ScheduleLabel(settings)
                         </FluentButton>
-                    </TemplateColumn>
-                    <TemplateColumn Title="Size">
-                        @context.Width x @context.Height px
-                    </TemplateColumn>
-                    <TemplateColumn Title="Delete">
-                        <FluentIcon Value="@(new Icons.Regular.Size20.BinRecycle())" OnClick="() => DeleteClientProjectionSettings(context.Id)"></FluentIcon>
-                    </TemplateColumn>
-                </ChildContent>
-                <LoadingContent>
-                    Loading...
-                </LoadingContent>
-                <EmptyContent>
-                    Nothing is set to play on this kiosk's screens yet.
-                </EmptyContent>
-            </FluentDataGrid>
-        </div>
-    </FluentStack>
+                        <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size20.Delete())"
+                                      Title="Remove projection" aria-label="@($"Remove the projection on {screen}")"
+                                      OnClick="@(() => DeleteClientProjectionSettings(settings))" />
+                    </div>
+                </li>
+            }
+        </ul>
+    }
 }
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public Guid? ClientId { get; set; }
 
+    /// <summary>A screen was added or removed, or its times changed.</summary>
     [Parameter]
-    public EventCallback UpdateClientCapabilities { get; set; }
+    public EventCallback Changed { get; set; }
 
     [Parameter]
     public string? ClientName { get; set; }
@@ -60,27 +112,52 @@
     [Parameter]
     public bool IsConnected { get; set; } = true;
 
+    private bool _loaded;
+    private bool _loadFailed;
+    private Guid? _loadedFor;
+    private DisplayIdentifyView? _identified;
     private IEnumerable<ClientProjectionSettings> projectionSettings = Array.Empty<ClientProjectionSettings>();
+
+    private static string ScheduleLabel(ClientProjectionSettings settings)
+    {
+        int count = settings.ScheduleSlots.Count(s => s.IsActive);
+
+        return count switch
+        {
+            0 => "Set times",
+            1 => "1 time",
+            _ => $"{count} times"
+        };
+    }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (ClientId != null)
+        // Only for another kiosk: the settings page draws this again with every box they change.
+        if (ClientId != _loadedFor)
         {
-            await RefreshCapabilities();
+            _loadedFor = ClientId;
+            _identified = null;
+
+            if (ClientId != null)
+            {
+                await RefreshCapabilities();
+            }
         }
     }
 
     public async Task RefreshCapabilities()
     {
         Result<IEnumerable<ClientProjectionSettings>> result = await _clientService.GetClientProjectionSettingsAsync(ClientId!.Value);
+        _loadFailed = !result.IsSuccess;
 
         if (result.IsSuccess)
         {
             projectionSettings = result.Data!;
+            _loaded = true;
         }
         else
         {
-            _toastService.ShowError($"Failed to load client projection settings, {result.Error}");
+            _toastService.ShowError($"Couldn't load the kiosk's screens: {result.Error}");
         }
     }
 
@@ -90,13 +167,14 @@
         {
             await _dialogService.ShowDialogAsync<AddNewProjectionDialog>(options =>
             {
-                options.Header.Title = "Add projection";
-                options.Width = "50%";
+                options.Header.Title = Look.IsNew ? "Add screen" : "Add projection";
+                options.Width = "min(640px, 95vw)";
                 options.Modal = true;
                 options.Parameters.Add(nameof(AddNewProjectionDialog.Content), ClientId.Value);
             });
 
             await RefreshCapabilities();
+            await Changed.InvokeAsync();
         }
     }
 
@@ -104,31 +182,43 @@
     {
         await _dialogService.ShowDialogAsync<Lanyard.App.Components.Shows.DisplayScheduleDialog>(options =>
         {
-            options.Header.Title = $"{DisplayIdentifyRules.ScreenTitle(settings.DisplayIndex)}: schedule";
+            options.Header.Title = $"Schedule for {DisplayIdentifyRules.ScreenTitle(settings.DisplayIndex)}";
             options.Width = "min(720px, 96vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(Lanyard.App.Components.Shows.DisplayScheduleDialog.SettingsId), settings.Id);
         });
 
         await RefreshCapabilities();
+        await Changed.InvokeAsync();
     }
 
-    private async Task DeleteClientProjectionSettings(Guid projectionSettingsId)
+    private async Task DeleteClientProjectionSettings(ClientProjectionSettings settings)
     {
-        Result<bool> result = await _clientService.DeleteClientProjectionSettingsAsync(projectionSettingsId);
+        DialogResult dialog = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
+        {
+            options.Header.Title = "Remove projection";
+            options.Width = "min(480px, 95vw)";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
+                $"Remove “{settings.ProjectionProgram?.Name ?? "the show"}” from {DisplayIdentifyRules.ScreenTitle(settings.DisplayIndex)}? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Remove");
+        });
+
+        if (dialog.Cancelled)
+        {
+            return;
+        }
+
+        Result<bool> result = await _clientService.DeleteClientProjectionSettingsAsync(settings.Id);
 
         if (result.IsSuccess)
         {
             await RefreshCapabilities();
-
-            if (projectionSettings.Any() == false)
-            {
-                await UpdateClientCapabilities.InvokeAsync();
-            }
+            await Changed.InvokeAsync();
         }
         else
         {
-            _toastService.ShowError($"An error occured when deleting the projection, {result.Error}");
+            _toastService.ShowError($"Couldn't remove the projection: {result.Error}");
         }
     }
 }

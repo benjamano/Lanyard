@@ -17,6 +17,29 @@
    the box growing awkwardly under the admin's cursor as they type. */
 .onboarding-editor-host ::deep .ql-editor {
     min-height: 220px;
+    font-family: var(--ly-font, inherit);
+}
+
+/* These two have no field of their own to carry a label, so they're drawn like one. */
+.onboarding-settings ::deep .onboarding-field-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+/* A subject line and a location name don't need the full width of a wide screen. */
+.onboarding-settings ::deep .onboarding-subject {
+    max-width: 560px;
+}
+
+.onboarding-settings ::deep .onboarding-location {
+    max-width: 320px;
+}
+
+@media (max-width: 767.98px) {
+    .onboarding-settings ::deep .onboarding-subject,
+    .onboarding-settings ::deep .onboarding-location {
+        max-width: none;
+    }
 }
 
 /* Quill's snow theme hardcodes a light toolbar/container (white background, near-black icons,

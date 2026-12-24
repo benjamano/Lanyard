@@ -87,13 +87,13 @@
                     }
                 </div>
                 <div class="day-presets">
-                    <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="@(() => days = ChecklistDays.EveryDay)">Every day</FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="@(() => days = ChecklistDays.Weekdays)">Weekdays</FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="@(() => days = ChecklistDays.Weekends)">Weekends</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="@(() => days = ChecklistDays.EveryDay)">Every day</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="@(() => days = ChecklistDays.Weekdays)">Weekdays</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="@(() => days = ChecklistDays.Weekends)">Weekends</FluentButton>
                 </div>
             </div>
 
-            <FluentCheckbox @bind-Value="onlyWhenOpen" Label="Skip days the location is closed (no opening hours that day)" />
+            <FluentCheckbox @bind-Value="onlyWhenOpen" Label="Skip days the location is closed" />
 
             <div class="editor-pair">
                 <FluentSelect TOption="RuleOption" TValue="string" Items="@ruleOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
@@ -109,37 +109,11 @@
                     <AnyTimePicker @bind-Value="dueTime" Label="Due by" />
                 }
             </div>
-            <div class="editor-hint">
-                @PreviewLabel
-                @if (SelectedRule is ChecklistDueRule.AfterOpening or ChecklistDueRule.BeforeClosing)
-                {
-                    <text> Uses this location's opening hours, which an Admin sets under Companies &amp; Locations.</text>
-                }
-            </div>
 
             <FluentSelect TOption="PositionOption" TValue="string" Items="@positionOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
                           @bind-Value="positionId" Label="Who can tick it" Width="100%" />
-            <div class="editor-hint">
-                Anyone on today's rota at this location can tick tasks, plus its Managers and Admins. Choose a position to limit it to people who hold it.
-            </div>
 
-            @if (Look.IsNew)
-            {
-                @* Settings save here; tasks save as each one is added or changed, so the bar
-                   only follows the screen once a setting has changed (or before it's created). *@
-                @if (ChecklistId is null)
-                {
-                    <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" />
-                    <LySaveBar AlwaysSticky="true" NewText="Not created yet" Saving="@isSaving" OnSave="@SaveAsync"
-                               SaveLabel="Create checklist" />
-                }
-                else
-                {
-                    <LySaveBar Dirty="@IsDirty" Saving="@isSaving" OnSave="@SaveAsync" OnDiscard="@Discard"
-                               SaveLabel="Save settings" DirtyText="Settings not saved" CleanText="Settings saved" />
-                }
-            }
-            else
+            @if (!Look.IsNew)
             {
             <div class="editor-actions">
                 <FluentButton Appearance="ButtonAppearance.Primary" Loading="@isSaving" OnClick="@SaveAsync">
@@ -148,6 +122,23 @@
             </div>
             }
         </section>
+
+        @if (Look.IsNew)
+        {
+            @* Settings save here; tasks save as each one is added or changed, so the bar
+               only follows the screen once a setting has changed (or before it's created). *@
+            @if (ChecklistId is null)
+            {
+                <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" />
+                <LySaveBar AlwaysSticky="true" NewText="Not created yet" Saving="@isSaving" OnSave="@SaveAsync"
+                           SaveLabel="Create checklist" />
+            }
+            else
+            {
+                <LySaveBar Dirty="@IsDirty" Saving="@isSaving" OnSave="@SaveAsync" OnDiscard="@Discard"
+                           SaveLabel="Save settings" DirtyText="Settings not saved" CleanText="Settings saved" />
+            }
+        }
 
         @if (ChecklistId is not null)
         {
@@ -160,7 +151,7 @@
 
                 @if (tasks.Count == 0)
                 {
-                    <FluentText Class="editor-hint">No tasks yet. Add them in the order they're done.</FluentText>
+                    <FluentText Class="editor-hint">No tasks yet</FluentText>
                 }
                 else
                 {
@@ -261,10 +252,6 @@
     private string ListLink => $"/manage/checklists?location={locationId}";
 
     private ChecklistDueRule SelectedRule => Enum.TryParse(dueRule, out ChecklistDueRule rule) ? rule : ChecklistDueRule.None;
-
-    private string PreviewLabel => (days & ChecklistDays.EveryDay) == ChecklistDays.None
-        ? "Choose at least one day."
-        : $"Runs: {ChecklistRules.DaysLabel(days)}. Due: {ChecklistRules.DueLabel(Draft())}.";
 
     protected override async Task OnParametersSetAsync()
     {

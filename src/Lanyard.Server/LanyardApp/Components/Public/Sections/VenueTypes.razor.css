@@ -23,10 +23,3 @@
 .venue-type ::deep svg {
     color: var(--colorBrandForeground1);
 }
-
-.venue-types-note {
-    margin: 16px 0 0;
-    max-width: 720px;
-    color: var(--colorNeutralForeground2);
-    line-height: 1.55;
-}

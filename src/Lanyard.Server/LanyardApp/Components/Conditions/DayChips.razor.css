@@ -1,0 +1,56 @@
+/* Matches the day buttons in the checklist editor. */
+.day-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+
+.day-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.day-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.day-chip {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 22px;
+    border: 1px solid var(--colorNeutralStroke1);
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+    font: inherit;
+    cursor: pointer;
+}
+
+.day-chip.is-on {
+    background: var(--colorBrandBackground);
+    border-color: var(--colorBrandBackground);
+    color: var(--colorNeutralForegroundOnBrand);
+}
+
+.day-chip:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 2px;
+}
+
+/* On a phone the seven days share one row evenly. */
+@media (max-width: 767.98px) {
+    .day-chips {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 4px;
+    }
+
+    .day-chip {
+        min-width: 0;
+        padding: 0;
+        font-size: 0.8125rem;
+    }
+}

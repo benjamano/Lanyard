@@ -26,21 +26,36 @@
     }
     else if (courses.Count == 0)
     {
-        <FluentText>No courses exist yet.</FluentText>
+        <FluentText>No courses yet. <a href="/manage/training/courses">Add a course</a></FluentText>
     }
     else
     {
-        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Class="mt-2">
+        <div class="auto-assign-head" aria-hidden="true">
+            <span>Course</span>
+            <span>Assign to new staff</span>
+        </div>
+        <ul class="auto-assign-list" aria-label="Courses assigned to new staff">
             @foreach (Course course in courses)
             {
                 @* A course shared from a sibling location is listed (read access) but the save
                    behind this toggle is rejected server-side, so don't offer the switch. *@
-                <FluentSwitch Value="@course.AutoAssignOnUserCreation"
-                              ValueChanged="@((bool v) => ToggleAutoAssignAsync(course, v))"
-                              Disabled="@(!CanWrite(course))"
-                              Label="@(CanWrite(course) ? course.Name : $"{course.Name} (shared - owned by another location)")" />
+                <li @key="course.Id" class="auto-assign-row">
+                    <span class="auto-assign-course">
+                        <span class="auto-assign-name">@course.Name</span>
+                        @if (!CanWrite(course))
+                        {
+                            <span class="auto-assign-owner">Owned by another location</span>
+                        }
+                    </span>
+                    <span class="auto-assign-switch">
+                        <FluentSwitch Value="@course.AutoAssignOnUserCreation"
+                                      ValueChanged="@((bool v) => ToggleAutoAssignAsync(course, v))"
+                                      Disabled="@(!CanWrite(course))"
+                                      AriaLabel="@($"Assign {course.Name} to new staff")" />
+                    </span>
+                </li>
             }
-        </FluentStack>
+        </ul>
     }
 </div>
 
@@ -79,7 +94,7 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load courses: {result.Error}");
+            _toastService.ShowError($"Couldn't load courses: {result.Error}");
             courses = [];
         }
         else
@@ -128,7 +143,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to update auto-assign rule: {result.Error}");
+            _toastService.ShowError($"Couldn't update auto-assign rule: {result.Error}");
             course.AutoAssignOnUserCreation = !newValue;
             return;
         }

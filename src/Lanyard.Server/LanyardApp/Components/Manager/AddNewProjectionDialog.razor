@@ -12,17 +12,14 @@
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="@(new Icons.Regular.Size24.ProjectionScreenText())" />
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">
-                @(steps.Count() <= currentStepIndex ? "Finish" : steps[currentStepIndex])
+                @steps[currentStepIndex]
             </FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         @if (currentStepIndex == 0)
         {
-            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
-                <FluentText>Not sure which screen is which? Identify displays shows each screen's number on the screen itself for a few seconds.</FluentText>
-                <IdentifyDisplaysButton ClientId="@Content" ShowLabel="true" />
-            </FluentStack>
+            <IdentifyDisplaysButton ClientId="@Content" ShowLabel="true" />
             <FluentDataGrid ShowHover="true" Items="@projectionSettings.AsQueryable()" GridTemplateColumns="auto 1fr 1fr 1fr">
                 <SelectColumn SelectAll="true" OnSelect="@(x=> UpdateSelectedScreen(x.Item))" Property="@(x=> x == selectedScreen)" TGridItem="ClientAvailableScreen" SelectMode="DataGridSelectMode.Single" SelectFromEntireRow="true"></SelectColumn>
                 <TemplateColumn Title="Screen">
@@ -30,7 +27,7 @@
                 </TemplateColumn>
                 <PropertyColumn Property="x => x.Name" Title="Screen name" />
                 <TemplateColumn Title="Size">
-                    @context.Width x @(context.Height)px
+                    @context.Width × @context.Height px
                 </TemplateColumn>
             </FluentDataGrid>
         }
@@ -40,12 +37,12 @@
                 <EditForm Model="newClientProjectionSettings">
                     <DataAnnotationsValidator />
                     <FluentValidationSummary />
-                    <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Left">
+                    <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Left" Wrap="true">
                         <FluentCheckbox Class="mb-2" @bind-Value="newClientProjectionSettings.RepeatInfinitely">
                             Repeat infinitely
                         </FluentCheckbox>
                         <FluentCheckbox Class="mb-2" @bind-Value="newClientProjectionSettings.IsDarkTheme">
-                            Dark mode theme
+                            Dark theme
                         </FluentCheckbox>
                         <AuthorizeView Roles="Admin" Context="_context">
                             <Authorized>
@@ -57,7 +54,7 @@
                     </FluentStack>
 
                     <FluentTextInput @bind-Value="_repeatNumberStr"
-                                     Label="Repeat Number of Times (0 for run once)"
+                                     Label="Times to repeat"
                                      TextInputType="TextInputType.Number"
                                      Appearance="TextInputAppearance.Outline"
                                      Disabled="@newClientProjectionSettings.RepeatInfinitely" />
@@ -67,15 +64,13 @@
                             <FluentTextInput @bind-Value="_widthStr"
                                              Label="Width"
                                              TextInputType="TextInputType.Number"
-                                             Appearance="TextInputAppearance.Outline"
-                                             Required="true" />
+                                             Appearance="TextInputAppearance.Outline" />
                         </div>
                         <div>
                             <FluentTextInput @bind-Value="_heightStr"
                                              Label="Height"
                                              TextInputType="TextInputType.Number"
-                                             Appearance="TextInputAppearance.Outline"
-                                             Required="true" />
+                                             Appearance="TextInputAppearance.Outline" />
                         </div>
                     </FluentStack>
                 </EditForm>
@@ -90,7 +85,7 @@
                 </FluentDataGrid>
 
                 <FluentStack HorizontalAlignment="HorizontalAlignment.Right">
-                    <a href="/manage/shows" target="_blank" style="text-decoration: none">
+                    <a href="/manage/shows" target="_blank" class="text-decoration-none">
                         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.FormNew()">
                             Make a show
                         </FluentButton>
@@ -102,13 +97,13 @@
         {
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
                 <FluentCard Appearance="CardAppearance.Subtle">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Screen selection</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Screen</FluentText>
                     @if (selectedScreen is not null)
                     {
                         <FluentStack>
-                            <FluentText>Display Number: @selectedScreen.Index</FluentText>
+                            <FluentText>@DisplayIdentifyRules.ScreenTitle(selectedScreen.Index)</FluentText>
                             <FluentText>Screen name: @selectedScreen.Name</FluentText>
-                            <FluentText>Resolution: @selectedScreen.Width x @selectedScreen.Height px</FluentText>
+                            <FluentText>Resolution: @selectedScreen.Width × @selectedScreen.Height px</FluentText>
                         </FluentStack>
                     }
                     else
@@ -120,32 +115,38 @@
                 <FluentCard Appearance="CardAppearance.Subtle">
                     <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Screen settings</FluentText>
                     <FluentStack>
-                        <FluentText>Full Screen: @(newClientProjectionSettings.IsFullScreen ? "Yes" : "No")</FluentText>
+                        <FluentText>Full screen: @(newClientProjectionSettings.IsFullScreen ? "Yes" : "No")</FluentText>
                         <FluentText>Borderless: @(newClientProjectionSettings.IsBorderless ? "Yes" : "No")</FluentText>
-                        <FluentText>Width: @selectedScreen?.Width</FluentText>
-                        <FluentText>Height: @selectedScreen?.Height</FluentText>
+                        <FluentText>Width: @newClientProjectionSettings.Width</FluentText>
+                        <FluentText>Height: @newClientProjectionSettings.Height</FluentText>
                     </FluentStack>
                 </FluentCard>
 
                 <FluentCard Appearance="CardAppearance.Subtle">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Projection program</FluentText>
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Show</FluentText>
                     @if (newClientProjectionSettings.ProjectionProgram is not null)
                     {
                         <FluentText>Name: @newClientProjectionSettings.ProjectionProgram.Name</FluentText>
-                        <FluentText>Description: @newClientProjectionSettings.ProjectionProgram.Description</FluentText>
+                        @if (!string.IsNullOrWhiteSpace(newClientProjectionSettings.ProjectionProgram.Description))
+                        {
+                            <FluentText>Description: @newClientProjectionSettings.ProjectionProgram.Description</FluentText>
+                        }
                     }
                     else
                     {
-                        <FluentText>No program selected.</FluentText>
+                        <FluentText>No show selected.</FluentText>
                     }
                 </FluentCard>
             </FluentStack>
         }
     </ChildContent>
     <ActionTemplate>
-        <FluentButton OnClick="HandleGoBack" Loading="@isCreating" Disabled="@previousButtonIsDisabled" IconStart="new Icons.Regular.Size20.ArrowPrevious()">Previous</FluentButton>
-        <FluentButton OnClick="HandleNextPage" Loading="@isCreating" Disabled="@nextButtonIsDisabled" IconStart="new Icons.Regular.Size20.ArrowNext()">@nextButtonText</FluentButton>
-        <FluentButton OnClick="CancelDialog" Loading="@isCreating" IconStart="new Icons.Regular.Size20.CalendarCancel()">Cancel</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="HandleNextPage" Loading="@isCreating" Disabled="@nextButtonIsDisabled">@nextButtonText</FluentButton>
+        @if (!previousButtonIsDisabled)
+        {
+            <FluentButton OnClick="HandleGoBack" Disabled="@isCreating">Previous</FluentButton>
+        }
+        <FluentButton OnClick="CancelDialog" Disabled="@isCreating">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -171,9 +172,9 @@
     private List<string> steps = new()
     {
         "Select screen",
-        "Configure screen settings",
-        "Select projection program",
-        "Review and confirm"
+        "Screen settings",
+        "Select show",
+        "Review"
     };
 
     private string nextButtonText = "Next";
@@ -193,7 +194,7 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load projection settings, {result.Error}");
+            _toastService.ShowError($"Couldn't load the kiosk's screens: {result.Error}");
             await CancelDialog();
         }
 
@@ -205,7 +206,7 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load projection programs, {programResult.Error}");
+            _toastService.ShowError($"Couldn't load the shows: {programResult.Error}");
             await CancelDialog();
         }
     }
@@ -257,7 +258,7 @@
             return;
         }
 
-        nextButtonText = currentStepIndex == steps.Count - 1 ? "Finish" : "Next";
+        nextButtonText = currentStepIndex == steps.Count - 1 ? "Save" : "Next";
         previousButtonIsDisabled = false;
 
         await HandleCurrentStep();
@@ -305,7 +306,7 @@
         }
         else
         {
-            _toastService.ShowError($"An error occured, {addResult.Error}");
+            _toastService.ShowError($"Couldn't add the projection: {addResult.Error}");
             isCreating = false;
         }
     }

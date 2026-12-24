@@ -16,17 +16,11 @@
     <ChildContent>
         <div class="fixture-manager">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px">
-                @if (!Look.IsNew)
-                {
-                <FluentText Size="TextSize.Size300">
-                    Fixtures map a starting channel to a kind of light, so the preview can show it as a coloured light and Lanyard knows which channels it uses. Pick a generic type, or find your exact light in the Open Fixture Library.
-                </FluentText>
-                }
-
                 <FluentCard Appearance="CardAppearance.Subtle" Padding="@Padding.All3" Class="fixture-add-card">
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
                         <div class="fixture-form-row">
-                            <FluentTextInput Label="Name" Value="@newName" ValueChanged="@(v => newName = v)" Immediate="true" Class="fixture-name-input" />
+                            <FluentTextInput Label="Name" Value="@newName" ValueChanged="@(v => { newName = v; nameError = null; })" Immediate="true" Class="fixture-name-input"
+                                             Message="@nameError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
                             <FluentNumberInput TValue="int" Label="Start channel" Value="@newStartChannel" ValueChanged="@(v => newStartChannel = v)" Min="1" Max="512" Width="120px" />
                         </div>
 
@@ -57,7 +51,7 @@
                                         </FluentButton>
                                         @if (selectedSavedMode.Definition?.CompanyId != null)
                                         {
-                                            <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size16.Delete())"
+                                            <FluentButton Appearance="ButtonAppearance.Transparent" Class="danger-button" IconStart="@(new Icons.Regular.Size16.Delete())"
                                                           OnClick="@(() => DeleteDefinitionAsync(selectedSavedMode.Definition))">
                                                 Delete type
                                             </FluentButton>
@@ -67,15 +61,10 @@
                                 break;
 
                             case FixtureSource.Custom:
-                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
-                                    <FluentText Size="TextSize.Size200" Class="fixture-footprint-hint">
-                                        For a light that isn't in the library: list its channels from the manual and say what each one does. It's saved under Saved types for next time.
-                                    </FluentText>
-                                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Wrench())"
-                                                  OnClick="@(() => OpenCustomFixtureEditorAsync(null))">
-                                        Create a fixture type
-                                    </FluentButton>
-                                </FluentStack>
+                                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Wrench())"
+                                              OnClick="@(() => OpenCustomFixtureEditorAsync(null))">
+                                    Create a fixture type
+                                </FluentButton>
                                 break;
 
                             case FixtureSource.Library:
@@ -84,9 +73,6 @@
 
                             case FixtureSource.File:
                                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
-                                    <FluentText Size="TextSize.Size200" Class="fixture-footprint-hint">
-                                        For a light that isn't in the list yet: download its fixture file (the "Open Fixture Library JSON" format) from open-fixture-library.org and add it here.
-                                    </FluentText>
                                     <FluentTextInput Label="Manufacturer" Value="@uploadManufacturer" ValueChanged="@(v => uploadManufacturer = v)" Immediate="true" Class="fixture-name-input" />
                                     <div class="fixture-upload">
                                         <FluentInputFile Id="ofl-fixture-upload" Mode="InputFileMode.Stream" Multiple="false"
@@ -95,7 +81,7 @@
                                                          OnFileUploaded="@OnFixtureFileUploadedAsync">
                                             <ChildContent>
                                                 <label for="ofl-fixture-upload">
-                                                    @(string.IsNullOrWhiteSpace(uploadManufacturer) ? "Enter the manufacturer first." : "Choose a .json fixture file, or drag it here.")
+                                                    @(string.IsNullOrWhiteSpace(uploadManufacturer) ? "Enter the manufacturer first" : "Choose a .json fixture file")
                                                 </label>
                                             </ChildContent>
                                         </FluentInputFile>
@@ -109,7 +95,7 @@
                             <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
                                 <FluentButton IconStart="new Icons.Regular.Size20.AddCircle()"
                                               Appearance="ButtonAppearance.Primary"
-                                              Disabled="@(string.IsNullOrWhiteSpace(newName) || isSaving || NewChannelCount == null || RunsPastUniverse(newStartChannel, NewChannelCount.Value))"
+                                              Disabled="@isSaving"
                                               OnClick="CreateFixture">
                                     Add fixture
                                 </FluentButton>
@@ -118,6 +104,10 @@
                                     <FluentText Size="TextSize.Size200" Class="@(RunsPastUniverse(newStartChannel, newCount) ? "fixture-footprint-hint fixture-footprint-hint-error" : "fixture-footprint-hint")">
                                         @FootprintHint(newStartChannel, newCount)
                                     </FluentText>
+                                }
+                                else if (typeError != null)
+                                {
+                                    <FluentText Size="TextSize.Size200" Class="fixture-footprint-hint-error">@typeError</FluentText>
                                 }
                             </FluentStack>
                         }
@@ -130,7 +120,7 @@
                 }
                 else if (fixtures.Count == 0)
                 {
-                    <FluentText Size="TextSize.Size400">No fixtures yet. Add one above to preview it as a light.</FluentText>
+                    <FluentText Size="TextSize.Size400">No fixtures yet</FluentText>
                 }
                 else
                 {
@@ -142,7 +132,8 @@
                                 {
                                     <div class="fixture-list-body">
                                         <div class="fixture-form-row">
-                                            <FluentTextInput Label="Name" Value="@editName" ValueChanged="@(v => editName = v)" Immediate="true" Class="fixture-name-input" />
+                                            <FluentTextInput Label="Name" Value="@editName" ValueChanged="@(v => { editName = v; editNameError = null; })" Immediate="true" Class="fixture-name-input"
+                                                             Message="@editNameError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
                                             <FluentNumberInput TValue="int" Label="Start channel" Value="@editStartChannel" ValueChanged="@(v => editStartChannel = v)" Min="1" Max="512" Width="120px" />
                                             <FluentSelect TOption="Guid" TValue="Guid" Label="Type" @bind-Value="editModeId" Class="fixture-type-select">
                                                 @foreach (DmxFixtureMode mode in ModeChoicesFor(fixture))
@@ -167,7 +158,7 @@
                                     <div class="fixture-list-body">
                                         <span class="fixture-list-name">@fixture.Name</span>
                                         <span class="fixture-list-meta">
-                                            @ChannelRange(fixture) · @FixtureDescription(fixture)
+                                            @ChannelRange(fixture), @FixtureDescription(fixture)
                                         </span>
                                         @if (problem != null)
                                         {
@@ -190,14 +181,11 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CloseAsync">Close</FluentButton>
+        <FluentButton OnClick="CloseAsync">Close</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
 @code {
-    [CascadingParameter]
-    private UiPreference Look { get; set; } = new(false);
-
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }
 
@@ -231,11 +219,14 @@
 
     private string newName = string.Empty;
     private int newStartChannel = 1;
+    private string? nameError;
+    private string? typeError;
     private Guid newModeId = BuiltInDmxFixtureDefinitions.RgbModeId;
 
     private Guid? editingFixtureId;
     private string editName = string.Empty;
     private int editStartChannel = 1;
+    private string? editNameError;
     private Guid editModeId = BuiltInDmxFixtureDefinitions.RgbModeId;
 
     protected override async Task OnInitializedAsync()
@@ -261,6 +252,7 @@
     // before would leave Add enabled for a fixture the picker no longer shows.
     private void OnSourceChanged(FixtureSource source)
     {
+        typeError = null;
         if (source != newSource)
         {
             librarySelection = null;
@@ -275,7 +267,7 @@
 
         if (!result.IsSuccess || result.Data == null)
         {
-            _toastService.ShowError($"Failed to load fixture types: {result.Error}");
+            _toastService.ShowError($"Couldn't load fixture types: {result.Error}");
             return;
         }
 
@@ -302,7 +294,7 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load fixtures: {result.Error}");
+            _toastService.ShowError($"Couldn't load fixtures: {result.Error}");
 
             fixtures = [];
         }
@@ -312,7 +304,16 @@
 
     private async Task CreateFixture()
     {
-        if (string.IsNullOrWhiteSpace(newName) || isSaving)
+        if (isSaving)
+        {
+            return;
+        }
+
+        nameError = string.IsNullOrWhiteSpace(newName) ? "Enter a name." : null;
+        typeError = NewChannelCount == null ? "Choose a fixture and its mode." : null;
+
+        // Running past channel 512 is already said, in red, beside the button.
+        if (nameError != null || NewChannelCount is not int newCount || RunsPastUniverse(newStartChannel, newCount))
         {
             return;
         }
@@ -356,7 +357,7 @@
             }
             else
             {
-                _toastService.ShowError($"Failed to add fixture: {result.Error}");
+                _toastService.ShowError($"Couldn't add fixture: {result.Error}");
             }
         }
         finally
@@ -382,7 +383,7 @@
 
         if (!imported.IsSuccess || imported.Data == null)
         {
-            _toastService.ShowError($"Failed to add {librarySelection.Manufacturer} {librarySelection.Model}: {imported.Error}");
+            _toastService.ShowError($"Couldn't add {librarySelection.Manufacturer} {librarySelection.Model}: {imported.Error}");
             return null;
         }
 
@@ -466,10 +467,11 @@
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Delete fixture type";
-            options.Width = "450px";
+            options.Width = "min(450px, calc(100vw - 32px))";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete {definition.Manufacturer} {definition.Model} from your saved types? Fixtures already using it must be changed first.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete “{definition.Manufacturer} {definition.Model}” from your saved types? Fixtures already using it must be changed first.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -488,12 +490,13 @@
         await LoadSavedModes();
         newModeId = BuiltInDmxFixtureDefinitions.RgbModeId;
 
-        _toastService.ShowSuccess($"{definition.Manufacturer} {definition.Model} deleted.");
+        _toastService.ShowSuccess($"Deleted “{definition.Manufacturer} {definition.Model}”.");
     }
 
     private void StartEditing(DmxFixture fixture)
     {
         editingFixtureId = fixture.Id;
+        editNameError = null;
         editName = fixture.Name;
         editStartChannel = fixture.StartChannel;
         editModeId = fixture.FixtureModeId;
@@ -507,6 +510,13 @@
         if (fixture == null || isSaving)
         {
             editingFixtureId = null;
+
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(editName))
+        {
+            editNameError = "Enter a name.";
 
             return;
         }
@@ -542,7 +552,7 @@
             }
             else
             {
-                _toastService.ShowError($"Failed to update fixture: {result.Error}");
+                _toastService.ShowError($"Couldn't update fixture: {result.Error}");
             }
         }
         finally
@@ -569,10 +579,10 @@
         DialogResult dialogResult = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Channels already in use";
-            options.Width = "450px";
+            options.Width = "min(450px, calc(100vw - 32px))";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"This fixture would share channels with {names}. Both fixtures will respond to the same channels. Patch it anyway?");
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Patch anyway");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"This fixture would share channels with {names}. Both fixtures will respond to the same channels. Add it anyway?");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Add anyway");
         });
 
         return !dialogResult.Cancelled && dialogResult.Value is true ? true : null;
@@ -583,10 +593,11 @@
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Delete fixture";
-            options.Width = "450px";
+            options.Width = "min(450px, calc(100vw - 32px))";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Are you sure you want to delete '{fixture.Name}'? This action cannot be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete “{fixture.Name}”? This can't be undone.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (!result.Cancelled && result.Value is true)
@@ -597,11 +608,11 @@
             {
                 fixtures.Remove(fixture);
 
-                _toastService.ShowSuccess($"Fixture '{fixture.Name}' deleted.");
+                _toastService.ShowSuccess($"Deleted “{fixture.Name}”.");
             }
             else
             {
-                _toastService.ShowError($"Failed to delete fixture '{fixture.Name}': {deleteResult.Error}");
+                _toastService.ShowError($"Couldn't delete fixture “{fixture.Name}”: {deleteResult.Error}");
             }
         }
     }
@@ -616,7 +627,7 @@
         savedModes.FirstOrDefault(m => m.Id == modeId)
         ?? fixtures.Select(f => f.FixtureMode).FirstOrDefault(m => m?.Id == modeId);
 
-    // "RGB (3 ch)" for the generic types, "Cameo Flat Pro 18 · 5-channel (5 ch)" otherwise.
+    // "RGB (3 ch)" for the generic types, "Cameo Flat Pro 18, 5-channel (5 ch)" otherwise.
     private static string ModeLabel(DmxFixtureMode mode)
     {
         DmxFixtureDefinition? definition = mode.Definition
@@ -627,7 +638,7 @@
             return $"{definition?.Model ?? mode.Name} ({mode.ChannelCount} ch)";
         }
 
-        return $"{definition.Manufacturer} {definition.Model} · {mode.Name} ({mode.ChannelCount} ch)";
+        return $"{definition.Manufacturer} {definition.Model}, {mode.Name} ({mode.ChannelCount} ch)";
     }
 
     private static string FixtureDescription(DmxFixture fixture)
@@ -644,7 +655,7 @@
             return ModeLabel(fixture.FixtureMode);
         }
 
-        return $"{definition.Manufacturer} {definition.Model} · {fixture.FixtureMode.Name}";
+        return $"{definition.Manufacturer} {definition.Model}, {fixture.FixtureMode.Name}";
     }
 
     private static int ChannelCount(DmxFixture fixture) => fixture.FixtureMode?.ChannelCount ?? 1;

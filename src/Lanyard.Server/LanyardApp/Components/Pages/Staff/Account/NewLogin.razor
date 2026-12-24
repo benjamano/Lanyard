@@ -1,3 +1,5 @@
+@implements IDisposable
+
 @inject NavigationManager Navigation
 @inject IThemeService ThemeService
 @inject IJSRuntime JSRuntime
@@ -9,35 +11,20 @@
 
 @if (IsApp == true)
 {
-    @* The iPhone and Android app's own first run: a welcome, then "Where do you work?", then sign-in
-       in the company's colour. Same form and same endpoint as the browser page below. *@
+    @* The iPhone and Android app's own first run: the companies to choose from, then sign-in in the
+       company's colour. After that it opens on the sign-in of the company it last used.
+       Same form and same endpoint as the browser page below. *@
     <div class="app-fr" style="@($"--app-co: {SignInColour}; --app-on-co: {BrandConstants.ReadableTextOn(SignInColour)}")">
-        @if (CompanyId is null && !_choosing)
-        {
-            <section class="app-welcome">
-                <div class="app-welcome-hero">
-                    <span class="app-welcome-tile"><LyMark /></span>
-                    <span class="app-welcome-wordmark" role="img" aria-label="Lanyard">Lan<LyMark Class="ly-wordmark-l" />ard</span>
-                    <p>Your shifts, training and team chat, in one place.</p>
-                </div>
-                @if (!string.IsNullOrEmpty(ErrorMessage))
-                {
-                    <LyAlert Tone="LyTone.Danger" Class="login-alert app-welcome-alert">@ErrorMessage</LyAlert>
-                }
-                <div class="app-welcome-actions">
-                    <button type="button" class="app-btn app-btn-light" @onclick="StartSignIn">Sign in</button>
-                </div>
-            </section>
-        }
-        else if (CompanyId is null)
+        @if (CompanyId is null)
         {
             <section class="app-picker">
-                <button type="button" class="app-back" disabled="@(_flooding is not null)" @onclick="() => _choosing = false">
-                    <LyIcon Name="chevron-left" Size="18" />
-                    Back
-                </button>
-                <h1 class="app-title">Where do you work?</h1>
-                <p class="app-sub">Pick your company. You'll only need to do this once.</p>
+                <span class="app-wordmark" role="img" aria-label="Lanyard">Lan<LyMark Class="ly-wordmark-l" />ard</span>
+                <h1 class="app-title">Choose your company</h1>
+
+                @if (RequestedCompanyRejected)
+                {
+                    <LyAlert Tone="LyTone.Warning" Class="login-alert">@CompanyGoneMessage</LyAlert>
+                }
 
                 @if (!string.IsNullOrEmpty(ErrorMessage))
                 {
@@ -77,7 +64,7 @@
                                 {
                                     <span class="app-co-logo" aria-hidden="true" style="@($"background:{colour};color:{BrandConstants.ReadableTextOn(colour)}")">@CompanyInitials(company.Name)</span>
                                 }
-                                @* Fixed with no offsets, so it starts where the logo is and grows to fill the screen. *@
+                                @* Starts over the logo and grows to fill the screen. *@
                                 <span class="app-flood" style="@($"background:{colour}")" aria-hidden="true"></span>
                                 <span class="app-co-name">@company.Name</span>
                                 <LyIcon Name="chevron-right" Size="16" Class="app-co-chevron" />
@@ -86,7 +73,7 @@
                         }
                         @if (!ShownCompanies.Any())
                         {
-                            <p class="app-sub">No company called "@_search.Trim()". Check the spelling, or ask your manager.</p>
+                            <p class="app-sub">No company called "@_search.Trim()".</p>
                         }
                     }
                 </div>
@@ -95,35 +82,15 @@
         else
         {
             <section class="app-signin">
-                <header class="app-band">
-                    <button type="button" class="app-back" @onclick="ChangeCompany">
-                        <LyIcon Name="chevron-left" Size="18" />
-                        Change company
-                    </button>
-                    <div class="app-brandrow">
-                        @if (SelectedLogoUrl is not null)
-                        {
-                            <span class="app-co-logo app-co-logo-lg has-image">
-                                <img src="@SelectedLogoUrl" alt="" onerror="this.style.display='none'" />
-                            </span>
-                        }
-                        else if (SelectedBranding is not null)
-                        {
-                            <span class="app-co-logo app-co-logo-lg is-on-band">@CompanyInitials(SelectedBranding.Name)</span>
-                        }
-                        <span class="app-brand-text">
-                            <span class="app-band-wordmark" role="img" aria-label="Lanyard">Lan<LyMark Class="ly-wordmark-l" />ard</span>
-                            <span class="app-band-name">@(SelectedBranding?.Name ?? "Sign in")</span>
-                        </span>
-                    </div>
-                </header>
+                <AppSignInBand Name="@SelectedBranding?.Name" LogoUrl="@SelectedLogoUrl"
+                               BackLabel="Change company" OnBack="ChangeCompany" />
                 <div class="app-signin-body">
                     @if (!string.IsNullOrEmpty(ErrorMessage))
                     {
                         <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
                     }
                     @SignInForm
-                    <p class="app-fineprint">Forgot your password? Ask your manager to send you a reset email.</p>
+                    <p class="app-fineprint">Your manager can send you a password reset email.</p>
                 </div>
             </section>
         }
@@ -133,9 +100,13 @@ else if (CompanyId is null)
 {
     <AuthPageShell Title="Sign in" Subtitle="Choose your company to continue.">
         <ChildContent>
+            @if (RequestedCompanyRejected)
+            {
+                <div><LyAlert Tone="LyTone.Warning" Class="login-alert">@CompanyGoneMessage</LyAlert></div>
+            }
             @if (!string.IsNullOrEmpty(ErrorMessage))
             {
-                <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
+                <div><LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert></div>
             }
 
             <div class="company-picker" role="list">
@@ -185,7 +156,7 @@ else
         <ChildContent>
             @if (!string.IsNullOrEmpty(ErrorMessage))
             {
-                <LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert>
+                <div><LyAlert Tone="LyTone.Danger" Class="login-alert">@ErrorMessage</LyAlert></div>
             }
 
             @SignInForm
@@ -202,6 +173,14 @@ else
 
     [SupplyParameterFromQuery(Name = "company")]
     public int? CompanyId { get; set; }
+
+    // App only: the list of companies, asked for with Change company (/login?choose=1). Without it the
+    // app goes on to the company this phone last used.
+    [SupplyParameterFromQuery(Name = ChooseQueryName)]
+    public string? ChooseQuery { get; set; }
+
+    private const string ChooseQueryName = "choose";
+    private const string CompanyGoneMessage = "That company is no longer on Lanyard.";
 
     // This page prerenders, then initialises again on the interactive circuit. The company picker
     // list, or the chosen company's branding and locations, are carried across from the prerender
@@ -259,6 +238,11 @@ else
     private bool _passkeysChecked;
     private bool _passkeyBusy;
     private string? _passkeyMessage;
+    private bool _passkeyCancelled;
+
+    // Required fields left empty when Sign in was pressed, by name (see FormFieldErrors).
+    private const string LocationField = "locationId";
+    private readonly HashSet<string> _missing = [];
 
     private string BackLinkHref => BuildLoginUrl(null);
 
@@ -270,15 +254,26 @@ else
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool? IsApp { get; set; }
 
+    // After a failed attempt: the username and location that were typed (SignInRetryCookie), so the
+    // form doesn't come back empty. Read from the request while prerendering, like IsApp.
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? RetryUsername { get; set; }
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public int? RetryLocationId { get; set; }
+
     // The company this phone last signed in to (the cookie picking one on this page sets), so the
-    // app's Sign in button goes straight back to it and "Where do you work?" is only asked once.
+    // app opens on its sign-in and the company is only chosen once.
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public int? RememberedCompanyId { get; set; }
 
-    // App only: past the welcome screen and on "Where do you work?".
-    private bool _choosing;
     private string _search = string.Empty;
     private int? _flooding;
+    private bool _disposed;
+
+    // The next step is the same page at the same address, so nothing else puts it back at its top.
+    private bool _scrollToTop;
+
     private string? _floodColour;
 
     // Big lists get a search box; two or three companies don't need one.
@@ -309,6 +304,13 @@ else
         {
             IsApp = LanyardAppWelcome.IsLanyardApp(HttpContext.Request.Headers.UserAgent.ToString());
             RememberedCompanyId = int.TryParse(HttpContext.Request.Cookies[AppInstallLinks.CompanyCookieName], out int remembered) ? remembered : null;
+
+            // Only straight after a failure: the cookie outlives the error by a few minutes.
+            Lanyard.Application.Services.Authentication.SignInRetryCookie.Retry? retry = string.IsNullOrEmpty(ErrorMessage)
+                ? null
+                : Lanyard.Application.Services.Authentication.SignInRetryCookie.Read(HttpContext.Request);
+            RetryUsername = retry?.Username;
+            RetryLocationId = retry?.LocationId;
         }
 
         if (StateLoaded && LoadedForCompanyId == CompanyId)
@@ -319,6 +321,8 @@ else
             {
                 CompanyId = null;
             }
+
+            ApplyRetryLocation();
 
             _pendingThemeColor = CompanyId is null
                 ? BrandConstants.PrimaryColorHex
@@ -338,11 +342,26 @@ else
         SelectedBranding = null;
         BackgroundImageUrl = null;
 
+        // Nor what went wrong on the previous company's form, or the location picked on it.
+        _selectedLocationId = null;
+        _missing.Clear();
+        _passkeyMessage = null;
+        _passkeyCancelled = false;
+
         if (CompanyId is null)
         {
             StateLoaded = await LoadCompanyOptionsAsync();
             LoadedForCompanyId = null;
             _pendingThemeColor = BrandConstants.PrimaryColorHex;
+
+            // App: on to the company this phone last used, if it's still listed. In place of this
+            // address, so the phone's back button doesn't return here only to be sent on again.
+            if (IsApp == true && string.IsNullOrEmpty(ChooseQuery)
+                && CompanyOptions.Any(x => x.CompanyId == RememberedCompanyId))
+            {
+                Navigation.NavigateTo(BuildLoginUrl(RememberedCompanyId, error: ErrorMessage), replace: true);
+            }
+
             return;
         }
 
@@ -353,7 +372,6 @@ else
             // Stale/invalid company id in the URL - fall back to the company picker.
             CompanyId = null;
             RequestedCompanyRejected = true;
-            _choosing = true;
             StateLoaded = await LoadCompanyOptionsAsync();
             LoadedForCompanyId = requestedCompanyId;
             _pendingThemeColor = BrandConstants.PrimaryColorHex;
@@ -379,6 +397,17 @@ else
             LocationOptions = result.Data!;
             LoadedForCompanyId = requestedCompanyId;
             StateLoaded = true;
+            ApplyRetryLocation();
+        }
+    }
+
+    // Puts back the location chosen before a failed attempt, unless one has been picked since.
+    private void ApplyRetryLocation()
+    {
+        if (_selectedLocationId is null && CompanyId is not null && RetryLocationId is int retryLocationId
+            && LocationOptions.Any(x => x.LocationId == retryLocationId))
+        {
+            OnLocationChanged(retryLocationId);
         }
     }
 
@@ -393,6 +422,12 @@ else
     // So the colour is chosen during parameter binding and applied here, where interop is legal.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_scrollToTop)
+        {
+            _scrollToTop = false;
+            await JSRuntime.InvokeVoidAsync("scrollTo", 0, 0);
+        }
+
         // Nothing carried over from prerendering: ask the page for the user agent instead.
         if (IsApp is null)
         {
@@ -408,6 +443,14 @@ else
 
             if (IsApp == true)
             {
+                // Reached from inside the open app, so the company this phone last used isn't known:
+                // that is in the request. Loaded again, the page opens on it.
+                if (CompanyId is null && string.IsNullOrEmpty(ChooseQuery))
+                {
+                    Navigation.NavigateTo(Navigation.Uri, forceLoad: true, replace: true);
+                    return;
+                }
+
                 StateHasChanged();
             }
         }
@@ -474,39 +517,28 @@ else
 
         _flooding = null;
 
-        // Still on the picker (Back is disabled while it floods, but a link could have moved on).
-        if (_choosing && CompanyId is null)
+        // Still on the picker: the phone's back button could have moved on while it flooded.
+        if (CompanyId is null && !_disposed)
         {
             SelectCompany(company.CompanyId);
         }
     }
 
-    // App: back to the company this phone last used, if it's still listed; otherwise the picker.
-    private void StartSignIn()
-    {
-        LoginCompanyOption? remembered = CompanyOptions.FirstOrDefault(x => x.CompanyId == RememberedCompanyId);
-
-        if (remembered is null)
-        {
-            _choosing = true;
-            return;
-        }
-
-        _floodColour = BrandConstants.ResolveAccentColor(remembered.ThemeColorHex);
-        SelectCompany(remembered.CompanyId);
-    }
+    public void Dispose() => _disposed = true;
 
     private void ChangeCompany()
     {
-        _choosing = true;
         _floodColour = null;
-        Navigation.NavigateTo(BackLinkHref);
+        _search = string.Empty;
+        _scrollToTop = true;
+        Navigation.NavigateTo(BuildLoginUrl(null, choosing: true));
     }
 
     private static string CompanyInitials(string name) => BrandConstants.CompanyInitials(name);
 
     private void SelectCompany(int companyId)
     {
+        _scrollToTop = true;
         Navigation.NavigateTo(BuildLoginUrl(companyId));
     }
 
@@ -534,6 +566,7 @@ else
     {
         _selectedLocationId = locationId;
         _passkeyMessage = null;
+        _missing.Remove(LocationField);
         LoginLocationOption? option = LocationOptions.FirstOrDefault(x => x.LocationId == locationId);
 
         SelectedAccentColor = option?.ThemeColorHex;
@@ -546,7 +579,8 @@ else
         // face only to be told they missed a field.
         if (LocationOptions.Any() && _selectedLocationId is null)
         {
-            _passkeyMessage = "Choose your location first.";
+            _passkeyMessage = null;
+            _missing.Add(LocationField);
             return;
         }
 
@@ -560,6 +594,7 @@ else
         {
             _passkeyBusy = false;
             _passkeyMessage = result.Message;
+            _passkeyCancelled = result.Cancelled;
         }
     }
 
@@ -568,20 +603,24 @@ else
     {
         @* A plain HTML form with native inputs: it posts straight to the auth endpoint, works
            before the circuit connects, and password managers fill it. *@
+        <FormFieldErrors Form="form.login-form" OnMissing="ShowMissing" OnFilled="@(name => _missing.Remove(name))" />
         <form method="post" action="/api/auth/login-form" class="login-form" @ref="_loginForm">
             <input type="hidden" name="returnUrl" value="@ReturnUrl" />
             <input type="hidden" name="company" value="@CompanyId" />
 
-            <LyTextField Name="username" Label="Username or email" Icon="user" Required="true"
+            <LyTextField Name="username" Label="Username or email" Icon="user" Required="true" Value="@RetryUsername"
+                         Error="@MissingText("username", "Enter your username or email.")"
                          Placeholder="you@example.com" Autocomplete="username" autocapitalize="none" spellcheck="false" />
 
             <LyTextField Name="password" Type="password" Label="Password" Icon="key-round" Required="true"
+                         Error="@MissingText("password", "Enter your password.")"
                          Placeholder="Your password" Autocomplete="current-password" />
 
             @if (LocationOptions.Any())
             {
-                <LySelect TItem="LoginLocationOption" Id="locationId" Name="locationId" Label="Location" Icon="map-pin" Required="true"
+                <LySelect TItem="LoginLocationOption" Id="locationId" Name="@LocationField" Label="Location" Icon="map-pin" Required="true"
                           Placeholder="Select your location" Items="LocationOptions"
+                          Error="@MissingText(LocationField, "Select your location.")"
                           OptionValue="@(o => o.LocationId.ToString())" OptionText="@(o => o.DisplayName)"
                           SelectedValue="@_selectedLocationId?.ToString()"
                           SelectedValueChanged="@(v => OnLocationChangedAsync(v))" />
@@ -608,23 +647,33 @@ else
                 <div class="login-divider"><span>or</span></div>
                 <LyButton Icon="scan-face" Size="LySize.Large" Block="true" Loading="@_passkeyBusy"
                           OnClick="SignInWithPasskey" Class="login-passkey-button">
-                    Use Face ID or fingerprint
+                    Sign in with Face ID or fingerprint
                 </LyButton>
                 @if (!string.IsNullOrEmpty(_passkeyMessage))
                 {
-                    <p class="login-passkey-message" role="status">@_passkeyMessage</p>
+                    <LyAlert Tone="@(_passkeyCancelled ? LyTone.Info : LyTone.Danger)">@_passkeyMessage</LyAlert>
                 }
             }
         </form>
     };
 
+    private string? MissingText(string field, string text) => _missing.Contains(field) ? text : null;
+
+    private void ShowMissing(string[] fields)
+    {
+        _missing.Clear();
+        _missing.UnionWith(fields);
+    }
+
     private sealed record PasskeyResult(bool Ok, bool Cancelled, string? Message);
 
-    private string BuildLoginUrl(int? companyId)
+    private string BuildLoginUrl(int? companyId, bool choosing = false, string? error = null)
     {
         return Navigation.GetUriWithQueryParameters("/login", new Dictionary<string, object?>
         {
             ["company"] = companyId,
+            [ChooseQueryName] = choosing ? "1" : null,
+            ["error"] = string.IsNullOrEmpty(error) ? null : error,
             ["returnUrl"] = string.IsNullOrEmpty(ReturnUrl) ? null : ReturnUrl
         });
     }

@@ -20,7 +20,7 @@
 <div class="insights-page @(Look.IsNew ? "ly-container insights-new" : null)">
     @if (Look.IsNew)
     {
-        <LyPageHeader Summary="@(_summary is null ? RotaDisplayExtensions.RangeLabel(_from, _to) : $"{_summary.LocationName} · {RotaDisplayExtensions.RangeLabel(_summary.From, _summary.To)}")">
+        <LyPageHeader>
             <Title>Insights</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Insights" />
@@ -104,7 +104,7 @@
                     No kiosks are assigned to @_summary.LocationName, so no games can be counted here.
                     @if (_summary.UnassignedKioskCount > 0)
                     {
-                        <span> @KioskText(_summary.UnassignedKioskCount) not assigned to any location yet. An Admin can set each kiosk's location in its client settings.</span>
+                        <span> @KioskText(_summary.UnassignedKioskCount) not assigned to any location yet. An Admin can set each kiosk's location in its settings.</span>
                     }
                 </FluentMessageBar>
             }
@@ -118,7 +118,7 @@
             @if (!_summary.HasOpeningHours)
             {
                 <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    @_summary.LocationName has no opening hours set, so only hours with games or staff count as open. Set them on Admin &gt; Companies &amp; Locations.
+                    @_summary.LocationName has no opening hours set, so only hours with games or staff count as open. Set them on Admin &gt; Companies &amp; locations.
                 </FluentMessageBar>
             }
 
@@ -156,12 +156,12 @@
                 <div class="insights-kpi">
                     <span class="insights-kpi-label">Parties</span>
                     <span class="insights-kpi-value">@figures.Totals.Parties.ToString("#,0", RotaFormat.Uk)</span>
-                    <span class="insights-kpi-note">Booked, not cancelled</span>
+                    <span class="insights-kpi-note is-definition">Booked, not cancelled</span>
                 </div>
                 <div class="insights-kpi">
                     <span class="insights-kpi-label">Party children</span>
                     <span class="insights-kpi-value">@figures.Totals.ExpectedChildren.ToString("#,0", RotaFormat.Uk)</span>
-                    <span class="insights-kpi-note">Expected, as booked</span>
+                    <span class="insights-kpi-note is-definition">Expected, as booked</span>
                 </div>
             }
             <div class="insights-kpi">
@@ -171,24 +171,24 @@
             <div class="insights-kpi">
                 <span class="insights-kpi-label">Clocked hours</span>
                 <span class="insights-kpi-value">@InsightsDisplay.Hours(figures.Totals.ClockedHours)</span>
-                <span class="insights-kpi-note">Breaks included</span>
+                <span class="insights-kpi-note is-definition">Breaks included</span>
             </div>
             <div class="insights-kpi">
                 <span class="insights-kpi-label">Rota hours</span>
                 <span class="insights-kpi-value">@InsightsDisplay.Hours(figures.Totals.RotaHours)</span>
-                <span class="insights-kpi-note">Published shifts, breaks taken off</span>
+                <span class="insights-kpi-note is-definition">Published shifts, breaks taken off</span>
             </div>
             <div class="insights-kpi">
                 <span class="insights-kpi-label">Labour hours per game</span>
-                <span class="insights-kpi-value">@InsightsDisplay.Format(figures.Totals.LabourHoursPerGame)</span>
-                <span class="insights-kpi-note">All clocked time, including setting up</span>
+                <span class="insights-kpi-value">@InsightsDisplay.Ratio(figures.Totals.LabourHoursPerGame)</span>
+                <span class="insights-kpi-note is-definition">All clocked time, including setting up</span>
             </div>
             <div class="insights-kpi">
                 <span class="insights-kpi-label">Games per staff hour</span>
-                <span class="insights-kpi-value">@InsightsDisplay.Format(figures.Totals.GamesPerStaffHour)</span>
+                <span class="insights-kpi-value">@InsightsDisplay.Ratio(figures.Totals.GamesPerStaffHour)</span>
                 @if (figures.MedianGamesPerStaffHour is decimal typical)
                 {
-                    <span class="insights-kpi-note">Typical hour: @InsightsDisplay.Format(typical)</span>
+                    <span class="insights-kpi-note">Typical hour: @InsightsDisplay.Ratio(typical)</span>
                 }
             </div>
         </div>
@@ -217,14 +217,14 @@
                         @foreach (InsightsCell cell in flagged)
                         {
                             <li class="insights-flag @(cell.Flag == StaffingFlag.Understaffed ? "is-understaffed" : "is-overstaffed")">
-                                <span class="insights-flag-title"><span class="insights-flag-glyph" aria-hidden="true">@InsightsDisplay.FlagGlyph(cell.Flag)</span> @InsightsDisplay.CellName(cell) · @InsightsDisplay.FlagLabel(cell.Flag)</span>
+                                <span class="insights-flag-title"><span class="insights-flag-glyph"><InsightsFlagIcon Flag="cell.Flag" /></span> @InsightsDisplay.CellName(cell): @InsightsDisplay.FlagLabel(cell.Flag)</span>
                                 <span class="insights-flag-detail">
                                     @InsightsDisplay.Format(cell.AverageGames) games with @(cell.ClockedHours > 0 ? $"{InsightsDisplay.Format(cell.AverageStaff)} staff on" : "nobody clocked in")
                                     @if (cell.GamesPerStaffHour is decimal rate)
                                     {
-                                        <span> · @InsightsDisplay.Format(rate) games per staff hour against a typical @InsightsDisplay.Format(figures.MedianGamesPerStaffHour)</span>
+                                        <span>, @InsightsDisplay.Ratio(rate) games per staff hour against a typical @InsightsDisplay.Ratio(figures.MedianGamesPerStaffHour)</span>
                                     }
-                                    <span> · rota had @InsightsDisplay.Format(cell.AverageRotaStaff) on</span>
+                                    <span>, rota had @InsightsDisplay.Format(cell.AverageRotaStaff) on</span>
                                 </span>
                             </li>
                         }
@@ -238,8 +238,7 @@
                 @if (figures.Cells.Where(x => x.Flag == StaffingFlag.PartyHours).ToList() is { Count: > 0 } partyHours)
                 {
                     <p class="insights-party-hours">
-                        ● Mostly parties, so not judged: @string.Join(", ", partyHours.Take(MaxPartyHours).Select(InsightsDisplay.CellName))@(partyHours.Count > MaxPartyHours ? $" and {partyHours.Count - MaxPartyHours} more" : "").
-                        Hours with a party on are left out of the typical rate.
+                        <InsightsFlagIcon Flag="StaffingFlag.PartyHours" /> Mostly parties, not judged: @string.Join(", ", partyHours.Take(MaxPartyHours).Select(InsightsDisplay.CellName))@(partyHours.Count > MaxPartyHours ? $" and {partyHours.Count - MaxPartyHours} more" : "").
                     </p>
                 }
             </section>
@@ -265,7 +264,7 @@
                                     <th scope="row">@row.Name</th>
                                     <td class="is-number">@row.Games</td>
                                     <td class="is-number">@InsightsDisplay.Hours(row.ClockedHours)</td>
-                                    <td class="is-number">@InsightsDisplay.Format(row.GamesPerStaffHour)</td>
+                                    <td class="is-number">@InsightsDisplay.Ratio(row.GamesPerStaffHour)</td>
                                 </tr>
                             }
                         </tbody>
@@ -285,7 +284,7 @@
                 {
                     <div class="insights-chart @(_summary.HasPartyData ? "has-legend" : null)">
                         <FluentAreaChart ChartData="@GamesSeries" Mode="AreaChartMode.Tozeroy" Width="100%" Height="240px"
-                                         TickFormat="%d %b" RotateXAxisLabels="true" HideTickOverlap="true" YAxisTitle="Games" HideLegends="@(!_summary.HasPartyData)" />
+                                         TickFormat="%d %b" RotateXAxisLabels="false" HideTickOverlap="true" YAxisTitle="Games" HideLegends="@(!_summary.HasPartyData)" />
                     </div>
                 }
             </section>
@@ -300,7 +299,7 @@
                 {
                     <div class="insights-chart has-legend">
                         <FluentAreaChart ChartData="@HoursSeries" Mode="AreaChartMode.Tozeroy" Width="100%" Height="240px"
-                                         TickFormat="%d %b" RotateXAxisLabels="true" HideTickOverlap="true" YAxisTitle="Hours" />
+                                         TickFormat="%d %b" RotateXAxisLabels="false" HideTickOverlap="true" YAxisTitle="Hours" />
                     </div>
                 }
             </section>

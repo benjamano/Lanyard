@@ -1,0 +1,47 @@
+@using Lanyard.Infrastructure.DTO.Insights
+
+@* The mark for a flagged hour: busy, quiet or mostly parties. Draws nothing for an hour with no flag.
+   Decorative unless ShowLabel is set, because the flag's name is normally written beside it. *@
+
+@if (InsightsDisplay.IsFlagged(Flag))
+{
+    <span class="insights-flag-icon" role="@(ShowLabel ? "img" : null)" aria-label="@(ShowLabel ? InsightsDisplay.FlagLabel(Flag) : null)"
+          aria-hidden="@(ShowLabel ? null : "true")">
+        @if (Look.IsNew)
+        {
+            <LyIcon Name="@LyName" Size="@Size" StrokeWidth="2.25" />
+        }
+        else
+        {
+            <FluentIcon Value="@ClassicIcon" Width="@($"{Size}px")" Color="Color.Custom" CustomColor="currentColor" />
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public StaffingFlag Flag { get; set; }
+
+    [Parameter]
+    public int Size { get; set; } = 14;
+
+    [Parameter]
+    public bool ShowLabel { get; set; }
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    private string LyName => Flag switch
+    {
+        StaffingFlag.Understaffed => "trending-up",
+        StaffingFlag.Overstaffed => "trending-down",
+        _ => "party-popper"
+    };
+
+    private Icon ClassicIcon => Flag switch
+    {
+        StaffingFlag.Understaffed => new Icons.Regular.Size16.ArrowUp(),
+        StaffingFlag.Overstaffed => new Icons.Regular.Size16.ArrowDown(),
+        _ => new Icons.Regular.Size16.Balloon()
+    };
+}

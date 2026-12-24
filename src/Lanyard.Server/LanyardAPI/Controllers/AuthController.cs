@@ -107,16 +107,20 @@ namespace Lanyard.API.Controllers
                     return Redirect($"/login/verify-2fa{BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company)}");
 
                 case SignInOutcomeKind.LocationError:
-                    return Redirect(BuildLoginErrorRedirect(attempt.Error!, company));
+                    SignInRetryCookie.Append(Response, username, locationId);
+                    return Redirect(BuildLoginErrorRedirect(attempt.Error!, company, returnUrl, keepRetry: true));
 
                 case SignInOutcomeKind.Success:
                     await _signInManager.SignInWithClaimsAsync(attempt.User!, rememberMe, attempt.Claims!);
                     UserCultureCookie.Append(Response, attempt.User!.PreferredCulture);
+                    SignInRetryCookie.Clear(Response);
 
                     return Redirect(AfterSignInRedirect(returnUrl));
 
                 default:
-                    return Redirect(BuildLoginErrorRedirect(SignInFailedMessage, company));
+                    // The form comes back with the username and location still in it (never the password).
+                    SignInRetryCookie.Append(Response, username, locationId);
+                    return Redirect(BuildLoginErrorRedirect(SignInFailedMessage, company, returnUrl, keepRetry: true));
             }
         }
 
@@ -156,7 +160,7 @@ namespace Lanyard.API.Controllers
                     ? "Account temporarily locked due to repeated failed attempts. Try again later."
                     : "Invalid or expired code.";
 
-                string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company);
+                string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company, provider);
                 return Redirect($"/login/verify-2fa{query}&error={Uri.EscapeDataString(message)}");
             }
 
@@ -178,6 +182,7 @@ namespace Lanyard.API.Controllers
 
             await _signInManager.SignInWithClaimsAsync(user, rememberMe, extraClaims);
             UserCultureCookie.Append(Response, user.PreferredCulture);
+            SignInRetryCookie.Clear(Response);
             await HttpContext.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
 
             return Redirect(AfterSignInRedirect(returnUrl));
@@ -202,7 +207,7 @@ namespace Lanyard.API.Controllers
             string code = await _userManager.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
             Result<bool> sendResult = await _emailService.SendTwoFactorCodeEmailAsync(user, code);
 
-            string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company);
+            string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company, TokenOptions.DefaultEmailProvider);
 
             if (!sendResult.IsSuccess)
             {
@@ -377,6 +382,7 @@ namespace Lanyard.API.Controllers
             await _userManager.ResetAccessFailedCountAsync(user);
             await _signInManager.SignInWithClaimsAsync(user, rememberMe, extraClaims);
             UserCultureCookie.Append(Response, user.PreferredCulture);
+            SignInRetryCookie.Clear(Response);
 
             _logger.LogInformation("{UserId} signed in with a passkey", user.Id);
 
@@ -561,6 +567,7 @@ namespace Lanyard.API.Controllers
             // Never persistent: the demo session ends with the browser.
             await _signInManager.SignInWithClaimsAsync(user, isPersistent: false, claims);
             UserCultureCookie.Append(Response, user.PreferredCulture);
+            SignInRetryCookie.Clear(Response);
 
             _logger.LogInformation("Demo login as {Role} ({UserId})", role, user.Id);
 
@@ -652,7 +659,7 @@ namespace Lanyard.API.Controllers
             return new SignInAttemptResult(SignInOutcomeKind.Success, user, Claims: extraClaims);
         }
 
-        private static string BuildTwoFactorRedirectQuery(bool rememberMe, string? returnUrl, int? locationId, int? companyId)
+        private static string BuildTwoFactorRedirectQuery(bool rememberMe, string? returnUrl, int? locationId, int? companyId, string? way = null)
         {
             List<string> parts = [$"rememberMe={(rememberMe ? "true" : "false")}"];
 
@@ -669,6 +676,12 @@ namespace Lanyard.API.Controllers
             if (companyId.HasValue)
             {
                 parts.Add($"company={companyId.Value}");
+            }
+
+            // Which kind of code the page opens on. Only ever one of the three it knows.
+            if (TwoFactorWay.Known(way) is string knownWay)
+            {
+                parts.Add($"{TwoFactorWay.QueryName}={knownWay}");
             }
 
             return "?" + string.Join("&", parts);
@@ -689,13 +702,28 @@ namespace Lanyard.API.Controllers
             return destination;
         }
 
-        private static string BuildLoginErrorRedirect(string error, int? companyId)
+        // keepRetry is for the password form's own failures, which have just stored the username
+        // and location to put back. Every other failure (a passkey, an expired two-step code)
+        // removes them, so a later error never fills the form with an earlier attempt's details.
+        private string BuildLoginErrorRedirect(string error, int? companyId, string? returnUrl = null, bool keepRetry = false)
         {
+            if (!keepRetry)
+            {
+                SignInRetryCookie.Clear(Response);
+            }
+
             string query = $"error={Uri.EscapeDataString(error)}";
 
             if (companyId.HasValue)
             {
                 query += $"&company={companyId.Value}";
+            }
+
+            // Kept across a failed attempt, so the retry still lands where the person was going.
+            // Only a path on this site; the sign-in checks it again before using it.
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+            {
+                query += $"&returnUrl={Uri.EscapeDataString(returnUrl)}";
             }
 
             return $"/login?{query}";

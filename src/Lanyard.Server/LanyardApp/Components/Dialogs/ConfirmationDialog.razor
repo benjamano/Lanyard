@@ -1,14 +1,10 @@
 <FluentDialogBody>
     <ChildContent>
-        <FluentText>
-            @Message
-        </FluentText>
+        <div class="confirmation-message">@Message</div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="4" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="@ConfirmAppearance" OnClick="@ConfirmAsync">@ConfirmText</FluentButton>
-            <FluentButton OnClick="@CancelAsync">@CancelText</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="@ConfirmAppearance" Class="@(Danger ? "danger-button" : null)" OnClick="@ConfirmAsync">@ConfirmText</FluentButton>
+        <FluentButton OnClick="@CancelAsync">@CancelText</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -24,6 +20,10 @@
 
     [Parameter]
     public ButtonAppearance ConfirmAppearance { get; set; } = ButtonAppearance.Primary;
+
+    // The button removes or deletes something: it is drawn in the danger colour.
+    [Parameter]
+    public bool Danger { get; set; }
 
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }

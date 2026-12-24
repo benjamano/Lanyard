@@ -2,18 +2,14 @@
 
 <FluentDialogBody>
     <ChildContent>
-        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" HorizontalAlignment="@HorizontalAlignment.Center">
-            <FluentIcon Value="@(new Icons.Regular.Size48.Timer())" Color="@Color.Warning" />
-
-            <FluentText>
-                Your session will expire due to inactivity or reaching the maximum session length.
-                You will be signed out in <strong>@_secondsLeft second@(_secondsLeft == 1 ? "" : "s")</strong>.
-            </FluentText>
-
-            <FluentButton OnClick="async () => await Dialog.CancelAsync()" Appearance="ButtonAppearance.Primary">Sign out now</FluentButton>
-            <FluentButton OnClick="async () => await Dialog.CloseAsync()" Appearance="ButtonAppearance.Default">Stay signed in</FluentButton>
-        </FluentStack>
+        <FluentText>
+            You'll be signed out in <strong>@_secondsLeft second@(_secondsLeft == 1 ? "" : "s")</strong>.
+        </FluentText>
     </ChildContent>
+    <ActionTemplate>
+        <FluentButton OnClick="async () => await Dialog.CloseAsync()" Appearance="ButtonAppearance.Primary">Stay signed in</FluentButton>
+        <FluentButton OnClick="async () => await Dialog.CancelAsync()">Sign out</FluentButton>
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {

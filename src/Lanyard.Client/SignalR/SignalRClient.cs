@@ -136,6 +136,8 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
 
     public event Action<bool>? ConnectionStateChanged;
 
+    public event Action? StatusSent;
+
     // The server turned the connection away. If it says this kiosk's credential is dead (revoked
     // by an Admin, or replaced), forget it and restart: startup then shows a pairing code. Anything
     // less certain just retries slowly, so a server hiccup never costs a kiosk its credential.
@@ -334,6 +336,21 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         await SendAvailableNetworkInterfacesToServer();
         await SendZoneScoreboardStatusToServer();
         await SendAvailableVideoDevicesToServer();
+
+        // Not if the connection dropped part-way: the next one sends everything again.
+        if (!_isConnected)
+        {
+            return;
+        }
+
+        try
+        {
+            StatusSent?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "A StatusSent handler threw");
+        }
     }
 
     private async Task SendZoneScoreboardStatusToServer()

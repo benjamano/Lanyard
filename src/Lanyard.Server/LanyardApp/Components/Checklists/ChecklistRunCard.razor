@@ -49,7 +49,7 @@
             <li class="run-item @(ticked ? "is-ticked" : "")">
                 <div class="run-item-main">
                     <input @key="@($"{inputId}-{ticked}-{revision}")" type="checkbox" id="@inputId" class="run-check" checked="@ticked"
-                           disabled="@(!(canTick || canUndo))" aria-describedby="@statusId"
+                           disabled="@(!(canTick || canUndo))" aria-describedby="@(ticked ? statusId : null)"
                            @onchange="@(e => OnToggleAsync(current, e.Value is true))" />
                     <label for="@inputId" class="run-item-text">
                         <span class="run-item-title">@current.Title</span>
@@ -60,9 +60,9 @@
                     </label>
                 </div>
 
-                <div id="@statusId" class="run-item-status">
-                    @if (current.Tick is ChecklistTickView tick)
-                    {
+                @if (current.Tick is ChecklistTickView tick)
+                {
+                    <div id="@statusId" class="run-item-status">
                         <span>@TickText(current, tick)</span>
                         @if (ReadingStatus(current, tick.Reading) is ChecklistReadingStatus status && status != ChecklistReadingStatus.NoRange)
                         {
@@ -82,14 +82,10 @@
                         }
                         @if (!string.IsNullOrEmpty(tick.Note))
                         {
-                            <span class="run-item-note">"@tick.Note"</span>
+                            <span class="run-item-note">“@tick.Note”</span>
                         }
-                    }
-                    else
-                    {
-                        <span>Not done yet</span>
-                    }
-                </div>
+                    </div>
+                }
 
                 @* Outside the status block, so screen readers don't read the link as part of the checkbox's description. *@
                 @if (current.Tick?.Reading is not null && ReadingsHref?.Invoke(current) is string readingsLink)

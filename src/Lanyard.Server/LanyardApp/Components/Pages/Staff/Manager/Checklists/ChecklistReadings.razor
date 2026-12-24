@@ -150,10 +150,10 @@
                                     </span>
                                 }
                             </div>
-                            <span class="reading-meta">@When(point) · @point.TickedBy@(point.Status != ChecklistReadingStatus.NoRange ? $" · acceptable {ChecklistRules.RangeText(point.MinReading, point.MaxReading, point.Unit)}" : "")</span>
+                            <span class="reading-meta">@When(point), @point.TickedBy@(point.Status != ChecklistReadingStatus.NoRange ? $", acceptable {ChecklistRules.RangeText(point.MinReading, point.MaxReading, point.Unit)}" : "")</span>
                             @if (!string.IsNullOrEmpty(point.Note))
                             {
-                                <span class="reading-note">"@point.Note"</span>
+                                <span class="reading-note">“@point.Note”</span>
                             }
                         </li>
                     }

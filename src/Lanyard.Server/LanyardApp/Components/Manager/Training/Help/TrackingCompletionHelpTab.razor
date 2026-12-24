@@ -1,30 +1,38 @@
 <HelpTab>
     <FluentText>
-        The <a href="/manage/training">Training dashboard</a>'s By course and By person tabs show
-        live status for every assignment. The Timing and Analytics tabs turn that into reports.
+        On the <a href="/manage/training">Training dashboard</a>, <strong>By course</strong> and
+        <strong>By person</strong> show the status of every assignment. <strong>Timing</strong> and
+        <strong>Analytics</strong> are reports on one course at a time.
     </FluentText>
 
-    <HelpSection Title="Timing reports">
+    <HelpSection Title="Timing">
     <FluentText>
-        For a selected course, shows the average time taken to complete it, plus a breakdown of
-        average time spent per section, useful for spotting a section that's taking people far
-        longer than expected.
+        Choose a course to see the average time people spend in its sections, how many people have completed
+        it, and the average time for each section. A section that takes much longer than the others may need
+        splitting up.
     </FluentText>
 
     </HelpSection>
 
-    <HelpSection Title="Analytics reports">
-    <FluentText>
-        For a selected course, shows top-scoring trainees, fastest completions, a donut chart of
-        how the assigned group splits across Not started / In progress / Completed / Overdue, and
-        a pass/fail donut for everyone's latest attempt.
-    </FluentText>
+    <HelpSection Title="Analytics">
+    <FluentText>Choose a course to see four charts:</FluentText>
+    <ul>
+        <li><strong>Top scores</strong>: the people with the best quiz scores.</li>
+        <li><strong>Fastest completions</strong>: the people who finished it quickest.</li>
+        <li><strong>Completion status</strong>: how many people haven't started, are in progress, are overdue or
+            have completed it.</li>
+        <li><strong>Passed and failed</strong>: the result of each person's latest quiz attempt.</li>
+    </ul>
 
-    <FluentMessageBar Intent="MessageBarIntent.Info">
-        Staff are emailed when a course is assigned to them, and again when it's due within the next
-        7 days. Courses with recurrence enabled also send a retake reminder when someone's retake
-        window comes up. There's no email once training is overdue, so check the dashboard for that
-        rather than waiting for a notification.
-    </FluentMessageBar>
+    </HelpSection>
+
+    <HelpSection Title="Emails">
+    <FluentText>
+        Staff are emailed when a course is assigned to them, when it's due within the next 7 days, and when a
+        retake is due.
+    </FluentText>
+    <HelpNote>
+        There's no email when training becomes overdue. Check the dashboard to see who is late.
+    </HelpNote>
     </HelpSection>
 </HelpTab>

@@ -14,6 +14,9 @@
 // Run both when wording or a screen changes in both looks. The demo's rota is seeded from the date,
 // so the people and times in the pictures change with the day they are taken.
 //
+// Around Halloween and Christmas, first turn off "Show seasonal themes" on the demo admin's and staff
+// member's account pages, or the pictures keep the snow all year.
+//
 // --only rota,chat retakes just those pictures, of the look being taken. The three options are
 // --base-url, --look and --only, each as "--only rota" or "--only=rota". Anything else on the
 // command line stops the run before a picture is taken.
@@ -125,7 +128,6 @@ for (const shot of newLook ? [] : shots.filter(wanted)) {
   await ctx.addCookies([{ name: 'lanyard.look', value: 'classic', url: base }]);
   await ctx.addInitScript(() => {
     localStorage.setItem('fluentui-blazor:theme-settings', JSON.stringify({ mode: 'light' }));
-    localStorage.setItem('lanyard:demo-branding-prompt-dismissed', '1');
   });
   const page = await ctx.newPage();
   await page.goto(`${base}/api/auth/demo-login?role=${shot.role}`, { waitUntil: 'networkidle' });
@@ -162,13 +164,12 @@ if (newLook) {
       await ctx.addCookies([{ name: 'lanyard.look', value: 'new', url: base }]);
       await ctx.addInitScript(mode => {
         localStorage.setItem('lanyard.themeMode', mode);
-        localStorage.setItem('lanyard:demo-branding-prompt-dismissed', '1');
       }, theme);
       const page = await ctx.newPage();
       await page.goto(`${base}/api/auth/demo-login?role=${shot.role}`, { waitUntil: 'networkidle' });
       await page.goto(base + shot.path, { waitUntil: 'networkidle' });
-      // The demo's own banner and prompts, and the switch back to the classic look, aren't the product.
-      await page.addStyleTag({ content: '.ly-banner, :has(> .dbp-body), .preview-switch { display: none !important; }' });
+      // The demo's own banner, and the switch back to the classic look, aren't the product.
+      await page.addStyleTag({ content: '.ly-banner, .preview-switch { display: none !important; }' });
       await page.waitForTimeout(2000);
       await shot.prepare?.(page);
       await page.waitForTimeout(5500);

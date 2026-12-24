@@ -51,7 +51,7 @@
         </FluentText>
         <ol>
             <li>Select <strong>Add holiday</strong>.</li>
-            <li>Choose what kind of day it is:
+            <li>Under <strong>Kind of day</strong>, choose one:
                 <ul>
                     <li><strong>School holiday</strong>: templates set to <strong>School holidays only</strong> run, and
                         <strong>Term time only</strong> ones don't. Templates set to <strong>Every week</strong> run as normal.</li>
@@ -60,11 +60,11 @@
                     <li><strong>Closed</strong>: Auto-build adds no shifts that day, and warns you if a party is booked on it.</li>
                 </ul>
             </li>
-            <li>Give it a <strong>Name</strong> and set the first and last day. For one day, use the same date for both.</li>
+            <li>Give it a <strong>Name</strong> and set the <strong>First day</strong>. For more than one day, set the <strong>Last day</strong> too.</li>
         </ol>
         <FluentText>
             <strong>Add bank holidays</strong> lists the England and Wales bank holidays for the rest of this year and next year
-            that aren't on the page yet, each staffed like a Sunday, and adds them if you confirm. Check them against gov.uk,
+            that aren't on the page yet, each staffed like a Sunday. Press <strong>Add holidays</strong> to add them. Check them against gov.uk,
             because one-off bank holidays aren't included, and change any you need to, for example to mark Christmas Day as
             closed. Remove a holiday with its bin button; shifts already on the rota stay as they are. In the new look it goes straight away, and <strong>Undo</strong> at the bottom of the page brings it back for a few seconds.
         </FluentText>
@@ -108,8 +108,8 @@
 
     <HelpSection Title="Staff">
         <FluentText>
-            Only people who hold a position appear on the rota. Give one person positions on the
-            <strong>Rota</strong> tab of their profile under <a href="/manage/users">Users</a>. There you can also
+            Only people who hold a position appear on the rota. Give one person positions in the
+            <strong>Rota</strong> section of their profile under <a href="/manage/users">Users</a>. There you can also
             set their primary position, their own contract and allowances, whether they're under 18, their
             availability and their clock-in PIN.
         </FluentText>
@@ -122,7 +122,7 @@
             <strong>Notifications</strong> on Account management.
         </FluentText>
         <FluentText>
-            Under <strong>Availability</strong> on that tab, <strong>Add a time</strong> records a time they can't
+            Under <strong>Availability</strong> in that section, <strong>Add a time</strong> records a time they can't
             work, or would rather work, each week, the same as they can for themselves on My shifts.
             <strong>Suggest staff</strong> and <strong>Auto-build</strong> leave people out at times they can't work,
             and <strong>Add shift</strong> warns you if you put them on one. <strong>How much they'd like to work</strong>
@@ -132,15 +132,21 @@
         <FluentText>
             To change several people at once, use <a href="/manage/rota/staff">Staff</a>. Filter by location,
             position or name, tick people, then use <strong>Positions</strong>, <strong>Contract</strong> or
-            <strong>Allowances</strong>. Anything set there is a personal override, the same as setting it on
-            the person's <strong>Rota</strong> tab, so it takes priority over the position and company defaults.
+            <strong>Allowances</strong>. Anything set there is a personal override, the same as setting it in
+            the person's <strong>Rota</strong> section, so it takes priority over the position and company defaults.
         </FluentText>
+        <ul>
+            <li><strong>Positions</strong>: <strong>Add</strong> keeps the positions they have, <strong>Remove</strong> takes off
+                the ones you tick, and <strong>Replace</strong> leaves them with only the ones you tick.</li>
+            <li><strong>Contract</strong> and <strong>Allowances</strong>: a row left as it is changes nothing for anyone.
+                <strong>Inherit</strong> clears the personal override, so the position or company value applies again.</li>
+        </ul>
     </HelpSection>
 
     <HelpSection Title="Staff under 18">
         <FluentText>
-            UK law limits how much staff under 18 can work. Mark them in the <strong>Under 18</strong> section of
-            their <strong>Rota</strong> tab: enter their <strong>Date of birth</strong> and press <strong>Save</strong>.
+            UK law limits how much staff under 18 can work. Mark them under <strong>Under 18</strong> in
+            their <strong>Rota</strong> section: enter their <strong>Date of birth</strong> and press <strong>Save</strong>.
             Lanyard works out when they turn 18 and shows it. Only Managers and Admins can see or change it, and
             nobody can change their own. The person only sees that young worker hours apply to them.
         </FluentText>
@@ -170,8 +176,7 @@
         <FluentText>
             Minimum and maximum hours per week, minimum shifts per week and minimum shift length. Set a company
             default in Rota settings, then override any single value for a position or a person. Leave a field
-            blank to inherit it: the line under each field says <strong>Set here</strong>, or what it inherits and
-            from where. The rota warns when someone's week doesn't meet their contract.
+            blank to inherit it: the line under a blank field says what it inherits and from where. The rota warns when someone's week doesn't meet their contract.
         </FluentText>
     </HelpSection>
 
@@ -202,15 +207,15 @@
             <strong>Lead time (hours)</strong> are the holiday year and reminder boxes, and a bar at the bottom says
             <strong>You have unsaved changes</strong> as soon as you change something. It stays in view while you
             scroll, with <strong>Save settings</strong> and <strong>Discard</strong>, and leaving the page before saving asks
-            <strong>Leave without saving?</strong> first. Default contract requirements
-            keep their own <strong>Save requirements</strong> button.
+            <strong>Leave without saving?</strong> first. <strong>Default contract requirements</strong>
+            are above that bar, with their own <strong>Save requirements</strong> button.
         </FluentText>
     </HelpSection>
 
     <HelpSection Title="Clock-in terminals">
         <ol>
             <li>On the tablet that will stay at the venue, sign in and open <a href="/manage/rota/terminals">Clock-in terminals</a>.</li>
-            <li>Select <strong>Pair this device as a terminal</strong>, give it a name such as "Front desk tablet" and
+            <li>Select <strong>Pair this device as a terminal</strong>, give it a <strong>Terminal name</strong> such as "Front desk tablet" and
                 choose its location.</li>
             <li>Tick <strong>Sign me out on this device afterwards</strong> so staff can't use your account, then pair it.</li>
         </ol>

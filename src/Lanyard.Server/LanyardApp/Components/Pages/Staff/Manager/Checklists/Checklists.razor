@@ -36,7 +36,7 @@
         }
         else
         {
-            <LyCard Title="@(showArchived ? "All checklists" : "Checklists")" Flush="true">
+            <LyCard Flush="true" aria-label="Checklists">
                 <Actions>
                     <LyCheckbox Switch="true" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" Label="Show archived" Class="ck-switch" />
                 </Actions>
@@ -64,8 +64,10 @@
                                                 <LyBadge>Archived</LyBadge>
                                             }
                                         </div>
-                                        <span class="ly-list-meta ck-wrap">
-                                            @ChecklistRules.DaysLabel(checklist.Days) · @ChecklistRules.DueLabel(checklist) · @TaskCount(checklist)
+                                        <span class="ly-list-meta ck-wrap ck-facts">
+                                            <span>@ChecklistRules.DaysLabel(checklist.Days)</span>
+                                            <span>@ChecklistRules.DueLabel(checklist)</span>
+                                            <span>@TaskCount(checklist)</span>
                                         </span>
                                         @if (checklist.StaffPosition is StaffPosition position)
                                         {
@@ -103,10 +105,6 @@ else
     <div class="checklists-header">
         <div class="checklists-heading">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Checklists</FluentText>
-            <FluentText Class="checklists-intro">
-                Routines this location runs, such as Opening and Closing. Staff on shift tick the tasks off on their phone or the
-                clock-in terminal, and Lanyard records who did each one and when.
-            </FluentText>
         </div>
         <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="setup" />
     </div>
@@ -141,10 +139,6 @@ else
         <FluentCard Height="auto">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
                 <FluentText Weight="TextWeight.Semibold">No checklists yet</FluentText>
-                <FluentText>
-                    Add one for each routine, for example "Opening" due 15 minutes after opening, or "Closing" due at closing time.
-                    Then add its tasks in the order they're done.
-                </FluentText>
             </FluentStack>
         </FluentCard>
     }
@@ -164,9 +158,7 @@ else
                         </div>
                         <div class="checklist-meta">
                             <span>@ChecklistRules.DaysLabel(checklist.Days)</span>
-                            <span aria-hidden="true">·</span>
                             <span>@ChecklistRules.DueLabel(checklist)</span>
-                            <span aria-hidden="true">·</span>
                             <span>@TaskCount(checklist)</span>
                         </div>
                         @if (checklist.StaffPosition is StaffPosition position)
@@ -311,7 +303,7 @@ else
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 

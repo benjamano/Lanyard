@@ -7,13 +7,13 @@
 {
     <EditForm Model="@client" OnValidSubmit="UpdateRestartScheduleAsync" class="mt-2">
         <FluentStack Orientation="Orientation.Vertical">
-            <FluentSwitch @bind-Value="client!.AutoRestartEnabled" Label="Enable scheduled PC restart" />
+            <FluentSwitch @bind-Value="client!.AutoRestartEnabled" Label="Restart the PC on a schedule" />
 
             <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Bottom">
                 <FluentTextInput Value="@_countStr"
                                  ValueChanged="@OnCountChanged"
                                  TextInputType="TextInputType.Number"
-                                 Disabled="!client.AutoRestartEnabled"
+                                 Disabled="@(!client.AutoRestartEnabled || client.AutoRestartIntervalUnit == RestartIntervalUnit.Month)"
                                  Label="Every" />
 
                 <FluentSelect Items="@_intervalUnits"
@@ -25,11 +25,7 @@
 
             <AnyTimePicker @bind-Value="client!.AutoRestartTimeOfDay"
                            Disabled="!client.AutoRestartEnabled"
-                           Label="At time" />
-
-            <FluentText Color="Color.Default">
-                Monthly restarts run on that day of every month; the "every" count applies to days and weeks only.
-            </FluentText>
+                           Label="Time" />
 
             <FluentButton class="ms-auto me-0" Type="ButtonType.Submit" Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.Save()">
                 Save
@@ -66,7 +62,7 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load client restart schedule, {result.Error}");
+            _toastService.ShowError($"Couldn't load the restart schedule: {result.Error}");
         }
     }
 
@@ -91,11 +87,11 @@
 
         if (updateResult.IsSuccess)
         {
-            _toastService.ShowSuccess("Restart schedule updated, changes will propagate to this client on next restart.");
+            _toastService.ShowSuccess("Restart schedule saved. It applies when the kiosk next restarts.");
         }
         else
         {
-            _toastService.ShowError($"Failed to update restart schedule, {updateResult.Error}");
+            _toastService.ShowError($"Couldn't save the restart schedule: {updateResult.Error}");
         }
     }
 
@@ -103,9 +99,9 @@
     {
         return unit switch
         {
-            RestartIntervalUnit.Day => "Day(s)",
-            RestartIntervalUnit.Week => "Week(s)",
-            RestartIntervalUnit.Month => "Month(s)",
+            RestartIntervalUnit.Day => "Days",
+            RestartIntervalUnit.Week => "Weeks",
+            RestartIntervalUnit.Month => "Months",
             _ => unit.ToString()
         };
     }

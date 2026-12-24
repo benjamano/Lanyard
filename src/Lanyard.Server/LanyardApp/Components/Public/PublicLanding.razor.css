@@ -166,17 +166,6 @@
     margin-bottom: 12px;
 }
 
-.landing-note {
-    margin: 24px 0 0;
-    padding: 16px;
-    border-radius: 8px;
-    background: var(--colorNeutralBackground1);
-    border: 1px dashed var(--colorNeutralStroke1);
-    color: var(--colorNeutralForeground2);
-    font-size: 0.9rem;
-    line-height: 1.5;
-}
-
 .landing-hero-contact {
     display: inline-block;
     margin-top: 20px;

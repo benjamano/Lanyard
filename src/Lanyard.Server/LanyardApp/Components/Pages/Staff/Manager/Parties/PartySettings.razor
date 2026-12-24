@@ -22,9 +22,11 @@
         @if (locationOptions.Count > 1)
         {
             <div class="party-settings-filterbar">
-                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="280px" />
+                <div class="location-select">
+                    <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                                  AriaLabel="Location" Title="Location" Width="100%" />
+                </div>
             </div>
         }
     }
@@ -113,7 +115,7 @@
                                   Items="@ItemsOf(PartyMenuItemKind.HotMain)" OnChanged="@LoadMenuAsync" />
 
                 <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.HotSide" Title="Sides"
-                                  Hint="Offered with every meal." AddLabel="Add a side" NamePlaceholder="e.g. Peas"
+                                  AddLabel="Add a side" NamePlaceholder="e.g. Peas"
                                   ShowAllergens="false" Items="@ItemsOf(PartyMenuItemKind.HotSide)" OnChanged="@LoadMenuAsync" />
             </section>
 
@@ -124,7 +126,7 @@
                                   Items="@ItemsOf(PartyMenuItemKind.Sandwich)" OnChanged="@LoadMenuAsync" />
 
                 <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.ColdExtra" Title="Other items in the box"
-                                  Hint="Only shown in the allergy panel." AddLabel="Add an item" NamePlaceholder="e.g. Crisps"
+                                  AddLabel="Add an item" NamePlaceholder="e.g. Crisps"
                                   Items="@ItemsOf(PartyMenuItemKind.ColdExtra)" OnChanged="@LoadMenuAsync" />
             </section>
 

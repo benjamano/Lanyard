@@ -14,14 +14,6 @@
     </TitleTemplate>
     <ChildContent>
         <div class="preset-dialog">
-            <FluentText Class="preset-hint">
-                A saved way of speaking that announcements can use, such as a deep, slow voice for the arena or a bright one for parties.
-                @if (Preset is not null && UsedBy > 0)
-                {
-                    <span> Saving a change speaks the @UsedBy announcement@(UsedBy == 1 ? "" : "s") that use it again.</span>
-                }
-            </FluentText>
-
             @if (Preset is null)
             {
                 <FluentSelect TOption="string" TValue="string" Value="@templateValue" ValueChanged="@ApplyTemplate" Label="Start from" Width="100%">
@@ -33,8 +25,11 @@
                 </FluentSelect>
             }
 
-            <FluentTextInput @bind-Value="name" Label="Name" Required="true" Width="100%" Maxlength="@VoicePreset.NameMaxLength"
-                             Placeholder="e.g. Arena announcer" />
+            <div tabindex="-1" @ref="nameField">
+                <FluentTextInput @bind-Value="name" Label="Name" Required="true" Width="100%" Maxlength="@VoicePreset.NameMaxLength"
+                                 Placeholder="e.g. Arena announcer"
+                                 Message="@nameError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
+            </div>
 
             <FluentSelect TOption="string" TValue="string" @bind-Value="locationValue" Label="Used at" Width="100%">
                 @if (CanChooseEveryLocation)
@@ -58,19 +53,19 @@
             </FluentSelect>
 
             <div class="preset-field">
-                <FluentText Weight="TextWeight.Semibold">Speed</FluentText>
+                <span class="preset-label">Speed</span>
                 <div class="preset-slider">
                     <FluentSlider TValue="int" Min="@((int)(SpeechRules.MinRate * 100))" Max="@((int)(SpeechRules.MaxRate * 100))" Step="5"
-                                  @bind-Value="ratePercent" Class="preset-slider-input" />
+                                  @bind-Value="ratePercent" Class="preset-slider-input" aria-label="Speed" />
                     <FluentText Weight="TextWeight.Semibold" Class="preset-slider-value">@SpeechLabels.Rate(ratePercent)</FluentText>
                 </div>
             </div>
 
             <div class="preset-field">
-                <FluentText Weight="TextWeight.Semibold">Pitch</FluentText>
+                <span class="preset-label">Pitch</span>
                 <div class="preset-slider">
                     <FluentSlider TValue="int" Min="@SpeechRules.MinPitch" Max="@SpeechRules.MaxPitch" Step="1"
-                                  @bind-Value="pitch" Class="preset-slider-input" />
+                                  @bind-Value="pitch" Class="preset-slider-input" aria-label="Pitch" />
                     <FluentText Weight="TextWeight.Semibold" Class="preset-slider-value">@SpeechLabels.Pitch(pitch)</FluentText>
                 </div>
             </div>
@@ -86,40 +81,47 @@
             <div class="preset-field">
                 <FluentTextInput @bind-Value="sampleText" Label="Try it with" Width="100%" Maxlength="@SpeechRules.MaxTextLength" />
                 <div class="preset-preview">
-                    <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Speaker2())"
-                                  OnClick="@PreviewAsync" Disabled="@(isPreviewing || isSaving)">
-                        @(isPreviewing ? "Speaking..." : "Preview")
-                    </FluentButton>
-                    @if (previewUrl is not null)
+                    @if (previewUrl is null)
                     {
-                        <audio @key="previewUrl" class="preset-preview-audio" controls autoplay src="@previewUrl"></audio>
+                        <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Speaker2())"
+                                      OnClick="@PreviewAsync" Disabled="@(isPreviewing || isSaving)">
+                            @(isPreviewing ? "Speaking..." : "Preview")
+                        </FluentButton>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Stop())" OnClick="@StopPreview">Stop</FluentButton>
+                        @* The browser's own player only appears when it refused to start the sound by itself (some
+                           phones do), so there is still a way to hear the preview. *@
+                        <audio @key="previewUrl" class="preset-preview-audio" controls="@previewBlocked" autoplay src="@previewUrl"
+                               @onplaying="@PreviewStarted" @onended="@StopPreview"></audio>
                     }
                 </div>
             </div>
 
-            @if (errorMessage is not null)
+            @if (Preset is not null && UsedBy > 0)
             {
-                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+                <FluentText Class="preset-hint">
+                    @(UsedBy == 1 ? "Saving also updates 1 announcement that uses it." : $"Saving also updates {UsedBy} announcements that use it.")
+                </FluentText>
             }
 
-            <div class="preset-actions">
-                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@SaveAsync" Disabled="@isSaving">
-                    @(isSaving ? (UsedBy > 0 ? "Saving and speaking..." : "Saving...") : (Preset is null ? "Add" : "Save"))
-                </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelAsync" Disabled="@isSaving">
-                    Cancel
-                </FluentButton>
-                @if (Preset is not null)
-                {
-                    <span class="preset-actions-spacer"></span>
-                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Delete())"
-                                  OnClick="@RequestDeleteAsync" Disabled="@isSaving">
-                        Delete
-                    </FluentButton>
-                }
-            </div>
+            @if (errorMessage is not null)
+            {
+                <div class="preset-error">
+                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+                </div>
+            }
         </div>
     </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@SaveAsync" Disabled="@isSaving">@(isSaving ? "Saving..." : "Save")</FluentButton>
+        <FluentButton OnClick="@CancelAsync" Disabled="@isSaving">Cancel</FluentButton>
+        @if (Preset is not null)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" OnClick="@RequestDeleteAsync" Disabled="@isSaving">Delete</FluentButton>
+        }
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -161,7 +163,11 @@
     private int pitch;
     private string sampleText = "Red team, this is your two minute warning.";
     private string? previewUrl;
+    private bool previewStarted;
+    private bool previewBlocked;
     private string? errorMessage;
+    private string? nameError;
+    private ElementReference nameField;
     private bool isPreviewing;
     private bool isSaving;
 
@@ -253,12 +259,41 @@
             return;
         }
 
+        previewStarted = false;
+        previewBlocked = false;
         previewUrl = $"/api/speech/preview/{preview.Data:N}";
+
+        // Long enough for the sound to load. Still silent after that, the browser wants a tap on
+        // its own player before it makes a noise.
+        string started = previewUrl;
+        StateHasChanged();
+        await Task.Delay(2000);
+        previewBlocked = previewUrl == started && !previewStarted;
+    }
+
+    private void PreviewStarted()
+    {
+        previewStarted = true;
+        previewBlocked = false;
+    }
+
+    // Taking the player off the page stops the sound.
+    private void StopPreview()
+    {
+        previewUrl = null;
+        previewBlocked = false;
     }
 
     private async Task SaveAsync()
     {
         errorMessage = null;
+        nameError = string.IsNullOrWhiteSpace(name) ? "Give the preset a name." : null;
+
+        if (nameError is not null)
+        {
+            await nameField.FocusAsync();
+            return;
+        }
 
         Result<string> userResult = await _securityService.GetCurrentUserIdAsync();
         if (!userResult.IsSuccess || userResult.Data is null)
@@ -279,7 +314,7 @@
             return;
         }
 
-        _toastService.ShowSuccess(Preset is null ? $"Added \"{result.Data!.Name}\"." : "Preset saved.");
+        _toastService.ShowSuccess(Preset is null ? $"Added “{result.Data!.Name}”." : "Preset saved.");
         await Dialog.CloseAsync(true);
     }
 

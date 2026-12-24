@@ -304,6 +304,15 @@
     opacity: 1;
 }
 
+/* A finger can't hover, and needs more to hit than a mouse does. */
+@media (hover: none), (pointer: coarse) {
+    .msg-action-button {
+        width: 44px;
+        height: 44px;
+        opacity: 1;
+    }
+}
+
 .msg.is-mine .msg-menu {
     right: auto;
     left: 0;

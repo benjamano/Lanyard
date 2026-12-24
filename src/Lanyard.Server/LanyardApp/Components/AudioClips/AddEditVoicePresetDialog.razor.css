@@ -43,12 +43,27 @@
     max-width: 100%;
 }
 
-.preset-actions {
-    display: flex;
-    gap: 6px;
-    margin-top: 4px;
+/* One label style for the sliders: the same as the labels Fluent draws over the other fields. */
+.preset-label {
+    color: var(--ly-text-2, var(--colorNeutralForeground1));
+    font-size: var(--ly-text-sm, var(--fontSizeBase300));
+    font-weight: 550;
 }
 
-.preset-actions-spacer {
-    flex: 1;
+/* Fields the dialog moves to when something is missing; they aren't controls themselves. */
+[tabindex="-1"]:focus {
+    outline: none;
+}
+
+/* Stays in view above the buttons however far the form is scrolled. */
+.preset-error {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+}
+
+@media (max-width: 767.98px) {
+    .preset-preview ::deep fluent-button {
+        min-height: 44px;
+    }
 }

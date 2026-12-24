@@ -21,10 +21,8 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="4" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveAsync" Loading="_saving" Disabled="_saving">@ConfirmText</FluentButton>
-            <FluentButton OnClick="() => Dialog.CancelAsync()">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveAsync" Loading="_saving" Disabled="_saving">@ConfirmText</FluentButton>
+        <FluentButton OnClick="() => Dialog.CancelAsync()">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

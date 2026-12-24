@@ -22,13 +22,30 @@
     }
     else
     {
+    @if (coursesFailed)
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Class="my-4">
+            <FluentMessageBar Intent="MessageBarIntent.Error">Couldn't load the courses.</FluentMessageBar>
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
+                          OnClick="LoadCoursesAsync">
+                Reload
+            </FluentButton>
+        </FluentStack>
+    }
+    else if (coursesLoaded && courses.Count == 0)
+    {
+        <FluentText>No courses yet. <a href="/manage/training/courses">Add a course</a></FluentText>
+    }
+    else
+    {
     <div class="course-picker-host">
         <FluentSelect TOption="Course" TValue="Guid" Items="@courses.OrderBy(x => x.Name)"
-                      OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i!.Id)" Placeholder="Select a course..."
+                      OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i!.Id)" Placeholder="Select a course"
                       Label="Course" Value="@selectedCourseId" ValueChanged="@((Guid v) => OnCourseSelectedAsync(v))"
                       Width="100%">
         </FluentSelect>
     </div>
+    }
 
     @if (selectedCourseId != Guid.Empty)
     {
@@ -45,13 +62,13 @@
             <div class="analytics-grid">
                 <FluentCard Height="100%">
                     <div class="analytics-card">
-                        <FluentText As="TextTag.H5">Top Scores (%)</FluentText>
+                        <FluentText As="TextTag.H5">Top scores (%)</FluentText>
                         <RankedBarChart Data="@scoreChartData" ValueSuffix="%" />
                     </div>
                 </FluentCard>
                 <FluentCard Height="100%">
                     <div class="analytics-card">
-                        <FluentText As="TextTag.H5">Fastest Completions (min)</FluentText>
+                        <FluentText As="TextTag.H5">Fastest completions (min)</FluentText>
                         <RankedBarChart Data="@fastestChartData" ValueSuffix=" min" SeriesColor="@ChartPalette.Success" />
                     </div>
                 </FluentCard>
@@ -63,7 +80,7 @@
                 </FluentCard>
                 <FluentCard Height="100%">
                     <div class="analytics-card">
-                        <FluentText As="TextTag.H5">Pass / Fail (latest attempt)</FluentText>
+                        <FluentText As="TextTag.H5">Passed and failed (latest attempt)</FluentText>
                         <CategoryDonutChart Data="@passFailChartData" SeriesColors="@passFailColors" />
                     </div>
                 </FluentCard>
@@ -76,6 +93,8 @@
 @code {
     private List<Course> courses = [];
     private Guid selectedCourseId = Guid.Empty;
+    private bool coursesLoaded;
+    private bool coursesFailed;
     private bool isLoading;
 
     private IEnumerable<UserProfile> users = [];
@@ -109,12 +128,22 @@
 
         if (!coursesResult.IsSuccess || coursesResult.Data is null)
         {
-            _toastService.ShowError($"Failed to load courses: {coursesResult.Error}");
+            _toastService.ShowError($"Couldn't load courses: {coursesResult.Error}");
             courses = [];
+            coursesFailed = true;
         }
         else
         {
             courses = coursesResult.Data;
+            coursesFailed = false;
+        }
+
+        coursesLoaded = true;
+
+        // Start on the first course in the list, so the tab opens on its figures rather than an empty box.
+        if (selectedCourseId == Guid.Empty && courses.Count > 0)
+        {
+            await OnCourseSelectedAsync(courses.OrderBy(x => x.Name).First().Id);
         }
     }
 
@@ -180,7 +209,7 @@
     {
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load top scores: {result.Error}");
+            _toastService.ShowError($"Couldn't load top scores: {result.Error}");
             return [];
         }
 
@@ -191,7 +220,7 @@
     {
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load completion timings: {result.Error}");
+            _toastService.ShowError($"Couldn't load completion timings: {result.Error}");
             return [];
         }
 
@@ -203,7 +232,7 @@ result)
     {
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load completion summary: {result.Error}");
+            _toastService.ShowError($"Couldn't load completion summary: {result.Error}");
             return ([], []);
         }
 

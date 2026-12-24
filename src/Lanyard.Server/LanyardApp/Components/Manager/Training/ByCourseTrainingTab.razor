@@ -22,20 +22,37 @@
     }
     else
     {
+    @if (coursesFailed)
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Class="my-4">
+            <FluentMessageBar Intent="MessageBarIntent.Error">Couldn't load the courses.</FluentMessageBar>
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
+                          OnClick="LoadCoursesAsync">
+                Reload
+            </FluentButton>
+        </FluentStack>
+    }
+    else if (coursesLoaded && courses.Count == 0)
+    {
+        <FluentText>No courses yet. <a href="/manage/training/courses">Add a course</a></FluentText>
+    }
+    else
+    {
     <div class="course-picker-host">
         <FluentSelect TOption="Course" TValue="Guid" Items="@courses.OrderBy(x => x.Name)"
-                      OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i!.Id)" Placeholder="Select a course..."
+                      OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i!.Id)" Placeholder="Select a course"
                       Label="Course" Value="@selectedCourseId" ValueChanged="@((Guid v) => OnCourseSelectedAsync(v))"
                       Width="100%">
         </FluentSelect>
     </div>
+    }
 
     @if (selectedCourseId != Guid.Empty)
     {
         <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.End" Class="mt-2 mb-2">
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.PersonAdd())"
                           OnClick="OpenBulkAssignDialogAsync">
-                Bulk assign…
+                Bulk assign
             </FluentButton>
         </FluentStack>
 
@@ -127,6 +144,8 @@
     private List<CourseAssignment> assignments = [];
     private Dictionary<string, string> userNamesById = [];
     private Guid selectedCourseId = Guid.Empty;
+    private bool coursesLoaded;
+    private bool coursesFailed;
     private bool isLoadingAssignments;
     private bool scopeFailed;
     private LocationScope? currentScope;
@@ -158,17 +177,26 @@
 
             if (!coursesResult.IsSuccess || coursesResult.Data is null)
             {
-                _toastService.ShowError($"Failed to load courses: {coursesResult.Error}");
+                _toastService.ShowError($"Couldn't load courses: {coursesResult.Error}");
                 courses = [];
+                coursesFailed = true;
             }
             else
             {
                 courses = coursesResult.Data;
+                coursesFailed = false;
             }
         }
 
         IEnumerable<UserProfile> allUsers = await _securityService.GetAllUsersAsync();
         userNamesById = allUsers.ToDictionary(x => x.Id, x => x.GetName());
+        coursesLoaded = scope is not null;
+
+        // Start on the first course in the list, so the tab opens on people rather than an empty box.
+        if (selectedCourseId == Guid.Empty && courses.Count > 0)
+        {
+            await OnCourseSelectedAsync(courses.OrderBy(x => x.Name).First().Id);
+        }
     }
 
     private async Task<LocationScope?> ResolveScopeAsync()
@@ -224,7 +252,7 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load assignments: {result.Error}");
+            _toastService.ShowError($"Couldn't load assignments: {result.Error}");
             assignments = [];
         }
         else
@@ -252,11 +280,11 @@
 
         if (success)
         {
-            _toastService.ShowSuccess("Link copied to clipboard.");
+            _toastService.ShowSuccess("Link copied.");
         }
         else
         {
-            _toastService.ShowError("Could not copy the link. Your browser may be blocking clipboard access.");
+            _toastService.ShowError("Couldn't copy the link. Your browser may be blocking clipboard access.");
         }
     }
 
@@ -267,7 +295,7 @@
 
         DialogResult result = await _dialogService.ShowDialogAsync<BulkAssignDialog>(options =>
         {
-            options.Header.Title = "Bulk assign course";
+            options.Header.Title = "Bulk assign";
             options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(BulkAssignDialog.CourseId), selectedCourseId);
@@ -336,11 +364,11 @@
 
         DialogResult confirmResult = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Unassign course?";
+            options.Header.Title = "Unassign course";
             options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
-                $"Unassign this course from {GetUserName(assignment.UserId)}? They will lose access, but you can re-assign it at any time.");
+                $"Unassign this course from {GetUserName(assignment.UserId)}? They lose access to it until it's assigned again.");
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Unassign");
         });
 
@@ -353,7 +381,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to unassign: {result.Error}");
+            _toastService.ShowError($"Couldn't unassign: {result.Error}");
             return;
         }
 

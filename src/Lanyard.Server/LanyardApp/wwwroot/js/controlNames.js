@@ -14,10 +14,15 @@
             setName(host.shadowRoot?.querySelector('#control'), host.getAttribute('aria-label'));
         }
 
+        // A toast's close button is an icon with no words.
+        for (const button of document.querySelectorAll('fluent-toast-b > fluent-button[slot="action"]:not([aria-label])')) {
+            setName(button, 'Close');
+        }
+
         for (const button of document.querySelectorAll('fluent-dropdown button[role="combobox"]:not([aria-labelledby])')) {
             const dropdown = button.closest('fluent-dropdown');
             const label = dropdown.closest('fluent-field')?.querySelector('label');
-            setName(button, dropdown.getAttribute('aria-label') ?? label?.textContent.replace('*', '').trim());
+            setName(button, dropdown.getAttribute('aria-label') ?? label?.textContent.replaceAll('*', '').trim());
         }
     };
 

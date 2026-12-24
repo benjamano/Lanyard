@@ -263,6 +263,53 @@ public class AutomationRuleServiceTests
     }
 
     [TestMethod]
+    public async Task CreateRuleAsync_KeepsARuleThatStartsSwitchedOff()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        (AutomationRuleService service, _, _) = GetService(options);
+
+        AutomationRule off = BuildRule(Guid.NewGuid(), name: "Off");
+        off.IsEnabled = false;
+        AutomationRule on = BuildRule(Guid.NewGuid(), name: "On");
+
+        Assert.IsTrue((await service.CreateRuleAsync(await WithKioskAsync(options, off))).IsSuccess);
+        Assert.IsTrue((await service.CreateRuleAsync(await WithKioskAsync(options, on))).IsSuccess);
+
+        Assert.IsFalse((await service.GetRuleAsync(off.Id)).Data!.IsEnabled);
+        Assert.IsTrue((await service.GetRuleAsync(on.Id)).Data!.IsEnabled);
+    }
+
+    [TestMethod]
+    public async Task UpdateRuleAsync_SwitchesTheRuleOnlyWhenAskedAndOnlyIfTheEditSaves()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        (AutomationRuleService service, AutomationEngineService engine, _) = GetService(options);
+        List<bool> announced = [];
+        engine.OnRuleEnabledChanged += (_, isEnabled) => announced.Add(isEnabled);
+
+        AutomationRule rule = await WithKioskAsync(options, BuildRule(Guid.NewGuid(), name: "Before"));
+        await SeedRuleDirectlyAsync(options, rule);
+        async Task<AutomationRule> StoredAsync() => (await service.GetRuleAsync(rule.Id)).Data!;
+
+        AutomationRule edit = await StoredAsync();
+        edit.IsEnabled = false;
+        Assert.IsTrue((await service.UpdateRuleAsync(edit)).IsSuccess);
+        Assert.IsTrue((await StoredAsync()).IsEnabled, "the edited copy's own switch is ignored");
+
+        // An edit that's refused leaves the switch alone too.
+        AutomationRule refused = await StoredAsync();
+        refused.TriggerType = AutomationTriggerType.ClientIdle;
+        refused.IdleThresholdMinutes = null;
+        Assert.IsFalse((await service.UpdateRuleAsync(refused, isEnabled: false)).IsSuccess);
+        Assert.IsTrue((await StoredAsync()).IsEnabled);
+        Assert.IsEmpty(announced);
+
+        Assert.IsTrue((await service.UpdateRuleAsync(await StoredAsync(), isEnabled: false)).IsSuccess);
+        Assert.IsFalse((await StoredAsync()).IsEnabled);
+        CollectionAssert.AreEqual(new[] { false }, announced);
+    }
+
+    [TestMethod]
     public async Task UpdateRuleAsync_ShouldUpdateRule()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
@@ -1549,7 +1596,7 @@ public class AutomationRuleServiceTests
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         CollectionAssert.AreEqual(
-            new[] { "TestAction", "Start lighting scene 'Scene' on Kiosk 1", "Pause the music on Kiosk 1" },
+            new[] { "TestAction", "Start lighting scene “Scene” on Kiosk 1", "Pause the music on Kiosk 1" },
             result.Data!.Select(d => d.Text).ToArray());
     }
 

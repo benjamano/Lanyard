@@ -9,16 +9,19 @@
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="@(new Icons.Regular.Size24.Settings())" />
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">
-                @(string.IsNullOrEmpty(_clientName) ? "Client settings" : $"{_clientName} settings")
+                @(string.IsNullOrEmpty(_clientName) ? "Kiosk settings" : $"Settings for {_clientName}")
             </FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
-        <FluentTabs Orientation="Orientation.Horizontal" Size="TabsSize.Small" Height="min(600px, 70dvh)">
-            <FluentTab Header="General" IconStart="@(new Icons.Regular.Size16.Person())">
+        <LySections AriaLabel="Client settings sections" TabsSize="TabsSize.Small" Height="min(600px, 70dvh)">
+            <LySection Id="client-general" Label="General" Icon="@(new Icons.Regular.Size16.Person())">
                 <EditForm Model="_updateClientModel" OnValidSubmit="SaveGeneralAsync">
-                    <FluentTextInput @bind-Value="_updateClientModel.Name" class="w-100" Label="Client name"
-                                     Placeholder="Enter new client name..." />
+                    <FluentTextInput @bind-Value="_updateClientModel.Name" @bind-Value:after="ClearNameError"
+                                     class="w-100" Label="Kiosk name" Maxlength="100"
+                                     Message="@_nameError"
+                                     MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                     MessageState="MessageState.Error" />
                     @* Rendered once the locations are in: the dropdown doesn't reselect its value
                        when options arrive after it, so it would show "Not set" for a set kiosk. *@
                     @if (_locationsLoaded)
@@ -32,11 +35,6 @@
                             }
                         </FluentSelect>
                     }
-                    <div class="mt-1">
-                        <FluentText Color="Color.Info" Size="TextSize.Size200">
-                            The kiosk plays that location's music schedule.
-                        </FluentText>
-                    </div>
                     <FluentTextInput @bind-Value="_updateClientModel.PartyRoom" class="w-100 mt-2" Label="Party room (optional)"
                                      Placeholder="Whole location" Maxlength="100" />
                     @if (_roomSuggestions.Count > 0)
@@ -50,44 +48,38 @@
                             }
                         </div>
                     }
-                    <div class="mt-1">
-                        <FluentText Color="Color.Info" Size="TextSize.Size200">
-                            Party live text on this kiosk's screen shows the party in this room (the Room or table on the booking).
-                            Leave it blank to show the location's party. A program already playing picks it up the next time it starts.
-                        </FluentText>
-                    </div>
                     <FluentButton Class="mt-2" Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit"
                                   IconStart="@(new Icons.Regular.Size20.Save())">Save</FluentButton>
                 </EditForm>
-            </FluentTab>
-            <FluentTab Header="Health" IconStart="@(new Icons.Regular.Size16.Heart())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-health" Label="Health" Icon="@(new Icons.Regular.Size16.Heart())" Deferred="true">
                 <ClientHealthDetails ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Projection" IconStart="@(new Icons.Regular.Size16.ProjectionScreenText())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-projection" Label="Projection" Icon="@(new Icons.Regular.Size16.ProjectionScreenText())" Deferred="true">
                 <ClientProjectionCapabilities ClientId="@ClientId" ClientName="@_clientName" />
-            </FluentTab>
-            <FluentTab Header="Offline" IconStart="@(new Icons.Regular.Size16.CloudOff())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-offline" Label="Offline" Icon="@(new Icons.Regular.Size16.CloudOff())" Deferred="true">
                 <ClientOfflineFallback ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Music" IconStart="@(new Icons.Regular.Size16.MusicNote2())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-music" Label="Music" Icon="@(new Icons.Regular.Size16.MusicNote2())" Deferred="true">
                 <ClientMusicCapabilities ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="DMX" IconStart="@(new Icons.Regular.Size16.Lightbulb())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-dmx" Label="Lighting" Icon="@(new Icons.Regular.Size16.Lightbulb())" Deferred="true">
                 <ClientDmxConfig ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Zone scoreboard" IconStart="@(new Icons.Regular.Size16.Board())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-zone-scoreboard" Label="Laser tag" Icon="@(new Icons.Regular.Size16.Flash())" Deferred="true">
                 <ClientZoneScoreboardSettings ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Auto restart" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-auto-restart" Label="Auto restart" Icon="@(new Icons.Regular.Size16.ArrowClockwise())" Deferred="true">
                 <ClientRestartSchedule ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Updates" IconStart="@(new Icons.Regular.Size16.ArrowSync())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-updates" Label="Updates" Icon="@(new Icons.Regular.Size16.ArrowSync())" Deferred="true">
                 <ClientUpdateSettings ClientId="@ClientId" />
-            </FluentTab>
-            <FluentTab Header="Security" IconStart="@(new Icons.Regular.Size16.Shield())" DeferredLoading="true">
+            </LySection>
+            <LySection Id="client-security" Label="Security" Icon="@(new Icons.Regular.Size16.Shield())" Deferred="true">
                 <ClientSecuritySettings ClientId="@ClientId" ClientName="@_clientName" />
-            </FluentTab>
-        </FluentTabs>
+            </LySection>
+        </LySections>
     </ChildContent>
     <ActionTemplate>
         <FluentButton OnClick="CloseDialog">Close</FluentButton>
@@ -149,12 +141,25 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load client, {result.Error}");
+            _toastService.ShowError($"Couldn't load the kiosk: {result.Error}");
         }
     }
 
+    // Under the name box. A kiosk with no name shows as a blank row on the Clients page.
+    private string? _nameError;
+
+    private void ClearNameError() => _nameError = null;
+
     private async Task SaveGeneralAsync()
     {
+        if (string.IsNullOrWhiteSpace(_updateClientModel.Name))
+        {
+            _nameError = "Enter a name.";
+            return;
+        }
+
+        _updateClientModel.Name = _updateClientModel.Name.Trim();
+
         int? locationId = int.TryParse(_updateClientModel.LocationValue, out int parsed) ? parsed : null;
 
         // Without the list there's no picker on screen, so the value hasn't been chosen.
@@ -195,7 +200,7 @@
 
         if (!getResult.IsSuccess || getResult.Data == null)
         {
-            _toastService.ShowError($"An error occured when updating the name of this client, {getResult.Error}");
+            _toastService.ShowError($"Couldn't change the name: {getResult.Error}");
             return;
         }
 
@@ -206,12 +211,12 @@
 
         if (updateResult.IsSuccess)
         {
-            _toastService.ShowSuccess("Saved.");
+            _toastService.ShowSuccess("Kiosk settings saved.");
             _clientName = _updateClientModel.Name;
         }
         else
         {
-            _toastService.ShowError($"An error occured when updating the name of this client, {updateResult.Error}");
+            _toastService.ShowError($"Couldn't change the name: {updateResult.Error}");
         }
     }
 

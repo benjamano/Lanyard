@@ -34,15 +34,12 @@
                     <label for="staff-document-upload">Choose a file, or drag it here.</label>
                 </ChildContent>
             </FluentInputFile>
-
-            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6" Margin="@Margin.Top2">
-                <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelDialog" Disabled="@isUploading">
-                    Cancel
-                </FluentButton>
-            </FluentStack>
         </FluentStack>
         </div>
     </ChildContent>
+    <ActionTemplate>
+        <FluentButton OnClick="@CancelDialog" Disabled="@isUploading">Cancel</FluentButton>
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -89,7 +86,7 @@
 
         if (file.ErrorMessage is not null)
         {
-            ToastService.ShowError($"Error uploading {file.Name}: {file.ErrorMessage}");
+            ToastService.ShowError($"Couldn't upload {file.Name}: {file.ErrorMessage}");
             return;
         }
 
@@ -99,7 +96,7 @@
 
         if (!currentUserResult.IsSuccess || currentUserResult.Data is null)
         {
-            ToastService.ShowError("Could not determine the current user.");
+            ToastService.ShowError("Couldn't determine the current user.");
             isUploading = false;
             return;
         }
@@ -108,7 +105,7 @@
 
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
-            ToastService.ShowError(scopeResult.Error ?? "Could not work out your location.");
+            ToastService.ShowError(scopeResult.Error ?? "Couldn't work out your location.");
             isUploading = false;
             return;
         }
@@ -129,7 +126,7 @@
 
         if (!uploadResult.IsSuccess)
         {
-            ToastService.ShowError($"Failed to upload document: {uploadResult.Error}");
+            ToastService.ShowError($"Couldn't upload document: {uploadResult.Error}");
             return;
         }
 

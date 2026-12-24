@@ -10,7 +10,7 @@
     @if (Widget.ClientId is not Guid clientId)
     {
         <FluentStack Orientation="@Orientation.Horizontal" HorizontalAlignment="@HorizontalAlignment.Center" VerticalAlignment="@VerticalAlignment.Center" Height="100%">
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a Client to observe</FluentBadge>
+            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">No kiosk chosen</FluentBadge>
         </FluentStack>
     }
     else if (_run == null)
@@ -141,7 +141,7 @@
     {
         if (!_canControlProjection)
         {
-            _toastService.ShowError("You do not have permission to control projection programs.");
+            _toastService.ShowError("You do not have permission to control shows.");
 
             return;
         }
@@ -153,7 +153,7 @@
     {
         if (!result.IsSuccess)
         {
-            _toastService.ShowError(result.Error ?? "The projection program command failed.");
+            _toastService.ShowError(result.Error ?? "Couldn't control the show.");
 
             return;
         }
@@ -174,7 +174,7 @@
     {
         if (!_canControlProjection)
         {
-            _toastService.ShowError("You do not have permission to control projection programs.");
+            _toastService.ShowError("You do not have permission to control shows.");
 
             return;
         }
@@ -185,7 +185,7 @@
 
         if (!closeResult.IsSuccess)
         {
-            _toastService.ShowError(closeResult.Error ?? "Failed to close the projection window.");
+            _toastService.ShowError(closeResult.Error ?? "Couldn't close the projection window.");
 
             return;
         }

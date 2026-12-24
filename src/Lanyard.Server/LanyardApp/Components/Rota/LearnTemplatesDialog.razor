@@ -12,14 +12,9 @@
     </TitleTemplate>
     <ChildContent>
         <div class="learn">
-            <p class="learn-intro">
-                Lanyard looks at the shifts you published and suggests templates that would build the same rota: the shifts you
-                had most weeks, how many people, and who usually worked them. Nothing changes until you save.
-            </p>
-
             <div class="learn-period">
                 <FluentSelect TOption="WeeksOption" TValue="string" Items="@weekOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Weeks.ToString())"
-                              Value="@weeks.ToString()" ValueChanged="@OnWeeksChanged" Label="Learn from" Width="220px" Disabled="@isBusy" />
+                              Value="@weeks.ToString()" ValueChanged="@OnWeeksChanged" Label="Learn from" Width="100%" Disabled="@isBusy" />
             </div>
 
             @if (errorMessage is not null)
@@ -49,38 +44,32 @@
                     @RotaDisplayExtensions.RangeLabel(result.From, result.To).
                     @if (result.LeftOut > 0)
                     {
-                        <text> @result.LeftOut didn't happen often enough to learn from, such as one-off cover.</text>
+                        <text> @result.LeftOut happened too rarely to learn from.</text>
                     }
                 </p>
 
                 @if (result.Templates.Count == 0)
                 {
-                    <FluentText>
-                        There isn't a pattern to learn yet. Build and publish the rota by hand for a few more weeks, or learn from a longer period.
-                    </FluentText>
+                    <FluentText>No pattern found in these weeks.</FluentText>
                 }
                 else
                 {
                     @if (result.Check is LearnedCheck check)
                     {
                         <div class="learn-check" role="status">
-                            <div class="learn-check-number">@check.MatchPercent%</div>
-                            <div>
-                                <strong>of the shifts you worked would be the same</strong>, with the same person, if Auto-build had used these
-                                templates. @check.ShiftPercent% would be the right shift.
-                                @if (check.Examples.Count > 0)
-                                {
-                                    <details class="learn-examples">
-                                        <summary>Where it differs</summary>
-                                        <ul>
-                                            @foreach (string example in check.Examples)
-                                            {
-                                                <li>@example</li>
-                                            }
-                                        </ul>
-                                    </details>
-                                }
-                            </div>
+                            With these templates, Auto-build would have built @check.ShiftPercent% of these shifts, and @check.MatchPercent% with the same person.
+                            @if (check.Examples.Count > 0)
+                            {
+                                <details class="learn-examples">
+                                    <summary>Where it differs</summary>
+                                    <ul>
+                                        @foreach (string example in check.Examples)
+                                        {
+                                            <li>@example</li>
+                                        }
+                                    </ul>
+                                </details>
+                            }
                         </div>
                     }
 
@@ -115,13 +104,13 @@
                                                         {
                                                             <span class="learn-muted">&nbsp;(@string.Join(", ", line.Regulars.Select(r => r.Name)))</span>
                                                         }
-                                                        <span class="learn-muted">&nbsp;· @line.DaysSeen of @line.DaysOpen @(day.Key)s</span>
+                                                        <span class="learn-muted">&nbsp;on @line.DaysSeen of @line.DaysOpen @(day.Key)s</span>
                                                     </span>
                                                 }
                                             </div>
                                             @if (current.Status == LearnedStatus.Changed)
                                             {
-                                                <div class="learn-changes">Changes to "@current.Name": @string.Join("; ", current.Changes)</div>
+                                                <div class="learn-changes">Changes to “@current.Name”: @string.Join("; ", current.Changes)</div>
                                             }
                                         </div>
                                     </div>
@@ -157,15 +146,13 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8px">
-            @if (ChosenCount > 0)
-            {
-                <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">
-                    @(isBusy ? "Saving..." : $"Save {ChosenCount} {(ChosenCount == 1 ? "suggestion" : "suggestions")}")
-                </FluentButton>
-            }
-            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">@(ChosenCount > 0 ? "Cancel" : "Close")</FluentButton>
-        </FluentStack>
+        @if (ChosenCount > 0)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">
+                @(isBusy ? "Saving..." : $"Save {ChosenCount} {(ChosenCount == 1 ? "suggestion" : "suggestions")}")
+            </FluentButton>
+        }
+        <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">@(ChosenCount > 0 ? "Cancel" : "Close")</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

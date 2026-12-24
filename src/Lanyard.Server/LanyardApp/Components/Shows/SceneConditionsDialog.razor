@@ -12,11 +12,10 @@
             <ConditionListEditor Rows="@_rows"
                                  Clients="@_clients"
                                  Locations="@_locations"
-                                 Label="Show this scene only when"
-                                 Intro="Screens skip this scene whenever any of these isn't true, and play the next one instead. Times and days are UK venue time. A kiosk that's lost its connection to Lanyard leaves the scene out."
-                                 EmptyText="No conditions, so the scene always shows."
+                                 Label="Condition"
+                                 EmptyText="No conditions"
                                  Error="@_error"
-                                 OnChanged="@Validate" />
+                                 OnChanged="@Recheck" />
         }
         else
         {
@@ -24,7 +23,7 @@
         }
     </ChildContent>
     <ActionTemplate>
-        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(!_loaded || _error is not null)" OnClick="@DoneAsync">Done</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(!_loaded)" OnClick="@DoneAsync">Done</FluentButton>
         <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
@@ -56,8 +55,19 @@
         Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync(CompanyId);
         _locations = locations.Data ?? [];
 
-        Validate();
         _loaded = true;
+    }
+
+    // A row that is still being filled in isn't a mistake yet: errors show once Done is pressed,
+    // and are looked at again on each change after that.
+    private bool _donePressed;
+
+    private void Recheck()
+    {
+        if (_donePressed)
+        {
+            Validate();
+        }
     }
 
     private void Validate() =>
@@ -65,6 +75,7 @@
 
     private async Task DoneAsync()
     {
+        _donePressed = true;
         Validate();
 
         if (_error is not null)

@@ -4,23 +4,9 @@
     gap: 12px;
 }
 
-.bulk-dialog ::deep .bulk-muted,
-.bulk-muted {
-    color: var(--colorNeutralForeground3);
-}
-
-.bulk-modes {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-}
-
-/* Segmented-style choice: equal buttons that stay on one line at phone width. */
-.bulk-modes ::deep fluent-button {
-    flex: 1 1 0;
-    min-width: 0;
-    max-width: 110px;
+.bulk-error {
+    color: var(--colorPaletteRedForeground1);
+    font-size: 0.85rem;
 }
 
 .bulk-fields {
@@ -36,12 +22,22 @@
     gap: 8px 12px;
 }
 
+.bulk-field-mode {
+    display: grid;
+    flex: 1 1 150px;
+    min-width: 0;
+}
+
+.bulk-field .bulk-error {
+    flex-basis: 100%;
+}
+
 .bulk-field-label {
-    flex: 0 0 170px;
+    flex: 0 0 190px;
     font-weight: 600;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 767.98px) {
     .bulk-field-label {
         flex-basis: 100%;
     }

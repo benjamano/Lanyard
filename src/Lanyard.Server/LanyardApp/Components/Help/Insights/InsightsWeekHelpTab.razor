@@ -1,3 +1,6 @@
+@using Lanyard.App.Components.Insights
+@using Lanyard.Infrastructure.DTO.Insights
+
 <HelpTab>
     <HelpSection Title="Typical week">
         <FluentText>
@@ -9,12 +12,12 @@
     <HelpSection Title="Hours to look at">
         <FluentText>Insights flags hours where staffing didn't match demand:</FluentText>
         <ul>
-            <li><strong>▲ Busy for the staff on</strong>: at least one and a half times as many games per staff hour as typical.
+            <li><strong><InsightsFlagIcon Flag="StaffingFlag.Understaffed" /> Busy for the staff on</strong>: at least one and a half times as many games per staff hour as typical.
                 Think about adding cover.</li>
-            <li><strong>▼ Quiet for the staff on</strong>: half or fewer games per staff hour than typical, with enough people
+            <li><strong><InsightsFlagIcon Flag="StaffingFlag.Overstaffed" /> Quiet for the staff on</strong>: half or fewer games per staff hour than typical, with enough people
                 on that someone could go home and someone would still be there.</li>
-            <li><strong>● Mostly parties</strong>: a party was on in at least half of the weeks for that hour, so it
-                isn't judged. See the Parties tab.</li>
+            <li><strong><InsightsFlagIcon Flag="StaffingFlag.PartyHours" /> Mostly parties</strong>: a party was on in at least half of the weeks for that hour, so it
+                isn't judged. See the Parties topic.</li>
         </ul>
         <FluentText>
             The typical rate and these flags only use hours with no party on, so a party's games and party staff

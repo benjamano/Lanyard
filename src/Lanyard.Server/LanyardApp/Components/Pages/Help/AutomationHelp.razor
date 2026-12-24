@@ -5,13 +5,13 @@
 @using Lanyard.App.Components.Help.Automation
 
 <HelpPage AreaKey="@HelpRegistry.Automation">
-    <FluentTab Id="help-rules" Header="Rules &amp; triggers" IconStart="@(new Icons.Regular.Size16.Flash())">
+    <LySection Id="help-rules" Label="Rules &amp; triggers" Icon="@(new Icons.Regular.Size16.Flash())">
         <AutomationRulesHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-conditions" Header="Conditions &amp; actions" IconStart="@(new Icons.Regular.Size16.Filter())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-conditions" Label="Conditions &amp; actions" Icon="@(new Icons.Regular.Size16.Filter())" Deferred="true">
         <AutomationConditionsActionsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-log" Header="Execution log" IconStart="@(new Icons.Regular.Size16.History())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-log" Label="Execution log" Icon="@(new Icons.Regular.Size16.History())" Deferred="true">
         <AutomationLogHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

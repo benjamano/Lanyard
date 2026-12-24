@@ -1,9 +1,7 @@
 @using Lanyard.Shared.Contracts
-@using Lanyard.Shared.DTO
-@using Lanyard.Shared.Kiosk
+@using Lanyard.App.Components.Clients
 
 @inject IClientService _clientService
-@inject IKioskOfflineManifestService _manifestService
 
 @if (client != null)
 {
@@ -11,9 +9,6 @@
         <FluentStack Orientation="Orientation.Vertical">
             <div>
                 <FluentSwitch @bind-Value="_enabled" Label="Keep screens playing when the server can't be reached" />
-                <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
-                    The kiosk keeps a copy of its shows, with their pictures and videos. If it loses the server or the internet, its screens play that copy until the connection comes back.
-                </FluentText>
             </div>
 
             <div>
@@ -21,10 +16,11 @@
                                  ValueChanged="@(v => _offlineAfterStr = v)"
                                  TextInputType="TextInputType.Number"
                                  Disabled="!_enabled"
+                                 Width="100%"
+                                 Message="@_offlineAfterError"
+                                 MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                 MessageState="MessageState.Error"
                                  Label="Switch to offline after (seconds)" />
-                <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
-                    Between @KioskOfflineLimits.MinOfflineAfterSeconds and @KioskOfflineLimits.MaxOfflineAfterSeconds. A short gap, like a server restart, doesn't switch the screens over.
-                </FluentText>
             </div>
 
             <div>
@@ -32,10 +28,11 @@
                                  ValueChanged="@(v => _cacheLimitStr = v)"
                                  TextInputType="TextInputType.Number"
                                  Disabled="!_enabled"
+                                 Width="100%"
+                                 Message="@_cacheLimitError"
+                                 MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                 MessageState="MessageState.Error"
                                  Label="Cache limit (MB)" />
-                <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
-                    At least @KioskOfflineLimits.MinCacheLimitMb MB, for the videos and pictures the shows use. Any that don't fit are left out while offline.
-                </FluentText>
             </div>
 
             <FluentButton class="ms-auto me-0" Type="ButtonType.Submit" Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.Save()">
@@ -46,49 +43,7 @@
 
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">What plays offline</FluentText>
 
-            @if (!_enabled)
-            {
-                <FluentText>Nothing. Offline fallback is off, so if this kiosk loses the server its screens show a connection error until it's back.</FluentText>
-            }
-            else if (_manifest == null)
-            {
-                <FluentText>@(_manifestError ?? "Loading...")</FluentText>
-            }
-            else if (_manifest.Displays.Count == 0)
-            {
-                <FluentText>No shows are assigned to this kiosk, so there's nothing to play offline.</FluentText>
-            }
-            else
-            {
-                @foreach (KioskOfflineDisplayDTO display in _manifest.Displays)
-                {
-                    <div style="margin-bottom: 8px;">
-                        <FluentText Weight="TextWeight.Semibold">Screen @(display.DisplayIndex + 1): @display.ProgramName</FluentText>
-                        <FluentText Style="display: block;">@DescribeDisplay(display)</FluentText>
-                        @if (SkippedScenes(display, IsOlderKiosk) is > 0 and int skipped && (IsOlderKiosk ? display.Steps.Count : display.Scenes.Count) > 0)
-                        {
-                            <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
-                                Skipped while offline: @SceneCount(skipped). A scene is skipped if it waits for a laser game, has "show only when…" conditions, only shows dashboards or live cameras (which need the server), or needs a video that has been deleted.
-                            </FluentText>
-                        }
-                    </div>
-                }
-
-                @if (_mediaBytes > (long)_savedCacheLimitMb * 1024 * 1024)
-                {
-                    <FluentText Style="display: block; color: var(--colorPaletteRedForeground1);">
-                        These videos and pictures need @FormatMb(_mediaBytes), more than the @_savedCacheLimitMb MB cache limit, so some won't play offline.
-                    </FluentText>
-                }
-
-                @if (IsOlderKiosk)
-                {
-                    <FluentText Style="display: block; color: var(--neutral-foreground-hint);">
-                        This kiosk runs @client.ReportedClientVersion, which plays only the text and videos offline, one at a time. Kiosk
-                        @KioskOfflineFormats.MinimumClientVersion or later plays whole scenes. Use Restart, then Restart Lanyard client, to update it.
-                    </FluentText>
-                }
-            }
+            <KioskOfflineList @key="_saves" ClientId="@client.Id" Enabled="@_enabled" CacheLimitMb="@_savedCacheLimitMb" ReportedVersion="@client.ReportedClientVersion" />
         </FluentStack>
     </EditForm>
 }
@@ -104,13 +59,10 @@
     private string _cacheLimitStr = KioskOfflineLimits.DefaultCacheLimitMb.ToString();
     private int _savedCacheLimitMb = KioskOfflineLimits.DefaultCacheLimitMb;
 
-    private KioskOfflineManifestDTO? _manifest;
-    private string? _manifestError;
-    private long _mediaBytes;
-
-    private bool IsOlderKiosk =>
-        client?.ReportedClientVersion is string version
-        && ClientVersionFormat.Compare(version, KioskOfflineFormats.MinimumClientVersion) < 0;
+    // Draws what plays offline again after a save.
+    private int _saves;
+    private string? _offlineAfterError;
+    private string? _cacheLimitError;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -126,7 +78,7 @@
 
         if (!result.IsSuccess || result.Data == null)
         {
-            _toastService.ShowError($"Failed to load offline settings, {result.Error}");
+            _toastService.ShowError($"Couldn't load the offline settings: {result.Error}");
             return;
         }
 
@@ -135,42 +87,20 @@
         _offlineAfterStr = client.OfflineAfterSeconds.ToString();
         _cacheLimitStr = client.ProjectionCacheLimitMb.ToString();
         _savedCacheLimitMb = client.ProjectionCacheLimitMb;
-
-        await LoadManifestAsync();
-    }
-
-    private async Task LoadManifestAsync()
-    {
-        Result<KioskOfflineManifestDTO> manifest = await _manifestService.BuildManifestAsync(ClientId!.Value);
-
-        if (!manifest.IsSuccess)
-        {
-            _manifest = null;
-            _manifestError = $"Couldn't work out what plays offline: {manifest.Error}";
-            return;
-        }
-
-        _manifest = manifest.Data!;
-        _manifestError = null;
-
-        // A file used by several scenes or screens is only downloaded once. An older kiosk only
-        // keeps the videos its steps play.
-        _mediaBytes = IsOlderKiosk
-            ? OfflineCachePlanner.MediaFiles(new KioskOfflineManifestDTO { Displays = _manifest.Displays }).Sum(x => x.SizeBytes)
-            : OfflineCachePlanner.MediaFiles(_manifest).Sum(x => x.SizeBytes);
     }
 
     private async Task SaveAsync()
     {
-        if (!int.TryParse(_offlineAfterStr, out int offlineAfterSeconds))
-        {
-            _toastService.ShowError("Enter a whole number of seconds.");
-            return;
-        }
+        _offlineAfterError = int.TryParse(_offlineAfterStr, out int offlineAfterSeconds)
+            && offlineAfterSeconds is >= KioskOfflineLimits.MinOfflineAfterSeconds and <= KioskOfflineLimits.MaxOfflineAfterSeconds
+            ? null
+            : $"Enter {KioskOfflineLimits.MinOfflineAfterSeconds} to {KioskOfflineLimits.MaxOfflineAfterSeconds} seconds.";
+        _cacheLimitError = int.TryParse(_cacheLimitStr, out int cacheLimitMb) && cacheLimitMb >= KioskOfflineLimits.MinCacheLimitMb
+            ? null
+            : $"The cache limit must be at least {KioskOfflineLimits.MinCacheLimitMb} MB.";
 
-        if (!int.TryParse(_cacheLimitStr, out int cacheLimitMb))
+        if (_offlineAfterError is not null || _cacheLimitError is not null)
         {
-            _toastService.ShowError("Enter the cache limit as a whole number of MB.");
             return;
         }
 
@@ -178,84 +108,12 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to save offline settings, {result.Error}");
+            _toastService.ShowError($"Couldn't save the offline settings: {result.Error}");
             return;
         }
 
         _savedCacheLimitMb = cacheLimitMb;
+        _saves++;
         _toastService.ShowSuccess("Offline settings saved. A connected kiosk picks them up straight away.");
-
-        await LoadManifestAsync();
-    }
-
-    private string DescribeDisplay(KioskOfflineDisplayDTO display) =>
-        IsOlderKiosk ? DescribeSteps(display) : DescribeScenes(display);
-
-    // What a kiosk before 1.0.52 plays: one text or video at a time.
-    private static string DescribeSteps(KioskOfflineDisplayDTO display)
-    {
-        if (display.Steps.Count == 0)
-        {
-            return "Nothing on this screen can play offline on this kiosk's version, so it shows a \"back shortly\" screen instead.";
-        }
-
-        List<KioskOfflineStepDTO> videos = [.. display.Steps.Where(x => x.VideoFileId != null).DistinctBy(x => x.VideoFileId)];
-        string scenes = SceneCount(display.Steps.Count);
-
-        return videos.Count == 0
-            ? $"{scenes} play offline, as text."
-            : $"{scenes} play offline, as text or video, with {videos.Count} {(videos.Count == 1 ? "video" : "videos")} ({FormatMb(videos.Sum(x => x.VideoSizeBytes ?? 0))}).";
-    }
-
-    private string DescribeScenes(KioskOfflineDisplayDTO display)
-    {
-        if (display.Scenes.Count == 0)
-        {
-            return "Nothing on this screen can play offline (dashboards and live cameras need the server), so it shows a \"back shortly\" screen instead.";
-        }
-
-        HashSet<Guid> used = [.. display.Scenes.SelectMany(FileIds)];
-        List<KioskOfflineMediaDTO> files = [.. _manifest!.Media.Where(m => used.Contains(m.FileId))];
-
-        if (files.Count == 0)
-        {
-            return $"{SceneCount(display.Scenes.Count)} play offline.";
-        }
-
-        int videos = files.Count(f => f.FileName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase));
-        int pictures = files.Count - videos;
-
-        List<string> parts = [];
-
-        if (videos > 0)
-        {
-            parts.Add(videos == 1 ? "1 video" : $"{videos} videos");
-        }
-
-        if (pictures > 0)
-        {
-            parts.Add(pictures == 1 ? "1 picture" : $"{pictures} pictures");
-        }
-
-        return $"{SceneCount(display.Scenes.Count)} play offline, with {string.Join(" and ", parts)} ({FormatMb(files.Sum(f => f.SizeBytes))}).";
-    }
-
-    private static IEnumerable<Guid> FileIds(KioskOfflineSceneDTO scene) =>
-        new[] { scene.BackgroundVideoId, scene.BackgroundImageId }.OfType<Guid>().Concat(scene.Layers.SelectMany(l => l.FileIds));
-
-    // Every scene of the show, less the ones that play offline.
-    private static int SkippedScenes(KioskOfflineDisplayDTO display, bool olderKiosk) =>
-        olderKiosk ? display.SkippedStepCount : display.SkippedStepCount + display.Steps.Count - display.Scenes.Count;
-
-    private static string SceneCount(int count)
-    {
-        return count == 1 ? "1 scene" : $"{count} scenes";
-    }
-
-    private static string FormatMb(long bytes)
-    {
-        double mb = bytes / 1024d / 1024d;
-
-        return mb < 10 ? $"{mb:0.#} MB" : $"{mb:0} MB";
     }
 }

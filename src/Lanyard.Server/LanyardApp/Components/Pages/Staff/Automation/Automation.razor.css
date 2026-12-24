@@ -129,6 +129,9 @@
 
 .au-actions ::deep .ly-switch { margin-right: 8px; }
 
+/* The "Failures only" switch sits level with the card's title. */
+.au-new ::deep .ly-card-header { align-items: center; }
+
 .au-badges { gap: 6px; }
 
 .au-result {
@@ -180,6 +183,23 @@
     .au-row:has(.au-actions) { flex-wrap: wrap; }
     .au-row:has(.au-actions) .ly-list-main { flex-basis: calc(100% - 44px); }
     .au-actions { margin-left: 44px; }
+}
+
+@media (max-width: 767.98px) {
+    .au-actions { gap: 8px; }
+    .au-actions ::deep .ly-switch { min-height: 44px; margin-right: 0; }
+
+    .au-actions ::deep .ly-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .automation-rules-controls { gap: 8px; }
+
+    .automation-rules-controls ::deep fluent-button {
+        min-width: 44px;
+        min-height: 44px;
+    }
 }
 
 .au-new ::deep .au-filter { white-space: nowrap; }

@@ -8,7 +8,17 @@ export function jumpTo(id) {
     }
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    const scroll = () => target.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+
+    // A list slides to its new height when a row is added or opened, and until then the page is too
+    // short to scroll all the way.
+    const resizing = document.getAnimations().filter(x =>
+        x.effect?.target?.contains(target) && Number.isFinite(x.effect.getComputedTiming().endTime));
+    if (resizing.length > 0) {
+        Promise.allSettled(resizing.map(x => x.finished)).then(scroll);
+    } else {
+        scroll();
+    }
 
     const heading = target.querySelector('h2, h3') ?? target;
     if (!heading.hasAttribute('tabindex')) {

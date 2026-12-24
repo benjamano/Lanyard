@@ -22,7 +22,7 @@
     <div class="person-picker-host">
         <FluentSelect TOption="UserProfile" TValue="string" Items="@users.OrderBy(x => x.GetName())"
                       OptionText="@(i => i?.GetName() ?? string.Empty)" OptionValue="@(i => i?.Id)"
-                      Placeholder="Select a person..." Label="Person" @bind-Value="selectedUserId"
+                      Placeholder="Select a person" Label="Person" @bind-Value="selectedUserId"
                       @bind-Value:after="LoadAssignmentsAsync" Width="100%">
         </FluentSelect>
     </div>
@@ -195,7 +195,7 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load training record: {result.Error}");
+            _toastService.ShowError($"Couldn't load training record: {result.Error}");
             assignments = [];
         }
         else

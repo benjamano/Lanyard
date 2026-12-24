@@ -1,22 +1,18 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-@* A row of buttons that jump to each section of a long editor. On a phone it sticks under the top
-   of the screen and scrolls sideways when the names don't fit; from 1100px wide it's hidden, since
-   the form is laid out wide enough there to take in at a glance. Give each section an id to match. *@
+@* A button that opens a list of a long editor's sections and jumps to the one chosen. On a phone it
+   sticks under the top of the screen; from 1100px wide it's hidden, since the form is laid out wide
+   enough there to take in at a glance. Give each section an id to match. *@
 
-<nav class="ly-section-nav @Class" aria-label="@AriaLabel">
-    @foreach ((string id, string label) in Sections)
-    {
-        string target = id;
-        <button type="button" class="ly-section-nav-item" @onclick="@(() => JumpAsync(target))">@label</button>
-    }
-</nav>
+<LySectionList Class="@($"ly-section-nav {Class}")" Items="@Items" AriaLabel="@AriaLabel" OnChoose="JumpAsync" />
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<(string Id, string Label)> Sections { get; set; } = [];
     [Parameter] public string AriaLabel { get; set; } = "Jump to a section";
     [Parameter] public string? Class { get; set; }
+
+    private IReadOnlyList<LySectionItem> Items => [.. Sections.Select(s => new LySectionItem(s.Id, s.Label))];
 
     private IJSObjectReference? _module;
 

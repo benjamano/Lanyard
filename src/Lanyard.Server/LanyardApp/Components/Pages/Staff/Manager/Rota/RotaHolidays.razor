@@ -27,12 +27,13 @@
     <div class="rh-filterbar">
         @if (locationOptions.Count > 1)
         {
-            <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                          AriaLabel="Location" Title="Location" Width="280px" />
+            <div class="location-select">
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Title="Location" Width="100%" />
+            </div>
         }
         <FluentCheckbox Label="Show past" Value="@showPast" ValueChanged="@OnShowPastChanged" />
-        <LyButton Class="rh-related" Variant="LyVariant.Ghost" Size="LySize.Small" IconEnd="arrow-right" Href="@TemplatesLink">Shift templates</LyButton>
     </div>
 
     @if (loadError is not null)
@@ -46,7 +47,11 @@
     else if (holidays.Count == 0)
     {
         <LyCard>
-            <LyEmptyState Icon="calendar-range" Title="@($"No holidays {(showPast ? "yet" : "coming up")}")" />
+            <LyEmptyState Icon="calendar-range" Title="@($"No holidays {(showPast ? "yet" : "coming up")}")">
+                <Actions>
+                    <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@(() => OpenDialogAsync(null))">Add holiday</LyButton>
+                </Actions>
+            </LyEmptyState>
         </LyCard>
     }
     else
@@ -318,7 +323,8 @@ else
             return;
         }
 
-        string list = string.Join(", ", missing.Data.Select(x => $"{x.StartDate.ToString("d MMM yyyy", RotaFormat.Uk)} ({x.Name})"));
+        // One date per line: ConfirmationDialog keeps the line breaks in its message.
+        string list = string.Join("\n", missing.Data.Select(x => $"{x.StartDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)}, {x.Name}"));
 
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
@@ -326,10 +332,8 @@ else
             options.Width = "520px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Add {missing.Data.Count} England and Wales bank {(missing.Data.Count == 1 ? "holiday" : "holidays")}, each staffed like a Sunday? {list}. "
-                + "Check them against gov.uk: extra one-off bank holidays aren't included. You can change any of them afterwards, "
-                + "for example to mark Christmas Day as closed.");
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Add them");
+                $"Add {missing.Data.Count} England and Wales bank {(missing.Data.Count == 1 ? "holiday" : "holidays")}, staffed like a Sunday?\n\n{list}");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Add holidays");
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -341,7 +345,7 @@ else
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -378,8 +382,9 @@ else
             options.Width = "460px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Remove {holiday.Name}? Auto-build will treat {(holiday.Days == 1 ? "that day" : "those days")} as ordinary days. Shifts already on the rota stay as they are.");
+                $"Remove “{holiday.Name}”? Auto-build will treat {(holiday.Days == 1 ? "that day" : "those days")} as ordinary days. Shifts already on the rota stay as they are.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Remove");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -391,7 +396,7 @@ else
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -401,11 +406,11 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError(result.Error ?? $"Couldn't remove {holiday.Name}.");
+            _toastService.ShowError(result.Error ?? $"Couldn't remove “{holiday.Name}”.");
             return;
         }
 
-        _toastService.ShowSuccess($"{holiday.Name} removed.");
+        _toastService.ShowSuccess($"Removed “{holiday.Name}”.");
         await LoadAsync();
     }
 
@@ -417,17 +422,17 @@ else
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
         string removedBy = actingUser.Data;
 
         if (!_undoService.Hold(
-            $"Removed {holiday.Name}",
+            $"Removed “{holiday.Name}”",
             UndoKey.For<RotaHoliday>(holiday.Id),
             () => _holidayService.RemoveHolidayAsync(removeScope, holiday.Id, removedBy),
-            $"Couldn't remove {holiday.Name}",
+            $"Couldn't remove “{holiday.Name}”",
             EventCallback.Factory.Create(this, LoadAsync)))
         {
             return;
@@ -438,7 +443,7 @@ else
 
     private static string DatesLabel(RotaHoliday holiday) => holiday.StartDate == holiday.EndDate
         ? holiday.StartDate.ToString("dddd d MMMM yyyy", RotaFormat.Uk)
-        : $"{holiday.StartDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)} to {holiday.EndDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)} · {holiday.Days} days";
+        : $"{holiday.StartDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)} to {holiday.EndDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)}, {holiday.Days} days";
 
     private static string KindClass(RotaHolidayKind kind) => kind switch
     {
