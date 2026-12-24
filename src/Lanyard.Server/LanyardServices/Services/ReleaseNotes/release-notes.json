@@ -1651,7 +1651,8 @@
       "In the new look, Reload on \"Something went wrong\" can be pressed while a pop-up window is open. On a phone, a row of tabs opens on the tab you are on and no longer moves a moment after the page appears. Timesheets no longer says \"Loading this week's hours...\" above the grey blocks that show it is loading, and in both looks its button reads Approve until the week has arrived, where it said \"Nothing to approve\" for a moment.",
       "In the demo, the request waiting on Shift requests can now be approved: it used to clash with a shift the person was already working.",
       "Lanyard says \"Sign in\" and \"Sign out\" everywhere, in place of a mix with \"Log in\" and \"Logout\".",
-      "Confirmation messages are shorter (\"Role created.\", \"Saved.\"), and several explanatory notes on settings pages have moved to the help pages."
+      "Confirmation messages are shorter (\"Role created.\", \"Saved.\"), and several explanatory notes on settings pages have moved to the help pages.",
+      "In the new look, My shifts has three tabs that fit on a phone, Shifts, Open shifts and Time off, instead of five you had to scroll sideways. Hours worked is a row at the top of Shifts, Availability is under Time off, and Open shifts shows how many shifts, swaps and offers you could answer."
     ]
   }
 ]

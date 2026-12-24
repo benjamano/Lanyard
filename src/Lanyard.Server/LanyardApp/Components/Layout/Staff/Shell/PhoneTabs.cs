@@ -16,6 +16,8 @@ public static class PhoneTabs
 
     private const char Separator = '|';
     private const string HomeHref = "/";
+    private const string ShiftsHref = "/rota";
+    private const string TimeOffHref = "/rota/time-off";
 
     public static readonly NavItem Home = new("Home", HomeHref, "house", NavLinkMatch.All);
 
@@ -98,14 +100,18 @@ public static class PhoneTabs
     // link the menu marks as current), because its addresses nest: /manage/rota/time-off is Time
     // off requests, not the Rota builder at /manage/rota, so a Rota tab stays unlit there. A page
     // the menu has no link for goes by its address: an exact match, or the longest tab address it
-    // sits under.
+    // sits under. Time off is the one exception: it has its own link, but it is a section of My
+    // shifts, so that tab is lit when Time off has none of its own.
     public static NavItem? Current(IReadOnlyList<NavItem> tabs, string path, string? menuHref = null)
     {
         path = ShellNavState.Normalise(path);
 
         if (menuHref is not null)
         {
-            return Find(tabs, ShellNavState.Normalise(menuHref));
+            string current = ShellNavState.Normalise(menuHref);
+
+            return Find(tabs, current)
+                ?? (string.Equals(current, TimeOffHref, StringComparison.OrdinalIgnoreCase) ? Find(tabs, ShiftsHref) : null);
         }
 
         return tabs

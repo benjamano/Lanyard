@@ -242,3 +242,9 @@ html[data-look="new"] .my-shift-request a {
 @media (pointer: coarse) {
     html[data-look="new"] .my-shift-action { height: 36px; padding: 0 12px; }
 }
+
+/* On a phone the two go side by side without their icons, so a shift takes one row of buttons. */
+@media (max-width: 767.98px) {
+    html[data-look="new"] .my-shift-action { height: 44px; }
+    html[data-look="new"] .my-shift-action ::deep svg { display: none; }
+}

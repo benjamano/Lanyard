@@ -1218,6 +1218,31 @@ body[data-theme="dark"] .ly-avatar {
     box-shadow: 0 0 0 1px var(--ly-border);
 }
 
+/* A page's own sections: equal shares of the width, tall enough for a thumb on a phone. */
+.ly-segmented--fill {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 480px;
+}
+
+.ly-segmented--fill button {
+    justify-content: center;
+    height: 34px;
+    padding: 0 4px;
+    font-size: var(--ly-text-md);
+    white-space: nowrap;
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+    .ly-segmented.ly-segmented--fill button { height: 44px; padding: 0 4px; }
+}
+
+@media (max-width: 767.98px) {
+    .ly-segmented--fill { max-width: none; }
+}
+
 .ly-tabs {
     display: flex;
     gap: 20px;
