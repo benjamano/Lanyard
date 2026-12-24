@@ -24,6 +24,22 @@
     color: var(--colorNeutralForeground3);
 }
 
+.my-checklists-runs {
+    display: grid;
+    gap: 16px;
+}
+
+/* The preview look fills the page like every other one, with short lists side by side. */
+html[data-look="new"] .my-checklists {
+    padding: 0;
+    max-width: none;
+}
+
+html[data-look="new"] .my-checklists-runs {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    align-items: start;
+}
+
 /* Read out by screen readers after each tick, never shown. */
 .my-checklists-live {
     position: absolute;
@@ -37,12 +53,11 @@
     border: 0;
 }
 
-/* Preview look: today's progress as a ring round the λ, beside the heading. */
+/* Preview look: today's progress as a ring round the λ, under the heading. */
 .checklists-progress {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-left: auto;
     font-size: var(--ly-text-sm);
     font-weight: 550;
     color: var(--ly-text-2);
@@ -114,17 +129,4 @@
 
 .checklists-progress-text {
     white-space: nowrap;
-}
-
-/* Phone: the progress gets its own line under the heading. */
-@media (max-width: 767.98px) {
-    .my-checklists-header {
-        flex-wrap: wrap;
-    }
-
-    .checklists-progress {
-        order: 3;
-        flex-basis: 100%;
-        margin-left: 0;
-    }
 }

@@ -51,7 +51,7 @@ else
                     }
                     @if (_previewing)
                     {
-                        <span> · Preview: buttons and controls work</span>
+                        <span class="designer-preview-note">Preview, buttons and controls work</span>
                     }
                 </div>
             </div>
@@ -121,6 +121,7 @@ else
                 <FluentButton Appearance="ButtonAppearance.Primary"
                               IconStart="@(new Icons.Regular.Size20.Save())"
                               Loading="_saving"
+                              Disabled="@(!HasUnsavedChanges)"
                               OnClick="SaveDashboardAsync">
                     Save
                 </FluentButton>
@@ -128,18 +129,6 @@ else
             </div>
 
             <div class="designer-toolbar-extras">
-                <FluentButton Id="designer-more" Appearance="ButtonAppearance.Subtle"
-                              IconStart="@(new Icons.Regular.Size20.MoreHorizontal())"
-                              Title="More"
-                              aria-label="More actions" />
-                <FluentMenu Trigger="designer-more">
-                    <FluentMenuList>
-                        <FluentMenuItem OnClick="DeleteDashboardAsync">
-                            Delete dashboard
-                        </FluentMenuItem>
-                    </FluentMenuList>
-                </FluentMenu>
-
                 <HelpButton AreaKey="@HelpRegistry.Dashboards" Topic="editing" Compact="true" />
             </div>
         </header>
@@ -197,7 +186,8 @@ else
                                      OnDuplicate="DuplicateSelectedAsync"
                                      OnRemove="RemoveSelectedAsync"
                                      OnDeselect="@(() => _selectedId = null)"
-                                     OnTidy="TidyAsync" />
+                                     OnTidy="TidyAsync"
+                                     OnDelete="DeleteDashboardAsync" />
                 </div>
             </aside>
         </div>
@@ -236,7 +226,10 @@ else
         (DesignerDevice.Tv, "TV: see it full-screen on a kiosk TV", new Icons.Regular.Size20.Video())
     ];
 
+    private const int PhoneBreakpoint = 600;
+
     private DesignerDevice _device = DesignerDevice.Desktop;
+    private bool _onPhone;
 
     // Phone and TV are their own full-width views, with no widget list or inspector.
     private bool SinglePane => _device is DesignerDevice.Phone or DesignerDevice.Tv;
@@ -292,6 +285,7 @@ else
             }
 
             _history.Reset(Dashboard);
+            OpenOnPhoneLayout();
         }
         else
         {
@@ -311,6 +305,11 @@ else
             _dotNetRef = DotNetObjectReference.Create(this);
             _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/dashboardDesigner.js");
             _shortcuts = await _jsModule.InvokeAsync<IJSObjectReference>("initShortcuts", _dotNetRef);
+
+            // Reports the width once, straight away. Turning or resizing the screen later doesn't
+            // change the view under someone, so it stops there.
+            await JS.InvokeVoidAsync("viewportWatcher.init", _dotNetRef, PhoneBreakpoint);
+            await JS.InvokeVoidAsync("viewportWatcher.dispose");
         }
 
         // The palette is in another pane, so the canvas is told about it once both exist (and
@@ -320,6 +319,24 @@ else
         {
             _paletteAttached = true;
             await _canvas.AttachPaletteAsync(_palette.Element);
+        }
+    }
+
+    [JSInvokable]
+    public void OnViewportChanged(bool isNarrow)
+    {
+        _onPhone = isNarrow;
+        OpenOnPhoneLayout();
+        StateHasChanged();
+    }
+
+    // The desktop layout doesn't fit a phone's screen, so a phone opens on the phone layout. An empty
+    // dashboard stays on the desktop one, which is where widgets are added.
+    private void OpenOnPhoneLayout()
+    {
+        if (_onPhone && Dashboard is { Widgets.Count: > 0 })
+        {
+            SetDevice(DesignerDevice.Phone);
         }
     }
 
@@ -489,7 +506,7 @@ else
 
             if (result.Error != Lanyard.Application.Services.DashboardService.ChangedElsewhereMessage)
             {
-                _toastService.ShowError($"Failed to save the dashboard, {result.Error}");
+                _toastService.ShowError($"Couldn't save the dashboard: {result.Error}");
                 return;
             }
         }
@@ -528,7 +545,8 @@ else
             options.Header.Title = "Delete dashboard";
             options.Width = "450px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Are you sure you want to delete '{Dashboard.Name}'? This action cannot be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete “{Dashboard.Name}”? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
         });
 
@@ -539,13 +557,13 @@ else
             if (deleteResult.IsSuccess)
             {
                 _leaving = true;
-                _toastService.ShowSuccess($"Dashboard '{Dashboard.Name}' deleted.");
+                _toastService.ShowSuccess($"Dashboard “{Dashboard.Name}” deleted.");
 
                 NavigationManager.NavigateTo("/manage/dashboards");
             }
             else
             {
-                _toastService.ShowError($"Failed to delete dashboard '{Dashboard.Name}': {deleteResult.Error}");
+                _toastService.ShowError($"Couldn't delete dashboard '{Dashboard.Name}': {deleteResult.Error}");
             }
         }
     }

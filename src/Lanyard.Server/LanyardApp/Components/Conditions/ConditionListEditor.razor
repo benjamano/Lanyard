@@ -60,15 +60,7 @@
             }
             else if (row.ConditionType == AutomationConditionType.DaysOfWeek)
             {
-                <div class="condition-days">
-                    @foreach (DayOfWeek day in AllDays)
-                    {
-                        DayOfWeek capturedDay = day;
-                        <FluentCheckbox Value="@row.Days.Contains(capturedDay)"
-                                        ValueChanged="@((bool ticked) => SetAsync(() => { if (ticked) row.Days.Add(capturedDay); else row.Days.Remove(capturedDay); }))"
-                                        Label="@(capturedDay.ToString()[..3])" />
-                    }
-                </div>
+                <DayChips Days="@row.Days" OnChanged="@OnChanged" />
             }
             else if (row.ConditionType == AutomationConditionType.PartyInProgress)
             {
@@ -89,8 +81,8 @@
                                   Width="100%"
                                   Value="@(row.PartyInProgress ? "on" : "off")"
                                   ValueChanged="@((string? state) => SetAsync(() => row.PartyInProgress = state != "off"))">
-                        <FluentOption Value="@("on")">a party is on</FluentOption>
-                        <FluentOption Value="@("off")">no party is on</FluentOption>
+                        <FluentOption Value="@("on")">Party on</FluentOption>
+                        <FluentOption Value="@("off")">No party on</FluentOption>
                     </FluentSelect>
                 </div>
                 <div class="condition-room">
@@ -101,7 +93,6 @@
                                      Value="@row.Room"
                                      ValueChanged="@((string? value) => SetAsync(() => row.Room = value))" />
                 </div>
-                <div class="condition-hint">A party is on from its start time until its finish time. Cancelled parties, provisional bookings and private hires don't count.</div>
             }
             else if (row.ConditionType == AutomationConditionType.DuringOpeningHours)
             {
@@ -122,11 +113,10 @@
                                   Width="100%"
                                   Value="@(row.Open ? "open" : "closed")"
                                   ValueChanged="@((string? state) => SetAsync(() => row.Open = state != "closed"))">
-                        <FluentOption Value="@("open")">is open</FluentOption>
-                        <FluentOption Value="@("closed")">is closed</FluentOption>
+                        <FluentOption Value="@("open")">Open</FluentOption>
+                        <FluentOption Value="@("closed")">Closed</FluentOption>
                     </FluentSelect>
                 </div>
-                <div class="condition-hint">Uses the location's opening hours, set under Manage &gt; Companies &amp; Locations. A location with no hours set counts as closed.</div>
             }
             else
             {
@@ -147,15 +137,20 @@
                                   Width="100%"
                                   Value="@(row.InGame ? "in" : "out")"
                                   ValueChanged="@((string? state) => SetAsync(() => row.InGame = state == "in"))">
-                        <FluentOption Value="@("in")">is in a game</FluentOption>
-                        <FluentOption Value="@("out")">isn't in a game</FluentOption>
+                        <FluentOption Value="@("in")">In a game</FluentOption>
+                        <FluentOption Value="@("out")">Not in a game</FluentOption>
                     </FluentSelect>
                 </div>
+            }
+
+            @if (Error is not null && RowError(row) is string rowError)
+            {
+                <div class="condition-error" role="alert">@rowError</div>
             }
         </div>
     }
 
-    <div>
+    <div class="condition-add">
         <FluentButton Appearance="ButtonAppearance.Outline"
                       IconStart="new Icons.Regular.Size20.Add()"
                       OnClick="AddAsync">
@@ -163,15 +158,14 @@
         </FluentButton>
     </div>
 
-    @if (Error is string error)
+    @* A problem that belongs to no single condition. *@
+    @if (Error is string error && Rows.All(r => RowError(r) is null))
     {
-        <FluentText Color="Color.Error">@error</FluentText>
+        <div class="condition-error" role="alert">@error</div>
     }
 </div>
 
 @code {
-    private static readonly List<DayOfWeek> AllDays = [DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday];
-
     // The parent's list, edited in place.
     [Parameter, EditorRequired]
     public required List<ConditionRow> Rows { get; set; }
@@ -195,13 +189,22 @@
     [Parameter]
     public string EmptyText { get; set; } = "No conditions.";
 
-    // The parent's validation message, shown under the list.
+    // The parent's validation message. While it's set, each condition that isn't filled in says what
+    // it needs under its own fields, so set it only once the person has tried to continue.
     [Parameter]
     public string? Error { get; set; }
 
     // Raised after any change, so the parent can re-validate.
     [Parameter]
     public EventCallback OnChanged { get; set; }
+
+    private static string? RowError(ConditionRow row) => row.ConditionType switch
+    {
+        AutomationConditionType.DaysOfWeek when row.Days.Count == 0 => "Choose at least one day.",
+        AutomationConditionType.PartyInProgress or AutomationConditionType.DuringOpeningHours when string.IsNullOrEmpty(row.LocationIdString) => "Choose a location.",
+        AutomationConditionType.ClientGameStatus when string.IsNullOrEmpty(row.ClientIdString) => "Choose a kiosk.",
+        _ => AutomationRuleService.ValidateConditions(ConditionRows.ToConditions([row]))
+    };
 
     private Task SetAsync(Action change)
     {

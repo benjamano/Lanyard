@@ -15,7 +15,7 @@
     <FluentButton Appearance="@Widget.Appearance"
                     Style="width: 100%; height: 100%;"
                     Disabled="@(_isExecuting || !CanRunConfiguredAction)"
-                    Title="@(CanRunConfiguredAction ? iconOnlyName : "Only Admins and Managers can control projection programs")"
+                    Title="@(CanRunConfiguredAction ? iconOnlyName : "Only Admins and Managers can control shows")"
                     aria-label="@iconOnlyName"
                     @onclick="HandleClick">
         @if (icon is null)
@@ -109,14 +109,14 @@
     {
         if (!_canTriggerProjection)
         {
-            _toastService.ShowError("You do not have permission to trigger projection programs.");
+            _toastService.ShowError("You do not have permission to start shows.");
 
             return;
         }
 
         if (Widget.ClientId is not Guid clientId || Widget.ProjectionProgramId is not Guid projectionProgramId)
         {
-            _toastService.ShowWarning("This button is not configured with a client and projection program.");
+            _toastService.ShowWarning("This button has no kiosk or show chosen.");
 
             return;
         }
@@ -125,11 +125,11 @@
 
         if (result.IsSuccess)
         {
-            _toastService.ShowSuccess("Triggered projection program.");
+            _toastService.ShowSuccess("Show started.");
         }
         else
         {
-            _toastService.ShowError($"Failed to trigger projection program, {result.Error}");
+            _toastService.ShowError($"Couldn't start the show: {result.Error}");
         }
     }
 
@@ -137,14 +137,14 @@
     {
         if (!_canTriggerProjection)
         {
-            _toastService.ShowError("You do not have permission to control projection programs.");
+            _toastService.ShowError("You do not have permission to control shows.");
 
             return;
         }
 
         if (Widget.ClientId is not Guid clientId)
         {
-            _toastService.ShowWarning("This button is not configured with a client.");
+            _toastService.ShowWarning("This button has no kiosk chosen.");
 
             return;
         }
@@ -156,11 +156,11 @@
 
         if (result.IsSuccess)
         {
-            _toastService.ShowSuccess(pause ? "Paused projection program." : "Resumed projection program.");
+            _toastService.ShowSuccess(pause ? "Show paused." : "Show resumed.");
         }
         else
         {
-            _toastService.ShowError(result.Error ?? "Failed to change the projection program's pause state.");
+            _toastService.ShowError(result.Error ?? "Couldn't change whether the show is paused.");
         }
     }
 
@@ -168,14 +168,14 @@
     {
         if (!_canTriggerProjection)
         {
-            _toastService.ShowError("You do not have permission to control projection programs.");
+            _toastService.ShowError("You do not have permission to control shows.");
 
             return;
         }
 
         if (Widget.ClientId is not Guid clientId)
         {
-            _toastService.ShowWarning("This button is not configured with a client.");
+            _toastService.ShowWarning("This button has no kiosk chosen.");
 
             return;
         }
@@ -191,7 +191,7 @@
         }
         else
         {
-            _toastService.ShowError(result.Error ?? "Failed to skip the projection program step.");
+            _toastService.ShowError(result.Error ?? "Couldn't skip the step.");
         }
     }
 
@@ -199,14 +199,14 @@
     {
         if (!_canTriggerProjection)
         {
-            _toastService.ShowError("You do not have permission to control projection programs.");
+            _toastService.ShowError("You do not have permission to control shows.");
 
             return;
         }
 
         if (Widget.ClientId is not Guid clientId)
         {
-            _toastService.ShowWarning("This button is not configured with a client.");
+            _toastService.ShowWarning("This button has no kiosk chosen.");
 
             return;
         }
@@ -224,11 +224,11 @@
 
         if (closeResult.IsSuccess)
         {
-            _toastService.ShowSuccess("Stopped projection program.");
+            _toastService.ShowSuccess("Show stopped.");
         }
         else
         {
-            _toastService.ShowError(closeResult.Error ?? "Failed to close the projection window.");
+            _toastService.ShowError(closeResult.Error ?? "Couldn't close the projection window.");
         }
     }
 }

@@ -11,7 +11,7 @@
 
 .create-dashboard-templates {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 10px;
 }
 
@@ -58,4 +58,31 @@
 .create-dashboard-template-description {
     font-size: var(--fontSizeBase200);
     color: var(--colorNeutralForeground3);
+}
+
+/* Narrower than the dialog's full width: compact rows, the layout picture beside its name. */
+@media (max-width: 860px) {
+    .create-dashboard-templates {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .create-dashboard-template {
+        display: grid;
+        grid-template-columns: 80px minmax(0, 1fr);
+        align-items: center;
+        gap: 2px 12px;
+    }
+
+    .create-dashboard-template ::deep .dashboard-thumbnail {
+        grid-row: 1 / span 2;
+    }
+
+    .create-dashboard-template-name {
+        align-self: end;
+    }
+
+    .create-dashboard-template-description {
+        align-self: start;
+    }
 }

@@ -63,6 +63,13 @@ public class EmailLayoutTests
         StringAssert.Contains(html, "color: #ffffff");
         StringAssert.Contains(html, "https://x.example/a?x=1&amp;y=2");
         StringAssert.Contains(html, "Set &lt;your&gt; password");
+        StringAssert.Contains(html, "Or open: <a href=\"https://x.example/a?x=1&amp;y=2\"");
+    }
+
+    [TestMethod]
+    public void Button_WithARelativeLink_LeavesTheAddressOut()
+    {
+        Assert.IsFalse(EmailLayout.Button("/rota", "Open rota", "#3b45b5").Contains("Or open:"));
     }
 
     [TestMethod]
@@ -81,7 +88,7 @@ public class EmailLayoutTests
         StringAssert.Contains(html, "https://lanyard.example/icon-192.png");
         StringAssert.Contains(html, "https://lanyard.example/logo.png");
         StringAssert.Contains(html, "Training due soon");
-        StringAssert.Contains(html, "Continue training");
+        StringAssert.Contains(html, "Open training");
     }
 
     [TestMethod]

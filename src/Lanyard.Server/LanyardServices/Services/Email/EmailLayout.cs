@@ -96,7 +96,22 @@ public static class EmailLayout
             <a href="{WebUtility.HtmlEncode(url)}" style="display: inline-block; padding: 12px 22px; font-family: {Font}; font-size: 15px; font-weight: 600; line-height: 1.2; color: {text}; text-decoration: none; border-radius: 8px;">{WebUtility.HtmlEncode(label)}</a>
           </td></tr>
         </table>
+        {PlainLink(url)}
         """;
+    }
+
+    // The address in words, for a mail app that drops the button. A link with no site in front of it
+    // wouldn't open from an email, so it isn't shown.
+    private static string PlainLink(string url)
+    {
+        if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        string encoded = WebUtility.HtmlEncode(url);
+
+        return $"""<p style="margin: 0 0 16px; font-size: 13px; line-height: 1.5; color: {Muted}; word-break: break-all;">Or open: <a href="{encoded}" style="color: {Muted};">{encoded}</a></p>""";
     }
 
     /// <summary>A grey box for an aside or a quoted note; <paramref name="html"/> is already encoded.</summary>

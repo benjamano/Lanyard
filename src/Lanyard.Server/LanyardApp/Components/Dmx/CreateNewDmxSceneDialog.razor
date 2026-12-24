@@ -17,16 +17,13 @@
                              Immediate="true"
                              Maxlength="@DmxSceneService.MaxSceneNameLength"
                              Placeholder="e.g. Party chase"
-                             Style="width: 100%;" />
-            @if (showError && Error != null)
-            {
-                <FluentText Size="TextSize.Size200" Style="color: var(--colorStatusDangerForeground1);">@Error</FluentText>
-            }
+                             Width="100%"
+                             Message="@(showError ? Error : null)" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
             <button type="submit" hidden></button>
         </form>
     </ChildContent>
     <ActionTemplate>
-        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(Error != null)" OnClick="@SaveAsync">Create</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@SaveAsync">Save</FluentButton>
         <FluentButton OnClick="@CancelAsync">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>

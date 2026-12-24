@@ -8,7 +8,81 @@
 
 <PageTitle>Roles</PageTitle>
 
-<FluentCard Height="auto" Style="@(Look.IsNew ? null : "min-height:30vh;")">
+@if (Look.IsNew)
+{
+    <LyCard Title="User roles">
+        <div class="user-roles-user">
+            <LySelect TItem="UserProfile" Items="@userProfiles.OrderBy(x => x.GetName())" OptionText="@(i => i.GetName())"
+                      OptionValue="@(i => i.Id)" Placeholder="Select a user" Label="User" SelectedValue="@selectedUser"
+                      SelectedValueChanged="SetUserAndLoadRolesById" />
+        </div>
+
+        @if (selectedUser is not null)
+        {
+            <div class="user-roles-columns">
+                <div class="user-roles-column">
+                    <h3 class="user-roles-heading">Assigned roles</h3>
+                    <LyTextField Placeholder="Filter" aria-label="Filter assigned roles" Value="@searchForRolesAlreadyAssignedValue"
+                                 ValueChanged="FilterAssignedAsync" />
+
+                    @if (!filteredUserRoles.Any())
+                    {
+                        <p class="roles-list-empty">@(string.IsNullOrWhiteSpace(searchForRolesAlreadyAssignedValue) ? "No roles yet" : "No roles match.")</p>
+                    }
+                    else
+                    {
+                        <ul class="roles-list">
+                            @foreach (ApplicationRole role in filteredUserRoles.OrderBy(x => RoleDisplayNames.For(x.Name)))
+                            {
+                                string roleName = RoleDisplayNames.For(role.Name);
+
+                                <li @key="role.Id">
+                                    <div class="roles-list-main">
+                                        <span class="roles-list-name">@roleName</span>
+                                    </div>
+                                    @if (isAdmin || !string.Equals(role.Name, "Admin", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <LyButton Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Remove the {roleName} role")" Title="Remove" OnClick="@(() => RemoveRoleFromUser(role.Id))" />
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+
+                <div class="user-roles-column">
+                    <h3 class="user-roles-heading">Assign new roles</h3>
+                    <LyTextField Placeholder="Filter" aria-label="Filter roles to assign" Value="@searchForRoleToAddValue"
+                                 ValueChanged="FilterAvailableAsync" />
+
+                    @if (!filteredRoles.Any())
+                    {
+                        <p class="roles-list-empty">@(string.IsNullOrWhiteSpace(searchForRoleToAddValue) ? "No roles left to assign." : "No roles match.")</p>
+                    }
+                    else
+                    {
+                        <ul class="roles-list">
+                            @foreach (ApplicationRole role in filteredRoles.OrderBy(x => RoleDisplayNames.For(x.Name)))
+                            {
+                                string roleName = RoleDisplayNames.For(role.Name);
+
+                                <li @key="role.Id">
+                                    <div class="roles-list-main">
+                                        <span class="roles-list-name">@roleName</span>
+                                    </div>
+                                    <LyButton Variant="LyVariant.Ghost" Icon="plus" AriaLabel="@($"Assign the {roleName} role")" Title="Assign" OnClick="@(() => AddRoleToUser(role.Id))" />
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        }
+    </LyCard>
+}
+else
+{
+<FluentCard Height="auto" Style="min-height:30vh;">
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
         <FluentStack VerticalAlignment="@VerticalAlignment.Top" Orientation="Orientation.Vertical" HorizontalGap="8">
             <FluentText As="@TextTag.H4">User roles</FluentText>
@@ -44,31 +118,11 @@
                             }
                             else
                             {
-                                @if (Look.IsNew)
-                                {
-                                    <ul class="roles-list">
-                                        @foreach (ApplicationRole role in filteredUserRoles.OrderBy(x => x.Name))
-                                        {
-                                            <li @key="role.Id">
-                                                <div class="roles-list-main">
-                                                    <span class="roles-list-name">@role.Name</span>
-                                                    <span class="roles-list-meta">Created by @(role.CreatedByUser?.GetName() ?? "N/A") · @role.CreateDate.ToString("d MMM yyyy")</span>
-                                                </div>
-                                                @if (isAdmin || !string.Equals(role.Name, "Admin", StringComparison.OrdinalIgnoreCase))
-                                                {
-                                                    <LyButton Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Remove the {role.Name} role")" Title="Remove" OnClick="@(() => RemoveRoleFromUser(role.Id))" />
-                                                }
-                                            </li>
-                                        }
-                                    </ul>
-                                }
-                                else
-                                {
                                 <FluentDataGrid AutoItemsPerPage="true" ItemSize="46" Virtualize="true"
-                                                Items="@filteredUserRoles.OrderBy(x => x.Name).AsQueryable()"
+                                                Items="@filteredUserRoles.OrderBy(x => RoleDisplayNames.For(x.Name)).AsQueryable()"
                                                 GridTemplateColumns="1fr 1fr 1fr 1fr" Style="width: 100%;">
-                                    <PropertyColumn Property="@(r => r.Name ?? string.Empty)" Title="Role" />
-                                    <PropertyColumn Property="@(r => r.CreateDate)" Title="Date added" Format="g" />
+                                    <PropertyColumn Property="@(r => RoleDisplayNames.For(r.Name))" Title="Role" />
+                                    <PropertyColumn Property="@(r => r.CreateDate)" Title="Created" Format="d MMM yyyy" />
                                     <TemplateColumn Title="Created by">
                                         @{
                                             var createdBy = context.CreatedByUser?.GetName() ?? "N/A";
@@ -78,12 +132,12 @@
                                     <TemplateColumn Title="Actions">
                                         @if (isAdmin || !string.Equals(context.Name, "Admin", StringComparison.OrdinalIgnoreCase))
                                         {
-                                            <FluentButton IconEnd="@(new Icons.Regular.Size20.Delete())"
+                                            <FluentButton IconEnd="@(new Icons.Regular.Size20.Delete())" Title="Remove"
+                                                          aria-label="@($"Remove the {RoleDisplayNames.For(context.Name)} role")"
                                                           OnClick="@(() => RemoveRoleFromUser(context.Id))"></FluentButton>
                                         }
                                     </TemplateColumn>
                                 </FluentDataGrid>
-                                }
                             }
                         </FluentStack>
                     </FluentCard>
@@ -107,37 +161,21 @@
                             {
                                 @if (filteredRoles.Any())
                                 {
-                                    @if (Look.IsNew)
-                                    {
-                                        <ul class="roles-list">
-                                            @foreach (ApplicationRole role in filteredRoles.OrderBy(x => x.Name))
-                                            {
-                                                <li @key="role.Id">
-                                                    <div class="roles-list-main">
-                                                        <span class="roles-list-name">@role.Name</span>
-                                                    </div>
-                                                    <LyButton Variant="LyVariant.Ghost" Icon="plus" AriaLabel="@($"Give them the {role.Name} role")" Title="Assign" OnClick="@(() => AddRoleToUser(role.Id))" />
-                                                </li>
-                                            }
-                                        </ul>
-                                    }
-                                    else
-                                    {
-                                    <FluentDataGrid Items="@filteredRoles.OrderBy(x => x.Name).AsQueryable()"
+                                    <FluentDataGrid Items="@filteredRoles.OrderBy(x => RoleDisplayNames.For(x.Name)).AsQueryable()"
                                                     GridTemplateColumns="2fr 1fr" Style="width: 100%;" AutoItemsPerPage="true" ItemSize="46"
                                                     Virtualize="true">
                                         <TemplateColumn Title="Name">
                                             @{
-                                                var roleName = context.Name ?? string.Empty;
+                                                string roleName = RoleDisplayNames.For(context.Name);
                                             }
                                             @roleName
                                         </TemplateColumn>
                                         <TemplateColumn Title="Actions">
-                                            <FluentButton IconEnd="@(new Icons.Regular.Size20.AddCircle())"
+                                            <FluentButton IconEnd="@(new Icons.Regular.Size20.AddCircle())" Title="Assign"
+                                                          aria-label="@($"Assign the {RoleDisplayNames.For(context.Name)} role")"
                                                           OnClick="@(() => AddRoleToUser(context.Id))"></FluentButton>
                                         </TemplateColumn>
                                     </FluentDataGrid>
-                                    }
                                 }
                                 else
                                 {
@@ -151,7 +189,7 @@
                                 <LyLoading Count="3">
                                     <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
                                         <FluentSpinner />
-                                        <FluentText>Loading...</FluentText>
+                                        <FluentText>Loading…</FluentText>
                                     </FluentStack>
                                 </LyLoading>
                             }
@@ -162,6 +200,7 @@
         </FluentGrid>
     </FluentStack>
 </FluentCard>
+}
 
 @code {
     [CascadingParameter]
@@ -188,7 +227,7 @@
         if (!scopeResult.IsSuccess || scopeResult.Data!.LocationId is null)
         {
             ToastService.ShowError(scopeResult.Error
-                ?? "We couldn't work out which location you're in - try signing out and back in.");
+                ?? "We couldn't work out which location you're in. Sign out and back in to try again.");
             userProfiles = [];
         }
         else
@@ -227,7 +266,7 @@
         }
         else
         {
-            ToastService.ShowError($"Failed to load roles: {result.Error!}");
+            ToastService.ShowError($"Couldn't load the roles: {result.Error!}");
         }
 
         StateHasChanged();
@@ -259,7 +298,7 @@
         }
         else
         {
-            ToastService.ShowError($"Failed to load user roles: {result.Error!}");
+            ToastService.ShowError($"Couldn't load the user's roles: {result.Error!}");
         }
 
         StateHasChanged();
@@ -273,7 +312,7 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Assign Role Failed: {result.Error!}");
+            ToastService.ShowError($"Couldn't add the role: {result.Error!}");
             return;
         }
 
@@ -297,7 +336,7 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Remove Role Failed: {result.Error!}");
+            ToastService.ShowError($"Couldn't remove the role: {result.Error!}");
             return;
         }
 
@@ -321,6 +360,18 @@
             .OrderBy(r => r.Name);
     }
 
+    private async Task FilterAssignedAsync(string? value)
+    {
+        searchForRolesAlreadyAssignedValue = value;
+        await HandleSearchForRoleAlreadyAssignedInput();
+    }
+
+    private async Task FilterAvailableAsync(string? value)
+    {
+        searchForRoleToAddValue = value;
+        await HandleSearchForRoleToAddInput();
+    }
+
     private async Task HandleSearchForRoleAlreadyAssignedInput()
     {
         if (string.IsNullOrWhiteSpace(searchForRolesAlreadyAssignedValue))
@@ -340,6 +391,7 @@
                 List<ApplicationRole> temp = userRoles
                     .Where(u =>
                         string.Join(" ",
+                            RoleDisplayNames.For(u.Name),
                             u.Name,
                             u.Id,
                             u.CreateDate.ToString("d"),
@@ -365,6 +417,9 @@
         }
         else
         {
+            // Start from the full list each time, or changing the search could only ever narrow it.
+            GetAvailableRolesToAdd();
+
             string searchTerm = searchForRoleToAddValue.ToLower();
 
             if (searchTerm.Length > 0)
@@ -374,6 +429,7 @@
                 List<ApplicationRole> temp = filteredRoles
                     .Where(u =>
                         string.Join(" ",
+                            RoleDisplayNames.For(u.Name),
                             u.Name,
                             u.Id,
                             u.CreateDate.ToString("d"),

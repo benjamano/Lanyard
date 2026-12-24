@@ -6,22 +6,18 @@
 }
 
 .menu-section-heading {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.menu-section-heading h3 {
     margin: 0;
     font-size: 1rem;
     font-weight: 600;
 }
 
-.menu-section-hint,
-.menu-empty {
-    color: var(--colorNeutralForeground3);
-    font-size: 0.9rem;
+/* Below the card's own title, not above it. */
+html[data-look="new"] .menu-section-heading {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text);
 }
+
+.menu-items:empty { display: none; }
 
 .menu-items {
     list-style: none;

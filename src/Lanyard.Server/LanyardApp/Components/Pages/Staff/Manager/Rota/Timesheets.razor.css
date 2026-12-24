@@ -193,6 +193,37 @@ html[data-look="new"] .timesheet-person-totals {
     width: 120px;
 }
 
+/* The empty part of the bar has to show on the card in dark mode too. */
+html[data-look="new"] .timesheet-person-progress {
+    background: var(--ly-border-strong);
+}
+
+/* The column names, once per person; on a phone the cells stack, so each keeps its own label. */
+.timesheet-columns {
+    display: grid;
+    grid-template-columns: 48px minmax(120px, 1fr) minmax(180px, 1.5fr) minmax(150px, 1.2fr) 150px;
+    gap: 6px 16px;
+    padding: 8px 16px 0;
+    font-size: var(--ly-text-xs);
+    font-weight: 500;
+    color: var(--ly-text-3);
+}
+
+.timesheet-upcoming {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 10px 16px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.timesheet-line + .timesheet-upcoming {
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
 html[data-look="new"] .timesheet-line {
     grid-template-columns: 48px minmax(120px, 1fr) minmax(180px, 1.5fr) minmax(150px, 1.2fr) 150px;
     align-items: center;
@@ -231,7 +262,13 @@ html[data-look="new"] .timesheet-note {
     color: var(--ly-text-3);
 }
 
+@media (min-width: 900.02px) {
+    html[data-look="new"] .timesheet-label { display: none; }
+}
+
 @media (max-width: 900px) {
+    .timesheet-columns { display: none; }
+
     html[data-look="new"] .timesheet-line {
         grid-template-columns: 48px 1fr 1fr;
         align-items: start;
@@ -256,4 +293,15 @@ html[data-look="new"] .timesheet-note {
 /* The field labels (Rota, Clocked, Break...) are read at arm's length on a phone. */
 @media (max-width: 767.98px) {
     html[data-look="new"] .timesheet-label { font-size: var(--ly-text-xs); }
+}
+
+/* The location list fills the row on a phone, where a fixed width wrapped long names. */
+.location-select {
+    display: grid;
+    flex: 0 1 220px;
+    min-width: 0;
+}
+
+@media (max-width: 767.98px) {
+    .location-select { flex-basis: 100%; }
 }

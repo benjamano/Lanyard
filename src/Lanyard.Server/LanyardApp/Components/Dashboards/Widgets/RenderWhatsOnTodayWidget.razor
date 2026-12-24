@@ -72,11 +72,11 @@
                             bool onNow = item.StartUtc <= window.NowUtc;
 
                             <button type="button" class="@(onNow ? "sw-row wot-now" : "sw-row")" disabled="@(!CanOpen)" @onclick="@(() => Open(item.Href))"
-                                    title="@($"{item.TimeRange()} · {item.Title} · {item.Headcount()}")">
+                                    title="@($"{item.TimeRange()}, {item.Title}, {item.Headcount()}")">
                                 <span class="wot-time">@RotaFormat.LocalTime(item.StartUtc)</span>
                                 <span class="sw-text">
                                     <span class="sw-primary">@item.Title</span>
-                                    <span class="sw-secondary">@item.Headcount()@(item.Room is not null ? $" · {item.Room}" : string.Empty)</span>
+                                    <span class="sw-secondary">@item.Headcount()@(item.Room is not null ? $", {item.Room}" : string.Empty)</span>
                                 </span>
                                 @if (onNow)
                                 {

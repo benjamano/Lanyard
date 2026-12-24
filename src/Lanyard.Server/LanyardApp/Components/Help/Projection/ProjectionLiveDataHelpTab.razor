@@ -1,0 +1,73 @@
+<HelpTab>
+    <HelpSection Title="Waiting for a laser game">
+        <FluentText>
+            Set a scene's <strong>Moves on</strong> to <strong>When something happens in a laser game</strong> and it
+            stays on screen until that happens, instead of for a set time. That lets one show run the whole cycle,
+            for example:
+        </FluentText>
+        <ol>
+            <li>Your attract video, moving on at <strong>Get ready</strong>.</li>
+            <li>The live scoreboard dashboard, moving on at <strong>Game ends</strong>.</li>
+            <li>A title with Last game winner in it, for a set time, then back to the start.</li>
+        </ol>
+        <FluentText>Its settings:</FluentText>
+        <ul>
+            <li><strong>Wait until</strong>:
+                <ul>
+                    <li><strong>Get ready</strong>: the kiosk shows Get ready, or a game starts (so a missed Get ready doesn't
+                        hold a whole game). Moves on straight away if it's already getting ready or playing.</li>
+                    <li><strong>Game starts</strong>: a game is in progress. Moves on straight away if one already is.</li>
+                    <li><strong>Game ends</strong>: the game that's running finishes. If players are still getting ready, it
+                        waits for that game to finish. Moves on straight away if no game is running or about to start,
+                        as there's nothing to wait for.</li>
+                    <li><strong>Time left drops below</strong>: there are <strong>Seconds left</strong> or fewer left in the
+                        game. It also moves on if the game stops early.</li>
+                </ul>
+            </li>
+            <li><strong>Laser kiosk</strong>: the kiosk that runs the laser game. It can be a different kiosk from the one
+                showing the show, and you must choose one.</li>
+            <li><strong>Give up after (minutes)</strong>: moves on anyway after this long, for example when the laser kiosk
+                is switched off. Leave it blank or 0 to wait for as long as it takes. Time while the show is paused
+                doesn't count.</li>
+        </ul>
+        <HelpNote>
+            A kiosk that's lost its connection to Lanyard plays its saved copy of the show: its text and video scenes.
+            It leaves out scenes that wait for a game, dashboards and cameras.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Live venue data in text">
+        <FluentText>
+            Any title or text can include live data, such as Last game winner, Today's top score or Opening hours
+            today, in the middle of your own words. Choose it from <strong>Insert live data</strong> under the text.
+            It goes into your text in curly brackets, with a bar and then the words to show when there's no data yet, or on
+            a kiosk that's offline. Change the words after the bar to suit you; leave the part before it alone. The
+            screen keeps the data up to date while it's showing, and the preview shows what it says right now.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Party details on screens">
+        <FluentText>
+            With Parties switched on, text can also show the party that's on now:
+        </FluentText>
+        <ul>
+            <li><strong>Party welcome</strong>: "Happy 7th birthday, Ava!" (or "Happy birthday, Ava!" with no age).</li>
+            <li><strong>Birthday child's first name</strong>: just "Ava", for artwork with its own wording.</li>
+            <li><strong>Party: what's next</strong>: the party's next laser tag or food time, such as "Laser tag at 14:30".</li>
+        </ul>
+        <FluentText>Which party a screen shows:</FluentText>
+        <ul>
+            <li>A party shows from 15 minutes before it starts until it ends.</li>
+            <li>If the kiosk has a <strong>Party room</strong> (in the kiosk's Settings, General tab), it shows the party in
+                that room. Otherwise, or when nothing is on in that room, it shows a party at the kiosk's location.</li>
+            <li>When several parties are on, it shows the one that started most recently; before any has started, the next to
+                start.</li>
+            <li>Cancelled parties, provisional Just Step bookings and private hires are never shown.</li>
+        </ul>
+        <HelpNote>
+            Names only appear when an Admin turns on <strong>Show the birthday child's first name on screens</strong> in
+            <a href="/manage/parties/settings">Party settings</a>. Until then the welcome and name show their fallback text.
+            Only the first name is ever shown, it's never saved on the kiosk, and an offline kiosk shows the fallback.
+        </HelpNote>
+    </HelpSection>
+</HelpTab>

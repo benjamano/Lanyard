@@ -18,11 +18,9 @@
         </p>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="4" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_target == CurrentFolderId)"
-                          OnClick="() => Dialog.CloseAsync(new MoveTarget(_target))">Move here</FluentButton>
-            <FluentButton OnClick="() => Dialog.CancelAsync()">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_target == CurrentFolderId)"
+                      OnClick="() => Dialog.CloseAsync(new MoveTarget(_target))">Move here</FluentButton>
+        <FluentButton OnClick="() => Dialog.CancelAsync()">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

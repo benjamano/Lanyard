@@ -1,7 +1,7 @@
 <HelpTab>
     <FluentText>
         The <a href="/dmx">DMX desk</a> controls the venue's lighting through a kiosk's DMX output. It needs the
-        Admin or CanManageDmxSystems role. Choose the kiosk at the top left. Kiosks that are switched off show as
+        Admin or “Can manage DMX systems” role. Choose the kiosk at the top left. Kiosks that are switched off show as
         <strong>(offline)</strong>: you can still set up their fixtures and scenes, and the desk remembers the kiosk
         you used last.
     </FluentText>
@@ -24,11 +24,12 @@
             <li><strong>Live</strong>: the faders drive the lights straight away.</li>
             <li><strong>Blind</strong>: change the desk without the lights following. An amber bar reminds you.
                 Press <strong>Send to lights</strong> when you're ready, or <strong>Discard changes</strong> to go back
-                to what the lights are showing. Going back to Live with unsent changes asks whether to send them.</li>
+                to what the lights are showing. Going back to Live with unsent changes asks first, and sends them. To go live
+                without them, press <strong>Discard changes</strong> first.</li>
         </ul>
     </HelpSection>
 
-    <HelpSection Title="Master, Blackout and Lock">
+    <HelpSection Title="Master, blackout and lock">
         <ul>
             <li><strong>Master</strong> dims every light together. It only changes brightness: moving heads don't
                 move and colours don't change. The faders keep their own levels.</li>
@@ -43,7 +44,7 @@
 
     <HelpSection Title="Which output the kiosk uses">
         <FluentText>
-            On <a href="/manage/clients">Clients</a>, open the kiosk's <strong>Settings</strong>, go to the
+            On <a href="/manage/clients">Kiosks</a>, open the kiosk's <strong>Settings</strong>, go to the
             <strong>DMX</strong> tab and pick the device under <strong>Use this device</strong>.
         </FluentText>
     </HelpSection>

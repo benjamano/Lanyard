@@ -44,8 +44,30 @@
     }
 }
 
-html[data-look="new"] .wo-total {
-    border-color: var(--ly-border);
-    border-radius: var(--ly-r-lg);
-    background: var(--ly-surface);
+/* New look: the totals are one line of figures, not a row of tiles. */
+html[data-look="new"] .wo-totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
 }
+
+html[data-look="new"] .wo-total {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+html[data-look="new"] .wo-total-value {
+    font-family: inherit;
+    font-size: var(--ly-text-md);
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .wo-total-label { color: var(--ly-text-2); font-size: var(--ly-text-md); }
+
+html[data-look="new"] .wo-total-warn .wo-total-value,
+html[data-look="new"] .wo-total-warn .wo-total-label { color: var(--ly-warning); }

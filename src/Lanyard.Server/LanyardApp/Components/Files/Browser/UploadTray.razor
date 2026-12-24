@@ -119,7 +119,7 @@
 
     private static string Describe(UploadItem item) => item.Status switch
     {
-        "queued" => $"Waiting · {FileTypeInfo.FormatSize(item.Total)}{Into(item)}",
+        "queued" => $"Waiting, {FileTypeInfo.FormatSize(item.Total)}{Into(item)}",
         "uploading" => $"{FileTypeInfo.FormatSize(item.Loaded)} of {FileTypeInfo.FormatSize(item.Total)}{Into(item)}",
         "failed" => item.Error ?? "The upload failed.",
         "cancelled" => "Cancelled",
@@ -127,5 +127,5 @@
         _ => $"Uploaded{Into(item)}",
     };
 
-    private static string Into(UploadItem item) => string.IsNullOrEmpty(item.RelativeDir) ? "" : $" · into {item.RelativeDir}";
+    private static string Into(UploadItem item) => string.IsNullOrEmpty(item.RelativeDir) ? "" : $", into {item.RelativeDir}";
 }

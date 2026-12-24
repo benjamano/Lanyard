@@ -55,10 +55,17 @@
         </div>
 
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8" VerticalAlignment="VerticalAlignment.Center">
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
-                          Disabled="@isSaving" OnClick="@SaveAsync">
-                @(isSaving ? "Saving..." : "Save requirements")
-            </FluentButton>
+            @if (Look.IsNew)
+            {
+                <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@isSaving" OnClick="@SaveAsync">Save requirements</LyButton>
+            }
+            else
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
+                              Disabled="@isSaving" OnClick="@SaveAsync">
+                    @(isSaving ? "Saving..." : "Save requirements")
+                </FluentButton>
+            }
             @if (Tier != ContractTier.Company && hasOverrideRow)
             {
                 <FluentText Style="color: var(--colorNeutralForeground3);">Overrides in place</FluentText>
@@ -113,7 +120,7 @@
 
         if (!tierResult.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load contract requirements: {tierResult.Error}");
+            _toastService.ShowError($"Couldn't load contract requirements: {tierResult.Error}");
         }
 
         ContractRequirement? row = tierResult.IsSuccess ? tierResult.Data : null;
@@ -155,7 +162,7 @@
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
             isSaving = false;
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
             return;
         }
 
@@ -177,12 +184,12 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to save contract requirements: {result.Error}");
+            _toastService.ShowError($"Couldn't save contract requirements: {result.Error}");
             return;
         }
 
         _toastService.ShowSuccess(result.Data is null && Tier != ContractTier.Company
-            ? "Override removed - inheriting from the tier below."
+            ? "Override removed."
             : "Contract requirements saved.");
 
         await LoadAsync();
@@ -192,7 +199,7 @@
     {
         if (!isBlank)
         {
-            return "Set here";
+            return string.Empty;
         }
 
         return inherited is null

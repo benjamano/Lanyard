@@ -73,7 +73,7 @@ else
         { IsOpen: true } => "On the clock",
         { IsApproved: true } => "Approved",
         { NeedsReview: true } => "Being checked",
-        _ => "Awaiting approval"
+        _ => "Waiting for approval"
     };
 
     private static BadgeColor StatusColor(TimeEntry entry) => entry switch

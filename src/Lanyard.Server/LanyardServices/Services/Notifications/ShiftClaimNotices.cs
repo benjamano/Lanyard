@@ -24,7 +24,7 @@ public static class ShiftClaimNotices
         OpenShiftPayload open => new Notice(
             $"Open shift at {open.LocationName}",
             [Line(open.Shift), open.NeedsApproval ? "Ask for it in Lanyard; a manager will confirm who gets it." : "First to pick it up in Lanyard gets it."],
-            OpenShiftsUrl, "See open shifts", $"open-{open.Shift.Date:yyyyMMdd}-{open.Shift.TimeRange}"),
+            OpenShiftsUrl, "Open shifts", $"open-{open.Shift.Date:yyyyMMdd}-{open.Shift.TimeRange}"),
 
         SwapRequestedPayload swap => new Notice(
             $"{swap.RequesterName} is looking for a swap",
@@ -53,14 +53,14 @@ public static class ShiftClaimNotices
                   new List<string> { $"{p.PersonName}: {Line(p.Shift)}", $"{p.OtherPersonName}: {(p.OtherShift is null ? "" : Line(p.OtherShift))}" })
         };
 
-        return new Notice(title, [.. lines, .. Quote(p.Note)], ReviewUrl, "Review it", $"claim-{p.Kind}-{p.PersonName}-{p.Shift.Date:yyyyMMdd}");
+        return new Notice(title, [.. lines, .. Quote(p.Note)], ReviewUrl, "Review request", $"claim-{p.Kind}-{p.PersonName}-{p.Shift.Date:yyyyMMdd}");
     }
 
     private static Notice Decided(ShiftClaimDecidedPayload d)
     {
         string title = (d.Kind, d.Approved) switch
         {
-            (ShiftClaimKind.Pickup, true) => "The shift is yours",
+            (ShiftClaimKind.Pickup, true) => "Shift confirmed",
             (ShiftClaimKind.Pickup, false) => "You didn't get the shift",
             (ShiftClaimKind.Drop, true) => "You're off the shift",
             (ShiftClaimKind.Drop, false) => "You're still on the shift",
@@ -76,7 +76,7 @@ public static class ShiftClaimNotices
             _ => [Line(d.Shift)]
         };
 
-        return new Notice(title, [.. lines, .. Quote(d.Reason)], MyShiftsUrl, "See my shifts", $"claim-decided-{d.Shift.Date:yyyyMMdd}-{d.Kind}");
+        return new Notice(title, [.. lines, .. Quote(d.Reason)], MyShiftsUrl, "Open rota", $"claim-decided-{d.Shift.Date:yyyyMMdd}-{d.Kind}");
     }
 
     public static string Line(ShiftEmailLine line)

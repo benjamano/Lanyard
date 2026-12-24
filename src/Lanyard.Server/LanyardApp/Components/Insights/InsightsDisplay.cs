@@ -78,15 +78,14 @@ public static class InsightsDisplay
 
     public static string Format(decimal? value, string whenMissing = "–") => value is decimal v ? Format(v) : whenMissing;
 
+    // Rates always keep their decimal place: 1.0 and 1.4 games per staff hour are a real difference.
+    public static string Ratio(decimal? value, string whenMissing = "–") =>
+        value is decimal v ? Math.Round(v, 1).ToString("0.0", RotaFormat.Uk) : whenMissing;
+
     public static string Hours(decimal hours) => $"{Math.Round(hours, 1).ToString("#,0.#", RotaFormat.Uk)}h";
 
-    public static string? FlagGlyph(StaffingFlag flag) => flag switch
-    {
-        StaffingFlag.Understaffed => "▲",
-        StaffingFlag.Overstaffed => "▼",
-        StaffingFlag.PartyHours => "●",
-        _ => null
-    };
+    public static bool IsFlagged(StaffingFlag flag) =>
+        flag is StaffingFlag.Understaffed or StaffingFlag.Overstaffed or StaffingFlag.PartyHours;
 
     public static string FlagLabel(StaffingFlag flag) => flag switch
     {
@@ -104,11 +103,11 @@ public static class InsightsDisplay
     public static string Describe(InsightsCell cell)
     {
         string staff = cell.ClockedHours > 0 ? $"{Format(cell.AverageStaff)} staff on" : "nobody clocked in";
-        string rate = cell.GamesPerStaffHour is decimal r ? $", {Format(r)} games per staff hour" : string.Empty;
-        string flag = FlagGlyph(cell.Flag) is null ? string.Empty : $" · {FlagLabel(cell.Flag)}";
+        string rate = cell.GamesPerStaffHour is decimal r ? $", {Ratio(r)} games per staff hour" : string.Empty;
+        string flag = IsFlagged(cell.Flag) ? $". {FlagLabel(cell.Flag)}" : string.Empty;
         string weeks = cell.Samples == 1 ? "1 week" : $"{cell.Samples} weeks";
         string parties = cell.PartySamples == 0 ? string.Empty
-            : $" · a party on {cell.PartySamples} of {cell.Samples} weeks, {Format(cell.AveragePartyGames)} party games and {Format(cell.AverageExpectedChildren)} children on average";
+            : $". A party on {cell.PartySamples} of {cell.Samples} weeks, {Format(cell.AveragePartyGames)} party games and {Format(cell.AverageExpectedChildren)} children on average";
 
         return $"{CellName(cell)}: {Format(cell.AverageGames)} games, {Format(cell.AveragePlayers)} players, {staff}{rate} (average of {weeks}){parties}{flag}";
     }

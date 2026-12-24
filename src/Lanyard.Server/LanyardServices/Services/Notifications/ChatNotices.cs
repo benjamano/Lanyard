@@ -28,7 +28,7 @@ public static class ChatNotices
         ChatReportedPayload => new Notice(
             "A chat message was reported",
             ["Someone at your location has reported a message. Only that message is shared with you."],
-            ReportsUrl, "Review it", "chat-report"),
+            ReportsUrl, "Review report", "chat-report"),
 
         ChatReportReviewedPayload => new Notice(
             "Your report has been reviewed",

@@ -3,6 +3,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
 @attribute [RequiresFeature(CompanyFeature.Parties)]
 
+@using Lanyard.App.Components.Dialogs
 @using Lanyard.Application.Services.Parties
 @using Lanyard.Infrastructure.DTO.Scheduling
 
@@ -31,6 +32,17 @@
                 }
             </Title>
             <Actions>
+                @if (existing is not null && loadError is null)
+                {
+                    @if (existing.Status == PartyBookingStatus.Cancelled)
+                    {
+                        <LyButton Disabled="@isBusy" OnClick="@(() => SetCancelledAsync(false))">@ReinstateLabel</LyButton>
+                    }
+                    else
+                    {
+                        <LyButton Disabled="@isBusy" OnClick="@ConfirmCancelAsync">@CancelLabel</LyButton>
+                    }
+                }
                 <HelpButton AreaKey="@HelpRegistry.Parties" Topic="@(existing is null ? "bookings" : "payments")" />
             </Actions>
         </LyPageHeader>
@@ -106,7 +118,6 @@
         {
             <section class="party-section party-print-card" id="party-print">
                 <h2>Print</h2>
-                <p class="party-hint-text">Opens in a new tab, ready to print. Food sheets use the menu in Party settings; the voucher is signed with your name.</p>
                 <div class="party-print">
                     <FluentAnchorButton Href="@DocumentHref("pack")" Target="LinkTarget.Blank" Appearance="ButtonAppearance.Primary"
                                         IconStart="@(new Icons.Regular.Size20.Print())">Print everything</FluentAnchorButton>
@@ -129,25 +140,42 @@
                 <section class="party-section" id="party-booking">
                     <h2>Booking</h2>
 
-                    <div class="party-toggle" role="group" aria-label="What's booked">
-                        <FluentButton Appearance="@(Hire ? ButtonAppearance.Outline : ButtonAppearance.Primary)"
-                                      OnClick="@(() => booking.HireKind = null)">Kids' party</FluentButton>
-                        <FluentButton Appearance="@(Hire ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                                      OnClick="@(() => booking.HireKind ??= PrivateHireKind.LaserTagAndPlay)">Private hire</FluentButton>
-                    </div>
+                    @if (Look.IsNew)
+                    {
+                        <LySegmented TValue="bool" Options="@BookingOptions" Value="@Hire" ValueChanged="@SetHire" AriaLabel="What's booked" />
+                    }
+                    else
+                    {
+                        <div class="party-toggle" role="group" aria-label="What's booked">
+                            <FluentButton Appearance="@(Hire ? ButtonAppearance.Outline : ButtonAppearance.Primary)"
+                                          OnClick="@(() => SetHire(false))">Kids' party</FluentButton>
+                            <FluentButton Appearance="@(Hire ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                          OnClick="@(() => SetHire(true))">Private hire</FluentButton>
+                        </div>
+                    }
 
                     @if (booking.HireKind is PrivateHireKind hireKind)
                     {
                         <div class="party-field">
                             <span class="party-label">Hire for</span>
-                            <div class="party-toggle" role="group" aria-label="Hire for">
-                                @foreach (PrivateHireKind kind in PrivateHireKindExtensions.All)
-                                {
-                                    PrivateHireKind option = kind;
-                                    <FluentButton Appearance="@(hireKind == option ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                                                  OnClick="@(() => booking.HireKind = option)">@option.Label()</FluentButton>
-                                }
-                            </div>
+                            @if (Look.IsNew)
+                            {
+                                <div class="party-hire-kinds">
+                                    <LySegmented TValue="PrivateHireKind" Options="@HireKindOptions" Value="@hireKind"
+                                                 ValueChanged="@(kind => booking.HireKind = kind)" AriaLabel="Hire for" />
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="party-toggle" role="group" aria-label="Hire for">
+                                    @foreach (PrivateHireKind kind in PrivateHireKindExtensions.All)
+                                    {
+                                        PrivateHireKind option = kind;
+                                        <FluentButton Appearance="@(hireKind == option ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                                      OnClick="@(() => booking.HireKind = option)">@option.Label()</FluentButton>
+                                    }
+                                </div>
+                            }
                         </div>
                     }
                 </section>
@@ -174,7 +202,8 @@
                                       Label="Location" Width="100%" />
                     }
 
-                    <FluentDatePicker TValue="DateTime?" @bind-Value="date" Label="Date" Culture="@RotaFormat.Uk" Class="party-full" Required="true" />
+                    <FluentDatePicker TValue="DateTime?" @bind-Value="date" Label="Date" Culture="@RotaFormat.Uk" Class="party-full" Required="true"
+                                      Message="@dateError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
 
                     <div class="party-pair">
                         <AnyTimePicker TValue="TimeOnly" Value="@startTime" ValueChanged="@OnStartTimeChanged" Label="Arrival" Required="true" />
@@ -208,12 +237,20 @@
                     {
                         <div class="party-field">
                             <span class="party-label">Food</span>
-                            <div class="party-toggle" role="group" aria-label="Food">
-                                <FluentButton Appearance="@(booking.MenuType == PartyMenuType.Hot ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                                              OnClick="@(() => booking.MenuType = PartyMenuType.Hot)">Hot food</FluentButton>
-                                <FluentButton Appearance="@(booking.MenuType == PartyMenuType.Cold ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                                              OnClick="@(() => booking.MenuType = PartyMenuType.Cold)">Cold food</FluentButton>
-                            </div>
+                            @if (Look.IsNew)
+                            {
+                                <LySegmented TValue="PartyMenuType" Options="@FoodOptions" Value="@booking.MenuType"
+                                             ValueChanged="@(menu => booking.MenuType = menu)" AriaLabel="Food" />
+                            }
+                            else
+                            {
+                                <div class="party-toggle" role="group" aria-label="Food">
+                                    <FluentButton Appearance="@(booking.MenuType == PartyMenuType.Hot ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                                  OnClick="@(() => booking.MenuType = PartyMenuType.Hot)">Hot food</FluentButton>
+                                    <FluentButton Appearance="@(booking.MenuType == PartyMenuType.Cold ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                                  OnClick="@(() => booking.MenuType = PartyMenuType.Cold)">Cold food</FluentButton>
+                                </div>
+                            }
                         </div>
                     }
 
@@ -284,42 +321,32 @@
                             </div>
                         </div>
                     }
-                    else
-                    {
-                        <FluentText Class="party-hint">You can mark the deposit and balance as paid once the party is saved.</FluentText>
-                    }
                 </section>
             </div>
         </div>
 
-        <div class="party-actions">
-            @if (existing is not null)
-            {
-                @if (existing.Status == PartyBookingStatus.Cancelled)
+        @if (!Look.IsNew)
+        {
+            <div class="party-actions">
+                @if (existing is not null)
                 {
-                    <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isBusy" OnClick="@(() => SetCancelledAsync(false))">Reinstate party</FluentButton>
+                    @if (existing.Status == PartyBookingStatus.Cancelled)
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isBusy" OnClick="@(() => SetCancelledAsync(false))">@ReinstateLabel</FluentButton>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())"
+                                      Disabled="@isBusy" OnClick="@ConfirmCancelAsync">@CancelLabel</FluentButton>
+                    }
                 }
-                else if (confirmingCancel)
-                {
-                    <FluentText>Cancel @(existing.IsPrivateHire ? "this private hire" : $"{existing.ChildName}'s party")?</FluentText>
-                    <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@(() => SetCancelledAsync(true))">Yes, cancel it</FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => confirmingCancel = false)">Keep it</FluentButton>
-                }
-                else
-                {
-                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())"
-                                  Disabled="@isBusy" OnClick="@(() => confirmingCancel = true)">@(existing.IsPrivateHire ? "Cancel hire" : "Cancel party")</FluentButton>
-                }
-            }
 
-            @if (!Look.IsNew)
-            {
                 <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())" Class="party-save"
                               Disabled="@isBusy" Loading="@isBusy" OnClick="@SaveAsync">
                     @(IsNew ? (Hire ? "Book hire" : "Book party") : "Save changes")
                 </FluentButton>
-            }
-        </div>
+            </div>
+        }
 
         @if (Look.IsNew)
         {
@@ -443,12 +470,23 @@
 
     // The open "Party staffing out of date" alert for this party's day, if its rota needs redoing.
     private PartyStaffingAlertView? staffingAlert;
-    private bool confirmingCancel;
+    private string? dateError;
     private string? loadError;
 
     private bool IsNew => BookingId is null;
 
     private bool Hire => booking.HireKind is not null;
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> BookingOptions =
+        [(false, "Kids' party", null), (true, "Private hire", null)];
+
+    private static readonly IReadOnlyList<(PrivateHireKind Value, string Label, string? Icon)> HireKindOptions =
+        [.. PrivateHireKindExtensions.All.Select(kind => (kind, kind.Label(), (string?)null))];
+
+    private static readonly IReadOnlyList<(PartyMenuType Value, string Label, string? Icon)> FoodOptions =
+        [(PartyMenuType.Hot, "Hot food", null), (PartyMenuType.Cold, "Cold food", null)];
+
+    private void SetHire(bool hire) => booking.HireKind = hire ? booking.HireKind ?? PrivateHireKind.LaserTagAndPlay : null;
 
     private string Title => IsNew ? (Hire ? "Book a private hire" : "Book a party") : existing?.DisplayName ?? "Party";
 
@@ -512,7 +550,7 @@
         }
 
         loaded = false;
-        confirmingCancel = false;
+        dateError = null;
 
         if (BookingId is Guid id)
         {
@@ -687,9 +725,12 @@
 
         if (date is not DateTime picked)
         {
-            _toastService.ShowError("Pick the date of the party.");
+            dateError = "Choose a date.";
+            _toastService.ShowError(Hire ? "Choose the date of the hire." : "Choose the date of the party.");
             return;
         }
+
+        dateError = null;
 
         Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
 
@@ -722,7 +763,7 @@
 
             if (IsNew)
             {
-                _toastService.ShowSuccess($"{result.Data.ChildName}'s party is booked.");
+                _toastService.ShowSuccess(result.Data.IsPrivateHire ? "Private hire booked." : $"{result.Data.ChildName}'s party is booked.");
                 MarkClean();
                 _navigationManager.NavigateTo($"/manage/parties/{result.Data.Id}");
                 return;
@@ -739,7 +780,42 @@
 
     private Task SetCancelledAsync(bool cancelled) =>
         RunAsync(userId => _partyBookingService.SetCancelledAsync(scope!, existing!.Id, cancelled, userId),
-            cancelled ? "Party cancelled." : "Party reinstated.");
+            existing!.IsPrivateHire
+                ? cancelled ? "Private hire cancelled." : "Private hire reinstated."
+                : cancelled ? "Party cancelled." : "Party reinstated.");
+
+    private string CancelLabel => existing?.IsPrivateHire == true ? "Cancel hire" : "Cancel party";
+
+    private string ReinstateLabel => existing?.IsPrivateHire == true ? "Reinstate hire" : "Reinstate party";
+
+    private async Task ConfirmCancelAsync()
+    {
+        if (existing is null)
+        {
+            return;
+        }
+
+        bool hire = existing.IsPrivateHire;
+
+        DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = CancelLabel;
+            options.Width = "460px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message),
+                $"Cancel “{existing.DisplayName}”? You can reinstate it later.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), CancelLabel);
+            options.Parameters.Add(nameof(ConfirmationDialog.CancelText), hire ? "Keep hire" : "Keep party");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
+        });
+
+        if (confirm.Cancelled || confirm.Value is not true)
+        {
+            return;
+        }
+
+        await SetCancelledAsync(true);
+    }
 
     private Task SetDepositPaidAsync(bool paid) =>
         RunAsync(userId => _partyBookingService.SetDepositPaidAsync(scope!, existing!.Id, paid, userId),
@@ -778,7 +854,6 @@
                 return;
             }
 
-            confirmingCancel = false;
             _toastService.ShowSuccess(success);
 
             Result<PartyBooking> reloaded = await _partyBookingService.GetBookingAsync(scope, existing.Id);

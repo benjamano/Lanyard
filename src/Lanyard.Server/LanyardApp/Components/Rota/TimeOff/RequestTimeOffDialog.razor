@@ -13,8 +13,6 @@
         <div class="request-dialog">
             @if (IsManagerMode)
             {
-                <FluentText Class="request-hint">Saved as approved straight away, for example when someone calls in sick.</FluentText>
-
                 <FluentSelect TOption="EntryStaffOption" TValue="string" Items="@Staff" OptionText="@(x => x.Name)" OptionValue="@(x => x.UserId)"
                               @bind-Value="userId" @bind-Value:after="RefreshAsync" Label="Staff member" Width="100%" />
             }
@@ -28,16 +26,13 @@
             }
 
             <div class="request-dates">
-                <FluentDatePicker TValue="DateTime?" @bind-Value="startDate" @bind-Value:after="OnStartChangedAsync" Label="First day" Culture="@RotaFormat.Uk" Style="width: 100%;" />
-                <FluentDatePicker TValue="DateTime?" @bind-Value="endDate" @bind-Value:after="OnDatesChangedAsync" Label="Last day" Culture="@RotaFormat.Uk" Style="width: 100%;" />
+                <FluentDatePicker TValue="DateTime?" @bind-Value="startDate" @bind-Value:after="OnStartChangedAsync" Label="First day" Culture="@RotaFormat.Uk" Width="100%" />
+                <FluentDatePicker TValue="DateTime?" @bind-Value="endDate" @bind-Value:after="OnDatesChangedAsync" Label="Last day" Culture="@RotaFormat.Uk" Width="100%" />
             </div>
 
-            <div class="request-hours">
-                <FluentNumberInput TValue="double?" @bind-Value="hours" @bind-Value:after="OnHoursChangedAsync" Label="Hours" Width="140px" />
-                <FluentText Class="request-hint">@HoursHint</FluentText>
-            </div>
+            <FluentNumberInput TValue="double?" @bind-Value="hours" @bind-Value:after="OnHoursChangedAsync" Label="Hours" Width="100%" />
 
-            <FluentTextArea @bind-Value="notes" Label="Notes (optional)" Rows="2" Maxlength="500" Style="width: 100%;"
+            <FluentTextArea @bind-Value="notes" Label="Notes (optional)" Rows="2" Maxlength="500" Width="100%"
                             Placeholder="@(IsManagerMode ? "e.g. Called in sick" : "Anything your manager should know")" />
 
             @if (errorMessage is not null)
@@ -62,8 +57,8 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(isBusy || errorMessage is not null)" OnClick="@SaveAsync">
-            @(isBusy ? "Saving..." : IsManagerMode ? "Record" : "Send request")
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">
+            @(isBusy ? "Saving..." : IsManagerMode ? "Save" : "Send request")
         </FluentButton>
         <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
@@ -118,13 +113,6 @@
     private TimeOffType? SelectedType => Types.FirstOrDefault(x => x.Id.ToString() == typeId);
 
     private int DayCount => startDate is DateTime s && endDate is DateTime e && e >= s ? (e.Date - s.Date).Days + 1 : 0;
-
-    private string HoursHint => DayCount switch
-    {
-        0 => string.Empty,
-        1 => $"1 day. A full day is {RotaFormat.Hours(HoursPerDay)}.",
-        _ => $"{DayCount} days. A full day is {RotaFormat.Hours(HoursPerDay)}."
-    };
 
     protected override async Task OnInitializedAsync()
     {

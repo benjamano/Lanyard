@@ -11,7 +11,8 @@
 
     <ChildContent>
         <div class="create-dashboard">
-            <FluentTextInput Label="Name" @bind-Value="_name" Immediate="true" Required="true" Maxlength="100" Width="100%" Placeholder="Front desk" />
+            <FluentTextInput Label="Name" @bind-Value="_name" Immediate="true" Maxlength="100" Width="100%" Placeholder="e.g. Front desk"
+                             Message="@_nameError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
             <FluentTextArea Label="Description (optional)" @bind-Value="_description" Maxlength="500" Rows="2" Style="width: 100%;" />
 
             <div class="create-dashboard-label" id="create-dashboard-start">Start from</div>
@@ -43,8 +44,8 @@
 
     <ActionTemplate>
         <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())"
-                      Loading="_creating" Disabled="@string.IsNullOrWhiteSpace(_name)" OnClick="CreateAsync">
-            Create and open
+                      Loading="_creating" OnClick="CreateAsync">
+            Create
         </FluentButton>
         <FluentButton OnClick="@(() => DialogInstance.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
@@ -54,6 +55,7 @@
     private string? _name;
     private string? _description;
     private string _templateKey = "blank";
+    private string? _nameError;
     private string? _error;
     private bool _creating;
 
@@ -71,8 +73,16 @@
 
     private async Task CreateAsync()
     {
-        if (string.IsNullOrWhiteSpace(_name) || _creating)
+        if (_creating)
         {
+            return;
+        }
+
+        _nameError = null;
+
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            _nameError = "Enter a name.";
             return;
         }
 

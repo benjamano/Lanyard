@@ -1,75 +1,82 @@
 <HelpTab>
     <FluentText>
-        The Training system lets Managers and Admins build courses, assign them to staff, and
-        track who has completed what. This page covers the pieces that make it up and how they
-        fit together.
+        Build courses, assign them to your staff, and see who has completed what.
     </FluentText>
 
-    <HelpSection Title="Key terms">
+    <HelpSection Title="What the words mean">
     <ul>
-        <li><strong>Course</strong>, the top-level unit of training. Has a name, description,
-            pass mark, and belongs to a location.</li>
-        <li><strong>Section</strong>, a block of reading content inside a course. A course can
-            have several, shown to the trainee in order.</li>
-        <li><strong>Quiz question</strong>, a multiple-choice question attached to a course, with
-            one correct option. All of a course's questions make up its single quiz.</li>
-        <li><strong>Assignment</strong>, links one course to one staff member. This is what
-            actually shows up in someone's "My training" list, and what carries the due date and
-            completion status.</li>
-        <li><strong>Recurrence</strong>, an optional setting on a course that automatically
-            re-assigns it to someone a set number of months after they last completed it (a
-            "retake").</li>
+        <li><strong>Course</strong>: what people are trained on. It has a name, a description, a pass
+            mark and a location that owns it.</li>
+        <li><strong>Section</strong>: a page of reading in a course. People work through the sections in
+            order.</li>
+        <li><strong>Quiz question</strong>: a multiple-choice question with one correct option. A course's
+            questions make up its quiz.</li>
+        <li><strong>Assignment</strong>: one course given to one person. It appears in their
+            <strong>My training</strong> list, and holds the due date and their progress.</li>
+        <li><strong>Retake</strong>: if a course recurs, each person is given it again a set number of months
+            after they last completed it.</li>
     </ul>
 
     </HelpSection>
 
     <HelpSection Title="Assignment status">
     <FluentText>
-        Every assignment is always in exactly one of these states, worked out automatically,
-        there's nothing to set manually:
+        Lanyard works out the status of each assignment. You don't set it yourself.
     </FluentText>
-    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
-        <FluentStack VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12px">
-            <FluentBadge Content="Not started" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Filled" />
-            <FluentText>The person hasn't opened the course yet.</FluentText>
-        </FluentStack>
-        <FluentStack VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12px">
-            <FluentBadge Content="In progress" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Filled" />
-            <FluentText>They've started at least one section but haven't finished.</FluentText>
-        </FluentStack>
-        <FluentStack VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12px">
-            <FluentBadge Content="Completed" Color="BadgeColor.Success" Appearance="BadgeAppearance.Filled" />
-            <FluentText>They've finished and, if there's a quiz, passed it.</FluentText>
-        </FluentStack>
-        <FluentStack VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12px">
-            <FluentBadge Content="Overdue" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Filled" />
-            <FluentText>The due date has passed and it still isn't completed.</FluentText>
-        </FluentStack>
-    </FluentStack>
+    <div class="status-legend">
+        @foreach ((string label, BadgeColor color, string meaning) in Statuses)
+        {
+            <div class="status-legend-row">
+                <span>
+                    @if (Look.IsNew)
+                    {
+                        <LyBadge Tone="@color.ToLyTone()">@label</LyBadge>
+                    }
+                    else
+                    {
+                        <FluentBadge Content="@label" Color="@color" Appearance="BadgeAppearance.Filled" />
+                    }
+                </span>
+                <span>@meaning</span>
+            </div>
+        }
+    </div>
 
     </HelpSection>
 
-    <HelpSection Title="Manager vs Admin">
+    <HelpSection Title="What Managers and Admins can do">
     <ul>
-        <li><strong>Managers</strong> can create/edit courses for their own location, assign
-            training to individuals or by role, and view reports for their location.</li>
-        <li><strong>Admins</strong> can do everything a Manager can, plus: change which location a
-            course belongs to, and manage courses/assignments across every location.</li>
+        <li><strong>Managers</strong> create and edit courses for their own location, assign training to people
+            or to everyone with a role, and see reports for their location.</li>
+        <li><strong>Admins</strong> can do the same at every location, and can change which location a course
+            belongs to.</li>
     </ul>
     <FluentText>
-        See the <strong>Multi-location rules</strong> tab for more on how location
-        ownership and sharing works.
+        The <strong>Multi-location rules</strong> tab explains owning and sharing a course.
     </FluentText>
 
     </HelpSection>
 
     <HelpSection Title="Where to find things">
-    <FluentText>
-        The <a href="/manage/training">Training dashboard</a> has five tabs: <strong>By
-        Course</strong> and <strong>By person</strong> for viewing and managing assignments,
-        <strong>Auto-assign rules</strong> for new-user defaults, and <strong>Timing</strong> /
-        <strong>Analytics</strong> for reports. Courses themselves are created and edited from the
-        separate <a href="/manage/training/courses">Courses</a> page.
-    </FluentText>
+    <ul>
+        <li><a href="/manage/training">Training dashboard</a>: <strong>By course</strong> and
+            <strong>By person</strong> show assignments, <strong>Auto-assign rules</strong> sets which courses
+            new staff are given, and <strong>Timing</strong> and <strong>Analytics</strong> are reports. By
+            course, Timing and Analytics open on the first course in the list.</li>
+        <li><a href="/manage/training/courses">Courses</a>: create and edit the courses themselves.</li>
+    </ul>
     </HelpSection>
 </HelpTab>
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    private static readonly (string Label, BadgeColor Color, string Meaning)[] Statuses =
+    [
+        ("Not started", BadgeColor.Subtle, "The person hasn't opened the course yet."),
+        ("In progress", BadgeColor.Informative, "They've started the course but haven't finished it."),
+        ("Completed", BadgeColor.Success, "They've finished the course and passed its quiz, if it has one."),
+        ("Overdue", BadgeColor.Danger, "The due date has passed and the course isn't completed.")
+    ];
+}

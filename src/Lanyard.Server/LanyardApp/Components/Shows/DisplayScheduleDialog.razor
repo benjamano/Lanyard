@@ -24,10 +24,7 @@
         else
         {
             <div class="schedule-dialog">
-                <FluentText>
-                    Usually plays <strong>@_channel.Settings.ProjectionProgram?.Name</strong>. Add times when it should play
-                    something else, such as a party show at the weekend. If two times overlap, the higher one in the list wins.
-                </FluentText>
+                <FluentText>Usual show: <strong>@_channel.Settings.ProjectionProgram?.Name</strong></FluentText>
 
                 <div class="schedule-now" role="status">@NowText</div>
 
@@ -40,7 +37,7 @@
                         <FluentSelect TOption="string" TValue="string" Label="Show"
                                       Value="@row.ShowId"
                                       ValueChanged="@((string? v) => row.ShowId = v ?? string.Empty)"
-                                      Style="min-width: 0;">
+                                      Class="schedule-show">
                             <FluentOption Value="@string.Empty">Choose a show…</FluentOption>
                             @foreach (ShowSummary show in _showList)
                             {
@@ -96,10 +93,8 @@
         }
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="4" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_channel is null || _saving)" OnClick="SaveAsync">Save</FluentButton>
-            <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_channel is null || _saving)" OnClick="SaveAsync">Save</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

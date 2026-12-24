@@ -63,19 +63,7 @@
                                 <LyBadge Tone="@(current.IsActive ? LyTone.Success : LyTone.Neutral)" Dot="true">@(current.IsActive ? "Active" : "Unpaired")</LyBadge>
                             </span>
                             <span class="ly-list-meta ct-wrap">
-                                @if (scope?.IsAdmin == true)
-                                {
-                                    <span>@current.Location?.Name · </span>
-                                }
-                                Paired @RotaTime.ToVenueLocal(current.CreateDate).ToString("d MMM yyyy", RotaFormat.Uk)
-                                @if (current.IsActive && current.LastSeenUtc is DateTime seenAt)
-                                {
-                                    <span> · last used @LastSeenText(seenAt)</span>
-                                }
-                                @if (!current.IsActive && current.RevokedDateUtc is DateTime revokedAt)
-                                {
-                                    <span> · unpaired @RotaTime.ToVenueLocal(revokedAt).ToString("d MMM yyyy", RotaFormat.Uk)</span>
-                                }
+                                @MetaText(current)
                             </span>
                         </span>
                         @if (current.IsActive)
@@ -145,19 +133,7 @@ else
                                     </FluentBadge>
                                 </div>
                                 <div class="terminal-list-meta">
-                                    @if (scope?.IsAdmin == true)
-                                    {
-                                        <span>@terminal.Location?.Name · </span>
-                                    }
-                                    Paired @RotaTime.ToVenueLocal(terminal.CreateDate).ToString("d MMM yyyy", RotaFormat.Uk)
-                                    @if (terminal.IsActive && terminal.LastSeenUtc is DateTime seen)
-                                    {
-                                        <span> · last used @LastSeenText(seen)</span>
-                                    }
-                                    @if (!terminal.IsActive && terminal.RevokedDateUtc is DateTime revoked)
-                                    {
-                                        <span> · unpaired @RotaTime.ToVenueLocal(revoked).ToString("d MMM yyyy", RotaFormat.Uk)</span>
-                                    }
+                                    @MetaText(terminal)
                                 </div>
                             </div>
                             @if (terminal.IsActive)
@@ -265,7 +241,7 @@ else
 
         if (!userId.IsSuccess || string.IsNullOrEmpty(userId.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -308,8 +284,9 @@ else
             options.Header.Title = "Unpair terminal";
             options.Width = "440px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Unpair \"{terminal.Name}\"? It stops working straight away and would need pairing again to be used.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Unpair “{terminal.Name}”? It stops working straight away, and has to be paired again to be used.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Unpair");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true || scope is null)
@@ -321,7 +298,7 @@ else
 
         if (!userId.IsSuccess || string.IsNullOrEmpty(userId.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -333,9 +310,25 @@ else
             return;
         }
 
-        _toastService.ShowSuccess($"\"{terminal.Name}\" unpaired.");
+        _toastService.ShowSuccess($"Unpaired “{terminal.Name}”.");
         await LoadAsync();
     }
+
+    // "Riverside, paired 22 Dec 2026, last used 1 h ago".
+    private string MetaText(ClockInTerminal terminal)
+    {
+        string paired = $"aired {VenueDate(terminal.CreateDate)}";
+        string text = scope?.IsAdmin == true && terminal.Location?.Name is string location ? $"{location}, p{paired}" : $"P{paired}";
+
+        return terminal switch
+        {
+            { IsActive: true, LastSeenUtc: DateTime seen } => $"{text}, last used {LastSeenText(seen)}",
+            { IsActive: false, RevokedDateUtc: DateTime revoked } => $"{text}, unpaired {VenueDate(revoked)}",
+            _ => text
+        };
+    }
+
+    private static string VenueDate(DateTime utc) => RotaTime.ToVenueLocal(utc).ToString("d MMM yyyy", RotaFormat.Uk);
 
     private static string LastSeenText(DateTime seenUtc)
     {

@@ -1619,7 +1619,7 @@
       "In the new look, pressing Tab on a page with Lanyard's menu shows Skip to content, which jumps past the menu to the page. Status labels such as Completed and Due soon are easier to read, and screen readers now read the rota grid row by row and say which music playlist and Insights day are picked.",
       "In the new look on a phone or tablet, buttons are easier to tap: ordinary buttons, the Week/Month style switches, Ask to swap and Can't work this shift, and small buttons such as the repeat days on a checklist are taller, and the small edit and delete buttons in lists have a bigger tap area. Timesheet labels are a little larger on a phone.",
       "The music pages are redesigned in the new look: Music, Audio clips, Announce and Music schedule get the same title and buttons as the rest, Audio clips is split into clips, schedules, voice presets and recent plays, Music schedule shows On or Off at a glance, and Announce shows which kiosks are ready.",
-      "The kiosk pages are redesigned in the new look: Clients, Automation, Booking import and Kiosk releases list one row per kiosk, rule, import or release instead of cramped tables, Clients shows how many kiosks are online, and Automation shows whether the engine is on.",
+      "The kiosk pages are redesigned in the new look: Kiosks, Automation, Booking import and Kiosk releases list one row per kiosk, rule, import or release instead of cramped tables, Kiosks shows how many kiosks are online, and Automation shows whether the engine is on.",
       "Courses, Checklists, Chat reports, Lanyard feedback, the Training dashboard, the course preview, What's new and the privacy policy are redesigned in the new look, with lists that fit a phone.",
       "In the new look, pages no longer have a paragraph of explanation under their titles, cards and empty lists, so the page starts with what you came for (the help pages still explain everything). Pages that count things, such as Time off requests and Operations alerts, still show the count. Checklists today has a Set up checklists button, the course player and course preview fit the window so Next is always on screen, and music lists jump rather than glide when your device is set to reduce motion.",
       "In the new look, titles and big numbers, such as the time on Home, your hours this week and your time off left, are in a new typeface, Outfit. So are the titles of pop-up windows and the name on your badge. The rest of the text is in the same typeface as before.",
@@ -1662,7 +1662,20 @@
       "In the phone app, going back from a set-up step returns to your badge, where it used to show the sign-in form. Opening the sign-in page when you are already signed in takes you to Home.",
       "Kiosk settings no longer saves a blank name. Disabled roles is only offered to people who can use it, and says so if the list can't be loaded, where it showed a loading placeholder for good.",
       "File preview on a phone: a long file name is shortened, so Close, Download and the arrows stay on the screen.",
-      "Six error messages that showed technical error text (when changing a password, adding or editing a user, or setting up two-factor authentication) now say what went wrong in plain words."
+      "Six error messages that showed technical error text (when changing a password, adding or editing a user, or setting up two-factor authentication) now say what went wrong in plain words.",
+      "In both looks: the Clients page is now called Kiosks, in the menu, its title and Help. Each kiosk has Settings, Restart and a More menu, and a kiosk's projections are a list that asks before removing one.",
+      "In both looks: pop-up windows say what is missing under the box it belongs to, name the thing you are about to delete, and their buttons say what they do. Closing one no longer needs a hunt for the button: it stays at the bottom.",
+      "Messages at the edge of the screen stay long enough to read (longer for errors), the same error no longer stacks up, and error messages say what couldn't be done in plain words.",
+      "Pages, cards and pop-up windows lose more of their explanatory text in the new look. What it said is in Help, where Account management's list of notification topics now lives too.",
+      "Home, Chat, What's on, Get started and Account management are tidier on a phone in the new look: Home puts what needs your attention first, chat fills the screen, buttons sit in one place under the title, and location lists use the full width.",
+      "Automation uses plainer words for triggers and actions, and the day buttons start on Monday.",
+      "Roles have readable names and ask before being deleted. A company's branding and seasonal theme are saved together with one button.",
+      "Timesheets shows its column labels once, keeps upcoming shifts to one line, writes hours as \"10 h 15 min\" and counts what Approve all will approve. The payroll export has one Period list.",
+      "On the rota, the message after Auto-build can be dismissed. Cancelling a party is at the top of the party and asks first, and printout previews are smaller.",
+      "Dashboards have a labelled menu, and on a phone the phone view comes first. Assigning a course to several people uses rows to tick. Insights shows ratios to one decimal place, with a symbol as well as a colour.",
+      "Audio clip and voice windows have one Preview button that turns into Stop, the DMX desk's buttons keep their labels on a phone, and Projection shows has a proper empty page with New show on it.",
+      "Emails have a greeting, a button that says where it goes and a plain link underneath in case the button doesn't work.",
+      "Kiosk releases lists the recent ones, with the rest under Older releases."
     ]
   }
 ]

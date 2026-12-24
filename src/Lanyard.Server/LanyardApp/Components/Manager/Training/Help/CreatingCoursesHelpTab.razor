@@ -1,64 +1,69 @@
-﻿<HelpTab>
+<HelpTab>
     <FluentText>
-        Courses are created and edited from the <a href="/manage/training/courses">Courses</a>
-        page. Click a course to open its editor, or use "New course" to start one from scratch.
+        Create and edit courses on the <a href="/manage/training/courses">Courses</a> page. Select
+        <strong>New course</strong> to start one, or <strong>Edit</strong> beside a course to open it.
     </FluentText>
 
     <HelpSection Title="Course details">
     <ul>
-        <li><strong>Course name</strong> and <strong>Description</strong>, shown to the trainee
-            before they start.</li>
-        <li><strong>Pass mark %</strong>, the minimum quiz score needed for the assignment to
-            count as Completed.</li>
-        <li><strong>Recurs every (months)</strong>, optional. Leave blank for a one-off course.
-            If set, completing the course automatically starts a fresh assignment cycle for that
-            person once the given number of months has passed (a "retake").</li>
-        <li><strong>Location</strong>, which location owns the course. Only Admins can change
-            this; a Manager's new courses are automatically owned by their own location.</li>
-        <li><strong>Share this course across all locations</strong>, see the <strong>Multi-
-            Location Training Rules</strong> tab for what sharing does and doesn't allow.</li>
+        <li><strong>Course name</strong> and <strong>Description</strong>: shown to people before they start.</li>
+        <li><strong>Pass mark %</strong>: the lowest quiz score that completes the course.</li>
+        <li><strong>Recurs every (months)</strong>: leave it blank if people only take the course once. If you
+            set it, each person is given the course again that many months after they complete it.</li>
+        <li><strong>Location</strong>: the location that owns the course. Only Admins see this. A Manager's new
+            courses belong to their own location.</li>
+        <li><strong>Share this course across all locations</strong>: see the
+            <strong>Multi-location rules</strong> tab.</li>
     </ul>
 
     </HelpSection>
 
     <HelpSection Title="Sections and quiz questions">
     <FluentText>
-        Below the course details are two lists: <strong>Sections</strong> (the reading content a
-        trainee works through, in order, drag the handle to reorder) and <strong>Quiz
-        Questions</strong> (multiple-choice questions, each with one correct option, that make up
-        the course's single quiz). Add as many of each as the course needs, then use
-        <strong>Save course details</strong> to save the top-level fields. Saving a section or a question
-        keeps any course details you've changed but not saved yet.
+        Under the details are the course's <strong>Sections</strong> (the pages people read) and its
+        <strong>Quiz questions</strong> (each with one correct option). Drag the handle beside one to change the
+        order. Select one to edit it, then <strong>Save</strong>. On a computer, the page opens on the first
+        section.
     </FluentText>
     <FluentText>
-        In the new look, that button is <strong>Save details</strong>, on a bar under the details that says
-        when they have unsaved changes and offers <strong>Discard</strong> to put them back. <strong>Preview</strong>
-        is at the top of the page. On a phone, <strong>Details</strong> and <strong>Sections and quiz</strong> under
-        the title jump to each part. Leaving the page with unsaved details, or with changes to the open section or
-        question, asks <strong>Leave without saving?</strong> first.
+        The details save separately, with <strong>Save details</strong> on the bar under them. The bar says when they have unsaved changes
+        and offers <strong>Discard</strong>. Saving a section or question keeps any details you've changed but
+        not saved yet.
+    </FluentText>
+    <FluentText>
+        In the new look, leaving the page with unsaved changes asks you first. On a phone,
+        <strong>Details</strong> and <strong>Sections and quiz</strong> under the title jump to each part.
     </FluentText>
 
     </HelpSection>
 
     <HelpSection Title="Pictures in a section">
-    <FluentText>
-        In a section's text, use the picture button in the toolbar to add a picture where the cursor is. It opens
-        your company's <strong>Files</strong>: open a folder, search, or choose <strong>Recent</strong> for the
-        latest uploads, then select the picture. To use a new one, select <strong>Upload a picture</strong> (or
-        drop it onto the window) and it's added straight away.
-    </FluentText>
+    <ol>
+        <li>Put the cursor where the picture should go, then select the picture button in the toolbar. Your
+            company's <strong>Files</strong> open.</li>
+        <li>Open a folder, search, or choose <strong>Recent</strong> for the latest uploads, then select the
+            picture.</li>
+        <li>To use a new picture, select <strong>Upload a picture</strong> or drop it onto the window.</li>
+    </ol>
 
     </HelpSection>
 
     <HelpSection Title="Preview">
     <FluentText>
-        Use the <strong>Preview</strong> button to step through the course exactly as a trainee
-        would see it, before assigning it to anyone.
+        Select <strong>Preview</strong> to go through the course as your staff will see it, before you assign it.
     </FluentText>
 
-    <FluentMessageBar Intent="MessageBarIntent.Info">
-        If a course was shared with your location by another location, you can view it but its
-        fields will be read-only, only the owning location can make changes.
-    </FluentMessageBar>
+    </HelpSection>
+
+    <HelpSection Title="Deleting a course">
+    <FluentText>
+        Select the bin beside a course to delete it with its sections and quiz. Training people have already
+        completed stays on their record.
+    </FluentText>
+
+    <HelpNote>
+        You can view a course that another location has shared with yours, but only that location or an Admin can
+        change it.
+    </HelpNote>
     </HelpSection>
 </HelpTab>

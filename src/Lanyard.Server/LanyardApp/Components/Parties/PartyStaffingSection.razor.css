@@ -58,11 +58,6 @@
     min-width: 0;
 }
 
-.staffing-when {
-    font-size: 0.85rem;
-    color: var(--colorNeutralForeground3);
-}
-
 .staffing-actions {
     display: flex;
     gap: 4px;
@@ -77,4 +72,11 @@ html[data-look="new"] .staffing-card {
     background: var(--ly-surface);
 }
 
-html[data-look="new"] .staffing-card h2 { font-size: var(--ly-text-md); letter-spacing: -0.01em; }
+html[data-look="new"] .staffing-card h2 {
+    font-size: var(--ly-text-md);
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .staffing-type { font-size: var(--ly-text-sm); }

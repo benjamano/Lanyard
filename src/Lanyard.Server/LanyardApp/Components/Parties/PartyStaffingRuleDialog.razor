@@ -6,42 +6,36 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.PeopleTeam())" />
-            <FluentText As="@TextTag.H3">@(Existing is null ? "Add party staffing" : "Change party staffing")</FluentText>
+            <FluentText As="@TextTag.H3">@(Existing is null ? "Add party staffing" : "Edit party staffing")</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         <div class="staffing-dialog">
-            @if (errorMessage is not null)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
-            }
-
             <FluentSelect TOption="TypeOption" TValue="string" Items="@typeOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
                           @bind-Value="typeChoice" Label="For" Width="100%" />
 
             @if (typeChoice == NewType)
             {
-                <FluentTextInput @bind-Value="newType" Label="Party type" Placeholder="e.g. Lazer + Play" Width="100%" Maxlength="100" />
+                <FluentTextInput @bind-Value="newType" Label="Party type" Placeholder="e.g. Lazer + Play" Width="100%" Maxlength="100"
+                                 Message="@typeError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
             }
 
             <div class="staffing-dialog-pair">
                 <FluentSelect TOption="StaffPosition" TValue="string" Items="@Positions" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
-                              @bind-Value="positionId" Label="Position" Width="100%" />
+                              @bind-Value="positionId" Label="Position" Width="100%"
+                              Message="@positionError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
                 <FluentNumberInput TValue="int" @bind-Value="staffCount" Label="How many extra" Min="1" Max="20" Width="100%" />
             </div>
 
-            <div class="staffing-dialog-hint">
-                They're added to the shift the booking falls in and work the whole shift, doing the party or hire as part of it.
-                Party types are matched to the type on each booking, ignoring capitals. "Any other party" is used for every party type
-                without its own staffing; private hires only use their own lines.
-            </div>
+            @if (errorMessage is not null)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+            }
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8px">
-            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
-            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
+        <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -76,6 +70,8 @@
     private string? newType;
     private string? positionId;
     private int staffCount = 1;
+    private string? typeError;
+    private string? positionError;
     private string? errorMessage;
     private bool isBusy;
 
@@ -122,10 +118,12 @@
     private async Task SaveAsync()
     {
         errorMessage = null;
+        typeError = null;
+        positionError = null;
 
         if (!Guid.TryParse(positionId, out Guid position))
         {
-            errorMessage = "Choose a position.";
+            positionError = "Choose a position.";
             return;
         }
 
@@ -142,7 +140,7 @@
 
         if (typeChoice == NewType && partyType is null)
         {
-            errorMessage = "Type the party type, as it's written on bookings.";
+            typeError = "Enter the party type.";
             return;
         }
 

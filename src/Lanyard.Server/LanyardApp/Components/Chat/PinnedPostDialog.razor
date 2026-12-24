@@ -10,10 +10,7 @@
     </TitleTemplate>
     <ChildContent>
         <div class="pinned-dialog">
-            <FluentText Style="color: var(--colorNeutralForeground3);">
-                It stays at the top of the channel until it's unpinned, and everyone in @ChannelName gets a notification.
-            </FluentText>
-            <ChatComposer Submit="PostAsync" Placeholder="e.g. Staff meeting on Monday at 9 in the party room" />
+            <ChatComposer @ref="composer" Submit="PostAsync" ShowSend="false" Placeholder="Write a post" />
             @if (errorMessage is not null)
             {
                 <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
@@ -21,6 +18,7 @@
         </div>
     </ChildContent>
     <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => composer?.SendAsync() ?? Task.CompletedTask)">Post</FluentButton>
         <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
@@ -38,6 +36,7 @@
     [Parameter, EditorRequired]
     public required string UserId { get; set; }
 
+    private ChatComposer? composer;
     private string? errorMessage;
 
     private async Task<bool> PostAsync(string html)

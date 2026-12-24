@@ -225,7 +225,7 @@ public static class HelpRegistry
             Feature: CompanyFeature.Announcements),
 
         new(Files,
-            "Files",
+            "File manager",
             "Finding, previewing and downloading files, uploading and organising them, sharing folders with staff, and the Recycle bin.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.Folder(),
@@ -238,7 +238,7 @@ public static class HelpRegistry
             ["/files"]),
 
         new(Music,
-            "Music & audio clips",
+            "Music",
             "Playing music on a kiosk and setting its equaliser, the music schedule for each time of day, and audio clips over the music.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.MusicNote2(),
@@ -258,6 +258,8 @@ public static class HelpRegistry
             () => new Icons.Regular.Size20.ProjectionScreenText(),
             [
                 new("programs", "Shows"),
+                new("schedules", "Schedules and offline"),
+                new("live-data", "Laser games and live data"),
                 new("control", "Projection control")
             ],
             ["/manage/shows", "/manage/projectionprograms", "/manage/projectioncontrol"],
@@ -277,7 +279,7 @@ public static class HelpRegistry
             Roles: "Admin"),
 
         new(Dmx,
-            "DMX lighting",
+            "DMX control",
             "The DMX desk, setting up fixtures, and building and running lighting scenes.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Lightbulb(),
@@ -371,7 +373,7 @@ public static class HelpRegistry
             Roles: LanyardRoles.PlatformAdmin),
 
         new(Users,
-            "Users & roles",
+            "People",
             "Adding staff, their profiles, roles and permissions, locations, company features, sign-in security and who has set up their phone.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.PeopleTeam(),
@@ -387,7 +389,7 @@ public static class HelpRegistry
             Roles: "Admin,Manager"),
 
         new(ManageChecklists,
-            "Checklists",
+            "Setting up checklists",
             "Setting up a location's opening, closing and other checklists, and when they're due.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.TaskListLtr(),

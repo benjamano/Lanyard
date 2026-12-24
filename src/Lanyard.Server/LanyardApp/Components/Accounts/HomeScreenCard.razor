@@ -32,14 +32,6 @@
             }
         </FluentSelect>
 
-        @if (_organisationDefaultName is not null)
-        {
-            <FluentText Color="Color.Disabled">
-                An admin has set "@_organisationDefaultName" as everyone's home screen. Anything you choose here applies
-                to you only.
-            </FluentText>
-        }
-
         @if (!_dashboards.Any())
         {
             <FluentText Color="Color.Disabled">There are no dashboards to choose from yet.</FluentText>
@@ -78,7 +70,7 @@
 
         if (!userIdResult.IsSuccess || string.IsNullOrEmpty(userIdResult.Data))
         {
-            _toastService.ShowError($"Failed to load your home screen setting, {userIdResult.Error}");
+            _toastService.ShowError($"Couldn't load your home screen setting: {userIdResult.Error}");
             _loadFailed = true;
             _isLoading = false;
             return;
@@ -94,7 +86,7 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load dashboards, {dashboardsResult.Error}");
+            _toastService.ShowError($"Couldn't load dashboards: {dashboardsResult.Error}");
             _loadFailed = true;
         }
 
@@ -102,7 +94,7 @@
 
         if (!organisationResult.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load the organisation home screen, {organisationResult.Error}");
+            _toastService.ShowError($"Couldn't load the organisation home screen: {organisationResult.Error}");
             _loadFailed = true;
             _isLoading = false;
             return;
@@ -118,7 +110,7 @@
 
         if (!selectionResult.IsSuccess || selectionResult.Data is null)
         {
-            _toastService.ShowError($"Failed to load your home screen setting, {selectionResult.Error}");
+            _toastService.ShowError($"Couldn't load your home screen setting: {selectionResult.Error}");
             _loadFailed = true;
             _isLoading = false;
             return;
@@ -171,11 +163,11 @@
         if (result.IsSuccess)
         {
             _loadedValue = _selectedValue;
-            _toastService.ShowSuccess("Home screen saved");
+            _toastService.ShowSuccess("Home screen saved.");
         }
         else
         {
-            _toastService.ShowError($"Failed to save your home screen, {result.Error}");
+            _toastService.ShowError($"Couldn't save your home screen: {result.Error}");
         }
     }
 
