@@ -1341,6 +1341,52 @@ body[data-theme="dark"] .ly-avatar {
     .ly-segmented--fill { max-width: none; }
 }
 
+/* A view switch (list or calendar): one bordered box, icons only on a phone. */
+.ly-segmented--outlined {
+    padding: 0;
+    gap: 0;
+    border-color: var(--ly-border-strong);
+    background: var(--ly-surface);
+    overflow: hidden;
+}
+
+.ly-segmented.ly-segmented--outlined button {
+    justify-content: center;
+    height: 32px;
+    border-radius: 0;
+    color: var(--ly-text-3);
+}
+
+.ly-segmented--outlined button + button { border-left: 1px solid var(--ly-border-strong); }
+
+.ly-segmented.ly-segmented--outlined button[aria-pressed="true"] {
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text);
+    box-shadow: none;
+}
+
+.ly-segmented--outlined button:focus-visible {
+    outline: 2px solid var(--ly-accent-text);
+    outline-offset: -2px;
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+    .ly-segmented.ly-segmented--outlined button { height: 42px; min-width: 44px; }
+}
+
+@media (max-width: 767.98px) {
+    .ly-segmented.ly-segmented--outlined button { padding: 0; }
+
+    .ly-segmented-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 .ly-tabs {
     display: flex;
     gap: 20px;
