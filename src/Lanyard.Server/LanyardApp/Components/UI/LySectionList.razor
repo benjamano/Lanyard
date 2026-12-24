@@ -1,8 +1,9 @@
 @* The list of sections itself, shared by LySections and LySectionNav. The list is a popover: on a
    narrow screen the button opens it from the bottom of the screen, above everything and above any
-   dialog it is in, and the browser does Escape, a tap outside and giving the button its focus back.
-   On a wide screen lanyard-ui.css shows it in place and hides the button. lySectionList.js closes it
-   when a section is chosen. *@
+   dialog it is in, and the browser does Escape and giving the button its focus back. The popover
+   covers the whole screen and the list sits at the bottom of it, so a tap beside the list closes it
+   (lySectionList.js) and never reaches the page: taps go straight through a popover's ::backdrop. On
+   a wide screen lanyard-ui.css shows the list in place and hides the button. *@
 
 <nav class="ly-section-list @Class" aria-label="@AriaLabel">
     <button type="button" class="ly-section-pick" popovertarget="@_id">
@@ -20,18 +21,20 @@
         }
         <LyIcon Name="chevrons-up-down" Size="16" />
     </button>
-    <div class="ly-section-sheet" id="@_id" popover="auto">
-        @foreach (LySectionItem item in Items)
-        {
-            <button type="button" class="ly-section-item" @key="item.Id"
-                    aria-current="@(item.Id == Current ? "true" : null)" @onclick="@(() => OnChoose.InvokeAsync(item.Id))">
-                @if (item.Icon is not null)
-                {
-                    <FluentIcon Value="@item.Icon" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
-                }
-                <span>@item.Label</span>
-            </button>
-        }
+    <div class="ly-section-pop" id="@_id" popover="auto" data-ly-no-pull>
+        <div class="ly-section-sheet">
+            @foreach (LySectionItem item in Items)
+            {
+                <button type="button" class="ly-section-item" @key="item.Id"
+                        aria-current="@(item.Id == Current ? "true" : null)" @onclick="@(() => OnChoose.InvokeAsync(item.Id))">
+                    @if (item.Icon is not null)
+                    {
+                        <FluentIcon Value="@item.Icon" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+                    }
+                    <span>@item.Label</span>
+                </button>
+            }
+        </div>
     </div>
 </nav>
 

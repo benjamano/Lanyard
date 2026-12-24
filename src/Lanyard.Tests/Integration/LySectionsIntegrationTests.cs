@@ -117,7 +117,7 @@ public class LySectionsIntegrationTests
 
         string target = Regex.Match(html, "popovertarget=\"([^\"]+)\"").Groups[1].Value;
         Assert.AreNotEqual(string.Empty, target);
-        StringAssert.Contains(html, $"class=\"ly-section-sheet\" id=\"{target}\" popover=\"auto\"");
+        StringAssert.Contains(html, $"class=\"ly-section-pop\" id=\"{target}\" popover=\"auto\"");
     }
 
     [TestMethod]

@@ -22,7 +22,7 @@
 }
 else
 {
-    <FluentTabs ActiveTabId="@Value" ActiveTabIdChanged="@ChooseAsync" Orientation="Orientation.Horizontal" Size="@TabsSize" Height="@Height">
+    <FluentTabs ActiveTabId="@_wanted" ActiveTabIdChanged="@ChooseAsync" Orientation="Orientation.Horizontal" Size="@TabsSize" Height="@Height">
         <CascadingValue Value="this" IsFixed="true">
             @ChildContent
         </CascadingValue>

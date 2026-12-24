@@ -3407,8 +3407,22 @@ html[data-look="new"] .app-splash-spinner::before {
 }
 
 /* Closed, the browser hides a popover; open, it is over everything, dialogs too. */
-.ly-section-sheet {
+.ly-section-pop {
     position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ly-overlay);
+    color: inherit;
+    overflow: hidden;
+}
+
+.ly-section-sheet {
+    position: absolute;
     inset: auto 0 0;
     box-sizing: border-box;
     width: 100%;
@@ -3424,15 +3438,7 @@ html[data-look="new"] .app-splash-spinner::before {
     overflow-y: auto;
 }
 
-.ly-section-sheet:popover-open { animation: ly-sheet-up 260ms var(--ly-ease-out) backwards; }
-
-.ly-section-sheet::backdrop { background: var(--ly-overlay); }
-
-/* A browser too old for popovers shows the list in place. */
-@supports not selector(:popover-open) {
-    .ly-section-pick { display: none; }
-    .ly-section-sheet { position: static; max-width: none; max-height: none; padding: 0; border: 0; }
-}
+.ly-section-pop:popover-open > .ly-section-sheet { animation: ly-sheet-up 260ms var(--ly-ease-out) backwards; }
 
 .ly-sections {
     display: flex;
@@ -3456,6 +3462,17 @@ html[data-look="new"] .app-splash-spinner::before {
     overflow-y: auto;
 }
 
+/* A browser too old for popovers shows the list in place, and what held still or scrolled on its own
+   takes the height it needs. */
+@supports not selector(:popover-open) {
+    .ly-section-pick { display: none; }
+    .ly-section-pop { position: static; height: auto; background: none; }
+    .ly-section-sheet { position: static; max-width: none; max-height: none; padding: 0; border: 0; }
+    .ly-section-nav { position: static; }
+    .ly-sections--fixed { height: auto; }
+    .ly-sections--fixed .ly-sections-body { overflow: visible; }
+}
+
 @media (min-width: 1100px) {
     .ly-sections:not(.ly-sections--across) {
         display: grid;
@@ -3473,6 +3490,14 @@ html[data-look="new"] .app-splash-spinner::before {
         align-self: start;
         max-height: 100%;
         overflow-y: auto;
+    }
+
+    .ly-sections .ly-section-pop {
+        position: static;
+        display: block;
+        height: auto;
+        background: none;
+        overflow: visible;
     }
 
     .ly-sections .ly-section-sheet {
