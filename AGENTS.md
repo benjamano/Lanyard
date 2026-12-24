@@ -125,7 +125,7 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 ### 5a) The new look (Lanyard UI) and the classic one
 
 - Lanyard has two looks: the new one (the default since 1.5.0) and the classic Fluent one, which a browser can still choose with **Use the classic look**. Read `src/Lanyard.Server/LanyardApp/Components/UI/README.md` before changing menus, layouts, the home page or sign-in.
-- **A new page or menu item goes in both menus**: `Layout/Staff/NavMenu.razor` and `Layout/Staff/Shell/AppSidebar.razor`.
+- **A new page or menu item goes in both menus**: `Layout/Staff/NavMenu.razor` and `Layout/Staff/Shell/AppSidebar.razor`. A Rota or People page that is set up once goes in `Layout/Staff/Shell/SetUpPages.cs` instead of `AppSidebar.razor`.
 - Pages shared by both looks keep using Fluent. `Ly*` components only work inside the new look, as their styles aren't loaded in the classic one.
 - To see the classic look in a browser test, set the cookie `lanyard.look=classic`. Pages a kiosk opens by itself (`/kiosk/...`, `/video-publisher/...`) stay classic unless the cookie is `new`.
 
