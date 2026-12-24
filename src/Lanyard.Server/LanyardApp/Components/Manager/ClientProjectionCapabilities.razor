@@ -167,7 +167,7 @@ else if (ClientId != null)
         {
             await _dialogService.ShowDialogAsync<AddNewProjectionDialog>(options =>
             {
-                options.Header.Title = "Add projection";
+                options.Header.Title = Look.IsNew ? "Add screen" : "Add projection";
                 options.Width = "min(640px, 95vw)";
                 options.Modal = true;
                 options.Parameters.Add(nameof(AddNewProjectionDialog.Content), ClientId.Value);

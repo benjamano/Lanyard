@@ -1,6 +1,7 @@
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Audio;
 using Lanyard.Shared.Enum;
+using System.Reflection;
 
 namespace Lanyard.Infrastructure.DTO.Clients;
 
@@ -39,6 +40,28 @@ public sealed record KioskSettingsValues
 
     public ClientUpdateRing UpdateRing { get; init; } = ClientUpdateRing.Stable;
     public string? PinnedVersion { get; init; }
+
+    private static readonly PropertyInfo[] Boxes = typeof(KioskSettingsValues).GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+    /// <summary>
+    /// What was read again, with the boxes that differ from <paramref name="saved"/> kept as they are here.
+    /// </summary>
+    public KioskSettingsValues Over(KioskSettingsValues saved, KioskSettingsValues read)
+    {
+        KioskSettingsValues result = read with { };
+
+        foreach (PropertyInfo box in Boxes)
+        {
+            object? here = box.GetValue(this);
+
+            if (!Equals(here, box.GetValue(saved)))
+            {
+                box.SetValue(result, here);
+            }
+        }
+
+        return result;
+    }
 }
 
 public sealed record KioskSettingsOption(string Id, string Name, bool IsMissing = false);
@@ -60,6 +83,7 @@ public sealed record KioskSettingsView
     public ClientUpdateTargetDTO? UpdateTarget { get; init; }
 
     /// <summary>What couldn't be read, by section, in words for the page.</summary>
+    public string? AudioProblem { get; init; }
     public string? LaserProblem { get; init; }
     public string? LightingProblem { get; init; }
     public string? UpdatesProblem { get; init; }

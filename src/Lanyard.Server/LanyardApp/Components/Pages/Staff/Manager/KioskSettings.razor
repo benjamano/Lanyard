@@ -154,6 +154,10 @@
         <LySection Id="@Music" Label="Music" Icon="@(new Icons.Regular.Size16.MusicNote2())" Deferred="true">
             <div class="kiosk-stack">
                 <LyCard Title="Music">
+                    @if (_view.AudioProblem is not null)
+                    {
+                        <LyAlert Tone="LyTone.Danger" Title="Couldn't load the audio devices" Class="kiosk-alert">@_view.AudioProblem</LyAlert>
+                    }
                     <div class="ly-settings-fields">
                         <LySelect TItem="KioskSettingsOption" Label="Default audio output" Items="@AudioOptions" OptionValue="@(x => x.Id)"
                                   OptionText="@(x => x.IsMissing ? $"{x.Name} (not connected)" : x.Name)"
@@ -184,7 +188,8 @@
                 else
                 {
                     <div class="ly-settings-fields">
-                        <LySelect TItem="KioskSettingsOption" Label="DMX device" Items="@DmxOptions" OptionValue="@(x => x.Id)" OptionText="@(x => x.Name)"
+                        <LySelect TItem="KioskSettingsOption" Label="DMX device" Items="@DmxOptions" OptionValue="@(x => x.Id)"
+                                  OptionText="@(x => x.IsMissing ? $"{x.Name} (not connected)" : x.Name)"
                                   SelectedValue="@(_values.DmxDeviceId?.ToString() ?? NoChoice)"
                                   SelectedValueChanged="@(v => Set(_values with { DmxDeviceId = Guid.TryParse(v, out Guid device) ? device : null }))"
                                   Hint="@(_view.DmxDevices.Count == 0 ? "This kiosk hasn't found any DMX devices." : null)" />
@@ -323,7 +328,9 @@
 
     private IEnumerable<KioskSettingsOption> LocationOptions => _view!.Locations.Prepend(new(NoChoice, "Not set"));
     private IEnumerable<KioskSettingsOption> AudioOptions => _view!.AudioDevices.Prepend(new(NoChoice, "Windows default"));
-    private IEnumerable<KioskSettingsOption> DmxOptions => _view!.DmxDevices.Prepend(new(NoChoice, "None"));
+
+    // With none chosen, the kiosk uses the first one it has.
+    private IEnumerable<KioskSettingsOption> DmxOptions => _view!.DmxDevices.Prepend(new(NoChoice, _view.DmxDevices.Count == 0 ? "None" : "Automatic"));
 
     protected override void OnInitialized() => _companyId = _tenantContext.CompanyId;
 
@@ -415,8 +422,8 @@
         }
     }
 
-    // The choices and version again. The boxes follow only if nothing is unsaved: what they've
-    // typed isn't touched. Dropped if they saved in the meantime, as it was read before that.
+    // The choices, version and boxes again, except boxes with something unsaved in them. Dropped if
+    // they saved in the meantime, as it was read before that.
     private async Task RereadAsync()
     {
         if (_view is null || _saving)
@@ -433,14 +440,29 @@
             return;
         }
 
-        bool untouched = !IsDirty;
-        _view = result.Data!;
+        KioskSettingsView read = result.Data!;
 
-        if (untouched)
+        // Part of it couldn't be read, so those boxes are blank: keep the last one.
+        if ((read.AudioProblem ?? read.LightingProblem ?? read.LaserProblem) is not null)
         {
-            _saved = _values = _view.Values;
+            return;
         }
+
+        _values = _values!.Over(_saved!, read.Values);
+        _saved = read.Values;
+        _view = read with
+        {
+            AudioDevices = WithChosen(read.AudioDevices, _view.AudioDevices, _values.AudioDeviceId),
+            DmxDevices = WithChosen(read.DmxDevices, _view.DmxDevices, _values.DmxDeviceId?.ToString()),
+            NetworkCards = WithChosen(read.NetworkCards, _view.NetworkCards, _values.LaserNetworkCard)
+        };
     }
+
+    // One that has gone but is still chosen stays in the list, so the box shows what would be saved.
+    private static IReadOnlyList<KioskSettingsOption> WithChosen(IReadOnlyList<KioskSettingsOption> now, IReadOnlyList<KioskSettingsOption> before, string? chosen) =>
+        before.FirstOrDefault(x => x.Id == chosen) is KioskSettingsOption option && !now.Any(x => x.Id == chosen)
+            ? [.. now, option with { IsMissing = true }]
+            : now;
 
     private async Task LoadSettingsAsync()
     {

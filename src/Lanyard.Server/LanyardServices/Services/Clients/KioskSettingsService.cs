@@ -110,6 +110,7 @@ public class KioskSettingsService(
                     values.LaserNetworkCard, values.LaserNetworkCard ?? string.Empty),
                 Releases = [.. (releaseList.Data ?? []).Where(x => x.WithdrawnAt == null)],
                 UpdateTarget = target.IsSuccess && releaseList.IsSuccess ? target.Data : null,
+                AudioProblem = audio.IsSuccess ? null : audio.Error,
                 LightingProblem = dmx.IsSuccess ? null : dmx.Error,
                 LaserProblem = !laserSettings.IsSuccess ? laserSettings.Error : networkCards.IsSuccess ? null : networkCards.Error,
                 UpdatesProblem = !target.IsSuccess ? target.Error : releaseList.IsSuccess ? null : releaseList.Error
@@ -227,13 +228,20 @@ public class KioskSettingsService(
             OfflineEnabled = wanted.OfflineEnabled,
             OfflineAfterSeconds = wanted.OfflineAfterSeconds,
             OfflineCacheMb = wanted.OfflineCacheMb
-        }, async () => ErrorOf(await _clients.UpdateOfflineFallbackSettingsAsync(
-            clientId, wanted.OfflineEnabled,
-            // Turning it off mustn't fail over an old limit that is out of range now.
-            Math.Clamp(int.Parse(wanted.OfflineAfterSeconds), KioskOfflineLimits.MinOfflineAfterSeconds, KioskOfflineLimits.MaxOfflineAfterSeconds),
-            Math.Max(int.Parse(wanted.OfflineCacheMb), KioskOfflineLimits.MinCacheLimitMb))));
+        }, async () => await SaveOfflineAsync(clientId, saved, wanted));
 
-        await PartAsync("Lighting", now with { DmxDeviceId = wanted.DmxDeviceId }, async () => await SaveLightingAsync(clientId, saved, wanted));
+        await PartAsync("Lighting", now with { DmxDeviceId = wanted.DmxDeviceId }, async () =>
+        {
+            string? error = await SaveLightingAsync(clientId, saved, wanted);
+
+            // The kiosk is only told which one to use when it connects.
+            if (error is null)
+            {
+                notes.Add("The DMX device applies when the kiosk next connects.");
+            }
+
+            return error;
+        });
 
         await PartAsync("Laser tag", now with
         {
@@ -242,7 +250,7 @@ public class KioskSettingsService(
             LaserNetworkCard = wanted.LaserNetworkCard,
             LaserCaptureFilter = wanted.LaserCaptureFilter,
             LaserPromiscuous = wanted.LaserPromiscuous
-        }, async () => await SaveLaserAsync(clientId, wanted));
+        }, async () => await SaveLaserAsync(clientId, saved, wanted));
 
         await PartAsync("Updates", now with { UpdateRing = wanted.UpdateRing, PinnedVersion = wanted.PinnedVersion }, async () =>
         {
@@ -417,7 +425,30 @@ public class KioskSettingsService(
         return ErrorOf(await _clients.UpdateClientAsync(client));
     }
 
-    private async Task<string?> SaveLaserAsync(Guid clientId, KioskSettingsValues wanted)
+    private async Task<string?> SaveOfflineAsync(Guid clientId, KioskSettingsValues saved, KioskSettingsValues wanted)
+    {
+        Result<Client?> fresh = await _clients.GetClientFromIdAsync(clientId);
+
+        if (!fresh.IsSuccess || fresh.Data is not Client client)
+        {
+            return fresh.Error ?? "That kiosk doesn't exist any more.";
+        }
+
+        bool enabled = Changed(saved.OfflineEnabled, wanted.OfflineEnabled, client.OfflineFallbackEnabled);
+        int after = int.Parse(Changed(saved.OfflineAfterSeconds, wanted.OfflineAfterSeconds, client.OfflineAfterSeconds.ToString()));
+        int cache = int.Parse(Changed(saved.OfflineCacheMb, wanted.OfflineCacheMb, client.ProjectionCacheLimitMb.ToString()));
+
+        // Turning it off mustn't fail over an old limit that is out of range now.
+        return ErrorOf(await _clients.UpdateOfflineFallbackSettingsAsync(clientId, enabled,
+            Math.Clamp(after, KioskOfflineLimits.MinOfflineAfterSeconds, KioskOfflineLimits.MaxOfflineAfterSeconds),
+            Math.Max(cache, KioskOfflineLimits.MinCacheLimitMb)));
+    }
+
+    // Saved together, so the ones that weren't changed here go back as they are now, not as they
+    // were when the page opened.
+    private static T Changed<T>(T saved, T wanted, T current) => EqualityComparer<T>.Default.Equals(saved, wanted) ? current : wanted;
+
+    private async Task<string?> SaveLaserAsync(Guid clientId, KioskSettingsValues saved, KioskSettingsValues wanted)
     {
         Result<ZoneScoreboardSettings?> current = await _laser.GetZoneScoreboardSettingsAsync(clientId);
 
@@ -426,16 +457,18 @@ public class KioskSettingsService(
             return ErrorOf(current);
         }
 
+        ZoneScoreboardSettings? row = current.Data;
+
         return ErrorOf(await _laser.UpdateZoneScoreboardSettingsAsync(new ZoneScoreboardSettings
         {
             ClientId = clientId,
-            ZoneScoreboardVersion = current.Data?.ZoneScoreboardVersion ?? ZoneScoreboardVersion.Begeara2,
-            IsActive = current.Data?.IsActive ?? true,
-            SourceIp = wanted.LaserSourceIp,
-            DestinationIp = wanted.LaserDestinationIp,
-            PreferredDeviceMacAddress = wanted.LaserNetworkCard ?? string.Empty,
-            UseCaptureFilter = wanted.LaserCaptureFilter,
-            PromiscuousCapture = wanted.LaserPromiscuous
+            ZoneScoreboardVersion = row?.ZoneScoreboardVersion ?? ZoneScoreboardVersion.Begeara2,
+            IsActive = row?.IsActive ?? true,
+            SourceIp = Changed(saved.LaserSourceIp, wanted.LaserSourceIp, row?.SourceIp ?? wanted.LaserSourceIp),
+            DestinationIp = Changed(saved.LaserDestinationIp, wanted.LaserDestinationIp, row?.DestinationIp ?? wanted.LaserDestinationIp),
+            PreferredDeviceMacAddress = Changed(saved.LaserNetworkCard, wanted.LaserNetworkCard, row?.PreferredDeviceMacAddress ?? wanted.LaserNetworkCard) ?? string.Empty,
+            UseCaptureFilter = Changed(saved.LaserCaptureFilter, wanted.LaserCaptureFilter, row?.UseCaptureFilter ?? wanted.LaserCaptureFilter),
+            PromiscuousCapture = Changed(saved.LaserPromiscuous, wanted.LaserPromiscuous, row?.PromiscuousCapture ?? wanted.LaserPromiscuous)
         }));
     }
 

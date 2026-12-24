@@ -282,4 +282,74 @@ public class KioskSettingsServiceTests
         Assert.AreEqual(0, result.Problems.Count);
         _clients.Verify(x => x.RemoveClientPrimaryDevice(KioskId, device), Times.Once);
     }
+
+    [TestMethod]
+    public async Task Save_LaserTag_KeepsAChangeMadeSomewhereElse()
+    {
+        string source = "192.168.0.10";
+        _laser.Setup(x => x.GetZoneScoreboardSettingsAsync(KioskId)).ReturnsAsync(() => Result<ZoneScoreboardSettings?>.Ok(
+            new ZoneScoreboardSettings { ClientId = KioskId, SourceIp = source, PreferredDeviceMacAddress = string.Empty, PromiscuousCapture = true }));
+        ZoneScoreboardSettings? sent = null;
+        _laser.Setup(x => x.UpdateZoneScoreboardSettingsAsync(It.IsAny<ZoneScoreboardSettings>()))
+            .Callback((ZoneScoreboardSettings s) => sent = s)
+            .ReturnsAsync(Result<bool>.Ok(true));
+
+        KioskSettingsView view = await LoadAsync();
+        source = "192.168.0.99";
+        await Service().SaveAsync(KioskId, view, view.Values, view.Values with { LaserPromiscuous = false });
+
+        Assert.AreEqual("192.168.0.99", sent!.SourceIp);
+        Assert.IsFalse(sent.PromiscuousCapture);
+    }
+
+    [TestMethod]
+    public async Task Save_Offline_KeepsAChangeMadeSomewhereElse()
+    {
+        KioskSettingsView view = await LoadAsync();
+        Client changed = _row();
+        changed.OfflineFallbackEnabled = true;
+        changed.OfflineAfterSeconds = 90;
+        _clients.Setup(x => x.GetClientFromIdAsync(KioskId)).ReturnsAsync(Result<Client?>.Ok(changed));
+        _clients.Setup(x => x.UpdateOfflineFallbackSettingsAsync(KioskId, true, 90, 4096)).ReturnsAsync(Result<bool>.Ok(true));
+        KioskSettingsValues saved = view.Values with { OfflineEnabled = true };
+
+        KioskSettingsSaveResult result = await Service().SaveAsync(KioskId, view, saved, saved with { OfflineCacheMb = "4096" });
+
+        Assert.AreEqual(0, result.Problems.Count);
+        _clients.Verify(x => x.UpdateOfflineFallbackSettingsAsync(KioskId, true, 90, 4096), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task Save_ADmxDevice_SaysWhenItApplies()
+    {
+        Guid device = Guid.NewGuid();
+        _clients.Setup(x => x.GetClientAvailableDmxDevicesAsync(KioskId)).ReturnsAsync(Result<IEnumerable<ClientAvailableDmxDevice>>.Ok(
+            [new ClientAvailableDmxDevice { Id = device, Name = "ENTTEC", IsActive = true }]));
+        _clients.Setup(x => x.SetClientPrimaryDmxDeviceAsync(KioskId, device)).ReturnsAsync(Result<bool>.Ok(true));
+
+        KioskSettingsSaveResult result = await SaveAsync(v => v with { DmxDeviceId = device });
+
+        CollectionAssert.AreEqual(new[] { "The DMX device applies when the kiosk next connects." }, result.Notes.ToArray());
+    }
+
+    [TestMethod]
+    public async Task Get_WhenTheAudioDevicesCantBeRead_SaysSo()
+    {
+        _clients.Setup(x => x.GetClientAvailableAudioDevicesAsync(KioskId)).ReturnsAsync(Result<IEnumerable<ClientAvailableAudioDevice>>.Fail("Timed out."));
+
+        Assert.AreEqual("Timed out.", (await LoadAsync()).AudioProblem);
+    }
+
+    [TestMethod]
+    public void Over_KeepsOnlyTheBoxesThatWereChanged()
+    {
+        KioskSettingsValues saved = new() { Name = "Arena", LaserSourceIp = "192.168.0.10", LocationId = 1 };
+        KioskSettingsValues typed = saved with { Name = "Arena 2", LocationId = null };
+        KioskSettingsValues read = saved with { LaserSourceIp = "192.168.0.99", LocationId = 3 };
+
+        KioskSettingsValues result = typed.Over(saved, read);
+
+        Assert.AreEqual(read with { Name = "Arena 2", LocationId = null }, result);
+        Assert.AreEqual("Arena", read.Name);
+    }
 }

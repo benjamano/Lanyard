@@ -530,7 +530,15 @@ public class SignalRControlHub(
 
     public async Task ReceiveCachedSongs(Result<IEnumerable<CachedSongDTO>> cachedSongs)
     {
-        await _hubEvents.RaiseReceiveCachedSongs(cachedSongs);
+        Result<Guid> getClientResult = await _clientService.GetClientIdFromConnectionIdAsync(Context.ConnectionId);
+
+        if (!getClientResult.IsSuccess)
+        {
+            _logger.LogWarning("Failed to resolve client ID from connection {ConnectionId}: {Error}", Context.ConnectionId, getClientResult.Error);
+            return;
+        }
+
+        await _hubEvents.RaiseReceiveCachedSongs(getClientResult.Data, cachedSongs);
     }
 
     public async Task UpdateAvailableDmxDevices(IEnumerable<string> devices)
