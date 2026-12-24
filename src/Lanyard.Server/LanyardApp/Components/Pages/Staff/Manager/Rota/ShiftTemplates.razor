@@ -20,7 +20,7 @@
         <Title>Shift templates</Title>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
-            <LyButton Icon="lightbulb" Disabled="@(templates is null)" OnClick="@(() => LearnAsync(8))">Learn from past rota</LyButton>
+            <LyButton Icon="lightbulb" Disabled="@(templates is null)" Href="@LearnLink">Learn from past rota</LyButton>
             <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(templates is null || positions.Count == 0)" OnClick="@(() => OpenDialogAsync(null))">
                 New shift template
             </LyButton>
@@ -58,7 +58,7 @@
                 </text>
             }
             <div class="st-suggestion-actions">
-                <LyButton Size="LySize.Small" Variant="LyVariant.Primary" OnClick="@(() => LearnAsync(ITemplateLearningService.MonthlyWeeks))">@(newRun.FirstSetup ? "Set up Auto-build" : "Review")</LyButton>
+                <LyButton Size="LySize.Small" Variant="LyVariant.Primary" Href="@LearnLink">@(newRun.FirstSetup ? "Set up Auto-build" : "Review")</LyButton>
                 <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Disabled="@isBusy" OnClick="@DismissSuggestionsAsync">Dismiss</LyButton>
             </div>
         </LyAlert>
@@ -341,6 +341,9 @@ else
     private string? loadError;
     private bool isBusy;
 
+    // The page looks back eight weeks to start with, the same as the monthly suggestions.
+    private string LearnLink => $"/manage/rota/templates/learn?location={locationId}";
+
     private string RotaLink => locationId is int id ? $"/manage/rota?location={id}" : "/manage/rota";
 
     private string HolidaysLink => locationId is int id ? $"/manage/rota/holidays?location={id}" : "/manage/rota/holidays";
@@ -461,6 +464,7 @@ else
         }
     }
 
+    // Classic look only; the new look has a page for it (LearnTemplates).
     private async Task LearnAsync(int weeks)
     {
         if (locationId is not int location)

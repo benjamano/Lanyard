@@ -3,6 +3,8 @@
 
 @inject ITemplateLearningService _learningService
 
+@* The classic look's window; the new look has a page for this (LearnTemplates). *@
+
 <FluentDialogBody>
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
@@ -24,18 +26,10 @@
 
             @if (result is null && errorMessage is null)
             {
-                @if (Look.IsNew)
-                {
-                    <p class="learn-read">Reading the rota and trying the templates out...</p>
-                    <LySkeleton Shape="LySkeletonShape.Lines" Count="4" />
-                }
-                else
-                {
-                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
-                        <FluentSpinner />
-                        <FluentText>Reading the rota and trying the templates out...</FluentText>
-                    </FluentStack>
-                }
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
+                    <FluentSpinner />
+                    <FluentText>Reading the rota and trying the templates out...</FluentText>
+                </FluentStack>
             }
             else if (result is not null)
             {
@@ -61,7 +55,7 @@
                             @if (check.Examples.Count > 0)
                             {
                                 <details class="learn-examples">
-                                    <summary>Where it differs</summary>
+                                    <summary>See where it differs</summary>
                                     <ul>
                                         @foreach (string example in check.Examples)
                                         {
@@ -133,7 +127,7 @@
                                     <div class="learn-item-body">
                                         <div class="learn-item-title">
                                             <span>@current.HireKind.Label() hire: +@current.Count @current.PositionName</span>
-                                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(current.AlreadySet ? BadgeColor.Subtle : BadgeColor.Brand)">@(current.AlreadySet ? "Already set up" : "New")</FluentBadge>
+                                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(current.AlreadySet ? BadgeColor.Subtle : BadgeColor.Brand)">@(current.AlreadySet ? "Saved" : "New")</FluentBadge>
                                         </div>
                                         <div class="learn-muted">From @current.HiresSeen @(current.HiresSeen == 1 ? "hire" : "hires")</div>
                                     </div>
@@ -159,8 +153,6 @@
 @code {
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }
-
-    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     [Parameter, EditorRequired]
     public required int LocationId { get; set; }
@@ -252,8 +244,8 @@
     private static string StatusLabel(LearnedStatus status) => status switch
     {
         LearnedStatus.New => "New",
-        LearnedStatus.Changed => "Update",
-        _ => "Already set up"
+        LearnedStatus.Changed => "Changed",
+        _ => "Saved"
     };
 
     private static BadgeColor StatusColor(LearnedStatus status) => status switch

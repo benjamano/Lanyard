@@ -1585,6 +1585,7 @@
       "Shift requests and Time off requests have the same two buttons, Approve and Reject. On a phone, swipe a request right to approve it or left to reject it; you are asked to confirm first.",
       "The Rota builder shows the week you're building as its title, with whether it's published beside it. In the month view, shift times with minutes (such as 09:30) stay inside their own day, and the message after Auto-build can be dismissed.",
       "Timesheets shows each person's clocked hours against their rota, writes hours as \"10 h 15 min\" and counts what Approve all will approve. The payroll export has one Period list.",
+      "Learn from past rota is a page of its own, with a card for each day. Tick a whole day or single templates, and see how often each shift ran.",
       "Clock-in terminals show your venue and a large clock, with a PIN pad in your company's colour. A wrong PIN is shown above the keypad so you can try again straight away.",
       "Pages with a lot of sections no longer have a row of tabs to scroll sideways. On a phone, one button shows the section you're in and opens a list of them all; on a computer the list is down the side, or along the top of the Training dashboard.",
       "On a phone, the bar at the top shows your company and location, and the page's title moves up into it as you scroll. Pull a page down from its top to reload it.",
