@@ -31,7 +31,7 @@ public sealed partial class DemoSeeder
         "Two children can't have dairy.",
     ];
 
-    // The same weeks as the rota: the four behind give Insights parties to count, and the three
+    // The same weeks as the rota: the nine behind give Insights parties to count, and the three
     // from this week on fill the Parties pages and Home.
     private void SeedParties(ApplicationDbContext ctx, int companyId, Dictionary<string, Location> locations)
     {
@@ -51,7 +51,7 @@ public sealed partial class DemoSeeder
         List<PartyBooking> parties = [];
         int number = 0;
 
-        for (int day = -28; day < 21; day++)
+        for (int day = -63; day < 21; day++)
         {
             DateOnly date = weekStart.AddDays(day);
 

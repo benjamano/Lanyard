@@ -40,16 +40,6 @@
     flex-wrap: wrap;
 }
 
-.insights-notices {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.insights-notices:empty {
-    display: none;
-}
-
 /* Two tiles a row on a phone, three on a tablet, all six on a desktop. */
 .insights-kpis {
     display: grid;
@@ -218,98 +208,66 @@
     }
 }
 
-/* Preview look. The container sets the width; tiles and cards use Lanyard surfaces; the hints
-   under card titles and figures go (they're in Insights help); flagged hours are plain rows with the
-   flag icon in the status colour, in place of a coloured edge. */
+/* New look. The container sets the width, and the page is answers first, then the detail in cards. */
 .insights-new {
     padding: 0;
     gap: 20px;
 }
 
-.insights-new ::deep .ly-page-header {
-    margin-bottom: 0;
+.insights-new ::deep .ly-segmented button {
+    white-space: nowrap;
 }
 
-.insights-new .insights-card-hint,
-.insights-new .insights-kpi-note.is-definition {
-    display: none;
-}
-
-.insights-new .insights-kpi,
-.insights-new .insights-card {
-    border-color: var(--ly-border);
-    border-radius: var(--ly-r-lg);
-    background: var(--ly-surface);
-}
-
-.insights-new .insights-card {
-    padding: 18px 20px;
+.insights-body,
+.insights-stack {
+    display: flex;
+    flex-direction: column;
     gap: 12px;
+    min-width: 0;
 }
 
-.insights-new .insights-kpi-label,
-.insights-new .insights-kpi-note {
-    color: var(--ly-text-2);
-}
-
-.insights-new .insights-kpi-value {
-    font-size: var(--ly-text-2xl);
-    line-height: 1.2;
-    letter-spacing: -0.01em;
-    color: var(--ly-text);
-}
-
-.insights-new .insights-card-title {
-    font-family: var(--ly-font-display);
-    font-size: var(--ly-text-lg);
-    letter-spacing: -0.005em;
-}
-
-.insights-new .insights-flag-list {
-    gap: 0;
-}
-
-.insights-new .insights-flag {
-    padding: 10px 0;
-    border-left: 0;
-    border-radius: 0;
-    border-top: 1px solid var(--ly-border-subtle);
-    background: none;
-}
-
-.insights-new .insights-flag:first-child {
-    border-top: 0;
-    padding-top: 0;
-}
-
-.insights-new .insights-flag-detail,
-.insights-new .insights-party-hours {
-    color: var(--ly-text-2);
+.insights-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
 }
 
 .insights-new .insights-table th,
 .insights-new .insights-table td {
+    padding: 9px 0 9px 12px;
     border-bottom-color: var(--ly-border-subtle);
+    font-weight: 400;
 }
 
-.insights-new .is-understaffed .insights-flag-glyph {
-    color: var(--ly-danger);
+.insights-new .insights-table tr > :first-child {
+    padding-left: 0;
 }
 
-.insights-new .is-overstaffed .insights-flag-glyph {
-    color: var(--ly-warning);
+.insights-new .insights-table tbody tr:last-child > * {
+    border-bottom: 0;
 }
 
-/* Eight figures (with party data): four across, twice, so no row is left two-thirds empty.
-   Six figures keep their single row. */
-@media (min-width: 1200px) {
-    html[data-look="new"] .insights-kpis:has(> :nth-child(7)) {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+.insights-new .insights-table thead th {
+    padding-top: 0;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+@media (min-width: 768px) {
+    .insights-body,
+    .insights-stack,
+    .insights-pair {
+        gap: 20px;
     }
 }
 
-/* Fluent's own field margin would push the date boxes up from the buttons beside them. */
-.insights-new .insights-toolbar ::deep fluent-field {
-    margin-top: 0;
-    margin-bottom: 0;
+@media (min-width: 1024px) {
+    .insights-pair {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+    }
+
+    .insights-pair > :only-child {
+        grid-column: 1 / -1;
+    }
 }

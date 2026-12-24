@@ -20,13 +20,25 @@
 <div class="insights-page @(Look.IsNew ? "ly-container insights-new" : null)">
     @if (Look.IsNew)
     {
-        <LyPageHeader>
-            <Title>Insights</Title>
-            <Actions>
-                <HelpButton AreaKey="@HelpRegistry.Insights" />
+        <LyPageBar Name="Insights" Period="@(_from == default ? null : InsightsDisplay.Period(_from, _to))" PeriodLong="@(_from.Year == Today.Year && _to.Year == Today.Year ? null : RotaDisplayExtensions.RangeLabel(_from, _to))"
+                   Place="@_locationOptions.FirstOrDefault(x => x.Id == _locationId)?.Name" HelpArea="@HelpRegistry.Insights">
+            <View>
+                <LySegmented TValue="int" AriaLabel="Period" Options="@_presetOptions" Value="@PresetWeeks.FirstOrDefault(IsPreset)" ValueChanged="@OnPresetChanged" />
+                <LyTextField Type="date" Label="From" Value="@($"{_from:yyyy-MM-dd}")" ValueChanged="@(x => OnFromChanged(ParseDate(x)))" max="@($"{Today:yyyy-MM-dd}")" />
+                <LyTextField Type="date" Label="To" Value="@($"{_to:yyyy-MM-dd}")" ValueChanged="@(x => OnToChanged(ParseDate(x)))" max="@($"{Today:yyyy-MM-dd}")" />
+                @if (_locationOptions.Count > 1)
+                {
+                    <LySelect TItem="TerminalLocationOption" Label="Location" Items="@_locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" SelectedValue="@_locationId?.ToString()" SelectedValueChanged="@OnLocationChanged" />
+                }
+            </View>
+            <More>
+                <LyBarItem Icon="download" Label="Export CSV" NarrowOnly="true" Disabled="@(_summary is null || _isExporting)" OnClick="@ExportAsync" />
+            </More>
+            <Extra>
                 <LyButton Icon="download" Disabled="@(_summary is null || _isExporting)" Loading="@_isExporting" OnClick="@ExportAsync">Export CSV</LyButton>
-            </Actions>
-        </LyPageHeader>
+            </Extra>
+        </LyPageBar>
     }
     else
     {
@@ -36,36 +48,33 @@
                 Busy hours against staffing@(_summary is null ? "." : $" at {_summary.LocationName}, {RotaDisplayExtensions.RangeLabel(_summary.From, _summary.To)}.")
             </p>
         </div>
-    }
 
-    <div class="insights-toolbar">
-        @if (_locationOptions.Count > 1)
-        {
-            <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@_locationOptions" OptionText="@(x => x.Name)"
-                          OptionValue="@(x => x.Id.ToString())" Value="@_locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                          Label="Location" Width="240px" />
-        }
-
-        <div class="insights-dates">
-            <FluentDatePicker TValue="DateTime?" Value="@_from.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnFromChanged"
-                              Label="From" Culture="@RotaFormat.Uk" Width="160px" />
-            <FluentDatePicker TValue="DateTime?" Value="@_to.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnToChanged"
-                              Label="To" Culture="@RotaFormat.Uk" Width="160px" />
-        </div>
-
-        <div class="insights-presets">
-            @foreach (int weeks in PresetWeeks)
+        <div class="insights-toolbar">
+            @if (_locationOptions.Count > 1)
             {
-                int w = weeks;
-                <FluentButton Appearance="@(IsPreset(w) ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                              OnClick="@(() => Navigate(_locationId, Yesterday.AddDays(1 - w * 7), Yesterday))">
-                    @w weeks
-                </FluentButton>
+                <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@_locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@_locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              Label="Location" Width="240px" />
             }
-        </div>
 
-        @if (!Look.IsNew)
-        {
+            <div class="insights-dates">
+                <FluentDatePicker TValue="DateTime?" Value="@_from.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnFromChanged"
+                                  Label="From" Culture="@RotaFormat.Uk" Width="160px" />
+                <FluentDatePicker TValue="DateTime?" Value="@_to.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnToChanged"
+                                  Label="To" Culture="@RotaFormat.Uk" Width="160px" />
+            </div>
+
+            <div class="insights-presets">
+                @foreach (int weeks in PresetWeeks)
+                {
+                    int w = weeks;
+                    <FluentButton Appearance="@(IsPreset(w) ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                  OnClick="@(() => Navigate(_locationId, Yesterday.AddDays(1 - w * 7), Yesterday))">
+                        @w weeks
+                    </FluentButton>
+                }
+            </div>
+
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
                           Disabled="@(_summary is null || _isExporting)" OnClick="@ExportAsync" Class="insights-export">
                 Export CSV
@@ -74,12 +83,132 @@
             <div class="ms-auto">
                 <HelpButton AreaKey="@HelpRegistry.Insights" />
             </div>
-        }
-    </div>
+        </div>
+    }
 
-    @if (_error is not null)
+    @if (Look.IsNew && _error is not null)
+    {
+        <LyAlert Tone="LyTone.Danger" Title="Insights couldn't be loaded">
+            <p>@_error</p>
+            @if (_from <= _to && _to <= Today && _to.DayNumber - _from.DayNumber < InsightsQuery.MaxRangeDays)
+            {
+                <LyButton Size="LySize.Small" Loading="@_isLoading" OnClick="@RetryAsync">Try again</LyButton>
+            }
+        </LyAlert>
+    }
+    else if (_error is not null)
     {
         <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
+    }
+    else if (Look.IsNew && _report is null)
+    {
+        <LySkeleton Card="true" Count="4" Label="Loading insights" />
+        <LySkeleton Card="true" Shape="LySkeletonShape.Table" Count="7" Label="Loading insights" />
+    }
+    else if (Look.IsNew && _report is InsightsReport report)
+    {
+        bool hasGames = report.Comparison.Measure == InsightsMeasure.Games;
+        bool hasStaffHours = _staffingEnabled && (report.Summary.Figures.Totals.ClockedHours > 0 || report.Summary.Figures.Totals.RotaHours > 0);
+
+        <div class="insights-body" aria-busy="@(_isLoading ? "true" : null)">
+            @if (_exportError is not null)
+            {
+                <LyAlert Tone="LyTone.Danger" Title="@_exportError" />
+            }
+
+            @* Without a kiosk every laser figure below is nought for a reason, so that comes first. *@
+            @if (hasGames && report.Summary.KioskCount == 0)
+            {
+                <InsightsNotices Summary="@report.Summary" StaffingEnabled="@_staffingEnabled" />
+            }
+
+            <InsightsAnswers Report="@report" StaffingEnabled="@_staffingEnabled" />
+
+            @if (report.Summary.Figures.Cells.Count > 0)
+            {
+                <LyCard Title="Typical week">
+                    <Actions>
+                        <LySelect TItem="InsightsMetric" Items="@InsightsDisplay.MetricsFor(report.Summary.HasPartyData, hasGames)" OptionText="@InsightsDisplay.MetricLabel"
+                                  OptionValue="@(x => x.ToString())" SelectedValue="@_metric.ToString()" SelectedValueChanged="@OnMetricChanged" aria-label="Shade by" />
+                    </Actions>
+                    <ChildContent>
+                        <DemandHeatmap Cells="@report.Summary.Figures.Cells" Metric="@_metric" ShowStaffingKey="@report.Summary.Figures.FlagsAvailable" />
+                    </ChildContent>
+                </LyCard>
+            }
+
+            <div class="insights-pair">
+                <InsightsFiguresTable Report="@report" StaffingEnabled="@_staffingEnabled" />
+
+                @if (hasGames && report.Summary.Figures.Totals.Games > 0 || hasStaffHours)
+                {
+                    <div class="insights-stack">
+                        @if (hasGames && report.Summary.Figures.Totals.Games > 0)
+                        {
+                            <LyCard Title="Games per day">
+                                <InsightsDayChart Label="Games per day" Days="@report.Summary.Figures.Days" SeriesList="@(report.Summary.HasPartyData ? _walkInAndParty : _allGames)" />
+                            </LyCard>
+                        }
+                        @if (hasStaffHours)
+                        {
+                            <LyCard Title="Staff hours per day">
+                                <InsightsDayChart Label="Staff hours per day" Days="@report.Summary.Figures.Days" SeriesList="@_staffHours" Lines="true" />
+                            </LyCard>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (report.Summary.Figures.Dayparts.Count > 0 && (hasGames || _staffingEnabled))
+            {
+                <LyCard Title="Parts of the day">
+                    <table class="insights-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Part of the day</th>
+                                @if (hasGames)
+                                {
+                                    <th scope="col" class="is-number">Games</th>
+                                }
+                                @if (_staffingEnabled)
+                                {
+                                    <th scope="col" class="is-number">Clocked</th>
+                                }
+                                @if (hasGames && _staffingEnabled)
+                                {
+                                    <th scope="col" class="is-number">Per staff hour</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (InsightsDaypartRow row in report.Summary.Figures.Dayparts)
+                            {
+                                <tr>
+                                    <th scope="row">@row.Name</th>
+                                    @if (hasGames)
+                                    {
+                                        <td class="is-number">@row.Games.ToString("#,0", RotaFormat.Uk)</td>
+                                    }
+                                    @if (_staffingEnabled)
+                                    {
+                                        <td class="is-number">@InsightsDisplay.Hours(row.ClockedHours)</td>
+                                    }
+                                    @if (hasGames && _staffingEnabled)
+                                    {
+                                        <td class="is-number">@InsightsDisplay.Ratio(row.GamesPerStaffHour)</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </LyCard>
+            }
+
+            @if (!(hasGames && report.Summary.KioskCount == 0))
+            {
+                <InsightsNotices Summary="@report.Summary" StaffingEnabled="@_staffingEnabled" />
+            }
+        </div>
     }
     else if (_summary is null)
     {
@@ -97,50 +226,7 @@
             <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_exportError</FluentMessageBar>
         }
 
-        <div class="insights-notices">
-            @if (_summary.KioskCount == 0)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-                    No kiosks are assigned to @_summary.LocationName, so no games can be counted here.
-                    @if (_summary.UnassignedKioskCount > 0)
-                    {
-                        <span> @KioskText(_summary.UnassignedKioskCount) not assigned to any location yet. An Admin can set each kiosk's location in its settings.</span>
-                    }
-                </FluentMessageBar>
-            }
-            else if (_summary.UnassignedKioskCount > 0)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    @KioskText(_summary.UnassignedKioskCount) not assigned to a location, so games played on @(_summary.UnassignedKioskCount == 1 ? "it" : "them") aren't counted anywhere.
-                </FluentMessageBar>
-            }
-
-            @if (!_summary.HasOpeningHours)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    @_summary.LocationName has no opening hours set, so only hours with games or staff count as open. Set them on Admin &gt; Companies &amp; locations.
-                </FluentMessageBar>
-            }
-
-            @if (!_staffingEnabled)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    Shift management is switched off for this location, so there are no rota or clocked hours to compare against.
-                </FluentMessageBar>
-            }
-            else if (!figures.FlagsAvailable && figures.FlagsUnavailableReason is string reason)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">@reason</FluentMessageBar>
-            }
-
-            @if (_summary.HasPartyData && figures.Totals.PartiesWithoutLaserTime > 0)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    @PartyText(figures.Totals.PartiesWithoutLaserTime) no laser tag time, so @(figures.Totals.PartiesWithoutLaserTime == 1 ? "its games count" : "their games count") as walk-ins.
-                    Set a laser tag time on each party, or a default in <a href="/manage/parties/settings">Party settings</a> (Laser tag, minutes after arrival).
-                </FluentMessageBar>
-            }
-        </div>
+        <InsightsNotices Summary="@_summary" StaffingEnabled="@_staffingEnabled" ShowFlagsReason="true" />
 
         <div class="insights-kpis">
             <div class="insights-kpi">
@@ -216,8 +302,8 @@
                     <ul class="insights-flag-list">
                         @foreach (InsightsCell cell in flagged)
                         {
-                            <li class="insights-flag @(cell.Flag == StaffingFlag.Understaffed ? "is-understaffed" : "is-overstaffed")">
-                                <span class="insights-flag-title"><span class="insights-flag-glyph"><InsightsFlagIcon Flag="cell.Flag" /></span> @InsightsDisplay.CellName(cell): @InsightsDisplay.FlagLabel(cell.Flag)</span>
+                            <li class="insights-flag @(cell.Flag switch { StaffingFlag.Understaffed => "is-understaffed", StaffingFlag.Overstaffed => "is-overstaffed", _ => null })">
+                                <span class="insights-flag-title"><span class="insights-flag-glyph"><InsightsFlagIcon Flag="cell.Flag" /></span> @InsightsDisplay.CellName(cell): @InsightsDisplay.FlagLabel(cell.Flag, isNew: false)</span>
                                 <span class="insights-flag-detail">
                                     @InsightsDisplay.Format(cell.AverageGames) games with @(cell.ClockedHours > 0 ? $"{InsightsDisplay.Format(cell.AverageStaff)} staff on" : "nobody clocked in")
                                     @if (cell.GamesPerStaffHour is decimal rate)
@@ -314,6 +400,7 @@
     private const int MaxFlags = 8;
     private const int MaxPartyHours = 6;
     private static readonly int[] PresetWeeks = [4, 8, 13];
+    private static readonly List<(int Value, string Label, string? Icon)> _presetOptions = [.. PresetWeeks.Select(x => (x, $"{x} weeks", (string?)null))];
 
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
@@ -330,6 +417,10 @@
     private DateOnly _from;
     private DateOnly _to;
     private InsightsSummary? _summary;
+
+    // The new look only: the summary with the period before.
+    private InsightsReport? _report;
+    private bool _isLoading;
     private string? _error;
     private string? _exportError;
     private string? _loadedKey;
@@ -407,13 +498,33 @@
         _loadedKey = key;
         _exportError = null;
 
-        Result<InsightsSummary> result = await _insightsService.GetSummaryAsync(_scope, new InsightsQuery(_locationId, _from, _to));
+        _isLoading = true;
+
+        InsightsQuery query = new(_locationId, _from, _to);
+        InsightsReport? report = null;
+        Result<InsightsSummary> result;
+
+        if (Look.IsNew)
+        {
+            Result<InsightsReport> loaded = await _insightsService.GetReportAsync(_scope, query);
+            report = loaded.Data;
+            result = loaded.IsSuccess && report is not null
+                ? Result<InsightsSummary>.Ok(report.Summary)
+                : Result<InsightsSummary>.Fail(loaded.Error ?? "Couldn't load insights.");
+        }
+        else
+        {
+            result = await _insightsService.GetSummaryAsync(_scope, query);
+        }
 
         // A newer choice was made while this one loaded; its own load will fill the page.
         if (_loadedKey != key)
         {
             return;
         }
+
+        _isLoading = false;
+        _report = report;
 
         if (!result.IsSuccess || result.Data is null)
         {
@@ -425,10 +536,24 @@
         _error = null;
         _summary = result.Data;
 
-        if (!_summary.HasPartyData && _metric is InsightsMetric.PartyGames or InsightsMetric.ExpectedChildren)
+        List<InsightsMetric> metrics = InsightsDisplay.MetricsFor(_summary.HasPartyData, _report?.Comparison.Measure != InsightsMeasure.Parties);
+
+        if (!metrics.Contains(_metric))
         {
-            _metric = InsightsMetric.Games;
+            _metric = metrics[0];
         }
+    }
+
+    private async Task RetryAsync()
+    {
+        if (_scope is null || _locationId is null)
+        {
+            // Nothing to ask for yet: start again from working out who's signed in.
+            _navigationManager.Refresh(forceReload: true);
+            return;
+        }
+
+        await LoadAsync();
     }
 
     private void Navigate(int? location, DateOnly from, DateOnly to) =>
@@ -441,6 +566,12 @@
             Navigate(id, _from, _to);
         }
     }
+
+    private void OnPresetChanged(int weeks) => Navigate(_locationId, Yesterday.AddDays(1 - weeks * 7), Yesterday);
+
+    // A year being typed passes through 0002 and 0020 on its way, so those aren't taken as an answer.
+    private static DateTime? ParseDate(string? value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", out DateOnly date) && date.Year >= 2000 ? date.ToDateTime(TimeOnly.MinValue) : null;
 
     // Moving one end past the other drags the other end with it, rather than refusing.
     private void OnFromChanged(DateTime? value)
@@ -468,10 +599,6 @@
             _metric = metric;
         }
     }
-
-    private static string KioskText(int count) => count == 1 ? "1 kiosk is" : $"{count} kiosks are";
-
-    private static string PartyText(int count) => count == 1 ? "1 party had" : $"{count} parties had";
 
     private async Task ExportAsync()
     {
@@ -535,6 +662,15 @@
             ChartData = [.. _summary.Figures.Days.Select(d => new AreaChartDataPoint { X = d.Date.ToDateTime(TimeOnly.MinValue), Y = d.Games })]
         }
     ];
+
+    // The new look's own daily charts.
+    private static readonly List<InsightsDayChart.Series> _walkInAndParty =
+        [new("Walk-in", "main", d => d.WalkInGames), new("Party", "party", d => d.PartyGames)];
+
+    private static readonly List<InsightsDayChart.Series> _allGames = [new("Games", "main", d => d.Games)];
+
+    private static readonly List<InsightsDayChart.Series> _staffHours =
+        [new("Clocked", "main", d => d.ClockedHours), new("Rota", "muted", d => d.RotaHours)];
 
     private IReadOnlyList<AreaChartSeries> HoursSeries => _summary is null ? [] :
     [

@@ -1,0 +1,144 @@
+@using System.Globalization
+@using Lanyard.Infrastructure.DTO.Insights
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@* One bar or point per day. Fluent Charts has no upright bars or plain lines, and its area chart's
+   date labels run into each other, so this draws its own: every position is a percentage, so it
+   fits a phone and a desktop without scaling the text. Hover a day for its figures. *@
+
+<div class="day-chart" role="img" aria-label="@AriaLabel">
+    <svg class="day-chart-scale" aria-hidden="true" focusable="false">
+        @foreach (int value in Ticks)
+        {
+            <g><text x="100%" y="@Y(value)" dy="4" text-anchor="end">@value.ToString("#,0", RotaFormat.Uk)</text></g>
+        }
+    </svg>
+    <svg class="day-chart-plot" focusable="false">
+        @foreach (int value in Ticks)
+        {
+            <line class="day-chart-grid" x1="0" x2="100%" y1="@Y(value)" y2="@Y(value)"></line>
+        }
+
+        @if (Lines)
+        {
+            @* The last series is drawn first, so the first one sits on top. *@
+            @foreach (Series series in SeriesList.AsEnumerable().Reverse())
+            {
+                @for (int i = 1; i < Days.Count; i++)
+                {
+                    <line class="day-chart-line is-@series.Style" x1="@Centre(i - 1)" y1="@Y(series.Value(Days[i - 1]))" x2="@Centre(i)" y2="@Y(series.Value(Days[i]))"></line>
+                }
+                @if (Days.Count == 1)
+                {
+                    <circle class="is-@series.Style" cx="@Centre(0)" cy="@Y(series.Value(Days[0]))" r="4"></circle>
+                }
+            }
+        }
+        else
+        {
+            @for (int i = 0; i < Days.Count; i++)
+            {
+                decimal below = 0;
+
+                @foreach (Series series in SeriesList)
+                {
+                    decimal value = series.Value(Days[i]);
+
+                    if (value > 0)
+                    {
+                        <rect class="day-chart-bar is-@series.Style" x="@InsightsDisplay.Percent((i + 0.15m) * Step)" y="@Y(below + value)"
+                              width="@InsightsDisplay.Percent(0.7m * Step)" height="@InsightsDisplay.Percent(value * 100m / Top)"></rect>
+                    }
+
+                    below += value;
+                }
+            }
+        }
+
+        @for (int i = 0; i < Days.Count; i++)
+        {
+            <rect class="day-chart-hit" x="@InsightsDisplay.Percent(i * Step)" y="0" width="@InsightsDisplay.Percent(Step)" height="100%"><title>@DayText(Days[i])</title></rect>
+        }
+    </svg>
+    <svg class="day-chart-dates" aria-hidden="true" focusable="false">
+        @for (int i = 0; i < Days.Count; i += DateEvery)
+        {
+            @if (i * Step <= 88)
+            {
+                <g><text x="@InsightsDisplay.Percent(i * Step)" y="13">@InsightsDisplay.ShortDate(Days[i].Date)</text></g>
+            }
+        }
+    </svg>
+</div>
+@if (SeriesList.Count > 1)
+{
+    <div class="day-chart-key" aria-hidden="true">
+        @foreach (Series series in SeriesList)
+        {
+            <span><i class="@(Lines ? "is-line" : null) is-@series.Style"></i>@series.Name</span>
+        }
+    </div>
+}
+
+@code {
+    // Style is the class that colours it: main, muted or party.
+    public sealed record Series(string Name, string Style, Func<InsightsDay, decimal> Value);
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public List<InsightsDay> Days { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public List<Series> SeriesList { get; set; } = [];
+
+    // Lines from day to day rather than bars stacked on each other.
+    [Parameter]
+    public bool Lines { get; set; }
+
+    private int Top = 2;
+
+    private int[] Ticks => [0, Top / 2, Top];
+
+    private decimal Step => 100m / Math.Max(1, Days.Count);
+
+    // A label each week, or every other week or month as the range grows, so they never touch.
+    private int DateEvery => 7 * (int)Math.Ceiling(Days.Count / 28m);
+
+    protected override void OnParametersSet()
+    {
+        decimal highest = Days.Count == 0 ? 0 : Days.Max(d => Lines ? SeriesList.Max(s => s.Value(d)) : SeriesList.Sum(s => s.Value(d)));
+
+        // The next round even number up, so the line halfway is a whole number too.
+        int size = 1;
+
+        while (size * 10 < highest)
+        {
+            size *= 10;
+        }
+
+        Top = new[] { 2, 4, 6, 8, 10 }.Select(x => x * size).First(x => x >= highest);
+    }
+
+    private string Y(decimal value) => InsightsDisplay.Percent(100m - value * 100m / Top);
+
+    private string Centre(int index) => InsightsDisplay.Percent((index + 0.5m) * Step);
+
+    private string DayText(InsightsDay day) =>
+        $"{day.Date.ToString("ddd d MMM", RotaFormat.Uk)}: {string.Join(", ", SeriesList.Select(x => $"{InsightsDisplay.Format(x.Value(day))} {x.Name.ToLowerInvariant()}"))}";
+
+    private string AriaLabel
+    {
+        get
+        {
+            if (Days.Count == 0)
+            {
+                return Label;
+            }
+
+            InsightsDay most = Days.MaxBy(d => Lines ? SeriesList[0].Value(d) : SeriesList.Sum(s => s.Value(d)))!;
+            return $"{Label}. Most on {DayText(most)}";
+        }
+    }
+}

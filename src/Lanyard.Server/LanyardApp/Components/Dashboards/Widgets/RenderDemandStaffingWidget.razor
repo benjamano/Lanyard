@@ -69,11 +69,11 @@
                         @foreach (InsightsCell cell in flagged)
                         {
                             <button type="button" class="sw-row" disabled="@(!AllowTrigger)" @onclick="@OpenPage"
-                                    title="@InsightsDisplay.Describe(cell)">
+                                    title="@InsightsDisplay.Describe(cell, Look.IsNew)">
                                 <span class="sw-text">
                                     <span class="sw-primary"><InsightsFlagIcon Flag="cell.Flag" /> @InsightsDisplay.CellName(cell)</span>
                                     <span class="sw-secondary">
-                                        @InsightsDisplay.FlagLabel(cell.Flag): @InsightsDisplay.Format(cell.AverageGames) games, @InsightsDisplay.Format(cell.AverageStaff) staff
+                                        @InsightsDisplay.FlagLabel(cell.Flag, Look.IsNew): @InsightsDisplay.Format(cell.AverageGames) games, @InsightsDisplay.Format(cell.AverageStaff) staff
                                     </span>
                                 </span>
                             </button>
@@ -100,6 +100,9 @@
 
 @code {
     private const int MaxFlags = 3;
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
 
     [Parameter]
     public required DemandStaffingWidget Widget { get; set; }

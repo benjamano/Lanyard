@@ -1647,7 +1647,11 @@
       "The demo now has sample parties and checklists, and starts them afresh every night.",
       "Home for staff has your badge and one box: how long until you start or finish, what you have to do, and who's on with you. Everyone on a published shift can see the names and times of the people whose shifts at that location overlap theirs.",
       "When a location is closed, Home says when it next opens and shows that day.",
-      "Home has its own help page."
+      "Home has its own help page.",
+      "Insights opens with three answers: whether there were more or fewer laser games than in the same days before, the hours that were short of staff, and the hours with more staff than needed. The detailed figures are underneath, each beside the period before.",
+      "Insights says more or fewer only when the change is at least 10% and too big to be chance, and says so when there isn't enough history to compare. A venue with no laser tag is compared on its parties.",
+      "In Insights, days marked closed on the rota no longer count towards the averages, so a typical week isn't pulled down by a day you were shut.",
+      "In Insights and the Demand and staffing widget, hours with games but nobody clocked in are now listed as No clock-ins. They used to count as busy for the staff on, when the cause may only have been a missed clock-in."
     ]
   }
 ]

@@ -3,7 +3,35 @@
         <a href="/manage/insights">Insights</a> compares how busy the venue was (laser games played) with how many
         staff were working, so you can see where the rota could follow demand more closely. Choose the
         <strong>Location</strong> and a date range (<strong>From</strong> and <strong>To</strong>, or a preset number of weeks).
+        @if (Look.IsNew)
+        {
+            <span>On a phone, tap the dates at the top to change them.</span>
+        }
     </FluentText>
+
+    @if (Look.IsNew)
+    {
+        <HelpSection Title="Compared with before">
+            <FluentText>
+                The page opens by comparing the laser games in the dates you chose with the same number of days before them,
+                always the same days of the week. A venue with no laser games is compared on its parties.
+            </FluentText>
+            <ul>
+                <li>It says <strong>more</strong> or <strong>fewer</strong> only when the change is at least 10% and too big to
+                    be put down to chance. Anything smaller is <strong>about as many</strong>.</li>
+                <li>With under 30 games in either period it gives the two numbers and doesn't say more or fewer.</li>
+                <li>Days marked closed on the rota are left out, along with the day each would have been compared with. So are
+                    today, because it isn't over, and an open day with no games recorded when the day it's compared with had some, because a kiosk may have been
+                    off. The page lists the days it left out.</li>
+                <li>If the kiosks weren't recording for the whole of the earlier period, it says when there will be enough to
+                    compare.</li>
+            </ul>
+            <FluentText>
+                Insights shows what changed. It doesn't know why, so things like the weather or a school holiday are for you
+                to judge.
+            </FluentText>
+        </HelpSection>
+    }
 
     <HelpSection Title="The figures">
         <ul>
@@ -12,16 +40,28 @@
                 too. See the Parties topic.</li>
             <li><strong>Clocked hours</strong>: time staff were clocked in, breaks included.</li>
             <li><strong>Rota hours</strong>: published shifts, with breaks taken off.</li>
-            <li><strong>Labour hours per game</strong>: all clocked time, including setting up, divided by games.</li>
-            <li><strong>Games per staff hour</strong>: the other way round. Higher means busier for the staff on. The
-                <em>Typical hour</em> under it leaves out hours with a party on.</li>
+            <li><strong>@(Look.IsNew ? "Staff hours per game" : "Labour hours per game")</strong>: all clocked time, including setting up, divided by games.</li>
+            <li><strong>Games per staff hour</strong>: the other way round. Higher means busier for the staff on.</li>
         </ul>
+        @if (Look.IsNew)
+        {
+            <FluentText>
+                The <strong>Figures</strong> table shows each total for both periods. These totals include every day, so they can
+                differ from the comparison at the top when a day was left out of it. On a phone the table shows the change without the
+                earlier figure.
+            </FluentText>
+        }
         <FluentText>
             Games are counted from the kiosks set to that location, so give every kiosk its location on
             Kiosks. Hours outside the location's opening hours only count when games were played or staff
             were in, so set the opening hours on Companies &amp; locations too. Without staff scheduling
-            switched on, only the game figures are shown. Use <strong>Export CSV</strong> to
+            switched on, only the game and party figures are shown. Use <strong>Export CSV</strong> to
             download the figures for the range.
         </FluentText>
     </HelpSection>
 </HelpTab>
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+}

@@ -16,7 +16,29 @@ public enum StaffingFlag
 
     // At least half of this hour's occurrences had a party on. Party hours are left out of the
     // typical rate and aren't judged busy or quiet: the party brings its own staff and games.
-    PartyHours = 4
+    PartyHours = 4,
+
+    // Games were played with nobody, or hardly anybody, clocked in. Kept apart from Understaffed: it
+    // may be a missed clock-in, and the figures can't tell which.
+    NoClockIns = 5
+}
+
+// Which way the headline count went against the period before. TooFew: the numbers are shown but are
+// too small to say more or fewer. NoHistory: recording started after the period before did.
+public enum InsightsVerdict
+{
+    NoHistory = 0,
+    TooFew = 1,
+    Same = 2,
+    More = 3,
+    Fewer = 4
+}
+
+// What the headline counts: laser games, or parties at a venue with no laser games.
+public enum InsightsMeasure
+{
+    Games = 0,
+    Parties = 1
 }
 
 // Admin may name any location of their company; a Manager is always pinned to their own.
@@ -147,16 +169,78 @@ public record InsightsFigures(
     bool FlagsAvailable,
     string? FlagsUnavailableReason)
 {
-    // Worst first: understaffed by how far over the median, then overstaffed by how far under.
+    // Worst first: understaffed by how far over the median, then overstaffed by how far under, then
+    // the hours with no clock-ins, most games first.
     public IEnumerable<InsightsCell> FlaggedCells() => Cells
-        .Where(x => x.Flag is StaffingFlag.Understaffed or StaffingFlag.Overstaffed)
-        .OrderBy(x => x.Flag == StaffingFlag.Understaffed ? 0 : 1)
-        .ThenByDescending(x => x.Flag == StaffingFlag.Understaffed
-            ? x.GamesPerStaffHour ?? decimal.MaxValue
-            : -(x.GamesPerStaffHour ?? 0))
+        .Where(x => x.Flag is StaffingFlag.Understaffed or StaffingFlag.Overstaffed or StaffingFlag.NoClockIns)
+        .OrderBy(x => x.Flag switch { StaffingFlag.Understaffed => 0, StaffingFlag.Overstaffed => 1, _ => 2 })
+        .ThenByDescending(x => x.Flag switch
+        {
+            StaffingFlag.Understaffed => x.GamesPerStaffHour ?? 0,
+            StaffingFlag.Overstaffed => -(x.GamesPerStaffHour ?? 0),
+            _ => x.AverageGames
+        })
         .ThenBy(x => ((int)x.Day + 6) % 7)
         .ThenBy(x => x.Hour);
 }
+
+// Neighbouring hours of one weekday with the same flag, e.g. "Saturday 14:00 to 17:00". ToHour is
+// exclusive and 24 at midnight. Every figure is an average per hour over the hours with no party on.
+// UsualStaff is how many people would have been on for those games at the location's typical rate.
+public record InsightsBlock(
+    DayOfWeek Day,
+    int FromHour,
+    int ToHour,
+    StaffingFlag Flag,
+    decimal AverageGames,
+    decimal AverageStaff,
+    decimal AverageRotaStaff,
+    decimal UsualStaff)
+{
+    public int Hours => ToHour - FromHour;
+
+    // From the rounded figures, so what's shown always adds up.
+    public decimal Gap => Math.Abs(Math.Round(UsualStaff, 1) - Math.Round(AverageStaff, 1));
+}
+
+// One week (or the part of one at the end) of the period and the same days of the period before.
+public record InsightsComparisonWeek(DateOnly From, DateOnly To, int Now, int Before);
+
+// The period against the one before it, which is the same number of days a whole number of weeks
+// earlier. Now and Before leave out any day the venue was shut, or open with no games recorded,
+// or not over yet, together with the day it would have been set against, so both sides hold the same
+// weekdays. The lists name those days, without their partners.
+public record InsightsComparison(
+    InsightsMeasure Measure,
+    InsightsVerdict Verdict,
+    DateOnly PreviousFrom,
+    DateOnly PreviousTo,
+    int Now,
+    int Before,
+    List<InsightsComparisonWeek> Weeks,
+    List<DateOnly> ClosedDays,
+    List<DateOnly> UnrecordedDays,
+    // The first day anything was recorded, when that's too late to compare; otherwise null.
+    DateOnly? RecordedSince = null,
+    // Today, when the period runs up to it: part of a day can't be set against a whole one.
+    DateOnly? UnfinishedDay = null)
+{
+    public int Difference => Now - Before;
+    public int? PercentChange => Before == 0 ? null : (int)Math.Round(Math.Abs(Difference) * 100m / Before, MidpointRounding.AwayFromZero);
+
+    // The first day a period of this length ending the day before could be compared.
+    public DateOnly? AvailableFrom
+    {
+        get
+        {
+            int days = PreviousTo.DayNumber - PreviousFrom.DayNumber + 1;
+            return RecordedSince?.AddDays((days + 6) / 7 * 7 + days);
+        }
+    }
+}
+
+// What the Insights page opens with: the period, the one before it, and how they compare.
+public record InsightsReport(InsightsSummary Summary, InsightsFigures Previous, InsightsComparison Comparison);
 
 public record InsightsSummary(
     int LocationId,

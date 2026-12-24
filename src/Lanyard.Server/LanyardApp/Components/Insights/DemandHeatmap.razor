@@ -4,7 +4,7 @@
    Fluent Charts has no heatmap, so this is a plain CSS grid. On a phone a 7x14 grid is unreadable,
    so the same cells become one day at a time as a list with inline bars. *@
 
-<div class="demand-heatmap">
+<div class="demand-heatmap @(Look.IsNew ? "is-new" : null)">
     @if (Cells.Count == 0)
     {
         <FluentText>No open hours in this range yet.</FluentText>
@@ -34,11 +34,11 @@
                         }
                         else
                         {
-                            <div class="heatmap-cell heat-@Level(cell) @FlagClass(cell)" role="cell" title="@InsightsDisplay.Describe(cell)">
+                            <div class="heatmap-cell heat-@Level(cell) @FlagClass(cell)" role="cell" title="@InsightsDisplay.Describe(cell, Look.IsNew)">
                                 <span class="heatmap-value">@ValueText(cell)</span>
                                 @if (InsightsDisplay.IsFlagged(cell.Flag))
                                 {
-                                    <span class="heatmap-flag"><InsightsFlagIcon Flag="cell.Flag" Size="11" ShowLabel="true" /></span>
+                                    <span class="heatmap-flag"><InsightsFlagIcon Flag="cell.Flag" Size="@(Look.IsNew ? 8 : 11)" ShowLabel="true" /></span>
                                 }
                             </div>
                         }
@@ -52,10 +52,19 @@
                 @foreach (DayOfWeek day in InsightsDisplay.WeekOrder)
                 {
                     DayOfWeek current = day;
-                    <FluentButton Appearance="@(current == SelectedDay ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                                  Size="ButtonSize.Small" aria-pressed="@(current == SelectedDay ? "true" : "false")" OnClick="@(() => SelectedDay = current)">
-                        @InsightsDisplay.ShortDay(current)
-                    </FluentButton>
+                    @if (Look.IsNew)
+                    {
+                        <button type="button" class="heatmap-day-button" aria-pressed="@(current == SelectedDay ? "true" : "false")" @onclick="@(() => SelectedDay = current)">
+                            @InsightsDisplay.ShortDay(current)
+                        </button>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="@(current == SelectedDay ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                      Size="ButtonSize.Small" aria-pressed="@(current == SelectedDay ? "true" : "false")" OnClick="@(() => SelectedDay = current)">
+                            @InsightsDisplay.ShortDay(current)
+                        </FluentButton>
+                    }
                 }
             </div>
 
@@ -67,17 +76,30 @@
                         <li class="heatmap-hour-row @FlagClass(cell)">
                             <span class="heatmap-hour-label">@($"{cell.Hour:00}:00")</span>
                             <span class="heatmap-bar-track"><span class="heatmap-bar bar-@BarStep(cell)"></span></span>
-                            <span class="heatmap-hour-detail">
-                                @InsightsDisplay.Format(cell.AverageGames) games, @InsightsDisplay.Format(cell.AverageStaff) staff
-                                @if (cell.PartyGames > 0)
-                                {
-                                    <span>, @InsightsDisplay.Format(cell.AveragePartyGames) party games</span>
-                                }
-                                @if (InsightsDisplay.IsFlagged(cell.Flag))
-                                {
-                                    <span class="heatmap-hour-flag"><InsightsFlagIcon Flag="cell.Flag" /> @InsightsDisplay.FlagLabel(cell.Flag)</span>
-                                }
-                            </span>
+                            @if (Look.IsNew)
+                            {
+                                <span class="heatmap-hour-value">
+                                    @ValueText(cell)
+                                    @if (InsightsDisplay.IsFlagged(cell.Flag))
+                                    {
+                                        <InsightsFlagIcon Flag="cell.Flag" Size="9" ShowLabel="true" />
+                                    }
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="heatmap-hour-detail">
+                                    @InsightsDisplay.Format(cell.AverageGames) games, @InsightsDisplay.Format(cell.AverageStaff) staff
+                                    @if (cell.PartyGames > 0)
+                                    {
+                                        <span>, @InsightsDisplay.Format(cell.AveragePartyGames) party games</span>
+                                    }
+                                    @if (InsightsDisplay.IsFlagged(cell.Flag))
+                                    {
+                                        <span class="heatmap-hour-flag"><InsightsFlagIcon Flag="cell.Flag" /> @InsightsDisplay.FlagLabel(cell.Flag, isNew: false)</span>
+                                    }
+                                </span>
+                            }
                         </li>
                     }
                 </ul>
@@ -95,8 +117,15 @@
                 <span class="heatmap-swatch heat-@level"></span>
             }
             <span>More</span>
-            <span class="heatmap-legend-flag"><InsightsFlagIcon Flag="StaffingFlag.Understaffed" /> Busy for the staff on</span>
-            <span class="heatmap-legend-flag"><InsightsFlagIcon Flag="StaffingFlag.Overstaffed" /> Quiet for the staff on</span>
+            @if (ShowStaffingKey)
+            {
+                <span class="heatmap-legend-flag"><InsightsFlagIcon Flag="StaffingFlag.Understaffed" /> @InsightsDisplay.FlagLabel(StaffingFlag.Understaffed, Look.IsNew)</span>
+                <span class="heatmap-legend-flag"><InsightsFlagIcon Flag="StaffingFlag.Overstaffed" /> @InsightsDisplay.FlagLabel(StaffingFlag.Overstaffed, Look.IsNew)</span>
+            }
+            @if (Cells.Any(x => x.Flag == StaffingFlag.NoClockIns))
+            {
+                <span class="heatmap-legend-flag"><InsightsFlagIcon Flag="StaffingFlag.NoClockIns" /> @InsightsDisplay.FlagLabel(StaffingFlag.NoClockIns, Look.IsNew)</span>
+            }
             @if (Cells.Any(x => x.Flag == StaffingFlag.PartyHours))
             {
                 <span class="heatmap-legend-flag"><InsightsFlagIcon Flag="StaffingFlag.PartyHours" /> Mostly parties, not judged</span>
@@ -113,6 +142,13 @@
 
     [Parameter]
     public InsightsMetric Metric { get; set; } = InsightsMetric.Games;
+
+    // Off when there isn't enough to judge staffing by, so the key doesn't explain marks that can't appear.
+    [Parameter]
+    public bool ShowStaffingKey { get; set; } = true;
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
 
     private DayOfWeek SelectedDay { get; set; } = DayOfWeek.Saturday;
 
@@ -140,7 +176,7 @@
     // No rate when nobody was really on: a dash, not a misleading 0.
     private string ValueText(InsightsCell cell) =>
         Metric == InsightsMetric.GamesPerStaffHour && cell.GamesPerStaffHour is null ? "–"
-        : Metric == InsightsMetric.GamesPerStaffHour ? InsightsDisplay.Ratio(Value(cell))
+        : Look.IsNew || Metric == InsightsMetric.GamesPerStaffHour ? InsightsDisplay.Ratio(Value(cell))
         : InsightsDisplay.Format(Value(cell));
 
     private static string MetricLabel(InsightsMetric metric) => InsightsDisplay.MetricLabel(metric).ToLowerInvariant();
@@ -164,6 +200,7 @@
         StaffingFlag.Understaffed => "is-understaffed",
         StaffingFlag.Overstaffed => "is-overstaffed",
         StaffingFlag.PartyHours => "is-party",
+        StaffingFlag.NoClockIns => "is-unclocked",
         _ => string.Empty
     };
 }
