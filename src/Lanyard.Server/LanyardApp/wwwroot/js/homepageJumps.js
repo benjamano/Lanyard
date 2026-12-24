@@ -16,13 +16,16 @@
 
     // Capture phase, so it's on before Blazor's own click handler scrolls.
     document.addEventListener('click', function (event) {
-        const link = event.target instanceof Element ? event.target.closest('.npl a[href^="#"]') : null;
+        // Any click ends the last jump's glide, so a link to another page never gets it.
+        finish();
 
-        if (!link || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const link = event.target instanceof Element ? event.target.closest('.npl a[href^="#"]') : null;
+        const elsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+
+        if (!link || elsewhere || matchMedia('(prefers-reduced-motion: reduce)').matches) {
             return;
         }
 
-        finish();
         root.style.scrollBehavior = 'smooth';
         document.addEventListener('scrollend', finish);
         // For a browser without scrollend, and a jump to where the page already is.
