@@ -114,8 +114,8 @@ else
             </FluentMessageBar>
         }
 
-        <FluentTabs @bind-ActiveTabId="activeTabId">
-            <FluentTab Id="user-details" Header="Details" IconStart="new Icons.Regular.Size20.Edit()">
+        <LySections @bind-Value="activeTabId" AriaLabel="Sections">
+            <LySection Id="user-details" Label="Details" Icon="new Icons.Regular.Size20.Edit()">
                 <EditForm EditContext="@_detailsEditContext" OnValidSubmit="HandleSaveDetails">
                     <DataAnnotationsValidator />
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="6" Class="user-editor-tab-content">
@@ -150,9 +150,9 @@ else
                         }
                     </FluentStack>
                 </EditForm>
-            </FluentTab>
+            </LySection>
 
-            <FluentTab Id="user-password" Header="Password" IconStart="new Icons.Regular.Size20.Key()">
+            <LySection Id="user-password" Label="Password" Icon="new Icons.Regular.Size20.Key()">
                 <EditForm Model="@passwordModel" OnValidSubmit="HandleChangePassword">
                     <DataAnnotationsValidator />
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="6" Class="user-editor-tab-content">
@@ -173,9 +173,9 @@ else
                         </FluentButton>
                     </FluentStack>
                 </EditForm>
-            </FluentTab>
+            </LySection>
 
-            <FluentTab Id="user-account" Header="Account" IconStart="new Icons.Regular.Size20.PersonSettings()">
+            <LySection Id="user-account" Label="Account" Icon="new Icons.Regular.Size20.PersonSettings()">
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Class="user-editor-tab-content">
                     <FluentText>Status: <strong>@StatusText</strong></FluentText>
 
@@ -192,11 +192,11 @@ else
                         @(isSendingEmail ? "Sending..." : (user.PasswordSetDate is null ? "Resend invite" : "Send password reset email"))
                     </FluentButton>
                 </FluentStack>
-            </FluentTab>
+            </LySection>
 
             @if (!_hiddenFeatures.Contains(CompanyFeature.Onboarding))
             {
-                <FluentTab Id="user-documents" Header="Documents" IconStart="new Icons.Regular.Size20.DocumentBulletList()">
+                <LySection Id="user-documents" Label="Documents" Icon="new Icons.Regular.Size20.DocumentBulletList()">
                     <div class="documents-tab-content">
                         @if (isLoadingDocuments)
                         {
@@ -257,12 +257,12 @@ else
                             </FluentButton>
                         }
                     </div>
-                </FluentTab>
+                </LySection>
             }
 
             @if (!_hiddenFeatures.Contains(CompanyFeature.StaffScheduling))
             {
-                <FluentTab Id="user-rota" Header="Rota" IconStart="new Icons.Regular.Size20.CalendarLtr()">
+                <LySection Id="user-rota" Label="Rota" Icon="new Icons.Regular.Size20.CalendarLtr()">
                     <div class="rota-tab-content">
                         @if (isLoadingDocuments)
                         {
@@ -275,10 +275,10 @@ else
                             <UserRotaProfileTab UserId="@user.Id" CompanyId="@userCompanyId" />
                         }
                     </div>
-                </FluentTab>
+                </LySection>
             }
 
-            <FluentTab Id="user-danger" Header="Danger zone" IconStart="new Icons.Regular.Size20.ShieldError()">
+            <LySection Id="user-danger" Label="Danger zone" Icon="new Icons.Regular.Size20.ShieldError()">
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Class="user-editor-tab-content">
                     <AuthorizeView Roles="Admin" Context="authContext">
                         <Authorized>
@@ -296,8 +296,8 @@ else
                         @(isDeleting ? "Deleting..." : "Delete user")
                     </FluentButton>
                 </FluentStack>
-            </FluentTab>
-        </FluentTabs>
+            </LySection>
+        </LySections>
     </FluentCard>
     </div>
 }
@@ -395,7 +395,7 @@ else
     protected override void OnParametersSet()
     {
         // Seeded once from the query string (after OnInitializedAsync, so the hidden modules are
-        // known) - after that, tab clicks own this via @bind-ActiveTabId.
+        // known) - after that, tab clicks own this via @bind-Value.
         activeTabId ??= Tab switch
         {
             "password" => "user-password",

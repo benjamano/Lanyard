@@ -1,0 +1,93 @@
+@* The sections of a long dialog or page, one shown at a time: a list down the side on a wide screen,
+   and on a narrower one a button that names the open section and opens the list from the bottom of
+   the screen. Put one LySection per section inside. In the classic look the same markup is Fluent's
+   tabs. For two or three short names that always fit, use LySegmented with Fill instead. *@
+
+@if (Look.IsNew)
+{
+    <div class="ly-sections @(Across || _sections.Count < 2 ? "ly-sections--across" : null) @(Height is null ? null : "ly-sections--fixed")"
+         style="@(Height is null ? null : $"--ly-sections-height: {Height}")">
+        @if (_sections.Count > 1)
+        {
+            <LySectionList Items="@_sections" Current="@Current" AriaLabel="@AriaLabel" OnChoose="ChooseAsync" />
+        }
+        <div class="ly-sections-body">
+            <CascadingValue Value="this" IsFixed="true">
+                @{ _found.Clear(); }
+                @ChildContent
+                <LySectionsEnd Reached="Settle" />
+            </CascadingValue>
+        </div>
+    </div>
+}
+else
+{
+    <FluentTabs ActiveTabId="@Value" ActiveTabIdChanged="@ChooseAsync" Orientation="Orientation.Horizontal" Size="@TabsSize" Height="@Height">
+        <CascadingValue Value="this" IsFixed="true">
+            @ChildContent
+        </CascadingValue>
+    </FluentTabs>
+}
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    /// <summary>The open section's id. Left out, the first section is open to begin with.</summary>
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter, EditorRequired] public string AriaLabel { get; set; } = "Sections";
+
+    /// <summary>On a wide screen the list goes along the top, for sections that need the full width (tables).</summary>
+    [Parameter] public bool Across { get; set; }
+
+    /// <summary>A fixed height with the list and the section scrolling inside it, for a dialog.</summary>
+    [Parameter] public string? Height { get; set; }
+
+    /// <summary>The size of the classic look's tabs.</summary>
+    [Parameter] public TabsSize TabsSize { get; set; } = TabsSize.Medium;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // The sections say they are here as they are drawn, in the order they are written. The list is
+    // drawn before them, so when they differ from what it shows, Settle draws it again.
+    private readonly List<LySectionItem> _found = [];
+    private IReadOnlyList<LySectionItem> _sections = [];
+    private string? _wanted;
+    private string? _lastValue;
+
+    // A section that isn't there (a feature this company has off) opens the first one instead.
+    private string? Current => _sections.Count == 0 || _sections.Any(s => s.Id == _wanted) ? _wanted : _sections[0].Id;
+
+    internal bool IsNew => Look.IsNew;
+
+    internal bool IsCurrent(string id) => id == Current;
+
+    internal void Add(LySectionItem section) => _found.Add(section);
+
+    protected override void OnParametersSet()
+    {
+        if (Value != _lastValue)
+        {
+            _lastValue = Value;
+            _wanted = Value;
+        }
+    }
+
+    private void Settle()
+    {
+        if (_found.Select(s => (s.Id, s.Label)).SequenceEqual(_sections.Select(s => (s.Id, s.Label))))
+        {
+            return;
+        }
+
+        _sections = [.. _found];
+        StateHasChanged();
+    }
+
+    private async Task ChooseAsync(string? id)
+    {
+        _wanted = id;
+        _lastValue = id;
+        await ValueChanged.InvokeAsync(id);
+    }
+}

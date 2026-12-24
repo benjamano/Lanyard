@@ -62,6 +62,8 @@ theme service) and `html[data-app-theme]` (set before first paint by `bootCloak.
 | `LyEmptyState` | What an empty list says, and what to do about it. |
 | `LyTextField`, `LySelect`, `LyCheckbox` | Native form controls: they post with plain HTML forms and autofill. `LyCheckbox Switch="true"` for toggles. |
 | `LySegmented` | A small set of mutually exclusive options (Week / Day / List). |
+| `LySections`, `LySection` | The sections of a long dialog or page, one open at a time: a list down the side on a wide screen, and below 1100px a button naming the open section that opens the list from the bottom of the screen. `Across` puts the list along the top on a wide screen (tables); `Height` for a dialog; `Deferred` on a section draws it only while it's open. In the classic look it's Fluent's tabs. Use it for four or more sections, or names that don't fit side by side on a phone. |
+| `LySectionNav` | The same button and list for jumping down one long form. Hidden from 1100px. |
 | `LyAvatar`, `LyKbd` | Initials on a stable colour; a keyboard key. |
 | `LyUndoToast` | "Deleted. Undo", once, in the shell. Pages never render it: they call `_undoService` (see below). |
 | `LySkeleton` | What is on its way while a page, a card or a dialog loads, as flat blocks in its shape. `Shape` Rows / Table / Fields / Lines / Tiles, `Count`, `Leading` (rows with an avatar or icon), `Card` (draws the card too). See Motion. |

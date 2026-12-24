@@ -6,16 +6,16 @@
 @using Lanyard.App.Components.Help.Parties
 
 <HelpPage AreaKey="@HelpRegistry.Parties">
-    <FluentTab Id="help-bookings" Header="Booking a party" IconStart="@(new Icons.Regular.Size16.Balloon())">
+    <LySection Id="help-bookings" Label="Booking a party" Icon="@(new Icons.Regular.Size16.Balloon())">
         <PartiesBookingsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-payments" Header="Payments &amp; cancelling" IconStart="@(new Icons.Regular.Size16.Money())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-payments" Label="Payments &amp; cancelling" Icon="@(new Icons.Regular.Size16.Money())" Deferred="true">
         <PartiesPaymentsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-printing" Header="Printing" IconStart="@(new Icons.Regular.Size16.Print())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-printing" Label="Printing" Icon="@(new Icons.Regular.Size16.Print())" Deferred="true">
         <PartiesPrintingHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-settings" Header="Settings &amp; printouts" IconStart="@(new Icons.Regular.Size16.Settings())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-settings" Label="Settings &amp; printouts" Icon="@(new Icons.Regular.Size16.Settings())" Deferred="true">
         <PartiesSettingsHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>
