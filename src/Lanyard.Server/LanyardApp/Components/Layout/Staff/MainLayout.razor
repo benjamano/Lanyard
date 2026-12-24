@@ -377,6 +377,13 @@ else
         _isAuthenticated = isAuthenticated;
         _isPublicHome = IsRoot && !isAuthenticated;
         _isDemoSession = isAuthenticated && await DemoGuard.IsDemoSessionAsync();
+
+        // After _isAuthenticated, not in OnInitializedAsync: waiting there would draw the signed-out
+        // frame first, then start the page over in the signed-in one.
+        if (isAuthenticated && SeasonAtLoad is null)
+        {
+            await LoadSeasonAsync();
+        }
     }
 
     // "/" for a signed-out visitor is the public homepage, which the iPhone and Android app skips.
@@ -443,13 +450,8 @@ else
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public SeasonalTheme? SeasonAtLoad { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    private async Task LoadSeasonAsync()
     {
-        if (SeasonAtLoad is not null)
-        {
-            return;
-        }
-
         try
         {
             Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();

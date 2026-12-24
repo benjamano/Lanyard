@@ -10,6 +10,10 @@ const ROOT_ID = "lanyard-season";
 let current = "none";
 let teardown = null;
 
+// The new look's snow layer this was built on. Blazor draws it, so it can be swapped for a new one
+// (a tab whose connection was dropped and resumed), and the decorations then need building again.
+let builtOn = null;
+
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 reducedMotion.addEventListener?.("change", () => {
@@ -42,9 +46,13 @@ function createRoot() {
 export function apply(season) {
     season = (season || "none").toLowerCase();
 
-    if (season === current) {
+    const back = document.querySelector(".season-back");
+
+    if (season === current && back === builtOn) {
         return;
     }
+
+    builtOn = back;
 
     teardown?.();
     teardown = null;
@@ -76,16 +84,37 @@ function buildChristmas(root, animate) {
     const back = document.querySelector(".season-back");
 
     if (!back) {
-        return animate ? buildSnow(root) : null;
+        return animate ? whenStyled(() => buildSnow(root)) : null;
     }
 
-    const stops = [keepPlaced()];
+    return whenStyled(() => {
+        const stops = [keepPlaced()];
 
-    if (animate) {
-        stops.push(buildSnow(back), snowFromTicks(root));
+        if (animate) {
+            stops.push(buildSnow(back), snowFromTicks(root));
+        }
+
+        return () => stops.forEach((stop) => stop());
+    });
+}
+
+// Everything here measures the page, which means nothing until the stylesheet is in.
+function whenStyled(build) {
+    const link = document.getElementById(STYLESHEET_ID);
+
+    if (link.sheet) {
+        return build();
     }
 
-    return () => stops.forEach((stop) => stop());
+    let stop = null;
+    const start = () => { stop = build(); };
+
+    link.addEventListener("load", start, { once: true });
+
+    return () => {
+        link.removeEventListener("load", start);
+        stop?.();
+    };
 }
 
 // Finds the holly, the robin and the forest their places, and finds them again whenever the page
@@ -95,7 +124,9 @@ function keepPlaced() {
     const CARDS = ".ly-card, .run-card, .fluent-card, .home-badge";
     // Asks that come and go above the page, and aren't part of it.
     const PROMPTS = ".dbp, .feedback-prompt, .install-prompt";
-    const CONTROLS = "a, button, input, select, textarea, label, img, svg, canvas, video, iframe, [role='button'], fluent-button";
+    const CONTROLS = "a, button, input, select, textarea, label, img, svg, canvas, video, iframe, [role='button'], "
+        // Their real controls are out of sight in shadow DOM.
+        + "fluent-button, fluent-text-input, fluent-textarea, fluent-number-input, fluent-dropdown, fluent-combobox, fluent-switch, fluent-checkbox, fluent-radio, fluent-slider";
 
     let area = null;
     let frame = 0;
@@ -224,20 +255,24 @@ function keepPlaced() {
         const below = parseFloat(style.paddingBottom);
         const padding = parseFloat(style.paddingTop) + below;
         let end = 0;
+        let flowEnd = 0;
         let fillsWindow = false;
 
         for (const child of area.children) {
             if (child === ground || child.matches(".season-over")) continue;
             const rect = child.getBoundingClientRect();
             if (rect.height > 0 && getComputedStyle(child).position !== "fixed") {
-                end = Math.max(end, rect.bottom - bounds.top + area.scrollTop);
+                const bottom = rect.bottom - bounds.top + area.scrollTop;
+                end = Math.max(end, bottom);
+                // Chat on a phone grows down over the page's padding with a negative margin.
+                flowEnd = Math.max(flowEnd, bottom + parseFloat(getComputedStyle(child).marginBottom));
                 fillsWindow ||= rect.height >= area.clientHeight - padding - 8 && rect.height <= area.clientHeight + 8;
             }
         }
 
         // Sizes as in seasonal-themes.css. The small one also does for a page with only a little room.
         const spare = area.clientHeight - end;
-        const scrolls = spare < below - 8;
+        const scrolls = area.clientHeight - flowEnd < below - 8;
         const small = window.innerWidth < 768 || (!scrolls && spare < 150 + 16);
         const height = small ? 96 : 150;
 
