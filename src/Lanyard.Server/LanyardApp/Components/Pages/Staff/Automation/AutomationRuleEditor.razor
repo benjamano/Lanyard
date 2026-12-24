@@ -98,7 +98,7 @@
                                     string summary = AutomationRuleText.Condition(row, Options);
                                     string? error = _checked ? ConditionFields.ErrorFor(row) : null;
 
-                                    <li class="rule-row @(IsOpen(row) ? "is-open" : null)" @key="row">
+                                    <li id="@(IsOpen(row) ? OpenRowId : null)" class="rule-row @(IsOpen(row) ? "is-open" : null)" @key="row">
                                         <div class="rule-row-head">
                                             <span class="rule-row-icon"><LyIcon Name="@AutomationRuleText.ConditionIcon(row.ConditionType)" Size="18" /></span>
                                             <span class="ly-list-main">
@@ -151,7 +151,7 @@
                                 string? error = _checked ? row.FirstError : null;
                                 string menuId = $"rule-action-more-{row.Key:N}";
 
-                                <li class="rule-row @(IsOpen(row) ? "is-open" : null)" @key="row">
+                                <li id="@(IsOpen(row) ? OpenRowId : null)" class="rule-row @(IsOpen(row) ? "is-open" : null)" @key="row">
                                     <div class="rule-row-head">
                                         <span class="rule-row-icon"><LyIcon Name="@AutomationRuleText.ActionIcon(row.ActionType)" Size="18" /></span>
                                         <span class="ly-list-main">
@@ -236,6 +236,9 @@
     private object? _open;
     private int _version;
     private string? _jumpTo;
+
+    // Only one row is open, so the open one can be scrolled to by name.
+    private const string OpenRowId = "rule-open";
     private IJSObjectReference? _jumpModule;
 
     private string PageName => _saved?.Name ?? (RuleId is null ? "New rule" : "Automation rule");
@@ -355,6 +358,7 @@
         ConditionRow row = new();
         Form.Conditions.Add(row);
         _open = row;
+        _jumpTo = OpenRowId;
     }
 
     private void AddAction()
@@ -363,6 +367,7 @@
         AutomationActionRow row = new() { TargetClientIdString = Form.TriggerClientIdString };
         Form.Actions.Add(row);
         _open = row;
+        _jumpTo = OpenRowId;
     }
 
     private void Move(AutomationActionRow row, int by)
@@ -395,12 +400,12 @@
         else if (Form.Conditions.FirstOrDefault(x => ConditionFields.ErrorFor(x) is not null) is ConditionRow condition)
         {
             _open = condition;
-            _jumpTo = "rule-only-if";
+            _jumpTo = OpenRowId;
         }
         else
         {
             _open = Form.Actions.FirstOrDefault(x => !x.IsValid);
-            _jumpTo = "rule-then";
+            _jumpTo = _open is null ? "rule-then" : OpenRowId;
         }
     }
 
