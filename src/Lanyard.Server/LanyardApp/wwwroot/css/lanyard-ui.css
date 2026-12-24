@@ -2348,7 +2348,6 @@ html:has(.ly-shell--bare) { scroll-behavior: auto; }
 
     /* Chat is the whole screen on a phone, not a card on one. */
     .ly-content:has(.chat-page) { padding-top: 0; padding-left: 0; padding-right: 0; }
-    .ly-content:has(.chat-page) .dbp { margin: 12px; }
 
     /* A location picker has a set width beside other controls; on a phone it has the row to itself. */
     .ly-content fluent-field:is([style*="width: 280px"], [style*="width: 320px"]):has(> fluent-dropdown) { width: 100% !important; }

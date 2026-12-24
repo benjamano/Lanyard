@@ -9,7 +9,6 @@
 // URL is only released once neither the app nor the dialog can still be showing it.
 window.lanyardDemoBranding = (() => {
     const storageKey = 'lanyard:demo-branding';
-    const promptKey = 'lanyard:demo-branding-prompt-dismissed';
     const maxFileBytes = 5 * 1024 * 1024;
     const maxLogoSide = 384;
 
@@ -319,8 +318,5 @@ window.lanyardDemoBranding = (() => {
 
             return { name: body.name || null, color, logoUrl, site: body.site || null };
         },
-
-        promptDismissed: () => tryStorage(() => localStorage.getItem(promptKey) === '1') === true,
-        dismissPrompt: () => { tryStorage(() => localStorage.setItem(promptKey, '1')); },
     };
 })();

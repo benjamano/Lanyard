@@ -136,17 +136,11 @@
         {
             <div class="demo-banner">
                 <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    You're exploring the Lanyard demo. Other visitors share it, and it resets to fresh sample
-                    data every night at 4am UK time.
+                    You're exploring the Lanyard demo.
                     <a href="#" class="demo-banner-leave" @onclick="OpenDemoBrandingAsync" @onclick:preventDefault>Try your own branding</a>
                     <a href="/api/auth/logout" class="demo-banner-leave">Leave the demo</a>
                 </FluentMessageBar>
             </div>
-
-            @if (IsLanyardApp == false)
-            {
-                <Lanyard.App.Components.Demo.DemoBrandingPrompt />
-            }
         }
         <ErrorBoundary @ref="_errorBoundary">
             <ChildContent>
