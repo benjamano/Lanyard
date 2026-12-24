@@ -1,0 +1,584 @@
+@* Home for staff: their badge, then one box with the thing they most need to know, what they have to
+   do and who they're working with. *@
+
+@using Lanyard.App.Components.Layout.Staff.Shell
+@using Lanyard.Application.Services.Checklists
+@using Lanyard.Application.Services.Home
+@using Lanyard.Application.Services.Scheduling
+@using Lanyard.Application.Services.Training
+@using Lanyard.Infrastructure.DTO.Checklists
+@using Lanyard.Infrastructure.DTO.Home
+@using Lanyard.Infrastructure.DTO.Scheduling
+@implements IDisposable
+
+@inject IRotaService _rotaService
+@inject ICourseAssignmentService _courseAssignmentService
+@inject ITimeEntryService _timeEntryService
+@inject IChecklistRunService _checklistRunService
+@inject IShiftClaimService _shiftClaimService
+@inject IHomeDayService _homeDayService
+@inject ICompanyFeatureService _companyFeatureService
+@inject ITerminalEventBus _terminalEvents
+@inject ShellNavState _shell
+@inject ILogger<HomeStaff> _logger
+
+<div class="hs">
+    <section class="home-badge-wrap" aria-label="Your badge">
+        <span class="home-badge-clip" aria-hidden="true"><LyMark /></span>
+        <a class="home-badge" href="/account/manage" aria-label="@($"{UserName}, open your account")">
+            <span class="home-badge-slot" aria-hidden="true"></span>
+            <span class="home-badge-photo" aria-hidden="true">@Initials</span>
+            <span class="home-badge-who">
+                <span class="home-badge-name">@UserName</span>
+                <span class="home-badge-role">@BadgeRole<span class="home-badge-place">@(_shell.LocationName is null ? null : $", {_shell.LocationName}")</span></span>
+            </span>
+            <span class="home-badge-meta">
+                @if (_showsShifts && !_shiftsFailed)
+                {
+                    <span class="home-badge-status @(BadgeStatus == "On shift" ? "is-on" : null)">@BadgeStatus</span>
+                }
+                @if (TodaysShift is PublishedShift shift)
+                {
+                    <span class="home-badge-extra ly-num">@RotaFormat.TimeRange(shift.StartUtc, shift.EndUtc)</span>
+                }
+                @if (_shell.LocationName is not null)
+                {
+                    <span class="home-badge-extra">@_shell.LocationName</span>
+                }
+            </span>
+            @if (_shell.CompanyName is not null)
+            {
+                <span class="home-badge-company">@_shell.CompanyName</span>
+            }
+        </a>
+    </section>
+
+    <div class="ly-stack">
+        @* When the headline is the date itself, there is no need to say it twice. *@
+        @if (_shiftsFailed || _headline.Kind != HomeHeadlineKind.JustToday)
+        {
+            <p class="hs-date">@DateText</p>
+        }
+
+        <section class="hs-box @(IsChristmas ? "has-scene" : null) @(_colleagues.Count > 0 ? "has-people" : null)" aria-labelledby="home-headline">
+            @if (IsChristmas)
+            {
+                <Lanyard.App.Components.Seasonal.ChristmasScene />
+            }
+            @if (_loading)
+            {
+                <h1 id="home-headline" aria-busy="true">&nbsp;</h1>
+            }
+            else
+            {
+                @if (_shiftsFailed)
+                {
+                    <h1 id="home-headline">Your shifts couldn't be loaded</h1>
+                    <button type="button" class="ly-btn hs-action" @onclick="RefreshAsync"><span class="ly-btn-label">Try again</span></button>
+                }
+                else
+                {
+                    <h1 id="home-headline">@_headline.Title</h1>
+                    @foreach (string line in _headline.Lines)
+                    {
+                        <p class="hs-line">@line</p>
+                    }
+                }
+                @if (!_shiftsFailed && _headline.Kind == HomeHeadlineKind.TrainingOverdue && Overdue is HomeOverdueCourse course)
+                {
+                    <a class="ly-btn hs-action" href="@($"/training/{course.AssignmentId}")"><span class="ly-btn-label">Continue training</span></a>
+                }
+
+                @if (ToDoRows.Count > 0 || _colleagues.Count > 0)
+                {
+                    <div class="hs-inside">
+                        @if (ToDoRows is { Count: > 0 } todo)
+                        {
+                            <div class="hs-todo @(_allToDo ? "is-open" : null)">
+                                <h2>To do</h2>
+                                <ul>
+                                    @foreach (ToDoRow row in todo)
+                                    {
+                                        <li>
+                                            <a href="@row.Href">
+                                                <LyIcon Name="@row.Icon" Size="20" />
+                                                <span class="hs-what">
+                                                    <b>@row.Title</b>
+                                                    @if (row.Meta is not null)
+                                                    {
+                                                        <span>@row.Meta</span>
+                                                    }
+                                                </span>
+                                                @if (row.IsOverdue)
+                                                {
+                                                    <em>Overdue</em>
+                                                }
+                                                else if (row.Count is int count)
+                                                {
+                                                    <strong class="ly-num">@count</strong>
+                                                }
+                                                <LyIcon Name="chevron-right" Size="16" />
+                                            </a>
+                                        </li>
+                                    }
+                                </ul>
+                                @More(todo.Count, PhoneToDo, DeskToDo, _allToDo, () => _allToDo = !_allToDo)
+                            </div>
+                        }
+
+                        @if (_colleagues.Count > 0)
+                        {
+                            <div class="hs-people @(_allPeople ? "is-open" : null) @(_colleagues.Count > PhonePeople ? "is-cut-phone" : null) @(_colleagues.Count > DeskPeople ? "is-cut-desk" : null)">
+                                <h2>@(_headline.Kind == HomeHeadlineKind.OnShift ? "On now" : "On with you")</h2>
+                                <div class="hs-bars">
+                                    <ul>
+                                        <li class="is-me">
+                                            <span class="hs-name">You</span>
+                                            @Times(_headline.Shift!.StartUtc, _headline.Shift.EndUtc)
+                                        </li>
+                                        @foreach (HomeColleague person in _colleagues)
+                                        {
+                                            HomeShortName name = _shortNames[Key(person)];
+                                            <li>
+                                                <span class="hs-name">
+                                                    <span class="hs-full">@person.Name</span>
+                                                    <span class="hs-short" aria-hidden="true"><span>@name.First</span>@if (name.Suffix is not null)
+                                                        {<span class="hs-suffix">@name.Suffix</span>}</span>
+                                                </span>
+                                                @Times(person.StartUtc, person.EndUtc)
+                                            </li>
+                                        }
+                                    </ul>
+                                    @if (ShowsNow)
+                                    {
+                                        @* One line over every bar, never a piece per bar. *@
+                                        <div class="hs-now" aria-hidden="true"><i style="left:@Percent(NowUtc)"></i></div>
+                                    }
+                                </div>
+                                @More(_colleagues.Count, Shown(PhonePeople), Shown(DeskPeople), _allPeople, () => _allPeople = !_allPeople)
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </section>
+
+        @if (_showsShifts && !_loading && ComingUp.Count > 0)
+        {
+            <LyCard Title="Coming up" Flush="true">
+                <Actions>
+                    <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/rota">All shifts</LyButton>
+                </Actions>
+                <ChildContent>
+                    <ul class="ly-list">
+                        @foreach (PublishedShift shift in ComingUp)
+                        {
+                            DateTime local = RotaTime.ToVenueLocal(shift.StartUtc);
+                            <li>
+                                <a class="ly-list-row" href="/rota">
+                                    <span class="hs-day"><span>@local.ToString("ddd", RotaFormat.Uk)</span><b class="ly-num">@local.Day</b></span>
+                                    <span class="ly-list-main">
+                                        <span class="ly-list-title d-block">@RotaFormat.TimeRange(shift.StartUtc, shift.EndUtc)</span>
+                                        <span class="ly-list-meta d-block">@(shift.PositionName ?? "No position")@(shift.LocationName is null ? "" : $", {shift.LocationName}")</span>
+                                    </span>
+                                    <span class="hs-hours ly-num">@RotaFormat.Hours(shift.PaidHours)</span>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                    @if (ThisWeek.Count > 0)
+                    {
+                        <p class="hs-week">This week: @ThisWeek.Count @(ThisWeek.Count == 1 ? "shift" : "shifts"), @RotaFormat.Hours(ThisWeek.Sum(x => x.PaidHours))</p>
+                    }
+                </ChildContent>
+            </LyCard>
+        }
+
+        <HomeShortcuts Links="Shortcuts" />
+    </div>
+</div>
+
+@code {
+    private sealed record ToDoRow(string Icon, string Title, string? Meta, string Href, int? Count = null, bool IsOverdue = false);
+
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public string UserId { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string UserName { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public DateTime NowUtc { get; set; }
+    [Parameter, EditorRequired] public string DateText { get; set; } = string.Empty;
+    [Parameter] public bool IsChristmas { get; set; }
+
+    // What fits before "more". A phone has room for fewer; the CSS hides the difference. When people
+    // don't fit, the button takes the place of the last one, so it never says "1 more".
+    private const int PhoneToDo = 3;
+    private const int DeskToDo = 5;
+    private const int PhonePeople = 5;
+    private const int DeskPeople = 7;
+
+    private const int MaxComingUp = 3;
+
+    // How much of a row "14:00–20:00" takes up, in percent.
+    private const double DeskWords = 27;
+    private const double PhoneWords = 34;
+
+    private static readonly TimeSpan _refreshEvery = TimeSpan.FromMinutes(5);
+
+    private bool _loading = true;
+    private bool _showsShifts;
+    // Never loaded, as opposed to a failed refresh, which leaves the last good ones up.
+    private bool _shiftsFailed;
+    private bool _showsTraining;
+    private bool _showsChecklists;
+    private List<PublishedShift> _shifts = [];
+    private List<CourseAssignment> _training = [];
+    private List<ChecklistRunView> _checklists = [];
+    private ClockState? _clock;
+    private int _openShifts;
+
+    private HomeHeadline _headline = new(HomeHeadlineKind.JustToday, string.Empty, []);
+    private List<HomeColleague> _allColleagues = [];
+    private Guid? _colleaguesFor;
+    private List<HomeColleague> _colleagues = [];
+    private Dictionary<string, HomeShortName> _shortNames = [];
+    private DateTime _from;
+    private DateTime _to;
+    private DateTime _loadedUtc;
+    private bool _allToDo;
+    private bool _allPeople;
+    private bool _refreshing;
+    private bool _disposed;
+
+    private DateOnly Today => RotaTime.Today(NowUtc);
+
+    private string Initials => string.Concat(UserName
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
+
+    // With two shifts in a day: the one under way or still to come, else the last one (done).
+    private PublishedShift? TodaysShift
+    {
+        get
+        {
+            // A night shift is still today's until it ends.
+            if (_shifts.FirstOrDefault(x => x.StartUtc <= NowUtc && x.EndUtc > NowUtc) is PublishedShift current)
+            {
+                return current;
+            }
+
+            List<PublishedShift> today = [.. _shifts.Where(x => RotaTime.LocalDate(x.StartUtc) == Today)];
+            return today.FirstOrDefault(x => x.EndUtc > NowUtc) ?? today.LastOrDefault();
+        }
+    }
+
+    private string BadgeRole => TodaysShift?.PositionName ?? _shifts.FirstOrDefault(x => x.EndUtc > NowUtc)?.PositionName ?? "Staff";
+
+    private string BadgeStatus => TodaysShift switch
+    {
+        null => "Not on today",
+        PublishedShift s when NowUtc < s.StartUtc => "On today",
+        PublishedShift s when NowUtc < s.EndUtc => "On shift",
+        _ => "Shift ended"
+    };
+
+    // The shift in the box isn't listed a second time.
+    private List<PublishedShift> ComingUp => [.. _shifts.Where(x => x.StartUtc > NowUtc && x.Id != _headline.Shift?.Id).Take(MaxComingUp)];
+
+    private List<PublishedShift> ThisWeek
+    {
+        get
+        {
+            DateOnly start = RotaTime.GetWeekStart(Today);
+            return [.. _shifts.Where(x => RotaTime.LocalDate(x.StartUtc) is DateOnly day && day >= start && day < start.AddDays(7))];
+        }
+    }
+
+    private HomeOverdueCourse? Overdue => _training.FirstOrDefault(IsOverdue) is CourseAssignment x ? new HomeOverdueCourse(x.Id, x.Course?.Name ?? "Training", x.DueDate) : null;
+
+    private List<ToDoRow> ToDoRows
+    {
+        get
+        {
+            List<ToDoRow> rows = [];
+
+            // No shifts is the moment someone might want one.
+            if (_openShifts > 0)
+            {
+                rows.Add(new ToDoRow("hand", "Open shifts", "You can pick these up", "/rota/open", _openShifts));
+            }
+
+            Guid? inHeadline = !_shiftsFailed && _headline.Kind == HomeHeadlineKind.TrainingOverdue ? Overdue?.AssignmentId : null;
+            rows.AddRange(_training.Where(x => IsOverdue(x) && x.Id != inHeadline).Select(Row));
+
+            rows.AddRange(_checklists.Select(x => new ToDoRow("list-checks", x.Name,
+                $"{x.Done} of {x.Total} done{(x.DueUtc is DateTime due ? $", due {RotaFormat.LocalTime(due)}" : "")}", "/checklists", IsOverdue: x.DueUtc < NowUtc)));
+
+            if (_shell.AllLinks().Select(x => x.Item).FirstOrDefault(x => x.Href == "/chat" && x.Count > 0) is NavItem chat)
+            {
+                rows.Add(new ToDoRow("messages-square", "Unread messages", null, "/chat", chat.Count));
+            }
+
+            rows.AddRange(_training.Where(x => !IsOverdue(x)).Select(Row));
+            return rows;
+
+            static ToDoRow Row(CourseAssignment x) =>
+                new("graduation-cap", x.Course?.Name ?? "Training", Due(x), $"/training/{x.Id}", IsOverdue: IsOverdue(x));
+        }
+    }
+
+    private List<HomeShortcuts.Shortcut> Shortcuts
+    {
+        get
+        {
+            List<HomeShortcuts.Shortcut> links = [];
+
+            if (_showsShifts)
+            {
+                links.Add(new("Open shifts", "/rota/open", "hand"));
+                links.Add(new("Request time off", "/rota/time-off", "calendar-off"));
+            }
+
+            if (_showsChecklists)
+            {
+                links.Add(new("Checklists", "/checklists", "list-checks"));
+            }
+
+            if (_showsTraining)
+            {
+                links.Add(new("My training", "/training", "graduation-cap"));
+            }
+
+            links.Add(new("Help", "/help", "circle-question-mark"));
+            return links;
+        }
+    }
+
+    // Unfinished courses, the most pressing first.
+    internal static List<CourseAssignment> ToDo(IEnumerable<CourseAssignment> assignments) => [.. assignments
+        .Where(x => x.GetStatus() != CourseAssignmentStatus.Completed)
+        .OrderByDescending(IsOverdue)
+        .ThenBy(x => x.DueDate ?? DateTime.MaxValue)];
+
+    internal static string? Due(CourseAssignment assignment) => assignment.DueDate is DateTime due
+        ? $"Due {RotaTime.ToVenueLocal(due).ToString("d MMMM", RotaFormat.Uk)}"
+        : null;
+
+    private static bool IsOverdue(CourseAssignment assignment) => assignment.GetStatus() == CourseAssignmentStatus.Overdue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _terminalEvents.OnClock += OnClock;
+        _showsShifts = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.StaffScheduling);
+        _showsTraining = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.Training);
+        _showsChecklists = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.Checklists);
+
+        await LoadAsync();
+        _loading = false;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        if (NowUtc - _loadedUtc >= _refreshEvery)
+        {
+            await RefreshAsync();
+            return;
+        }
+
+        // A minute has passed: the headline may have moved on to another shift.
+        await UpdateHeadlineAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadedUtc = NowUtc;
+
+        if (_showsShifts)
+        {
+            // From the start of the week, for its total; from yesterday at the latest, for a shift
+            // someone forgot to clock out of.
+            DateOnly from = RotaTime.GetWeekStart(Today) is DateOnly monday && monday < Today ? monday : Today.AddDays(-1);
+            Result<List<PublishedShift>> shifts = await _rotaService.GetPublishedShiftsForUserAsync(UserId, RotaTime.StartOfDayUtc(from), NowUtc.AddDays(14));
+            _shiftsFailed = !shifts.IsSuccess && (_shiftsFailed || _loading);
+            _shifts = Loaded(shifts, "shifts") ?? _shifts;
+
+            Result<ClockState> clock = await _timeEntryService.GetClockStateAsync(UserId);
+            _clock = Loaded(clock, "clock-in state") ?? _clock;
+
+            _openShifts = 0;
+
+            if (!_shiftsFailed && _shifts.All(x => x.EndUtc <= NowUtc))
+            {
+                Result<ShiftMarketplace> market = await _shiftClaimService.GetMarketplaceAsync(UserId);
+                _openShifts = Loaded(market, "open shifts")?.OpenShifts.Count(x => x.MyClaim is null && x.NotEligibleReason is null) ?? 0;
+            }
+        }
+
+        if (_showsTraining)
+        {
+            Result<List<CourseAssignment>> training = await _courseAssignmentService.GetAssignmentsForUserAsync(UserId);
+            _training = Loaded(training, "training") is List<CourseAssignment> all ? ToDo(all) : _training;
+        }
+
+        // Only while they're at work: nobody can tick a checklist from home.
+        _checklists = [];
+
+        if (_showsChecklists && (_clock?.IsClockedIn == true || BadgeStatus == "On shift"))
+        {
+            Result<ChecklistDayView> checklists = await _checklistRunService.GetMyTodayAsync(UserId, Scope);
+            _checklists = [.. (Loaded(checklists, "checklists")?.Runs ?? []).Where(x => x.CanTick && x.Done < x.Total).OrderBy(x => x.DueUtc ?? DateTime.MaxValue)];
+        }
+
+        await UpdateHeadlineAsync();
+    }
+
+    private T? Loaded<T>(Result<T> result, string what) where T : class
+    {
+        if (!result.IsSuccess)
+        {
+            _logger.LogWarning("Failed to load {What} for Home: {Error}", what, result.Error);
+        }
+
+        return result.IsSuccess ? result.Data : null;
+    }
+
+    private async Task UpdateHeadlineAsync()
+    {
+        _headline = HomeStaffRules.Headline(NowUtc, _showsShifts, _shifts, _clock is { IsClockedIn: true } clock ? clock.SinceUtc : null, Overdue, DateText);
+
+        if (_headline.Shift?.Id != _colleaguesFor)
+        {
+            _colleaguesFor = _headline.Shift?.Id;
+            _allPeople = false;
+            _allColleagues = _colleaguesFor is Guid shiftId
+                ? Loaded(await _homeDayService.GetColleaguesAsync(UserId, shiftId), "colleagues") ?? []
+                : [];
+        }
+
+        if (_headline.Shift is not PublishedShift mine)
+        {
+            _colleagues = [];
+            return;
+        }
+
+        // Once on shift, only the people still there. Whoever shares most of the shift comes first.
+        _colleagues = [.. _allColleagues
+            .Where(x => _headline.Kind != HomeHeadlineKind.OnShift || x.EndUtc > NowUtc)
+            .OrderByDescending(x => Min(x.EndUtc, mine.EndUtc) - Max(x.StartUtc, mine.StartUtc))
+            .ThenBy(x => x.StartUtc)];
+
+        _shortNames = HomeDayRules.ShortNames(_colleagues.Select(x => (Key(x), x.FirstName, x.LastName, x.Name)));
+        _from = _colleagues.Select(x => x.StartUtc).Append(mine.StartUtc).Min();
+        _to = _colleagues.Select(x => x.EndUtc).Append(mine.EndUtc).Max();
+
+        static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;
+        static DateTime Max(DateTime a, DateTime b) => a > b ? a : b;
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_refreshing || _disposed)
+        {
+            return;
+        }
+
+        _refreshing = true;
+
+        try
+        {
+            _colleaguesFor = null;
+            await LoadAsync();
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
+    // Clocking in at the terminal shows here straight away. The event carries no user id, so anyone's
+    // clock-in at this location counts; the read is one small query for the person's own entry.
+    private void OnClock(TerminalClockEvent clock)
+    {
+        if (clock.LocationId != Scope.LocationId)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed || _loading || !_showsShifts)
+            {
+                return;
+            }
+
+            bool? before = _clock?.IsClockedIn;
+            _clock = Loaded(await _timeEntryService.GetClockStateAsync(UserId), "clock-in state") ?? _clock;
+
+            if (_clock?.IsClockedIn != before)
+            {
+                await RefreshAsync();
+                StateHasChanged();
+            }
+        });
+    }
+
+    // Two people can share a full name, so the times are part of what tells rows apart.
+    private static string Key(HomeColleague person) => $"{person.Name}|{person.StartUtc:O}|{person.EndUtc:O}";
+
+    private bool ShowsNow => _headline.Kind != HomeHeadlineKind.NextShift && NowUtc > _from && NowUtc < _to;
+
+    private int Shown(int people) => _colleagues.Count > people ? people - 1 : people;
+
+    private double Position(DateTime utc) => (utc - _from) / (_to - _from) * 100;
+    private string Percent(DateTime utc) => Percent(Position(utc));
+    private static string Percent(double value) => FormattableString.Invariant($"{value:0.####}%");
+
+    private RenderFragment Times(DateTime startUtc, DateTime endUtc)
+    {
+        double left = Position(startUtc);
+        double end = Position(endUtc);
+        double? now = ShowsNow ? Position(NowUtc) : null;
+        string text = RotaFormat.TimeRange(startUtc, endUtc);
+
+        // "18:00–02:00 (+1)" is longer than most.
+        double length = text.Length / 11.0;
+        HomeWordsPlace desk = HomeStaffRules.PlaceWords(left, end, now, DeskWords * length);
+        HomeWordsPlace phone = HomeStaffRules.PlaceWords(left, end, now, PhoneWords * length);
+
+        return @<span class="hs-bar">
+            <i style="left:@Percent(left);width:@Percent(end - left)"></i>
+            <span class="@(desk.IsOutside ? "is-out-desk" : null) @(phone.IsOutside ? "is-out-phone" : null)"
+                  style="--hs-desk:@Percent(desk.Left);--hs-phone:@Percent(phone.Left)">@text</span>
+        </span>;
+    }
+
+    // The button only appears where something is hidden, so each size has its own wording.
+    private RenderFragment? More(int count, int phone, int desk, bool open, Action toggle)
+    {
+        if (count <= phone)
+        {
+            return null;
+        }
+
+        return @<button type="button" class="hs-more @(count <= desk ? "is-phone-only" : null)" aria-expanded="@open.ToString().ToLowerInvariant()" @onclick="toggle">
+            @if (open)
+            {
+                <span>Show fewer</span>
+            }
+            else
+            {
+                <span class="hs-on-phone">@(count - phone) more</span>
+                <span class="hs-on-desk">@(count - desk) more</span>
+            }
+            <LyIcon Name="chevron-down" Size="14" />
+        </button>;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _terminalEvents.OnClock -= OnClock;
+    }
+}

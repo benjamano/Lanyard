@@ -17,8 +17,11 @@ public interface ILiveGunNames
 
 public sealed class LiveGunNames(ISystemDbContextFactory factory, TimeProvider time, ILogger<LiveGunNames> logger) : ILiveGunNames
 {
-    // Saving clears them, so this only covers changes made some other way.
-    private static readonly TimeSpan KeepFor = TimeSpan.FromMinutes(1);
+    // The kiosk's settings page clears them, so this covers a kiosk moved some other way.
+    private static readonly TimeSpan KeepFor = TimeSpan.FromSeconds(15);
+
+    // After a failed read. Long enough not to hold up every score while the database is down.
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(5);
 
     // A game must not wait on its guns' names.
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(2);
@@ -39,6 +42,7 @@ public sealed class LiveGunNames(ISystemDbContextFactory factory, TimeProvider t
         }
 
         GunNameLookup names;
+        TimeSpan keepFor = KeepFor;
 
         try
         {
@@ -50,9 +54,10 @@ public sealed class LiveGunNames(ISystemDbContextFactory factory, TimeProvider t
         {
             logger.LogWarning(ex, "Couldn't read the gun names for client {ClientId}", clientId);
             names = entry?.Names ?? GunNameLookup.Empty;
+            keepFor = RetryAfter;
         }
 
-        _byKiosk[clientId] = new Entry(names, time.GetUtcNow() + KeepFor, version);
+        _byKiosk[clientId] = new Entry(names, time.GetUtcNow() + keepFor, version);
 
         return names;
     }

@@ -330,13 +330,16 @@ public class KioskSettingsServiceTests
     }
 
     [TestMethod]
-    public async Task Save_ANewLocation_RefreshesTheLiveNames()
+    public async Task Save_ANewLocation_NamesTheOldOnesGunsFirst_ThenRefreshesTheLiveNames()
     {
-        _clients.Setup(x => x.SetClientLocationAsync(KioskId, 1)).ReturnsAsync(Result<bool>.Ok(true));
+        List<string> order = [];
+        _clients.Setup(x => x.SetClientLocationAsync(KioskId, 1)).Callback(() => order.Add("location")).ReturnsAsync(Result<bool>.Ok(true));
+        _gunNames.Setup(x => x.SaveAsync(KioskId, It.IsAny<GunNameSheet>(), It.IsAny<GunNameSheet>())).Callback(() => order.Add("names")).ReturnsAsync(Result<bool>.Ok(true));
+        _gunNames.Setup(x => x.KioskMoved()).Callback(() => order.Add("moved"));
 
-        await SaveAsync(v => v with { LocationId = 1 });
+        await SaveAsync(v => v with { LocationId = 1, GunNames = v.GunNames.With(2, "Cobra") });
 
-        _gunNames.Verify(x => x.KioskMoved(), Times.Once);
+        Assert.AreEqual("names, location, moved", string.Join(", ", order));
     }
 
     [TestMethod]

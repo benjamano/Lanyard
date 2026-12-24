@@ -1,0 +1,14 @@
+@page "/help/home"
+@attribute [Authorize]
+
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Help.Home
+
+<HelpPage AreaKey="@HelpRegistry.Home">
+    <LySection Id="help-staff" Label="For staff" Icon="@(new Icons.Regular.Size16.Person())">
+        <HomeStaffHelpTab />
+    </LySection>
+    <LySection Id="help-managers" Label="For managers" Icon="@(new Icons.Regular.Size16.CalendarLtr())" Deferred="true">
+        <HomeManagersHelpTab />
+    </LySection>
+</HelpPage>

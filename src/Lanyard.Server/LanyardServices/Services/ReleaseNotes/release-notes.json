@@ -1578,7 +1578,7 @@
     "details": [
       "Everyone gets the new look from this version. To go back to the old one on the device you're using, turn on Use the classic look under Appearance in Account management. The classic look has the same switch at the top of every page, to come back.",
       "Every page has a cleaner design in light and dark, with a reorganised menu and your company's colour and logo. Press Ctrl+K (⌘K on a Mac) to search for any page.",
-      "Home shows your next shift, your hours this week, your training and unread messages, plus anything waiting for your approval. On a phone, staff see their own badge at the top.",
+      "Home is rebuilt around today: your shift and what you have to do, or the whole day at your location if you're a manager, plus anything waiting for your approval. On a phone, staff see their own badge at the top.",
       "My shifts has three tabs that fit on a phone: Shifts, Open shifts and Time off. Hours worked is at the top of Shifts, and Availability is under Time off.",
       "My shifts can also be a calendar: a month with your shifts, the hours you've worked and open shifts you could work. Select a day for its details and buttons.",
       "\"Up for grabs\" is now \"Open shifts\", and \"Can't make it\" is \"Can't work this shift\". Managers see those requests under \"Call-offs\".",
@@ -1638,7 +1638,14 @@
       "A kiosk PC without the driver for a DMX lighting adapter no longer shows \"Failed to load FTD2XX.DLL\" messages over its show.",
       "The kiosk music and show changes need kiosk client 1.0.55 or later.",
       "On the homepage, See what's inside, Get in touch and the links at the bottom now scroll smoothly to their section. With reduced motion switched on in your device's settings, they still jump straight there.",
-      "The made-up staff in the demo have new names, and the homepage's pictures show them."
+      "The made-up staff in the demo have new names, and the homepage's pictures show them.",
+      "Laser tag guns can have names. An Admin types them on a kiosk's settings page, under Laser tag, and the scoreboard, Hall of Fame, past games, shows and announcements use the name instead of the gun number.",
+      "Home for managers and admins shows today against the clock: parties, laser tag games, checklists and everyone on the rota, with a line at the current time. Shifts nobody is on, late clock-ins and overdue checklists stand out.",
+      "On a phone, the same day runs down the page with a column for each person. Tap a name to see their position and times.",
+      "Admins with several locations can switch between them on Home, and see which are open and how many people are on.",
+      "Home for staff has your badge and one box: how long until you start or finish, what you have to do, and who's on with you. Everyone on a published shift can see the names and times of the people whose shifts at that location overlap theirs.",
+      "When a location is closed, Home says when it next opens and shows that day.",
+      "Home has its own help page."
     ]
   }
 ]

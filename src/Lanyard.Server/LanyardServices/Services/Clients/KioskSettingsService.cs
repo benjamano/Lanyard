@@ -176,6 +176,10 @@ public class KioskSettingsService(
             }
         }
 
+        // Before the location, as they are the names of the guns where the kiosk is now.
+        await PartAsync("Gun names", now with { GunNames = wanted.GunNames },
+            async () => ErrorOf(await _gunNames.SaveAsync(clientId, saved.GunNames, wanted.GunNames)));
+
         await PartAsync("Location", now with { LocationId = wanted.LocationId },
             async () =>
             {
@@ -268,9 +272,6 @@ public class KioskSettingsService(
             LaserCaptureFilter = wanted.LaserCaptureFilter,
             LaserPromiscuous = wanted.LaserPromiscuous
         }, async () => await SaveLaserAsync(clientId, saved, wanted));
-
-        await PartAsync("Gun names", now with { GunNames = wanted.GunNames },
-            async () => ErrorOf(await _gunNames.SaveAsync(clientId, saved.GunNames, wanted.GunNames)));
 
         await PartAsync("Updates", now with { UpdateRing = wanted.UpdateRing, PinnedVersion = wanted.PinnedVersion }, async () =>
         {

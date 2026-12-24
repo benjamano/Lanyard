@@ -2,10 +2,14 @@
 @implements IHandleEvent
 
 @* What the guns at a kiosk's location are called. Saved with the rest of the kiosk's settings. *@
-<LyCard Title="@(Value.LocationId is null ? "Gun names" : $"Gun names at {Value.LocationName}")">
+<LyCard Title="@(Moving || Value.LocationId is null ? "Gun names" : $"Gun names at {Value.LocationName}")">
     @if (Problem is not null)
     {
         <LyAlert Tone="LyTone.Danger" Title="Couldn't load the gun names">@Problem</LyAlert>
+    }
+    else if (Moving)
+    {
+        <LyEmptyState Icon="map-pin" Title="Save the new location first" />
     }
     else if (Value.LocationId is null)
     {
@@ -62,6 +66,9 @@
 
     /// <summary>Why the names couldn't be read.</summary>
     [Parameter] public string? Problem { get; set; }
+
+    /// <summary>The kiosk's location has been changed but not saved, so its guns aren't known yet.</summary>
+    [Parameter] public bool Moving { get; set; }
 
     [Parameter] public bool ShowErrors { get; set; }
     [Parameter] public EventCallback OnChooseLocation { get; set; }

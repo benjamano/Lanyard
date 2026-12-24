@@ -19,7 +19,6 @@ public class HelpCoverageTests
     // in belongs in a help area instead.
     private static readonly Dictionary<string, string> Exempt = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["/"] = "Home page - links out to everything else",
         ["/help"] = "The hub and the help pages themselves (EveryHelpPage_IsRegistered checks those)",
         ["/login"] = "Sign-in flow",
         ["/login/verify-2fa"] = "Sign-in flow",

@@ -6,7 +6,7 @@ public class HallOfFameEntryDTO
 {
     public int GunId { get; set; }
 
-    // The gun's name at the location it was played, or null when it has none. Show it with GunLabel.
+    // The gun's name at its kiosk's location, or null when it has none. Show it with GunLabel.
     public string? PlayerName { get; set; }
 
     public int Score { get; set; }

@@ -4,6 +4,7 @@ using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Lanyard.Application.Services.LaserGuns;
 
@@ -50,8 +51,7 @@ public class GunNameService(
                 return Result<GunNameSheet>.Fail("That kiosk doesn't exist.");
             }
 
-            Dictionary<int, int> only = await GunNameLookup.OnlyLocationsAsync(ctx, [kiosk.CompanyId]);
-            int? onlyLocationId = only.TryGetValue(kiosk.CompanyId, out int single) ? single : null;
+            int? onlyLocationId = await OnlyLocationAsync(ctx, kiosk.CompanyId);
 
             if ((kiosk.LocationId ?? onlyLocationId) is not int locationId)
             {
@@ -129,16 +129,29 @@ public class GunNameService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            int? companyId = await ctx.Clients
+            var kiosk = await ctx.Clients
                 .AsNoTracking()
-                .TagWith("Company of the kiosk whose gun names are being saved")
+                .TagWith("Company and location of the kiosk whose gun names are being saved")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
-                .Select(x => (int?)x.CompanyId)
+                .Select(x => new { x.CompanyId, x.LocationId })
                 .FirstOrDefaultAsync();
 
+            if (kiosk is null)
+            {
+                return Result<bool>.Fail("That kiosk doesn't exist.");
+            }
+
+            // Someone may have moved it since the page opened, and these are the old location's guns.
+            if ((kiosk.LocationId ?? await OnlyLocationAsync(ctx, kiosk.CompanyId)) != locationId)
+            {
+                return Result<bool>.Fail("The kiosk's location has changed. Reload the page and try again.");
+            }
+
+            int companyId = kiosk.CompanyId;
+
             // Locations aren't filtered by company, so check it's one of the kiosk's own.
-            bool isTheirs = companyId is not null && await ctx.Locations
+            bool isTheirs = await ctx.Locations
                 .AsNoTracking()
                 .TagWith("Whether the location belongs to the kiosk's company, before saving its gun names")
                 .TagWithCallSite()
@@ -174,7 +187,7 @@ public class GunNameService(
 
                 if (row is null)
                 {
-                    row = new LaserGun { Id = Guid.NewGuid(), CompanyId = companyId!.Value, LocationId = locationId, GunNumber = gun.Number, CreateDate = now };
+                    row = new LaserGun { Id = Guid.NewGuid(), CompanyId = companyId, LocationId = locationId, GunNumber = gun.Number, CreateDate = now };
                     rows.Add(row);
                     ctx.LaserGuns.Add(row);
                 }
@@ -202,7 +215,7 @@ public class GunNameService(
 
             return Result<bool>.Ok(true);
         }
-        catch (DbUpdateException ex)
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             _logger.LogWarning(ex, "Gun names at location {LocationId} were changed by someone else during a save", wanted.LocationId);
             return Result<bool>.Fail("Someone else has just changed them. Reload the page and try again.");
@@ -213,6 +226,9 @@ public class GunNameService(
             return Result<bool>.Fail("They couldn't be saved. Try again.");
         }
     }
+
+    private static async Task<int?> OnlyLocationAsync(ApplicationDbContext ctx, int companyId) =>
+        (await GunNameLookup.OnlyLocationsAsync(ctx, [companyId])).TryGetValue(companyId, out int only) ? only : null;
 
     public void KioskMoved() => _live.Clear();
 }

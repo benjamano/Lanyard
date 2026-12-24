@@ -24,6 +24,7 @@ using Lanyard.Application.Services.Insights;
 using Lanyard.Application.Services.Onboarding;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Application.Services.Parties;
+using Lanyard.Application.Services.Home;
 using Lanyard.Application.Services.WhatsOn;
 using Lanyard.Application.Services.BookingImport;
 using Lanyard.Application.Services.Scheduling;
@@ -250,6 +251,7 @@ builder.Services.AddScoped<IPartyDocumentService, PartyDocumentService>();
 builder.Services.AddScoped<IWhatsOnSource, PartyWhatsOnSource>();
 builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
 builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
+builder.Services.AddScoped<IHomeDayService, HomeDayService>();
 
 // Just Step Online booking import. The client drives the login + report by hand, so its HTTP
 // handler keeps cookies and redirects off; the service and the two background jobs do the rest.

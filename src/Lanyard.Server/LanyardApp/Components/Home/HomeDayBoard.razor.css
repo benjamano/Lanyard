@@ -1,0 +1,560 @@
+/* The Home day board. --hb-label is the column of names; --hb-pad the space at the board's right edge. */
+.hb,
+.hb-band--solo {
+    --hb-label: 164px;
+    --hb-pad: 24px;
+    --hb-warn: color-mix(in oklab, var(--ly-warning) 85%, var(--ly-text));
+    font-variant-numeric: tabular-nums;
+}
+
+.hb {
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    /* Not hidden: that would make this a scroller, and the names on a phone couldn't stick. */
+    overflow: clip;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+.hb i,
+.hb em { font-style: normal; }
+
+/* No heavier than one class, so the colours below win. */
+:where(.hb) a { color: inherit; text-decoration: none; }
+
+/* The band: the date, the location and the hours, in the company's colour. */
+.hb-band {
+    position: relative;
+    isolation: isolate;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.hb-band--solo {
+    border-radius: var(--ly-r-xl);
+    overflow: hidden;
+}
+
+.hb-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 22px 24px 18px;
+}
+
+.has-scene .hb-head { padding-bottom: 42px; }
+
+.hb-head h1 {
+    margin: 0;
+    color: inherit;
+    font-family: var(--ly-font-display);
+    font-size: 30px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+}
+
+.hb-head p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    margin: 8px 0 0;
+    font-size: 15px;
+}
+
+.hb-head time {
+    font-family: var(--ly-font-display);
+    font-size: 34px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1;
+}
+
+.hb-location { font-weight: 600; }
+
+/* The laser row says this on a computer. */
+.hb-head-game { display: none; }
+
+.hb-ruler {
+    height: 44px;
+    padding: 0 var(--hb-pad) 0 var(--hb-label);
+}
+
+.hb-ruler .hb-track { height: 100%; }
+
+.hb-ruler span {
+    position: absolute;
+    bottom: 9px;
+    transform: translateX(-50%);
+    font-size: 13px;
+    font-weight: 560;
+}
+
+.hb-ruler .is-shut { opacity: 0.62; }
+
+.hb-ruler time {
+    position: absolute;
+    bottom: 6px;
+    transform: translateX(-50%);
+    font-family: var(--ly-font-display);
+    font-size: 28px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1;
+}
+
+.hb-next {
+    margin: 22px 0 10px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.is-upcoming .hb-band {
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-2);
+}
+
+/* ---- Computer ----
+   Layers, from the back: hour lines, bars, the line for the time, then the words. The words are
+   lifted over the line rather than the line being broken for them. */
+.hb-desk {
+    position: relative;
+    isolation: isolate;
+    padding: 10px 0 12px;
+}
+
+.hb-grid {
+    position: absolute;
+    inset: 0 var(--hb-pad) 0 var(--hb-label);
+    pointer-events: none;
+}
+
+.hb-grid--now { z-index: 2; }
+
+.hb-hour {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--ly-border-subtle);
+}
+
+.hb-now {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--ly-accent-text);
+}
+
+.hb-row {
+    display: grid;
+    grid-template-columns: var(--hb-label) minmax(0, 1fr);
+    align-items: center;
+    min-height: 36px;
+    padding-right: var(--hb-pad);
+}
+
+.hb-row--party { min-height: 76px; }
+
+.hb-label {
+    min-width: 0;
+    padding: 0 12px 0 24px;
+    line-height: 1.2;
+}
+
+.hb-label b {
+    display: block;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hb-label span {
+    display: block;
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--ly-text-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hb-warn { color: var(--hb-warn); font-weight: 620; }
+
+.hb-track {
+    position: relative;
+    height: 100%;
+    min-height: 36px;
+}
+
+.hb-rule {
+    height: 1px;
+    margin: 8px 24px;
+    background: var(--ly-border);
+}
+
+.hb-bar {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--ly-text) 9%, var(--ly-surface));
+    font-size: 12px;
+    font-weight: 540;
+}
+
+.hb-bar:focus-visible { overflow: visible; }
+
+.hb-text {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 0 10px;
+    white-space: nowrap;
+}
+
+.hb-elapsed {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: color-mix(in oklab, var(--ly-text) 10%, transparent);
+}
+
+.hb-text em {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.hb-bar--party { background: var(--ly-accent-soft-2); }
+.hb-bar--party .hb-elapsed { background: color-mix(in oklab, var(--ly-accent) 14%, transparent); }
+
+.hb-bar--party.is-over,
+.hb-party.is-over {
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-3);
+}
+
+.is-over .hb-elapsed { display: none; }
+.is-over .hb-warn { color: inherit; }
+
+.hb-bar--party .hb-text {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    max-width: 100%;
+    line-height: 1.35;
+}
+
+.hb-bar--party .hb-text > * {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hb-bar--party b { font-size: 13px; font-weight: 620; }
+
+.hb-allergy ::deep .ly-icon {
+    margin-right: 4px;
+    vertical-align: -1px;
+}
+
+.hb-bar--gap {
+    top: 2px;
+    bottom: 2px;
+    justify-content: space-between;
+    border: 1.5px dashed var(--ly-warning);
+    background: var(--ly-surface);
+}
+
+.hb-bar--gap .hb-text em {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hb-fill {
+    position: relative;
+    z-index: 3;
+    flex: none;
+    margin-right: 4px;
+    padding: 4px 10px;
+    border-radius: 5px;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    font-weight: 560;
+}
+
+.hb-game {
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    min-width: 4px;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--ly-text) 20%, var(--ly-surface));
+}
+
+.hb-game.is-next {
+    border: 1.5px solid var(--ly-accent-text);
+    background: var(--ly-surface);
+}
+
+.hb-game.is-on { background: var(--ly-accent); }
+
+.hb-game-left {
+    position: absolute;
+    top: 9px;
+    z-index: 3;
+    padding: 0 3px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.hb-none {
+    position: relative;
+    z-index: 3;
+    line-height: 36px;
+    font-size: 13px;
+    color: var(--ly-text-3);
+}
+
+.hb-check {
+    position: absolute;
+    top: 7px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    font-size: 12px;
+    font-weight: 540;
+    white-space: nowrap;
+}
+
+.hb-check { color: var(--ly-text-2); }
+.hb-check.hb-warn { color: var(--hb-warn); font-weight: 620; }
+.hb-check.is-end { flex-direction: row-reverse; }
+.hb-check.is-done ::deep .ly-icon { color: var(--ly-success); }
+
+/* ---- Phone ---- */
+.hb-phone { display: none; }
+.hb-picked { display: none; }
+
+/* A narrower board: the time takes up more of the ruler, and a party's second line needs two. */
+@media (max-width: 1099.98px) {
+    .hb-ruler .is-near { display: none; }
+    .hb-bar--party .hb-text > span { white-space: normal; }
+}
+
+@media (max-width: 767.98px) {
+    .hb-desk,
+    .hb-ruler { display: none; }
+
+    .hb-phone { display: block; }
+
+    .hb-head { padding: 16px 16px 14px; }
+    .hb-head h1 { font-size: 24px; }
+    .hb-head p { margin-top: 4px; font-size: 14px; }
+    .hb-head time { font-size: 30px; }
+    .hb-head-game { display: inline; }
+
+    /* No ruler on the phone, so an upcoming day's band would be an empty strip. */
+    .is-upcoming .hb-band { display: none; }
+
+    .hb-attention { border-bottom: 1px solid var(--ly-border); }
+    .hb-attention .ly-list-row { min-height: 54px; padding-left: 16px; padding-right: 16px; }
+
+    /* Names stay put under the top bar while the day scrolls. The offset cancels .ly-content's own
+       top padding, which sticky positions measure from. */
+    .hb-names {
+        position: sticky;
+        top: -16px;
+        z-index: 8;
+        height: 44px;
+        padding: 0 10px 0 44px;
+        border-bottom: 1px solid var(--ly-border);
+        background: var(--ly-surface);
+    }
+
+    .hb-names > div { position: relative; height: 100%; }
+
+    .hb-names button {
+        position: absolute;
+        display: flex;
+        gap: 3px;
+        height: 20px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--ly-text);
+        font: 560 11.5px/20px var(--ly-font);
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+        transform: translateX(50%);
+        cursor: pointer;
+    }
+
+    /* A thumb-sized target without making the row taller. */
+    .hb-names button::after { content: ''; position: absolute; inset: -3px -4px; }
+
+    .hb-names button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .hb-suffix { flex: none; }
+    .hb-names.is-tight button { font-size: 11px; }
+    .hb-names .is-high { top: 3px; }
+    .hb-names .is-low { top: 22px; }
+    .hb-names .hb-warn { color: var(--hb-warn); font-weight: 650; }
+    .hb-names .is-picked { color: var(--ly-accent-text); font-weight: 680; }
+
+    .hb-stand {
+        position: relative;
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr);
+        padding: 16px 10px 14px 0;
+    }
+
+    .hb-hours { position: relative; }
+
+    .hb-hours span {
+        position: absolute;
+        right: 9px;
+        transform: translateY(-50%);
+        font-size: 12px;
+        font-weight: 560;
+        color: var(--ly-text-2);
+    }
+
+    .hb-hours .is-shut { color: var(--ly-text-3); }
+
+    .hb-hours time {
+        position: absolute;
+        right: 3px;
+        transform: translateY(-50%);
+        font-family: var(--ly-font-display);
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ly-accent-text);
+    }
+
+    /* The same layers as on a computer. */
+    .hb-area { position: relative; isolation: isolate; min-width: 0; }
+
+    .hb-area .hb-hour { inset: auto 0; width: auto; height: 1px; }
+
+    .hb-area .hb-now {
+        inset: auto 0;
+        z-index: 2;
+        width: auto;
+        height: 2px;
+        margin: 0;
+        pointer-events: none;
+    }
+
+    .hb-parties { position: absolute; left: 0; top: 0; bottom: 0; }
+
+    .hb-party {
+        position: absolute;
+        overflow: hidden;
+        padding: 6px 5px;
+        border-radius: 7px;
+        background: var(--ly-accent-soft-2);
+        font-size: 12px;
+        line-height: 1.3;
+    }
+
+    .hb-party > * { position: relative; z-index: 3; display: block; }
+    .hb-push { pointer-events: none; }
+    .hb-party b { font-weight: 620; letter-spacing: -0.01em; }
+    .hb-party ::deep .ly-icon { vertical-align: -1px; }
+
+    .hb-lead {
+        position: absolute;
+        top: -16px;
+        width: 1px;
+        background: var(--ly-border);
+    }
+
+    .hb-block {
+        position: absolute;
+        overflow: hidden;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: color-mix(in oklab, var(--ly-text) 9%, var(--ly-surface));
+        color: var(--ly-text);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .hb-block .hb-elapsed { inset: 0 0 auto; }
+
+    .hb-block.is-late { outline: 1.5px solid var(--ly-warning); outline-offset: -1.5px; }
+    .hb-block.is-picked { outline: 2px solid var(--ly-accent-text); outline-offset: -1px; }
+
+    .hb-block--gap { border: 1.5px dashed var(--ly-warning); background: var(--ly-surface); }
+
+    /* In a column for a whole position, a gap is a strip beside the people who are on. */
+    .hb-block--part { clip-path: inset(0 0 0 calc(100% - 13px) round 5px); border-radius: 5px; }
+
+    .hb-count {
+        position: absolute;
+        inset: 4px 0 auto;
+        z-index: 3;
+        font-size: 13px;
+        font-weight: 620;
+        text-align: center;
+    }
+
+    .hb-wide {
+        position: absolute;
+        inset: 6px 4px auto 8px;
+        z-index: 3;
+        font-size: 12px;
+        line-height: 1.35;
+        color: var(--ly-text-2);
+    }
+
+    .hb-wide b {
+        display: block;
+        overflow: hidden;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ly-text);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* Who a tapped column is, above the tab bar. */
+    .hb-picked {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: calc(70px + var(--ly-safe-bottom, 0px));
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 8px 12px 16px;
+        border: 1px solid var(--ly-border-strong, var(--ly-border));
+        border-radius: 12px;
+        background: var(--ly-surface);
+        color: var(--ly-text);
+    }
+
+    .hb-picked-main { flex: 1; min-width: 0; font-size: 13px; color: var(--ly-text-2); }
+    .hb-picked-main > b { display: block; font-size: 14px; font-weight: 600; color: var(--ly-text); }
+    .hb-picked ul { max-height: 40dvh; margin: 4px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+    .hb-picked li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+}
