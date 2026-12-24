@@ -123,10 +123,10 @@
     {
         foreach ((NavSection section, NavItem? group, NavItem item) in Shell.AllLinks())
         {
-            string where = group?.Label ?? section.Title ?? "Go to";
-            string icon = group?.Icon ?? item.Icon;
-            yield return new PaletteEntry(item.Label, group?.Label ?? section.Title, icon, "Pages",
-                () => Go(item.Href), $"{item.Label} {where} {item.Keywords}", item.Href);
+            string? where = Shell.SetUpFor(item)?.FullName ?? group?.Label ?? section.Title;
+            string icon = item.ListIcon ?? group?.Icon ?? item.Icon;
+            yield return new PaletteEntry(item.NameOnItsOwn, where, icon, "Pages",
+                () => Go(item.Href), $"{item.NameOnItsOwn} {where ?? "Go to"} {item.Keywords}", item.Href);
         }
 
         yield return new PaletteEntry("Help", null, "circle-question-mark", "Pages", () => Go("/help"), "help guide how");

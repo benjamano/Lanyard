@@ -1,0 +1,129 @@
+using System.Reflection;
+using Lanyard.App.Components.Layout.Staff.Shell;
+using Lanyard.Application.Services.Features;
+using Lanyard.Infrastructure.Enum;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Lanyard.Tests.Components;
+
+// The pages behind Rota's and People's Set-up links: still found by search, tabs and the breadcrumb,
+// and never offered to someone who couldn't open them.
+[TestClass]
+public class SetUpPagesTests
+{
+    private static readonly IReadOnlySet<CompanyFeature> None = new HashSet<CompanyFeature>();
+
+    private static ShellNavState CreateState()
+    {
+        ShellNavState state = new();
+        state.SetNavigation(
+        [
+            new NavSection("Management",
+            [
+                new NavItem("Rota", "group:rota", "calendar-clock", Children:
+                [
+                    new NavItem("Rota builder", "/manage/rota", "calendar", NavLinkMatch.All),
+                    new NavItem("Time off requests", "/manage/rota/time-off", "calendar", NavLinkMatch.All, Count: 2),
+                    new NavItem("Checklists today", "/manage/checklists/today", "calendar"),
+                    SetUpPages.Rota(None)
+                ]),
+                new NavItem("People", "group:people", "users", Children: [SetUpPages.People(None)])
+            ])
+        ], "Emma Taylor", "Manager");
+
+        return state;
+    }
+
+    private static string Names(NavItem setUp) => string.Join(", ", setUp.Contents!.Select(x => x.Label));
+
+    [TestMethod]
+    public void Rota_ListsItsSetUpPages()
+    {
+        Assert.AreEqual("Staff, Positions, Shift templates, Checklists, Holidays, Time off types, Clock-in terminals, Rota settings", Names(SetUpPages.Rota(None)));
+    }
+
+    [TestMethod]
+    public void People_ListsItsSetUpPages()
+    {
+        Assert.AreEqual("Roles, Staff set-up, Onboarding, Staff document types", Names(SetUpPages.People(None)));
+    }
+
+    [TestMethod]
+    [DataRow("/manage/rota/positions", "Rota", "Positions", "Rota set-up")]
+    [DataRow("/manage/rota/templates/learn", "Rota", "Shift templates", "Rota set-up")]
+    [DataRow("/manage/rota/time-off/types", "Rota", "Time off types", "Rota set-up")]
+    [DataRow("/manage/checklists/5d8a", "Rota", "Checklists", "Rota set-up")]
+    [DataRow("/manage/roles", "People", "Roles", "People set-up")]
+    [DataRow("/manage/rota/set-up", "Rota", "Set-up", null)]
+    [DataRow("/manage/people/set-up", "People", "Set-up", null)]
+    [DataRow("/manage/rota/time-off", "Rota", "Time off requests", null)]
+    [DataRow("/manage/checklists/today", "Rota", "Checklists today", null)]
+    public void Locate_KnowsWhichSetUpLinkAPageIsBehind(string path, string group, string item, string? setUp)
+    {
+        NavLocation? location = CreateState().Locate(path);
+
+        Assert.AreEqual(group, location?.Group?.Label);
+        Assert.AreEqual(item, location?.Item.Label);
+        Assert.AreEqual(setUp, location?.SetUp?.FullName);
+    }
+
+    // The menu can't show a count for a page it doesn't list.
+    [TestMethod]
+    public void NothingBehindSetUp_HasACount()
+    {
+        Assert.IsTrue(All(None).All(x => x.Count == 0));
+    }
+
+    // Everyone who sees a Set-up link is a manager or an admin. Each page has to let both in, and may
+    // only need a module the list has already checked for.
+    [TestMethod]
+    public void EveryPage_OpensForWhoeverSeesTheLink()
+    {
+        Dictionary<string, Type> pages = typeof(Program).Assembly.GetTypes()
+            .SelectMany(t => t.GetCustomAttributes<RouteAttribute>().Select(r => (r.Template, Type: t)))
+            .ToDictionary(x => x.Template, x => x.Type, StringComparer.OrdinalIgnoreCase);
+
+        List<string> problems = [];
+
+        foreach (CompanyFeature? off in Enum.GetValues<CompanyFeature>().Cast<CompanyFeature?>().Prepend(null))
+        {
+            HashSet<CompanyFeature> hidden = off is CompanyFeature feature ? [feature] : [];
+
+            foreach (NavItem item in All(hidden))
+            {
+                Type page = pages[item.Href];
+                string? roles = page.GetCustomAttribute<AuthorizeAttribute>()?.Roles;
+
+                if (roles is null || !roles.Contains("Admin") || !roles.Contains("Manager"))
+                {
+                    problems.Add($"{item.Href} is for '{roles}'");
+                }
+
+                if (page.GetCustomAttribute<RequiresFeatureAttribute>()?.Feature is CompanyFeature needed && hidden.Contains(needed))
+                {
+                    problems.Add($"{item.Href} is listed with {needed} switched off");
+                }
+            }
+        }
+
+        Assert.AreEqual(0, problems.Count, string.Join('\n', problems.Distinct()));
+    }
+
+    // Rota's link is only in the menu at a location with staff scheduling, and its page needs it too.
+    private static IEnumerable<NavItem> All(IReadOnlySet<CompanyFeature> hidden)
+    {
+        NavItem people = SetUpPages.People(hidden);
+        IEnumerable<NavItem> items = people.Contents!.Append(people);
+
+        if (!hidden.Contains(CompanyFeature.StaffScheduling))
+        {
+            NavItem rota = SetUpPages.Rota(hidden);
+            items = items.Concat(rota.Contents!).Append(rota);
+        }
+
+        return items;
+    }
+}

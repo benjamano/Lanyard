@@ -1,0 +1,19 @@
+@page "/manage/rota/set-up"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.StaffScheduling)]
+
+@using Lanyard.App.Components.Layout.Staff.Shell
+
+@inject ICompanyFeatureService CompanyFeatures
+
+@if (_setUp is not null)
+{
+    <SetUpList SetUp="_setUp" ClassicHref="/manage/rota" HelpArea="@HelpRegistry.Rota" HelpTopic="setup" />
+}
+
+@code {
+    private NavItem? _setUp;
+
+    protected override async Task OnInitializedAsync() =>
+        _setUp = SetUpPages.Rota(await CompanyFeatures.GetHiddenFeaturesForCurrentUserAsync());
+}

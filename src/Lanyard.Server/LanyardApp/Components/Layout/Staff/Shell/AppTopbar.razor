@@ -22,6 +22,11 @@
                 <span class="ly-crumbs-parent">@parent</span>
                 <LyIcon Name="chevron-right" Size="14" />
             }
+            @if (location.SetUp is not null)
+            {
+                <a href="@location.SetUp.Href" class="ly-crumbs-parent">@location.SetUp.Label</a>
+                <LyIcon Name="chevron-right" Size="14" />
+            }
             <span class="ly-crumbs-current" aria-current="page">@location.Item.Label</span>
         }
         else if (OtherPages.FirstOrDefault(x => CurrentPath.StartsWith(x.Path, StringComparison.OrdinalIgnoreCase)).Label is string label)
@@ -32,7 +37,17 @@
            with its own title has the venue here (the menu that names it is shut away); when the
            title has scrolled off the top, lanyardShell.js writes it into ly-topbar-title and the
            bar shows that. A page with no title of its own keeps its name here, as before. *@
-        <span class="ly-topbar-venue">@(Shell.CompanyName ?? "Lanyard")</span>
+        @if (BackTo is NavItem back)
+        {
+            <a href="@back.Href" class="ly-topbar-venue ly-topbar-back">
+                <LyIcon Name="chevron-left" Size="18" />
+                <span><span class="ly-sr-only">Back to </span>@back.NameOnItsOwn</span>
+            </a>
+        }
+        else
+        {
+            <span class="ly-topbar-venue">@(Shell.CompanyName ?? "Lanyard")</span>
+        }
         <span class="ly-topbar-title" aria-hidden="true"></span>
         @if (Shell.LocationName is not null)
         {
@@ -82,6 +97,14 @@
         ("/rota/scan", "Clock in"),
         ("/files", "Files")
     ];
+
+    // Below desktop width there is no trail, so a page opened from a Set-up page has the way back in
+    // the venue's place. Not on a page further in (one checklist), which has its own back link.
+    private NavItem? BackTo =>
+        Shell.Locate(CurrentPath) is { SetUp: NavItem setUp } location
+        && string.Equals(ShellNavState.Normalise(CurrentPath), ShellNavState.Normalise(location.Item.Href), StringComparison.OrdinalIgnoreCase)
+            ? setUp
+            : null;
 
     private string CurrentPath => "/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
 

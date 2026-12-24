@@ -11,7 +11,8 @@
 <nav class="ly-tabbar" aria-label="Quick navigation">
     @{
         IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(Chosen, Shell.AllLinks().Select(x => x.Item).ToList());
-        NavItem? current = PhoneTabs.Current(tabs, CurrentPath, Shell.Locate(CurrentPath)?.Item.Href);
+        NavLocation? location = Shell.Locate(CurrentPath);
+        NavItem? current = PhoneTabs.Current(tabs, CurrentPath, location?.Item.Href, location?.SetUp?.Href);
     }
     @foreach (NavItem tab in tabs)
     {

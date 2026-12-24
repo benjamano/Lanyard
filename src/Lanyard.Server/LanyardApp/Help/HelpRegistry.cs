@@ -397,7 +397,7 @@ public static class HelpRegistry
                 new("security", "Sign-in & security"),
                 new("staff-setup", "Staff set-up")
             ],
-            ["/manage/users", "/manage/roles", "/manage/companies-locations", "/manage/staff-setup"],
+            ["/manage/users", "/manage/people", "/manage/roles", "/manage/companies-locations", "/manage/staff-setup"],
             Roles: "Admin,Manager"),
 
         new(ManageChecklists,

@@ -1646,7 +1646,8 @@
       "The demo now has sample parties and checklists. They start afresh every night, and visitors' voice presets are cleared too.",
       "Home for staff has your badge and one box: how long until you start or finish, what you have to do, and who's on with you. Everyone on a published shift can see the names and times of the people whose shifts at that location overlap theirs.",
       "When a location is closed, Home says when it next opens and shows that day.",
-      "Home has its own help page."
+      "Home has its own help page.",
+      "The menu is shorter for managers and admins. Rota and People each end with Set-up, which lists the pages you set up once, such as Positions, Holidays and Roles. Search still finds every page, and links and phone tabs you already have still work."
     ]
   }
 ]

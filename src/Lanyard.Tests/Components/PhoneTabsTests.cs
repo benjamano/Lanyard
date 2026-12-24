@@ -1,4 +1,5 @@
 using Lanyard.App.Components.Layout.Staff.Shell;
+using Lanyard.Infrastructure.Enum;
 using Microsoft.AspNetCore.Components.Routing;
 
 namespace Lanyard.Tests.Components;
@@ -156,6 +157,33 @@ public class PhoneTabsTests
         IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(PhoneTabs.Parse(cookie), StaffLinks);
 
         Assert.AreEqual(expected, PhoneTabs.Current(tabs, "/rota/time-off", "/rota/time-off")?.Href);
+    }
+
+    // Someone gave Positions a tab before it moved behind Rota's Set-up link.
+    [TestMethod]
+    public void AChosenPageThatMovedBehindSetUp_KeepsItsTab()
+    {
+        IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(["/", "/manage/rota/positions", "/manage/rota/set-up", "/chat"], ManagerLinks());
+
+        Assert.AreEqual("Home /, Positions /manage/rota/positions, Rota set-up /manage/rota/set-up, Chat /chat", Bar(tabs));
+    }
+
+    [TestMethod]
+    [DataRow("/|/manage/rota/set-up", "/manage/rota/set-up")]
+    [DataRow("/|/manage/rota/set-up|/manage/rota/positions", "/manage/rota/positions")]
+    [DataRow("/|/chat", null)]
+    public void Current_APageBehindSetUp_LightsItsOwnTab_OrSetUps(string cookie, string? expected)
+    {
+        IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(PhoneTabs.Parse(cookie), ManagerLinks());
+
+        Assert.AreEqual(expected, PhoneTabs.Current(tabs, "/manage/rota/positions", "/manage/rota/positions", "/manage/rota/set-up")?.Href);
+    }
+
+    private static List<NavItem> ManagerLinks()
+    {
+        ShellNavState state = new();
+        state.SetNavigation([new("Management", [.. StaffLinks, new("Rota", "group:rota", "calendar", Children: [SetUpPages.Rota(new HashSet<CompanyFeature>())])])], null, null);
+        return state.AllLinks().Select(x => x.Item).ToList();
     }
 
     [TestMethod]

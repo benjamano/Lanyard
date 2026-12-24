@@ -1,0 +1,42 @@
+@* An area's Set-up page: the pages behind its Set-up link in the menu, as a plain list. The classic
+   look has them all in its own menu and no Set-up link, so there this goes to the area's first page. *@
+
+<PageTitle>@SetUp.FullName</PageTitle>
+
+@if (Look.IsNew)
+{
+    <LyPageBar Name="@SetUp.NameOnItsOwn" HelpArea="@HelpArea" HelpTopic="@HelpTopic" />
+
+    <LyCard Flush="true" Class="ly-set-up">
+        <nav class="ly-list" aria-label="@SetUp.FullName">
+            @foreach (NavItem item in SetUp.Contents ?? [])
+            {
+                <a class="ly-list-row" href="@item.Href" @key="item.Href">
+                    <LyIcon Name="@(item.ListIcon ?? item.Icon)" Size="18" />
+                    <span class="ly-list-main ly-list-title">@item.Label</span>
+                    <LyIcon Name="chevron-right" Size="16" />
+                </a>
+            }
+        </nav>
+    </LyCard>
+}
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    [Parameter, EditorRequired] public required NavItem SetUp { get; set; }
+
+    /// <summary>Where the classic look goes instead.</summary>
+    [Parameter, EditorRequired] public required string ClassicHref { get; set; }
+
+    [Parameter, EditorRequired] public required string HelpArea { get; set; }
+    [Parameter] public string? HelpTopic { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (!Look.IsNew)
+        {
+            _navigationManager.NavigateTo(ClassicHref, replace: true);
+        }
+    }
+}
