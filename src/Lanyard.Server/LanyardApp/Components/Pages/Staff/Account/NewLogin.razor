@@ -1,3 +1,5 @@
+@implements IDisposable
+
 @inject NavigationManager Navigation
 @inject IThemeService ThemeService
 @inject IJSRuntime JSRuntime
@@ -9,33 +11,14 @@
 
 @if (IsApp == true)
 {
-    @* The iPhone and Android app's own first run: a welcome, then the companies to choose from,
-       then sign-in in the company's colour. Same form and same endpoint as the browser page below. *@
+    @* The iPhone and Android app's own first run: the companies to choose from, then sign-in in the
+       company's colour. After that it opens on the sign-in of the company it last used.
+       Same form and same endpoint as the browser page below. *@
     <div class="app-fr" style="@($"--app-co: {SignInColour}; --app-on-co: {BrandConstants.ReadableTextOn(SignInColour)}")">
-        @if (CompanyId is null && !Choosing)
-        {
-            <section class="app-welcome">
-                <div class="app-welcome-hero">
-                    <span class="app-welcome-tile"><LyMark /></span>
-                    <span class="app-welcome-wordmark" role="img" aria-label="Lanyard">Lan<LyMark Class="ly-wordmark-l" />ard</span>
-                    <p>Your shifts, training and team chat, in one place.</p>
-                </div>
-                @if (!string.IsNullOrEmpty(ErrorMessage))
-                {
-                    <LyAlert Tone="LyTone.Danger" Class="login-alert app-welcome-alert">@ErrorMessage</LyAlert>
-                }
-                <div class="app-welcome-actions">
-                    <button type="button" class="app-btn app-btn-light" @onclick="StartSignIn">Sign in</button>
-                </div>
-            </section>
-        }
-        else if (CompanyId is null)
+        @if (CompanyId is null)
         {
             <section class="app-picker">
-                <button type="button" class="app-back" disabled="@(_flooding is not null)" @onclick="BackToOpening">
-                    <LyIcon Name="chevron-left" Size="18" />
-                    Back
-                </button>
+                <span class="app-wordmark" role="img" aria-label="Lanyard">Lan<LyMark Class="ly-wordmark-l" />ard</span>
                 <h1 class="app-title">Choose your company</h1>
 
                 @if (RequestedCompanyRejected)
@@ -191,16 +174,13 @@ else
     [SupplyParameterFromQuery(Name = "company")]
     public int? CompanyId { get; set; }
 
-    // App only: on the list of companies (/login?choose=1), past the opening screen. In the address so a
-    // reload stays there and the phone's back button goes to the opening screen.
+    // App only: the list of companies, asked for with Change company (/login?choose=1). Without it the
+    // app goes on to the company this phone last used.
     [SupplyParameterFromQuery(Name = ChooseQueryName)]
     public string? ChooseQuery { get; set; }
 
     private const string ChooseQueryName = "choose";
     private const string CompanyGoneMessage = "That company is no longer on Lanyard.";
-
-    // A link to a company that has gone lands on the list too, where the message is.
-    private bool Choosing => CompanyId is null && (!string.IsNullOrEmpty(ChooseQuery) || RequestedCompanyRejected);
 
     // This page prerenders, then initialises again on the interactive circuit. The company picker
     // list, or the chosen company's branding and locations, are carried across from the prerender
@@ -283,12 +263,13 @@ else
     public int? RetryLocationId { get; set; }
 
     // The company this phone last signed in to (the cookie picking one on this page sets), so the
-    // app's Sign in button goes straight back to it and the company is only chosen once.
+    // app opens on its sign-in and the company is only chosen once.
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public int? RememberedCompanyId { get; set; }
 
     private string _search = string.Empty;
     private int? _flooding;
+    private bool _disposed;
 
     // The next step is the same page at the same address, so nothing else puts it back at its top.
     private bool _scrollToTop;
@@ -372,6 +353,15 @@ else
             StateLoaded = await LoadCompanyOptionsAsync();
             LoadedForCompanyId = null;
             _pendingThemeColor = BrandConstants.PrimaryColorHex;
+
+            // App: on to the company this phone last used, if it's still listed. In place of this
+            // address, so the phone's back button doesn't return here only to be sent on again.
+            if (IsApp == true && string.IsNullOrEmpty(ChooseQuery)
+                && CompanyOptions.Any(x => x.CompanyId == RememberedCompanyId))
+            {
+                Navigation.NavigateTo(BuildLoginUrl(RememberedCompanyId, error: ErrorMessage), replace: true);
+            }
+
             return;
         }
 
@@ -453,6 +443,14 @@ else
 
             if (IsApp == true)
             {
+                // Reached from inside the open app, so the company this phone last used isn't known:
+                // that is in the request. Loaded again, the page opens on it.
+                if (CompanyId is null && string.IsNullOrEmpty(ChooseQuery))
+                {
+                    Navigation.NavigateTo(Navigation.Uri, forceLoad: true, replace: true);
+                    return;
+                }
+
                 StateHasChanged();
             }
         }
@@ -519,41 +517,21 @@ else
 
         _flooding = null;
 
-        // Still on the picker (Back is disabled while it floods, but a link could have moved on).
-        if (Choosing)
+        // Still on the picker: the phone's back button could have moved on while it flooded.
+        if (CompanyId is null && !_disposed)
         {
             SelectCompany(company.CompanyId);
         }
     }
 
-    // App: back to the company this phone last used, if it's still listed; otherwise the picker.
-    private void StartSignIn()
-    {
-        LoginCompanyOption? remembered = CompanyOptions.FirstOrDefault(x => x.CompanyId == RememberedCompanyId);
-
-        if (remembered is null)
-        {
-            Navigation.NavigateTo(BuildLoginUrl(null, choosing: true));
-            return;
-        }
-
-        _floodColour = BrandConstants.ResolveAccentColor(remembered.ThemeColorHex);
-        SelectCompany(remembered.CompanyId);
-    }
+    public void Dispose() => _disposed = true;
 
     private void ChangeCompany()
     {
         _floodColour = null;
-        _scrollToTop = true;
-        Navigation.NavigateTo(BuildLoginUrl(null, choosing: true));
-    }
-
-    // In place of the list's own history entry, so the phone's back button doesn't return to it.
-    private void BackToOpening()
-    {
         _search = string.Empty;
         _scrollToTop = true;
-        Navigation.NavigateTo(BuildLoginUrl(null), replace: true);
+        Navigation.NavigateTo(BuildLoginUrl(null, choosing: true));
     }
 
     private static string CompanyInitials(string name) => BrandConstants.CompanyInitials(name);
@@ -689,12 +667,13 @@ else
 
     private sealed record PasskeyResult(bool Ok, bool Cancelled, string? Message);
 
-    private string BuildLoginUrl(int? companyId, bool choosing = false)
+    private string BuildLoginUrl(int? companyId, bool choosing = false, string? error = null)
     {
         return Navigation.GetUriWithQueryParameters("/login", new Dictionary<string, object?>
         {
             ["company"] = companyId,
             [ChooseQueryName] = choosing ? "1" : null,
+            ["error"] = string.IsNullOrEmpty(error) ? null : error,
             ["returnUrl"] = string.IsNullOrEmpty(ReturnUrl) ? null : ReturnUrl
         });
     }

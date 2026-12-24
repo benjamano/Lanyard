@@ -175,8 +175,8 @@
 }
 
 /* The phone app's first run ------------------------------------------------------------------ */
-/* Only inside the iPhone and Android app (see IsApp): the opening screen, the companies, then
-   sign-in in the company's colour (--app-co, set inline so it's right before the theme applies). */
+/* Only inside the iPhone and Android app (see IsApp): the companies, then sign-in in the company's
+   colour (--app-co, set inline so it's right before the theme applies). */
 
 .app-fr {
     position: relative;
@@ -199,104 +199,21 @@
     to { opacity: 1; }
 }
 
-.app-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 50px;
-    border: 1px solid transparent;
-    border-radius: var(--ly-r-lg);
-    font: inherit;
-    font-size: 16px;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.app-back {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    align-self: flex-start;
-    min-height: 44px;
-    margin-left: -4px;
-    padding: 0 8px 0 4px;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-size: var(--ly-text-sm);
-    font-weight: 550;
-    cursor: pointer;
-}
-
-/* Welcome: Lanyard's own ink, since the company isn't known yet. */
-.app-welcome {
-    padding: max(env(safe-area-inset-top), 20px) 24px max(env(safe-area-inset-bottom), 28px);
-    background: #16161a;
-    color: #fff;
-}
-
-.app-welcome-hero {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    justify-content: center;
-    padding: 0 4px;
-}
-
-.app-welcome-tile {
-    display: grid;
-    place-items: center;
-    width: 76px;
-    height: 76px;
-    margin-bottom: 28px;
-    border-radius: 21px;
-    background: #fff;
-    color: #16161a;
-}
-
-.app-welcome-tile ::deep .ly-mark {
-    width: 34px;
-    height: 42px;
-}
-
-.app-welcome-wordmark {
-    margin-bottom: 14px;
-    font-size: 38px;
-    font-weight: 700;
-    letter-spacing: -0.035em;
-    line-height: 1;
-}
-
-.app-welcome-hero p {
-    max-width: 22ch;
-    margin: 0;
-    font-size: 18px;
-    line-height: 1.45;
-    opacity: 0.85;
-}
-
-.app-btn-light {
-    background: #fff;
-    color: #16161a;
-}
-
-.app-btn-light:active {
-    background: #e9e9ec;
-}
-
-.app-fr ::deep .app-welcome-alert {
-    margin-bottom: 12px;
-}
-
 /* Choose your company */
 .app-picker {
-    padding: max(env(safe-area-inset-top), 14px) 20px 28px;
+    padding: max(env(safe-area-inset-top), 20px) 20px max(env(safe-area-inset-bottom), 28px);
+}
+
+.app-wordmark {
+    margin-bottom: 28px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.2;
 }
 
 .app-title {
-    margin: 8px 0 18px;
+    margin: 0 0 18px;
     font-size: 28px;
     font-weight: 650;
     letter-spacing: -0.02em;
@@ -445,5 +362,4 @@
 }
 
 /* A tablet: the same column, centred. */
-.app-welcome { padding-inline: max(24px, calc((100% - 440px) / 2)); }
 .app-picker, .app-signin-body { padding-inline: max(20px, calc((100% - 440px) / 2)); }
