@@ -13,6 +13,7 @@
 @using Microsoft.AspNetCore.Components.Routing
 @implements IDisposable
 @inject Lanyard.Application.Services.Scheduling.IYoungWorkerService _youngWorkerService
+@inject IJSRuntime JS
 
 <PageTitle>My shifts</PageTitle>
 
@@ -48,36 +49,68 @@
                 that would go over these show as unavailable under Open shifts.
             </FluentMessageBar>
         }
-        <FluentTabs @bind-ActiveTabId="activeTabId">
-            <FluentTab Id="shifts" Header="Upcoming shifts" IconStart="@(new Icons.Regular.Size20.CalendarLtr())">
-                <div class="pt-3">
-                    <MyShiftsList @ref="shiftsList" WeeksAhead="6" />
-                </div>
-            </FluentTab>
-            <FluentTab Id="open" Header="Open shifts" IconStart="@(new Icons.Regular.Size20.PeopleSwap())" DeferredLoading="true">
-                <div class="pt-3">
-                    <OpenShiftsPanel OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" />
-                </div>
-            </FluentTab>
-            <FluentTab Id="hours" Header="My hours" IconStart="@(new Icons.Regular.Size20.Clock())" DeferredLoading="true">
-                <div class="pt-3">
-                    <MyHoursList Weeks="3" />
-                </div>
-            </FluentTab>
-            <FluentTab Id="time-off" Header="Time off" IconStart="@(new Icons.Regular.Size20.CalendarPerson())" DeferredLoading="true">
-                <div class="pt-3">
-                    <MyTimeOffPanel />
-                </div>
-            </FluentTab>
-            <FluentTab Id="availability" Header="Availability" IconStart="@(new Icons.Regular.Size20.CalendarClock())" DeferredLoading="true">
-                <div class="pt-3">
+        @if (Look.IsNew)
+        {
+            @* Three sections, so the row always fits a phone. Hours worked is a row in Shifts and
+               availability is under Time off. A section is drawn the first time it's opened and then
+               kept, so going back to one doesn't load it again. Open shifts is there from the start:
+               the number on its button comes from it. *@
+            <LySegmented TValue="string" Fill="true" Options="@SectionOptions" Value="@Section" ValueChanged="Show"
+                         CountFor="@(x => x == "open" ? openShiftCount : 0)" AriaLabel="My shifts sections" />
+
+            <div class="my-shifts-section" hidden="@(Section != "shifts")">
+                <MyHoursList Weeks="3" Collapsible="true" />
+                <MyShiftsList @ref="shiftsList" WeeksAhead="6" />
+            </div>
+            <div class="my-shifts-section" hidden="@(Section != "open")">
+                <OpenShiftsPanel OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" CountChanged="@(x => openShiftCount = x)" />
+            </div>
+            @if (timeOffOpened)
+            {
+                <div class="my-shifts-section" hidden="@(Section != "time-off")">
+                    <MyTimeOffPanel Loaded="OnTimeOffLoaded" />
                     @if (currentUserId is not null)
                     {
-                        <AvailabilityEditor UserId="@currentUserId" />
+                        <section id="availability" class="my-shifts-availability" aria-labelledby="availability-title">
+                            <AvailabilityEditor UserId="@currentUserId" Heading="Availability" HeadingId="availability-title" />
+                        </section>
                     }
                 </div>
-            </FluentTab>
-        </FluentTabs>
+            }
+        }
+        else
+        {
+            <FluentTabs @bind-ActiveTabId="activeTabId">
+                <FluentTab Id="shifts" Header="Upcoming shifts" IconStart="@(new Icons.Regular.Size20.CalendarLtr())">
+                    <div class="pt-3">
+                        <MyShiftsList @ref="shiftsList" WeeksAhead="6" />
+                    </div>
+                </FluentTab>
+                <FluentTab Id="open" Header="Open shifts" IconStart="@(new Icons.Regular.Size20.PeopleSwap())" DeferredLoading="true">
+                    <div class="pt-3">
+                        <OpenShiftsPanel OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" />
+                    </div>
+                </FluentTab>
+                <FluentTab Id="hours" Header="My hours" IconStart="@(new Icons.Regular.Size20.Clock())" DeferredLoading="true">
+                    <div class="pt-3">
+                        <MyHoursList Weeks="3" />
+                    </div>
+                </FluentTab>
+                <FluentTab Id="time-off" Header="Time off" IconStart="@(new Icons.Regular.Size20.CalendarPerson())" DeferredLoading="true">
+                    <div class="pt-3">
+                        <MyTimeOffPanel />
+                    </div>
+                </FluentTab>
+                <FluentTab Id="availability" Header="Availability" IconStart="@(new Icons.Regular.Size20.CalendarClock())" DeferredLoading="true">
+                    <div class="pt-3">
+                        @if (currentUserId is not null)
+                        {
+                            <AvailabilityEditor UserId="@currentUserId" />
+                        }
+                    </div>
+                </FluentTab>
+            </FluentTabs>
+        }
     </FluentStack>
 </div>
 
@@ -95,17 +128,37 @@
         "availability" => "availability",
         _ => "overview"
     };
+
+    private static readonly IReadOnlyList<(string Value, string Label, string? Icon)> SectionOptions =
+        [("shifts", "Shifts", null), ("open", "Open shifts", null), ("time-off", "Time off", null)];
+
+    // The new look's section for whatever the address (or the classic tabs) asked for.
+    private string Section => activeTabId switch
+    {
+        "open" => "open",
+        "time-off" or "availability" => "time-off",
+        _ => "shifts"
+    };
+
+    private int openShiftCount;
+    private bool timeOffOpened;
     private string? currentUserId;
     private MyShiftsList? shiftsList;
     private bool isYoungWorker;
+
+    // /rota/availability opens Time off at the availability part of it, once what's above it has
+    // loaded and won't push it down any more.
+    private bool timeOffLoaded;
+    private bool showAvailability;
 
     // /rota/time-off opens straight on the Time off tab (it's what the nav's "Time off" link and any
     // "your request was decided" link point at). /rota and /rota/time-off are the same component,
     // so moving between them reuses this instance without re-initialising it - the tab follows the
     // address on every navigation instead. Clicking a tab doesn't navigate, so it never snaps back.
+    // The new look has three sections, so there /rota/availability opens Time off, further down.
     protected override async Task OnInitializedAsync()
     {
-        activeTabId = TabFor(_navigationManager.Uri);
+        Show(TabFor(_navigationManager.Uri));
         _navigationManager.LocationChanged += OnLocationChanged;
 
         Result<string> userId = await _securityService.GetCurrentUserIdAsync();
@@ -120,13 +173,43 @@
         }
     }
 
+    private void Show(string tab)
+    {
+        activeTabId = tab;
+        timeOffOpened |= Section == "time-off";
+        showAvailability = tab == "availability";
+    }
+
+    private void OnTimeOffLoaded() => timeOffLoaded = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Look.IsNew || !showAvailability || !timeOffLoaded || currentUserId is null)
+        {
+            return;
+        }
+
+        showAvailability = false;
+
+        try
+        {
+            await using IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/lySectionNav.js");
+            await module.InvokeVoidAsync("jumpTo", "availability");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit has gone; there's nothing left to scroll.
+        }
+    }
+
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
         string tab = TabFor(e.Location);
 
-        if (tab != activeTabId)
+        // The availability part can be scrolled away from, so its address always goes back to it.
+        if (tab != activeTabId || tab == "availability")
         {
-            activeTabId = tab;
+            Show(tab);
             _ = InvokeAsync(StateHasChanged);
         }
     }

@@ -17,6 +17,7 @@
 @inject IStaffDocumentTypeService _staffDocumentTypeService
 @inject ICompanyFeatureService _companyFeatureService
 @inject IJSRuntime JS
+@inject ILogger<UserEditor> _logger
 
 <PageTitle>@(user?.GetName() ?? "User")</PageTitle>
 
@@ -560,7 +561,8 @@ else
         catch (Exception ex)
         {
             (user.FirstName, user.LastName, user.PhoneNumber) = (firstName, lastName, phone);
-            ToastService.ShowError($"Error updating user: {ex.Message}");
+            _logger.LogError(ex, "Updating user {UserId} failed", user.Id);
+            ToastService.ShowError("Couldn't save the changes. Try again.");
         }
         finally
         {
@@ -593,7 +595,8 @@ else
         }
         catch (Exception ex)
         {
-            ToastService.ShowError($"Error changing password: {ex.Message}");
+            _logger.LogError(ex, "Changing a user's password failed");
+            ToastService.ShowError("Couldn't change the password. Try again.");
         }
         finally
         {

@@ -42,7 +42,7 @@
         {
             <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="24px" Class="mt-2 mb-2" Wrap="true">
                 <FluentText>
-                    Average total time: <strong>@(summary.AverageTotalMinutes.HasValue ? FormatMinutes(summary.AverageTotalMinutes.Value) : "-")</strong>
+                    Average time in sections: <strong>@(summary.AverageTotalMinutes.HasValue ? TrainingDuration.Format(summary.AverageTotalMinutes.Value) : "-")</strong>
                 </FluentText>
                 <FluentText>
                     Completions: <strong>@summary.CompletedCount</strong>
@@ -61,7 +61,7 @@
                             @context.SectionTitle
                         </TemplateColumn>
                         <TemplateColumn Title="Avg. Time">
-                            @FormatMinutes(context.AverageMinutes)
+                            @TrainingDuration.Format(context.AverageMinutes)
                         </TemplateColumn>
                         <TemplateColumn Title="Samples">
                             @context.SampleCount
@@ -168,7 +168,4 @@
 
         isLoading = false;
     }
-
-    private static string FormatMinutes(double minutes) =>
-        minutes < 1 ? $"{Math.Round(minutes * 60)} sec" : $"{Math.Round(minutes)} min";
 }
