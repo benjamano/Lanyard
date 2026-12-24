@@ -77,6 +77,7 @@ public sealed partial class DemoSeeder
         hire.ExpectedChildren = 28;
         hire.ExpectedAdults = 6;
         hire.EatTimeUtc = null;
+        hire.LaserTagTimeUtc = null;
         hire.AllergyNotes = null;
         hire.Notes = "Exclusive use of the arena and play area.";
         hire.TotalPrice = 420m;
@@ -227,7 +228,7 @@ public sealed partial class DemoSeeder
             }
 
             Checklist closing = NewChecklist(companyId, location, "Closing checks", 2,
-                ("Everyone out of the building", null), ("Café equipment off", null), ("Fire doors shut", null), ("Alarm set and doors locked", null));
+                ("Party rooms cleared", null), ("Café equipment off", null), ("Toilets checked", null), ("Till counted", null));
             closing.DueRule = ChecklistDueRule.BeforeClosing;
 
             List<LocationOpeningHours> hours = [.. ctx.LocationOpeningHours.Local.Where(x => x.LocationId == location.Id)];

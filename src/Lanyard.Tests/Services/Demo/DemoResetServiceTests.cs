@@ -392,6 +392,7 @@ public class DemoResetServiceTests
             Company demo = await ctx.Companies.SingleAsync(x => x.Id == demoId);
             demo.ShowPartyNamesOnScreens = true;
             demo.SpeakPartyNamesAloud = true;
+            demo.SeasonalThemeSetting = SeasonalThemeSetting.Off;
             await ctx.SaveChangesAsync();
 
             await AddPartyAndChecklistAsync(ctx, demoId, added.Id, DemoAccounts.StaffUserId, "Visitor");
@@ -411,6 +412,7 @@ public class DemoResetServiceTests
             Company demo = await ctx.Companies.SingleAsync(x => x.Id == demoId);
             Assert.IsFalse(demo.ShowPartyNamesOnScreens);
             Assert.IsFalse(demo.SpeakPartyNamesAloud);
+            Assert.AreEqual(SeasonalThemeSetting.Automatic, demo.SeasonalThemeSetting);
         }
     }
 
@@ -449,6 +451,7 @@ public class DemoResetServiceTests
                 Assert.IsTrue(party.StartUtc >= RotaTime.ToUtc(date, open.OpensAt) && party.EndUtc <= RotaTime.ToUtc(date, open.ClosesAt), $"{which} is outside opening hours.");
                 Assert.IsTrue(party.EatTimeUtc is null || (party.EatTimeUtc > party.StartUtc && party.EatTimeUtc < party.EndUtc), $"{which} eats outside the party.");
                 Assert.IsTrue(party.LaserTagTimeUtc is null || (party.LaserTagTimeUtc >= party.StartUtc && party.LaserTagTimeUtc < party.EndUtc), $"{which} plays outside the party.");
+                Assert.IsTrue(party.HireKind is null || (party.LaserTagTimeUtc is null && party.EatTimeUtc is null), $"{which} is a hire with a party's times.");
                 Assert.IsTrue(party.DepositPaidUtc is null || party.DepositPaidUtc <= clock.UtcNow, $"{which} was paid for in the future.");
                 Assert.IsTrue(party.BalancePaidUtc is null || party.BalancePaidUtc <= clock.UtcNow, $"{which} was paid for in the future.");
                 Assert.IsFalse(booked.Any(x => x.Id != party.Id && x.LocationId == party.LocationId && x.Room == party.Room && x.StartUtc < party.EndUtc && x.EndUtc > party.StartUtc), $"{which} shares its room.");

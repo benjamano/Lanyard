@@ -36,8 +36,10 @@ internal static class DemoDataWiper
         await ctx.ChatConversations.TagWith("Demo wipe: delete all demo ChatConversations rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.ChatSuspensions.TagWith("Demo wipe: delete all demo ChatSuspensions rows").TagWithCallSite().ExecuteDeleteAsync(ct);
 
-        // Checklists (they point at positions and locations, so they go before both). Ticks first:
-        // their foreign key to the run's item is Restrict.
+        // Checklists (they point at positions and locations, so they go before both). Switched off
+        // first: a page a visitor has open makes today's runs for active checklists, and a new run
+        // would block the deletes. Then ticks first: their foreign key to the run's item is Restrict.
+        await ctx.Checklists.TagWith("Demo wipe: switch off the demo checklists so no new runs are made").TagWithCallSite().ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), ct);
         await ctx.ChecklistCompletions.TagWith("Demo wipe: delete all demo ChecklistCompletions rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.ChecklistRunItems.TagWith("Demo wipe: delete all demo ChecklistRunItems rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.ChecklistRuns.TagWith("Demo wipe: delete all demo ChecklistRuns rows").TagWithCallSite().ExecuteDeleteAsync(ct);

@@ -102,6 +102,7 @@ public sealed partial class DemoSeeder(DbContextOptions<ApplicationDbContext> op
         company.BackgroundImageFileId = null;
         company.ShowPartyNamesOnScreens = false;
         company.SpeakPartyNamesAloud = false;
+        company.SeasonalThemeSetting = SeasonalThemeSetting.Automatic;
         company.UpdateDate = Now;
 
         List<int> locationIds = await ctx.Locations.TagWith("Demo reset: ids of the demo company's locations").TagWithCallSite().Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
