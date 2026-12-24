@@ -17,36 +17,44 @@
             <FluentWizardStep Label="Quiz" IconPrevious="@(new Icons.Filled.Size20.QuestionCircle())"
                               IconCurrent="@(new Icons.Filled.Size20.QuestionCircle())"
                               IconNext="@(new Icons.Regular.Size20.QuestionCircle())">
-                @if (Course.Questions.Count == 0)
+                @if (CompletedContent is not null)
+                {
+                    @CompletedContent
+                }
+                else if (Course.Questions.Count == 0)
                 {
                     <FluentText>This course doesn't have a quiz yet.</FluentText>
                 }
                 else
                 {
-                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="24px">
+                    @* Always in the page and never hidden, so a screen reader hears the result when it
+                       arrives. It sits outside the stack so that, while empty, it takes no gap. *@
+                    <div class="quiz-result-host @(quizSubmitted && lastGradeResult is not null ? "has-result" : null)" role="status">
                         @if (quizSubmitted && lastGradeResult is not null)
                         {
                             @if (lastGradeResult.Passed)
                             {
-                                <FluentMessageBar Intent="MessageBarIntent.Success">
+                                <FluentMessageBar Intent="MessageBarIntent.Success" AllowDismiss="false">
                                     You passed with a score of @lastGradeResult.ScorePercent%.
                                 </FluentMessageBar>
                             }
                             else
                             {
-                                <FluentMessageBar Intent="MessageBarIntent.Warning">
+                                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
                                     You scored @lastGradeResult.ScorePercent% - you need @Course.PassMarkPercent% to
                                     pass. Review the marked questions below and try again.
                                 </FluentMessageBar>
                             }
                         }
+                    </div>
 
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="24px">
                         <div class="quiz-progress-host">
                             <FluentText Weight="TextWeight.Semibold">
                                 Question @(currentQuestionIndex + 1) of @Course.Questions.Count
                             </FluentText>
                             <FluentProgressBar Min="0" Max="@Course.Questions.Count"
-                                               Value="@(currentQuestionIndex + 1)" />
+                                               Value="@(currentQuestionIndex + 1)" aria-label="Quiz progress" />
                         </div>
 
                         @{
@@ -54,17 +62,23 @@
                         }
 
                         <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
-                            <FluentStack Orientation="Orientation.Horizontal"
-                                         VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
-                                <FluentText Weight="TextWeight.Semibold">@question.QuestionText</FluentText>
+                            <div class="quiz-question-head">
+                                <span class="quiz-question-text" id="@QuestionElementId(question.Id)">@question.QuestionText</span>
                                 @if (quizSubmitted)
                                 {
-                                    <FluentIcon
-                                    Value="@(WasQuestionCorrect(question.Id) ? (Icon)new Icons.Filled.Size20.CheckmarkCircle() : new Icons.Filled.Size20.DismissCircle())"
-                                    Color="@(WasQuestionCorrect(question.Id) ? Color.Success : Color.Error)" />
+                                    bool wasCorrect = WasQuestionCorrect(question.Id);
+                                    @* The word carries it: the tick and cross differ only by colour and shape. *@
+                                    <span class="quiz-question-mark @(wasCorrect ? "is-correct" : "is-incorrect")">
+                                        <FluentIcon
+                                        Value="@(wasCorrect ? (Icon)new Icons.Filled.Size20.CheckmarkCircle() : new Icons.Filled.Size20.DismissCircle())"
+                                        Color="@(wasCorrect ? Color.Success : Color.Error)" />
+                                        @(wasCorrect ? "Correct" : "Incorrect")
+                                    </span>
                                 }
-                            </FluentStack>
-                            <div class="quiz-option-radio-host">
+                            </div>
+                            @* Keyed by question: one group reused for every question kept the previous
+                               question's ticked option, so a stored answer came back showing nothing picked. *@
+                            <div class="quiz-option-radio-host" role="group" aria-labelledby="@QuestionElementId(question.Id)" @key="question.Id">
                                 <FluentRadioGroup TValue="Guid" Orientation="Orientation.Vertical"
                                                   Value="@GetSelectedOptionId(question.Id)"
                                                   ValueChanged="@((Guid v) => SetSelectedOptionId(question.Id, v))"
@@ -106,7 +120,11 @@
             </div>
             <FluentSpacer />
             <div id="take-course-next-slot">
-                @if (isQuizStep && !onLastQuestion)
+                @if (isQuizStep && CompletedContent is not null)
+                {
+                    @* A finished course ends on its result: nothing to submit, nowhere further to go. *@
+                }
+                else if (isQuizStep && !onLastQuestion)
                 {
                     <FluentButton Appearance="ButtonAppearance.Primary" OnClick="GoToNextQuestion">Next</FluentButton>
                 }
@@ -157,6 +175,19 @@
 
     [Parameter]
     public bool EnableScrollGate { get; set; } = true;
+
+    // Where to open, and which sections have already been read to the end, for someone coming back
+    // to a course they left part way (CourseResume works both out). Read once, when the player starts.
+    [Parameter]
+    public int StartStepIndex { get; set; }
+
+    [Parameter]
+    public IReadOnlyCollection<int>? ReadStepIndexes { get; set; }
+
+    // Set for a course that is already finished: shown on the last step in place of the quiz, with
+    // no Done button, so re-reading it can't submit another attempt.
+    [Parameter]
+    public RenderFragment? CompletedContent { get; set; }
 
     [Parameter, EditorRequired]
     public Func<Dictionary<Guid, Guid>, Task<QuizGradeResult?>> GradeQuizAsync { get; set; } = null!;
@@ -411,6 +442,18 @@
     private void SetSelectedOptionId(Guid questionId, Guid optionId)
     {
         selectedAnswers[questionId] = optionId;
+    }
+
+    private static string QuestionElementId(Guid questionId) => $"quiz-question-{questionId:N}";
+
+    protected override void OnInitialized()
+    {
+        currentWizardStepIndex = Math.Clamp(StartStepIndex, 0, Course.Sections.Count);
+
+        foreach (int index in ReadStepIndexes ?? [])
+        {
+            readSections.Add(index);
+        }
     }
 
     private bool WasQuestionCorrect(Guid questionId) =>
