@@ -1,0 +1,175 @@
+@using Lanyard.App.Help
+
+@* The top of a manager's page in one row. On a phone: the dates shown (or the page's title), "..."
+   for the less-used actions with Help last, and one main button; what the page shows (dates, view,
+   location, filters) opens from the dates or the filter button as a sheet. From 1100px the same
+   filters sit in the row itself. New look only: the classic look keeps its own header.
+
+   The filters are drawn once and lanyard-ui.css places them, so they are never on the page twice. *@
+
+<header class="ly-bar @(Period is null ? null : "ly-bar--period") @Class">
+    @if (OnPrevious.HasDelegate)
+    {
+        <LyButton Class="ly-bar-previous" Icon="chevron-left" AriaLabel="@PreviousLabel" Title="@PreviousLabel" Disabled="@PreviousDisabled" OnClick="@OnPrevious" />
+    }
+
+    <div class="ly-bar-title">
+        <h1 class="ly-page-title" data-bar-title="@(Period is null ? Name : $"{Name}, {Period}")">
+            @if (Period is null)
+            {
+                @Name
+            }
+            else
+            {
+                <span class="ly-sr-only">@Name, </span>
+                @if (View is null)
+                {
+                    <span>@(PeriodLong ?? Period)</span>
+                }
+                else
+                {
+                    <button type="button" class="ly-bar-period" popovertarget="@_viewId">
+                        <span class="ly-bar-period-text">
+                            <span class="ly-bar-period-dates">@Period</span>
+                            @if (Place is not null)
+                            {
+                                <span class="ly-bar-period-place"><span class="ly-sr-only">, </span>@Place</span>
+                            }
+                        </span>
+                        @if (Filtered)
+                        {
+                            <span class="ly-bar-dot"></span>
+                            <span class="ly-sr-only">, filtered</span>
+                        }
+                        <LyIcon Name="chevron-down" Size="16" />
+                    </button>
+                    <span class="ly-bar-period-long">@(PeriodLong ?? Period)</span>
+                }
+            }
+        </h1>
+        @if (Count is int count and > 0)
+        {
+            <span class="ly-bar-count">@count</span>
+        }
+    </div>
+
+    @if (OnNext.HasDelegate)
+    {
+        <LyButton Class="ly-bar-next" Icon="chevron-right" AriaLabel="@NextLabel" Title="@NextLabel" Disabled="@NextDisabled" OnClick="@OnNext" />
+    }
+
+    @if (Under is not null)
+    {
+        <div class="ly-bar-under">@Under</div>
+    }
+
+    @if (View is not null)
+    {
+        @if (Period is null)
+        {
+            <button type="button" class="ly-btn ly-btn--icon ly-bar-filter" popovertarget="@_viewId" aria-label="@(Filtered ? "Filter, in use" : "Filter")" title="Filter">
+                <LyIcon Name="list-filter" Size="16" />
+                @if (Filtered)
+                {
+                    <span class="ly-bar-dot"></span>
+                }
+            </button>
+        }
+        <div class="ly-bar-pop ly-bar-view" id="@_viewId" popover="auto" role="group" aria-label="@ViewTitle" data-ly-no-pull>
+            <div class="ly-bar-sheet">
+                <h2 class="ly-bar-sheet-title">@ViewTitle</h2>
+                @View
+                <button type="button" class="ly-btn ly-btn--primary ly-bar-done" popovertarget="@_viewId" popovertargetaction="hide"><span class="ly-btn-label">Done</span></button>
+            </div>
+        </div>
+    }
+
+    <div class="ly-bar-actions">
+        @if (HasMore)
+        {
+            <button type="button" class="ly-btn ly-btn--icon ly-bar-more" popovertarget="@_moreId" aria-label="More" title="More">
+                <LyIcon Name="ellipsis" Size="16" />
+            </button>
+            <div class="ly-bar-pop ly-bar-menu" id="@_moreId" popover="auto" role="group" aria-label="More" data-ly-no-pull>
+                <div class="ly-bar-sheet">
+                    @More
+                    @if (HelpArea is not null)
+                    {
+                        <LyBarItem Icon="circle-question-mark" Label="Help" Href="@HelpRegistry.Get(HelpArea).UrlFor(HelpTopic)" />
+                    }
+                </div>
+            </div>
+        }
+        @if (Extra is not null)
+        {
+            <div class="ly-bar-extra">@Extra</div>
+        }
+        @if (MainLabel is not null)
+        {
+            <LyButton Class="ly-bar-main" Variant="LyVariant.Primary" Icon="@MainIcon" Disabled="@MainDisabled" Href="@MainHref"
+                      AriaLabel="@MainLabel" OnClick="@OnMain">
+                <span class="ly-bar-main-long">@MainLabel</span>
+                <span class="ly-bar-main-short">@(MainShort ?? MainLabel)</span>
+            </LyButton>
+        }
+    </div>
+</header>
+
+@code {
+    /// <summary>The page's name. The title itself, unless the page shows a period.</summary>
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    /// <summary>The dates shown, short enough for a phone ("4 – 10 Jan"). Makes them the title.</summary>
+    [Parameter] public string? Period { get; set; }
+
+    /// <summary>The dates written out for a wide screen.</summary>
+    [Parameter] public string? PeriodLong { get; set; }
+
+    /// <summary>A small line under the dates on a phone, usually the location.</summary>
+    [Parameter] public string? Place { get; set; }
+
+    /// <summary>A number beside the title, such as how many are waiting. Nothing is drawn for 0.</summary>
+    [Parameter] public int? Count { get; set; }
+
+    [Parameter] public EventCallback OnPrevious { get; set; }
+    [Parameter] public EventCallback OnNext { get; set; }
+    [Parameter] public string PreviousLabel { get; set; } = "Previous";
+    [Parameter] public string NextLabel { get; set; } = "Next";
+    [Parameter] public bool PreviousDisabled { get; set; }
+    [Parameter] public bool NextDisabled { get; set; }
+
+    /// <summary>What the page shows: dates, a view switch, location, filters. Give each control a label;
+    /// on a wide screen the label is kept for screen readers only.</summary>
+    [Parameter] public RenderFragment? View { get; set; }
+
+    /// <summary>Whether a filter is on, so the closed sheet isn't hiding it.</summary>
+    [Parameter] public bool Filtered { get; set; }
+
+    /// <summary>One row under the bar on a phone, beside the title on a wide screen: a page's own two
+    /// or three sections, or a search box.</summary>
+    [Parameter] public RenderFragment? Under { get; set; }
+
+    /// <summary>LyBarItems for the "..." menu. Help is added after them from HelpArea.</summary>
+    [Parameter] public RenderFragment? More { get; set; }
+    [Parameter] public string? HelpArea { get; set; }
+    [Parameter] public string? HelpTopic { get; set; }
+
+    /// <summary>One more button, on a wide screen only. Give the menu a NarrowOnly LyBarItem for it.</summary>
+    [Parameter] public RenderFragment? Extra { get; set; }
+
+    [Parameter] public string? MainLabel { get; set; }
+    [Parameter] public string? MainShort { get; set; }
+    [Parameter] public string? MainIcon { get; set; }
+    [Parameter] public string? MainHref { get; set; }
+    [Parameter] public bool MainDisabled { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnMain { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    private readonly string _viewId = $"ly-bar-view-{Guid.NewGuid():N}";
+    private readonly string _moreId = $"ly-bar-more-{Guid.NewGuid():N}";
+
+    private bool HasMore => More is not null || HelpArea is not null;
+
+    private string ViewTitle => Period is null ? "Filter" : "View";
+}

@@ -124,21 +124,16 @@
 
 /* Preview look ------------------------------------------------------------------------------ */
 
-.requests-filterbar {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px 24px;
-    flex-wrap: wrap;
-}
-
-.requests-filterbar ::deep fluent-field {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
 html[data-look="new"] .requests-page {
     gap: 18px;
     padding: 0;
+}
+
+/* The page's own gap is the space under the bar. */
+html[data-look="new"] .requests-page ::deep .ly-bar { margin-bottom: 0; }
+
+@media (max-width: 1099.98px) {
+    html[data-look="new"] .requests-page ::deep .ly-bar { margin-bottom: -8px; }
 }
 
 html[data-look="new"] .request-card {

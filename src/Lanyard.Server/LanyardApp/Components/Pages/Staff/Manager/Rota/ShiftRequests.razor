@@ -20,30 +20,16 @@
 <div class="requests-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader Summary="@NewLookSummary">
-            <Title>Shift requests</Title>
-            <Actions>
-                <HelpButton AreaKey="@HelpRegistry.Rota" Topic="requests" />
-            </Actions>
-        </LyPageHeader>
-
-        <div class="requests-filterbar">
-            @if (locationOptions.Count > 1)
-            {
-                <div class="location-select">
-                    <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                                  AriaLabel="Location" Title="Location" Width="100%" />
-                </div>
-            }
-            @if (review is not null)
-            {
-                <div class="requests-setting">
-                    <FluentSwitch Value="@review.ClaimsNeedApproval" ValueChanged="@SetApprovalAsync"
-                                  Label="Pick-ups and swaps need a manager's approval" />
-                </div>
-            }
-        </div>
+        <LyPageBar Name="Shift requests" Count="@review?.Count" View="@(locationOptions.Count > 1 ? LocationFilter : null)"
+                   HelpArea="@HelpRegistry.Rota" HelpTopic="requests">
+            <More>
+                @if (review is not null)
+                {
+                    <LyBarItem Icon="shield-check" Label="Pick-ups and swaps need a manager's approval" Switch="true"
+                               On="@review.ClaimsNeedApproval" OnChanged="@SetApprovalAsync" />
+                }
+            </More>
+        </LyPageBar>
     }
     else
     {
@@ -212,14 +198,9 @@
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
-    private string? NewLookSummary => review is null
-        ? null
-        : review.Count switch
-        {
-            0 => "Nothing waiting for you.",
-            1 => "1 request waiting for you.",
-            _ => $"{review.Count} requests waiting for you."
-        };
+    private RenderFragment LocationFilter => @<LySelect TItem="TerminalLocationOption" Label="Location" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                                       OptionValue="@(x => x.Id.ToString())" SelectedValue="@locationId?.ToString()"
+                                                       SelectedValueChanged="@OnLocationChanged" />;
 
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
