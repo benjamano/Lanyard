@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
@@ -28,6 +29,7 @@ public class TopScoreTodayBindingSource(ISystemDbContextFactory factory) : IProj
                 .AsNoTracking()
                 .TagWith("Best player score in today's games, for the top score text")
                 .TagWithCallSite()
+                .Include(s => s.GameResult)
                 .Where(s => games.Any(g => g.Id == s.GameResultId))
                 .OrderByDescending(s => s.Score)
                 .ThenBy(s => s.GameResult!.PlayedAtUtc)
@@ -37,6 +39,9 @@ public class TopScoreTodayBindingSource(ISystemDbContextFactory factory) : IProj
             {
                 return Result<string?>.Ok(null);
             }
+
+            Guid clientId = best.GameResult!.ClientId;
+            (await GunNameLookup.LoadAsync(ctx, [clientId], cancellationToken)).Fill(clientId, [best]);
 
             return Result<string?>.Ok($"Today's top score: {GameBindingScope.PlayerLabel(best)} – {best.Score.ToString("N0", GameBindingScope.Uk)}");
         }

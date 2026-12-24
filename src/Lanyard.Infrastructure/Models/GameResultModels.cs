@@ -43,8 +43,8 @@ public class GameResultPlayerScore
     // available from the packet stream, so leaderboards are per-gun.
     public int GunId { get; set; }
 
-    // Always null today: nothing populates a player name anywhere in the pipeline. Carried on the
-    // table from the start so name capture can be added later without a migration.
+    // Always null in the table: nothing captures a player's name. Readers fill it in with the gun's
+    // current name (GunNameLookup), so renaming a gun changes its old scores too.
     public string? PlayerName { get; set; }
 
     public int Score { get; set; }

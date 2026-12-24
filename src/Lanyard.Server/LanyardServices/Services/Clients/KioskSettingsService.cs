@@ -1,4 +1,5 @@
 using Lanyard.Application.Services.ClientReleases;
+using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
@@ -20,6 +21,7 @@ public class KioskSettingsService(
     IClientZoneScoreboardService laser,
     IClientUpdatePolicyService updates,
     IClientReleaseCatalogService releases,
+    IGunNameService gunNames,
     ILogger<KioskSettingsService> logger) : IKioskSettingsService
 {
     public const int MinMusicCacheMb = 50;
@@ -30,6 +32,7 @@ public class KioskSettingsService(
     private readonly IClientZoneScoreboardService _laser = laser;
     private readonly IClientUpdatePolicyService _updates = updates;
     private readonly IClientReleaseCatalogService _releases = releases;
+    private readonly IGunNameService _gunNames = gunNames;
     private readonly ILogger<KioskSettingsService> _logger = logger;
 
     public async Task<Result<KioskSettingsView>> GetAsync(Guid clientId)
@@ -62,6 +65,8 @@ public class KioskSettingsService(
             Result<ClientUpdateTargetDTO> target = await _updates.GetTargetAsync(clientId);
             Result<IReadOnlyList<ClientRelease>> releaseList = await _releases.GetReleasesAsync();
 
+            Result<GunNameSheet> gunNames = await _gunNames.GetForKioskAsync(clientId);
+
             ZoneScoreboardSettings? savedLaser = laserSettings.Data;
             List<ClientAvailableDmxDevice> dmxDevices = [.. dmx.Data ?? []];
 
@@ -86,6 +91,7 @@ public class KioskSettingsService(
                 LaserNetworkCard = string.IsNullOrEmpty(savedLaser?.PreferredDeviceMacAddress) ? null : savedLaser.PreferredDeviceMacAddress,
                 LaserCaptureFilter = savedLaser?.UseCaptureFilter ?? false,
                 LaserPromiscuous = savedLaser?.PromiscuousCapture ?? true,
+                GunNames = gunNames.Data ?? GunNameSheet.None,
                 UpdateRing = client.UpdateRing,
                 PinnedVersion = client.UpdateRing == ClientUpdateRing.Pinned ? client.PinnedClientVersion : null
             };
@@ -113,6 +119,7 @@ public class KioskSettingsService(
                 AudioProblem = audio.IsSuccess ? null : audio.Error,
                 LightingProblem = dmx.IsSuccess ? null : dmx.Error,
                 LaserProblem = !laserSettings.IsSuccess ? laserSettings.Error : networkCards.IsSuccess ? null : networkCards.Error,
+                GunNamesProblem = gunNames.IsSuccess ? null : gunNames.Error,
                 UpdatesProblem = !target.IsSuccess ? target.Error : releaseList.IsSuccess ? null : releaseList.Error
             });
         }
@@ -169,8 +176,22 @@ public class KioskSettingsService(
             }
         }
 
+        // Before the location, as they are the names of the guns where the kiosk is now.
+        await PartAsync("Gun names", now with { GunNames = wanted.GunNames },
+            async () => ErrorOf(await _gunNames.SaveAsync(clientId, saved.GunNames, wanted.GunNames)));
+
         await PartAsync("Location", now with { LocationId = wanted.LocationId },
-            async () => ErrorOf(await _clients.SetClientLocationAsync(clientId, wanted.LocationId)));
+            async () =>
+            {
+                string? error = ErrorOf(await _clients.SetClientLocationAsync(clientId, wanted.LocationId));
+
+                if (error is null)
+                {
+                    _gunNames.KioskMoved();
+                }
+
+                return error;
+            });
 
         await PartAsync("Party room", now with { PartyRoom = wanted.PartyRoom },
             async () => ErrorOf(await _clients.SetClientPartyRoomAsync(clientId, wanted.PartyRoom)));
@@ -345,6 +366,12 @@ public class KioskSettingsService(
             {
                 errors[nameof(KioskSettingsValues.LaserDestinationIp)] = "Enter an IP address, like 192.168.0.255.";
             }
+        }
+
+        // The page says which guns and why, from the same rules.
+        if (wanted.GunNames != saved.GunNames && GunNameRules.Problems(wanted.GunNames.Guns).Count > 0)
+        {
+            errors[nameof(KioskSettingsValues.GunNames)] = "Check the gun names.";
         }
 
         if (wanted.UpdateRing == ClientUpdateRing.Pinned

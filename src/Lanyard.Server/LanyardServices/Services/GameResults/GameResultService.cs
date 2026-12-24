@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
@@ -127,6 +128,12 @@ public class GameResultService(
                 .ToListAsync();
 
             List<RecentGameDTO> recentGames = [.. games.Select(ToRecentGame)];
+            GunNameLookup names = await GunNameLookup.LoadAsync(ctx, [clientId]);
+
+            foreach (RecentGameDTO game in recentGames)
+            {
+                game.WinningGunName = game.WinningGunId is int gunId ? names.NameOf(clientId, gunId) : null;
+            }
 
             return Result<IReadOnlyList<RecentGameDTO>>.Ok(recentGames);
         }
@@ -255,19 +262,33 @@ public class GameResultService(
                 ? query.OrderByDescending(x => x.Accuracy).ThenByDescending(x => x.Score)
                 : query.OrderByDescending(x => x.Score).ThenByDescending(x => x.Accuracy);
 
-            List<HallOfFameEntryDTO> entries = await orderedQuery
+            var rows = await orderedQuery
                 .ThenByDescending(x => x.GameResult!.PlayedAtUtc)
                 .Take(take)
-                .Select(x => new HallOfFameEntryDTO
+                .Select(x => new
                 {
-                    GunId = x.GunId,
-                    PlayerName = x.PlayerName,
-                    Score = x.Score,
-                    Accuracy = x.Accuracy,
-                    Team = x.Team,
-                    PlayedAtUtc = x.GameResult!.PlayedAtUtc
+                    x.GameResult!.ClientId,
+                    Entry = new HallOfFameEntryDTO
+                    {
+                        GunId = x.GunId,
+                        PlayerName = x.PlayerName,
+                        Score = x.Score,
+                        Accuracy = x.Accuracy,
+                        Team = x.Team,
+                        PlayedAtUtc = x.GameResult.PlayedAtUtc
+                    }
                 })
                 .ToListAsync();
+
+            // By today's names, so a correction shows on old scores too.
+            GunNameLookup names = await GunNameLookup.LoadAsync(ctx, rows.Select(x => x.ClientId));
+
+            foreach (var row in rows)
+            {
+                row.Entry.PlayerName ??= names.NameOf(row.ClientId, row.Entry.GunId);
+            }
+
+            List<HallOfFameEntryDTO> entries = [.. rows.Select(x => x.Entry)];
 
             return Result<IReadOnlyList<HallOfFameEntryDTO>>.Ok(entries);
         }

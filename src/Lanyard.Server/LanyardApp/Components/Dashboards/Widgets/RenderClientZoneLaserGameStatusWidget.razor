@@ -51,7 +51,7 @@
                                     else if (game.WinningGunId is int gunId)
                                     {
                                         <FluentIcon Value="@(new Icons.Regular.Size16.Trophy())" />
-                                        <span>Gun @gunId won</span>
+                                        <span>@GunLabel.For(gunId, game.WinningGunName) won</span>
                                     }
                                     else
                                     {

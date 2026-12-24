@@ -1,3 +1,4 @@
+using Lanyard.Tests.Services.LaserGuns;
 using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
@@ -104,7 +105,7 @@ public class SignalRControlHubGameCaptureTests
             Mock.Of<IKioskHealthService>(),
             Mock.Of<IAudioClipPlaybackService>(),
             new KioskFleetEventBus(),
-            new LaserGameStatusIngestService(statusStore, automationEngineService, gameResultServiceMock.Object, new PacketCaptureStore(TimeProvider.System), NullLogger<LaserGameStatusIngestService>.Instance),
+            new LaserGameStatusIngestService(statusStore, automationEngineService, gameResultServiceMock.Object, new PacketCaptureStore(TimeProvider.System), NoGunNames.Instance, NullLogger<LaserGameStatusIngestService>.Instance),
             new PacketCaptureStore(TimeProvider.System))
         {
             Context = hubCallerContextMock.Object

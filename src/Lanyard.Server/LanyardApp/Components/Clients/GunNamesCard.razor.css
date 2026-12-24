@@ -1,0 +1,42 @@
+.gun-names {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px 32px;
+}
+
+/* Reads down each column, so gun 2 is under gun 1. */
+@media (min-width: 768px) {
+    .gun-names {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(var(--rows), auto);
+        grid-auto-flow: column;
+    }
+}
+
+.gun-name {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    align-content: start;
+    gap: 0 12px;
+}
+
+.gun-name > label {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    height: 38px;
+    font-size: var(--ly-text-md);
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    color: var(--ly-text);
+}
+
+.gun-name > .ly-hint {
+    grid-column: 2;
+    margin-top: 4px;
+}
+
+.gun-names-add {
+    margin-top: 16px;
+    padding-left: 40px;
+}

@@ -160,6 +160,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<MusicSchedule> MusicSchedules { get; set; }
         public DbSet<MusicDaypart> MusicDayparts { get; set; }
         public DbSet<LocationOpeningHours> LocationOpeningHours { get; set; }
+        public DbSet<LaserGun> LaserGuns { get; set; }
         public DbSet<AudioClip> AudioClips { get; set; }
         public DbSet<AudioClipPlay> AudioClipPlays { get; set; }
         public DbSet<AudioClipSchedule> AudioClipSchedules { get; set; }
@@ -765,6 +766,17 @@ namespace Lanyard.Infrastructure.DataAccess
             // deactivated, never deleted, so Restrict never actually blocks anything.
             modelBuilder.Entity<ShiftTemplate>()
                 .HasIndex(x => new { x.LocationId, x.DayOfWeek });
+
+            // One row per gun: clearing a name turns it off, and naming the gun again reuses it.
+            modelBuilder.Entity<LaserGun>()
+                .HasIndex(x => new { x.LocationId, x.GunNumber })
+                .IsUnique();
+
+            modelBuilder.Entity<LaserGun>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<ShiftTemplate>()
                 .HasOne(x => x.Location)

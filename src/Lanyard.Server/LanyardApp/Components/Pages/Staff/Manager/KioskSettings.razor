@@ -199,45 +199,49 @@
         </LySection>
 
         <LySection Id="@Laser" Label="Laser tag" Icon="@(new Icons.Regular.Size16.Flash())" Deferred="true">
-            <LyCard Title="Laser tag">
-                @if (_view.LaserProblem is not null)
-                {
-                    <LyAlert Tone="LyTone.Danger" Title="Couldn't load the laser tag settings">@_view.LaserProblem</LyAlert>
-                }
-                else
-                {
-                    <div class="ly-settings-fields">
-                        <LyTextField Label="Source IP" Placeholder="192.168.0.10" inputmode="decimal" Value="@_values.LaserSourceIp" Error="@ErrorFor(nameof(KioskSettingsValues.LaserSourceIp))"
-                                     ValueChanged="@(v => Set(_values with { LaserSourceIp = v?.Trim() ?? string.Empty }))" />
-                        <LyTextField Label="Destination IP" Placeholder="192.168.0.255" inputmode="decimal" Value="@_values.LaserDestinationIp" Error="@ErrorFor(nameof(KioskSettingsValues.LaserDestinationIp))"
-                                     ValueChanged="@(v => Set(_values with { LaserDestinationIp = v?.Trim() ?? string.Empty }))" />
-                        <LySelect TItem="KioskSettingsOption" Label="Network card" Items="@_view.NetworkCards" Placeholder="Choose a network card"
-                                  OptionValue="@(x => x.Id)" OptionText="@(x => x.IsMissing ? $"{x.Name} (not found)" : x.Name)"
-                                  SelectedValue="@_values.LaserNetworkCard"
-                                  SelectedValueChanged="@(v => Set(_values with { LaserNetworkCard = v }))"
-                                  Hint="@(_view.NetworkCards.Count == 0 ? "This kiosk hasn't reported any network cards." : null)" />
-                    </div>
-                    <div class="kiosk-switches">
-                        <LyCheckbox Switch="true" Label="Only read laser game traffic (capture filter)" Value="@_values.LaserCaptureFilter"
-                                    ValueChanged="@(v => Set(_values with { LaserCaptureFilter = v }))" />
-                        @if (_values.LaserCaptureFilter)
-                        {
-                            string? filter = CaptureFilterBuilder.Build([_values.LaserSourceIp], _values.LaserDestinationIp);
+            <div class="kiosk-stack">
+                <GunNamesCard Value="@_values.GunNames" OnChange="@((Func<GunNameSheet, GunNameSheet> change) => Set(_values! with { GunNames = change(_values!.GunNames) }))" Problem="@_view.GunNamesProblem"
+                              Moving="@(_values.LocationId != _saved.LocationId)" ShowErrors="@_showGunErrors" OnChooseLocation="@(() => _section = General)" />
+                <LyCard Title="Connection">
+                    @if (_view.LaserProblem is not null)
+                    {
+                        <LyAlert Tone="LyTone.Danger" Title="Couldn't load the laser tag settings">@_view.LaserProblem</LyAlert>
+                    }
+                    else
+                    {
+                        <div class="ly-settings-fields">
+                            <LyTextField Label="Source IP" Placeholder="192.168.0.10" inputmode="decimal" Value="@_values.LaserSourceIp" Error="@ErrorFor(nameof(KioskSettingsValues.LaserSourceIp))"
+                                         ValueChanged="@(v => Set(_values with { LaserSourceIp = v?.Trim() ?? string.Empty }))" />
+                            <LyTextField Label="Destination IP" Placeholder="192.168.0.255" inputmode="decimal" Value="@_values.LaserDestinationIp" Error="@ErrorFor(nameof(KioskSettingsValues.LaserDestinationIp))"
+                                         ValueChanged="@(v => Set(_values with { LaserDestinationIp = v?.Trim() ?? string.Empty }))" />
+                            <LySelect TItem="KioskSettingsOption" Label="Network card" Items="@_view.NetworkCards" Placeholder="Choose a network card"
+                                      OptionValue="@(x => x.Id)" OptionText="@(x => x.IsMissing ? $"{x.Name} (not found)" : x.Name)"
+                                      SelectedValue="@_values.LaserNetworkCard"
+                                      SelectedValueChanged="@(v => Set(_values with { LaserNetworkCard = v }))"
+                                      Hint="@(_view.NetworkCards.Count == 0 ? "This kiosk hasn't reported any network cards." : null)" />
+                        </div>
+                        <div class="kiosk-switches">
+                            <LyCheckbox Switch="true" Label="Only read laser game traffic (capture filter)" Value="@_values.LaserCaptureFilter"
+                                        ValueChanged="@(v => Set(_values with { LaserCaptureFilter = v }))" />
+                            @if (_values.LaserCaptureFilter)
+                            {
+                                string? filter = CaptureFilterBuilder.Build([_values.LaserSourceIp], _values.LaserDestinationIp);
 
-                            @if (filter is null)
-                            {
-                                <LyAlert Tone="LyTone.Warning">The source or destination IP isn't a valid address, so the kiosk reads all traffic.</LyAlert>
+                                @if (filter is null)
+                                {
+                                    <LyAlert Tone="LyTone.Warning">The source or destination IP isn't a valid address, so the kiosk reads all traffic.</LyAlert>
+                                }
+                                else
+                                {
+                                    <code class="kiosk-filter">@filter</code>
+                                }
                             }
-                            else
-                            {
-                                <code class="kiosk-filter">@filter</code>
-                            }
-                        }
-                        <LyCheckbox Switch="true" Label="Read traffic sent to other machines (promiscuous mode)" Value="@_values.LaserPromiscuous"
-                                    ValueChanged="@(v => Set(_values with { LaserPromiscuous = v }))" />
-                    </div>
-                }
-            </LyCard>
+                            <LyCheckbox Switch="true" Label="Read traffic sent to other machines (promiscuous mode)" Value="@_values.LaserPromiscuous"
+                                        ValueChanged="@(v => Set(_values with { LaserPromiscuous = v }))" />
+                        </div>
+                    }
+                </LyCard>
+            </div>
         </LySection>
 
         <LySection Id="@Updates" Label="Updates" Icon="@(new Icons.Regular.Size16.ArrowDownload())" Deferred="true">
@@ -281,6 +285,7 @@
         [nameof(KioskSettingsValues.MusicCacheMb)] = Music,
         [nameof(KioskSettingsValues.LaserSourceIp)] = Laser,
         [nameof(KioskSettingsValues.LaserDestinationIp)] = Laser,
+        [nameof(KioskSettingsValues.GunNames)] = Laser,
         [nameof(KioskSettingsValues.PinnedVersion)] = Updates
     };
 
@@ -299,6 +304,9 @@
     private string? _section = General;
     private bool _saving;
     private int _saves;
+
+    // From a save that found something wrong until one that doesn't, so fixing one gun shows straight away.
+    private bool _showGunErrors;
 
     // Whether it's connected and has a camera, kept up to date while the page is open.
     private ClientConnectedWithCapabilitiesDTO? _kiosk;
@@ -443,7 +451,7 @@
         KioskSettingsView read = result.Data!;
 
         // Part of it couldn't be read, so those boxes are blank: keep the last one.
-        if ((read.AudioProblem ?? read.LightingProblem ?? read.LaserProblem) is not null)
+        if ((read.AudioProblem ?? read.LightingProblem ?? read.LaserProblem ?? read.GunNamesProblem) is not null)
         {
             return;
         }
@@ -484,6 +492,7 @@
         _view = result.Data!;
         _saved = _values = _view.Values;
         _errors = new Dictionary<string, string>();
+        _showGunErrors = false;
 
         await LoadRoomsAsync();
     }
@@ -535,6 +544,7 @@
     {
         _values = _saved;
         _errors = new Dictionary<string, string>();
+        _showGunErrors = false;
     }
 
     private async Task SaveAsync()
@@ -546,6 +556,7 @@
 
         _saving = true;
         _saves++;
+        int? locationId = _saved!.LocationId;
 
         try
         {
@@ -553,6 +564,7 @@
             KioskSettingsSaveResult result = await _kioskSettings.SaveAsync(ClientId, _view!, _saved!, _values!);
 
             _errors = result.FieldErrors;
+            _showGunErrors = _errors.ContainsKey(nameof(KioskSettingsValues.GunNames));
 
             if (_errors.Count > 0)
             {
@@ -569,7 +581,8 @@
             // Nothing typed since, so the boxes show what was saved, hidden ones included.
             if (result.Problems.Count == 0 && _values == _checked)
             {
-                _values = result.Saved;
+                // Guns added but not named yet aren't saved, so they stay as they are here.
+                _values = result.Saved with { GunNames = _values!.GunNames };
             }
 
             _saved = result.Saved;
@@ -590,6 +603,12 @@
         finally
         {
             _saving = false;
+        }
+
+        // Its guns are the new location's now.
+        if (_saved.LocationId != locationId)
+        {
+            await RereadAsync();
         }
     }
 
