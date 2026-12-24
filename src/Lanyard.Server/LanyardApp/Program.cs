@@ -51,6 +51,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Reflection;
 using System.Security.Claims;
+using Lanyard.App.Components.Clients;
 using Lanyard.App.Services;
 using Lanyard.App.Services.Undo;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -192,6 +193,8 @@ builder.Services.AddScoped<IPacketRecordingUploadService, PacketRecordingUploadS
 builder.Services.AddScoped<ILaserGameStatusIngestService, LaserGameStatusIngestService>();
 builder.Services.AddScoped<IKioskHealthService, KioskHealthService>();
 builder.Services.AddScoped<IKioskClientListService, KioskClientListService>();
+builder.Services.AddScoped<IKioskSettingsService, KioskSettingsService>();
+builder.Services.AddScoped<IKioskActions, KioskActions>();
 builder.Services.AddScoped<IKioskOfflineManifestService, KioskOfflineManifestService>();
 builder.Services.Configure<KioskHealthOptions>(builder.Configuration.GetSection(KioskHealthOptions.SectionName));
 builder.Services.AddScoped<IProjectionProgramService, ProjectionProgramService>();

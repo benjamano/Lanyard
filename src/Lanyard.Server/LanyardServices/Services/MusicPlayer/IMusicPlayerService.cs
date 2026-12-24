@@ -125,6 +125,6 @@ public interface IMusicPlayerService
     /// </summary>
     bool IsPlaylistLoaded(Guid clientId, Guid playlistId);
     Task<Result<bool>> Seek(Guid clientId, double positionSeconds);
-    Task GetCachedSongsAsync(Guid clientId);
+    Task<Result<bool>> GetCachedSongsAsync(Guid clientId);
     Task<Result<bool>> SetVolume(Guid clientId, int volume, MusicCommandSource source = MusicCommandSource.Manual);
 }

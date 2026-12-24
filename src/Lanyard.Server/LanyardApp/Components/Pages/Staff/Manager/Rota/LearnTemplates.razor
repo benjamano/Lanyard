@@ -1,0 +1,446 @@
+@page "/manage/rota/templates/learn"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.StaffScheduling)]
+
+@using Lanyard.App.Components.Rota
+@using Lanyard.Application.Services.Scheduling
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.Enum
+
+@implements IDisposable
+
+@inject ITemplateLearningService _learningService
+
+@* Shift templates learned from the published rota, in the new look. The classic look does this in a
+   window (LearnTemplatesDialog), so there this address goes to Shift templates. *@
+
+<PageTitle>Learn from past rota</PageTitle>
+
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Context><a class="lt-back ly-back" href="@TemplatesLink"><LyIcon Name="arrow-left" Size="14" />Shift templates</a></Context>
+        <Title>Learn from past rota</Title>
+        <Actions><HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" /></Actions>
+    </LyPageHeader>
+
+    <LyLeaveGuard Dirty="@HasEdits" When="@(() => HasEdits)" />
+
+    <div class="lt-page" inert="@_saving">
+        @if (_canLearn)
+        {
+            <div class="lt-from">
+                <LySelect TItem="WeeksOption" Class="lt-weeks" Label="Learn from" Items="@_weekOptions" OptionValue="@(x => x.Weeks.ToString())" OptionText="@(x => x.Label)"
+                          SelectedValue="@_weeks.ToString()" SelectedValueChanged="@OnWeeksChangedAsync" disabled="@_learning" />
+                @if (Found is { ShiftsRead: > 0 } read)
+                {
+                    <p class="lt-read" role="status">
+                        @read.ShiftsRead published @(read.ShiftsRead == 1 ? "shift" : "shifts")@(_locationName is null ? null : $" at {_locationName}"),
+                        @PeriodLabel(read).
+                        @if (read.LeftOut > 0)
+                        {
+                            <text>@read.LeftOut happened too rarely to learn from. </text>
+                        }
+                        @if (read.Check is LearnedCheck check)
+                        {
+                            <text>Auto-build would have built @check.ShiftPercent% of them from these templates, and @check.MatchPercent% with the same person. </text>
+                            @if (check.Examples.Count > 0)
+                            {
+                                <button type="button" class="lt-differs" aria-expanded="@(_showExamples ? "true" : "false")" aria-controls="lt-examples"
+                                        @onclick="@(() => _showExamples = !_showExamples)">@(_showExamples ? "Hide where it differs" : "See where it differs")</button>
+                            }
+                        }
+                    </p>
+                }
+            </div>
+        }
+
+        @if (_error is not null)
+        {
+            <LyAlert Tone="LyTone.Danger">@_error</LyAlert>
+        }
+
+        @if (_learning)
+        {
+            <p class="ly-sr-only" role="status">Reading the rota</p>
+            <LySkeleton Shape="LySkeletonShape.Lines" Count="4" Card="true" />
+        }
+        else if (Found is TemplateLearningResult found)
+        {
+            @if (_showExamples && found.Check is LearnedCheck { Examples.Count: > 0 } differs)
+            {
+                <ul class="lt-examples" id="lt-examples">
+                    @foreach (string example in differs.Examples)
+                    {
+                        <li>@example</li>
+                    }
+                </ul>
+            }
+
+            @if (found.Templates.Count == 0 && found.HireStaffing.Count == 0)
+            {
+                <LyCard>
+                    <LyEmptyState Icon="calendar-clock" Title="@(found.ShiftsRead == 0 ? "No published shifts in these weeks" : "No pattern found in these weeks")" />
+                </LyCard>
+            }
+
+            @foreach (IGrouping<DayOfWeek, LearnedTemplate> day in found.Templates.GroupBy(x => x.DayOfWeek))
+            {
+                string name = RotaFormat.Uk.DateTimeFormat.GetDayName(day.Key);
+                List<LearnedTemplate> open = [.. day.Where(LearnedChoices.CanChoose)];
+
+                <section class="ly-card ly-card--flush" aria-label="@name" @key="@name">
+                    @GroupHeader(name, open.Count(_choices.IsChosen), open.Count, on => open.ForEach(x => _choices.Choose(x, on)))
+                    @if (_openGroups.Contains(name))
+                    {
+                        <div class="lt-rows" id="@GroupId(name)">
+                            @foreach (LearnedTemplate template in day)
+                            {
+                                bool together = LearnedChoices.RunsTogether(template, out string? howOften);
+
+                                <label class="lt-row" @key="template.Key">
+                                    <span class="ly-check lt-tick">
+                                        <input type="checkbox" checked="@_choices.IsChosen(template)" disabled="@(!LearnedChoices.CanChoose(template))"
+                                               @onchange="@(e => _choices.Choose(template, e.Value is true))" />
+                                    </span>
+                                    <span class="lt-time">
+                                        @template.StartTime.ToString("HH:mm", RotaFormat.Uk) to @template.EndTime.ToString("HH:mm", RotaFormat.Uk)
+                                        <span class="lt-break">@(template.BreakMinutes > 0 ? $"{template.BreakMinutes} min break" : "No break")</span>
+                                    </span>
+                                    <span class="lt-lines">
+                                        @foreach (LearnedLine line in template.Lines)
+                                        {
+                                            <span class="lt-line">
+                                                <span class="lt-position">@(line.HireOnly ? $"{line.PositionName} for private hires" : $"{line.Headcount} × {line.PositionName}")</span>
+                                                <span class="lt-who">
+                                                    @if (line.Regulars.Count > 0)
+                                                    {
+                                                        <span>@string.Join(", ", line.Regulars.Select(r => r.Name))</span>
+                                                        @(" ")
+                                                    }
+                                                    @if (!together)
+                                                    {
+                                                        <span class="lt-often">@LearnedChoices.HowOften(line, template.DayOfWeek)</span>
+                                                    }
+                                                </span>
+                                            </span>
+                                        }
+                                        @if (template.Status == LearnedStatus.Changed && template.Changes.Count > 0)
+                                        {
+                                            <span class="lt-changes">Changes to “@template.Name”: @string.Join("; ", template.Changes)</span>
+                                        }
+                                    </span>
+                                    <span class="lt-days">@howOften</span>
+                                    <span class="lt-status">
+                                        <LyBadge Tone="@StatusTone(template.Status)">@StatusLabel(template.Status)</LyBadge>
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (found.HireStaffing.Count > 0)
+            {
+                List<LearnedHireStaffing> open = [.. found.HireStaffing.Where(LearnedChoices.CanChoose)];
+
+                <section class="ly-card ly-card--flush" aria-label="@HireGroup" @key="@HireGroup">
+                    @GroupHeader(HireGroup, open.Count(_choices.IsChosen), open.Count, on => open.ForEach(x => _choices.Choose(x, on)))
+                    @if (_openGroups.Contains(HireGroup))
+                    {
+                        <div class="lt-rows" id="@GroupId(HireGroup)">
+                            @foreach (LearnedHireStaffing line in found.HireStaffing)
+                            {
+                                <label class="lt-row lt-row-hire" @key="line.Key">
+                                    <span class="ly-check lt-tick">
+                                        <input type="checkbox" checked="@_choices.IsChosen(line)" disabled="@line.AlreadySet"
+                                               @onchange="@(e => _choices.Choose(line, e.Value is true))" />
+                                    </span>
+                                    <span class="lt-time">@line.HireKind.Label() hire</span>
+                                    <span class="lt-lines"><span class="lt-position">@line.Count extra × @line.PositionName</span></span>
+                                    <span class="lt-days">From @line.HiresSeen @(line.HiresSeen == 1 ? "hire" : "hires")</span>
+                                    <span class="lt-status">
+                                        <LyBadge Tone="@(line.AlreadySet ? LyTone.Neutral : LyTone.Accent)">@(line.AlreadySet ? "Saved" : "New")</LyBadge>
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (found.Suggestions > 0)
+            {
+                <LySaveBar Dirty="true" GuardLeaving="false" Saving="@_saving" OnSave="@SaveAsync"
+                           SaveLabel="@(found.Templates.Any(LearnedChoices.CanChoose) ? "Save templates" : "Save staffing")" DirtyText="@_choices.Summary" />
+            }
+        }
+    </div>
+}
+
+@code {
+    private const string HireGroup = "Private hire staffing";
+
+    private record WeeksOption(int Weeks, string Label);
+
+    private static readonly List<WeeksOption> _weekOptions =
+        [new(4, "The last 4 weeks"), new(8, "The last 8 weeks"), new(12, "The last 12 weeks"), new(26, "The last 6 months")];
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    [SupplyParameterFromQuery(Name = "location")]
+    public int? LocationQuery { get; set; }
+
+    private readonly LearnedChoices _choices = new();
+    private readonly HashSet<string> _openGroups = [];
+    private LocationScope? _scope;
+    private int? _locationId;
+
+    // Only for an Admin with several locations to choose from: anyone else has just the one.
+    private string? _locationName;
+
+    private int _weeks = 8;
+    private bool _canLearn;
+    private bool _learning = true;
+    private bool _saving;
+    private bool _saved;
+    private bool _gone;
+    private bool _showExamples;
+    private string? _error;
+
+    private TemplateLearningResult? Found => _learning ? null : _choices.Result;
+
+    private bool HasEdits => !_saved && _choices.IsEdited;
+
+    private string TemplatesLink => (_locationId ?? LocationQuery) is int id ? $"/manage/rota/templates?location={id}" : "/manage/rota/templates";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Look.IsNew)
+        {
+            _navigationManager.NavigateTo(TemplatesLink, replace: true);
+            return;
+        }
+
+        // Trying Auto-build out on weeks of rota is slow, so it isn't done twice for one visit.
+        if (!RendererInfo.IsInteractive)
+        {
+            return;
+        }
+
+        Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
+
+        if (!scopeResult.IsSuccess || scopeResult.Data is null)
+        {
+            Stop("Couldn't confirm who you are. Reload the page and try again.");
+            return;
+        }
+
+        _scope = scopeResult.Data;
+
+        if (!await ChooseLocationAsync(_scope))
+        {
+            Stop("Couldn't load the locations. Reload the page and try again.");
+            return;
+        }
+
+        if (_locationId is null)
+        {
+            Stop("There are no active locations to set up shift templates for yet.");
+            return;
+        }
+
+        _canLearn = true;
+        await LearnAsync();
+    }
+
+    // Same rule as Shift templates: a Manager looks after the location they signed in under; an Admin
+    // may pick any active one. False when the locations couldn't be read.
+    private async Task<bool> ChooseLocationAsync(LocationScope scope)
+    {
+        if (!scope.IsAdmin)
+        {
+            _locationId = scope.LocationId;
+            return true;
+        }
+
+        Result<List<Location>> result = await _companyLocationService.GetLocationsAsync();
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            return false;
+        }
+
+        List<Location> locations = [.. result.Data.OrderBy(x => x.GetDisplayName())];
+
+        Location? location = locations.FirstOrDefault(x => x.Id == LocationQuery)
+            ?? locations.FirstOrDefault(x => x.Id == scope.LocationId)
+            ?? locations.FirstOrDefault();
+
+        _locationId = location?.Id;
+        _locationName = locations.Count > 1 ? location?.GetDisplayName() : null;
+
+        return true;
+    }
+
+    private void Stop(string error)
+    {
+        _error = error;
+        _learning = false;
+    }
+
+    private async Task OnWeeksChangedAsync(string? value)
+    {
+        if (int.TryParse(value, out int picked) && picked != _weeks)
+        {
+            _weeks = picked;
+            _error = null;
+            await LearnAsync();
+        }
+    }
+
+    private async Task LearnAsync()
+    {
+        if (_scope is null || _locationId is not int location)
+        {
+            return;
+        }
+
+        _learning = true;
+        _showExamples = false;
+        StateHasChanged();
+
+        Result<TemplateLearningResult> learned = await _learningService.LearnAsync(_scope, location, _weeks);
+
+        _choices.Result = learned.Data;
+        _learning = false;
+
+        if (!learned.IsSuccess || learned.Data is null)
+        {
+            // After a save that partly failed, what wasn't saved matters more.
+            _error ??= learned.Error ?? "Couldn't learn from the rota.";
+            return;
+        }
+
+        // The first day is open to show what's in one; the rest are a line each.
+        List<string> groups = [.. learned.Data.Templates.Select(x => RotaFormat.Uk.DateTimeFormat.GetDayName(x.DayOfWeek)).Distinct()];
+
+        if (learned.Data.HireStaffing.Count > 0)
+        {
+            groups.Add(HireGroup);
+        }
+
+        if (groups.Count > 0 && !groups.Any(_openGroups.Contains))
+        {
+            _openGroups.Add(groups[0]);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || _scope is null || _locationId is not int location)
+        {
+            return;
+        }
+
+        if (_choices.ChosenCount == 0)
+        {
+            _toastService.ShowError("Choose at least one to save.");
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+            if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
+            {
+                _error = "Couldn't confirm who you are. Reload the page and try again.";
+                return;
+            }
+
+            Result<int> saved = await _learningService.ApplyAsync(_scope, location, [.. _choices.ChosenTemplates], [.. _choices.ChosenStaffing], actingUser.Data);
+
+            if (!saved.IsSuccess)
+            {
+                // Some may have been saved. Learning again shows which, so they aren't saved twice.
+                _error = saved.Error ?? "Couldn't save the templates.";
+                await LearnAsync();
+                return;
+            }
+
+            // The month's suggestions, if there are any, have now been dealt with.
+            Result<bool> dismissed = await _learningService.DismissSuggestionsAsync(_scope, location, actingUser.Data);
+
+            if (!dismissed.IsSuccess)
+            {
+                _toastService.ShowError(dismissed.Error ?? "Couldn't dismiss the suggestions.");
+            }
+
+            _saved = true;
+            _toastService.ShowSuccess($"Saved {saved.Data} {(saved.Data == 1 ? "suggestion" : "suggestions")}. Try Auto-build on the rota.");
+
+            // Someone who went to another page while it saved stays there.
+            if (!_gone)
+            {
+                _navigationManager.NavigateTo(TemplatesLink);
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    public void Dispose() => _gone = true;
+
+    private void ToggleGroup(string name)
+    {
+        if (!_openGroups.Remove(name))
+        {
+            _openGroups.Add(name);
+        }
+    }
+
+    private static string GroupId(string name) => $"lt-{name.Replace(' ', '-').ToLowerInvariant()}";
+
+    private static string PeriodLabel(TemplateLearningResult read) => RotaDisplayExtensions.RangeLabel(read.From, read.To).Replace(" – ", " to ");
+
+    private static string StatusLabel(LearnedStatus status) => status switch
+    {
+        LearnedStatus.New => "New",
+        LearnedStatus.Changed => "Changed",
+        _ => "Saved"
+    };
+
+    private static LyTone StatusTone(LearnedStatus status) => status switch
+    {
+        LearnedStatus.New => LyTone.Accent,
+        LearnedStatus.Changed => LyTone.Warning,
+        _ => LyTone.Neutral
+    };
+
+    // A day's name with a tick for all of it, how many are chosen, and a button to open or close it.
+    private RenderFragment GroupHeader(string name, int chosen, int total, Action<bool> chooseAll) => __builder =>
+    {
+        bool isOpen = _openGroups.Contains(name);
+
+        <header class="lt-day">
+            <label class="ly-check lt-tick @(chosen > 0 && chosen < total ? "is-some" : null)">
+                <input type="checkbox" checked="@(total > 0 && chosen == total)" disabled="@(total == 0)" aria-label="@($"Choose all of {name}, {chosen} of {total} chosen")"
+                       @onchange="@(e => chooseAll(e.Value is true))" />
+            </label>
+            <h2 class="lt-day-heading">
+                <button type="button" class="lt-toggle" aria-expanded="@(isOpen ? "true" : "false")" aria-controls="@GroupId(name)" @onclick="@(() => ToggleGroup(name))">
+                    <span class="lt-day-name">@name</span>
+                    <span class="lt-count">@(total == 0 ? "All saved" : $"{chosen} of {total}")</span>
+                    <LyIcon Name="@(isOpen ? "chevron-up" : "chevron-down")" Size="16" />
+                </button>
+            </h2>
+        </header>
+    };
+}

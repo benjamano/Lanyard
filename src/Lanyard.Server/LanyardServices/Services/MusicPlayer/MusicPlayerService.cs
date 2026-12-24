@@ -1444,9 +1444,9 @@ public class MusicPlayerService : IMusicPlayerService
         return await SendToClientAsync(clientId, ("Seek", [normalizedSeconds]));
     }
 
-    public async Task GetCachedSongsAsync(Guid clientId)
+    public async Task<Result<bool>> GetCachedSongsAsync(Guid clientId)
     {
-        await SendToClientAsync(clientId, ("GetCachedSongs", []));
+        return await SendToClientAsync(clientId, ("GetCachedSongs", []));
     }
 
     public async Task<Result<bool>> SetVolume(Guid clientId, int volume, MusicCommandSource source = MusicCommandSource.Manual)
