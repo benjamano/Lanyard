@@ -1,0 +1,54 @@
+@* The list of sections itself, shared by LySections and LySectionNav. The list is a popover: on a
+   narrow screen the button opens it from the bottom of the screen, above everything and above any
+   dialog it is in, and the browser does Escape and giving the button its focus back. The popover
+   covers the whole screen and the list sits at the bottom of it, so a tap beside the list closes it
+   (lySectionList.js) and never reaches the page: taps go straight through a popover's ::backdrop. On
+   a wide screen lanyard-ui.css shows the list in place and hides the button. *@
+
+<nav class="ly-section-list @Class" aria-label="@AriaLabel">
+    <button type="button" class="ly-section-pick" popovertarget="@_id">
+        @if (Selected is LySectionItem selected)
+        {
+            @if (selected.Icon is not null)
+            {
+                <FluentIcon Value="@selected.Icon" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+            }
+            <span class="ly-section-pick-label"><span class="ly-sr-only">Section: </span>@selected.Label</span>
+        }
+        else
+        {
+            <span class="ly-section-pick-label">@ButtonLabel</span>
+        }
+        <LyIcon Name="chevrons-up-down" Size="16" />
+    </button>
+    <div class="ly-section-pop" id="@_id" popover="auto" data-ly-no-pull>
+        <div class="ly-section-sheet">
+            @foreach (LySectionItem item in Items)
+            {
+                <button type="button" class="ly-section-item" @key="item.Id"
+                        aria-current="@(item.Id == Current ? "true" : null)" @onclick="@(() => OnChoose.InvokeAsync(item.Id))">
+                    @if (item.Icon is not null)
+                    {
+                        <FluentIcon Value="@item.Icon" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+                    }
+                    <span>@item.Label</span>
+                </button>
+            }
+        </div>
+    </div>
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<LySectionItem> Items { get; set; } = [];
+    [Parameter] public string? Current { get; set; }
+    [Parameter] public EventCallback<string> OnChoose { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "Sections";
+
+    /// <summary>What the button says when no section is the open one.</summary>
+    [Parameter] public string ButtonLabel { get; set; } = "Jump to a section";
+    [Parameter] public string? Class { get; set; }
+
+    private readonly string _id = $"ly-sections-{Guid.NewGuid():N}";
+
+    private LySectionItem? Selected => Current is null ? null : Items.FirstOrDefault(i => i.Id == Current);
+}

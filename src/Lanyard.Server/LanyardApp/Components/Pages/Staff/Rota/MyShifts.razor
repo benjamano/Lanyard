@@ -10,6 +10,8 @@
 @using Lanyard.App.Components.Rota.Claims
 @using Lanyard.App.Components.Rota.CalendarFeed
 @using Lanyard.App.Components.Rota.Availability
+@using Lanyard.App.Components.UI
+@using Lanyard.Infrastructure.DTO.Scheduling
 @using Microsoft.AspNetCore.Components.Routing
 @implements IDisposable
 @inject Lanyard.Application.Services.Scheduling.IYoungWorkerService _youngWorkerService
@@ -56,19 +58,32 @@
                kept, so going back to one doesn't load it again. Open shifts is there from the start:
                the number on its button comes from it. *@
             <LySegmented TValue="string" Fill="true" Options="@SectionOptions" Value="@Section" ValueChanged="Show"
-                         CountFor="@(x => x == "open" ? openShiftCount : 0)" AriaLabel="My shifts sections" />
+                         CountFor="@(x => x == "open" ? market?.ActionableCount ?? 0 : 0)" AriaLabel="My shifts sections" />
 
-            <div class="my-shifts-section" hidden="@(Section != "shifts")">
-                <MyHoursList Weeks="3" Collapsible="true" />
-                <MyShiftsList @ref="shiftsList" WeeksAhead="6" />
+            <div class="my-shifts-section @(showCalendar ? "is-wide" : null)" hidden="@(Section != "shifts")">
+                <div class="my-shifts-view" hidden="@showCalendar">
+                    <div class="my-shifts-view-head">
+                        <h2>@RotaTime.Today(DateTime.UtcNow).ToString("ddd d MMMM", RotaDisplayExtensions.Uk)</h2>
+                        @ViewSwitch
+                    </div>
+                    <MyHoursList Weeks="3" Collapsible="true" />
+                    <MyShiftsList @ref="shiftsList" WeeksAhead="6" OnChanged="@(() => calendar?.ReloadAsync() ?? Task.CompletedTask)" />
+                </div>
+                @if (calendarOpened)
+                {
+                    <div class="my-shifts-view" hidden="@(!showCalendar)">
+                        <ShiftCalendar @ref="calendar" ViewSwitch="@ViewSwitch" OpenShifts="@(market?.OpenShifts ?? [])"
+                                       OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" OnRequestTimeOff="RequestTimeOff" />
+                    </div>
+                }
             </div>
             <div class="my-shifts-section" hidden="@(Section != "open")">
-                <OpenShiftsPanel OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" CountChanged="@(x => openShiftCount = x)" />
+                <OpenShiftsPanel Loaded="OnMarketLoadedAsync" />
             </div>
             @if (timeOffOpened)
             {
                 <div class="my-shifts-section" hidden="@(Section != "time-off")">
-                    <MyTimeOffPanel Loaded="OnTimeOffLoaded" />
+                    <MyTimeOffPanel @ref="timeOffPanel" Loaded="OnTimeOffLoaded" />
                     @if (currentUserId is not null)
                     {
                         <section id="availability" class="my-shifts-availability" aria-labelledby="availability-title">
@@ -140,7 +155,23 @@
         _ => "shifts"
     };
 
-    private int openShiftCount;
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> ViewOptions =
+        [(false, "List", "rows-3"), (true, "Calendar", "calendar")];
+
+    // The new look's shifts can be a list or a month. The choice is kept in this browser.
+    private const string ViewKey = "lanyard.shifts.view";
+
+    private bool showCalendar;
+    private bool calendarOpened;
+    private bool focusViewSwitch;
+    private ShiftCalendar? calendar;
+    private ShiftMarketplace? market;
+
+    private RenderFragment ViewSwitch => __builder =>
+    {
+        <LySegmented TValue="bool" Outlined="true" Options="@ViewOptions" Value="@showCalendar" ValueChanged="SetViewAsync" AriaLabel="View" />
+    };
+
     private bool timeOffOpened;
     private string? currentUserId;
     private MyShiftsList? shiftsList;
@@ -150,6 +181,10 @@
     // loaded and won't push it down any more.
     private bool timeOffLoaded;
     private bool showAvailability;
+
+    // "Request time off" on a day in the calendar: opens Time off with the form on that day.
+    private MyTimeOffPanel? timeOffPanel;
+    private DateOnly? requestDay;
 
     // /rota/time-off opens straight on the Time off tab (it's what the nav's "Time off" link and any
     // "your request was decided" link point at). /rota and /rota/time-off are the same component,
@@ -178,12 +213,104 @@
         activeTabId = tab;
         timeOffOpened |= Section == "time-off";
         showAvailability = tab == "availability";
+        requestDay = null;
     }
 
     private void OnTimeOffLoaded() => timeOffLoaded = true;
 
+    private void RequestTimeOff(DateOnly day)
+    {
+        Show("time-off");
+        requestDay = day;
+    }
+
+    // Open shifts reloads after anything done there and whenever a request at the person's location
+    // changes, such as a manager giving them a shift they asked for. Their own shifts may have
+    // changed with it, so those follow.
+    private async Task OnMarketLoadedAsync(ShiftMarketplace loaded)
+    {
+        bool isFirst = market is null;
+        market = loaded;
+
+        if (isFirst)
+        {
+            return;
+        }
+
+        await (shiftsList?.ReloadAsync() ?? Task.CompletedTask);
+        await (calendar?.ReloadAsync() ?? Task.CompletedTask);
+    }
+
+    private async Task SetViewAsync(bool asCalendar)
+    {
+        if (asCalendar == showCalendar)
+        {
+            return;
+        }
+
+        showCalendar = asCalendar;
+        calendarOpened |= asCalendar;
+        focusViewSwitch = true;
+
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", ViewKey, asCalendar ? "calendar" : "list");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Private browsing or blocked storage: it just isn't remembered.
+        }
+    }
+
+    private async Task RestoreViewAsync()
+    {
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", ViewKey) == "calendar")
+            {
+                showCalendar = true;
+                calendarOpened = true;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // The list is fine.
+        }
+    }
+
+    private async Task FocusViewSwitchAsync()
+    {
+        try
+        {
+            await using IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/shiftCalendar.js");
+            await module.InvokeVoidAsync("focusViewSwitch");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Only where the keyboard carries on from.
+        }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && Look.IsNew)
+        {
+            await RestoreViewAsync();
+        }
+
+        if (focusViewSwitch)
+        {
+            focusViewSwitch = false;
+            await FocusViewSwitchAsync();
+        }
+
+        if (requestDay is DateOnly day && timeOffLoaded && timeOffPanel is not null)
+        {
+            requestDay = null;
+            await timeOffPanel.RequestAsync(day);
+        }
+
         if (!Look.IsNew || !showAvailability || !timeOffLoaded || currentUserId is null)
         {
             return;

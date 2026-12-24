@@ -1,0 +1,32 @@
+@* One section of an LySections. *@
+
+@if (Sections.IsNew)
+{
+    <div class="ly-section-panel" id="@Id" hidden="@(!Sections.IsCurrent(Id))">
+        @if (!Deferred || Sections.IsCurrent(Id))
+        {
+            @ChildContent
+        }
+    </div>
+}
+else
+{
+    <FluentTab Id="@Id" Header="@Label" IconStart="@Icon" DeferredLoading="@Deferred">
+        @ChildContent
+    </FluentTab>
+}
+
+@code {
+    [CascadingParameter] private LySections Sections { get; set; } = default!;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter] public Icon? Icon { get; set; }
+
+    /// <summary>Only draw the content while the section is open.</summary>
+    [Parameter] public bool Deferred { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnParametersSet() => Sections.Add(new LySectionItem(Id, Label, Icon));
+}

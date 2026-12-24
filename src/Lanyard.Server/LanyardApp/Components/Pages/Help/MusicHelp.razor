@@ -7,20 +7,20 @@
 @inject ICompanyFeatureService _companyFeatures
 
 <HelpPage AreaKey="@HelpRegistry.Music">
-    <FluentTab Id="help-player" Header="Music" IconStart="@(new Icons.Regular.Size16.MusicNote2())">
+    <LySection Id="help-player" Label="Music" Icon="@(new Icons.Regular.Size16.MusicNote2())">
         <MusicPlayerHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-schedule" Header="Music schedule" IconStart="@(new Icons.Regular.Size16.CalendarClock())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-schedule" Label="Music schedule" Icon="@(new Icons.Regular.Size16.CalendarClock())" Deferred="true">
         <MusicScheduleHelpTab />
-    </FluentTab>
+    </LySection>
     @if (_audioClipsEnabled)
     {
-        <FluentTab Id="help-clips" Header="Audio clips" IconStart="@(new Icons.Regular.Size16.Speaker2())" DeferredLoading="true">
+        <LySection Id="help-clips" Label="Audio clips" Icon="@(new Icons.Regular.Size16.Speaker2())" Deferred="true">
             <AudioClipsHelpTab />
-        </FluentTab>
-        <FluentTab Id="help-announce" Header="Announce" IconStart="@(new Icons.Regular.Size16.Megaphone())" DeferredLoading="true">
+        </LySection>
+        <LySection Id="help-announce" Label="Announce" Icon="@(new Icons.Regular.Size16.Megaphone())" Deferred="true">
             <AnnounceHelpTab />
-        </FluentTab>
+        </LySection>
     }
 </HelpPage>
 
