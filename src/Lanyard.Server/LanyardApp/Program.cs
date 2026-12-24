@@ -34,6 +34,7 @@ using Lanyard.Application.Services.Tenancy;
 using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.Time;
 using Lanyard.Application.Services.LaserGuns;
+using Lanyard.Application.Services.LaserArena;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Application.Services.Projection.Shows;
@@ -249,6 +250,7 @@ builder.Services.AddScoped<IPartyTemplateService, PartyTemplateService>();
 builder.Services.AddScoped<IPartyDocumentService, PartyDocumentService>();
 builder.Services.AddScoped<IWhatsOnSource, PartyWhatsOnSource>();
 builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
+builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
 builder.Services.AddScoped<IHomeDayService, HomeDayService>();
 
 // Just Step Online booking import. The client drives the login + report by hand, so its HTTP

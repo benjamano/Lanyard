@@ -11,7 +11,7 @@
 @implements IDisposable
 
 <div class="dashboard-grid-container @(PhoneLayout ? null : "no-phone-layout")">
-    <div class="dashboard-grid @(Fit ? "fit-to-screen" : null)" style="@GridStyle">
+    <div class="dashboard-grid @(Fit ? "fit-to-screen" : null) @(IsWholeScreen ? "is-whole-screen" : null)" style="@GridStyle">
         @foreach ((DashboardWidget widget, int phoneOrder) in OrderedWidgets())
         {
             @* @key keeps each widget's component (and its live state) attached to the same widget
@@ -73,6 +73,9 @@
     private bool _watchingGames;
 
     private bool Fit => FitToScreen && PreviewMode;
+
+    // The Arena screen on its own is the whole TV picture, so it goes right to the edges.
+    private bool IsWholeScreen => Fit && VisibleWidgets.Take(2).ToList() is [LaserArenaScreenWidget];
 
     // Checklists resolves the viewer's working location from their open time entry; its service applies that location's feature switch.
     private IEnumerable<DashboardWidget> VisibleWidgets => PreviewMode

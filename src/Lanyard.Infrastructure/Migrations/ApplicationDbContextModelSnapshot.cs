@@ -6096,6 +6096,25 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(9);
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.LaserArenaScreenWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("LaserArenaScreenWidget_ClientId");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("LaserArenaScreenWidget_Period");
+
+                    b.Property<bool>("ShowParties")
+                        .HasColumnType("boolean")
+                        .HasColumnName("LaserArenaScreenWidget_ShowParties");
+
+                    b.HasDiscriminator().HasValue(31);
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.LiveCaptureWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");

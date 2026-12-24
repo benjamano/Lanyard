@@ -575,6 +575,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingCard.ChecklistCardAllowKioskTicking = incomingCard.ChecklistCardAllowKioskTicking;
                     existingCard.ChecklistCardHideWhenDone = incomingCard.ChecklistCardHideWhenDone;
                     break;
+                case LaserArenaScreenWidget existingArena when widget is LaserArenaScreenWidget incomingArena:
+                    existingArena.ClientId = incomingArena.ClientId;
+                    existingArena.Period = incomingArena.Period;
+                    existingArena.ShowParties = incomingArena.ShowParties;
+                    break;
                 case HallOfFameWidget existingHallOfFame when widget is HallOfFameWidget incomingHallOfFame:
                     existingHallOfFame.Period = incomingHallOfFame.Period;
                     existingHallOfFame.ShowTopScore = incomingHallOfFame.ShowTopScore;
@@ -1027,6 +1032,12 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 ChecklistCardAllowKioskTicking = cardWidget.ChecklistCardAllowKioskTicking,
                 ChecklistCardHideWhenDone = cardWidget.ChecklistCardHideWhenDone
             },
+            LaserArenaScreenWidget arenaWidget => new LaserArenaScreenWidget
+            {
+                ClientId = arenaWidget.ClientId,
+                Period = arenaWidget.Period,
+                ShowParties = arenaWidget.ShowParties
+            },
             HallOfFameWidget hallOfFameWidget => new HallOfFameWidget
             {
                 Period = hallOfFameWidget.Period,
@@ -1257,6 +1268,14 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetCard.ChecklistCardChecklistId = sourceCard.ChecklistCardChecklistId;
             targetCard.ChecklistCardAllowKioskTicking = sourceCard.ChecklistCardAllowKioskTicking;
             targetCard.ChecklistCardHideWhenDone = sourceCard.ChecklistCardHideWhenDone;
+            return;
+        }
+
+        if (target is LaserArenaScreenWidget targetArena && source is LaserArenaScreenWidget sourceArena)
+        {
+            targetArena.ClientId = sourceArena.ClientId;
+            targetArena.Period = sourceArena.Period;
+            targetArena.ShowParties = sourceArena.ShowParties;
             return;
         }
 

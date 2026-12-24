@@ -443,5 +443,11 @@ public class ProjectionProgramRunnerGameWaitTests
             add => _inner.OnGameRecorded += value;
             remove => _inner.OnGameRecorded -= value;
         }
+
+        public event Action<Guid>? OnStatusRemoved
+        {
+            add => _inner.OnStatusRemoved += value;
+            remove => _inner.OnStatusRemoved -= value;
+        }
     }
 }
