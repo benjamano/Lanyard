@@ -81,7 +81,7 @@
                                 {
                                     <span class="app-co-logo" aria-hidden="true" style="@($"background:{colour};color:{BrandConstants.ReadableTextOn(colour)}")">@CompanyInitials(company.Name)</span>
                                 }
-                                @* Fixed with no offsets, so it starts where the logo is and grows to fill the screen. *@
+                                @* Starts over the logo and grows to fill the screen. *@
                                 <span class="app-flood" style="@($"background:{colour}")" aria-hidden="true"></span>
                                 <span class="app-co-name">@company.Name</span>
                                 <LyIcon Name="chevron-right" Size="16" Class="app-co-chevron" />
@@ -289,6 +289,10 @@ else
 
     private string _search = string.Empty;
     private int? _flooding;
+
+    // The next step is the same page at the same address, so nothing else puts it back at its top.
+    private bool _scrollToTop;
+
     private string? _floodColour;
 
     // Big lists get a search box; two or three companies don't need one.
@@ -428,6 +432,12 @@ else
     // So the colour is chosen during parameter binding and applied here, where interop is legal.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_scrollToTop)
+        {
+            _scrollToTop = false;
+            await JSRuntime.InvokeVoidAsync("scrollTo", 0, 0);
+        }
+
         // Nothing carried over from prerendering: ask the page for the user agent instead.
         if (IsApp is null)
         {
@@ -534,6 +544,7 @@ else
     private void ChangeCompany()
     {
         _floodColour = null;
+        _scrollToTop = true;
         Navigation.NavigateTo(BuildLoginUrl(null, choosing: true));
     }
 
@@ -541,6 +552,7 @@ else
     private void BackToOpening()
     {
         _search = string.Empty;
+        _scrollToTop = true;
         Navigation.NavigateTo(BuildLoginUrl(null), replace: true);
     }
 
@@ -548,6 +560,7 @@ else
 
     private void SelectCompany(int companyId)
     {
+        _scrollToTop = true;
         Navigation.NavigateTo(BuildLoginUrl(companyId));
     }
 

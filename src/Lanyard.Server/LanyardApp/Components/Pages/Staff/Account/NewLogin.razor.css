@@ -338,6 +338,7 @@
 }
 
 .app-company {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 14px;
@@ -400,14 +401,15 @@
     color: var(--ly-text-3);
 }
 
-/* The colour flood: a circle the size of the logo, fixed in place where the logo sits (no offsets,
-   so it keeps its spot in the row) and scaled up until it covers the screen. */
+/* The colour flood: a circle the size of the logo, placed over it and scaled up until it covers
+   the screen. Placed in its row, so it starts from the logo however far the list has scrolled. */
 .app-flood {
-    position: fixed;
+    position: absolute;
+    top: calc(50% - 23px);
+    left: 12px;
     z-index: 60;
     width: 46px;
     height: 46px;
-    margin-left: -60px;
     border-radius: 50%;
     pointer-events: none;
     transform: scale(0);
