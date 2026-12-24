@@ -6,16 +6,16 @@
 @using Lanyard.App.Components.Help.Checklists
 
 <HelpPage AreaKey="@HelpRegistry.ManageChecklists">
-    <FluentTab Id="help-overview" Header="Overview" IconStart="@(new Icons.Regular.Size16.CheckmarkCircle())">
+    <LySection Id="help-overview" Label="Overview" Icon="@(new Icons.Regular.Size16.CheckmarkCircle())">
         <ChecklistsOverviewHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-setup" Header="Setting up" IconStart="@(new Icons.Regular.Size16.Settings())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-setup" Label="Setting up" Icon="@(new Icons.Regular.Size16.Settings())" Deferred="true">
         <ChecklistsSetupHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-today" Header="Today &amp; history" IconStart="@(new Icons.Regular.Size16.CheckmarkCircle())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-today" Label="Today &amp; history" Icon="@(new Icons.Regular.Size16.CheckmarkCircle())" Deferred="true">
         <ChecklistsTodayHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-readings" Header="Readings history" IconStart="@(new Icons.Regular.Size16.DataTrending())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-readings" Label="Readings history" Icon="@(new Icons.Regular.Size16.DataTrending())" Deferred="true">
         <ChecklistsReadingsHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>
