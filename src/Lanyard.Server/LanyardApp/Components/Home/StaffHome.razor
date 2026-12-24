@@ -78,10 +78,14 @@ else
         }
 
         @* The greeting on the company's colour: the one place on Home that says whose Lanyard this is. *@
-        <section class="home-hero" aria-labelledby="home-greeting">
+        <section class="home-hero @(IsChristmas ? "has-scene" : null)" aria-labelledby="home-greeting">
+            @if (IsChristmas)
+            {
+                <Lanyard.App.Components.Seasonal.ChristmasScene />
+            }
             <div class="home-hero-text">
                 <div class="home-hero-eyebrow">
-                    <span class="ly-num">@_now.ToString("dddd d MMMM")</span>
+                    <span class="ly-num">@DateText</span>
                     @if (_shell.LocationName is not null)
                     {
                         <span>@_shell.LocationName</span>
@@ -318,6 +322,12 @@ else
         < 18 => "Good afternoon",
         _ => "Good evening"
     };
+
+    private bool IsChristmas => _shell.Season == SeasonalTheme.Christmas;
+
+    private string DateText => IsChristmas && _now is { Month: 12, Day: 24 or 25 }
+        ? _now.Day == 24 ? "Christmas Eve" : "Christmas Day"
+        : _now.ToString("dddd d MMMM");
 
     private string? FirstName => string.IsNullOrWhiteSpace(_userName) ? null : _userName.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
 

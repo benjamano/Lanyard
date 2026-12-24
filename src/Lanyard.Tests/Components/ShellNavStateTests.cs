@@ -1,4 +1,5 @@
 using Lanyard.App.Components.Layout.Staff.Shell;
+using Lanyard.Infrastructure.Enum;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -74,5 +75,22 @@ public class ShellNavStateTests
         state.SetBranding(company, displayName, null);
 
         Assert.AreEqual(expected, state.LocationName);
+    }
+
+    [TestMethod]
+    public void SetSeason_TellsTheShellOnlyWhenItChanges()
+    {
+        ShellNavState state = CreateState();
+        int changes = 0;
+        state.Changed += () => changes++;
+
+        state.SetSeason(SeasonalTheme.None);
+        Assert.AreEqual(0, changes);
+
+        state.SetSeason(SeasonalTheme.Christmas);
+        state.SetSeason(SeasonalTheme.Christmas);
+
+        Assert.AreEqual(SeasonalTheme.Christmas, state.Season);
+        Assert.AreEqual(1, changes);
     }
 }
