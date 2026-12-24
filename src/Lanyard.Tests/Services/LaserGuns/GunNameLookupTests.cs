@@ -67,7 +67,7 @@ public class GunNameLookupTests
     }
 
     [TestMethod]
-    public async Task LiveNames_AreKept_UntilClearedOrAMinutePasses()
+    public async Task LiveNames_AreKept_UntilClearedOrAShortWhilePasses()
     {
         GunNameTestData data = await CreateAsync();
         ManualTime time = new();
@@ -83,16 +83,17 @@ public class GunNameLookupTests
         Assert.AreEqual("Hawk", await NameAsync());
 
         await data.RenameAsync(Riverside, 4, "Eagle");
-        time.Now += TimeSpan.FromMinutes(1);
+        time.Now += TimeSpan.FromSeconds(15);
         Assert.AreEqual("Eagle", await NameAsync());
     }
 
     [TestMethod]
-    public async Task LiveNames_WithTheDatabaseDown_KeepTheLastOnes_AndNeverThrow()
+    public async Task LiveNames_WithTheDatabaseDown_KeepTheLastOnes_AndSoonTryAgain()
     {
         GunNameTestData data = await CreateAsync();
+        ManualTime time = new();
         Mock<ISystemDbContextFactory> factory = data.SystemFactory();
-        LiveGunNames live = new(factory.Object, TimeProvider.System, NullLogger<LiveGunNames>.Instance);
+        LiveGunNames live = new(factory.Object, time, NullLogger<LiveGunNames>.Instance);
         await live.ForKioskAsync(data.RiversideKiosk);
 
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("down"));
@@ -100,5 +101,10 @@ public class GunNameLookupTests
 
         Assert.AreEqual("Viper", (await live.ForKioskAsync(data.RiversideKiosk)).NameOf(data.RiversideKiosk, 4));
         Assert.IsNull((await live.ForKioskAsync(data.HarbourKiosk)).NameOf(data.HarbourKiosk, 4));
+
+        factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(data.CreateContext);
+        time.Now += TimeSpan.FromSeconds(5);
+
+        Assert.AreEqual("Cobra", (await live.ForKioskAsync(data.HarbourKiosk)).NameOf(data.HarbourKiosk, 4));
     }
 }

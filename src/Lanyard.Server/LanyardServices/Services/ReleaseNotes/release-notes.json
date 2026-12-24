@@ -1636,7 +1636,8 @@
       "A kiosk PC without the driver for a DMX lighting adapter no longer shows \"Failed to load FTD2XX.DLL\" messages over its show.",
       "The kiosk music and show changes need kiosk client 1.0.55 or later.",
       "On the homepage, See what's inside, Get in touch and the links at the bottom now scroll smoothly to their section. With reduced motion switched on in your device's settings, they still jump straight there.",
-      "The made-up staff in the demo have new names, and the homepage's pictures show them."
+      "The made-up staff in the demo have new names, and the homepage's pictures show them.",
+      "Laser tag guns can have names. An Admin types them on a kiosk's settings page, under Laser tag, and the scoreboard, Hall of Fame, past games, shows and announcements use the name instead of the gun number."
     ]
   }
 ]

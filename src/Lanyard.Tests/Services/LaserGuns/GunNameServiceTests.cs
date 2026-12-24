@@ -124,6 +124,24 @@ public class GunNameServiceTests
     }
 
     [TestMethod]
+    public async Task Save_RefusesTheOldLocationsNames_OnceTheKioskHasMoved()
+    {
+        GunNameTestData data = await CreateAsync();
+        GunNameSheet opened = await SheetAsync(data, data.RiversideKiosk);
+
+        await using (ApplicationDbContext ctx = data.CreateContext())
+        {
+            (await ctx.Clients.FirstAsync(x => x.Id == data.RiversideKiosk)).LocationId = Harbour;
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.IsFalse((await data.Service().SaveAsync(data.RiversideKiosk, opened, opened.With(4, "Hawk"))).IsSuccess);
+
+        await using ApplicationDbContext after = data.CreateContext();
+        Assert.IsFalse(await after.LaserGuns.AnyAsync(x => x.Name == "Hawk"));
+    }
+
+    [TestMethod]
     public async Task Save_ShowsOnTheNextLiveScore()
     {
         GunNameTestData data = await CreateAsync();

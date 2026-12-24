@@ -201,7 +201,7 @@
         <LySection Id="@Laser" Label="Laser tag" Icon="@(new Icons.Regular.Size16.Flash())" Deferred="true">
             <div class="kiosk-stack">
                 <GunNamesCard Value="@_values.GunNames" OnChange="@((Func<GunNameSheet, GunNameSheet> change) => Set(_values! with { GunNames = change(_values!.GunNames) }))" Problem="@_view.GunNamesProblem"
-                              ShowErrors="@_showGunErrors" OnChooseLocation="@(() => _section = General)" />
+                              Moving="@(_values.LocationId != _saved.LocationId)" ShowErrors="@_showGunErrors" OnChooseLocation="@(() => _section = General)" />
                 <LyCard Title="Connection">
                     @if (_view.LaserProblem is not null)
                     {
@@ -581,7 +581,8 @@
             // Nothing typed since, so the boxes show what was saved, hidden ones included.
             if (result.Problems.Count == 0 && _values == _checked)
             {
-                _values = result.Saved;
+                // Guns added but not named yet aren't saved, so they stay as they are here.
+                _values = result.Saved with { GunNames = _values!.GunNames };
             }
 
             _saved = result.Saved;
