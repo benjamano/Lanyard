@@ -13,7 +13,7 @@
 }
 else if (_target is null)
 {
-    <FluentText Class="mt-2">Loading...</FluentText>
+    <FluentText Class="mt-2">Loading…</FluentText>
 }
 else
 {
@@ -40,10 +40,10 @@ else
         }
 
         <div class="client-updates-ring">
-            <FluentRadioGroup TValue="ClientUpdateRing" Orientation="Orientation.Vertical" Label="Which version this PC runs"
+            <FluentRadioGroup TValue="ClientUpdateRing" Orientation="Orientation.Vertical" Label="Which version this kiosk runs"
                               @bind-Value="_ring">
-                <FluentRadio Value="ClientUpdateRing.Stable" Label="Stable: the release that's been approved for every PC (recommended)" />
-                <FluentRadio Value="ClientUpdateRing.Canary" Label="Canary: try each new release on this PC first" />
+                <FluentRadio Value="ClientUpdateRing.Stable" Label="Stable: the release that's been approved for every kiosk (recommended)" />
+                <FluentRadio Value="ClientUpdateRing.Canary" Label="Canary: try each new release on this kiosk first" />
                 <FluentRadio Value="ClientUpdateRing.Pinned" Label="Pinned: stay on one version until changed" />
             </FluentRadioGroup>
         </div>
@@ -54,8 +54,6 @@ else
                           OptionText="@ReleaseOptionLabel" OptionValue="@(x => x.Version)"
                           @bind-Value="_pinnedVersion" Label="Version" Placeholder="Choose a version" Width="100%" />
         }
-
-        <FluentText>@RingExplanation()</FluentText>
 
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" Wrap="true" VerticalGap="8px">
             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
@@ -100,7 +98,7 @@ else
 
         if (!target.IsSuccess)
         {
-            _loadError = $"Couldn't load this PC's update setting: {target.Error}";
+            _loadError = $"Couldn't load this kiosk's update setting: {target.Error}";
             return;
         }
 
@@ -134,14 +132,14 @@ else
 
             if (!result.IsSuccess)
             {
-                _toastService.ShowError(result.Error ?? "Failed to save the update setting.");
+                _toastService.ShowError(result.Error ?? "Couldn't save the update setting.");
                 return;
             }
 
             _target = result.Data!;
 
             _toastService.ShowSuccess(_target.IsOffTarget
-                ? $"Saved. This PC moves to v{_target.TargetVersion} the next time it restarts, or press Update now."
+                ? $"Saved. This kiosk moves to v{_target.TargetVersion} the next time it restarts, or press Update now."
                 : "Saved.");
         }
         finally
@@ -164,11 +162,11 @@ else
             }
             else if (result.Data)
             {
-                _toastService.ShowSuccess("The PC is downloading the update. It restarts by itself when it's done.");
+                _toastService.ShowSuccess("The kiosk is downloading the update. It restarts by itself when it's done.");
             }
             else
             {
-                _toastService.ShowInfo("This PC is already on the version it should be on.");
+                _toastService.ShowInfo("This kiosk is already on the version it should be on.");
             }
         }
         finally
@@ -176,13 +174,6 @@ else
             _checking = false;
         }
     }
-
-    private string RingExplanation() => _ring switch
-    {
-        ClientUpdateRing.Canary => "New releases reach this PC before everyone else, so a problem shows up here first. Pick a PC that is easy to get to if something goes wrong.",
-        ClientUpdateRing.Pinned => "This PC stays on the chosen version, moving back to it if it's on something newer, until you change this.",
-        _ => "This PC updates when a release is approved for every PC."
-    };
 
     private string ReportedHint()
     {
@@ -192,7 +183,7 @@ else
         }
 
         return _reportedAt is DateTime reportedAt
-            ? $"Reported {reportedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("en-GB"))}"
+            ? $"Reported {RotaTime.ToVenueLocal(reportedAt).ToString("d MMM yyyy HH:mm", CultureInfo.GetCultureInfo("en-GB"))}"
             : string.Empty;
     }
 
@@ -200,16 +191,16 @@ else
     {
         if (!_isConnected)
         {
-            return "The PC is offline. It checks for updates the next time it starts.";
+            return "The kiosk is offline. It checks for updates the next time it starts.";
         }
 
-        return HasChanges ? "Save your change first." : "Ask the PC to check for an update straight away.";
+        return HasChanges ? "Save your change first." : "Ask the kiosk to check for an update straight away.";
     }
 
     private static string ReleaseOptionLabel(ClientRelease release)
     {
         string state = ClientTargetVersionResolver.IsStable(release) ? "stable" : "canary only";
-        return $"v{release.Version} ({state}, {release.PublishedAt.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.GetCultureInfo("en-GB"))})";
+        return $"v{release.Version} ({state}, {RotaTime.ToVenueLocal(release.PublishedAt).ToString("d MMM yyyy", CultureInfo.GetCultureInfo("en-GB"))})";
     }
 
     private static string VersionLabel(string? version) => version is null ? "Unknown" : $"v{version}";

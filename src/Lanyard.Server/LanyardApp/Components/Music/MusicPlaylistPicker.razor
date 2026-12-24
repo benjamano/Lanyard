@@ -6,7 +6,6 @@
         <MusicArtwork Seed="AllSongsSeed" Icon="@(new Icons.Regular.Size20.MusicNote2())" Size="MusicArtwork.ArtworkSize.Small" />
         <span class="music-playlist-text">
             <span class="music-playlist-name">All songs</span>
-            <span class="music-playlist-meta">Everything in the library</span>
         </span>
     </button>
 
@@ -21,7 +20,7 @@
             <MusicArtwork Seed="playlist.Id" Title="@playlist.Name" IsPlaying="playing" Size="MusicArtwork.ArtworkSize.Small" />
             <span class="music-playlist-text">
                 <span class="music-playlist-name">@playlist.Name</span>
-                <span class="music-playlist-meta">@SongCount(playlist.SongCount)@(playing ? " · playing" : "")</span>
+                <span class="music-playlist-meta">@SongCount(playlist.SongCount)@(playing ? ", playing" : "")</span>
             </span>
         </button>
     }

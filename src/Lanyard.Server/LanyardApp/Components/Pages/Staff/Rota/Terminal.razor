@@ -76,10 +76,10 @@
                                     <span class="roster-photo" aria-hidden="true">@InitialsOf(person.DisplayName)</span>
                                     <span class="roster-name">@person.DisplayName</span>
                                     <span class="roster-meta">
-                                        <span class="roster-status">@(person.IsClockedIn ? "Clocked in" : "Not clocked in")</span>
+                                        <span class="roster-status">@(person.IsClockedIn ? "Clocked in" : "Not clocked in")@if (person.ShiftSummary is not null){<span class="roster-sep">,</span>}</span>
                                         @if (person.ShiftSummary is not null)
                                         {
-                                            <span class="roster-shift"><span class="roster-sep"> · </span>@person.ShiftSummary</span>
+                                            <span class="roster-shift">@person.ShiftSummary</span>
                                         }
                                     </span>
                                 </button>
@@ -97,7 +97,7 @@
                     <div class="qr-countdown" aria-hidden="true">
                         <div class="qr-countdown-fill" style="@($"width: {QrProgressPercent}%;")"></div>
                     </div>
-                    <p class="terminal-muted">Opens Lanyard on your phone - sign in if it asks. The code changes every @((int)TerminalEphemeralTokenService.QrRotationInterval.TotalSeconds) seconds.</p>
+                    <p class="terminal-muted">Scan to open Lanyard on your phone</p>
                 </aside>
             </main>
 

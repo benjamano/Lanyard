@@ -120,7 +120,7 @@
     height: 20px;
     margin-top: -7px;
     border-radius: 50%;
-    background: var(--colorNeutralForeground1);
+    background: var(--colorCompoundBrandBackground);
     border: 3px solid var(--colorNeutralBackground1);
     box-shadow: 0 0 0 1px var(--colorNeutralStroke1);
 }
@@ -129,7 +129,7 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: var(--colorNeutralForeground1);
+    background: var(--colorCompoundBrandBackground);
     border: 3px solid var(--colorNeutralBackground1);
     box-shadow: 0 0 0 1px var(--colorNeutralStroke1);
 }
@@ -157,5 +157,19 @@
         flex-direction: row;
         align-items: baseline;
         gap: 0.5rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .eq-presets {
+        gap: 0.5rem;
+    }
+
+    .eq-preset {
+        min-height: 44px;
+    }
+
+    .eq-band-range {
+        height: 44px;
     }
 }

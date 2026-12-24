@@ -74,24 +74,24 @@
 
 /* Preview look ------------------------------------------------------------------------------ */
 
-html[data-look="new"] .view-dashboard-header {
-    gap: 10px;
+.view-dashboard ::deep .view-dashboard-page-header {
     margin-bottom: 18px;
 }
 
-html[data-look="new"] .view-dashboard-title {
-    font-size: var(--ly-text-2xl);
-    font-weight: 650;
-    letter-spacing: -0.02em;
+.view-dashboard-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.view-dashboard-back:hover {
     color: var(--ly-text);
 }
 
 @media (max-width: 600px) {
-    html[data-look="new"] .view-dashboard-title {
-        font-size: var(--ly-text-xl);
-    }
-
-    .view-dashboard-actions ::deep .vd-label {
+    .vd-label {
         display: none;
     }
 }

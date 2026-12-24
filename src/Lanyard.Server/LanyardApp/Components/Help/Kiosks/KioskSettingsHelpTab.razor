@@ -8,20 +8,24 @@
             screen then shows that room's party. Leave it blank to show the location's party.</li>
         <li><strong>Health</strong>: version, uptime, memory, disk space, audio and DMX devices, projection windows and
             offline readiness.</li>
-        <li><strong>Projection</strong>: which program plays on which display, full screen or borderless, and its size.
-            Use <strong>Add projection</strong> to add one. <strong>Identify displays</strong> at the top shows which
-            screen is which (see below). A full-screen show stays in front of other windows on the kiosk PC, much
-            like a screen saver. Touch that PC's mouse or keyboard and any windows that were open in front of the
-            show come back. Two minutes after the last touch, the show covers them again. This needs kiosk version
-            1.0.55 or later.</li>
+        <li><strong>Projection</strong>: which show plays on which screen, full screen or borderless, and its size.
+            Use <strong>Add projection</strong> to add one: choose the screen, its settings and the show, check them, then
+            <strong>Save</strong>. The clock button opens a screen's schedule, and the bin removes the projection.
+            <strong>Identify displays</strong> at the top shows which screen is which (see below). A full-screen show stays
+            in front of other windows on the kiosk PC, much like a screen saver. Touch that PC's mouse or keyboard and any
+            windows that were open in front of the show come back. Two minutes after the last touch, the show covers them
+            again. This needs kiosk version 1.0.55 or later.</li>
         <li><strong>Offline</strong>: turn on <strong>Keep screens playing when the server can't be reached</strong>. The kiosk
             keeps a copy of its shows, with their pictures and videos, and plays them if it loses the server or internet.
-            Set how long to wait before switching to offline, and the cache limit for those files. See
+            <strong>Switch to offline after</strong> is how long to wait first, from 10 to 600 seconds, so a short gap like a
+            server restart doesn't switch the screens over. <strong>Cache limit</strong> is the space for those files, at
+            least 256 MB; any that don't fit are left out while offline. A scene is skipped while offline if it waits for a
+            laser game, has "show only when" conditions, or only shows dashboards or live cameras. See
             <a href="/help/projection">Shows help</a> for what plays offline.</li>
         <li><strong>Music</strong>: the <strong>Default audio output</strong>. The kiosk checks every minute and switches back
-            to it, so a TV or projector that reconnects can't take over the sound. Also the music cache limit, and the
+            to it, so a TV or projector that reconnects can't take over the sound. If that output isn't plugged in, the kiosk goes back to it as soon as it is. Also the music cache limit, and the
             <strong>Equaliser</strong>: Bass, Mid and Treble sliders and presets for this kiosk's music, saved with
-            <strong>Save</strong>. Staff can change the same equaliser live from the <strong>EQ</strong> button on the
+            <strong>Save</strong>. Audio clips aren't affected. Staff can change the same equaliser live from the <strong>EQ</strong> button on the
             Music page.</li>
         <li><strong>DMX</strong>: which DMX device the kiosk sends lighting to.</li>
         <li><strong>Zone scoreboard</strong>: the network settings for reading the laser game's scores. The
@@ -40,21 +44,26 @@
                     shows a warning rather than "no network traffic".</li>
             </ul>
         </li>
-        <li><strong>Auto restart</strong>: restart the PC on a schedule (every so many days or weeks, or monthly, at a set time).</li>
-        <li><strong>Updates</strong>: which version the PC runs (see the next tab).</li>
+        <li><strong>Auto restart</strong>: turn on <strong>Restart the PC on a schedule</strong> to restart every so many days or weeks, or
+            monthly, at a set time. A monthly restart runs on that day of every month.</li>
+        <li><strong>Security</strong>: how the kiosk signs in. <strong>Rotate</strong> gives it a new credential and retires the
+            old one, for example if you think the old one was copied. The kiosk must be connected, and reconnects by itself a
+            moment later. <strong>Revoke</strong> stops the kiosk connecting at once. It then shows a pairing code, and only
+            works again once an Admin pairs it with <strong>Add kiosk</strong>.</li>
+        <li><strong>Updates</strong>: which version the kiosk runs (see the next tab).</li>
     </ul>
 
     <HelpSection Title="Identify displays">
         <FluentText>
             Lanyard numbers a kiosk's screens Screen 1, Screen 2 and so on, in the order Windows lists them. That isn't
             always left to right, so use <strong>Identify displays</strong> to see which number is which physical screen.
-            It's the # button next to Self-test on the Clients page, and a button at the top of the
+            It's under <strong>More</strong> on the Kiosks page (the # button in the classic look), and a button at the top of the
             <strong>Projection</strong> tab here, in <strong>Add projection</strong>, in the <strong>Screens</strong>
             window, and beside every <strong>Screen</strong> picker in Automation and dashboard widgets.
         </FluentText>
         <ul>
             <li>For 8 seconds, every screen on the kiosk shows a large number with its name (such as \\.\DISPLAY2), its
-                resolution, whether it's the main screen, and the program set up for it or playing on it. Press the
+                resolution, whether it's the main screen, and the show set up for it or playing on it. Press the
                 button again to show the numbers again.</li>
             <li>Whatever is playing carries on underneath, and the numbers can't be clicked or closed at the kiosk.
                 They show even during a game, so customers may see them.</li>

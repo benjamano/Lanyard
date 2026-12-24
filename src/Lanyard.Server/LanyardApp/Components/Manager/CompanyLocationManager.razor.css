@@ -135,3 +135,23 @@
 .clm-new .ly-list-title {
     white-space: normal;
 }
+
+.clm-new ::deep .clm-theme-select {
+    display: block;
+    max-width: 320px;
+}
+
+@media (max-width: 767.98px) {
+    .clm-new ::deep .clm-theme-select {
+        max-width: none;
+    }
+
+    .clm-row-actions {
+        gap: 8px;
+    }
+
+    .clm-row-actions ::deep .ly-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}

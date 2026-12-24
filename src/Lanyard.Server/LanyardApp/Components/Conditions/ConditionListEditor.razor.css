@@ -59,10 +59,20 @@
     max-width: none;
 }
 
-.condition-days {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 12px;
+.condition-error {
+    font-size: 0.85rem;
+    color: var(--colorStatusDangerForeground1);
+}
+
+@media (max-width: 767.98px) {
+    .condition-remove ::deep fluent-button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .condition-add ::deep fluent-button {
+        min-height: 44px;
+    }
 }
 
 @media (min-width: 600px) {

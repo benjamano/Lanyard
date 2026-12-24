@@ -35,31 +35,24 @@
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
                 <FluentTextInput Label="Rule name"
                                  @bind-Value="_ruleName"
-                                 Required="true"
+                                 Message="@(_detailsChecked && string.IsNullOrWhiteSpace(_ruleName) ? "Enter a rule name." : null)"
+                                 MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                 MessageState="MessageState.Error"
                                  Appearance="TextInputAppearance.Outline"
                                  Style="width: 100%;" />
 
-                <FluentSelect Label="@(IsClientOnlyALabel ? "Associated client" : "Trigger client")"
+                <FluentSelect Label="@(IsClientOnlyALabel ? "Associated kiosk" : "Trigger kiosk")"
                               TOption="ClientConnectedDTO"
                               TValue="string"
                               Items="@_clients"
                               OptionText="@(c => c?.Name ?? string.Empty)"
                               OptionValue="@(c => c?.Id.ToString())"
+                              Placeholder="Select kiosk"
                               @bind-Value="_triggerClientIdString"
+                              Message="@(_detailsChecked && string.IsNullOrEmpty(_triggerClientIdString) ? "Choose a kiosk." : null)"
+                              MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                              MessageState="MessageState.Error"
                               Style="width: 100%;" />
-
-                @if (_triggerTypeString == AutomationTriggerType.Scheduled.ToString())
-                {
-                    <FluentText Color="Color.Default">
-                        A scheduled rule isn't triggered by this client - it's only recorded as a label on the execution log.
-                    </FluentText>
-                }
-                else if (_triggerTypeString == AutomationTriggerType.PartyMilestone.ToString())
-                {
-                    <FluentText Color="Color.Default">
-                        A party time rule isn't triggered by this client - it's recorded on the execution log, and its location is where a failure alert goes.
-                    </FluentText>
-                }
 
                 <FluentSelect Label="Trigger type"
                               TOption="string"
@@ -67,7 +60,7 @@
                               @bind-Value="_triggerTypeString"
                               Style="width: 100%;">
                     <FluentOption Value="@AutomationTriggerType.GameStatusTransition.ToString()">Game status change</FluentOption>
-                    <FluentOption Value="@AutomationTriggerType.ClientIdle.ToString()">Client idle</FluentOption>
+                    <FluentOption Value="@AutomationTriggerType.ClientIdle.ToString()">Kiosk idle</FluentOption>
                     <FluentOption Value="@AutomationTriggerType.Scheduled.ToString()">Scheduled</FluentOption>
                     <FluentOption Value="@AutomationTriggerType.TimeRemainingBelow.ToString()">Time remaining drops below</FluentOption>
                     <FluentOption Value="@AutomationTriggerType.ScoreThreshold.ToString()">Score reaches</FluentOption>
@@ -83,8 +76,11 @@
                     @* Trigger event is meaningless for an idle rule, so it is hidden rather than
                        left on screen implying it still has an effect. *@
                     <FluentNumberInput TValue="int?"
-                                       Label="Idle for (minutes)"
+                                       Label="Minutes idle"
                                        Min="1"
+                                       Message="@(_detailsChecked && _idleThresholdMinutes is not > 0 ? "Enter 1 minute or more." : null)"
+                                       MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                       MessageState="MessageState.Error"
                                        Value="@_idleThresholdMinutes"
                                        ValueChanged="@((int? minutes) => _idleThresholdMinutes = minutes)"
                                        Style="width: 100%;" />
@@ -93,37 +89,32 @@
                 {
                     @* Trigger event and idle threshold are both meaningless for a scheduled rule. *@
                     <AnyTimePicker @bind-Value="_scheduledTimeOfDay"
-                                   Label="At time (UK time)"
+                                   Label="Time"
                                    Style="width: 100%;" />
 
-                    <FluentText Color="Color.Default">Days of week (leave all unticked to run every day)</FluentText>
-                    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8" Wrap="true">
-                        @foreach (DayOfWeek day in _allDaysOfWeek)
-                        {
-                            DayOfWeek capturedDay = day;
-                            <FluentCheckbox Value="@_scheduledDays.Contains(capturedDay)"
-                                            ValueChanged="@((bool ticked) => OnScheduledDayToggled(capturedDay, ticked))"
-                                            Label="@(capturedDay.ToString()[..3])" />
-                        }
-                    </FluentStack>
+                    @* No days picked means every day, and the label says so. *@
+                    <DayChips Label="@(_scheduledDays.Count == 0 ? "Days (every day)" : "Days")" Days="@_scheduledDays" OnChanged="@StateHasChanged" />
                 }
                 else if (_triggerTypeString == AutomationTriggerType.TimeRemainingBelow.ToString())
                 {
                     <FluentNumberInput TValue="int?"
                                        Label="Seconds remaining"
                                        Min="1"
+                                       Message="@(_detailsChecked && _timeRemainingSeconds is not > 0 ? "Enter 1 second or more." : null)"
+                                       MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                       MessageState="MessageState.Error"
                                        Width="100%"
                                        Value="@_timeRemainingSeconds"
                                        ValueChanged="@((int? seconds) => _timeRemainingSeconds = seconds)" />
-                    <div class="condition-hint">
-                        Runs once per game, when the trigger client's countdown passes this point. A game shorter than this never runs it.
-                    </div>
                 }
                 else if (_triggerTypeString == AutomationTriggerType.ScoreThreshold.ToString())
                 {
                     <FluentNumberInput TValue="int?"
                                        Label="Score"
                                        Min="1"
+                                       Message="@(_detailsChecked && _scoreThreshold is not > 0 ? "Enter a score of 1 or more." : null)"
+                                       MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                       MessageState="MessageState.Error"
                                        Width="100%"
                                        Value="@_scoreThreshold"
                                        ValueChanged="@((int? score) => _scoreThreshold = score)" />
@@ -146,9 +137,6 @@
                             <FluentOption Value="@Team.Green.ToString()">Green</FluentOption>
                         </FluentSelect>
                     </div>
-                    <div class="condition-hint">
-                        Runs once per game, the first time the score is reached on the trigger client.
-                    </div>
                 }
                 else if (_triggerTypeString == AutomationTriggerType.PartyMilestone.ToString())
                 {
@@ -160,6 +148,9 @@
                                   Items="@_locations"
                                   OptionText="@(l => l?.Name ?? string.Empty)"
                                   OptionValue="@(l => l?.Id.ToString())"
+                                  Message="@(_detailsChecked && PartyLocationId is null ? "Choose a location." : null)"
+                                  MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                  MessageState="MessageState.Error"
                                   Value="@_partyLocationIdString"
                                   ValueChanged="@((string? id) => OnPartyLocationChangedAsync(id))" />
                     <div class="condition-fields">
@@ -174,7 +165,7 @@
                             <FluentOption Value="@PartyMilestone.End.ToString()">Party ends</FluentOption>
                         </FluentSelect>
                         <FluentNumberInput TValue="int?"
-                                           Label="Minutes before (0 = at the time)"
+                                           Label="Minutes before"
                                            Min="0"
                                            Max="@PartyTriggerRules.MaxLeadMinutes"
                                            Width="100%"
@@ -198,14 +189,11 @@
                             }
                         </div>
                     }
-                    @* Before a location is picked the empty select already says what's missing. *@
-                    @if (PartyLocationId is not null && PartyTriggerError is string partyError)
+                    @* A missing location is said under its own field. *@
+                    @if (_detailsChecked && PartyLocationId is not null && PartyTriggerError is string partyError)
                     {
-                        <FluentText Color="Color.Error">@partyError</FluentText>
+                        <div class="rule-error" role="alert">@partyError</div>
                     }
-                    <div class="condition-hint">
-                        Runs once for each booked party at this location (or only parties in this room). Parties that reach this moment together run it once. Cancelled parties, provisional holds and private hires don't run it. Moving or cancelling a party before its moment changes the run straight away.
-                    </div>
                 }
                 else if (_triggerTypeString == AutomationTriggerType.GameEnded.ToString())
                 {
@@ -218,9 +206,6 @@
                         <FluentOption Value="@Team.Red.ToString()">Red</FluentOption>
                         <FluentOption Value="@Team.Green.ToString()">Green</FluentOption>
                     </FluentSelect>
-                    <div class="condition-hint">
-                        Runs when a team game on the trigger client ends with one team ahead on total score. A draw, or a game without teams, doesn't run it. Make one rule per team to give each its own scene.
-                    </div>
                 }
                 else
                 {
@@ -229,8 +214,8 @@
                                   TValue="string"
                                   @bind-Value="_triggerEventString"
                                   Style="width: 100%;">
-                        <FluentOption Value="@GameStatus.InGame.ToString()">In game</FluentOption>
-                        <FluentOption Value="@GameStatus.NotStarted.ToString()">Not started</FluentOption>
+                        <FluentOption Value="@GameStatus.InGame.ToString()">Game starts</FluentOption>
+                        <FluentOption Value="@GameStatus.NotStarted.ToString()">Game ends</FluentOption>
                     </FluentSelect>
                 }
             </FluentStack>
@@ -242,9 +227,8 @@
                                  Locations="@_locations"
                                  PartiesEnabled="@_partiesEnabled"
                                  Label="Only if"
-                                 Intro="Optional. The rule only runs if every condition is true at the moment it's triggered. Times and days are UK venue time."
                                  EmptyText="No conditions, so the rule runs every time it's triggered."
-                                 Error="@ConditionsError"
+                                 Error="@(_conditionsChecked ? ConditionsError : null)"
                                  OnChanged="@StateHasChanged" />
         }
         else if (_currentStepIndex == 2)
@@ -255,19 +239,19 @@
                     int index = i;
                     @* Fields on the left (they wrap), remove on the right, level with the first line's boxes. *@
                     <div class="automation-action-row">
-                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8" VerticalGap="8" Wrap="true">
+                    <div class="automation-action-fields">
                         <div>
                             <FluentSelect TOption="string"
                                 TValue="string"
                                 Label="Action type"
                                 Value="@_actionRows[index].ActionType"
                                 ValueChanged="@((string? type) => OnRowActionTypeChangedAsync(index, type))"
-                                Style="width: 180px;">
+                                Width="100%">
                                 <FluentOption Value="@AutomationActionTypes.MusicControl">Music control</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.StartProjectionProgram">Start projection program</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.StopProjectionProgram">Stop projection program</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.StartProjectionProgram">Start show</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.StopProjectionProgram">Stop show</FluentOption>
                                 <FluentOption Value="@AutomationActionTypes.DmxSceneControl">DMX scene control</FluentOption>
-                                <FluentOption Value="@AutomationActionTypes.ProjectionProgramControl">Projection program control</FluentOption>
+                                <FluentOption Value="@AutomationActionTypes.ProjectionProgramControl">Show control</FluentOption>
                                 @if (_audioClipsEnabled || _actionRows[index].ActionType == AutomationActionTypes.PlayAudioClip)
                                 {
                                     <FluentOption Value="@AutomationActionTypes.PlayAudioClip">Play audio clip</FluentOption>
@@ -277,25 +261,28 @@
                         <div>
                             <FluentSelect TOption="ClientConnectedDTO"
                                 TValue="string"
-                                Label="Target client"
+                                Label="Kiosk"
+                                Message="@(_actionsChecked ? KioskError(_actionRows[index]) : null)"
+                                MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                MessageState="MessageState.Error"
                                 Items="@_clients"
                                 OptionText="@(c => c?.Name ?? string.Empty)"
                                 OptionValue="@(c => c?.Id.ToString())"
                                 Value="@_actionRows[index].TargetClientIdString"
                                 ValueChanged="@((string? id) => OnRowClientChangedAsync(index, id))"
-                                Style="flex: 1;" />
+                                Width="100%" />
                         </div>
                         @if (_actionRows[index].ActionType == AutomationActionTypes.StopProjectionProgram)
                         {
-                            @* No program picker: stopping targets whatever is on the display. *@
+                            @* No show picker: stopping targets whatever is on the display. *@
                             <DisplayPickerRow ClientId="@RowClientId(index)" ClientName="@RowClient(index)?.Name" IsConnected="@(RowClient(index)?.IsCurrentlyConnected ?? false)">
                                 <FluentSelect TOption="string"
                                     TValue="string"
                                     Label="Screen"
                                     Value="@_actionRows[index].DisplayIndexString"
                                     ValueChanged="@((string? screen) => _actionRows[index].DisplayIndexString = screen ?? "default")"
-                                    Style="width: 160px;">
-                                    <FluentOption TValue="string" Value="default">Client default</FluentOption>
+                                    Width="100%">
+                                    <FluentOption TValue="string" Value="default">Kiosk default</FluentOption>
                                     @foreach (ClientAvailableScreen screen in _actionRows[index].Screens)
                                     {
                                         <FluentOption TValue="string" Value="@screen.Index.ToString()">@DisplayIdentifyRules.PickerLabel(screen.Index, screen.Name, screen.Width, screen.Height)</FluentOption>
@@ -308,20 +295,23 @@
                             <div>
                                 <FluentSelect TOption="ProjectionProgram"
                                     TValue="string"
-                                    Label="Projection program"
-                                    Placeholder="Select program"
+                                    Label="Show"
+                                    Message="@(_actionsChecked ? ShowError(_actionRows[index]) : null)"
+                                    MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                    MessageState="MessageState.Error"
+                                    Placeholder="Select show"
                                     Items="@_programs"
                                     OptionText="@(p => p?.Name ?? string.Empty)"
                                     OptionValue="@(p => p?.Id.ToString())"
                                     Value="@_actionRows[index].ProjectionProgramIdString"
                                     ValueChanged="@((string? id) => _actionRows[index].ProjectionProgramIdString = id ?? string.Empty)"
-                                    Style="flex: 1;" />
+                                    Width="100%" />
                             </div>
                             <div>
                                 <FluentSelect TOption="string" TValue="string" Label="Plays"
                                     Value="@_actionRows[index].ShowRepeat"
                                     ValueChanged="@((string? v) => _actionRows[index].ShowRepeat = v ?? nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp))"
-                                    Style="width: 180px;">
+                                    Width="100%">
                                     <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.AsScreenIsSetUp)">As the screen is set up</FluentOption>
                                     <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.Once)">Once, then hand back</FluentOption>
                                     <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped</FluentOption>
@@ -331,7 +321,7 @@
                                 <FluentSelect TOption="string" TValue="string" Label="Priority"
                                     Value="@_actionRows[index].ShowPriority"
                                     ValueChanged="@((string? v) => _actionRows[index].ShowPriority = v ?? nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal))"
-                                    Style="width: 160px;">
+                                    Width="100%">
                                     <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.Normal)">Normal</FluentOption>
                                     <FluentOption Value="@nameof(Lanyard.Shared.Projection.Shows.ShowTriggerPriority.High)">High: nothing cuts in</FluentOption>
                                 </FluentSelect>
@@ -342,8 +332,8 @@
                                     Label="Screen"
                                     Value="@_actionRows[index].DisplayIndexString"
                                     ValueChanged="@((string? screen) => _actionRows[index].DisplayIndexString = screen ?? "default")"
-                                    Style="width: 160px;">
-                                    <FluentOption TValue="string" Value="default">Client default</FluentOption>
+                                    Width="100%">
+                                    <FluentOption TValue="string" Value="default">Kiosk default</FluentOption>
                                     @foreach (ClientAvailableScreen screen in _actionRows[index].Screens)
                                     {
                                         <FluentOption TValue="string" Value="@screen.Index.ToString()">@DisplayIdentifyRules.PickerLabel(screen.Index, screen.Name, screen.Width, screen.Height)</FluentOption>
@@ -359,7 +349,7 @@
                                     Label="Operation"
                                     Value="@_actionRows[index].ProjectionControlOperation"
                                     ValueChanged="@((string? op) => _actionRows[index].ProjectionControlOperation = op ?? ProjectionProgramControlActionExecutor.Start)"
-                                    Style="width: 150px;">
+                                    Width="100%">
                                     <FluentOption Value="@ProjectionProgramControlActionExecutor.Start">Start</FluentOption>
                                     <FluentOption Value="@ProjectionProgramControlActionExecutor.Stop">Stop</FluentOption>
                                     <FluentOption Value="@ProjectionProgramControlActionExecutor.Pause">Pause</FluentOption>
@@ -373,14 +363,17 @@
                                 <div>
                                     <FluentSelect TOption="ProjectionProgram"
                                         TValue="string"
-                                        Label="Projection program"
-                                        Placeholder="Select program"
+                                        Label="Show"
+                                        Message="@(_actionsChecked ? ShowError(_actionRows[index]) : null)"
+                                        MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                        MessageState="MessageState.Error"
+                                        Placeholder="Select show"
                                         Items="@_programs"
                                         OptionText="@(p => p?.Name ?? string.Empty)"
                                         OptionValue="@(p => p?.Id.ToString())"
                                         Value="@_actionRows[index].ProjectionProgramIdString"
                                         ValueChanged="@((string? id) => _actionRows[index].ProjectionProgramIdString = id ?? string.Empty)"
-                                        Style="flex: 1;" />
+                                        Width="100%" />
                                 </div>
                             }
                             <DisplayPickerRow ClientId="@RowClientId(index)" ClientName="@RowClient(index)?.Name" IsConnected="@(RowClient(index)?.IsCurrentlyConnected ?? false)">
@@ -389,8 +382,8 @@
                                     Label="Screen"
                                     Value="@_actionRows[index].DisplayIndexString"
                                     ValueChanged="@((string? screen) => _actionRows[index].DisplayIndexString = screen ?? "default")"
-                                    Style="width: 160px;">
-                                    <FluentOption TValue="string" Value="default">Client default</FluentOption>
+                                    Width="100%">
+                                    <FluentOption TValue="string" Value="default">Kiosk default</FluentOption>
                                     @foreach (ClientAvailableScreen screen in _actionRows[index].Screens)
                                     {
                                         <FluentOption TValue="string" Value="@screen.Index.ToString()">@DisplayIdentifyRules.PickerLabel(screen.Index, screen.Name, screen.Width, screen.Height)</FluentOption>
@@ -406,7 +399,7 @@
                                     Label="Operation"
                                     Value="@_actionRows[index].DmxOperation"
                                     ValueChanged="@((string? op) => _actionRows[index].DmxOperation = op ?? DmxSceneControlActionExecutor.StartScene)"
-                                    Style="width: 150px;">
+                                    Width="100%">
                                     <FluentOption Value="@DmxSceneControlActionExecutor.StartScene">Start scene</FluentOption>
                                     <FluentOption Value="@DmxSceneControlActionExecutor.StopScene">Stop scene</FluentOption>
                                     <FluentOption Value="@DmxSceneControlActionExecutor.StopAllScenes">Stop all scenes</FluentOption>
@@ -418,25 +411,29 @@
                                     <FluentSelect TOption="DmxSceneDTO"
                                         TValue="string"
                                         Label="Scene"
+                                        Message="@(_actionsChecked ? SceneError(_actionRows[index]) : null)"
+                                        MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                        MessageState="MessageState.Error"
                                         Placeholder="Select scene"
                                         Items="@_actionRows[index].Scenes"
                                         OptionText="@(s => s?.Name ?? string.Empty)"
                                         OptionValue="@(s => s?.Id.ToString())"
                                         Value="@_actionRows[index].SceneIdString"
                                         ValueChanged="@((string? id) => _actionRows[index].SceneIdString = id ?? string.Empty)"
-                                        Style="flex: 1;" />
+                                        Width="100%" />
                                 </div>
                             }
                             @if (_actionRows[index].DmxOperation == DmxSceneControlActionExecutor.StartScene)
                             {
                                 <div>
-                                    <FluentNumberInput TValue="int?"
-                                        Label="Hold for (ms)"
+                                    <FluentNumberInput TValue="double?"
+                                        Label="Hold for (seconds)"
                                         Placeholder="Runs until stopped"
-                                        Min="1"
-                                        Value="@_actionRows[index].HoldMilliseconds"
-                                        ValueChanged="@((int? ms) => _actionRows[index].HoldMilliseconds = ms)"
-                                        Style="width: 150px;" />
+                                        Min="0"
+                                        Step="0.1"
+                                        Value="@_actionRows[index].HoldSeconds"
+                                        ValueChanged="@((double? seconds) => _actionRows[index].HoldSeconds = seconds)"
+                                        Width="100%" />
                                 </div>
                             }
                         }
@@ -448,7 +445,11 @@
                                 <FluentSelect TOption="AudioClip"
                                     TValue="string"
                                     Label="Audio clip"
+                                    Message="@(_actionsChecked ? ClipError(_actionRows[index]) : null)"
+                                    MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                    MessageState="MessageState.Error"
                                     Placeholder="Select a clip"
+                                    Width="100%"
                                     Items="@_audioClips"
                                     OptionText="@(c => c?.Name ?? string.Empty)"
                                     OptionValue="@(c => c?.Id.ToString())"
@@ -472,7 +473,7 @@
                                     Label="Operation"
                                     Value="@_actionRows[index].Operation"
                                     ValueChanged="@((string? op) => _actionRows[index].Operation = op ?? "Play")"
-                                    Style="width: 160px;">
+                                    Width="100%">
                                     <FluentOption Value="@("Play")">Play</FluentOption>
                                     <FluentOption Value="@("Pause")">Pause</FluentOption>
                                 </FluentSelect>
@@ -489,7 +490,7 @@
                                         OptionValue="@(p => p?.Id.ToString())"
                                         Value="@(_actionRows[index].PlaylistId?.ToString() ?? string.Empty)"
                                         ValueChanged="@((string? id) => _actionRows[index].PlaylistId = Guid.TryParse(id, out Guid playlistId) ? playlistId : (Guid?)null)"
-                                        Style="flex: 1;" />
+                                        Width="100%" />
                                 </div>
                                 <div>
                                     <FluentSelect TOption="string"
@@ -497,7 +498,7 @@
                                         Label="Shuffle"
                                         Value="@_actionRows[index].Shuffle"
                                         ValueChanged="@((string? value) => _actionRows[index].Shuffle = value ?? string.Empty)"
-                                        Style="width: 160px;">
+                                        Width="100%">
                                         <FluentOption TValue="string" Value="@string.Empty">Leave as it is</FluentOption>
                                         <FluentOption TValue="string" Value="@MusicControlActionExecutor.On">On</FluentOption>
                                         <FluentOption TValue="string" Value="@MusicControlActionExecutor.Off">Off</FluentOption>
@@ -509,7 +510,7 @@
                                         Label="Repeat"
                                         Value="@_actionRows[index].Repeat"
                                         ValueChanged="@((string? value) => _actionRows[index].Repeat = value ?? string.Empty)"
-                                        Style="width: 160px;">
+                                        Width="100%">
                                         <FluentOption TValue="string" Value="@string.Empty">Leave as it is</FluentOption>
                                         <FluentOption TValue="string" Value="@nameof(RepeatMode.Off)">Off</FluentOption>
                                         <FluentOption TValue="string" Value="@nameof(RepeatMode.All)">Repeat playlist</FluentOption>
@@ -526,7 +527,7 @@
                                 }
                             }
                         }
-                    </FluentStack>
+                    </div>
                     <div class="automation-action-remove">
                         <span class="automation-action-spacer" aria-hidden="true"></span>
                         <FluentButton IconStart="new Icons.Regular.Size20.Dismiss()"
@@ -537,7 +538,7 @@
                     </div>
                 }
 
-                <div>
+                <div class="automation-action-add">
                     <FluentButton Appearance="ButtonAppearance.Outline"
                                   IconStart="new Icons.Regular.Size20.Add()"
                                   OnClick="AddActionRow">
@@ -547,7 +548,7 @@
 
                 @if (_actionRows.Count == 0)
                 {
-                    <FluentText Color="Color.Error">At least one action is required.</FluentText>
+                    <div class="rule-error" role="alert">Add at least one action.</div>
                 }
             </FluentStack>
         }
@@ -556,8 +557,7 @@
         @if (_currentStepIndex == 0)
         {
             <FluentButton Appearance="ButtonAppearance.Primary"
-                          Disabled="@(string.IsNullOrWhiteSpace(_ruleName) || string.IsNullOrEmpty(_triggerClientIdString) || !IsTriggerConfigured)"
-                          OnClick="@(() => _currentStepIndex = 1)">
+                          OnClick="ContinueToConditions">
                 Next
             </FluentButton>
             <FluentButton OnClick="CancelDialogAsync">Cancel</FluentButton>
@@ -566,8 +566,7 @@
         {
             <FluentButton OnClick="@(() => _currentStepIndex = 0)">Previous</FluentButton>
             <FluentButton Appearance="ButtonAppearance.Primary"
-                          Disabled="@(ConditionsError is not null)"
-                          OnClick="@(() => _currentStepIndex = 2)">
+                          OnClick="ContinueToActions">
                 Next
             </FluentButton>
             <FluentButton OnClick="CancelDialogAsync">Cancel</FluentButton>
@@ -577,9 +576,8 @@
             <FluentButton OnClick="@(() => _currentStepIndex = 1)">Previous</FluentButton>
             <FluentButton Appearance="ButtonAppearance.Primary"
                           Loading="@_isSaving"
-                          Disabled="@(_actionRows.Count == 0 || _actionRows.Any(r => !IsRowValid(r)))"
                           OnClick="SaveRuleAsync">
-                Save rule
+                Save
             </FluentButton>
             <FluentButton OnClick="CancelDialogAsync">Cancel</FluentButton>
         }
@@ -612,31 +610,69 @@
         public string DmxOperation { get; set; } = DmxSceneControlActionExecutor.StartScene;
         public string SceneIdString { get; set; } = string.Empty;
         public int? HoldMilliseconds { get; set; }
+
+        // Stored in milliseconds, typed in seconds. Empty or zero means it runs until stopped.
+        public double? HoldSeconds
+        {
+            get => HoldMilliseconds / 1000d;
+            set => HoldMilliseconds = value is > 0 ? (int)Math.Min(Math.Round(value.Value * 1000), int.MaxValue) : null;
+        }
+
         public List<DmxSceneDTO> Scenes { get; set; } = [];
         public string ProjectionControlOperation { get; set; } = ProjectionProgramControlActionExecutor.Start;
         public string AudioClipIdString { get; set; } = string.Empty;
     }
 
-    private static bool IsRowValid(ActionRow row)
-    {
-        if (string.IsNullOrEmpty(row.TargetClientIdString))
-        {
-            return false;
-        }
+    // What each action still needs, said under its own field once Save has been pressed.
+    private static string? KioskError(ActionRow row) =>
+        string.IsNullOrEmpty(row.TargetClientIdString) ? "Choose a kiosk." : null;
 
-        return row.ActionType switch
+    // Only starting a show needs one picked: the other operations act on whatever is on the screen.
+    private static string? ShowError(ActionRow row)
+    {
+        bool startsAShow = row.ActionType == AutomationActionTypes.StartProjectionProgram
+            || (row.ActionType == AutomationActionTypes.ProjectionProgramControl && row.ProjectionControlOperation == ProjectionProgramControlActionExecutor.Start);
+
+        return startsAShow && string.IsNullOrEmpty(row.ProjectionProgramIdString) ? "Choose a show." : null;
+    }
+
+    private static string? SceneError(ActionRow row) =>
+        row.ActionType == AutomationActionTypes.DmxSceneControl
+            && row.DmxOperation != DmxSceneControlActionExecutor.StopAllScenes
+            && string.IsNullOrEmpty(row.SceneIdString)
+            ? "Choose a scene."
+            : null;
+
+    private static string? ClipError(ActionRow row) =>
+        row.ActionType == AutomationActionTypes.PlayAudioClip && !Guid.TryParse(row.AudioClipIdString, out _) ? "Choose an audio clip." : null;
+
+    private static bool IsRowValid(ActionRow row) =>
+        KioskError(row) is null && ShowError(row) is null && SceneError(row) is null && ClipError(row) is null;
+
+    // Set when Next or Save is pressed on a step that isn't finished, so nothing is marked wrong
+    // before the person has had a chance to fill it in.
+    private bool _detailsChecked;
+    private bool _conditionsChecked;
+    private bool _actionsChecked;
+
+    private void ContinueToConditions()
+    {
+        _detailsChecked = string.IsNullOrWhiteSpace(_ruleName) || string.IsNullOrEmpty(_triggerClientIdString) || !IsTriggerConfigured;
+
+        if (!_detailsChecked)
         {
-            AutomationActionTypes.StartProjectionProgram => !string.IsNullOrEmpty(row.ProjectionProgramIdString),
-            // A stop action needs only the target client, already validated above.
-            AutomationActionTypes.StopProjectionProgram => true,
-            AutomationActionTypes.DmxSceneControl => row.DmxOperation == DmxSceneControlActionExecutor.StopAllScenes
-                || !string.IsNullOrEmpty(row.SceneIdString),
-            // Every operation but Start needs only the target client, already validated above.
-            AutomationActionTypes.ProjectionProgramControl => row.ProjectionControlOperation != ProjectionProgramControlActionExecutor.Start
-                || !string.IsNullOrEmpty(row.ProjectionProgramIdString),
-            AutomationActionTypes.PlayAudioClip => Guid.TryParse(row.AudioClipIdString, out _),
-            _ => true
-        };
+            _currentStepIndex = 1;
+        }
+    }
+
+    private void ContinueToActions()
+    {
+        _conditionsChecked = ConditionsError is not null;
+
+        if (!_conditionsChecked)
+        {
+            _currentStepIndex = 2;
+        }
     }
 
     private int _currentStepIndex = 0;
@@ -719,21 +755,8 @@
     private string _winningTeamString = "any";
 
     private int? _idleThresholdMinutes = 30;
-    private static readonly List<DayOfWeek> _allDaysOfWeek = [DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday];
     private TimeOnly _scheduledTimeOfDay = new(9, 0);
     private HashSet<DayOfWeek> _scheduledDays = [];
-
-    private void OnScheduledDayToggled(DayOfWeek day, bool ticked)
-    {
-        if (ticked)
-        {
-            _scheduledDays.Add(day);
-        }
-        else
-        {
-            _scheduledDays.Remove(day);
-        }
-    }
     private List<ActionRow> _actionRows = [];
     private IEnumerable<ClientConnectedDTO> _clients = [];
     private bool _isSaving = false;
@@ -1009,7 +1032,8 @@
 
                 if (!string.IsNullOrEmpty(row.TargetClientIdString))
                 {
-                    if (row.ActionType is AutomationActionTypes.StartProjectionProgram or AutomationActionTypes.ProjectionProgramControl)
+                    if (row.ActionType is AutomationActionTypes.StartProjectionProgram or AutomationActionTypes.StopProjectionProgram
+                        or AutomationActionTypes.ProjectionProgramControl)
                     {
                         await LoadScreensForRowAsync(_actionRows.Count - 1);
                     }
@@ -1037,7 +1061,7 @@
         }
         else
         {
-            _toastService.ShowError(playlistResult.Error ?? "Failed to load playlists.");
+            _toastService.ShowError(playlistResult.Error ?? "Couldn't load the playlists.");
             _logger.LogError("Failed to load playlists: {Error}", playlistResult.Error);
         }
 
@@ -1049,7 +1073,7 @@
         }
         else
         {
-            _toastService.ShowError(programResult.Error ?? "Failed to load projection programs.");
+            _toastService.ShowError(programResult.Error ?? "Couldn't load the shows.");
             _logger.LogError("Failed to load projection programs: {Error}", programResult.Error);
         }
     }
@@ -1081,7 +1105,7 @@
         ActionRow row = _actionRows[index];
         row.TargetClientIdString = newClientId ?? string.Empty;
 
-        // Display indices are per-client, so reset the screen choice when the client changes.
+        // Display indices are per kiosk, so reset the screen choice when the kiosk changes.
         row.DisplayIndexString = "default";
         row.Screens = [];
 
@@ -1135,7 +1159,7 @@
         else
         {
             row.Screens = [];
-            _toastService.ShowError($"Failed to load screens, {result.Error}");
+            _toastService.ShowError($"Couldn't load the screens: {result.Error}");
         }
     }
 
@@ -1160,12 +1184,14 @@
         else
         {
             row.Scenes = [];
-            _toastService.ShowError($"Failed to load DMX scenes, {result.Error}");
+            _toastService.ShowError($"Couldn't load the DMX scenes: {result.Error}");
         }
     }
 
     private void AddActionRow()
     {
+        // A new action isn't marked as unfinished until Save is pressed again.
+        _actionsChecked = false;
         _actionRows.Add(new ActionRow());
     }
 
@@ -1179,6 +1205,13 @@
 
     private async Task SaveRuleAsync()
     {
+        _actionsChecked = _actionRows.Count == 0 || _actionRows.Any(r => !IsRowValid(r));
+
+        if (_actionsChecked)
+        {
+            return;
+        }
+
         _isSaving = true;
 
         Guid triggerClientId = Guid.Parse(_triggerClientIdString);
@@ -1357,7 +1390,7 @@
         }
         else
         {
-            _toastService.ShowError(saveResult.Error ?? "Save failed.");
+            _toastService.ShowError(saveResult.Error ?? "Couldn't save the rule.");
             _isSaving = false;
         }
     }

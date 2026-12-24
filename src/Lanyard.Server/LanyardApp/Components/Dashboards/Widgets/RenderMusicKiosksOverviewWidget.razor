@@ -77,10 +77,10 @@
                                 }
                                 else if (snapshot.Song is { } song)
                                 {
-                                    @(snapshot.State == PlaybackState.Paused ? "Paused · " : snapshot.State == PlaybackState.Stopped ? "Stopped · " : "")@song.Name
+                                    @(snapshot.State == PlaybackState.Paused ? "Paused: " : snapshot.State == PlaybackState.Stopped ? "Stopped: " : "")@song.Name
                                     @if (snapshot.PlaylistName is { Length: > 0 } playlist)
                                     {
-                                        <span class="kiosks-music-widget-playlist"> · @playlist</span>
+                                        <span class="kiosks-music-widget-playlist">, @playlist</span>
                                     }
                                 }
                                 else
@@ -89,7 +89,7 @@
                                 }
                                 @if (Widget.ShowVolume && snapshot.IsConnected && snapshot.IsVolumeKnown)
                                 {
-                                    <span class="kiosks-music-widget-volume"> · Volume @snapshot.Volume%</span>
+                                    <span class="kiosks-music-widget-volume">, volume @snapshot.Volume%</span>
                                 }
                             </span>
                             <MusicScheduleStatusChip ClientId="kiosk.Id" AllowResume="@(CanControl && Kiosk is null)" />

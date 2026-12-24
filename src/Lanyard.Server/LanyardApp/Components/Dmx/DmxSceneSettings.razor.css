@@ -1,0 +1,61 @@
+.scene-settings,
+.scene-settings-switches,
+.scene-settings-shortcuts {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.scene-settings {
+    gap: 20px;
+}
+
+.scene-settings-switches {
+    gap: 8px;
+}
+
+.scene-settings-shortcuts {
+    gap: 8px;
+}
+
+.scene-settings-label {
+    font-size: var(--fontSizeBase300);
+    font-weight: 600;
+    color: var(--colorNeutralForeground1);
+}
+
+.scene-settings-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.scene-settings-capture {
+    box-sizing: border-box;
+    min-width: 110px;
+    min-height: 32px;
+    padding: 5px 10px;
+    border: 1px solid var(--colorBrandStroke1);
+    border-radius: var(--borderRadiusMedium);
+    text-align: center;
+    cursor: text;
+    outline: none;
+}
+
+.scene-settings-message {
+    margin: 0;
+    font-size: var(--fontSizeBase200);
+    color: var(--colorNeutralForeground1);
+}
+
+@media (max-width: 767.98px) {
+    .scene-settings-switches ::deep fluent-field {
+        min-height: 44px;
+        align-items: center;
+    }
+
+    .scene-settings-keys ::deep fluent-button,
+    .scene-settings-capture {
+        min-height: 44px;
+    }
+}

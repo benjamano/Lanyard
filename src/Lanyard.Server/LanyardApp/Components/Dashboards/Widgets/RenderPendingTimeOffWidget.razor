@@ -55,7 +55,7 @@
                                 <span class="sw-text">
                                     <span class="sw-primary">@view.DisplayName</span>
                                     <span class="sw-secondary">
-                                        @TimeOffFormat.DateRange(view.Request.StartDate, view.Request.EndDate) · @view.Request.TimeOffType?.Name · @TimeOffFormat.Days(view.Request.Hours, view.HoursPerDay)
+                                        @TimeOffFormat.DateRange(view.Request.StartDate, view.Request.EndDate), @view.Request.TimeOffType?.Name, @TimeOffFormat.Days(view.Request.Hours, view.HoursPerDay)
                                     </span>
                                 </span>
                                 @if (view.Warnings.Count > 0)

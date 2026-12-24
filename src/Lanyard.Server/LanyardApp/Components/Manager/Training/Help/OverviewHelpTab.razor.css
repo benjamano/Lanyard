@@ -1,0 +1,13 @@
+/* One width for the badges, so the explanations line up. */
+.status-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.status-legend-row {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 12px;
+}

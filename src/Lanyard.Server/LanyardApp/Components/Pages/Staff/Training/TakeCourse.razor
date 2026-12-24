@@ -133,7 +133,7 @@ else
 
         if (!currentUserResult.IsSuccess || currentUserResult.Data is null)
         {
-            _toastService.ShowError("Could not determine the current user.");
+            _toastService.ShowError("Couldn't determine the current user.");
             isLoading = false;
             _navigationManager.NavigateTo("/training");
             return;
@@ -145,7 +145,7 @@ else
 
         if (!startResult.IsSuccess)
         {
-            _toastService.ShowError($"Failed to open training: {startResult.Error}");
+            _toastService.ShowError($"Couldn't open training: {startResult.Error}");
             isLoading = false;
             _navigationManager.NavigateTo("/training");
             return;
@@ -155,7 +155,7 @@ else
 
         if (!loadResult.IsSuccess || loadResult.Data is null)
         {
-            _toastService.ShowError($"Failed to load training: {loadResult.Error}");
+            _toastService.ShowError($"Couldn't load training: {loadResult.Error}");
             isLoading = false;
             _navigationManager.NavigateTo("/training");
             return;
@@ -253,7 +253,7 @@ else
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to submit quiz: {result.Error}");
+            _toastService.ShowError($"Couldn't submit quiz: {result.Error}");
             return null;
         }
 

@@ -104,7 +104,7 @@
 
     private string ButtonTitle => ClientId == null
         ? "Identify displays (choose a kiosk first)"
-        : IsConnected ? "Identify displays" : "Identify displays (client is offline)";
+        : IsConnected ? "Identify displays" : "Identify displays (kiosk is offline)";
 
     private string AriaLabel => string.IsNullOrWhiteSpace(ClientName)
         ? ButtonTitle
@@ -178,10 +178,13 @@
         }
     }
 
-    private string Summary(DisplayIdentifyView result)
+    private string Summary(DisplayIdentifyView result) => SummaryFor(result, ClientName);
+
+    /// <summary>What happened, in one sentence. Also used by the Clients page's More menu.</summary>
+    public static string SummaryFor(DisplayIdentifyView result, string? clientName)
     {
         int shown = result.Displays.Count(x => x.Shown);
-        string where = string.IsNullOrWhiteSpace(ClientName) ? "this kiosk" : ClientName;
+        string where = string.IsNullOrWhiteSpace(clientName) ? "this kiosk" : clientName;
 
         return shown == 0
             ? $"{where} found {result.Displays.Count} {Plural(result.Displays.Count)} but couldn't show the numbers on them."

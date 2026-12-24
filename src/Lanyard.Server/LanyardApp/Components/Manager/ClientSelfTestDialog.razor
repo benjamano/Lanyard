@@ -7,25 +7,22 @@
 <FluentDialogBody>
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px" Class="w-100">
-            <FluentText>
-                Check <strong>@ClientName</strong>'s speakers, DMX lights, laser tag network card and projection display.
-                It takes a few seconds. A short beep plays if nothing else is, so it's best run with someone by the kiosk.
-            </FluentText>
+            <FluentText>A short beep plays if nothing else is.</FluentText>
 
             <div class="self-test-controls">
                 <FluentSwitch @bind-Value="_flashDmx" Label="Flash the lights during the DMX check" Disabled="@_running" />
                 <p class="self-test-muted self-test-small">
-                    Every light goes to full for one second. Skipped while a lighting scene is running.
+                    Every light goes to full for one second.
                 </p>
             </div>
 
-            <FluentStack HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
+            <div class="dialog-tools">
                 <FluentButton Appearance="ButtonAppearance.Primary" Loading="@_running"
                               IconStart="@(new Icons.Regular.Size20.Stethoscope())"
                               OnClick="RunAsync">
                     @(_running ? "Testing…" : _selected == null ? "Run self-test" : "Run again")
                 </FluentButton>
-            </FluentStack>
+            </div>
 
             @if (_error != null)
             {
@@ -43,12 +40,7 @@
 
                     <p class="self-test-muted self-test-small">
                         @(_selected.Id == _history.FirstOrDefault()?.Id ? "Latest run" : "Earlier run"):
-                        @FormatTime(_selected.RequestedAtUtc, "d MMM HH:mm") by @KioskSelfTestDisplay.RequestedBy(_selected)
-                        @if (!string.IsNullOrEmpty(_selected.ClientVersion))
-                        {
-                            <span> · Lanyard Client @_selected.ClientVersion</span>
-                        }
-                        <span> · as reported by the kiosk</span>
+                        @FormatTime(_selected.RequestedAtUtc, "d MMM yyyy HH:mm") by @KioskSelfTestDisplay.RequestedBy(_selected)@(string.IsNullOrEmpty(_selected.ClientVersion) ? null : $", Lanyard Client {_selected.ClientVersion}")
                     </p>
 
                     @foreach (KioskSelfTestGroupView group in _selected.Groups)
@@ -98,7 +90,7 @@
                             <li>
                                 <button type="button" class="self-test-history-item @(run.Id == _selected?.Id ? "self-test-history-selected" : null)"
                                         @onclick="() => _selected = run">
-                                    <span>@FormatTime(run.RequestedAtUtc, "d MMM HH:mm")</span>
+                                    <span>@FormatTime(run.RequestedAtUtc, "d MMM yyyy HH:mm")</span>
                                     <span class="self-test-history-result">@KioskSelfTestDisplay.ShortResult(run)</span>
                                     <span class="self-test-muted">@KioskSelfTestDisplay.RequestedBy(run)</span>
                                 </button>
@@ -109,14 +101,12 @@
             }
             else if (_selected == null && !_loading && _error == null)
             {
-                <p class="self-test-muted">This kiosk hasn't been tested yet. Results are kept for 90 days.</p>
+                <p class="self-test-muted">This kiosk hasn't been tested yet.</p>
             }
         </FluentStack>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton OnClick="@CloseAsync">Close</FluentButton>
-        </FluentStack>
+        <FluentButton OnClick="@CloseAsync">Close</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

@@ -71,6 +71,6 @@
             _ => "Playlist deleted"
         };
 
-        return daypart.Volume is int volume ? $"{playlist} · {volume}%" : playlist;
+        return daypart.Volume is int volume ? $"{playlist}, {volume}%" : playlist;
     }
 }

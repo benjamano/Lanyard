@@ -115,7 +115,7 @@
     border-radius: var(--borderRadiusCircular);
     background: var(--colorNeutralBackgroundInverted);
     color: var(--colorNeutralForegroundInverted);
-    font-size: var(--fontSizeBase100);
+    font-size: var(--fontSizeBase200);
     font-weight: var(--fontWeightSemibold);
     white-space: nowrap;
     overflow: hidden;

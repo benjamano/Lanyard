@@ -31,7 +31,7 @@
     else
     {
         <div class="tpl-body">
-            <div class="tpl-drawing">
+            <div class="tpl-drawing @(template.ArtworkFileId is null ? "tpl-drawing-blank" : null)">
                 <svg viewBox="@ViewBox" class="tpl-svg" role="img" aria-label="@($"{Title} layout")" preserveAspectRatio="xMidYMid meet">
                     <rect x="0" y="0" width="@Mm(template.WidthMm)" height="@Mm(template.HeightMm)" class="tpl-paper" />
 
@@ -54,19 +54,12 @@
                             </g>
                         }
                     }
-                    else
-                    {
-                        @* Wrapped in <g>: Razor reads a bare <text> in a code block as its own keyword. *@
-                        <g>
-                        <text x="@Mm(template.WidthMm / 2)" y="@Mm(template.HeightMm / 2)" font-size="6" text-anchor="middle" class="tpl-placeholder">
-                            Standard design
-                        </text>
-                        <text x="@Mm(template.WidthMm / 2)" y="@Mm(template.HeightMm / 2 + 9)" font-size="4" text-anchor="middle" class="tpl-placeholder">
-                            Upload artwork to use your own
-                        </text>
-                        </g>
-                    }
                 </svg>
+                @if (template.ArtworkFileId is null)
+                {
+                    @* Over the drawing rather than in it, so its size doesn't follow the paper's. *@
+                    <span class="tpl-placeholder">Standard design</span>
+                }
             </div>
 
             <div class="tpl-settings">
@@ -98,12 +91,20 @@
 
                     <div class="tpl-group">
                         <span class="tpl-label">Lettering</span>
-                        <div class="tpl-presets" role="group" aria-label="Lettering">
-                            <FluentButton Size="ButtonSize.Small" Appearance="@(template.Font == PartyTemplateFont.Handwritten ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                                          OnClick="@(() => template.Font = PartyTemplateFont.Handwritten)">Handwritten</FluentButton>
-                            <FluentButton Size="ButtonSize.Small" Appearance="@(template.Font == PartyTemplateFont.Standard ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                                          OnClick="@(() => template.Font = PartyTemplateFont.Standard)">Standard</FluentButton>
-                        </div>
+                        @if (Look.IsNew)
+                        {
+                            <LySegmented TValue="PartyTemplateFont" Options="@FontOptions" Value="@template.Font"
+                                         ValueChanged="@(font => template.Font = font)" AriaLabel="Lettering" />
+                        }
+                        else
+                        {
+                            <div class="tpl-presets" role="group" aria-label="Lettering">
+                                <FluentButton Size="ButtonSize.Small" Appearance="@(template.Font == PartyTemplateFont.Handwritten ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                              OnClick="@(() => template.Font = PartyTemplateFont.Handwritten)">Handwritten</FluentButton>
+                                <FluentButton Size="ButtonSize.Small" Appearance="@(template.Font == PartyTemplateFont.Standard ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                              OnClick="@(() => template.Font = PartyTemplateFont.Standard)">Standard</FluentButton>
+                            </div>
+                        }
                     </div>
                 }
 
@@ -116,8 +117,7 @@
                 @if (template.ArtworkFileId is not null)
                 {
                     <div class="tpl-group">
-                        <span class="tpl-label">Boxes</span>
-                        <span class="tpl-hint">Millimetres from the top-left corner of the artwork. Click a box on the drawing to edit it.</span>
+                        <span class="tpl-label">Boxes (mm)</span>
 
                         @for (int i = 0; i < fields.Count; i++)
                         {
@@ -157,7 +157,7 @@
                             {
                                 <button type="button" class="tpl-field" @onclick="@(() => selected = index)">
                                     <span class="tpl-field-name">@field.Kind.Label()</span>
-                                    <span class="tpl-field-meta">@($"{field.XMm:0.#}, {field.YMm:0.#} · {field.WidthMm:0.#} × {field.HeightMm:0.#} mm{(field.Rotation != 0 ? $" · turned {field.Rotation}°" : string.Empty)}")</span>
+                                    <span class="tpl-field-meta">@($"{field.XMm:0.#} across, {field.YMm:0.#} down, {field.WidthMm:0.#} × {field.HeightMm:0.#} mm{(field.Rotation != 0 ? $", turned {field.Rotation}°" : string.Empty)}")</span>
                                 </button>
                             }
                         }
@@ -172,9 +172,17 @@
                 <div class="tpl-actions">
                     @* Held back while artwork is uploading: saving before the upload finishes would save the old artwork,
                        and the new image would then appear in the editor as if it had been saved. *@
-                    <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(isBusy || isUploading)" Loading="@isBusy" OnClick="@SaveAsync">Save</FluentButton>
-                    <FluentAnchorButton Href="@PreviewHref" Target="LinkTarget.Blank" Appearance="ButtonAppearance.Outline"
-                                        IconStart="@(new Icons.Regular.Size20.DocumentPdf())">Preview saved version</FluentAnchorButton>
+                    @if (Look.IsNew)
+                    {
+                        <LyButton Variant="LyVariant.Primary" Icon="check" Disabled="@isUploading" Loading="@isBusy" OnClick="@SaveAsync">Save</LyButton>
+                        <LyButton Href="@PreviewHref" target="_blank">Preview saved version</LyButton>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(isBusy || isUploading)" Loading="@isBusy" OnClick="@SaveAsync">Save</FluentButton>
+                        <FluentAnchorButton Href="@PreviewHref" Target="LinkTarget.Blank" Appearance="ButtonAppearance.Outline"
+                                            IconStart="@(new Icons.Regular.Size20.DocumentPdf())">Preview saved version</FluentAnchorButton>
+                    }
                 </div>
 
                 @if (isUploading)
@@ -220,6 +228,9 @@
     ];
 
     private static readonly List<string> AlignOptions = [nameof(PartyTextAlign.Left), nameof(PartyTextAlign.Centre)];
+
+    private static readonly IReadOnlyList<(PartyTemplateFont Value, string Label, string? Icon)> FontOptions =
+        [(PartyTemplateFont.Handwritten, "Handwritten", null), (PartyTemplateFont.Standard, "Standard", null)];
 
     private static readonly (string Name, decimal Width, decimal Height)[] Presets =
     [

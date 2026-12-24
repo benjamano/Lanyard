@@ -49,7 +49,7 @@
                         </div>
                         <div class="cl-widget-run-progress">
                             <progress max="@Math.Max(run.Total, 1)" value="@run.Done" aria-label="@($"{run.Name}: {run.Done} of {run.Total} done")"></progress>
-                            <span>@run.Done/@run.Total@(run.DueUtc is DateTime due ? $" · due {RotaTime.ToVenueLocal(due).ToString("HH:mm", RotaFormat.Uk)}" : "")</span>
+                            <span>@run.Done of @run.Total@(run.DueUtc is DateTime due ? $", due {RotaTime.ToVenueLocal(due).ToString("HH:mm", RotaFormat.Uk)}" : "")</span>
                         </div>
                     </li>
                 }

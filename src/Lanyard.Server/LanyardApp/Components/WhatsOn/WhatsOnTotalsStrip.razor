@@ -19,7 +19,7 @@
     </div>
     <div class="wo-total @(Totals.Unpaid > 0 ? "wo-total-warn" : string.Empty)">
         <span class="wo-total-value">@Totals.Unpaid</span>
-        <span class="wo-total-label">not paid in full@(Totals.BalanceDue > 0 ? $" · {PartyDisplayExtensions.Money(Totals.BalanceDue)} due" : string.Empty)</span>
+        <span class="wo-total-label">not paid in full@(Totals.BalanceDue > 0 ? $", {PartyDisplayExtensions.Money(Totals.BalanceDue)} due" : string.Empty)</span>
     </div>
     @if (StaffCount is int staff)
     {

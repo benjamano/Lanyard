@@ -8,6 +8,12 @@
     <FluentTab Id="help-programs" Header="Shows" IconStart="@(new Icons.Regular.Size16.ProjectionScreenText())">
         <ProjectionProgramsHelpTab />
     </FluentTab>
+    <FluentTab Id="help-schedules" Header="Schedules and offline" IconStart="@(new Icons.Regular.Size16.Calendar())" DeferredLoading="true">
+        <ProjectionSchedulesHelpTab />
+    </FluentTab>
+    <FluentTab Id="help-live-data" Header="Laser games and live data" IconStart="@(new Icons.Regular.Size16.TextBulletList())" DeferredLoading="true">
+        <ProjectionLiveDataHelpTab />
+    </FluentTab>
     <FluentTab Id="help-control" Header="Projection control" IconStart="@(new Icons.Regular.Size16.Play())" DeferredLoading="true">
         <ProjectionControlHelpTab />
     </FluentTab>

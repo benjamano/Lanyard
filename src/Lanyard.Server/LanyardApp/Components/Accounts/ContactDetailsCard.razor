@@ -7,7 +7,7 @@
         <FluentTextInput @bind-Value="model.Email"
                             Label="Email address"
                             TextInputType="TextInputType.Email"
-                            Width="61%"
+                            Width="100%"
                             Message="@_editContext.GetValidationMessage(() => model.Email)"
                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
                             MessageState="MessageState.Error">

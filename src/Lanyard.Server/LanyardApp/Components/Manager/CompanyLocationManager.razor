@@ -18,7 +18,7 @@
                     Company current = company;
                     bool isSelected = selectedCompany?.Id == current.Id;
                     <button type="button" class="clm-company @(isSelected ? "is-selected" : null)" aria-pressed="@(isSelected ? "true" : "false")"
-                            @onclick="@(() => SelectCompany(current))">
+                            @onclick="@(() => ChooseCompanyAsync(current))">
                         <span class="clm-company-chip" style="@($"background: {BrandConstants.ResolveAccentColor(current.ThemeColorHex)}; color: {BrandConstants.ReadableTextOn(BrandConstants.ResolveAccentColor(current.ThemeColorHex))}")" aria-hidden="true">@BrandConstants.CompanyInitials(current.Name)</span>
                         <span class="clm-company-name">@current.Name</span>
                     </button>
@@ -26,7 +26,7 @@
                 @* Only platform admins can create companies (CompanyLocationService enforces it). *@
                 @if (Tenant.ManageableCompanyId is null && selectedCompany is not null)
                 {
-                    <LyButton Icon="plus" OnClick="@StartNewCompany">New company</LyButton>
+                    <LyButton Icon="plus" OnClick="@StartNewCompanyAsync">New company</LyButton>
                 }
             </div>
         }
@@ -38,7 +38,9 @@
                 <LySettingsSection Title="@(selectedCompany is null ? "New company" : "Branding")">
                     <div class="clm-brand">
                         <div class="clm-brand-fields">
-                            <FluentTextInput @bind-Value="companyName" Immediate="true" ImmediateDelay="300" Label="Company name" Class="clm-full-width" />
+                            <FluentTextInput @bind-Value="companyName" Immediate="true" ImmediateDelay="300" Label="Company name" Class="clm-full-width"
+                                             Message="@(_companyNameMissing && string.IsNullOrWhiteSpace(companyName) ? "Enter a company name." : null)"
+                                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
                             <FluentColorPickerInput @bind-Value="companyThemeColor" Label="Theme colour"
                                                     Class="clm-full-width" View="@ColorPickerView.SwatchPalette" />
 
@@ -71,20 +73,21 @@
                     <ChildContent>
                         @* FluentSelect doesn't redraw its chosen option when Value changes from code, so
                            @key rebuilds it whenever a different company is loaded into the form. *@
-                        <FluentSelect @key="@(selectedCompany?.Id ?? 0)" TOption="string" TValue="string" AriaLabel="Seasonal themes"
-                                      @bind-Value="SeasonalThemesValue" Width="320px">
+                        <FluentSelect @key="@(selectedCompany?.Id ?? 0)" TOption="string" TValue="string" Label="Theme"
+                                      @bind-Value="SeasonalThemesValue" Width="100%" Class="clm-theme-select">
                             <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Automatic)">Automatic (follow the calendar)</FluentOption>
                             <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Off)">Off</FluentOption>
                             <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Christmas)">Christmas (always on)</FluentOption>
                             <FluentOption TValue="string" Value="@nameof(SeasonalThemeSetting.Halloween)">Halloween (always on)</FluentOption>
                         </FluentSelect>
                     </ChildContent>
-                    <Footer>
-                        <LyButton Variant="LyVariant.Primary" Icon="@(selectedCompany is null ? "plus" : "check")" Disabled="@string.IsNullOrWhiteSpace(companyName)" OnClick="@SaveCompany">
-                            @(selectedCompany is null ? "Add company" : "Save changes")
-                        </LyButton>
-                    </Footer>
                 </LySettingsSection>
+
+                @* Saves both sections above. Locations and features below save as they're changed. *@
+                <LySaveBar Dirty="@IsCompanyDirty" GuardWhen="@(() => IsCompanyDirty)" Saving="@_savingCompany"
+                           NewText="@(selectedCompany is null ? "New company" : null)"
+                           SaveLabel="@(selectedCompany is null ? "Save" : "Save changes")"
+                           OnSave="@SaveCompany" OnDiscard="@DiscardCompanyChanges" />
             }
 
             @if (selectedCompany is not null)
@@ -147,6 +150,8 @@ else
                             </FluentStack>
 
                             <FluentTextInput @bind-Value="companyName" Immediate="true" ImmediateDelay="300" Label="Company name" Class="clm-full-width"
+                                             Message="@(_companyNameMissing && string.IsNullOrWhiteSpace(companyName) ? "Enter a company name." : null)"
+                                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error"
                                              Margin="@Margin.Bottom0" />
                             <FluentColorPickerInput @bind-Value="companyThemeColor" Label="Theme colour"
                                                     Class="clm-full-width" View="@ColorPickerView.SwatchPalette" Margin="@Margin.Top0" />
@@ -195,9 +200,7 @@ else
                                     </FluentButton>
                                     @if (Tenant.ManageableCompanyId is null)
                                     {
-                                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="StartNewCompany">New
-                                            Company
-                                        </FluentButton>
+                                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="StartNewCompanyAsync">New company</FluentButton>
                                     }
                                 }
 
@@ -209,9 +212,7 @@ else
 
                                 @if (companyBackgroundImageFileId is not null)
                                 {
-                                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="ClearBackgroundImage">Clear
-                                        Background image
-                                    </FluentButton>
+                                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="ClearBackgroundImage">Clear background image</FluentButton>
                                 }
                             </FluentStack>
 
@@ -223,7 +224,7 @@ else
                                 <TemplateColumn Title="Actions">
                                     <FluentButton
                                         Appearance="@(selectedCompany?.Id == context.Id ? ButtonAppearance.Primary : ButtonAppearance.Default)"
-                                        OnClick="@(() => SelectCompany(context))">
+                                        OnClick="@(() => ChooseCompanyAsync(context))">
                                         Select
                                     </FluentButton>
                                 </TemplateColumn>
@@ -294,6 +295,34 @@ else
     // Bumped when a location is added or deactivated, so the feature grid reloads its columns.
     private int locationsVersion;
     private Company? selectedCompany;
+    private bool _savingCompany;
+    private bool _companyNameMissing;
+
+    // Whether the Branding and Seasonal themes fields differ from what's saved (or, for a company
+    // that doesn't exist yet, whether anything has been filled in).
+    private bool IsCompanyDirty => selectedCompany is null
+        ? !string.IsNullOrWhiteSpace(companyName)
+            || !string.IsNullOrEmpty(companyThemeColor)
+            || companyLogoFileId is not null
+            || companyBackgroundImageFileId is not null
+            || companySeasonalThemes != SeasonalThemeSetting.Automatic
+        : companyName != selectedCompany.Name
+            || !string.Equals(companyThemeColor ?? string.Empty, selectedCompany.ThemeColorHex ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+            || companyLogoFileId != selectedCompany.LogoFileId
+            || companyBackgroundImageFileId != selectedCompany.BackgroundImageFileId
+            || companySeasonalThemes != selectedCompany.SeasonalThemeSetting;
+
+    private void DiscardCompanyChanges()
+    {
+        if (selectedCompany is null)
+        {
+            ClearForm();
+        }
+        else
+        {
+            PopulateFormFrom(selectedCompany);
+        }
+    }
 
     // One form, two modes: with no company selected it creates, with one selected it edits that
     // company in place. Selecting a company round-trips its complete current branding into these
@@ -359,17 +388,33 @@ else
         }
         else
         {
-            ToastService.ShowError($"Failed to load companies: {result.Error}");
+            ToastService.ShowError($"Couldn't load the companies: {result.Error}");
         }
     }
 
     private async Task SaveCompany()
     {
-        if (string.IsNullOrWhiteSpace(companyName))
+        _companyNameMissing = string.IsNullOrWhiteSpace(companyName);
+
+        if (_companyNameMissing || _savingCompany)
         {
             return;
         }
 
+        _savingCompany = true;
+
+        try
+        {
+            await SaveCompanyCoreAsync();
+        }
+        finally
+        {
+            _savingCompany = false;
+        }
+    }
+
+    private async Task SaveCompanyCoreAsync()
+    {
         bool isEdit = selectedCompany is not null;
 
         // Id 0 routes SaveCompanyAsync down its create branch; a real id routes it down the
@@ -386,7 +431,7 @@ else
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to {(isEdit ? "save" : "add")} company: {result.Error}");
+            ToastService.ShowError($"Couldn't save the company: {result.Error}");
             return;
         }
 
@@ -407,7 +452,7 @@ else
                 PopulateFormFrom(reloaded);
             }
 
-            ToastService.ShowSuccess("Company updated.");
+            ToastService.ShowSuccess("Company saved.");
             return;
         }
 
@@ -415,8 +460,35 @@ else
         ToastService.ShowSuccess("Company added.");
     }
 
-    private void StartNewCompany()
+    // The form is shared, so moving to another company would drop what hasn't been saved. The page's
+    // leave guard only covers going to another page.
+    private async Task<bool> ConfirmLeaveCompanyAsync()
     {
+        if (!IsCompanyDirty)
+        {
+            return true;
+        }
+
+        DialogResult result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = "Leave without saving?";
+            options.Width = "450px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), "You have changes that haven't been saved. They'll be lost if you leave this company.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Leave");
+            options.Parameters.Add(nameof(ConfirmationDialog.CancelText), "Stay");
+        });
+
+        return !result.Cancelled && result.Value is true;
+    }
+
+    private async Task StartNewCompanyAsync()
+    {
+        if (!await ConfirmLeaveCompanyAsync())
+        {
+            return;
+        }
+
         selectedCompany = null;
         locationsForSelectedCompany = [];
         ClearForm();
@@ -424,6 +496,7 @@ else
 
     private void ClearForm()
     {
+        _companyNameMissing = false;
         companyName = string.Empty;
         companyThemeColor = string.Empty;
         companyLogoFileId = null;
@@ -435,6 +508,7 @@ else
 
     private void PopulateFormFrom(Company company)
     {
+        _companyNameMissing = false;
         companyName = company.Name;
         companyThemeColor = company.ThemeColorHex ?? string.Empty;
         companyLogoFileId = company.LogoFileId;
@@ -444,6 +518,14 @@ else
         companyBackgroundImagePreviewUrl = company.BackgroundImageFileId is Guid backgroundImageFileId
             ? $"/api/files/download/{backgroundImageFileId}"
             : null;
+    }
+
+    private async Task ChooseCompanyAsync(Company company)
+    {
+        if (await ConfirmLeaveCompanyAsync())
+        {
+            await SelectCompany(company);
+        }
     }
 
     private async Task SelectCompany(Company company)
@@ -468,7 +550,7 @@ else
         }
         else
         {
-            ToastService.ShowError($"Failed to load locations: {result.Error}");
+            ToastService.ShowError($"Couldn't load the locations: {result.Error}");
         }
     }
 
@@ -487,7 +569,7 @@ else
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to add location: {result.Error}");
+            ToastService.ShowError($"Couldn't add the location: {result.Error}");
             return;
         }
 
@@ -519,8 +601,9 @@ else
             options.Width = "420px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Deactivate {name}? Staff won't be able to sign in to it, and it can't be switched back on from this page.");
+                $"Deactivate “{name}”? Staff won't be able to sign in to it, and it can't be switched back on from this page.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Deactivate");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -532,7 +615,7 @@ else
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to deactivate location: {result.Error}");
+            ToastService.ShowError($"Couldn't deactivate the location: {result.Error}");
             return;
         }
 

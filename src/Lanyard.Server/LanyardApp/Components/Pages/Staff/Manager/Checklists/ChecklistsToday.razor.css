@@ -38,7 +38,7 @@
 
 .today-runs {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
     gap: 12px;
     align-items: start;
 }
@@ -146,12 +146,6 @@ html[data-look="new"] .checklists-today {
     gap: 18px;
     padding: 0;
     max-width: none;
-}
-
-html[data-look="new"] .checklists-today ::deep .today-day-title {
-    font-size: var(--ly-text-lg);
-    font-weight: 650;
-    color: var(--ly-text);
 }
 
 html[data-look="new"] .history-title {

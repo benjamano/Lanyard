@@ -3,7 +3,7 @@
         <a href="/manage/audio-clips">Audio clips</a> are short recordings played over the kiosk music, such as
         a closing-time call, a birthday jingle or a safety message. A clip can be an uploaded recording, or an
         announcement you type for a voice to say. The music dips while a clip plays and comes
-        back afterwards. Admins, Managers and people with the CanPlayAudioClips role can play them.
+        back afterwards. Admins, Managers and people with the “Can play audio clips” role can play them.
     </FluentText>
 
     <HelpSection Title="Adding a clip (managers)">
@@ -13,8 +13,13 @@
             <li>Give it a <strong>Name</strong> and choose where it <strong>Plays at</strong>: one location, or
                 <strong>Every location</strong>.</li>
             <li>Set the clip volume. Turn on <strong>Change how the music dips</strong> to set the music level
-                while it plays and how quickly it fades down and back up.</li>
+                while it plays and how quickly it fades down and back up. Without it, the music dips to 20% over half a
+                second and comes back over a second and a half.</li>
+            <li>Select <strong>Save</strong>.</li>
         </ol>
+        <FluentText>
+            A clip picked from Files isn't copied: it plays the file that's there. To use different audio, add a new clip.
+        </FluentText>
     </HelpSection>
 
     <HelpSection Title="Typing an announcement (managers)">
@@ -24,7 +29,7 @@
             <li>Choose a <strong>Voice</strong>. All of them are British: English, Scottish and Northern, men and women.</li>
             <li>Move <strong>Speed</strong> and <strong>Pitch</strong> if you like. A deep, slightly slow voice works well for
                 laser tag; a brighter, quicker one for parties.</li>
-            <li>Select <strong>Preview</strong> to hear it, then <strong>Add</strong>.</li>
+            <li>Select <strong>Preview</strong> to hear it (<strong>Stop</strong> ends it), then <strong>Save</strong>.</li>
         </ol>
         <FluentText>
             Announcements show an <strong>Announcement</strong> tag in the list, with their words underneath. They play,
@@ -82,7 +87,7 @@
 
     <HelpSection Title="Playing a clip now">
         <FluentText>
-            Select <strong>Play</strong> on a clip, tick the kiosks, and confirm. You can only play clips on
+            Select <strong>Play</strong> on a clip, choose the kiosks, and select <strong>Play</strong>. A clip already playing on a kiosk is cut off. You can only play clips on
             kiosks at your own location, and a kiosk needs its location set to play clips.
             <strong>Recently played</strong> shows how each play went: Sent, Getting ready, Playing, Played,
             Stopped, Offline, or Needs update (the kiosk needs a newer version).
@@ -95,7 +100,7 @@
 
     <HelpSection Title="Schedules">
         <FluentText>
-            A schedule plays a clip by itself on every kiosk at a location, on the days you tick. Choose
+            A schedule plays a clip by itself on every kiosk at a location, on the days you choose. Choose
             <strong>Before closing</strong>, <strong>After opening</strong> or <strong>At a set time</strong> (UK time).
             Before closing and after opening use the location's opening hours, so set those on Companies &amp;
             Locations first. A late close after midnight counts as the day before.

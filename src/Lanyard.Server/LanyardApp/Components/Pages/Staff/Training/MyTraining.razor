@@ -221,7 +221,7 @@ else
 
         if (!currentUserResult.IsSuccess || currentUserResult.Data is null)
         {
-            _toastService.ShowError("Could not determine the current user.");
+            _toastService.ShowError("Couldn't determine the current user.");
             isLoading = false;
             return;
         }
@@ -230,7 +230,7 @@ else
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load training: {result.Error}");
+            _toastService.ShowError($"Couldn't load training: {result.Error}");
             assignments = [];
         }
         else

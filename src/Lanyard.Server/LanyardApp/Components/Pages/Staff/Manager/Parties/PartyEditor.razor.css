@@ -137,16 +137,6 @@
     font-size: 0.9rem;
 }
 
-.party-section ::deep .party-hint {
-    color: var(--colorNeutralForeground3);
-}
-
-.party-hint-text {
-    margin: 0;
-    color: var(--colorNeutralForeground3);
-    font-size: 0.9rem;
-}
-
 .party-print {
     display: flex;
     flex-wrap: wrap;
@@ -224,6 +214,22 @@ html[data-look="new"] .party-section {
     border-color: var(--ly-border);
     border-radius: var(--ly-r-lg);
     background: var(--ly-surface);
+}
+
+/* The one card title used across the Parties pages. */
+html[data-look="new"] .party-section h2 {
+    font-size: var(--ly-text-md);
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+/* Three choices, which only fit one row of a phone with less space around each. */
+@media (max-width: 767.98px) {
+    .party-hire-kinds ::deep .ly-segmented button {
+        padding: 0 8px;
+        white-space: nowrap;
+    }
 }
 
 /* As wide as the two columns of sections above it. */

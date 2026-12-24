@@ -1549,7 +1549,7 @@ public class AutomationRuleServiceTests
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         CollectionAssert.AreEqual(
-            new[] { "TestAction", "Start lighting scene 'Scene' on Kiosk 1", "Pause the music on Kiosk 1" },
+            new[] { "TestAction", "Start lighting scene “Scene” on Kiosk 1", "Pause the music on Kiosk 1" },
             result.Data!.Select(d => d.Text).ToArray());
     }
 

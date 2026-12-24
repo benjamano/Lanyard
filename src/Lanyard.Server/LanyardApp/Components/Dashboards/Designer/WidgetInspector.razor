@@ -133,12 +133,20 @@
 
         <section class="inspector-section">
             <h3 class="inspector-section-title">Row height</h3>
+            @if (Look.IsNew)
+            {
+                <LySegmented TValue="int" Options="@RowHeights" Value="@DensityValue" AriaLabel="Row height"
+                             ValueChanged="@(v => ChangeAsync(() => Dashboard.RowHeight = v, "Changed row height"))" />
+            }
+            else
+            {
             <FluentRadioGroup TValue="int" Value="@DensityValue" ValueChanged="@(v => ChangeAsync(() => Dashboard.RowHeight = v, "Changed row height"))"
                               Orientation="Orientation.Vertical" aria-label="Row height">
                 <FluentRadio Value="90" Label="Compact" />
                 <FluentRadio Value="Dashboard.DefaultRowHeight" Label="Comfortable" />
                 <FluentRadio Value="160" Label="Spacious" />
             </FluentRadioGroup>
+            }
         </section>
 
         <section class="inspector-section">
@@ -149,6 +157,12 @@
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowUp())" OnClick="@(() => OnTidy.InvokeAsync())"
                           Title="Move every widget up as far as it will go, closing the gaps">
                 Tidy up gaps
+            </FluentButton>
+        </section>
+
+        <section class="inspector-section">
+            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Delete())" OnClick="@(() => OnDelete.InvokeAsync())">
+                Delete dashboard
             </FluentButton>
         </section>
     }
@@ -181,6 +195,19 @@
 
     [Parameter]
     public EventCallback OnTidy { get; set; }
+
+    [Parameter]
+    public EventCallback OnDelete { get; set; }
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    private static readonly (int Value, string Label, string? Icon)[] RowHeights =
+    [
+        (90, "Compact", null),
+        (Dashboard.DefaultRowHeight, "Comfortable", null),
+        (160, "Spacious", null)
+    ];
 
     private WidgetDescriptor? Descriptor => Widget is null ? null : DashboardWidgetCatalog.Get(Widget.Type);
 

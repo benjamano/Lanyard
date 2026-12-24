@@ -60,10 +60,17 @@
                     }
                 }
 
-                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
-                              Disabled="@isSavingPositions" OnClick="@SavePositionsAsync">
-                    @(isSavingPositions ? "Saving..." : "Save positions")
-                </FluentButton>
+                @if (Look.IsNew)
+                {
+                    <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@isSavingPositions" OnClick="@SavePositionsAsync">Save positions</LyButton>
+                }
+                else
+                {
+                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
+                                  Disabled="@isSavingPositions" OnClick="@SavePositionsAsync">
+                        @(isSavingPositions ? "Saving..." : "Save positions")
+                    </FluentButton>
+                }
             }
         </section>
 
@@ -236,7 +243,7 @@
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
             isSavingPositions = false;
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
             return;
         }
 
@@ -247,7 +254,7 @@
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
             isSavingPositions = false;
-            _toastService.ShowError($"Failed to identify you: {actingUser.Error}");
+            _toastService.ShowError($"Couldn't identify you: {actingUser.Error}");
             return;
         }
 
@@ -258,7 +265,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to save positions: {result.Error}");
+            _toastService.ShowError($"Couldn't save positions: {result.Error}");
             return;
         }
 

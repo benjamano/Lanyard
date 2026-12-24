@@ -1,3 +1,6 @@
+@using Lanyard.App.Components.Insights
+@using Lanyard.Infrastructure.DTO.Insights
+
 <HelpTab>
     <FluentText>
         If your company uses Parties, Insights counts the parties booked at the location alongside the games. Only
@@ -48,7 +51,7 @@
         <FluentText>
             A party brings its own games and its own party staff, so it would make a normal hour look busy or quiet.
             Hours with a party on are left out of the typical games per staff hour and aren't flagged. An hour that has
-            a party in at least half of the weeks shows as <strong>● Mostly parties</strong> instead, and is listed
+            a party in at least half of the weeks shows as <strong><InsightsFlagIcon Flag="StaffingFlag.PartyHours" /> Mostly parties</strong> instead, and is listed
             under <strong>Hours to look at</strong>.
         </FluentText>
     </HelpSection>

@@ -67,10 +67,10 @@
                                 </span>
                             </span>
                             <span class="ss-chips">
-                                <LyBadge Tone="@(row.HasApp ? LyTone.Success : LyTone.Danger)" title="@(row.HasApp ? "App installed" : "App not installed")" aria-label="@(row.HasApp ? "App installed" : "App not installed")">
+                                <LyBadge Tone="@(row.HasApp ? LyTone.Success : LyTone.Neutral)" title="@(row.HasApp ? "App installed" : "App not installed")" aria-label="@(row.HasApp ? "App installed" : "App not installed")">
                                     <LyIcon Name="@(row.HasApp ? "check" : "x")" Size="12" />App
                                 </LyBadge>
-                                <LyBadge Tone="@(row.HasNotifications ? LyTone.Success : LyTone.Danger)" title="@(row.HasNotifications ? "Notifications on" : "Notifications off")" aria-label="@(row.HasNotifications ? "Notifications on" : "Notifications off")">
+                                <LyBadge Tone="@(row.HasNotifications ? LyTone.Success : LyTone.Neutral)" title="@(row.HasNotifications ? "Notifications on" : "Notifications off")" aria-label="@(row.HasNotifications ? "Notifications on" : "Notifications off")">
                                     <LyIcon Name="@(row.HasNotifications ? "check" : "x")" Size="12" />Notifications
                                 </LyBadge>
                                 <LyBadge Tone="@(row.HasPasskey ? LyTone.Success : LyTone.Neutral)" title="@(row.HasPasskey ? "Face ID or fingerprint sign-in set up" : "No Face ID or fingerprint sign-in")" aria-label="@(row.HasPasskey ? "Face ID or fingerprint sign-in set up" : "No Face ID or fingerprint sign-in")">

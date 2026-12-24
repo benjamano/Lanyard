@@ -9,13 +9,13 @@
                             Label="User name"
                             ReadOnly="true"
                             Disabled="true"
-                            Width="61%">
+                            Width="100%">
                             
             <EndTemplate>
                 <FluentIcon Value="@(new Icons.Regular.Size16.Person())" Slot="start" />
             </EndTemplate>
         </FluentTextInput>
-        <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Start" HorizontalGap="8" Width="75%">
+        <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Start" HorizontalGap="8" Width="min(100%, 400px)">
             <FluentTextInput @bind-Value="model.FirstName"
                                 Label="First name"
                                 Required="true"

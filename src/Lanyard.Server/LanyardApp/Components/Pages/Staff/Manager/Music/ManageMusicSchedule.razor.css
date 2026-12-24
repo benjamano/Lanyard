@@ -77,3 +77,14 @@
     color: var(--ly-text-3);
     font-size: var(--ly-text-sm);
 }
+
+/* Beside the header's buttons; on a phone, the whole width above them. */
+.ms-location { width: 220px; }
+
+@media (max-width: 767.98px) {
+    .ms-location {
+        order: -1;
+        flex: 1 0 100%;
+        width: 100%;
+    }
+}

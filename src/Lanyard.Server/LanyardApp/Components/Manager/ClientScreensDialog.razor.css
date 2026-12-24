@@ -81,3 +81,16 @@
     border-radius: 4px;
     background: var(--colorNeutralBackground3);
 }
+
+.dialog-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+@media (max-width: 767.98px) {
+    .dialog-tools ::deep fluent-button {
+        min-height: 44px;
+    }
+}

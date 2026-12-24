@@ -13,7 +13,7 @@
         <EditForm id="playlist-details-form" EditContext="@_editContext" OnValidSubmit="SaveAsync">
             <DataAnnotationsValidator />
             <div class="playlist-details-form">
-                <FluentTextInput @bind-Value="_model.Name" Label="Name" Required="true" Placeholder="e.g. Lunch background"
+                <FluentTextInput @bind-Value="_model.Name" Label="Name" Placeholder="e.g. Lunch background"
                                  Maxlength="@PlaylistService.NameMaxLength" autofocus
                                  Message="@_editContext.GetValidationMessage(() => _model.Name)"
                                  MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
@@ -25,7 +25,7 @@
     </ChildContent>
     <ActionTemplate>
         <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit" form="playlist-details-form" Loading="@_saving">
-            @(IsRename ? "Save" : "Create")
+            Save
         </FluentButton>
         <FluentButton OnClick="() => Dialog.CancelAsync()" Disabled="@_saving">Cancel</FluentButton>
     </ActionTemplate>
@@ -77,7 +77,7 @@
                 return;
             }
 
-            _toastService.ShowSuccess($"Created \"{created.Data.Name}\"");
+            _toastService.ShowSuccess($"Created “{created.Data.Name}”.");
             await Dialog.CloseAsync(created.Data.Id);
         }
         finally

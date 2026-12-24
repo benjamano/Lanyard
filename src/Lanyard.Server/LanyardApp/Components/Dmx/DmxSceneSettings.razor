@@ -5,87 +5,57 @@
 @inject INotificationService _toastService
 @using Lanyard.App.Components.Dialogs
 
-<FluentCard>
-    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
-        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8">
-            <FluentButton IconStart="@(OpenScene.Loop ? new Icons.Filled.Size20.ArrowRepeatAll(): new Icons.Regular.Size20.ArrowRepeatAll())"
-                            Tooltip="Loop"
-                            Appearance="@(OpenScene.Loop ? ButtonAppearance.Primary : ButtonAppearance.Default)"
-                            OnClick="@(() => ToggleLoop(OpenScene))" Disabled="@Disabled"
-                            Style="width: 100%;">
-                            Loop @(OpenScene.Loop ? "on" : "off")
-            </FluentButton>
-            <FluentButton IconStart="@(OpenScene.IsMomentary ? new Icons.Filled.Size20.Flash() : new Icons.Regular.Size20.Flash())"
-                            Tooltip="Momentary - hold the scene's play button to run it"
-                            Appearance="@(OpenScene.IsMomentary ? ButtonAppearance.Primary : ButtonAppearance.Default)"
-                            OnClick="@(() => ToggleMomentary(OpenScene))" Disabled="@Disabled"
-                            Style="width: 100%;">
-                            Momentary @(OpenScene.IsMomentary ? "on" : "off")
-            </FluentButton>
-            <FluentButton IconStart="@(OpenScene.BpmSyncEnabled ? new Icons.Filled.Size20.MusicNote2() : new Icons.Regular.Size20.MusicNote2())"
-                            Tooltip="Sync step changes to the beat of the playing song; steps use their fixed duration when nothing is playing"
-                            Appearance="@(OpenScene.BpmSyncEnabled ? ButtonAppearance.Primary : ButtonAppearance.Default)"
-                            OnClick="@(() => ToggleBpmSync(OpenScene))" Disabled="@Disabled"
-                            Style="width: 100%;">
-                            BPM sync @(OpenScene.BpmSyncEnabled ? "on" : "off")
-            </FluentButton>
-        </FluentStack>
+<div class="scene-settings">
+    <div class="scene-settings-switches">
+        <FluentSwitch Value="@OpenScene.Loop" ValueChanged="@((bool _) => ToggleLoop(OpenScene))" Label="Loop" Disabled="@Disabled" />
+        <FluentSwitch Value="@OpenScene.IsMomentary" ValueChanged="@((bool _) => ToggleMomentary(OpenScene))" Label="Momentary" Disabled="@Disabled" />
+        <FluentSwitch Value="@OpenScene.BpmSyncEnabled" ValueChanged="@((bool _) => ToggleBpmSync(OpenScene))" Label="Sync to the beat" Disabled="@Disabled" />
+    </div>
 
-        <FluentDivider />
-
-        <FluentText Size="TextSize.Size200">Keyboard shortcuts</FluentText>
-        <FluentStack Orientation="Orientation.Horizontal" Wrap="true" HorizontalGap="4" VerticalGap="4">
+    <div class="scene-settings-shortcuts">
+        <span class="scene-settings-label">Keyboard shortcuts</span>
+        <div class="scene-settings-keys">
             @foreach (string key in OpenScene.KeyBindings)
             {
                 <FluentButton Appearance="ButtonAppearance.Outline"
-                                IconEnd="new Icons.Regular.Size16.Dismiss()"
-                                Title="@($"Remove shortcut '{DisplayKey(key)}'")"
-                                Disabled="@Disabled"
-                                OnClick="@(() => RemoveKeybind(key))">
+                              IconEnd="new Icons.Regular.Size16.Dismiss()"
+                              Title="@($"Remove shortcut “{DisplayKey(key)}”")"
+                              Disabled="@Disabled"
+                              OnClick="@(() => RemoveKeybind(key))">
                     @DisplayKey(key)
                 </FluentButton>
             }
             @if (_capturing)
             {
                 <div @ref="_captureField"
+                     class="scene-settings-capture"
                      tabindex="0"
                      @onkeydown="OnCaptureKeyDown"
                      @onkeydown:preventDefault="true"
                      @onkeydown:stopPropagation="true"
-                     @onblur="CancelCapture"
-                     style="border: 1px dashed var(--accent-fill-rest); border-radius: 4px; padding: 5px 10px; cursor: text; outline: none; min-width: 90px; text-align: center;">
+                     @onblur="CancelCapture">
                     Press a key…
                 </div>
             }
             else
             {
-                <FluentButton Appearance="ButtonAppearance.Primary"
-                                IconStart="new Icons.Regular.Size16.Add()"
-                                Disabled="@Disabled"
-                                OnClick="StartCapture">
+                <FluentButton Appearance="ButtonAppearance.Outline"
+                              IconStart="new Icons.Regular.Size16.Add()"
+                              Disabled="@Disabled"
+                              OnClick="StartCapture">
                     Add shortcut
                 </FluentButton>
             }
-        </FluentStack>
+        </div>
 
         @if (captureMessage != null)
         {
-            <FluentText Size="TextSize.Size200" Style="color: var(--colorStatusWarningForeground1);">@captureMessage</FluentText>
+            <p class="scene-settings-message" role="status">@captureMessage</p>
         }
-
-        @if (!Look.IsNew)
-        {
-            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
-                Shortcuts work on the DMX desk while it's open, as long as you're not typing in a box.
-            </FluentText>
-        }
-    </FluentStack>
-</FluentCard>
+    </div>
+</div>
 
 @code {
-    [CascadingParameter]
-    private UiPreference Look { get; set; } = new(false);
-
     [Parameter]
     public required DmxScene OpenScene { get; set; }
 
@@ -176,7 +146,7 @@
 
         // Allowed (two scenes on one key run together, which some venues want), but said out loud.
         captureMessage = OtherSceneKeys.TryGetValue(key, out string? otherScene)
-            ? $"{DisplayKey(key)} also runs '{otherScene}'. Pressing it will run both."
+            ? $"{DisplayKey(key)} also runs “{otherScene}”. Pressing it will run both."
             : null;
 
         if (OpenScene.KeyBindings.Any(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)))
@@ -196,8 +166,9 @@
             options.Header.Title = "Remove shortcut";
             options.Width = "min(420px, calc(100vw - 32px))";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Stop {DisplayKey(key)} running '{OpenScene.Name}'?");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Stop {DisplayKey(key)} running “{OpenScene.Name}”?");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Remove");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled)
@@ -228,7 +199,7 @@
         {
             revert();
 
-            _toastService.ShowError($"Failed to update scene: {result.Error}");
+            _toastService.ShowError($"Couldn't update scene: {result.Error}");
 
             StateHasChanged();
 

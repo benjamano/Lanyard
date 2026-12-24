@@ -30,6 +30,33 @@
 
 <NavigationLock OnBeforeInternalNavigation="FlushBeforeLeavingAsync" />
 
+@if (!_loading && _summaries.Count == 0 && _details is null)
+{
+    if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Title>Shows</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Projection" Topic="programs" />
+            </Actions>
+        </LyPageHeader>
+        <LyEmptyState Icon="monitor" Title="No shows yet">
+            <Actions>
+                <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@CreateShowAsync">New show</LyButton>
+            </Actions>
+        </LyEmptyState>
+    }
+    else
+    {
+        <section class="studio-main studio-none">
+            <HelpButton AreaKey="@HelpRegistry.Projection" Topic="programs" />
+            <span>No shows yet</span>
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick="CreateShowAsync">New show</FluentButton>
+        </section>
+    }
+}
+else
+{
 <div class="show-studio">
     <aside class="studio-shows" aria-label="Shows">
         <div class="studio-shows-header">
@@ -57,11 +84,6 @@
                     </span>
                 </button>
             }
-
-            @if (_summaries.Count == 0 && !_loading)
-            {
-                <div class="studio-empty">No shows yet. Select <strong>New show</strong> to make one.</div>
-            }
         </div>
     </aside>
 
@@ -78,7 +100,7 @@
                 }
                 else
                 {
-                    <span>Choose a show on the left, or make a new one.</span>
+                    <span>Choose a show</span>
                 }
             </div>
         </section>
@@ -194,8 +216,12 @@
         </aside>
     }
 </div>
+}
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public Guid? ShowId { get; set; }
 
@@ -527,7 +553,6 @@
         _draft!.Checkpoint();
         _draft.RemoveScene(index);
         _selected = Math.Clamp(index, 0, Math.Max(0, _draft.Scenes.Count - 1));
-        _toastService.ShowInfo("Scene deleted. Select Undo to bring it back.");
         await ChangedAsync(immediate: true);
     }
 
@@ -629,7 +654,7 @@
         DialogResult result = await _dialogService.ShowDialogAsync<NewShowDialog>(options =>
         {
             options.Header.Title = "New show";
-            options.Width = "min(860px, 96vw)";
+            options.Width = "min(1060px, 96vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(NewShowDialog.SuggestedName), UniqueName("New show"));
         });
@@ -684,7 +709,7 @@
 
         await _dialogService.ShowDialogAsync<PlayOnScreenDialog>(options =>
         {
-            options.Header.Title = $"Play \"{_details.Show.Name}\" on a screen";
+            options.Header.Title = $"Play “{_details.Show.Name}” on a screen";
             options.Width = "min(520px, 96vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(PlayOnScreenDialog.ShowId), _details.Show.Id);
@@ -721,7 +746,7 @@
     {
         _menuOpen = false;
 
-        if (_details is null || !await ConfirmAsync("Delete show", $"Delete \"{_details.Show.Name}\"? Screens playing it stop, and kiosks set to play it play nothing until you choose another show.", "Delete"))
+        if (_details is null || !await ConfirmAsync("Delete show", $"Delete “{_details.Show.Name}”? Screens playing it stop, and kiosks set to play it play nothing until you choose another show.", "Delete"))
         {
             return;
         }
@@ -787,6 +812,7 @@
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), message);
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), confirmText);
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         return !result.Cancelled && result.Value is true;

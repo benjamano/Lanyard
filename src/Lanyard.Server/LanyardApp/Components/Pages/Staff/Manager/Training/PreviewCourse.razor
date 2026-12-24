@@ -37,7 +37,7 @@ else if (isLoading || course is null)
 else if (Look.IsNew)
 {
     <LyPageHeader>
-        <Context>Course preview</Context>
+        <Context>Course preview, last saved version</Context>
         <Title>@course.Name</Title>
         <Actions>
             @* The same tour staff open from the course. *@
@@ -112,7 +112,7 @@ else
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load course: {result.Error}");
+            _toastService.ShowError($"Couldn't load course: {result.Error}");
             isLoading = false;
             _navigationManager.NavigateTo("/manage/training/courses");
             return;

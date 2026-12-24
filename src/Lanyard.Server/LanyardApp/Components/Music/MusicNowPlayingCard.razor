@@ -4,24 +4,21 @@
 @inject IMusicPlayerService _player
 
 <section class="music-now-playing" aria-label="Now playing on @KioskName">
-    <div class="music-now-playing-kiosk">
-        <span class="music-status-dot @StatusClass" aria-hidden="true"></span>
-        <span class="music-now-playing-kiosk-name">@KioskName</span>
-        <span class="music-now-playing-kiosk-state">@StatusText</span>
-    </div>
-
     @if (!Snapshot.IsConnected)
     {
         <div class="music-now-playing-empty">
             <FluentIcon Value="@(new Icons.Regular.Size48.PlugDisconnected())" Color="Color.Default" />
-            <div>
-                <div class="music-now-playing-empty-title">This kiosk is offline</div>
-                <div class="music-now-playing-empty-hint">It may still be playing music it saved earlier. Controls come back as soon as it reconnects.</div>
-            </div>
+            <div class="music-now-playing-empty-title">Offline. Controls return when it reconnects.</div>
         </div>
     }
     else
     {
+        <div class="music-now-playing-kiosk">
+            <span class="music-status-dot @StatusClass" aria-hidden="true"></span>
+            <span class="music-now-playing-kiosk-name">@KioskName</span>
+            <span class="music-now-playing-kiosk-state">@StatusText</span>
+        </div>
+
         <div class="music-now-playing-track">
             <MusicArtwork Seed="@(Snapshot.Song?.Id ?? Snapshot.ClientId)" Title="@Snapshot.Song?.Name" IsPlaying="@IsPlaying" Size="MusicArtwork.ArtworkSize.Large" />
 
@@ -30,10 +27,9 @@
                 {
                     <div class="music-now-playing-title" title="@song.Name">@song.Name</div>
                     <div class="music-now-playing-meta">
-                        <span>@song.AlbumName</span>
+                        <span>@song.AlbumName@(Snapshot.PlaylistName is null ? null : ",")</span>
                         @if (Snapshot.PlaylistName is { } playlistName)
                         {
-                            <span class="music-dot-sep" aria-hidden="true">·</span>
                             <span>from <strong>@playlistName</strong></span>
                         }
                     </div>
