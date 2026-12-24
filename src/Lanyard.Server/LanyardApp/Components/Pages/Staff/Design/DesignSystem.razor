@@ -290,7 +290,7 @@
     private static readonly string[] Sections = ["Page bar", "Colour", "Type", "Buttons", "Inputs", "Feedback", "Surfaces", "Loading", "Motion", "Icons"];
     private static readonly string[] Rooms = ["Party Room 1", "Party Room 2", "Laser arena", "Café"];
 
-    private static string Slug(string section) => section.ToLowerInvariant();
+    private static string Slug(string section) => section.ToLowerInvariant().Replace(' ', '-');
 
     private static readonly (string Token, string Use)[] Colours =
     [

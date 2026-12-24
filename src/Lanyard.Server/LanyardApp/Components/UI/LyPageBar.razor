@@ -13,7 +13,7 @@
         <LyButton Class="ly-bar-previous" Icon="chevron-left" AriaLabel="@PreviousLabel" Title="@PreviousLabel" Disabled="@PreviousDisabled" OnClick="@OnPrevious" />
     }
 
-    <div class="ly-bar-title">
+    <div class="ly-bar-title @(ShowPlaceUnderTitle ? "ly-bar-title--place" : null)">
         <h1 class="ly-page-title" data-bar-title="@(Period is null ? Name : $"{Name}, {Period}")">
             @if (Period is null)
             {
@@ -49,7 +49,11 @@
         </h1>
         @if (Count is int count and > 0)
         {
-            <span class="ly-bar-count">@count</span>
+            <span class="ly-bar-count">@count<span class="ly-sr-only"> @CountLabel</span></span>
+        }
+        @if (ShowPlaceUnderTitle)
+        {
+            <span class="ly-bar-place">@Place</span>
         }
     </div>
 
@@ -125,11 +129,15 @@
     /// <summary>The dates written out for a wide screen.</summary>
     [Parameter] public string? PeriodLong { get; set; }
 
-    /// <summary>A small line under the dates on a phone, usually the location.</summary>
+    /// <summary>A small line under the dates or the title on a phone, usually the location, which is
+    /// otherwise inside the closed sheet there.</summary>
     [Parameter] public string? Place { get; set; }
 
     /// <summary>A number beside the title, such as how many are waiting. Nothing is drawn for 0.</summary>
     [Parameter] public int? Count { get; set; }
+
+    /// <summary>What the number counts ("waiting"), for screen readers.</summary>
+    [Parameter] public string? CountLabel { get; set; }
 
     [Parameter] public EventCallback OnPrevious { get; set; }
     [Parameter] public EventCallback OnNext { get; set; }
@@ -168,6 +176,8 @@
 
     private readonly string _viewId = $"ly-bar-view-{Guid.NewGuid():N}";
     private readonly string _moreId = $"ly-bar-more-{Guid.NewGuid():N}";
+
+    private bool ShowPlaceUnderTitle => Period is null && Place is not null;
 
     private bool HasMore => More is not null || HelpArea is not null;
 
