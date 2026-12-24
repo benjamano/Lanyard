@@ -26,9 +26,14 @@ public class ArenaScreenScenario : VirtualKioskScenario
         Guid clientId = await PairAsync(kiosk);
         await ShowDashboardAsync(clientId, new LaserArenaScreenWidget { ClientId = clientId });
 
-        // The kiosk says there's no game on just after it connects, which would end one started before that.
+        // The kiosk says there's no game on more than once as it connects, and each of those would end
+        // a game started before it. So wait for the screen to be up and the kiosk to have gone quiet.
         ILaserGameStatusStore statuses = Server.Services.GetRequiredService<ILaserGameStatusStore>();
-        await WaitUntilAsync("the kiosk to report its laser game", TimeSpan.FromSeconds(30), () => Task.FromResult(statuses.TryGetStatus(clientId, out _)));
+        IProjectionProgramRunnerService shows = Server.Services.GetRequiredService<IProjectionProgramRunnerService>();
+        await WaitUntilAsync("the arena screen to be up, with no game on", TimeSpan.FromSeconds(60), () => Task.FromResult(
+            shows.GetRunningState(clientId, 0) is not null
+            && statuses.TryGetStatus(clientId, out LaserGameStatusDTO? status)
+            && DateTime.UtcNow - status!.LastUpdateUtc > TimeSpan.FromSeconds(5)));
 
         await PublishAsync(clientId, GameStatus.GetReady, 0, 0);
         await SeeAsync(GetReadyColour, "Get ready, before the game");

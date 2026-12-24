@@ -57,11 +57,7 @@
         {
             _watching = Widget.ClientId;
             _director = new ArenaScreenDirector(_director);
-
-            if (HasKiosk && StatusStore.TryGetStatus(Widget.ClientId!.Value, out LaserGameStatusDTO? status) && status is not null)
-            {
-                _director.Apply(status, status.LastUpdateUtc);
-            }
+            ReadStatus();
         }
 
         // The designer edits this same widget instance, so a changed setting shows up here.
@@ -83,7 +79,18 @@
         StatusStore.OnStatusUpdated += HandleStatusUpdated;
         StatusStore.OnStatusRemoved += HandleStatusRemoved;
         StatusStore.OnGameRecorded += HandleGameRecorded;
+
+        // Anything the kiosk sent while the page was being drawn, before this was listening.
+        ReadStatus();
         _ = RunAsync();
+    }
+
+    private void ReadStatus()
+    {
+        if (HasKiosk && StatusStore.TryGetStatus(Widget.ClientId!.Value, out LaserGameStatusDTO? status) && status is not null)
+        {
+            _director.Apply(status, status.LastUpdateUtc);
+        }
     }
 
     // Nobody is at an arena TV to reload it, so nothing but the dashboard closing ends this.
