@@ -79,6 +79,10 @@
 </div>
 
 @code {
+    // Everything here has been drawn (or couldn't be): what's under it won't move any more.
+    [Parameter]
+    public EventCallback Loaded { get; set; }
+
     private LocationScope? scope;
     private string? userId;
     private TimeOffBalances? balances;
@@ -91,6 +95,12 @@
     private DateOnly Today => RotaTime.Today(DateTime.UtcNow);
 
     protected override async Task OnInitializedAsync()
+    {
+        await StartAsync();
+        await Loaded.InvokeAsync();
+    }
+
+    private async Task StartAsync()
     {
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
         Result<string> userResult = await _securityService.GetCurrentUserIdAsync();

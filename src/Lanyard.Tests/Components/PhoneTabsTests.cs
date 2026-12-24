@@ -145,6 +145,19 @@ public class PhoneTabsTests
         Assert.AreEqual(expected, PhoneTabs.Current(tabs, path, menuHref)?.Href);
     }
 
+    // Time off has its own link in the menu but is a section of My shifts, so the Shifts tab stays
+    // lit there. Someone who gave Time off a tab of its own gets that one.
+    [TestMethod]
+    [DataRow("/|/rota|/chat", "/rota")]
+    [DataRow("/|/rota|/rota/time-off|/chat", "/rota/time-off")]
+    [DataRow("/|/chat", null)]
+    public void Current_TimeOff_IsPartOfMyShifts_UnlessItHasItsOwnTab(string cookie, string? expected)
+    {
+        IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(PhoneTabs.Parse(cookie), StaffLinks);
+
+        Assert.AreEqual(expected, PhoneTabs.Current(tabs, "/rota/time-off", "/rota/time-off")?.Href);
+    }
+
     [TestMethod]
     public void Choices_AreHomeThenTheMenu_EachAddressOnce()
     {

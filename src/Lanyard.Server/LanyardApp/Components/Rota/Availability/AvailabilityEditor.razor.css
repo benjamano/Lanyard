@@ -28,6 +28,18 @@
     }
 }
 
+.availability-heading {
+    margin: 0;
+    font-size: var(--ly-text-xl);
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.availability-header:has(.availability-heading) { align-items: center; }
+
+/* Focus lands here when a link opens the page at this part of it; the title shouldn't get a ring. */
+.availability-heading:focus { outline: none; box-shadow: none; }
+
 .availability-list {
     list-style: none;
     margin: 0;

@@ -61,7 +61,7 @@ theme service) and `html[data-app-theme]` (set before first paint by `bootCloak.
 | `LyAlert` | An inline message. `Tone`, `Title`. |
 | `LyEmptyState` | What an empty list says, and what to do about it. |
 | `LyTextField`, `LySelect`, `LyCheckbox` | Native form controls: they post with plain HTML forms and autofill. `LyCheckbox Switch="true"` for toggles. |
-| `LySegmented` | A small set of mutually exclusive options (Week / Day / List). |
+| `LySegmented` | A small set of mutually exclusive options (Week / Day / List). `Fill` makes it a page's own sections: equal widths, 44px tall on a phone, three at most so the row never has to scroll (My shifts). `CountFor` puts a number on one. |
 | `LyAvatar`, `LyKbd` | Initials on a stable colour; a keyboard key. |
 | `LyUndoToast` | "Deleted. Undo", once, in the shell. Pages never render it: they call `_undoService` (see below). |
 | `LySkeleton` | What is on its way while a page, a card or a dialog loads, as flat blocks in its shape. `Shape` Rows / Table / Fields / Lines / Tiles, `Count`, `Leading` (rows with an avatar or icon), `Card` (draws the card too). See Motion. |

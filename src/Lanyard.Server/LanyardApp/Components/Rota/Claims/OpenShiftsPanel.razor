@@ -208,6 +208,10 @@ else
     [Parameter]
     public EventCallback OnChanged { get; set; }
 
+    // How many things here the person could act on now, each time the list loads.
+    [Parameter]
+    public EventCallback<int> CountChanged { get; set; }
+
     private ShiftMarketplace? market;
     private string? userId;
     private bool isBusy;
@@ -247,6 +251,7 @@ else
         }
 
         market = result.Data;
+        await CountChanged.InvokeAsync(market.ActionableCount);
     }
 
     // Only changes at the viewer's own locations matter; everything else would just be a wasted reload.

@@ -46,3 +46,54 @@
     font-size: 0.8rem;
     color: var(--colorNeutralForeground3);
 }
+
+/* Collapsible: one row in the new look's Shifts section, with the weeks under it when it's open. */
+.my-hours-card {
+    max-width: 760px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    overflow: hidden;
+}
+
+.my-hours-toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 16px;
+    border: 0;
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.my-hours-toggle:hover { background: var(--ly-hover); }
+
+.my-hours-toggle:focus-visible {
+    outline: 2px solid var(--ly-accent-text);
+    outline-offset: -2px;
+    border-radius: var(--ly-r-lg);
+}
+
+.my-hours-toggle-label {
+    flex: 1;
+    font-weight: 600;
+}
+
+.my-hours-toggle-total {
+    font-size: var(--ly-text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--ly-text-3);
+}
+
+.my-hours-body {
+    padding: 16px;
+    border-top: 1px solid var(--ly-border);
+}
+
+.my-hours-body .my-hours { max-width: none; }
+.my-hours-body .my-hours-week:last-child .my-hours-entry:last-child { padding-bottom: 0; border-bottom: 0; }
