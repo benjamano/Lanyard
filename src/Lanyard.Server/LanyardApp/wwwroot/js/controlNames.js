@@ -22,7 +22,7 @@
         for (const button of document.querySelectorAll('fluent-dropdown button[role="combobox"]:not([aria-labelledby])')) {
             const dropdown = button.closest('fluent-dropdown');
             const label = dropdown.closest('fluent-field')?.querySelector('label');
-            setName(button, dropdown.getAttribute('aria-label') ?? label?.textContent.replace('*', '').trim());
+            setName(button, dropdown.getAttribute('aria-label') ?? label?.textContent.replaceAll('*', '').trim());
         }
     };
 

@@ -132,7 +132,7 @@ const pictures = (report, pictureUrl, chosen) => chosen
 
 // Scenario names, notes and errors can hold anything the kiosk printed.
 const text = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@/g, '@&#8203;').replace(/\s*\n\s*/g, ' ');
-const cell = value => text(value).replace(/\|/g, '\\|');
+const cell = value => text(value).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 const attribute = value => text(value).replace(/"/g, '&quot;');
 const fence = value => String(value).replace(/```/g, "'''").slice(0, 4000);
 
