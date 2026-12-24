@@ -1664,7 +1664,7 @@
       "File preview on a phone: a long file name is shortened, so Close, Download and the arrows stay on the screen.",
       "Six error messages that showed technical error text (when changing a password, adding or editing a user, or setting up two-factor authentication) now say what went wrong in plain words.",
       "In both looks: the Clients page is now called Kiosks, in the menu, its title and Help. Each kiosk has Settings, Restart and a More menu, and a kiosk's projections are a list that asks before removing one.",
-      "In both looks: pop-up windows say what is missing under the box it belongs to, name the thing you are about to delete, and their buttons say what they do. Closing one no longer needs a hunt for the button: it stays at the bottom.",
+      "In both looks: pop-up windows say what is missing under the box it belongs to, name the thing you are about to delete, and their buttons say what they do. The buttons stay at the bottom while a long one scrolls.",
       "Messages at the edge of the screen stay long enough to read (longer for errors), the same error no longer stacks up, and error messages say what couldn't be done in plain words.",
       "Pages, cards and pop-up windows lose more of their explanatory text in the new look. What it said is in Help, where Account management's list of notification topics now lives too.",
       "Home, Chat, What's on, Get started and Account management are tidier on a phone in the new look: Home puts what needs your attention first, chat fills the screen, buttons sit in one place under the title, and location lists use the full width.",
