@@ -15,8 +15,9 @@ namespace Lanyard.Tests.Integration;
 [TestClass]
 public class AutomationConditionAndTriggerCoverageTests
 {
-    private const string Dialog = "src/Lanyard.Server/LanyardApp/Components/Manager/AddEditAutomationRuleDialog.razor";
-    private const string ConditionEditor = "src/Lanyard.Server/LanyardApp/Components/Conditions/ConditionListEditor.razor";
+    // The rule page and the classic rule window both use these fields.
+    private const string TriggerFields = "src/Lanyard.Server/LanyardApp/Components/Automation/AutomationTriggerFields.razor";
+    private const string ConditionEditor = "src/Lanyard.Server/LanyardApp/Components/Conditions/ConditionFields.razor";
     private const string Engine = "src/Lanyard.Server/LanyardServices/Services/Automation/AutomationEngineService.cs";
 
     // A row with every type's fields filled in, as the editor would hold it once someone picked a
@@ -110,7 +111,7 @@ public class AutomationConditionAndTriggerCoverageTests
         List<AutomationConditionType> missing = [.. Enum.GetValues<AutomationConditionType>()
             .Where(type => !editor.Contains($"<FluentOption Value=\"@AutomationConditionType.{type}.ToString()\">"))];
 
-        Assert.AreEqual(0, missing.Count, "Not offered in ConditionListEditor: " + string.Join(", ", missing));
+        Assert.AreEqual(0, missing.Count, "Not offered in ConditionFields: " + string.Join(", ", missing));
     }
 
     // Source scans, for the same reason, plus: the engine dispatches each trigger type from a
@@ -118,9 +119,9 @@ public class AutomationConditionAndTriggerCoverageTests
     // proves the engine's code (comments left out) names the type; a type it never names can't be
     // firing, but one it names isn't guaranteed to be.
     [TestMethod]
-    public void EveryTriggerType_IsOfferedInTheRuleDialogAndNamedByTheEngine()
+    public void EveryTriggerType_IsOfferedInTheRuleEditorsAndNamedByTheEngine()
     {
-        string dialog = ReadSource(Dialog);
+        string dialog = ReadSource(TriggerFields);
         string engine = Regex.Replace(ReadSource(Engine), @"//.*$", "", RegexOptions.Multiline);
         List<string> problems = [];
 
@@ -128,7 +129,7 @@ public class AutomationConditionAndTriggerCoverageTests
         {
             if (!dialog.Contains($"<FluentOption Value=\"@AutomationTriggerType.{type}.ToString()\">"))
             {
-                problems.Add($"{type}: not offered in the rule dialog's trigger dropdown");
+                problems.Add($"{type}: not offered in AutomationTriggerFields");
             }
 
             if (!Regex.IsMatch(engine, $@"AutomationTriggerType\.{type}\b"))

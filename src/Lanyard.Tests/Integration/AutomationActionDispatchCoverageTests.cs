@@ -63,9 +63,10 @@ public class AutomationActionDispatchCoverageTests
     }
 
     [TestMethod]
-    public void EveryActionType_IsOfferedInTheRuleDialog()
+    public void EveryActionType_IsOfferedInTheRuleEditors()
     {
-        string dialog = File.ReadAllText(FindRepoFile("src/Lanyard.Server/LanyardApp/Components/Manager/AddEditAutomationRuleDialog.razor"));
+        // The rule page and the classic rule window both use these fields.
+        string dialog = File.ReadAllText(FindRepoFile("src/Lanyard.Server/LanyardApp/Components/Automation/AutomationActionFields.razor"));
 
         List<string> fields = typeof(AutomationActionTypes)
             .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -74,7 +75,7 @@ public class AutomationActionDispatchCoverageTests
             .Where(name => !dialog.Contains($"<FluentOption Value=\"@AutomationActionTypes.{name}\">"))
             .ToList();
 
-        Assert.AreEqual(0, fields.Count, $"Not offered in the rule dialog: {string.Join(", ", fields)}");
+        Assert.AreEqual(0, fields.Count, $"Not offered in AutomationActionFields: {string.Join(", ", fields)}");
     }
 
     private static string FindRepoFile(string relativePath)

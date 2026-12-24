@@ -495,22 +495,31 @@ button.fr-step:disabled {
     cursor: pointer;
 }
 
-.fr-step-hero {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    margin-bottom: 10px;
-    border-radius: 14px;
-    background: var(--ly-accent-soft-2);
-    color: var(--ly-accent-text);
-}
-
 .fr-actions {
     display: flex;
     flex-direction: column;
     gap: 8px;
     margin-top: 6px;
+}
+
+/* On a phone the buttons are at the bottom, under the thumb. */
+@media (max-width: 767.98px) {
+    .fr-actions {
+        margin-top: auto;
+        padding-top: 18px;
+    }
+
+    .fr-pin { flex: 1; }
+}
+
+/* But straight under the PIN once it's being typed: an iPhone's keyboard covers the bottom of the
+   page, and its number pad has no key to send the form with. They stay there when the field loses
+   focus, or they would move from under the tap that presses one. */
+@media (max-width: 767.98px) and (pointer: coarse) {
+    .fr-pin.is-typing .fr-actions {
+        margin-top: 0;
+        padding-top: 6px;
+    }
 }
 
 .fr-btn {

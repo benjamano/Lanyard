@@ -11,9 +11,9 @@ description: How AutomationEngineService actually works — why adding a new aut
 
 1. Add a new constant in `AutomationActionTypes.cs`.
 2. Add a new `IActionExecutor` implementation, registered `AddSingleton` in `Program.cs` (alongside the existing ones, e.g. `DmxSceneControlActionExecutor`).
-3. Wire it into the UI in `AddEditAutomationRuleDialog.razor` so a user can actually select it when building a rule.
+3. Wire it into the UI in `Components/Automation/`: an option and its fields in `AutomationActionFields.razor`, loading and saving in `AutomationActionRow.cs`, and an icon in `AutomationRuleText.cs`. The rule page (`/automation/{id}`, new look) and `AddEditAutomationRuleDialog.razor` (classic look) both use these, along with `AutomationTriggerFields.razor`, `AutomationRuleForm.cs` and `AutomationRuleEditorBase.cs`, so nothing is added twice.
 
-Safety net: `AutomationActionDispatchCoverageTests` fails if a constant has no registered executor, no `AutomationActionTargets` entry, no plain-words `AutomationActionDescriptions` text or no dialog option. `AutomationConditionAndTriggerCoverageTests` does the same for condition types (`ConditionRows`, `Validate`, the evaluator, the editor) and trigger types (the dialog, and named in `AutomationEngineService`).
+Safety net: `AutomationActionDispatchCoverageTests` fails if a constant has no registered executor, no `AutomationActionTargets` entry, no plain-words `AutomationActionDescriptions` text or no option in `AutomationActionFields`. `AutomationConditionAndTriggerCoverageTests` does the same for condition types (`ConditionRows`, `Validate`, the evaluator, `ConditionFields`) and trigger types (`AutomationTriggerFields`, and named in `AutomationEngineService`).
 
 **`AutomationEngineService.ExecuteRuleAsync` does not throw or log an error if an action type has no matching executor — it silently records "Action type not supported" and moves on.** This is a classic silent-miss failure mode: a rule can be created and saved successfully (the constant/type exists), but if step 2 or step 3 was skipped, the rule appears to work from the UI while doing nothing at runtime. If a rule "isn't firing" and there's no exception anywhere, check first whether every action type it references actually has a registered `IActionExecutor` — don't assume the bug is in the rule's trigger/condition logic.
 
@@ -27,7 +27,7 @@ Transitions still go through **one channel with one consumer** (`AutomationEngin
 
 `AutomationRuleCondition` rows (type + `ParametersJson`, soft-deleted with `IsActive`) hang off a rule like actions do. All active conditions must pass (AND); a rule with none behaves exactly as before.
 
-- **Logic lives in two pure places:** `AutomationConditionParameters` (Infrastructure: typed records, parse, `Validate`) and `AutomationConditionEvaluator` (Services: `Evaluate`). The dialog, `AutomationRuleService.ValidateConditions` and the engine all use these, so they can't disagree.
+- **Logic lives in two pure places:** `AutomationConditionParameters` (Infrastructure: typed records, parse, `Validate`) and `AutomationConditionEvaluator` (Services: `Evaluate`). The rule editors, `AutomationRuleService.ValidateConditions` and the engine all use these, so they can't disagree.
 - **Venue time, not server time.** Conditions use `RotaTime.ToVenueLocal`. The production container is UTC, so `DateTime.Now` would be an hour out all summer. Scheduled triggers use venue time too, since `ScheduledTriggerHostedService` passes `RotaTime.ToVenueLocal(DateTime.UtcNow)`.
 - **Fail closed.** Unparsable JSON, an unknown type, a deleted kiosk or a kiosk in another company stops the rule (logged as a warning) rather than letting it run.
 - **Tenancy.** The engine's context is unfiltered (`ISystemDbContextFactory`), so it checks a condition's kiosk `CompanyId` against the rule's itself. On save, `AutomationRuleService` looks the kiosk up through the tenant-filtered context, so another company's kiosk is "not found".
@@ -70,4 +70,4 @@ GameEnded rules run on the **status-transition channel**, not the game-data one.
 
 ## Saving rules: don't `ctx.Update` the detached graph
 
-`UpdateRuleAsync` loads the tracked rule and syncs `Actions` and `Conditions` (add new, update changed, soft-delete missing). `ctx.Update(rule)` on the dialog's detached graph used to mark a newly added child (client-generated Guid) as Modified, which failed the save, and overwrote `IsEnabled`. Keep `IsEnabled` changes in `SetRuleEnabledAsync` only.
+`UpdateRuleAsync` loads the tracked rule and syncs `Actions` and `Conditions` (add new, update changed, soft-delete missing). `ctx.Update(rule)` on the editor's detached graph used to mark a newly added child (client-generated Guid) as Modified, which failed the save, and overwrote `IsEnabled`. A saved rule's `IsEnabled` changes only when asked for: `SetRuleEnabledAsync`, or `UpdateRuleAsync`'s `isEnabled` argument (the rule page, so both go in one save); `CreateRuleAsync` stores a new rule's as given.

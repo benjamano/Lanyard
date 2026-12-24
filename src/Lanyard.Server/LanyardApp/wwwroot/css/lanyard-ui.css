@@ -78,9 +78,11 @@ body[data-theme="light"] {
     --ly-text-3: #5f5f67;
     --ly-text-disabled: #8c8c94;
 
-    /* The page's colours the other way round, for the one thing that floats over it (the Undo toast). */
+    /* The page's colours the other way round, for what floats over it (the Undo toast and messages). */
     --ly-inverse: #1c1c21;
     --ly-on-inverse: #f4f4f6;
+    --ly-inverse-danger: #ff9a92;
+    --ly-inverse-warning: #f0b45a;
 
     --ly-success: #13804b;
     --ly-warning: #b25e09;
@@ -120,6 +122,8 @@ body[data-theme="dark"] {
 
     --ly-inverse: #ececef;
     --ly-on-inverse: #16161a;
+    --ly-inverse-danger: #b3261e;
+    --ly-inverse-warning: #8f4a05;
 
     --ly-success: #3fbf7f;
     --ly-warning: #e7a23b;
@@ -662,7 +666,8 @@ body:has(.ly-shell) fluent-button.danger-button:active {
     background-color: color-mix(in oklab, var(--ly-danger) 78%, black);
 }
 
-/* Toasts are Fluent's own. Its card has no edge in the dark, and its close button is small. */
+/* Messages are .ly-message. Fluent's own toast is what's left if lyMessages.js can't be loaded. Its
+   card has no edge in the dark, and its close button is small. */
 body:has(.ly-shell) fluent-toast-b::part(dialog) {
     border-color: var(--ly-border-strong);
 }
@@ -2542,6 +2547,112 @@ html:has(.ly-shell--bare) { scroll-behavior: auto; }
     .ly-main:has(.music-compact-bar.is-visible) .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 82px); }
 }
 
+/* Messages ------------------------------------------------------------------------------------- */
+
+/* "Saved.", "Couldn't save the shift" (LyMessages): the Undo toast's pill, in the Undo toast's
+   place. A popover, so it is over a dialog as well; lyMessages.js says where the bottom is. */
+.ly-messages {
+    position: fixed;
+    inset: auto auto var(--_bottom, 20px) var(--_left, 0);
+    z-index: 1000;
+    box-sizing: border-box;
+    width: var(--_width, 100%);
+    height: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0 16px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: var(--ly-font);
+    overflow: visible;
+    pointer-events: none;
+    transition: bottom var(--ly-fast) var(--ly-ease);
+}
+
+.ly-messages-list {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-height: calc(100dvh - var(--_bottom, 20px) - 72px);
+    /* Room for the shadow, which the scrolling would cut off. */
+    margin: -12px -10px;
+    padding: 12px 10px;
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.ly-message {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    max-width: min(560px, 100%);
+    min-height: 44px;
+    padding: 6px 16px 6px 14px;
+    border-radius: 24px;
+    background: var(--ly-inverse);
+    box-shadow: var(--ly-shadow-md);
+    color: var(--ly-on-inverse);
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    line-height: 1.35;
+    text-align: left;
+    pointer-events: auto;
+}
+
+.ly-message.is-new { animation: ly-rise var(--ly-slow) var(--ly-ease-out); }
+.ly-message:has(.ly-message-close) { padding-right: 6px; }
+.ly-message > .ly-icon { flex: none; }
+.ly-message--error > .ly-icon { color: var(--ly-inverse-danger); }
+.ly-message--warning > .ly-icon { color: var(--ly-inverse-warning); }
+
+/* All of it, however long: a reason that's cut short can't be acted on. */
+.ly-message-text {
+    min-width: 0;
+    padding-block: 4px;
+    overflow-wrap: anywhere;
+}
+
+.ly-message-close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ly-r-full);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ly-message-close:hover { background: color-mix(in oklab, var(--ly-on-inverse) 14%, transparent); }
+.ly-message-close:focus-visible { outline: 2px solid var(--ly-on-inverse); outline-offset: -2px; }
+
+/* The same problem again while it's still up. */
+.ly-message.is-repeated { animation: ly-message-nod 320ms var(--ly-ease); }
+
+@keyframes ly-message-nod {
+    40% { transform: translateY(-6px); }
+}
+
+@media (max-width: 767.98px) {
+    .ly-messages { padding: 0 10px; }
+}
+
+@media (pointer: coarse) {
+    .ly-message-close { width: 44px; height: 44px; margin-block: -6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ly-messages { transition: none; }
+}
+
 /* Connection strip (LyReconnect) and error strip --------------------------------------------------
    Two things the page has to say about itself, in the same place and the same dress: an inverse
    pill at the top, in the middle.
@@ -3217,6 +3328,8 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-settings-section {
         grid-template-columns: 260px minmax(0, 1fr);
         gap: 32px;
+        /* Each side as tall as its own contents, so a button stays under the section's name. */
+        align-items: start;
     }
 
     .ly-settings-section-head {

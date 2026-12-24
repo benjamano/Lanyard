@@ -32,18 +32,18 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
     [
         new(DemoAccounts.AdminUserId, "Alex", "Morgan", [Riverside, Harbourside],
             ["Admin", "Manager", "Staff", "CanControlMusic", "CanManageDmxSystems", "CanManageFiles", "CanPostAnnouncements"], null),
-        new(DemoAccounts.ManagerUserId, "Priya", "Patel", [Riverside],
+        new(DemoAccounts.ManagerUserId, "Emma", "Taylor", [Riverside],
             ["Manager", "Staff", "CanControlMusic", "CanPostAnnouncements"], "Duty manager"),
         new(DemoAccounts.StaffUserId, "Jordan", "Lee", [Riverside], ["Staff"], "Marshal"),
-        new("lanyard-demo-sam", "Sam", "Okafor", [Riverside], ["Staff"], "Marshal"),
-        new("lanyard-demo-ellie", "Ellie", "Chen", [Riverside], ["Staff"], "Party host"),
+        new("lanyard-demo-sam", "Sam", "Wright", [Riverside], ["Staff"], "Marshal"),
+        new("lanyard-demo-ellie", "Ellie", "Turner", [Riverside], ["Staff"], "Party host"),
         new("lanyard-demo-tom", "Tom", "Hughes", [Riverside], ["Staff"], "Front desk"),
-        new("lanyard-demo-maya", "Maya", "Singh", [Riverside], ["Staff"], "Café"),
+        new("lanyard-demo-molly", "Molly", "Shaw", [Riverside], ["Staff"], "Café"),
         new("lanyard-demo-ben", "Ben", "Carter", [Riverside], ["Staff"], "Marshal"),
         new("lanyard-demo-chloe", "Chloe", "Adams", [Riverside], ["Staff"], "Party host"),
         new("lanyard-demo-ryan", "Ryan", "Brooks", [Harbourside], ["Manager", "Staff"], "Duty manager"),
-        new("lanyard-demo-aisha", "Aisha", "Khan", [Harbourside], ["Staff"], "Marshal"),
-        new("lanyard-demo-liam", "Liam", "Walsh", [Harbourside], ["Staff"], "Front desk"),
+        new("lanyard-demo-amy", "Amy", "Clarke", [Harbourside], ["Staff"], "Marshal"),
+        new("lanyard-demo-liam", "Liam", "Ward", [Harbourside], ["Staff"], "Front desk"),
         new("lanyard-demo-zoe", "Zoe", "Price", [Harbourside], ["Staff"], "Café"),
     ];
 
@@ -476,7 +476,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
             Request("lanyard-demo-ellie", annual, riverside, today.AddDays(17), 5, TimeOffStatus.Pending, "Holiday booked a while back."),
             Request("lanyard-demo-sam", annual, riverside, today.AddDays(-12), 3, TimeOffStatus.Approved, null),
             Request("lanyard-demo-tom", unpaid, riverside, today.AddDays(6), 1, TimeOffStatus.Rejected, "Driving test.", "Sorry Tom, we're short that day - can you move it?"),
-            Request("lanyard-demo-maya", sickness, riverside, today.AddDays(-5), 1, TimeOffStatus.Approved, null),
+            Request("lanyard-demo-molly", sickness, riverside, today.AddDays(-5), 1, TimeOffStatus.Approved, null),
             Request(DemoAccounts.StaffUserId, annual, riverside, today.AddDays(-30), 2, TimeOffStatus.Approved, null));
     }
 

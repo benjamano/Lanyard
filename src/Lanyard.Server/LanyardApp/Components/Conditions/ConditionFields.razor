@@ -1,0 +1,175 @@
+@using Lanyard.Shared.Enum
+
+@* One "only if" condition: its type, then that type's fields. ChildContent sits beside the type (the
+   remove button in the list editor). *@
+<div class="condition-one">
+    <div class="condition-row-header">
+        <div class="condition-type">
+            <FluentSelect TOption="string"
+                          TValue="string"
+                          Label="@Label"
+                          Width="100%"
+                          Value="@Row.ConditionType.ToString()"
+                          ValueChanged="@((string? type) => ChangeType(type))">
+                <FluentOption Value="@AutomationConditionType.TimeWindow.ToString()">Time of day is between</FluentOption>
+                <FluentOption Value="@AutomationConditionType.DaysOfWeek.ToString()">Day of week is</FluentOption>
+                <FluentOption Value="@AutomationConditionType.ClientGameStatus.ToString()">A kiosk is or isn't in a game</FluentOption>
+                @if (PartiesEnabled || Row.ConditionType == AutomationConditionType.PartyInProgress)
+                {
+                    <FluentOption Value="@AutomationConditionType.PartyInProgress.ToString()">A party is or isn't on</FluentOption>
+                }
+                <FluentOption Value="@AutomationConditionType.DuringOpeningHours.ToString()">A location is open or closed</FluentOption>
+            </FluentSelect>
+        </div>
+        @if (ChildContent is not null)
+        {
+            <div class="condition-remove">@ChildContent</div>
+        }
+    </div>
+
+    @if (Row.ConditionType == AutomationConditionType.TimeWindow)
+    {
+        <div class="condition-fields">
+            <AnyTimePicker TValue="TimeOnly" Value="@Row.Start" ValueChanged="@((TimeOnly t) => SetAsync(() => Row.Start = t))" Label="From" />
+            <AnyTimePicker TValue="TimeOnly" Value="@Row.End" ValueChanged="@((TimeOnly t) => SetAsync(() => Row.End = t))" Label="Until" />
+        </div>
+        @if (Row.End < Row.Start)
+        {
+            <div class="condition-hint">Runs past midnight, until @Row.End.ToString("HH:mm") the next morning.</div>
+        }
+    }
+    else if (Row.ConditionType == AutomationConditionType.DaysOfWeek)
+    {
+        <DayChips Days="@Row.Days" OnChanged="@OnChanged" />
+    }
+    else if (Row.ConditionType == AutomationConditionType.PartyInProgress)
+    {
+        <div class="condition-fields">
+            <FluentSelect TOption="Location"
+                          TValue="string"
+                          Label="Location"
+                          Placeholder="Select location"
+                          Width="100%"
+                          Items="@Locations"
+                          OptionText="@(l => l?.Name ?? string.Empty)"
+                          OptionValue="@(l => l?.Id.ToString())"
+                          Value="@Row.LocationIdString"
+                          ValueChanged="@((string? value) => SetAsync(() => Row.LocationIdString = value ?? string.Empty))" />
+            <FluentSelect TOption="string"
+                          TValue="string"
+                          Label="State"
+                          Width="100%"
+                          Value="@(Row.PartyInProgress ? "on" : "off")"
+                          ValueChanged="@((string? state) => SetAsync(() => Row.PartyInProgress = state != "off"))">
+                <FluentOption Value="@("on")">Party on</FluentOption>
+                <FluentOption Value="@("off")">No party on</FluentOption>
+            </FluentSelect>
+        </div>
+        <div class="condition-room">
+            <FluentTextInput Label="Room (optional)"
+                             Placeholder="Any room"
+                             Maxlength="100"
+                             Appearance="TextInputAppearance.Outline"
+                             Value="@Row.Room"
+                             ValueChanged="@((string? value) => SetAsync(() => Row.Room = value))" />
+        </div>
+    }
+    else if (Row.ConditionType == AutomationConditionType.DuringOpeningHours)
+    {
+        <div class="condition-fields">
+            <FluentSelect TOption="Location"
+                          TValue="string"
+                          Label="Location"
+                          Placeholder="Select location"
+                          Width="100%"
+                          Items="@Locations"
+                          OptionText="@(l => l?.Name ?? string.Empty)"
+                          OptionValue="@(l => l?.Id.ToString())"
+                          Value="@Row.LocationIdString"
+                          ValueChanged="@((string? value) => SetAsync(() => Row.LocationIdString = value ?? string.Empty))" />
+            <FluentSelect TOption="string"
+                          TValue="string"
+                          Label="State"
+                          Width="100%"
+                          Value="@(Row.Open ? "open" : "closed")"
+                          ValueChanged="@((string? state) => SetAsync(() => Row.Open = state != "closed"))">
+                <FluentOption Value="@("open")">Open</FluentOption>
+                <FluentOption Value="@("closed")">Closed</FluentOption>
+            </FluentSelect>
+        </div>
+    }
+    else
+    {
+        <div class="condition-fields">
+            <FluentSelect TOption="ClientConnectedDTO"
+                          TValue="string"
+                          Label="Kiosk"
+                          Placeholder="Select kiosk"
+                          Width="100%"
+                          Items="@Clients"
+                          OptionText="@(c => c?.Name ?? string.Empty)"
+                          OptionValue="@(c => c?.Id.ToString())"
+                          Value="@Row.ClientIdString"
+                          ValueChanged="@((string? value) => SetAsync(() => Row.ClientIdString = value ?? string.Empty))" />
+            <FluentSelect TOption="string"
+                          TValue="string"
+                          Label="State"
+                          Width="100%"
+                          Value="@(Row.InGame ? "in" : "out")"
+                          ValueChanged="@((string? state) => SetAsync(() => Row.InGame = state == "in"))">
+                <FluentOption Value="@("in")">In a game</FluentOption>
+                <FluentOption Value="@("out")">Not in a game</FluentOption>
+            </FluentSelect>
+        </div>
+    }
+
+    @if (Checked && ErrorFor(Row) is string rowError)
+    {
+        <div class="condition-error" role="alert">@rowError</div>
+    }
+</div>
+
+@code {
+    // The parent's row, edited in place.
+    [Parameter, EditorRequired]
+    public required ConditionRow Row { get; set; }
+
+    [Parameter]
+    public IEnumerable<ClientConnectedDTO> Clients { get; set; } = [];
+
+    [Parameter]
+    public IEnumerable<Location> Locations { get; set; } = [];
+
+    [Parameter]
+    public bool PartiesEnabled { get; set; }
+
+    [Parameter]
+    public string Label { get; set; } = "Only if";
+
+    // Set once the person has tried to save or continue, to say what's missing under the fields.
+    [Parameter]
+    public bool Checked { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    public static string? ErrorFor(ConditionRow row) => row.ConditionType switch
+    {
+        AutomationConditionType.DaysOfWeek when row.Days.Count == 0 => "Choose at least one day.",
+        AutomationConditionType.PartyInProgress or AutomationConditionType.DuringOpeningHours when string.IsNullOrEmpty(row.LocationIdString) => "Choose a location.",
+        AutomationConditionType.ClientGameStatus when string.IsNullOrEmpty(row.ClientIdString) => "Choose a kiosk.",
+        _ => AutomationRuleService.ValidateConditions(ConditionRows.ToConditions([row]))
+    };
+
+    private Task SetAsync(Action change)
+    {
+        change();
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task ChangeType(string? type) =>
+        SetAsync(() => Row.ConditionType = Enum.TryParse(type, out AutomationConditionType parsed) ? parsed : AutomationConditionType.TimeWindow);
+}
