@@ -14,10 +14,13 @@
         <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Role manager</FluentText>
 
-            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArchiveArrowBack())"
-                          OnClick="OpenDisabledRolesDialogAsync">
-                Disabled roles
-            </FluentButton>
+            @if (isPlatformAdmin)
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArchiveArrowBack())"
+                              OnClick="OpenDisabledRolesDialogAsync">
+                    Disabled roles
+                </FluentButton>
+            }
         </FluentStack>
 
         <FluentGrid Class="w-100">
@@ -130,8 +133,13 @@
         _editContext = new EditContext(model);
     }
 
+    // Restoring a role changes every company's list, so only a platform administrator may see the
+    // disabled ones (ApplicationRolesService refuses anyone else).
+    private bool isPlatformAdmin;
+
     protected override async Task OnInitializedAsync()
     {
+        isPlatformAdmin = await _securityService.IsCurrentUserInRoleAsync(LanyardRoles.PlatformAdmin);
         await LoadRoles();
         model.RoleName = "";
     }

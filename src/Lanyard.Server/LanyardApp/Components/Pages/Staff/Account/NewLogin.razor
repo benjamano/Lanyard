@@ -77,7 +77,7 @@
                                 {
                                     <span class="app-co-logo" aria-hidden="true" style="@($"background:{colour};color:{BrandConstants.ReadableTextOn(colour)}")">@CompanyInitials(company.Name)</span>
                                 }
-                                @* Fixed with no offsets, so it starts where the logo is and grows to fill the screen. *@
+                                @* Starts over the logo and grows to fill the screen. *@
                                 <span class="app-flood" style="@($"background:{colour}")" aria-hidden="true"></span>
                                 <span class="app-co-name">@company.Name</span>
                                 <LyIcon Name="chevron-right" Size="16" Class="app-co-chevron" />
@@ -270,6 +270,14 @@ else
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool? IsApp { get; set; }
 
+    // After a failed attempt: the username and location that were typed (SignInRetryCookie), so the
+    // form doesn't come back empty. Read from the request while prerendering, like IsApp.
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? RetryUsername { get; set; }
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public int? RetryLocationId { get; set; }
+
     // The company this phone last signed in to (the cookie picking one on this page sets), so the
     // app's Sign in button goes straight back to it and "Where do you work?" is only asked once.
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
@@ -279,6 +287,10 @@ else
     private bool _choosing;
     private string _search = string.Empty;
     private int? _flooding;
+
+    // The next step is the same page at the same address, so nothing else puts it back at its top.
+    private bool _scrollToTop;
+
     private string? _floodColour;
 
     // Big lists get a search box; two or three companies don't need one.
@@ -309,6 +321,13 @@ else
         {
             IsApp = LanyardAppWelcome.IsLanyardApp(HttpContext.Request.Headers.UserAgent.ToString());
             RememberedCompanyId = int.TryParse(HttpContext.Request.Cookies[AppInstallLinks.CompanyCookieName], out int remembered) ? remembered : null;
+
+            // Only straight after a failure: the cookie outlives the error by a few minutes.
+            Lanyard.Application.Services.Authentication.SignInRetryCookie.Retry? retry = string.IsNullOrEmpty(ErrorMessage)
+                ? null
+                : Lanyard.Application.Services.Authentication.SignInRetryCookie.Read(HttpContext.Request);
+            RetryUsername = retry?.Username;
+            RetryLocationId = retry?.LocationId;
         }
 
         if (StateLoaded && LoadedForCompanyId == CompanyId)
@@ -319,6 +338,8 @@ else
             {
                 CompanyId = null;
             }
+
+            ApplyRetryLocation();
 
             _pendingThemeColor = CompanyId is null
                 ? BrandConstants.PrimaryColorHex
@@ -379,6 +400,17 @@ else
             LocationOptions = result.Data!;
             LoadedForCompanyId = requestedCompanyId;
             StateLoaded = true;
+            ApplyRetryLocation();
+        }
+    }
+
+    // Puts back the location chosen before a failed attempt, unless one has been picked since.
+    private void ApplyRetryLocation()
+    {
+        if (_selectedLocationId is null && CompanyId is not null && RetryLocationId is int retryLocationId
+            && LocationOptions.Any(x => x.LocationId == retryLocationId))
+        {
+            OnLocationChanged(retryLocationId);
         }
     }
 
@@ -393,6 +425,12 @@ else
     // So the colour is chosen during parameter binding and applied here, where interop is legal.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_scrollToTop)
+        {
+            _scrollToTop = false;
+            await JSRuntime.InvokeVoidAsync("scrollTo", 0, 0);
+        }
+
         // Nothing carried over from prerendering: ask the page for the user agent instead.
         if (IsApp is null)
         {
@@ -500,6 +538,7 @@ else
     {
         _choosing = true;
         _floodColour = null;
+        _scrollToTop = true;
         Navigation.NavigateTo(BackLinkHref);
     }
 
@@ -507,6 +546,7 @@ else
 
     private void SelectCompany(int companyId)
     {
+        _scrollToTop = true;
         Navigation.NavigateTo(BuildLoginUrl(companyId));
     }
 
@@ -572,7 +612,7 @@ else
             <input type="hidden" name="returnUrl" value="@ReturnUrl" />
             <input type="hidden" name="company" value="@CompanyId" />
 
-            <LyTextField Name="username" Label="Username or email" Icon="user" Required="true"
+            <LyTextField Name="username" Label="Username or email" Icon="user" Required="true" Value="@RetryUsername"
                          Placeholder="you@example.com" Autocomplete="username" autocapitalize="none" spellcheck="false" />
 
             <LyTextField Name="password" Type="password" Label="Password" Icon="key-round" Required="true"

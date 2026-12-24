@@ -4,6 +4,7 @@
 
 @inject INotificationService ToastService
 @inject IOnboardingService _onboardingService
+@inject ILogger<RegisterUserDialog> _logger
 
 <FluentDialogBody>
     <TitleTemplate>
@@ -321,7 +322,8 @@
         }
         catch (Exception ex)
         {
-            ToastService.ShowError($"Error creating user: {ex.Message}");
+            _logger.LogError(ex, "Creating a user failed");
+            ToastService.ShowError("Couldn't add the user. Try again.");
         }
         finally
         {

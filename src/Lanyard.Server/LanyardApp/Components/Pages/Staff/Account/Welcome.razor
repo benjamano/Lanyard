@@ -128,7 +128,7 @@
         else
         {
             <section class="fr-screen">
-                <button type="button" class="fr-back" disabled="@isBusy" @onclick="CloseStep">
+                <button type="button" class="fr-back" disabled="@isBusy" @onclick="CloseStepAsync">
                     <LyIcon Name="chevron-left" Size="18" />
                     Your badge
                 </button>
@@ -143,7 +143,7 @@
                             <p class="fr-sub">Notifications are turned off for Lanyard in your phone's settings. @BlockedHelp Then come back here.</p>
                             <div class="fr-actions">
                                 <button type="button" class="fr-btn fr-btn-primary" @onclick="RefreshAsync">Check again</button>
-                                <button type="button" class="fr-btn fr-btn-ghost" @onclick="CloseStep">Not now</button>
+                                <button type="button" class="fr-btn fr-btn-ghost" @onclick="CloseStepAsync">Not now</button>
                             </div>
                         }
                         else
@@ -157,7 +157,7 @@
                                 <button type="button" class="fr-btn fr-btn-primary" @ref="enableButton" disabled="@isBusy">
                                     @(isBusy ? "Turning on..." : "Turn on notifications")
                                 </button>
-                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStep">Not now</button>
+                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Not now</button>
                             </div>
                         }
                         break;
@@ -183,7 +183,7 @@
                             <button type="button" class="fr-btn fr-btn-primary" disabled="@isBusy" @onclick="AddPasskeyAsync">
                                 @(isBusy ? "Waiting for your phone..." : "Set it up")
                             </button>
-                            <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStep">Not now</button>
+                            <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Not now</button>
                         </div>
                         break;
 
@@ -207,7 +207,7 @@
                             }
                             <div class="fr-actions">
                                 <button type="submit" class="fr-btn fr-btn-primary" disabled="@isBusy">@(isBusy ? "Saving..." : "Save PIN")</button>
-                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStep">Not now</button>
+                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Not now</button>
                             </div>
                         </form>
                         break;
@@ -415,6 +415,15 @@ else
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnUrl { get; set; }
 
+    // Which step of the preview look's badge is open; see OpenStep.
+    private const string StepQueryName = "step";
+
+    [SupplyParameterFromQuery(Name = StepQueryName)]
+    public string? StepQuery { get; set; }
+
+    private string? followedStepQuery;
+    private bool steppedIn;
+
     private List<WelcomeStep> steps = [];
     private int stepIndex;
     private bool loadFailed;
@@ -597,6 +606,13 @@ else
             }
 
             steps.Add(WelcomeStep.Done);
+
+            if (Look.IsNew)
+            {
+                followedStepQuery = StepQuery;
+                ShowStep(StepFromKey(StepQuery));
+            }
+
             StateHasChanged();
         }
         catch (JSDisconnectedException)
@@ -750,24 +766,100 @@ else
         }
     }
 
+    // An open step is its own history entry (/welcome?step=pin), so the phone's back gesture or
+    // button returns to the badge. Without one, back left the set-up for the sign-in page.
     private void OpenStep(WelcomeStep step)
     {
+        steppedIn = true;
+        ShowStep(step);
+        _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameter(StepQueryName, StepKey(step)));
+    }
+
+    private async Task CloseStepAsync()
+    {
+        bool wasSteppedIn = steppedIn;
+        steppedIn = false;
+        ShowStep(null);
+
+        // Only while the step's entry is still the current one. After a back gesture the address is
+        // the badge's again, and going back from there would leave the set-up.
+        if (wasSteppedIn && !string.IsNullOrEmpty(StepQuery))
+        {
+            // Takes the step's entry off again, so back from the badge doesn't reopen it.
+            try
+            {
+                await JS.InvokeVoidAsync("history.back");
+                return;
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+            }
+        }
+
+        // Opened by its address (a reload on a step): nothing of ours is behind it to go back to.
+        _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameter(StepQueryName, (string?)null), replace: true);
+    }
+
+    private void ShowStep(WelcomeStep? step)
+    {
+        if (openStep == step)
+        {
+            return;
+        }
+
         openStep = step;
         bound = false;
         passkeyMessage = null;
         pinMessage = null;
     }
 
-    private void CloseStep()
+    private static string? StepKey(WelcomeStep? step) => step switch
     {
-        openStep = null;
-        bound = false;
+        WelcomeStep.Notifications => "notifications",
+        WelcomeStep.Passkey => "passkey",
+        WelcomeStep.Pin => "pin",
+        _ => null
+    };
+
+    private WelcomeStep? StepFromKey(string? key)
+    {
+        foreach (WelcomeStep step in SetupSteps)
+        {
+            if (StepKey(step) == key && !IsDone(step))
+            {
+                return step;
+            }
+        }
+
+        return null;
+    }
+
+    // Follows the address: back and forward move between the badge and a step.
+    protected override void OnParametersSet()
+    {
+        if (!Look.IsNew || StepQuery == followedStepQuery)
+        {
+            return;
+        }
+
+        followedStepQuery = StepQuery;
+
+        if (string.IsNullOrEmpty(StepQuery))
+        {
+            // Back at the badge by the back gesture: the step's entry is no longer behind us.
+            steppedIn = false;
+        }
+
+        if (steps.Count > 0)
+        {
+            ShowStep(StepFromKey(StepQuery));
+        }
     }
 
     // Back to the badge to see the tick land, and on to the finish once the last one's done.
     private async Task StepDoneAsync()
     {
-        CloseStep();
+        await CloseStepAsync();
         StateHasChanged();
 
         if (DoneCount == TotalCount)
