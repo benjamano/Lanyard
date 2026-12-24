@@ -713,10 +713,15 @@ else
             // Longer than the default interop timeout: the phone's passkey sheet waits on the person.
             PasskeyResult result = await JS.InvokeAsync<PasskeyResult>("lanyardPasskeys.register", TimeSpan.FromMinutes(5), []);
 
-            if (result.Ok)
+            // A phone that already has one can't add another, and has nothing left to do here.
+            if (result.Ok || result.AlreadyRegistered)
             {
                 passkeyAdded = true;
-                passkeyCount++;
+
+                if (result.Ok)
+                {
+                    passkeyCount++;
+                }
 
                 if (Look.IsNew)
                 {
@@ -923,7 +928,7 @@ else
         _navigationManager.NavigateTo(LanyardAppWelcome.SafeReturnUrl(ReturnUrl));
     }
 
-    private sealed record PasskeyResult(bool Ok, bool Cancelled, string? Message, string? Name);
+    private sealed record PasskeyResult(bool Ok, bool Cancelled, string? Message, string? Name, bool AlreadyRegistered = false);
 
     public async ValueTask DisposeAsync()
     {

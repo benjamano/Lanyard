@@ -22,7 +22,14 @@ export function attach(formSelector, dotNetRef) {
         }
 
         event.preventDefault();
-        first ??= event.target;
+
+        if (!first) {
+            // A new press: only what's empty now counts, not what an earlier press (perhaps on
+            // another company's form) had found.
+            missing.clear();
+            first = event.target;
+        }
+
         missing.add(event.target.name);
         clearTimeout(timer);
         timer = setTimeout(() => {
@@ -33,7 +40,8 @@ export function attach(formSelector, dotNetRef) {
     }
 
     function onInput(event) {
-        if (inForm(event.target) && missing.delete(event.target.name)) {
+        // A field the page shows as wrong counts too, whoever put the message there.
+        if (inForm(event.target) && (missing.delete(event.target.name) || event.target.getAttribute('aria-invalid') === 'true')) {
             dotNetRef.invokeMethodAsync('ReportFilled', event.target.name);
         }
     }

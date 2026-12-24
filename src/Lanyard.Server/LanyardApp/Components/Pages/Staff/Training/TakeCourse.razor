@@ -27,16 +27,8 @@ else if (Look.IsNew)
             <LyIcon Name="chevron-left" Size="16" />
             My training
         </a>
-        <LyPageHeader Summary="@(IsCompleted ? CompletedSummary : null)">
-            <Title>
-                @assignment.Course!.Name
-                @if (!IsCompleted && assignment.DueDate is DateTime due)
-                {
-                    DateOnly today = RotaTime.Today(DateTime.UtcNow);
-                    DateOnly dueDay = DateOnly.FromDateTime(due);
-                    <LyBadge Tone="@(dueDay < today ? LyTone.Danger : LyTone.Neutral)" Class="course-due">@TrainingDueText.Badge(dueDay, today)</LyBadge>
-                }
-            </Title>
+        <LyPageHeader Summary="@(IsCompleted ? CompletedSummary : null)" TitleAside="DueBadge">
+            <Title>@assignment.Course!.Name</Title>
             <Actions>
                 @if (IsCompleted)
                 {
@@ -98,6 +90,23 @@ else
             CourseQuizAttempt? passed = assignment.Attempts.Where(x => x.Passed).OrderBy(x => x.SubmittedDate).FirstOrDefault();
 
             return passed is null ? summary : $"{summary} Score {passed.ScorePercent}%.";
+        }
+    }
+
+    // When it's due, beside the title. Nothing once it's finished, or with no due date.
+    private RenderFragment? DueBadge
+    {
+        get
+        {
+            if (IsCompleted || assignment?.DueDate is not DateTime due)
+            {
+                return null;
+            }
+
+            DateOnly today = RotaTime.Today(DateTime.UtcNow);
+            DateOnly dueDay = DateOnly.FromDateTime(due);
+
+            return @<LyBadge Tone="@(dueDay < today ? LyTone.Danger : LyTone.Neutral)">@TrainingDueText.Badge(dueDay, today)</LyBadge>;
         }
     }
 

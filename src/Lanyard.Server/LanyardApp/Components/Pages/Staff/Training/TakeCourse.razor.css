@@ -34,12 +34,6 @@
     }
 }
 
-/* The due date beside the title: a little off the name, and level with its middle. */
-.course-page ::deep .course-due {
-    margin-left: 6px;
-    vertical-align: middle;
-}
-
 @media (max-width: 767.98px) {
     .course-back {
         min-height: 44px;

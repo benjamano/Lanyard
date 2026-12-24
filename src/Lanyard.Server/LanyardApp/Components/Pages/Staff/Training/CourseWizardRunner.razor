@@ -117,7 +117,7 @@
                 bool isQuizStep = stepIndex == Course.Sections.Count;
                 bool hasQuestions = Course.Questions.Count > 0;
                 bool onLastQuestion = !hasQuestions || currentQuestionIndex == Course.Questions.Count - 1;
-                bool showPrevious = isQuizStep ? (currentQuestionIndex > 0 || stepIndex > 0) : stepIndex > 0;
+                bool showPrevious = stepIndex > 0 || PreviousIsAQuestion(stepIndex);
             }
             <div id="take-course-previous-slot">
                 @* While the walkthrough runs on the first section there's no Previous yet, so it shows a
@@ -384,11 +384,14 @@
         currentQuestionIndex = QuizRetry.FirstUnansweredIndex([.. Course.Questions.Select(x => x.Id)], selectedAnswers);
     }
 
+    // Whether Previous goes back a question rather than a section. Not once the course is finished:
+    // the result is on show in place of the questions, so there's none to go back to.
+    private bool PreviousIsAQuestion(int stepIndex) =>
+        stepIndex == Course.Sections.Count && CompletedContent is null && currentQuestionIndex > 0;
+
     private async Task HandleWizardPreviousAsync(int stepIndex)
     {
-        bool isQuizStep = stepIndex == Course.Sections.Count;
-
-        if (isQuizStep && currentQuestionIndex > 0)
+        if (PreviousIsAQuestion(stepIndex))
         {
             currentQuestionIndex--;
             return;

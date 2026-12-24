@@ -357,6 +357,12 @@ else
         SelectedBranding = null;
         BackgroundImageUrl = null;
 
+        // Nor what went wrong on the previous company's form, or the location picked on it.
+        _selectedLocationId = null;
+        _missing.Clear();
+        _passkeyMessage = null;
+        _passkeyCancelled = false;
+
         if (CompanyId is null)
         {
             StateLoaded = await LoadCompanyOptionsAsync();
@@ -623,9 +629,7 @@ else
             {
                 <LySelect TItem="LoginLocationOption" Id="locationId" Name="@LocationField" Label="Location" Icon="map-pin" Required="true"
                           Placeholder="Select your location" Items="LocationOptions"
-                          Hint="@MissingText(LocationField, "Select your location.")"
-                          Class="@(_missing.Contains(LocationField) ? "ly-field--invalid" : null)"
-                          aria-invalid="@(_missing.Contains(LocationField) ? "true" : null)"
+                          Error="@MissingText(LocationField, "Select your location.")"
                           OptionValue="@(o => o.LocationId.ToString())" OptionText="@(o => o.DisplayName)"
                           SelectedValue="@_selectedLocationId?.ToString()"
                           SelectedValueChanged="@(v => OnLocationChangedAsync(v))" />

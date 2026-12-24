@@ -5,7 +5,9 @@
 <header class="app-band">
     @if (BackHref is not null)
     {
-        <a class="app-back" href="@BackHref">
+        @* A full page load, past Blazor's router (which leaves _top alone): the sign-in page reads the
+           request to know it's in the app, and which company this phone last used. *@
+        <a class="app-back" href="@BackHref" target="_top">
             <LyIcon Name="chevron-left" Size="18" />
             @BackLabel
         </a>

@@ -160,7 +160,7 @@ namespace Lanyard.API.Controllers
                     ? "Account temporarily locked due to repeated failed attempts. Try again later."
                     : "Invalid or expired code.";
 
-                string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company);
+                string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company, provider);
                 return Redirect($"/login/verify-2fa{query}&error={Uri.EscapeDataString(message)}");
             }
 
@@ -207,7 +207,7 @@ namespace Lanyard.API.Controllers
             string code = await _userManager.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
             Result<bool> sendResult = await _emailService.SendTwoFactorCodeEmailAsync(user, code);
 
-            string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company);
+            string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company, TokenOptions.DefaultEmailProvider);
 
             if (!sendResult.IsSuccess)
             {
@@ -659,7 +659,7 @@ namespace Lanyard.API.Controllers
             return new SignInAttemptResult(SignInOutcomeKind.Success, user, Claims: extraClaims);
         }
 
-        private static string BuildTwoFactorRedirectQuery(bool rememberMe, string? returnUrl, int? locationId, int? companyId)
+        private static string BuildTwoFactorRedirectQuery(bool rememberMe, string? returnUrl, int? locationId, int? companyId, string? way = null)
         {
             List<string> parts = [$"rememberMe={(rememberMe ? "true" : "false")}"];
 
@@ -676,6 +676,12 @@ namespace Lanyard.API.Controllers
             if (companyId.HasValue)
             {
                 parts.Add($"company={companyId.Value}");
+            }
+
+            // Which kind of code the page opens on. Only ever one of the three it knows.
+            if (TwoFactorWay.Known(way) is string knownWay)
+            {
+                parts.Add($"{TwoFactorWay.QueryName}={knownWay}");
             }
 
             return "?" + string.Join("&", parts);

@@ -4,7 +4,17 @@
         {
             <div class="ly-page-context">@Context</div>
         }
-        <h1 class="ly-page-title">@Title</h1>
+        @if (TitleAside is null)
+        {
+            <h1 class="ly-page-title">@Title</h1>
+        }
+        else
+        {
+            <div class="ly-page-title-row">
+                <h1 class="ly-page-title">@Title</h1>
+                <span class="ly-page-title-aside">@TitleAside</span>
+            </div>
+        }
         @if (Description is not null)
         {
             <p class="ly-page-description">@Description</p>
@@ -22,6 +32,10 @@
 
 @code {
     [Parameter, EditorRequired] public RenderFragment Title { get; set; } = default!;
+
+    // A badge beside the title. Not part of it: the phone's top bar copies the heading's text, and a
+    // screen reader reads it as the page's name.
+    [Parameter] public RenderFragment? TitleAside { get; set; }
 
     // A line above the title, for two cases only: a back link on a page opened from a list, or the
     // page's own name when the title is data (a date range, a course's name). Never the menu

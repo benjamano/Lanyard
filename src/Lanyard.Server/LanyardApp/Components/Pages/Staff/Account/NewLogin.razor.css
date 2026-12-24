@@ -138,11 +138,6 @@
     background: var(--ly-border);
 }
 
-/* A required field left empty: the dropdown gets the same red edge as the text boxes. */
-.login-form ::deep .ly-field--invalid .ly-select {
-    border-color: var(--ly-danger);
-}
-
 /* The tick is drawn in the colour meant for text on the company's, and the box has an edge, so a
    white, pale or near-black company colour still shows a ticked box. */
 .login-form ::deep .ly-check input:checked {

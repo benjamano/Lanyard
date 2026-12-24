@@ -90,7 +90,7 @@ window.lanyardPasskeys = (() => {
             case 'AbortError':
                 return { cancelled: true, message: 'Cancelled - nothing was changed.' };
             case 'InvalidStateError':
-                return { cancelled: false, message: 'Face ID or fingerprint sign-in is already set up on this device.' };
+                return { cancelled: false, alreadyRegistered: true, message: 'Face ID or fingerprint sign-in is already set up on this device.' };
             case 'SecurityError':
                 return { cancelled: false, message: "Face ID and fingerprint sign-in isn't available on this address. It needs a secure (https) connection." };
             default:
@@ -122,7 +122,8 @@ window.lanyardPasskeys = (() => {
             }
         },
 
-        // Adds a passkey to the signed-in account. Resolves to { ok, cancelled, message, name }.
+        // Adds a passkey to the signed-in account. Resolves to { ok, cancelled, message, name },
+        // with alreadyRegistered when this device already holds one for the account.
         async register() {
             try {
                 const optionsResponse = await fetch('/api/auth/passkey/creation-options', {
