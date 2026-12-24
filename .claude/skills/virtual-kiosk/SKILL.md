@@ -29,8 +29,6 @@ The comment has what failed, in words, with a picture of the screen at that mome
 
 Line the two logs up by time first. Then decide which is wrong, the kiosk or the scenario: a scenario that's red for a reason no venue would ever see is a bug in the scenario.
 
-One failure can turn up whatever your change was: `the kiosk app's own log window is in front of it`. The kiosk app doesn't keep its show in front, and about once in 400 starts the show opens behind the app's own log window and stays there. That's a fault the app has already, so run it again (`gh run rerun <run id> --failed`). If it happens twice on one branch, the branch has made it worse. When the app keeps its show in front, delete this paragraph.
-
 ## Trying your change on it
 
 If your change is something a kiosk does and no scenario covers it, add one. A scenario is one test method:
@@ -61,7 +59,8 @@ What there is to use, all in `VirtualKioskScenario`:
 - `PairAsync`, `ShowAsync` and `PlayAsync` pair it, give it a show and start a playlist. For anything else, `Server.AsAdminAsync(services => ...)` runs any server service signed in as the Admin.
 - `SeeAsync(colour, caption)` waits until the screen is filled edge to edge with a colour, with words on it and nothing in front of it, then keeps a picture. Give each scene its own plain colour, so there's no doubt which one is showing.
 - `SoundRecorder.Start()`, then `StopListening(recorder).AssertPlayedThrough(...)`. Each test song is one steady tone, so the recording says which song played when, and a single missed sound buffer (60 ms) shows up as a gap.
-- `Cable.Unplug()` is the network going quiet, which takes the kiosk up to 30 seconds to notice. `Cable.Cut()` drops every connection at once. `Cable.PlugIn()` puts it back. `ReleaseNewServerAsync` swaps the server for a new one.
+- `Cable.Unplug()` is the network going quiet, which takes the kiosk up to 30 seconds to notice. `Cable.Cut()` drops every connection at once. `Cable.PlugIn()` puts it back. `ReleaseNewServerAsync` swaps the server for a new one, after a set time or once something has happened on the kiosk without one.
+- A full-screen show behaves like a screen saver: it stays in front of everything until somebody uses the PC, and covers everything again two minutes after they stop. `Desktop.MoveTheMouse()` is somebody sitting down at the PC, so a scenario that needs something in front of the show has to call it first. `Desktop.PutAboveEverything(window)` makes another program's window always-on-top, which is as far forward as a program can put one by itself. `Desktop.PutOnTop(window)` only works on the kiosk app's own log window: Windows ignores it for a program nobody is using. `Desktop.CanBeSeen(window)` says whether a window has nothing in front of it.
 - `kiosk.Output.WaitForAsync("words from its log", timeout, after)` is for timing, not for proof. The log says what the kiosk thinks it did.
 - `Note(...)` puts a measurement in the comment.
 
@@ -73,7 +72,7 @@ Three rules keep scenarios worth having:
 
 Do what an Admin does through services, not by clicking through pages. The pages change often; the kiosk doesn't care.
 
-Every scenario also fails if the kiosk app ends up with a message box open, because nobody at a venue is there to press OK. There is one exception for now: on a PC that has never had a lighting adapter, the lighting driver's own library opens boxes naming `FTD2XX.DLL`. `SeeAsync` closes those when the screen isn't right yet, so they don't hide what a scenario is really about. When the kiosk app stops opening them, delete `CloseLightingDriverMessages` so that they fail a scenario like any other box.
+Every scenario also fails if the kiosk app ends up with a message box open, because nobody at a venue is there to press OK.
 
 ## Scenarios that are switched off
 
@@ -87,7 +86,7 @@ It also starts from an empty PC each time, with the kiosk app built from the bra
 
 ## Running it on your own Windows PC
 
-It needs Postgres (the docker-compose one will do) and a published kiosk app. It takes over the screen, records whatever the PC plays, and wipes the kiosk app's folders after each scenario, so it refuses to run on a PC that already has a kiosk set up.
+It needs Postgres (the docker-compose one will do) and a published kiosk app. It takes over the screen, records whatever the PC plays, and wipes the kiosk app's folders after each scenario, so it refuses to run on a PC that already has a kiosk set up. Keep your hands off the mouse and keyboard while it runs: a show steps back for anybody using the PC, and `InFrontScenario` fails if somebody is.
 
 ```powershell
 dotnet publish src/Lanyard.Client/Lanyard.Client.csproj -c Release -r win-x64 --self-contained -o ./publish
