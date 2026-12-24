@@ -1670,8 +1670,13 @@
   {
     "version": "1.5.1",
     "releaseDate": "2026-12-22",
-    "summary": "Kiosk music carries on after a lost connection, and a kiosk's show stays in front of other windows.",
+    "summary": "Christmas decorations across Lanyard, kiosk music that carries on after a lost connection, and a kiosk's show stays in front of other windows.",
     "details": [
+      "Christmas has new decorations, shown until 26 December: a snowy forest in your company's colour on Home, in the menu and at the end of pages, a sprig of holly, and a robin that sits on a different card each day.",
+      "Falling snow now goes behind the page, so it no longer crosses the menu, the top bar or anything you're reading.",
+      "At Christmas, click the robin and it flies to another card. Click the holly and it shakes and drops some berries.",
+      "At Christmas, ticking off a task on a checklist knocks a little snow off the box.",
+      "With reduced motion switched on in your device's settings, the Christmas decorations now show without the movement. Before, nothing showed at all. To hide them, go to your account page and turn off Show seasonal themes.",
       "If a song ended while a kiosk couldn't reach Lanyard, such as during a Lanyard update or a short loss of Wi-Fi, the next song now starts as soon as the kiosk reconnects. Before, the music could stay off until somebody pressed play.",
       "A kiosk that goes offline now starts playing its saved songs even when the last song ended just before it noticed the connection had gone.",
       "Fixed a kiosk's music sometimes stopping for good when its connection came back just as a song ended.",
