@@ -185,12 +185,15 @@ function keepPlaced() {
     }
 
     function placeHolly(holly, origin, found) {
-        const inset = area.clientWidth < 700 ? 5 : 11;
+        // Cards have less room inside them on a phone, so it hangs higher and further in.
+        const isPhone = area.clientWidth < 700;
+        const inset = isPhone ? 5 : 11;
+        const lift = isPhone ? 17 : 13;
 
         for (const card of found.slice(0, 4)) {
             const rect = card.getBoundingClientRect();
             const left = rect.left - inset;
-            const top = rect.top - 13;
+            const top = rect.top - lift;
 
             // It hangs at an angle, so its low left half and high right half are checked apart: a
             // card's title often sits just under the one and beside the other.
