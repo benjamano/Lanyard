@@ -50,11 +50,12 @@
     {
         <FluentCard Height="auto">
             <div class="announce-form">
-                <FluentTextArea @bind-Value="words" Immediate="true" Label="What to say" Rows="4" Width="100%" Required="true"
+                <FluentTextArea @bind-Value="words" Immediate="true" Label="What to say" Rows="3" Width="100%" Required="true"
                                 Maxlength="@LiveAnnouncementService.MaxLength"
-                                Placeholder="e.g. The blue car in the car park has its lights on." />
+                                Placeholder="e.g. The blue car in the car park has its lights on."
+                                Message="@wordsError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
                 <FluentText Class="announce-muted">
-                    @(words?.Length ?? 0) of @LiveAnnouncementService.MaxLength characters@(Look.IsNew ? "" : ". What you type is kept for 30 days, with your name, so managers can see who announced what.")
+                    @(words?.Length ?? 0) of @LiveAnnouncementService.MaxLength characters
                 </FluentText>
 
                 <FluentSelect TOption="string" TValue="string" @bind-Value="voiceValue" Label="Voice" Width="100%">
@@ -85,16 +86,20 @@
                             @if (Look.IsNew)
                             {
                                 <LyBadge Tone="@(KioskProblem(kiosk) is null ? LyTone.Success : LyTone.Neutral)" Dot="@(KioskProblem(kiosk) is null)">
-                                    @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName} · ready"))
+                                    @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName}, ready"))
                                 </LyBadge>
                             }
                             else
                             {
                                 <FluentText Class="announce-muted">
-                                    @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName} · ready"))
+                                    @(KioskProblem(kiosk) ?? (kiosk.LocationName is null ? "Ready" : $"{kiosk.LocationName}, ready"))
                                 </FluentText>
                             }
                         </div>
+                    }
+                    @if (kiosksError is not null)
+                    {
+                        <div class="announce-error" role="alert">@kiosksError</div>
                     }
                 </div>
 
@@ -105,13 +110,13 @@
 
                 <div class="announce-actions">
                     <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Megaphone())"
-                                  OnClick="@SpeakAsync" Disabled="@(isSpeaking || chosen.Count == 0 || string.IsNullOrWhiteSpace(words))">
+                                  OnClick="@SpeakAsync" Disabled="@isSpeaking">
                         @(isSpeaking ? "Speaking..." : "Speak now")
                     </FluentButton>
                     @if (canPreview)
                     {
                         <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Speaker2())"
-                                      OnClick="@PreviewAsync" Disabled="@(isPreviewing || string.IsNullOrWhiteSpace(words))">
+                                      OnClick="@PreviewAsync" Disabled="@isPreviewing">
                             @(isPreviewing ? "Speaking..." : "Preview")
                         </FluentButton>
                     }
@@ -152,6 +157,8 @@
     private string voiceValue = SpeechVoiceCatalogue.DefaultVoiceId;
     private string? previewUrl;
     private string? errorMessage;
+    private string? wordsError;
+    private string? kiosksError;
     private string? loadError;
     private List<AudioClipKioskOutcome>? outcomes;
     private bool isSpeaking;
@@ -237,6 +244,8 @@
         return (new SpeechVoiceSettings(voiceValue), null);
     }
 
+    private string? NeedsWords() => string.IsNullOrWhiteSpace(words) ? "Type what the announcement should say." : null;
+
     private async Task SpeakAsync()
     {
         if (scope is null)
@@ -245,6 +254,14 @@
         }
 
         if (isSpeaking)
+        {
+            return;
+        }
+
+        wordsError = NeedsWords();
+        kiosksError = chosen.Count == 0 ? "Choose at least one kiosk." : null;
+
+        if (wordsError is not null || kiosksError is not null)
         {
             return;
         }
@@ -290,6 +307,12 @@
         }
 
         errorMessage = null;
+        wordsError = NeedsWords();
+
+        if (wordsError is not null)
+        {
+            return;
+        }
 
         if (SpeechTemplate.HasParts(words))
         {

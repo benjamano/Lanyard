@@ -103,7 +103,7 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to restore role: {result.Error!}");
+            ToastService.ShowError($"Couldn't restore role: {result.Error!}");
             return;
         }
 

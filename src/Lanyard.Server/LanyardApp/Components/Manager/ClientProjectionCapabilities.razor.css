@@ -1,12 +1,78 @@
-.client-projection-grid-wrapper {
-    width: 100%;
-    min-width: 0;
-    overflow-x: auto;
-}
-
-.client-projection-identify {
+.projection-tools {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    align-items: flex-start;
     gap: 8px;
     margin-bottom: 16px;
+}
+
+/* The numbers it found list underneath both buttons, across the full width. */
+.projection-tools ::deep .identify-displays--with-results {
+    flex: 1 1 220px;
+    width: auto;
+}
+
+.projection-empty {
+    margin: 0;
+    color: var(--colorNeutralForeground3);
+}
+
+.projection-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.projection-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+.projection-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.projection-screen {
+    font-weight: 600;
+}
+
+.projection-size {
+    font-size: 0.85rem;
+    color: var(--colorNeutralForeground3);
+}
+
+.projection-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+@media (max-width: 767.98px) {
+    .projection-tools > ::deep fluent-button,
+    .projection-actions ::deep fluent-button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+/* Narrow phones: the buttons go under the show's name, so a long name keeps the full width. */
+@media (max-width: 599.98px) {
+    .projection-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .projection-actions {
+        justify-content: space-between;
+    }
 }

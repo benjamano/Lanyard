@@ -35,7 +35,7 @@
 
         @if (rules.Count == 0)
         {
-            <p class="staffing-empty">No party staffing yet, so Auto-build won't add anyone for parties.</p>
+            <p class="staffing-empty">No party staffing</p>
         }
         else
         {
@@ -49,13 +49,12 @@
                             <li @key="rule.Id">
                                 <span class="staffing-rule">
                                     <strong>+@rule.StaffCount @(rule.StaffPosition?.Name ?? "Position")</strong>
-                                    <span class="staffing-when">for the whole shift the @(rule.HireKind is null ? "party" : "hire") is in</span>
                                 </span>
                                 <span class="staffing-actions">
                                     @if (confirmingRemoveId == rule.Id)
                                     {
-                                        <FluentButton Appearance="ButtonAppearance.Primary" Color="Color.Error" Size="ButtonSize.Small" Disabled="@isBusy" OnClick="@(() => RemoveAsync(rule))">Remove</FluentButton>
-                                        <FluentButton Size="ButtonSize.Small" Disabled="@isBusy" OnClick="@(() => confirmingRemoveId = null)">Keep</FluentButton>
+                                        <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" Size="ButtonSize.Small" Disabled="@isBusy" OnClick="@(() => RemoveAsync(rule))">Remove</FluentButton>
+                                        <FluentButton Size="ButtonSize.Small" Disabled="@isBusy" OnClick="@(() => confirmingRemoveId = null)">Cancel</FluentButton>
                                     }
                                     else
                                     {
@@ -173,7 +172,7 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -182,7 +181,7 @@
         string what = $"“+{rule.StaffCount} {rule.StaffPosition?.Name ?? "Position"}”";
 
         if (!_undoService.Hold(
-            $"Removed {what} from {GroupLabel(rule.HireKind, rule.PartyType)}",
+            $"Removed {what} from “{GroupLabel(rule.HireKind, rule.PartyType)}”",
             UndoKey.For<PartyStaffingRule>(rule.Id),
             () => _partyStaffingService.RemoveRuleAsync(removeScope, rule.Id, removedBy),
             $"Couldn't remove {what}",
@@ -200,7 +199,7 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 

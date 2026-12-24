@@ -163,7 +163,7 @@
             ? RotaFormat.TimeRange(start, end)
             : "No shift today";
 
-        return entry.PositionName is string position ? $"{time} · {position}" : time;
+        return entry.PositionName is string position ? $"{time}, {position}" : time;
     }
 
     private static (string, BadgeColor)? ClockBadge(DayBoardEntry entry) => entry.Status switch

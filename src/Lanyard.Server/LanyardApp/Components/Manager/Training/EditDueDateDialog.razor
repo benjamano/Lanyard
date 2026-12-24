@@ -39,7 +39,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to update due date: {result.Error}");
+            _toastService.ShowError($"Couldn't update due date: {result.Error}");
             isSaving = false;
             return;
         }

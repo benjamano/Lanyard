@@ -23,7 +23,7 @@
     private bool IsAltered => _settings is { IsFlat: false };
 
     private string Summary => _settings is null ? "…"
-        : _settings.MatchingPreset?.Name ?? "Custom";
+        : _settings.MatchingPreset is { } preset ? MusicEqualiserControls.PresetName(preset) : "Custom";
 
     protected override void OnInitialized()
     {

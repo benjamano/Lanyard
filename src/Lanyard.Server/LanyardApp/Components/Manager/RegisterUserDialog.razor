@@ -10,7 +10,7 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.PersonAdd())" />
-            <FluentText As="@TextTag.H3">Register a new user</FluentText>
+            <FluentText As="@TextTag.H3">Add a user</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
@@ -19,18 +19,18 @@
             <EditForm EditContext="@_editContext" OnValidSubmit="HandleRegisterUser">
                 <DataAnnotationsValidator />
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="6">
-                    <FluentTextInput @bind-Value="model.FirstName" Label="First name" Required="true" Placeholder="Ben"
+                    <FluentTextInput @bind-Value="model.FirstName" Label="First name"
                                      Style="width: 100%;" Message="@_editContext.GetValidationMessage(() => model.FirstName)"
                                      MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                         <FluentIcon Value="@(new Icons.Regular.Size16.Person())" Slot="start" />
                     </FluentTextInput>
-                    <FluentTextInput @bind-Value="model.LastName" Label="Last name" Required="true" Placeholder="Mercer"
+                    <FluentTextInput @bind-Value="model.LastName" Label="Last name"
                                      Style="width: 100%;" Message="@_editContext.GetValidationMessage(() => model.LastName)"
                                      MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                         <FluentIcon Value="@(new Icons.Regular.Size16.Person())" Slot="start" />
                     </FluentTextInput>
-                    <FluentTextInput @bind-Value="model.Email" Label="Email" Required="true"
-                                     Placeholder="ben.mercer@lanyard.com" Style="width: 100%;"
+                    <FluentTextInput @bind-Value="model.Email" Label="Email"
+                                     Placeholder="name@example.com" Style="width: 100%;"
                                      Message="@_editContext.GetValidationMessage(() => model.Email)"
                                      MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                         <FluentIcon Value="@(new Icons.Regular.Size16.Mail())" Slot="start" />
@@ -40,7 +40,10 @@
                                   OptionText="@(l => l?.GetDisplayName() ?? string.Empty)"
                                   OptionValue="@(l => l?.Id ?? 0)"
                                   SelectedItems="@selectedLocations" SelectedItemsChanged="OnSelectedLocationsChangedAsync"
-                                  Label="Location(s)" Required="true" Style="width: 100%;" />
+                                  Label="Locations"
+                                  Message="@(_locationsMissing ? "Choose at least one location." : null)"
+                                  MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error"
+                                  Style="width: 100%;" />
 
                     @if (selectedLocations.Any())
                     {
@@ -53,18 +56,18 @@
                         else if (welcomeEmailDefaultsLoadFailed)
                         {
                             <FluentMessageBar Intent="MessageBarIntent.Error">
-                                Couldn't check welcome email settings for the selected location(s). Reselect the location to try again.
+                                Couldn't check the welcome email settings. Choose the locations again to retry.
                             </FluentMessageBar>
                         }
                         else if (resolvedDefaultSettings is null || !resolvedDefaultSettings.SendWelcomeEmail)
                         {
                             <FluentMessageBar Intent="MessageBarIntent.Info">
-                                Welcome emails aren't enabled for the selected location(s) - there's nothing to customize.
+                                Welcome emails are off at the chosen locations.
                             </FluentMessageBar>
                         }
                         else
                         {
-                            <FluentSwitch Value="customizeWelcomeEmail" ValueChanged="OnCustomizeWelcomeEmailChanged" Label="Customize welcome email for this user" />
+                            <FluentSwitch Value="customizeWelcomeEmail" ValueChanged="OnCustomizeWelcomeEmailChanged" Label="Customise the welcome email for this user" />
 
                             @if (customizeWelcomeEmail)
                             {
@@ -74,7 +77,7 @@
                                 <FluentText>Welcome email body</FluentText>
                                 <QuillGate OnReady="StateHasChanged">
                                     <div class="onboarding-editor-host">
-                                        <BlazoredTextEditor @ref="_editor" Placeholder="Write a welcome message...">
+                                        <BlazoredTextEditor @ref="_editor" Placeholder="Write a welcome message…">
                                             <ToolbarContent>
                                                 <span class="ql-formats">
                                                     <button class="ql-bold" aria-label="Bold"></button>
@@ -93,25 +96,6 @@
                             }
                         }
                     }
-
-                    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6" Margin="@Margin.Top2">
-                        <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit"
-                                      Disabled="@isSubmitting" IconStart="@(new Icons.Regular.Size20.PersonAdd())">
-                            @if (isSubmitting)
-                            {
-                                <FluentSpinner Style="width: 16px; height: 16px;" />
-                                <span class="ms-2">Creating...</span>
-                            }
-                            else
-                            {
-                                <span>Create user</span>
-                            }
-                        </FluentButton>
-                        <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelDialog"
-                                      Disabled="@isSubmitting">
-                            Cancel
-                        </FluentButton>
-                    </FluentStack>
                 </FluentStack>
             </EditForm>
         }
@@ -127,18 +111,26 @@
                 else
                 {
                     <FluentMessageBar Intent="MessageBarIntent.Warning">
-                        User '@createdUserResult.User.UserName' was created, but the invite email couldn't be sent
-                        (@createdUserResult.EmailError). Use "Resend invite" from the user list to try again.
+                        “@(createdUserResult.User.UserName)” was added, but the invite email couldn't be sent
+                        (@createdUserResult.EmailError). Use Resend invite in the user list to try again.
                     </FluentMessageBar>
                 }
-                <FluentStack Orientation="Orientation.Horizontal">
-                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@CloseDialog">
-                        Done
-                    </FluentButton>
-                </FluentStack>
             </FluentStack>
         }
     </ChildContent>
+    <ActionTemplate>
+        @if (createdUserResult is null)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" Loading="@isSubmitting" OnClick="@SubmitAsync">
+                @(isSubmitting ? "Adding…" : "Add user")
+            </FluentButton>
+            <FluentButton OnClick="@CancelDialog" Disabled="@isSubmitting">Cancel</FluentButton>
+        }
+        else
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@CloseDialog">Done</FluentButton>
+        }
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -146,6 +138,9 @@
     public required IDialogInstance Dialog { get; set; }
 
     private bool isSubmitting;
+
+    // Set when Add user is pressed with no location chosen.
+    private bool _locationsMissing;
     private RegisterUserModel model = new();
     private EditContext _editContext = default!;
     private UserCreationResult? createdUserResult;
@@ -180,6 +175,7 @@
     private async Task OnSelectedLocationsChangedAsync(IEnumerable<Location> newSelection)
     {
         selectedLocations = newSelection;
+        _locationsMissing = _locationsMissing && !selectedLocations.Any();
         customizeWelcomeEmail = false;
         _loadedSettingsId = null;
         await RefreshWelcomeEmailDefaultsAsync();
@@ -263,8 +259,27 @@
         }
     }
 
+    // The buttons are in the dialog's footer, outside the form, so Add user checks it here. Every
+    // problem shows at once, each under its own field.
+    private async Task SubmitAsync()
+    {
+        _locationsMissing = !selectedLocations.Any();
+
+        if (_editContext.Validate())
+        {
+            await HandleRegisterUser();
+        }
+    }
+
     private async Task HandleRegisterUser()
     {
+        _locationsMissing = !selectedLocations.Any();
+
+        if (_locationsMissing || isSubmitting)
+        {
+            return;
+        }
+
         isSubmitting = true;
         StateHasChanged();
 
@@ -276,14 +291,6 @@
                 FirstName = model.FirstName,
                 LastName = model.LastName
             };
-
-            if (!selectedLocations.Any())
-            {
-                ToastService.ShowError("Select at least one location.");
-                isSubmitting = false;
-                StateHasChanged();
-                return;
-            }
 
             string? subjectOverride = null;
             string? bodyHtmlOverride = null;
@@ -317,7 +324,7 @@
             }
             else
             {
-                ToastService.ShowError($"Failed to create user: {result.Error}");
+                ToastService.ShowError($"Couldn't add the user: {result.Error}");
             }
         }
         catch (Exception ex)
@@ -344,13 +351,13 @@
 
     private class RegisterUserModel
     {
-        [Required(ErrorMessage = "First Name is required.")]
+        [Required(ErrorMessage = "Enter a first name.")]
         public string FirstName { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Last Name is required.")]
+        [Required(ErrorMessage = "Enter a last name.")]
         public string LastName { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Email is required.")]
+        [Required(ErrorMessage = "Enter an email address.")]
         [EmailAddress(ErrorMessage = "Enter a valid email address.")]
         public string Email { get; set; } = string.Empty;
     }

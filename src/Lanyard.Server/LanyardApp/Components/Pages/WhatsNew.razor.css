@@ -113,11 +113,16 @@ html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .whats-new {
 }
 
 html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .whats-new-release {
-    padding: 18px 20px;
-    border-radius: var(--ly-r-lg);
-    background: var(--ly-surface);
-    border: 1px solid var(--ly-border);
+    padding: 18px 0;
+    border: 0;
+    border-bottom: 1px solid var(--ly-border);
+    border-radius: 0;
+    background: none;
 }
+
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .whats-new-list { gap: 0; }
+
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .whats-new-release:last-child { border-bottom: 0; }
 
 html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .whats-new-meta {
     color: var(--ly-text-3);

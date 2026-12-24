@@ -66,7 +66,7 @@ else
                         }
                         @if (_shell.LocationName is not null)
                         {
-                            <span>· @_shell.LocationName</span>
+                            <span>@_shell.LocationName</span>
                         }
                     </span>
                     @if (_shell.CompanyName is not null)
@@ -88,7 +88,6 @@ else
                     <span class="ly-num">@DateText</span>
                     @if (_shell.LocationName is not null)
                     {
-                        <span aria-hidden="true">·</span>
                         <span>@_shell.LocationName</span>
                     }
                 </div>
@@ -103,7 +102,7 @@ else
             {
                 <LyStat Label="Next shift" Icon="calendar" Href="/rota" Loading="_loading">
                     <Value>@(NextShift is PublishedShift next ? DayLabel(next.StartUtc) : "None")</Value>
-                    <Hint>@(NextShift is PublishedShift n ? $"{TimeRange(n)}{(n.PositionName is null ? "" : $" · {n.PositionName}")}" : "Nothing published yet")</Hint>
+                    <Hint>@(NextShift is PublishedShift n ? $"{TimeRange(n)}{(n.PositionName is null ? "" : $", {n.PositionName}")}" : null)</Hint>
                 </LyStat>
                 <LyStat Label="Hours this week" Icon="clock" Href="/rota" Loading="_loading">
                     <Value>@HoursThisWeek.ToString("0.#")<span class="home-unit">h</span></Value>
@@ -121,7 +120,6 @@ else
             {
                 <LyStat Label="Unread messages" Icon="messages-square" Href="/chat">
                     <Value><LyRoll>@chat.Count</LyRoll></Value>
-                    <Hint>@(chat.Count == 0 ? "You're up to date" : "Across your channels")</Hint>
                 </LyStat>
             }
         </div>
@@ -132,7 +130,7 @@ else
                 {
                     <LyCard Title="Upcoming shifts" Flush="true">
                         <Actions>
-                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/rota" IconEnd="arrow-right">All shifts</LyButton>
+                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/rota">All shifts</LyButton>
                         </Actions>
                         <ChildContent>
                             @if (_loading)
@@ -143,11 +141,10 @@ else
                             }
                             else if (!Upcoming.Any())
                             {
-                                <LyEmptyState Icon="calendar" Title="No shifts coming up">
-                                    <Actions>
-                                        <LyButton Href="/rota/open" Size="LySize.Small" Icon="hand">Pick up a shift</LyButton>
-                                    </Actions>
-                                </LyEmptyState>
+                                <div class="home-empty">
+                                    <span>No shifts coming up</span>
+                                    <LyButton Href="/rota/open" Size="LySize.Small">Open shifts</LyButton>
+                                </div>
                             }
                             else
                             {
@@ -163,7 +160,7 @@ else
                                                 </span>
                                                 <span class="ly-list-main">
                                                     <span class="ly-list-title d-block">@TimeRange(shift)</span>
-                                                    <span class="ly-list-meta d-block">@(shift.PositionName ?? "No position")@(shift.LocationName is null ? "" : $" · {shift.LocationName}")</span>
+                                                    <span class="ly-list-meta d-block">@(shift.PositionName ?? "No position")@(shift.LocationName is null ? "" : $", {shift.LocationName}")</span>
                                                 </span>
                                                 @if (RotaTime.LocalDate(shift.StartUtc) == Today)
                                                 {
@@ -200,7 +197,7 @@ else
             <div class="ly-stack">
                 @if (Attention.Count > 0)
                 {
-                    <LyCard Title="Needs your attention" Flush="true">
+                    <LyCard Title="Needs your attention" Flush="true" Class="home-attention">
                         <ul class="ly-list">
                             @foreach ((NavItem item, string? area) in Attention)
                             {
@@ -223,7 +220,7 @@ else
                 {
                     <LyCard Title="My training" Flush="true">
                         <Actions>
-                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/training" IconEnd="arrow-right">Open</LyButton>
+                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Href="/training">All training</LyButton>
                         </Actions>
                         <ChildContent>
                             @if (_loading)
@@ -234,7 +231,7 @@ else
                             }
                             else if (_training.Count == 0)
                             {
-                                <LyEmptyState Icon="badge-check" Title="No training to do" />
+                                <p class="home-empty">No training to do</p>
                             }
                             else
                             {

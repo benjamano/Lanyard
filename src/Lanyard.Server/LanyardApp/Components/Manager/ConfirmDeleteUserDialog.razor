@@ -8,11 +8,11 @@
         }
         else
         {
-            <p>Are you sure you want to delete '<strong>@(DisplayName ?? Content?.GetName() ?? "this item")</strong>'? This action cannot be undone.</p>
+            <p>Delete “@(DisplayName ?? Content?.GetName() ?? "this item")”? This can't be undone.</p>
         }
     </ChildContent>
     <ActionTemplate>
-        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@ConfirmAsync">@ConfirmLabel</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" OnClick="@ConfirmAsync">@ConfirmLabel</FluentButton>
         <FluentButton OnClick="@CancelAsync">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>

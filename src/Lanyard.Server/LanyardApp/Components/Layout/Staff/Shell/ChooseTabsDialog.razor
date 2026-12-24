@@ -61,7 +61,7 @@
     </ChildContent>
     <ActionTemplate>
         <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_picked.Count == 0)" OnClick="@(() => Dialog.CloseAsync(new ChosenTabs(_picked)))">Save</FluentButton>
-        <FluentButton OnClick="@(() => Dialog.CloseAsync(new ChosenTabs([])))">Reset to default</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CloseAsync(new ChosenTabs([])))">Reset</FluentButton>
         <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>

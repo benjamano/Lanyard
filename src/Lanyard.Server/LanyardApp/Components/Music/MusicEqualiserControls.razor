@@ -9,7 +9,7 @@
             bool active = preset.Settings == Value;
             <button type="button" class="eq-preset @(active ? "is-active" : null)" aria-pressed="@(active ? "true" : "false")"
                     disabled="@Disabled" @onclick="() => SetAsync(preset.Settings)">
-                @preset.Name
+                @PresetName(preset)
             </button>
         }
     </div>
@@ -48,6 +48,11 @@
         new("mid", "Mid", "Around 1 kHz, voices", s => s.MidDb, (s, db) => s with { MidDb = db }),
         new("treble", "Treble", "Above 8 kHz", s => s.TrebleDb, (s, db) => s with { TrebleDb = db }),
     ];
+
+    // "Bass Boost" is stored that way in Lanyard.Shared, which ships in the kiosk program; staff
+    // read "Bass boost".
+    public static string PresetName(MusicEqualiserPreset preset) =>
+        preset.Name[..1] + preset.Name[1..].ToLowerInvariant();
 
     public static string FormatDb(int db) => db switch
     {

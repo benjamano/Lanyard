@@ -16,21 +16,21 @@
     <ChildContent>
         <div class="disable-2fa-dialog">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
-                <FluentMessageBar Intent="MessageBarIntent.Warning">
+                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
                     This will remove the extra sign-in step from your account. Enter your password to confirm.
                 </FluentMessageBar>
 
                 <EditForm Model="@model" OnValidSubmit="HandleDisable">
                     <DataAnnotationsValidator />
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
-                        <FluentTextInput @bind-Value="model.CurrentPassword" Label="Password" Required="true"
+                        <FluentTextInput @bind-Value="model.CurrentPassword" Width="100%" Label="Password" Required="true"
                                          TextInputType="TextInputType.Password" Placeholder="Enter your password" Class="disable-2fa-field"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Key())" Slot="start" />
                         </FluentTextInput>
 
                         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6">
-                            <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit"
+                            <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" Type="ButtonType.Submit"
                                           Disabled="@isSubmitting">
                                 @if (isSubmitting)
                                 {
@@ -39,7 +39,7 @@
                                 }
                                 else
                                 {
-                                    <span>Disable 2FA</span>
+                                    <span>Disable</span>
                                 }
                             </FluentButton>
                             <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelDialog"
@@ -76,7 +76,7 @@
             }
             else
             {
-                ToastService.ShowError($"Failed to disable two-factor authentication: {result.Error}");
+                ToastService.ShowError($"Couldn't disable two-factor authentication: {result.Error}");
             }
         }
         catch (Exception ex)

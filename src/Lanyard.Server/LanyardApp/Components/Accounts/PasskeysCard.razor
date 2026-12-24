@@ -129,7 +129,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load your passkeys: {result.Error}");
+            _toastService.ShowError($"Couldn't load your passkeys: {result.Error}");
             passkeys = [];
             return;
         }
@@ -189,7 +189,7 @@
 
             if (!result.IsSuccess)
             {
-                _toastService.ShowError($"Failed to remove the passkey: {result.Error}");
+                _toastService.ShowError($"Couldn't remove the passkey: {result.Error}");
                 return;
             }
 

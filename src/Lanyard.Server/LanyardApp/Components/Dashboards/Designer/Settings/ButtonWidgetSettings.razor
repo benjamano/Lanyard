@@ -51,9 +51,9 @@
             {
                 <FluentSelect TOption="ProjectionProgram" TValue="string" Items="@_programs"
                               OptionText="@(p => p?.Name ?? string.Empty)" OptionValue="@(p => p?.Id.ToString())"
-                              Label="Projection program" Placeholder="Choose a program" Width="100%"
+                              Label="Show" Placeholder="Choose a show" Width="100%"
                               Value="@(W.ProjectionProgramId?.ToString() ?? string.Empty)"
-                              ValueChanged="@((string? v) => SetAsync(() => W.ProjectionProgramId = Guid.TryParse(v, out Guid id) ? id : null, "Chose a program"))" />
+                              ValueChanged="@((string? v) => SetAsync(() => W.ProjectionProgramId = Guid.TryParse(v, out Guid id) ? id : null, "Chose a show"))" />
             }
         }
 
@@ -81,11 +81,11 @@
     private static readonly ActionOption[] Actions =
     [
         new(ButtonActionType.Unknown, "Do nothing"),
-        new(ButtonActionType.TriggerProjectionProgram, "Start a projection program"),
-        new(ButtonActionType.PauseProjectionProgram, "Pause the projection"),
-        new(ButtonActionType.ResumeProjectionProgram, "Resume the projection"),
-        new(ButtonActionType.SkipProjectionProgramStep, "Skip a projection step"),
-        new(ButtonActionType.StopProjectionProgram, "Stop the projection")
+        new(ButtonActionType.TriggerProjectionProgram, "Start a show"),
+        new(ButtonActionType.PauseProjectionProgram, "Pause the show"),
+        new(ButtonActionType.ResumeProjectionProgram, "Resume the show"),
+        new(ButtonActionType.SkipProjectionProgramStep, "Skip a step"),
+        new(ButtonActionType.StopProjectionProgram, "Stop the show")
     ];
 
     private static readonly ButtonAppearance[] Appearances =
@@ -99,7 +99,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Couldn't load the projection programs: {result.Error}");
+            _toastService.ShowError($"Couldn't load the shows: {result.Error}");
         }
 
         _programs = [.. (result.Data ?? []).OrderBy(p => p.Name)];

@@ -62,10 +62,6 @@
             <div class="files-empty">
                 <FluentIcon Value="@(new Icons.Regular.Size24.FolderOpen())" Color="Color.Default" />
                 <h2>@EmptyText</h2>
-                @if (CanQueueUploads)
-                {
-                    <p>Drop @(Kind is null ? "files" : KindWord) here, or upload one below.</p>
-                }
             </div>
         }
         else
@@ -107,7 +103,7 @@
                                     @FileTypeInfo.FormatSize(file.FileSize)
                                     @if ((_recent || !string.IsNullOrWhiteSpace(_search)) && file.FolderPath.Length > 0)
                                     {
-                                        <span class="files-item-path"> · @file.FolderPath</span>
+                                        <span class="files-item-path">, in @file.FolderPath</span>
                                     }
                                 </span>
                             </span>
@@ -122,7 +118,6 @@
         @if (CanQueueUploads)
         {
             <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowUpload())" OnClick="UploadAsync">Upload @(Kind is null ? "a file" : $"a {KindWord}")</FluentButton>
-            <span class="files-picker-hint">or drop files here. They go into @(_path.LastOrDefault()?.Name ?? "Files").</span>
             <UploadTray Items="_uploads" Inline="true" OnCancel='id => CallUploaderAsync("cancel", id)'
                         OnRetry='id => CallUploaderAsync("retry", id)' OnClear='() => CallUploaderAsync("clearFinished")'
                         OnShow="ShowUploadAsync" />
@@ -347,7 +342,7 @@
             if (IsAllowed(uploaded))
                 await OnPicked.InvokeAsync(uploaded);
             else
-                _toast.ShowWarning($"\"{uploaded.FileName}\" was uploaded to Files, but it isn't a {KindWord} that can be used here.");
+                _toast.ShowWarning($"“{uploaded.FileName}” was uploaded to Files, but it isn't a {KindWord} that can be used here.");
 
             StateHasChanged();
         });
@@ -422,7 +417,7 @@
 
         // As before: a file that isn't allowed here isn't kept.
         await _fileService.DeleteFileAsync(file.Id, CancellationToken.None);
-        _toast.ShowError($"\"{file.FileName}\" is not an allowed file type here and was not added.");
+        _toast.ShowError($"“{file.FileName}” is not an allowed file type here and was not added.");
         await LoadAsync();
     }
 

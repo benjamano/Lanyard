@@ -1,3 +1,5 @@
+@using Lanyard.Application.Services.Notifications
+
 <HelpTab>
     <HelpSection Title="On this device">
         <FluentText>
@@ -32,6 +34,12 @@
             notification. Push goes to every device under Your devices. Password, sign-in and invite emails
             always arrive.
         </FluentText>
+        <ul>
+            @foreach (NotificationTopicInfo topic in NotificationTopics.All)
+            {
+                <li><strong>@topic.Label</strong>@(topic.ManagerOnly ? " (managers)" : ""): @topic.Description</li>
+            }
+        </ul>
         <FluentText>
             Turn off <strong>Show message text in notifications</strong> if others can see your lock screen. Chat
             notifications then only say who the message is from.

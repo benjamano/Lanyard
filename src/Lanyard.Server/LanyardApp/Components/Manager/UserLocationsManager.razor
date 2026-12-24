@@ -174,7 +174,7 @@ else
         }
         else
         {
-            ToastService.ShowError($"Failed to load locations: {result.Error}");
+            ToastService.ShowError($"Couldn't load locations: {result.Error}");
         }
 
         // The page calls this through a reference when a location is added or removed above, which
@@ -206,7 +206,7 @@ else
         }
         else
         {
-            ToastService.ShowError($"Failed to load user's locations: {result.Error}");
+            ToastService.ShowError($"Couldn't load user's locations: {result.Error}");
         }
     }
 
@@ -226,7 +226,7 @@ else
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to add location: {result.Error}");
+            ToastService.ShowError($"Couldn't add location: {result.Error}");
             return;
         }
 
@@ -245,7 +245,7 @@ else
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to remove location: {result.Error}");
+            ToastService.ShowError($"Couldn't remove location: {result.Error}");
             return;
         }
 

@@ -133,19 +133,27 @@
 
         @if (week)
         {
-            <WhatsOnTotalsStrip Totals="@range.Totals" AriaLabel="Totals for the week" />
+            @if (range.Totals.Items > 0)
+            {
+                <WhatsOnTotalsStrip Totals="@range.Totals" AriaLabel="Totals for the week" />
+            }
             <WhatsOnWeek Days="@range.Days" Today="@today" DayHref="@(d => Href(d, false))" />
         }
         else if (range.Day(date) is WhatsOnDay day)
         {
-            <WhatsOnTotalsStrip Totals="@day.Totals" StaffCount="@day.Staff.Select(x => x.UserId).Distinct().Count()" AriaLabel="Totals for the day" />
+            @if (day.Totals.Items > 0)
+            {
+                <WhatsOnTotalsStrip Totals="@day.Totals" StaffCount="@day.Staff.Select(x => x.UserId).Distinct().Count()" AriaLabel="Totals for the day" />
+            }
 
             <div class="wo-day">
                 <div class="wo-day-main">
                     @if (day.Items.Count == 0 && Look.IsNew)
                     {
                         <LyCard Class="wo-empty">
-                            <LyEmptyState Icon="calendar" Title="@($"Nothing booked on {date.ToString("dddd d MMMM", RotaFormat.Uk)}")" />
+                            <LyEmptyState Icon="calendar" Title="@($"Nothing booked on {date.ToString("dddd d MMMM", RotaFormat.Uk)}")">
+                                <Actions><LyButton Icon="plus" Href="@NewPartyHref">Book a party</LyButton></Actions>
+                            </LyEmptyState>
                         </LyCard>
                     }
                     else if (day.Items.Count == 0)

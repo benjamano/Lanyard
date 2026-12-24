@@ -11,7 +11,7 @@
     @if (Widget.ClientId == null || Widget.ClientId == Guid.Empty)
     {
         <FluentStack Orientation="@Orientation.Horizontal" VerticalAlignment="@VerticalAlignment.Center" HorizontalAlignment="@HorizontalAlignment.Center" Height="100%">
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a Client to control</FluentBadge>
+            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">No kiosk chosen</FluentBadge>
         </FluentStack>
     }
     else if (_playlists == null)
@@ -52,7 +52,6 @@
             <MusicScheduleStatusChip ClientId="Widget.ClientId" AllowResume="AllowTrigger" />
 
             <FluentButton Appearance="@ButtonAppearance.Primary"
-                          Style="width: 100%;"
                           IconStart="@(new Icons.Regular.Size20.Play())"
                           Disabled="@(!AllowTrigger || _selectedPlaylistId == null || _isStartingPlayback)"
                           OnClick="PlaySelectedAsync">
@@ -85,7 +84,7 @@
 
         if (!playlistsResult.IsSuccess || playlistsResult.Data == null)
         {
-            _toastService.ShowError($"Failed to load playlists: {playlistsResult.Error}");
+            _toastService.ShowError($"Couldn't load playlists: {playlistsResult.Error}");
 
             _playlists = [];
             return;

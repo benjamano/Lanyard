@@ -793,6 +793,9 @@ app.MapHub<SignalRControlHub>("/websocket")
 // kiosk warming its song cache burns through 25 requests in seconds.
 app.MapControllers();
 
+// The training help's old address, kept so bookmarks and links in emails still work.
+app.MapGet("/manage/training/help", () => Results.Redirect("/help/training")).AllowAnonymous();
+
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

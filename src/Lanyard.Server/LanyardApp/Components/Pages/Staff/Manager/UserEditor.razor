@@ -233,11 +233,11 @@ else
                                                     Uploaded @doc.UploadedDate.ToString("d MMM yyyy")
                                                     @if (doc.ExpiryDate is not null)
                                                     {
-                                                        <span> &middot; Expires @doc.ExpiryDate.Value.Date.ToString("d MMM yyyy")</span>
+                                                        <span>, expires @doc.ExpiryDate.Value.Date.ToString("d MMM yyyy")</span>
                                                     }
                                                     @if (doc.ReminderDate is not null)
                                                     {
-                                                        <span> &middot; Reminder @doc.ReminderDate.Value.Date.ToString("d MMM yyyy")</span>
+                                                        <span>, reminder @doc.ReminderDate.Value.Date.ToString("d MMM yyyy")</span>
                                                     }
                                                 </div>
                                             </div>
@@ -283,15 +283,15 @@ else
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Class="user-editor-tab-content">
                     <AuthorizeView Roles="Admin" Context="authContext">
                         <Authorized>
-                            <FluentButton Appearance="ButtonAppearance.Outline" Color="Color.Error"
+                            <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button"
                                           IconStart="new Icons.Regular.Size20.PersonDelete()"
                                           Disabled="@isErasing" OnClick="@ConfirmGdprEraseAsync">
-                                @(isErasing ? "Erasing..." : "Delete user data (GDPR)")
+                                @(isErasing ? "Erasing..." : "Erase personal data (GDPR)")
                             </FluentButton>
                         </Authorized>
                     </AuthorizeView>
 
-                    <FluentButton Appearance="ButtonAppearance.Outline" Color="Color.Error"
+                    <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button"
                                   IconStart="new Icons.Regular.Size20.Delete()"
                                   Disabled="@isDeleting" OnClick="@ConfirmDeleteAsync">
                         @(isDeleting ? "Deleting..." : "Delete user")
@@ -512,7 +512,7 @@ else
 
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
-            ToastService.ShowError(scopeResult.Error ?? "Could not work out your location.");
+            ToastService.ShowError(scopeResult.Error ?? "Couldn't work out your location.");
             return;
         }
 
@@ -520,7 +520,7 @@ else
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to delete document: {result.Error}");
+            ToastService.ShowError($"Couldn't delete document: {result.Error}");
             return;
         }
 
@@ -590,7 +590,7 @@ else
             }
             else
             {
-                ToastService.ShowError($"Failed to change password: {result.Error}");
+                ToastService.ShowError($"Couldn't change password: {result.Error}");
             }
         }
         catch (Exception ex)
@@ -622,7 +622,7 @@ else
         }
         else
         {
-            ToastService.ShowError(result.Error ?? "Failed to unlock account.");
+            ToastService.ShowError(result.Error ?? "Couldn't unlock account.");
         }
 
         isUnlocking = false;
@@ -648,7 +648,7 @@ else
         }
         else
         {
-            ToastService.ShowError($"Failed to send email: {result.Error}");
+            ToastService.ShowError($"Couldn't send email: {result.Error}");
         }
 
         isSendingEmail = false;
@@ -663,7 +663,7 @@ else
 
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Are you sure?";
+            options.Header.Title = "Delete user";
             options.Width = "500px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Content), user);
@@ -701,7 +701,7 @@ else
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Content), user);
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
                 $"{user.GetName()} asked for their account to be deleted. This permanently removes their personal data and " +
-                "deletes their account. Their shifts, hours and training records are kept without their name. This cannot be undone.");
+                "deletes their account. Their shifts, hours and training records are kept without their name. This can't be undone.");
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Approve and erase");
         });
 
@@ -753,13 +753,13 @@ else
 
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Erase User Data (GDPR)";
+            options.Header.Title = "Erase personal data";
             options.Width = "500px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Content), user);
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
-                $"This will permanently remove {user.GetName()}'s personal data and delete their account. " +
-                "Content they authored will be kept but no longer attributed to them. This cannot be undone.");
+                $"This permanently removes {user.GetName()}'s personal data and deletes their account. " +
+                "Content they wrote is kept without their name. This can't be undone.");
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Erase data");
         });
 
@@ -774,7 +774,7 @@ else
 
         if (!eraseResult.IsSuccess)
         {
-            ToastService.ShowError(eraseResult.Error ?? "Failed to erase user data.");
+            ToastService.ShowError(eraseResult.Error ?? "Couldn't erase user data.");
             isErasing = false;
             return;
         }

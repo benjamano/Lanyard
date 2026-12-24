@@ -4,29 +4,23 @@
 @using System.Text.Json
 
 @inject IClientService _clientService
+@inject IAutomationRuleService _ruleService
 @inject Lanyard.Application.Services.Parties.IPartyBookingService _partyBookingService
 
 <FluentDialogBody>
-    <TitleTemplate>
-        <FluentStack VerticalAlignment="VerticalAlignment.Center">
-            <FluentIcon Value="@(new Icons.Regular.Size24.Pen())" />
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Execution detail</FluentText>
-        </FluentStack>
-    </TitleTemplate>
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
             <FluentText><strong>Rule:</strong> @Content.RuleName</FluentText>
-            <FluentText><strong>Trigger event:</strong> @Content.TriggerEvent</FluentText>
+            <FluentText><strong>Trigger:</strong> @Content.TriggerEvent</FluentText>
             @if (Content.IsTestRun)
             {
                 <FluentText>
                     <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Test</FluentBadge>
-                    <span> Run by hand with Run now (test). It doesn't count as the rule's last run.</span>
                 </FluentText>
             }
-            <FluentText><strong>Executed At:</strong> @Content.ExecutedAt.ToLocalTime().ToString("g")</FluentText>
+            <FluentText><strong>Ran at:</strong> @RotaTime.ToVenueLocal(Content.ExecutedAt).ToString("d MMM yyyy HH:mm")</FluentText>
             <FluentText>
-                <strong>Overall:</strong>
+                <strong>Result:</strong>
                 @if (Content.SkipReason != null)
                 {
                     <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative">Skipped</FluentBadge>
@@ -34,7 +28,7 @@
                 else if (Content.OverallSuccess)
                 {
                     <FluentIcon Icon="Icons.Regular.Size20.CheckmarkCircle" Color="Color.Success" />
-                    <span> Success</span>
+                    <span> Worked</span>
                 }
                 else
                 {
@@ -53,7 +47,7 @@
                 @* The log keeps only the party's id, so this is looked up now: a party since
                    removed just says so. *@
                 <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8" Wrap="true">
-                    <FluentText><strong>Party:</strong> @(_partyLoaded ? _partySummary ?? "This party no longer exists." : "Loading...")</FluentText>
+                    <FluentText><strong>Party:</strong> @(_partyLoaded ? _partySummary ?? "This party no longer exists." : "Loading…")</FluentText>
                     @if (_partySummary is not null)
                     {
                         <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" OnClick="@(() => OpenPartyAsync(partyId))">Open party</FluentButton>
@@ -68,23 +62,23 @@
             @foreach (AutomationRuleActionExecution ae in Content.ActionExecutions)
             {
                 <AutomationActionResultCard Success="@ae.Success"
-                                            Heading="@(ae.AutomationRuleAction?.ActionType ?? "Unknown action")"
-                                            Detail="@($"Target: {ResolveTargetClient(ae)}")"
+                                            Heading="@DescribeAction(ae)"
+                                            Detail="@KioskDetail(ae)"
                                             Error="@ae.ErrorMessage" />
             }
 
             @if (Content.SkipReason != null)
             {
-                <FluentText>No actions ran because a condition wasn't met.</FluentText>
+                <FluentText>No actions ran.</FluentText>
             }
             else if (Content.ActionExecutions.Count == 0)
             {
-                <FluentText>No action execution records.</FluentText>
+                <FluentText>No actions were recorded.</FluentText>
             }
         </FluentStack>
     </ChildContent>
     <ActionTemplate>
-        <FluentButton OnClick="@CloseAsync" Appearance="ButtonAppearance.Outline">Close</FluentButton>
+        <FluentButton OnClick="@CloseAsync" Appearance="ButtonAppearance.Primary">Close</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -99,6 +93,9 @@
 
     private IEnumerable<ClientConnectedDTO> _clients = [];
 
+    // The rule's actions in words. An action since removed from the rule isn't in here.
+    private List<AutomationActionDescription> _descriptions = [];
+
     private bool _partyLoaded;
     private string? _partySummary;
 
@@ -108,6 +105,12 @@
         if (result.IsSuccess)
         {
             _clients = result.Data ?? [];
+        }
+
+        if (Content.ActionExecutions.Count > 0)
+        {
+            Result<List<AutomationActionDescription>> described = await _ruleService.DescribeActionsAsync(Content.AutomationRuleId);
+            _descriptions = described.Data ?? [];
         }
 
         if (Content.PartyBookingId is Guid partyId)
@@ -138,21 +141,29 @@
         _navigationManager.NavigateTo($"/manage/parties/{partyId}");
     }
 
-    private string ResolveTargetClient(AutomationRuleActionExecution ae)
+    private AutomationActionDescription? DescriptionOf(AutomationRuleActionExecution ae) =>
+        ae.AutomationRuleAction is AutomationRuleAction action ? _descriptions.FirstOrDefault(d => d.ActionId == action.Id) : null;
+
+    private string DescribeAction(AutomationRuleActionExecution ae) =>
+        DescriptionOf(ae)?.Text ?? AutomationActionNames.For(ae.AutomationRuleAction?.ActionType);
+
+    // The description already names the kiosk, so it's only added when there isn't one.
+    private string? KioskDetail(AutomationRuleActionExecution ae)
     {
-        if (ae.AutomationRuleAction is null)
+        if (DescriptionOf(ae) is not null || ae.AutomationRuleAction is null)
         {
-            return "Unknown";
+            return null;
         }
+
         try
         {
-            JsonDocument doc = JsonDocument.Parse(ae.AutomationRuleAction.ParametersJson);
+            using JsonDocument doc = JsonDocument.Parse(ae.AutomationRuleAction.ParametersJson);
             Guid targetId = doc.RootElement.GetProperty("TargetClientId").GetGuid();
-            return _clients.FirstOrDefault(c => c.Id == targetId)?.Name ?? targetId.ToString();
+            return _clients.FirstOrDefault(c => c.Id == targetId)?.Name;
         }
         catch
         {
-            return "Unknown";
+            return null;
         }
     }
 

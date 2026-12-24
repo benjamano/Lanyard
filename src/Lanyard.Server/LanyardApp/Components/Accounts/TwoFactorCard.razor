@@ -56,7 +56,7 @@
                 <FluentButton Appearance="ButtonAppearance.Outline"
                               IconStart="@(new Icons.Regular.Size20.LockOpen())"
                               OnClick="OpenDisableDialog">
-                    Disable 2FA
+                    Disable two-factor authentication
                 </FluentButton>
             }
         </FluentStack>
@@ -120,7 +120,7 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to enable email codes: {result.Error}");
+            ToastService.ShowError($"Couldn't enable email codes: {result.Error}");
             return;
         }
 
@@ -140,7 +140,7 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            ToastService.ShowError($"Failed to regenerate recovery codes: {result.Error}");
+            ToastService.ShowError($"Couldn't regenerate recovery codes: {result.Error}");
             return;
         }
 

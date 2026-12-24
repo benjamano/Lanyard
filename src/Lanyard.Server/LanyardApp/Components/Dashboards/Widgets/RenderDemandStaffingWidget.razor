@@ -71,9 +71,9 @@
                             <button type="button" class="sw-row" disabled="@(!AllowTrigger)" @onclick="@OpenPage"
                                     title="@InsightsDisplay.Describe(cell)">
                                 <span class="sw-text">
-                                    <span class="sw-primary">@InsightsDisplay.FlagGlyph(cell.Flag) @InsightsDisplay.CellName(cell)</span>
+                                    <span class="sw-primary"><InsightsFlagIcon Flag="cell.Flag" /> @InsightsDisplay.CellName(cell)</span>
                                     <span class="sw-secondary">
-                                        @InsightsDisplay.FlagLabel(cell.Flag) · @InsightsDisplay.Format(cell.AverageGames) games, @InsightsDisplay.Format(cell.AverageStaff) staff
+                                        @InsightsDisplay.FlagLabel(cell.Flag): @InsightsDisplay.Format(cell.AverageGames) games, @InsightsDisplay.Format(cell.AverageStaff) staff
                                     </span>
                                 </span>
                             </button>
@@ -153,8 +153,8 @@
         _state = State.Ready;
     }
 
-    // "12 parties · 180 children · 40 party games"
-    private static string PartyLine(InsightsTotals totals) => string.Join(" · ",
+    // "12 parties, 180 children, 40 party games"
+    private static string PartyLine(InsightsTotals totals) => string.Join(", ",
         totals.Parties == 1 ? "1 party" : $"{totals.Parties:#,0} parties",
         totals.ExpectedChildren == 1 ? "1 child" : $"{totals.ExpectedChildren:#,0} children",
         totals.PartyGames == 1 ? "1 party game" : $"{totals.PartyGames:#,0} party games");

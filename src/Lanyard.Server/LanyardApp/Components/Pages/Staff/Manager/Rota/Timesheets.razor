@@ -15,7 +15,7 @@
     @if (Look.IsNew)
     {
         <LyPageHeader Summary="@NewLookSummary">
-            <Context>@(view?.LocationName is string headerLocation ? $"Timesheets · {headerLocation}" : "Timesheets")</Context>
+            <Context>@(view?.LocationName is string headerLocation ? $"Timesheets, {headerLocation}" : "Timesheets")</Context>
             <Title>@RotaDisplayExtensions.RangeLabel(weekStart, weekStart.AddDays(6))</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Rota" Topic="timesheets" />
@@ -35,9 +35,11 @@
             </div>
             @if (locationOptions.Count > 1)
             {
-                <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Width="220px" />
+                <div class="location-select">
+                    <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                                  AriaLabel="Location" Width="100%" />
+                </div>
             }
         </div>
     }
@@ -103,11 +105,7 @@
         @if (!Look.IsNew)
         {
         <FluentText Class="timesheets-summary">
-            @view.LocationName · @view.People.Sum(p => p.AwaitingApprovalCount) waiting for approval
-            @if (view.People.Sum(p => p.NeedsReviewCount) is int review and > 0)
-            {
-                <span> · @review flagged for review</span>
-            }
+            @view.LocationName: @view.People.Sum(p => p.AwaitingApprovalCount) waiting for approval@(view.People.Sum(p => p.NeedsReviewCount) is int review and > 0 ? $", {review} flagged for review" : string.Empty)
         </FluentText>
         }
 
@@ -122,7 +120,7 @@
                             <div class="timesheet-person-text">
                                 <div class="timesheet-person-name">@person.DisplayName</div>
                                 <div class="timesheet-person-totals">
-                                    @RotaFormat.Hours(Math.Round(person.ClockedHours, 2)) clocked of @RotaFormat.Hours(person.ScheduledHours) scheduled
+                                    @Duration(person.ClockedHours) clocked of @RotaFormat.Hours(person.ScheduledHours) scheduled
                                 </div>
                             </div>
                             @if (person.ScheduledHours > 0)
@@ -139,12 +137,29 @@
                         <div class="timesheet-person-header">
                             <div class="timesheet-person-name">@person.DisplayName</div>
                             <div class="timesheet-person-totals">
-                                @RotaFormat.Hours(Math.Round(person.ClockedHours, 2)) clocked · @RotaFormat.Hours(person.ScheduledHours) scheduled
+                                @Duration(person.ClockedHours) clocked, @RotaFormat.Hours(person.ScheduledHours) scheduled
                             </div>
                         </div>
                     }
 
-                    @foreach (TimesheetLine line in person.Lines)
+                    @{
+                        // Shifts still to come have nothing to act on: one line for them all in the new look.
+                        List<TimesheetLine> upcoming = Look.IsNew ? person.Lines.Where(IsUpcoming).ToList() : [];
+                        List<TimesheetLine> lines = Look.IsNew ? person.Lines.Where(l => !IsUpcoming(l)).ToList() : person.Lines;
+                    }
+
+                    @if (Look.IsNew && lines.Count > 0)
+                    {
+                        <div class="timesheet-columns" aria-hidden="true">
+                            <span></span>
+                            <span>Rota</span>
+                            <span>Clocked</span>
+                            <span>Status</span>
+                            <span></span>
+                        </div>
+                    }
+
+                    @foreach (TimesheetLine line in lines)
                     {
                         TimeEntry? entry = line.Entry;
                         Shift? shift = line.Shift;
@@ -200,6 +215,14 @@
                             </div>
                         </div>
                     }
+
+                    @if (upcoming.Count > 0)
+                    {
+                        <div class="timesheet-upcoming">
+                            <LyBadge>Upcoming</LyBadge>
+                            <span>@string.Join(", ", upcoming.Select(l => $"{l.Date.DayLabel()} {l.Shift!.TimeRange()}"))</span>
+                        </div>
+                    }
                 </section>
             }
         </div>
@@ -229,6 +252,14 @@
                 1 => "1 clocked shift waiting for approval.",
                 _ => $"{waiting} clocked shifts waiting for approval."
             };
+
+            // Why the count above can be more than the button approves.
+            int own = view.People.SelectMany(p => p.Lines).Count(l => l.Entry is { IsOpen: false, IsApproved: false } entry && !CanApprove(entry));
+
+            if (own > 0)
+            {
+                text += own == 1 ? " 1 is yours and needs another manager." : $" {own} are yours and need another manager.";
+            }
 
             return review switch
             {
@@ -267,7 +298,7 @@
     // when there were hours waiting. A week that couldn't be loaded does have nothing to approve.
     private string ApproveAllLabel => view is null && loadError is null
         ? "Approve"
-        : ReadyToApprove > 0 ? $"Approve {ReadyToApprove} ready" : "Nothing to approve";
+        : ReadyToApprove > 0 ? $"Approve all ({ReadyToApprove})" : "Nothing to approve";
 
     // Mirrors TimeEntryService: nobody approves their own hours, except an admin.
     private bool CanApprove(TimeEntry entry) => scope?.IsAdmin == true || entry.UserId != currentUserId;
@@ -479,7 +510,7 @@
 
         if (!user.IsSuccess || string.IsNullOrEmpty(user.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return null;
         }
 
@@ -494,9 +525,21 @@
         }
 
         return entry.ClockOutUtc is DateTime outUtc
-            ? $"{RotaFormat.TimeRange(entry.ClockInUtc, outUtc)} · {RotaFormat.Hours(Math.Round(entry.ClockedHours ?? 0, 2))}"
-            : $"{RotaFormat.LocalTime(entry.ClockInUtc)} – still on the clock";
+            ? $"{RotaFormat.TimeRange(entry.ClockInUtc, outUtc)}, {Duration(entry.ClockedHours ?? 0)}"
+            : $"{RotaFormat.LocalTime(entry.ClockInUtc)}, still on the clock";
     }
+
+    private bool IsUpcoming(TimesheetLine line) => line.Entry is null && line.Shift is Shift shift && shift.StartUtc > nowUtc;
+
+    // "45 min", "8 h", "10 h 15 min".
+    private static string Duration(int minutes) => (minutes / 60, minutes % 60) switch
+    {
+        (0, int m) => $"{m} min",
+        (int h, 0) => $"{h} h",
+        (int h, int m) => $"{h} h {m} min"
+    };
+
+    private static string Duration(decimal hours) => Duration((int)Math.Round(hours * 60));
 
     private static string? Variance(TimesheetLine line)
     {
@@ -510,7 +553,7 @@
 
         if (lateMinutes > 2)
         {
-            notes.Add($"{lateMinutes} min late");
+            notes.Add($"{Duration(lateMinutes)} late");
         }
 
         if (entry.ClockOutUtc is DateTime outUtc)
@@ -519,7 +562,7 @@
 
             if (earlyMinutes > 2)
             {
-                notes.Add($"left {earlyMinutes} min early");
+                notes.Add($"left {Duration(earlyMinutes)} early");
             }
         }
 
@@ -535,7 +578,7 @@
             { IsOpen: true } => ("On the clock", BadgeColor.Informative),
             { NeedsReview: true } => ("Needs review", BadgeColor.Warning),
             { IsApproved: true } => ("Approved", BadgeColor.Success),
-            _ => ("Awaiting approval", BadgeColor.Brand)
+            _ => ("Waiting for approval", BadgeColor.Brand)
         };
 
         if (Look.IsNew)

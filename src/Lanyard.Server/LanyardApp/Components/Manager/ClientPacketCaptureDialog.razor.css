@@ -5,11 +5,8 @@
     width: 100%;
 }
 
-.capture-intro {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
+.capture-help {
+    margin-inline-start: auto;
 }
 
 .capture-status {
@@ -141,4 +138,14 @@
     justify-content: flex-end;
     gap: 6px;
     padding: 6px 8px;
+}
+
+@media (max-width: 767.98px) {
+    .capture-actions ::deep fluent-button,
+    .capture-recording ::deep fluent-button {
+        min-height: 44px;
+        min-width: 44px;
+    }
+
+    .capture-recording-confirm { gap: 8px; }
 }

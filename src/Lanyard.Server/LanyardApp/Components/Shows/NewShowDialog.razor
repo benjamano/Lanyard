@@ -2,7 +2,8 @@
 <FluentDialogBody>
     <ChildContent>
         <div class="new-show">
-            <FluentTextInput Label="Name" Value="@_name" ValueChanged="@((string? v) => { _name = v; _nameTouched = true; })" Immediate="true" MaxLength="100" />
+            <FluentTextInput Label="Name" Value="@_name" ValueChanged="@((string? v) => { _name = v; _nameTouched = true; _nameError = null; })" Immediate="true" MaxLength="100" Required="true"
+                             Message="@_nameError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
 
             <div class="studio-label">Start from</div>
             <div class="template-grid" role="radiogroup" aria-label="Start from">
@@ -13,14 +14,13 @@
                             aria-checked="@(selected ? "true" : "false")" @onclick="@(() => Choose(template))">
                         <SceneThumb Scene="@Preview(template)" ShowId="Guid.Empty" />
                         <span class="template-name">@template.Name</span>
-                        <span class="template-description">@template.Description</span>
                     </button>
                 }
             </div>
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@string.IsNullOrWhiteSpace(_name)" OnClick="CreateAsync">Create</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CreateAsync">Save</FluentButton>
         <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
@@ -36,6 +36,7 @@
     private string? _name;
     private string _template = "blank";
     private bool _nameTouched;
+    private string? _nameError;
 
     // The first scene of each, built once, for its thumbnail.
     private readonly Dictionary<string, ShowScene> _previews = [];
@@ -61,9 +62,18 @@
             _name = template.Key == "blank" ? SuggestedName : template.Name;
         }
 
+        _nameError = null;
         _template = template.Key;
     }
 
-    private async Task CreateAsync() =>
-        await Dialog.CloseAsync(new NewShowChoice(_name!.Trim(), _template));
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            _nameError = "Enter a name.";
+            return;
+        }
+
+        await Dialog.CloseAsync(new NewShowChoice(_name.Trim(), _template));
+    }
 }

@@ -24,14 +24,6 @@
             }
         </FluentSelect>
     </div>
-
-    @if (ShowTokens.Find(Value).Count > 0)
-    {
-        <div class="token-text-hint">
-            Live data is in curly brackets. The words after the bar show when there's no data, such as
-            <code>{game.last-winner|No winner yet}</code>.
-        </div>
-    }
 </div>
 
 @code {

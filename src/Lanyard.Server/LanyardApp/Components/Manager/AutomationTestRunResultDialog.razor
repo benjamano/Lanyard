@@ -25,7 +25,7 @@
             @if (Result.Skipped)
             {
                 <FluentText><strong>Why:</strong> @Result.SkipReason</FluentText>
-                <FluentText Size="TextSize.Size200">Untick "Check the rule's conditions first" to run the actions anyway.</FluentText>
+                <FluentText Size="TextSize.Size200">To run the actions anyway, untick “Check the rule's conditions first”.</FluentText>
             }
 
             @foreach (AutomationTestActionResult action in Result.Actions)
@@ -63,15 +63,15 @@
         : Result.AllPassed ? "Test passed" : "Test failed";
 
     private string Summary => Result.Skipped
-        ? $"A condition on \"{RuleName}\" doesn't hold right now, so its actions didn't run."
+        ? $"A condition on “{RuleName}” doesn't hold right now, so its actions didn't run."
         : Result.AllPassed
             ? Result.Actions.Count == 1
-                ? $"The action of \"{RuleName}\" worked."
-                : $"All {Result.Actions.Count} actions of \"{RuleName}\" worked."
-            : $"{Passed} of {Result.Actions.Count} {(Result.Actions.Count == 1 ? "action" : "actions")} of \"{RuleName}\" worked. Fix the ones below, then test again.";
+                ? $"The action of “{RuleName}” worked."
+                : $"All {Result.Actions.Count} actions of “{RuleName}” worked."
+            : $"{Passed} of {Result.Actions.Count} {(Result.Actions.Count == 1 ? "action" : "actions")} of “{RuleName}” worked. Fix the ones below, then test again.";
 
     private string DescribeAction(AutomationTestActionResult action) =>
-        Descriptions.FirstOrDefault(d => d.ActionId == action.ActionId)?.Text ?? action.ActionType;
+        Descriptions.FirstOrDefault(d => d.ActionId == action.ActionId)?.Text ?? AutomationActionNames.For(action.ActionType);
 
     private async Task CloseAsync() => await Dialog.CloseAsync();
 }

@@ -12,7 +12,7 @@
     @if (Widget.ClientId == null || Widget.ClientId == Guid.Empty)
     {
         <FluentStack Orientation="@Orientation.Horizontal" VerticalAlignment="@VerticalAlignment.Center" HorizontalAlignment="@HorizontalAlignment.Center" Height="100%">
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a Client to observe</FluentBadge>
+            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">No kiosk chosen</FluentBadge>
         </FluentStack>
     }
     else if (Widget.ShowGameHistory)

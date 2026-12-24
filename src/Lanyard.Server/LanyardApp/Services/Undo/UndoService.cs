@@ -131,7 +131,7 @@ public sealed class UndoService(TimeProvider time, ILogger<UndoService> logger, 
                 _held.Add(key);
             }
 
-            _current = new UndoToast(pending.Id, request.Message, CanUndo: true, IsPaused: false);
+            _current = new UndoToast(pending.Id, UndoMessage.Shorten(request.Message), CanUndo: true, IsPaused: false);
             StartWindowLocked(pending, Window);
             TrackLocked();
         }

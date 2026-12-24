@@ -23,6 +23,13 @@
     box-shadow: 0 0 0 1px var(--colorNeutralStroke2);
 }
 
+@media (max-width: 767.98px) {
+    .colour-option {
+        width: 44px;
+        height: 44px;
+    }
+}
+
 .colour-option-selected {
     border-color: var(--colorNeutralForeground1);
 }

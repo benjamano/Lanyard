@@ -34,9 +34,11 @@
             <LySegmented TValue="TimeOffListFilter" Options="@NewLookFilters" Value="@filter" ValueChanged="@SetFilterAsync" AriaLabel="Which requests to show" />
             @if (locationOptions.Count > 1)
             {
-                <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="280px" />
+                <div class="location-select">
+                    <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                                  AriaLabel="Location" Title="Location" Width="100%" />
+                </div>
             }
         </div>
     }

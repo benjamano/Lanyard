@@ -11,8 +11,9 @@
         <ol>
             <li>Open <a href="/manage/rota/timesheets">Timesheets</a> and choose the week.</li>
             <li>Each person's days show the rota shift next to the clocked time, with any difference.</li>
-            <li>Select <strong>Approve</strong> on an entry, or <strong>Approve N ready</strong> to approve every
-                finished entry that isn't flagged.</li>
+            <li>Select <strong>Approve</strong> on an entry, or <strong>Approve all</strong> to approve every
+                finished entry that isn't flagged. The number beside it is how many that is. Entries not approved yet say
+                <strong>Waiting for approval</strong>.</li>
         </ol>
         <FluentText>Entries are flagged for review when, for example:</FluentText>
         <ul>
@@ -25,7 +26,7 @@
     <HelpSection Title="Adding or correcting time">
         <FluentText>
             Use <strong>Add time</strong> for cover shifts and forgotten clock-ins, or the edit button on an entry
-            to correct it. Saving counts as your approval, except for your own time, which another manager or
+            to correct it. Tick <strong>Not clocked out yet</strong> if they're still working. Saving counts as your approval, except for your own time, which another manager or
             an admin approves. Entries can't overlap, be in the future or be longer than 24 hours.
         </FluentText>
     </HelpSection>
@@ -33,14 +34,17 @@
     <HelpSection Title="Exporting for payroll">
         <ol>
             <li>Select <strong>Export</strong>.</li>
-            <li>Choose <strong>Last pay period</strong> or <strong>This pay period</strong> (once your pay period
-                is set in Rota settings), <strong>This week</strong>, <strong>Last week</strong>, or your own dates.</li>
+            <li>Under <strong>Period</strong>, choose <strong>Last pay period</strong> or <strong>This pay period</strong> (once
+                your pay period is set in Rota settings), <strong>Last week</strong>, <strong>This week</strong>, or
+                <strong>Custom dates</strong> to pick your own.</li>
             <li>Select <strong>Download CSV</strong>.</li>
         </ol>
         <FluentText>
             The file has one row per person per day of approved hours, plus a total for each person. Time that
             isn't approved yet is listed as Excluded rows and not counted, so approve or fix it first if it
-            should be paid this time.
+            should be paid this time. The <strong>Not counted</strong> line in the dialog says how much there is. Breaks are only
+            taken off paid time if you've set that up under <strong>Payroll export</strong> in
+            <a href="/manage/rota/settings">Rota settings</a>.
         </FluentText>
     </HelpSection>
 </HelpTab>

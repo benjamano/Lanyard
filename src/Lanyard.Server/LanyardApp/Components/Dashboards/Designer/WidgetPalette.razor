@@ -56,7 +56,6 @@
                         <span class="widget-palette-icon"><FluentIcon Value="@descriptor.Icon()" /></span>
                         <span class="widget-palette-text">
                             <span class="widget-palette-name">@descriptor.Name</span>
-                            <span class="widget-palette-description">@descriptor.Description</span>
                         </span>
                         <FluentIcon Value="@(new Icons.Regular.Size16.ReOrderDotsVertical())" Class="widget-palette-grip" />
                     </div>
@@ -67,7 +66,7 @@
 
     @if (!any)
     {
-        <div class="widget-palette-none">No widgets match "@_search".</div>
+        <div class="widget-palette-none">No widgets match “@_search”.</div>
     }
 </div>
 

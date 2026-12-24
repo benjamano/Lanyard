@@ -27,49 +27,49 @@
 
                 @if (source == UploadSource)
                 {
+                    <div class="clip-field" tabindex="-1" @ref="fileField">
                     <div class="clip-upload">
                         <FluentInputFile Id="audio-clip-upload" Mode="InputFileMode.SaveToTemporaryFolder" Multiple="false"
                                          MaximumFileCount="1" MaximumFileSize="@AudioClipFileCheck.MaxBytes" Accept=".mp3,.wav,.m4a"
                                          @bind-ProgressPercent="@uploadProgressPercent" OnCompleted="@OnFileChosen"
                                          OnFileError="@OnFileError">
                             <ChildContent>
-                                <label for="audio-clip-upload">
-                                    @if (uploaded is null)
-                                    {
-                                        <span>Choose an MP3, WAV or M4A file, or drag it here. Up to 25 MB and 5 minutes.</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="clip-upload-chosen">@uploaded.Name</span>
-                                        <span>Choose a different file to replace it.</span>
-                                    }
-                                </label>
+                                <label for="audio-clip-upload">@(uploaded is null ? "Choose a file" : "Change file")</label>
                             </ChildContent>
                         </FluentInputFile>
+                        @if (uploadProgressPercent > 0)
+                        {
+                            <span class="clip-upload-meta" role="status">Uploading, @uploadProgressPercent%</span>
+                        }
+                        else if (uploaded is not null)
+                        {
+                            <span class="clip-upload-chosen">@uploaded.Name</span>
+                        }
+                        else
+                        {
+                            <span class="clip-upload-meta">MP3, WAV or M4A, up to 25 MB and 5 minutes</span>
+                        }
                     </div>
-                }
-                else if (source != SpeechSource)
-                {
-                    <FluentText Class="clip-hint">Already in the file manager. It isn't copied; the clip plays this file.</FluentText>
+                    @if (fileError is not null)
+                    {
+                        <div class="clip-field-error" role="alert">@fileError</div>
+                    }
+                    </div>
                 }
             }
             else if (Clip.Kind != AudioClipKind.Speech)
             {
-                <FluentText Class="clip-hint">
-                    @FormatDuration(Clip.DurationSeconds) long. To use different audio, add a new clip.
-                </FluentText>
+                <FluentText Class="clip-hint">Length @FormatDuration(Clip.DurationSeconds)</FluentText>
             }
 
             @if (IsSpeech)
             {
-                <div class="clip-field">
+                <div class="clip-field" tabindex="-1" @ref="speechField">
                     <FluentTextArea @bind-Value="speechText" Immediate="true" Label="What to say" Rows="3" Width="100%" Required="true"
                                     Maxlength="@SpeechRules.MaxTextLength"
-                                    Placeholder="e.g. Red team, this is your two minute warning." />
-                    <FluentText Class="clip-hint">
-                        @(speechText?.Length ?? 0) of @SpeechRules.MaxTextLength characters. Don't type a child's name: the words are kept with
-                        the clip. Use Insert instead, and the name is only filled in at the moment it plays.
-                    </FluentText>
+                                    Placeholder="e.g. Red team, this is your two minute warning."
+                                    Message="@speechError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
+                    <FluentText Class="clip-hint">@(speechText?.Length ?? 0) of @SpeechRules.MaxTextLength characters</FluentText>
                     <FluentSelect @key="@($"insert-{insertVersion}")" TOption="string" TValue="string" Value="@NoInsert" ValueChanged="@InsertPart"
                                   Label="Insert a live part" Width="100%">
                         <FluentOption Value="@NoInsert">Choose one to add it to the words…</FluentOption>
@@ -82,14 +82,11 @@
 
                 @if (SpeechTemplate.HasParts(speechText))
                 {
-                    <div class="clip-field">
+                    <div class="clip-field" tabindex="-1" @ref="fallbackField">
                         <FluentTextArea @bind-Value="fallbackText" Label="Say this instead when a live part has nothing to say" Rows="2" Width="100%"
                                         Required="true" Maxlength="@SpeechRules.MaxTextLength"
-                                        Placeholder="e.g. Can the birthday party please come to the arena." />
-                        <FluentText Class="clip-hint">
-                            Live parts are filled in for each kiosk as it plays: the party in its room, the game on its laser system.
-                            When there's no party on, the child's name isn't allowed (Party settings), or the kiosk is too old, this is said instead.
-                        </FluentText>
+                                        Placeholder="e.g. Can the birthday party please come to the arena."
+                                        Message="@fallbackError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
                     </div>
                 }
 
@@ -117,45 +114,54 @@
                 {
                     <FluentText Class="clip-hint">
                         Speaks as @(SpeechVoiceCatalogue.Find(chosen.VoiceId)?.Name ?? chosen.VoiceId), speed @SpeechLabels.Rate((int)Math.Round(chosen.Rate * 100)),
-                        pitch @SpeechLabels.Pitch(chosen.Pitch)@(SpeechEffectCatalogue.Parse(chosen.EffectsJson) is { Count: > 0 } fx ? ", with " + string.Join(", ", fx.Select(SpeechEffectCatalogue.NameOf)).ToLowerInvariant() : "").
-                        Change the preset under Voice presets and every announcement using it changes too.
+                        pitch @SpeechLabels.Pitch(chosen.Pitch)@(SpeechEffectCatalogue.Parse(chosen.EffectsJson) is { Count: > 0 } fx ? ", with " + string.Join(", ", fx.Select(SpeechEffectCatalogue.NameOf)).ToLowerInvariant() : "")
                     </FluentText>
                 }
                 else
                 {
                     <div class="clip-field">
-                        <FluentText Weight="TextWeight.Semibold">Speed</FluentText>
+                        <span class="clip-label">Speed</span>
                         <div class="clip-slider">
                             <FluentSlider TValue="int" Min="@((int)(SpeechRules.MinRate * 100))" Max="@((int)(SpeechRules.MaxRate * 100))" Step="5"
-                                          @bind-Value="ratePercent" Class="clip-slider-input" />
+                                          @bind-Value="ratePercent" Class="clip-slider-input" aria-label="Speed" />
                             <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@SpeechLabels.Rate(ratePercent)</FluentText>
                         </div>
                     </div>
 
                     <div class="clip-field">
-                        <FluentText Weight="TextWeight.Semibold">Pitch</FluentText>
+                        <span class="clip-label">Pitch</span>
                         <div class="clip-slider">
                             <FluentSlider TValue="int" Min="@SpeechRules.MinPitch" Max="@SpeechRules.MaxPitch" Step="1"
-                                          @bind-Value="pitch" Class="clip-slider-input" />
+                                          @bind-Value="pitch" Class="clip-slider-input" aria-label="Pitch" />
                             <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@SpeechLabels.Pitch(pitch)</FluentText>
                         </div>
                     </div>
                 }
 
                 <div class="clip-preview">
-                    <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Speaker2())"
-                                  OnClick="@PreviewAsync" Disabled="@(isPreviewing || isSaving)">
-                        @(isPreviewing ? "Speaking..." : "Preview")
-                    </FluentButton>
-                    @if (previewUrl is not null)
+                    @if (previewUrl is null)
                     {
-                        <audio @key="previewUrl" class="clip-preview-audio" controls autoplay src="@previewUrl"></audio>
+                        <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Speaker2())"
+                                      OnClick="@PreviewAsync" Disabled="@(isPreviewing || isSaving)">
+                            @(isPreviewing ? "Speaking..." : "Preview")
+                        </FluentButton>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Default" IconStart="@(new Icons.Regular.Size20.Stop())" OnClick="@StopPreview">Stop</FluentButton>
+                        @* The browser's own player only appears when it refused to start the sound by itself (some
+                           phones do), so there is still a way to hear the preview. *@
+                        <audio @key="previewUrl" class="clip-preview-audio" controls="@previewBlocked" autoplay src="@previewUrl"
+                               @onplaying="@PreviewStarted" @onended="@StopPreview"></audio>
                     }
                 </div>
             }
 
-            <FluentTextInput @bind-Value="name" Label="Name" Required="true" Width="100%" Maxlength="@AudioClip.NameMaxLength"
-                             Placeholder="e.g. Closing in 15 minutes" />
+            <div tabindex="-1" @ref="nameField">
+                <FluentTextInput @bind-Value="name" Label="Name" Required="true" Width="100%" Maxlength="@AudioClip.NameMaxLength"
+                                 Placeholder="e.g. Closing in 15 minutes"
+                                 Message="@nameError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
+            </div>
 
             <FluentSelect TOption="string" TValue="string" @bind-Value="locationValue" Label="Plays at" Width="100%">
                 @if (CanChooseEveryLocation)
@@ -169,9 +175,9 @@
             </FluentSelect>
 
             <div class="clip-field">
-                <FluentText Weight="TextWeight.Semibold">Clip volume</FluentText>
+                <span class="clip-label">Clip volume</span>
                 <div class="clip-slider">
-                    <FluentSlider TValue="int" Min="0" Max="100" Step="5" @bind-Value="volume" Class="clip-slider-input" />
+                    <FluentSlider TValue="int" Min="0" Max="100" Step="5" @bind-Value="volume" Class="clip-slider-input" aria-label="Clip volume" />
                     <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@volume%</FluentText>
                 </div>
             </div>
@@ -180,54 +186,40 @@
                 <FluentSwitch @bind-Value="customDuck" Label="Change how the music dips" />
                 @if (customDuck)
                 {
-                    <FluentText Class="clip-hint">Music level while the clip plays</FluentText>
+                    <span class="clip-label">Music level while the clip plays</span>
                     <div class="clip-slider">
-                        <FluentSlider TValue="int" Min="0" Max="100" Step="5" @bind-Value="duckToPercent" Class="clip-slider-input" />
+                        <FluentSlider TValue="int" Min="0" Max="100" Step="5" @bind-Value="duckToPercent" Class="clip-slider-input" aria-label="Music level while the clip plays" />
                         <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@(duckToPercent == 0 ? "Silent" : $"{duckToPercent}%")</FluentText>
                     </div>
-                    <FluentText Class="clip-hint">Fade down</FluentText>
+                    <span class="clip-label">Fade down</span>
                     <div class="clip-slider">
-                        <FluentSlider TValue="int" Min="0" Max="3000" Step="250" @bind-Value="fadeDownMs" Class="clip-slider-input" />
+                        <FluentSlider TValue="int" Min="0" Max="3000" Step="250" @bind-Value="fadeDownMs" Class="clip-slider-input" aria-label="Fade down" />
                         <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@FormatSeconds(fadeDownMs)</FluentText>
                     </div>
-                    <FluentText Class="clip-hint">Fade back up</FluentText>
+                    <span class="clip-label">Fade back up</span>
                     <div class="clip-slider">
-                        <FluentSlider TValue="int" Min="0" Max="5000" Step="250" @bind-Value="fadeUpMs" Class="clip-slider-input" />
+                        <FluentSlider TValue="int" Min="0" Max="5000" Step="250" @bind-Value="fadeUpMs" Class="clip-slider-input" aria-label="Fade back up" />
                         <FluentText Weight="TextWeight.Semibold" Class="clip-slider-value">@FormatSeconds(fadeUpMs)</FluentText>
                     </div>
-                }
-                else
-                {
-                    <FluentText Class="clip-hint">
-                        The music fades to @AudioClipDefaults.DuckToPercent% of its level over @FormatSeconds(AudioClipDefaults.FadeDownMs),
-                        and back up over @FormatSeconds(AudioClipDefaults.FadeUpMs) when the clip ends.
-                    </FluentText>
                 }
             </div>
 
             @if (errorMessage is not null)
             {
-                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+                <div class="clip-error">
+                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+                </div>
             }
-
-            <div class="clip-actions">
-                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@SaveAsync" Disabled="@isSaving">
-                    @(isSaving ? "Saving..." : (Clip is null ? "Add" : "Save"))
-                </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelAsync" Disabled="@isSaving">
-                    Cancel
-                </FluentButton>
-                @if (Clip is not null)
-                {
-                    <span class="clip-actions-spacer"></span>
-                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Delete())"
-                                  OnClick="@RequestDeleteAsync" Disabled="@isSaving">
-                        Delete
-                    </FluentButton>
-                }
-            </div>
         </div>
     </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@SaveAsync" Disabled="@isSaving">@(isSaving ? "Saving..." : "Save")</FluentButton>
+        <FluentButton OnClick="@CancelAsync" Disabled="@isSaving">Cancel</FluentButton>
+        @if (Clip is not null)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" OnClick="@RequestDeleteAsync" Disabled="@isSaving">Delete</FluentButton>
+        }
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -291,6 +283,8 @@
     private int ratePercent = 100;
     private int pitch;
     private string? previewUrl;
+    private bool previewStarted;
+    private bool previewBlocked;
     private bool isPreviewing;
 
     private int? ChosenLocationId => int.TryParse(locationValue, out int id) ? id : null;
@@ -317,6 +311,16 @@
     private int fadeDownMs = AudioClipDefaults.FadeDownMs;
     private int fadeUpMs = AudioClipDefaults.FadeUpMs;
     private string? errorMessage;
+
+    // Shown under the field each is about; anything else goes in the bar above the buttons.
+    private string? fileError;
+    private string? speechError;
+    private string? fallbackError;
+    private string? nameError;
+    private ElementReference fileField;
+    private ElementReference speechField;
+    private ElementReference fallbackField;
+    private ElementReference nameField;
     private bool isSaving;
 
     protected override void OnInitialized()
@@ -364,11 +368,12 @@
 
         if (file.ErrorMessage is not null)
         {
-            errorMessage = $"Couldn't upload {file.Name}: {file.ErrorMessage}";
+            fileError = $"Couldn't upload {file.Name}: {file.ErrorMessage}";
             return;
         }
 
         errorMessage = null;
+        fileError = null;
         uploaded = file;
         uploadProgressPercent = 0;
 
@@ -380,7 +385,35 @@
 
     private void OnFileError(FluentInputFileErrorEventArgs e)
     {
-        errorMessage = e.ErrorMessage;
+        fileError = e.ErrorMessage;
+    }
+
+    // Marks every field that's missing something and moves to the first of them, which may have
+    // scrolled out of sight. The same rules as the service, so the message can sit by its field.
+    private async Task<bool> FieldsAreFilledInAsync()
+    {
+        bool hasParts = IsSpeech && SpeechTemplate.HasParts(speechText);
+
+        fileError = Clip is null && source == UploadSource && uploaded?.LocalFile is null ? "Choose a file to upload." : null;
+        speechError = !IsSpeech ? null
+            : string.IsNullOrWhiteSpace(speechText) ? "Type what the announcement should say."
+            : SpeechTemplate.Validate(speechText, fallback: "-");
+        fallbackError = hasParts && speechError is null ? SpeechTemplate.Validate(speechText, fallbackText) : null;
+        nameError = string.IsNullOrWhiteSpace(name) ? "Give the clip a name." : null;
+
+        ElementReference? first = fileError is not null ? fileField
+            : speechError is not null ? speechField
+            : fallbackError is not null ? fallbackField
+            : nameError is not null ? nameField
+            : null;
+
+        if (first is ElementReference field)
+        {
+            await field.FocusAsync();
+            return false;
+        }
+
+        return true;
     }
 
     private async Task SaveAsync()
@@ -390,12 +423,17 @@
         if (IsSpeech)
         {
             NameFromWords();
+        }
 
-            if (VoiceProblem is string problem)
-            {
-                errorMessage = problem;
-                return;
-            }
+        if (!await FieldsAreFilledInAsync())
+        {
+            return;
+        }
+
+        if (IsSpeech && VoiceProblem is string problem)
+        {
+            errorMessage = problem;
+            return;
         }
 
         AudioClipDetails details = new(
@@ -458,7 +496,7 @@
             return;
         }
 
-        _toastService.ShowSuccess(Clip is null ? $"Added \"{result.Data!.Name}\"." : "Clip saved.");
+        _toastService.ShowSuccess(Clip is null ? $"Added “{result.Data!.Name}”." : "Clip saved.");
         await Dialog.CloseAsync(true);
     }
 
@@ -497,9 +535,31 @@
             return;
         }
 
+        previewStarted = false;
+        previewBlocked = false;
         previewUrl = $"/api/speech/preview/{preview.Data:N}";
 
         NameFromWords();
+
+        // Long enough for the sound to load. Still silent after that, the browser wants a tap on
+        // its own player before it makes a noise.
+        string started = previewUrl;
+        StateHasChanged();
+        await Task.Delay(2000);
+        previewBlocked = previewUrl == started && !previewStarted;
+    }
+
+    private void PreviewStarted()
+    {
+        previewStarted = true;
+        previewBlocked = false;
+    }
+
+    // Taking the player off the page stops the sound.
+    private void StopPreview()
+    {
+        previewUrl = null;
+        previewBlocked = false;
     }
 
     // An announcement's name defaults to the start of its words, so it can be saved straight away.

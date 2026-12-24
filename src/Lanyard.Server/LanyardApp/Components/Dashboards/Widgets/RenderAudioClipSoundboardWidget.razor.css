@@ -104,7 +104,7 @@
 }
 
 .soundboard-widget-note {
-    font-size: var(--fontSizeBase100);
+    font-size: var(--fontSizeBase200);
 }
 
 @media (prefers-reduced-motion: reduce) {

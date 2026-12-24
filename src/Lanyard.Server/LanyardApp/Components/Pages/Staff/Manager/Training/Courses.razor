@@ -38,15 +38,14 @@
         }
         else
         {
-            <LyCard Title="@(allLocations ? "Courses at every location" : "Courses")" Flush="true">
-                <Actions>
-                    @* Admins are the only role that can read across locations, so the switch is theirs alone. *@
-                    @if (currentScope?.IsAdmin == true)
-                    {
-                        <LyCheckbox Switch="true" Value="@allLocations" ValueChanged="@SetAllLocationsAsync"
-                                    Label="Show all locations" Class="co-switch" />
-                    }
-                </Actions>
+            @* Admins are the only role that can read across locations, so the switch is theirs alone. *@
+            @if (currentScope?.IsAdmin == true)
+            {
+                <LyCheckbox Switch="true" Value="@allLocations" ValueChanged="@SetAllLocationsAsync"
+                            Label="Show all locations" Class="co-switch" />
+            }
+
+            <LyCard Flush="true">
                 <ChildContent>
                     @if (courses.Count == 0)
                     {
@@ -69,7 +68,7 @@
                                     <div class="ly-list-main">
                                         <span class="ly-list-title co-wrap">@course.Name</span>
                                         <span class="ly-list-meta co-wrap">
-                                            Pass mark @course.PassMarkPercent% ·
+                                            Pass mark @course.PassMarkPercent%,
                                             @(course.Location == null ? "Unassigned" : course.Location.GetDisplayName())
                                         </span>
                                     </div>
@@ -162,7 +161,7 @@ else
                             Class="w-100" Style="min-width: 860px;" RowSize="@DataGridRowSize.Medium">
                 <ChildContent>
                     <PropertyColumn Property="x => x.Name" Title="Course" Sortable="true" />
-                    <PropertyColumn Property="x => x.PassMarkPercent" Title="Pass Mark %" />
+                    <PropertyColumn Property="x => x.PassMarkPercent" Title="Pass mark %" />
                     <PropertyColumn Property="@(x => x.AutoAssignOnUserCreation ? "Yes" : "No")" Title="Auto-assign" />
                     @* "Unassigned" is a real state: a course created before locations existed, or by an
                        Admin who never picked one, has a null LocationId and no location can see it. *@
@@ -188,13 +187,12 @@ else
                     @if (currentScope?.IsAdmin == true && !allLocations)
                     {
                         <span>
-                            No courses for @(currentScope.LocationDisplayName ?? "this location") - turn on
-                            "Show all locations" to see courses owned elsewhere, or click "New course" to build one.
+                            No courses at @(currentScope.LocationDisplayName ?? "this location")
                         </span>
                     }
                     else
                     {
-                        <span>No courses yet - click "New course" to build one.</span>
+                        <span>No courses yet</span>
                     }
                 </EmptyContent>
             </FluentDataGrid>
@@ -281,7 +279,7 @@ else
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load courses: {result.Error}");
+            _toastService.ShowError($"Couldn't load courses: {result.Error}");
             courses = [];
         }
         else
@@ -314,7 +312,7 @@ else
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to create course: {result.Error}");
+            _toastService.ShowError($"Couldn't create course: {result.Error}");
             return;
         }
 
@@ -330,10 +328,11 @@ else
     {
         DialogResult confirmResult = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Are you sure?";
-            options.Width = "500px";
+            options.Header.Title = "Delete course";
+            options.Width = "min(500px, 95vw)";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.DisplayName), courseName);
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
+                $"Delete “{courseName}”? Its sections and quiz go with it.");
         });
 
         if (confirmResult.Cancelled)
@@ -352,7 +351,7 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to delete course: {result.Error}");
+            _toastService.ShowError($"Couldn't delete course: {result.Error}");
             return;
         }
 

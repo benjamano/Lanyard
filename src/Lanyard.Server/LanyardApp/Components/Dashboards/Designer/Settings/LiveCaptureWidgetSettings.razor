@@ -65,7 +65,7 @@
         }
 
         // On a failed load this still shows the widget's own camera, so it doesn't look unset.
-        List<CameraOption> cameras = [.. (result.Data ?? []).Select(d => new CameraOption(KeyFor(d.ClientId, d.DeviceName), d.ClientId, d.DeviceName, $"{d.ClientName} · {d.DeviceName}"))];
+        List<CameraOption> cameras = [.. (result.Data ?? []).Select(d => new CameraOption(KeyFor(d.ClientId, d.DeviceName), d.ClientId, d.DeviceName, $"{d.ClientName}, {d.DeviceName}"))];
 
         // A widget still pointing at a camera that's been unplugged would otherwise show an empty
         // picker, looking unset while it isn't. Show it, so it can be changed.

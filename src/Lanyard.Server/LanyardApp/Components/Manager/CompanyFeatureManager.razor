@@ -43,7 +43,6 @@
                         <div class="cfm-row" role="row" @key="feature.Feature">
                             <div class="cfm-feature" role="rowheader">
                                 <FluentText Weight="TextWeight.Semibold">@feature.Name</FluentText>
-                                <FluentText Class="cfm-hint">@feature.Description</FluentText>
                             </div>
                             @foreach (FeatureLocation location in _grid.Locations)
                             {
@@ -112,7 +111,6 @@ else
                             <div class="cfm-row" role="row" @key="feature.Feature">
                                 <div class="cfm-feature" role="rowheader">
                                     <FluentText Weight="TextWeight.Semibold">@feature.Name</FluentText>
-                                    <FluentText Class="cfm-hint">@feature.Description</FluentText>
                                 </div>
                                 @foreach (FeatureLocation location in _grid.Locations)
                                 {
@@ -165,7 +163,7 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load features: {result.Error}");
+            _toastService.ShowError($"Couldn't load the features: {result.Error}");
             _grid = new CompanyFeatureGrid([], [], []);
             return;
         }
@@ -215,7 +213,7 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to update {feature.Name} at {location.Name}: {result.Error}");
+            _toastService.ShowError($"Couldn't update {feature.Name} at {location.Name}: {result.Error}");
             return;
         }
 
@@ -238,7 +236,7 @@ else
             if (!result.IsSuccess)
             {
                 _savingAll = null;
-                _toastService.ShowError($"Failed to turn on {feature.Name} at {location.Name}: {result.Error}");
+                _toastService.ShowError($"Couldn't turn on {feature.Name} at {location.Name}: {result.Error}");
                 return;
             }
         }

@@ -62,7 +62,7 @@ else
         {
             <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
                 <FluentSpinner />
-                <FluentText>Loading...</FluentText>
+                <FluentText>Loading…</FluentText>
             </FluentStack>
         }
         else if (documentTypes.Count == 0)
@@ -146,7 +146,7 @@ else
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to deactivate document type: {result.Error}");
+            ToastService.ShowError($"Couldn't deactivate document type: {result.Error}");
             return;
         }
 

@@ -3,35 +3,20 @@
 @inject IFileService _fileService
 @inject INotificationService _toastService
 
-<div class="file-uploader-wrapper w-100">
+<div class="file-uploader">
+    @if (PreviewUrl is not null)
+    {
+        <img src="@PreviewUrl" alt="Current file" class="file-uploader-preview" />
+    }
     <FluentInputFile Id="@Id" Mode="InputFileMode.SaveToTemporaryFolder" Multiple="true"
                      MaximumFileCount="@MaximumFileCount" MaximumFileSize="@MaximumFileSize" Accept="@Accept"
                      @bind-ProgressPercent="@ProgressPercent" OnProgressChange="@(_ => SetUploadingAsync(true))"
-                     OnCompleted="@OnCompletedAsync" OnFileError="@OnFileErrorAsync"
-                     Class="file-uploader-dropzone" Padding="@Padding.Top5">
+                     OnCompleted="@OnCompletedAsync" OnFileError="@OnFileErrorAsync">
         <ChildContent>
-            <label for="@Id">
-                @if (PreviewUrl is not null)
-                {
-                    <img src="@PreviewUrl" alt="Current file preview" class="file-uploader-preview" />
-                }
-                else
-                {
-                    <FluentIcon Value="@(new @Icons.Regular.Size24.ArrowUpload())" />
-                }
-            </label>
-
-            <div>
-                @Label,
-                or <label for="@Id">browse</label>
-                for them.
-                <br />
-                <em>Maximum of @MaximumFileCount file@(MaximumFileCount > 1 ? "s" : "") allowed.</em>
-                <br />
-                <em>Maximum file size: @(MaximumFileSize / (1024 * 1024)) MB.</em>
-            </div>
+            <label for="@Id">@Label</label>
         </ChildContent>
     </FluentInputFile>
+    <span class="file-uploader-meta" role="status">@(Uploading ? $"Uploading, {ProgressPercent}%" : Limits)</span>
 </div>
 
 @code
@@ -56,6 +41,10 @@
     // the bucket happens after that, and a parent that saves in between (a Save button clicked
     // early) would save without the new file. Parents use this to hold such buttons back.
     [Parameter] public EventCallback<bool> OnUploadingChanged { get; set; }
+
+    private string Limits => MaximumFileCount > 1
+        ? $"Up to {MaximumFileCount} files, {MaximumFileSize / (1024 * 1024)} MB each"
+        : $"Up to {MaximumFileSize / (1024 * 1024)} MB";
 
     bool Uploading;
     int ProgressPercent = 0;
@@ -96,7 +85,7 @@
             {
                 if (file.ErrorMessage != null)
                 {
-                    _toastService.ShowError($"Error uploading {file.Name}: {file.ErrorMessage}");
+                    _toastService.ShowError($"Couldn't upload {file.Name}: {file.ErrorMessage}");
                     continue;
                 }
 
@@ -123,7 +112,7 @@
                 }
                 else
                 {
-                    _toastService.ShowError($"Failed to upload {file.Name}: {result.Error}");
+                    _toastService.ShowError($"Couldn't upload {file.Name}: {result.Error}");
                 }
             }
         }

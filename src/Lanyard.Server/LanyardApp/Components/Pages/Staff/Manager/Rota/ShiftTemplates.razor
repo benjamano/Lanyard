@@ -30,12 +30,13 @@
     <div class="st-filterbar">
         @if (locationOptions.Count > 1)
         {
-            <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                          AriaLabel="Location" Title="Location" Width="280px" />
+            <div class="location-select">
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Title="Location" Width="100%" />
+            </div>
         }
         <FluentCheckbox Label="Show archived" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" />
-        <LyButton Class="st-related" Variant="LyVariant.Ghost" Size="LySize.Small" IconEnd="arrow-right" Href="@HolidaysLink">Holidays</LyButton>
     </div>
 
     @if (openSuggestions is TemplateSuggestionRun newRun)
@@ -83,7 +84,11 @@
         @if (templates.Count == 0)
         {
             <LyCard>
-                <LyEmptyState Icon="calendar-clock" Title="No shift templates yet" />
+                <LyEmptyState Icon="calendar-clock" Title="No shift templates yet">
+                    <Actions>
+                        <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(positions.Count == 0)" OnClick="@(() => OpenDialogAsync(null))">New shift template</LyButton>
+                    </Actions>
+                </LyEmptyState>
             </LyCard>
         }
         else
@@ -521,7 +526,7 @@ else
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -547,7 +552,7 @@ else
     private static string TimeLabel(ShiftTemplate template) =>
         $"{template.StartTime.ToString("HH:mm", RotaFormat.Uk)} – {template.EndTime.ToString("HH:mm", RotaFormat.Uk)}"
         + (template.RunsPastMidnight ? " (next day)" : string.Empty)
-        + (template.BreakMinutes > 0 ? $" · {template.BreakMinutes} min break" : string.Empty);
+        + (template.BreakMinutes > 0 ? $", {template.BreakMinutes} min break" : string.Empty);
 
     private static string? DatesLabel(ShiftTemplate template) => (template.EffectiveFrom, template.EffectiveTo) switch
     {

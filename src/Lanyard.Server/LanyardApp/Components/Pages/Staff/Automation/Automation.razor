@@ -37,7 +37,6 @@
             <div class="au-engine">
                 <div class="au-engine-title">
                     <span>Automation engine</span>
-                    <LyBadge Tone="@(_engineEnabled ? LyTone.Success : LyTone.Neutral)" Dot="true">@(_engineEnabled ? "On" : "Off")</LyBadge>
                 </div>
                 <LyCheckbox Switch="true" Value="@_engineEnabled" ValueChanged="@SetEngineEnabledAsync"
                             aria-label="Automation engine on" />
@@ -64,7 +63,7 @@
                             </span>
                             <div class="ly-list-main">
                                 <span class="ly-list-title au-wrap">@rule.Name</span>
-                                <span class="ly-list-meta au-wrap">@GetClientName(rule.TriggerClientId) · @DescribeTrigger(rule)</span>
+                                <span class="ly-list-meta au-wrap">@GetClientName(rule.TriggerClientId), @DescribeTriggerInline(rule)</span>
                             </div>
                             <div class="au-actions">
                                 <LyCheckbox Switch="true" Value="@rule.IsEnabled"
@@ -129,7 +128,7 @@
                                         @execution.RuleName
                                     </button>
                                     <span class="ly-list-meta au-wrap">
-                                        @execution.TriggerEvent · @GetClientName(execution.TriggerClientId) · @RotaTime.ToVenueLocal(execution.ExecutedAt).ToString("d MMM yyyy HH:mm")
+                                        @execution.TriggerEvent, @GetClientName(execution.TriggerClientId), @RotaTime.ToVenueLocal(execution.ExecutedAt).ToString("d MMM yyyy HH:mm")
                                     </span>
                                 </div>
                                 <div class="au-badges">
@@ -187,7 +186,7 @@ else
                 <div class="automation-rules-item" @key="rule.Id">
                     <div class="automation-rules-info">
                         <div class="automation-rules-name">@rule.Name</div>
-                        <div class="automation-rules-meta">@GetClientName(rule.TriggerClientId) &middot; @DescribeTrigger(rule)</div>
+                        <div class="automation-rules-meta">@GetClientName(rule.TriggerClientId), @DescribeTriggerInline(rule)</div>
                     </div>
                     <div class="automation-rules-controls">
                         <FluentSwitch Value="@rule.IsEnabled"
@@ -253,7 +252,7 @@ else
                             @execution.RuleName
                         </button>
                         <div class="automation-rules-meta">
-                            @execution.TriggerEvent &middot; @GetClientName(execution.TriggerClientId) &middot; @RotaTime.ToVenueLocal(execution.ExecutedAt).ToString("d MMM yyyy HH:mm")
+                            @execution.TriggerEvent, @GetClientName(execution.TriggerClientId), @RotaTime.ToVenueLocal(execution.ExecutedAt).ToString("d MMM yyyy HH:mm")
                         </div>
                     </div>
                     <div class="automation-rules-controls">
@@ -339,7 +338,7 @@ else
         }
         else
         {
-            _toastService.ShowError($"Failed to load rules: {result.Error}");
+            _toastService.ShowError($"Couldn't load the rules: {result.Error}");
         }
     }
 
@@ -361,13 +360,25 @@ else
         }
         else
         {
-            _toastService.ShowError($"Failed to load execution log: {result.Error}");
+            _toastService.ShowError($"Couldn't load the execution log: {result.Error}");
         }
     }
 
     private string GetClientName(Guid clientId)
     {
         return _clients.FirstOrDefault(c => c.Id == clientId)?.Name ?? clientId.ToString();
+    }
+
+    // After the kiosk's name and a comma, so it carries on in lower case ("Bar PC, idle for 30 min").
+    // Day names, team names and "A ..." read as they are.
+    private string DescribeTriggerInline(AutomationRule rule)
+    {
+        string text = DescribeTrigger(rule);
+
+        return rule.TriggerType is AutomationTriggerType.Scheduled && !text.StartsWith("Daily", StringComparison.Ordinal)
+            || rule.TriggerType is AutomationTriggerType.ScoreThreshold && rule.TriggerScoreScope == AutomationScoreScope.Team && rule.TriggerTeam is not null
+            ? text
+            : $"{char.ToLowerInvariant(text[0])}{text[1..]}";
     }
 
     private string DescribeTrigger(AutomationRule rule)
@@ -396,7 +407,7 @@ else
                     return $"Daily at {time}";
                 }
 
-                string dayList = string.Join(", ", days.OrderBy(d => (int)d).Select(d => d.ToString()[..3]));
+                string dayList = string.Join(", ", days.OrderBy(d => ((int)d + 6) % 7).Select(d => d.ToString()[..3]));
                 return $"{dayList} at {time}";
 
             case AutomationTriggerType.TimeRemainingBelow:
@@ -421,7 +432,12 @@ else
                 return $"{PartyTriggerRules.Describe(milestone, rule.PartyLeadMinutes ?? 0)} ({where}{room})";
 
             default:
-                return $"Game status: {rule.TriggerEvent}";
+                return rule.TriggerEvent switch
+                {
+                    GameStatus.InGame => "When a game starts",
+                    GameStatus.NotStarted => "When a game ends",
+                    _ => $"Game status: {rule.TriggerEvent}"
+                };
         }
     }
 
@@ -464,7 +480,7 @@ else
         }
         else
         {
-            _toastService.ShowError(result.Error ?? "Failed to update rule.");
+            _toastService.ShowError(result.Error ?? "Couldn't update the rule.");
         }
     }
 
@@ -517,7 +533,6 @@ else
             }
 
             await LoadRulesAsync();
-            _toastService.ShowSuccess($"Copied as \"{copy.Name}\". It's switched off until you turn it on.");
 
             // Straight into the copy, so it can be renamed and changed before it's switched on.
             AutomationRule? reloaded = _rules.FirstOrDefault(r => r.Id == copy.Id);
@@ -600,7 +615,7 @@ else
     {
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Are you sure?";
+            options.Header.Title = "Delete automation rule";
             options.Width = "500px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.DisplayName), rule.Name);
@@ -616,7 +631,7 @@ else
             }
             else
             {
-                _toastService.ShowError(deleteResult.Error ?? "Delete failed.");
+                _toastService.ShowError(deleteResult.Error ?? "Couldn't delete the rule.");
             }
         }
     }
@@ -625,7 +640,7 @@ else
     {
         await _dialogService.ShowDialogAsync<ExecutionLogDetailDialog>(options =>
         {
-            options.Header.Title = $"Execution: {execution.RuleName}";
+            options.Header.Title = "Execution detail";
             options.Width = "600px";
             options.Modal = true;
             options.Parameters.Add(nameof(ExecutionLogDetailDialog.Content), execution);

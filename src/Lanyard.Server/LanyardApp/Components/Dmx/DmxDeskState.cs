@@ -595,7 +595,7 @@ public sealed class DmxDeskState(
 
             if (!result.IsSuccess)
             {
-                showError($"Failed to save {batch.Count} channel(s) of the step: {result.Error}");
+                showError($"Couldn't save {batch.Count} channel(s) of the step: {result.Error}");
             }
         }
 

@@ -140,12 +140,6 @@
     font-size: var(--ly-text-md);
 }
 
-.help-area-summary {
-    color: var(--ly-text-2);
-    font-size: var(--ly-text-sm);
-    line-height: 1.45;
-}
-
 .help-area ::deep .help-area-chevron {
     flex: none;
     margin-top: 9px;

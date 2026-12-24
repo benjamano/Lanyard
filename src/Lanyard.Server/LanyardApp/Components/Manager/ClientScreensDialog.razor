@@ -6,12 +6,7 @@
 <FluentDialogBody>
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px" Class="w-100">
-            <FluentText>
-                See what each projection screen on <strong>@ClientName</strong> is showing right now.
-                Screenshots are kept for 10 minutes and are only visible to Admins.
-            </FluentText>
-
-            <FluentStack HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
+            <div class="dialog-tools">
                 <FluentButton Appearance="ButtonAppearance.Primary" Loading="@_capturing"
                               IconStart="@(new Icons.Regular.Size20.Camera())"
                               OnClick="CaptureAsync">
@@ -26,7 +21,7 @@
                         Show all screens
                     </FluentButton>
                 }
-            </FluentStack>
+            </div>
 
             @if (_error != null)
             {
@@ -38,12 +33,8 @@
             @if (_capture != null)
             {
                 <FluentText Size="TextSize.Size200">
-                    Captured @FormatTime(_capture.ReceivedAtUtc, "d MMM HH:mm:ss") by @_capture.RequestedBy
-                    · @ScreenCountLabel(_capture.Screens.Count)
-                    @if (!string.IsNullOrEmpty(_capture.ClientVersion))
-                    {
-                        <span> · Lanyard Client @_capture.ClientVersion</span>
-                    }
+                    Captured @FormatTime(_capture.ReceivedAtUtc, "d MMM yyyy HH:mm:ss") by @_capture.RequestedBy,
+                    @ScreenCountLabel(_capture.Screens.Count)@(string.IsNullOrEmpty(_capture.ClientVersion) ? null : $", Lanyard Client {_capture.ClientVersion}")
                 </FluentText>
 
                 @if (_capture.Screens.Count == 0)
@@ -101,9 +92,7 @@
         </FluentStack>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton OnClick="@CloseAsync">Close</FluentButton>
-        </FluentStack>
+        <FluentButton OnClick="@CloseAsync">Close</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

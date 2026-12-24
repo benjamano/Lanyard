@@ -41,34 +41,18 @@
     margin: 0;
 }
 
-/* Position takes the room, the count stays narrow, and the bin lines up with the inputs. On a
-   phone the position gets its own line: Fluent's dropdown has a fixed 160px minimum width that
-   would otherwise run over the count. */
+/* Position takes the room, the count stays narrow, and the bin lines up with the boxes: one row on
+   a phone too. */
 .template-slot-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 96px auto;
-    grid-template-areas:
-        "position count remove"
-        "regulars regulars regulars";
+    grid-template-columns: minmax(0, 1fr) 80px auto;
     align-items: end;
     gap: 8px;
 }
 
-.template-slot-row ::deep fluent-field {
+.template-dialog .template-slot-row ::deep fluent-field {
     margin-top: 0;
     margin-bottom: 0;
-}
-
-.template-slot-position {
-    grid-area: position;
-}
-
-.template-slot-count {
-    grid-area: count;
-}
-
-.template-slot-remove {
-    grid-area: remove;
 }
 
 .template-slot-position,
@@ -76,38 +60,29 @@
     min-width: 0;
 }
 
-@media (max-width: 520px) {
-    .template-slot-count {
-        width: 120px;
-    }
+.template-slot-remove ::deep fluent-button {
+    min-width: 36px;
+    min-height: 36px;
 }
 
 .template-slot-row + .template-slot-row {
-    padding-top: 8px;
+    padding-top: 12px;
     border-top: 1px solid var(--colorNeutralStroke2);
 }
 
-@media (max-width: 520px) {
-    .template-slot-row {
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas:
-            "position position"
-            "count remove"
-            "regulars regulars";
-    }
-}
-
 .template-slot-regulars {
-    grid-area: regulars;
+    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
 }
 
+/* The same as a field's own label: on its own line, above what it names. */
 .template-slot-regulars-label {
-    font-size: 0.85rem;
-    font-weight: 600;
+    flex-basis: 100%;
+    font-size: 0.8125rem;
+    font-weight: 550;
     color: var(--colorNeutralForeground2);
 }
 
@@ -143,6 +118,14 @@
     background: var(--colorNeutralBackground1Hover);
 }
 
-.template-dialog-runs-hint {
-    margin-top: -8px;
+@media (max-width: 767.98px) {
+    .template-slot-remove ::deep fluent-button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .template-regular-remove {
+        min-width: 44px;
+        min-height: 44px;
+    }
 }
