@@ -1,3 +1,4 @@
+using Lanyard.Infrastructure.Enum;
 using Microsoft.AspNetCore.Components.Routing;
 
 namespace Lanyard.App.Components.Layout.Staff.Shell;
@@ -39,6 +40,9 @@ public sealed class ShellNavState
     public string? LocationName { get; private set; }
     public string? LogoUrl { get; private set; }
 
+    // The seasonal decorations this person sees at the moment, if any.
+    public SeasonalTheme Season { get; private set; } = SeasonalTheme.None;
+
     public event Action? Changed;
 
     public void SetNavigation(IReadOnlyList<NavSection> sections, string? userName, string? roleLabel)
@@ -60,6 +64,17 @@ public sealed class ShellNavState
                 ? locationDisplayName[(companyName.Length + 1)..]
                 : locationDisplayName;
 
+        Changed?.Invoke();
+    }
+
+    public void SetSeason(SeasonalTheme season)
+    {
+        if (Season == season)
+        {
+            return;
+        }
+
+        Season = season;
         Changed?.Invoke();
     }
 
