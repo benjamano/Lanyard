@@ -109,11 +109,10 @@ public sealed class ShiftCalendarDay
         _ => null
     };
 
-    // What a wider day adds to that: the position, "worked", or the open shift's times.
+    // What a wider day adds to that: the position, or the open shift's times.
     public string? MoreLabel => Kind switch
     {
         ShiftCalendarDayKind.Shift => Shifts.Count == 1 ? Shifts[0].StaffPosition?.Name : null,
-        ShiftCalendarDayKind.Worked => OnlyOnTheClock ? null : "worked",
         ShiftCalendarDayKind.Open => OpenShifts.Count == 1 ? OpenShifts[0].Shift.CompactTimeRange() : $"({OpenShifts.Count})",
         _ => null
     };

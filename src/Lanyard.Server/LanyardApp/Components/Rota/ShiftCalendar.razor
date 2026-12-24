@@ -295,7 +295,7 @@
                     <div class="shift-cal-row-meta">
                         @if (entry.ClockOutUtc is DateTime outUtc)
                         {
-                            @($"{RotaFormat.TimeRange(entry.ClockInUtc, outUtc)} · {RotaFormat.Hours(Math.Round(entry.ClockedHours ?? 0, 2))} worked")
+                            @($"{RotaFormat.TimeRange(entry.ClockInUtc, outUtc)} · {RotaFormat.Hours(Math.Round(entry.ClockedHours ?? 0, 2))}")
                         }
                         else
                         {
