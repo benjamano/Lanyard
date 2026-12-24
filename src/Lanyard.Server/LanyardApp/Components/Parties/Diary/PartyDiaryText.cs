@@ -45,4 +45,8 @@ public static class PartyDiaryText
     private static string FirstName(WhatsOnItem item) => item.CountsGuests
         ? item.ShortTitle ?? item.Title
         : (item.ShortTitle ?? item.Title).Split(',')[0];
+
+    // A date box reports "0002-01-16" on the way to 2027, which is a date but not one anybody means.
+    public static DateOnly? ParseDay(string? value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", out DateOnly date) && date.Year is >= 2000 and < 2100 ? date : null;
 }

@@ -24,7 +24,7 @@
             else
             {
                 <LyButton Class="pd-today" Disabled="@(_date == _today)" OnClick="@(() => Go(_today, _view))">Today</LyButton>
-                <LyTextField Label="Date" Type="date" Value="@_date.ToString("yyyy-MM-dd")" ValueChanged="@OnDatePicked" />
+                <LyTextField Label="Date" Type="date" Value="@(_typedDate ?? _date.ToString("yyyy-MM-dd"))" ValueChanged="@OnDatePicked" />
             }
             @if (_locations.Count > 1)
             {
@@ -112,7 +112,7 @@
                 <div class="pd-clash" role="status">
                     <LyIcon Name="triangle-exclamation-point" Size="16" />
                     <span><b>@who</b> @where</span>
-                    <LyButton Size="LySize.Small" OnClick="@(() => Pick(clash.Second))">Change room</LyButton>
+                    <LyButton Size="LySize.Small" OnClick="@(() => Open(clash.Second))">@(clash.Room is null ? "View party" : "Change room")</LyButton>
                 </div>
             }
 
@@ -167,6 +167,10 @@
     private int? _locationId;
     private DateOnly _today;
     private DateOnly _date;
+
+    // A date still being typed: the box keeps it until it's one worth going to.
+    private string? _typedDate;
+
     private PartyDiaryView _view;
     private bool _includeCancelled;
     private bool _past;
@@ -292,7 +296,7 @@
     {
         if (firstRender)
         {
-            _clock = new Timer(_ => _ = InvokeAsync(Tick), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+            _clock = new Timer(_ => _ = InvokeAsync(TickAsync), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         }
     }
 
@@ -303,8 +307,9 @@
             return;
         }
 
+        _typedDate = null;
         _view = Enum.TryParse(ViewQuery, ignoreCase: true, out PartyDiaryView view) && Enum.IsDefined(view) ? view : PartyDiaryView.Day;
-        _date = DateOnly.TryParseExact(DateQuery, "yyyy-MM-dd", out DateOnly date) ? date : _today;
+        _date = PartyDiaryText.ParseDay(DateQuery) ?? _today;
 
         _locationId = LocationQuery is int requested && _locations.Any(x => x.Id == requested) ? requested
             : _scope.LocationId is int own && _locations.Any(x => x.Id == own) ? own
@@ -380,8 +385,19 @@
         ? PartyDiaryLayout.Build(_date, day.Items, _rooms, NowMinute, _date < RotaTime.Today(DateTime.UtcNow))
         : null;
 
-    private void Tick()
+    private async Task TickAsync()
     {
+        DateOnly today = RotaTime.Today(DateTime.UtcNow);
+
+        // Left open overnight: "today" is another day now, and so is a page that was only showing today.
+        if (_scope is not null && today != _today)
+        {
+            _today = today;
+            await OnParametersSetAsync();
+            StateHasChanged();
+            return;
+        }
+
         if (NowMinute is not null && !_loading)
         {
             BuildDay();
@@ -393,7 +409,7 @@
     {
         ["date"] = date == _today ? null : date.ToString("yyyy-MM-dd"),
         ["view"] = view == PartyDiaryView.Day ? null : view.ToString().ToLowerInvariant(),
-        ["location"] = LocationQuery
+        ["location"] = _locations.Count > 1 ? _locationId : LocationQuery
     });
 
     private string NewHref(int? minute = null, string? room = null) => _navigationManager.GetUriWithQueryParameters("/manage/parties/new", new Dictionary<string, object?>
@@ -412,9 +428,15 @@
 
     private void OnDatePicked(string? value)
     {
-        if (DateOnly.TryParseExact(value, "yyyy-MM-dd", out DateOnly date))
+        _typedDate = null;
+
+        if (PartyDiaryText.ParseDay(value) is DateOnly date)
         {
             Go(date, _view);
+        }
+        else if (!string.IsNullOrEmpty(value))
+        {
+            _typedDate = value;
         }
     }
 
@@ -439,10 +461,12 @@
         await LoadAsync();
     }
 
-    private void Pick(WhatsOnItem item)
+    private void Pick(WhatsOnItem item) => Open(_picked?.Id == item.Id ? null : item);
+
+    private void Open(WhatsOnItem? item)
     {
         _showStaff = false;
-        _picked = _picked?.Id == item.Id ? null : item;
+        _picked = item;
     }
 
     private void ShowStaff()

@@ -142,4 +142,22 @@ public class PartyDiaryLayoutTests
 
         Assert.AreEqual(found, PartySearch.Matches(party, search));
     }
+
+    [TestMethod]
+    public void CancelledHireOfTheWholeVenue_OnlyFillsTheRoomsItIsDrawnAcross()
+    {
+        WhatsOnItem hire = Party("Scouts", "15:00", "18:00", null, whole: true, cancelled: true);
+
+        Assert.AreEqual(M("15:00"), GapsOf(Build([hire]), "Room 2").Single().End, "Drawn across every room, so nothing can sit underneath.");
+        Assert.AreEqual(M("18:00"), GapsOf(Build([hire, Party("Ava", "16:00", "17:00", "Room 1")]), "Room 2").Single().End, "In a column of its own.");
+    }
+
+    [TestMethod]
+    public void ParseDay_WaitsForAWholeYear()
+    {
+        Assert.IsNull(PartyDiaryText.ParseDay("0002-01-16"));
+        Assert.IsNull(PartyDiaryText.ParseDay("0202-01-16"));
+        Assert.IsNull(PartyDiaryText.ParseDay(""));
+        Assert.AreEqual(new DateOnly(2027, 1, 16), PartyDiaryText.ParseDay("2027-01-16"));
+    }
 }

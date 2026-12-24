@@ -209,7 +209,8 @@ else
 
     private string? LocationName => locationOptions.FirstOrDefault(x => x.Id == locationId)?.Name;
 
-    private static int? Minutes(string? value) => int.TryParse(value, out int minutes) ? minutes : null;
+    private static int? Minutes(string? value) => double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out double minutes)
+        ? (int)Math.Round(Math.Clamp(minutes, -1, 10_000)) : null;
 
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }

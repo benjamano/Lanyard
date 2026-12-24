@@ -188,14 +188,8 @@
 
     private async Task<bool> RunAsync<T>(Func<string, Task<Result<T>>> action)
     {
-        // A room on its way out still counts towards the order and the names in use, so it goes first.
-        await _undoService.FlushAsync();
-
-        Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
-
-        if (!actingUser.IsSuccess || actingUser.Data is null)
+        if (_busy)
         {
-            _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
             return false;
         }
 
@@ -203,6 +197,17 @@
 
         try
         {
+            // A room on its way out still counts towards the order and the names in use, so it goes first.
+            await _undoService.FlushAsync();
+
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+            if (!actingUser.IsSuccess || actingUser.Data is null)
+            {
+                _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
+                return false;
+            }
+
             Result<T> result = await action(actingUser.Data);
 
             if (!result.IsSuccess)

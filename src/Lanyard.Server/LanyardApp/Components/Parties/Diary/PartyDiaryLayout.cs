@@ -64,13 +64,16 @@ public static class PartyDiaryLayout
         List<WhatsOnItem> hires = [.. loose.Where(x => x.CountsGuests)];
         List<string> named = AllRooms(rooms, items);
 
+        // What takes up every room: a live hire of the whole venue, or a cancelled one drawn across them.
+        List<WhatsOnItem> everywhere = [.. items.Where(x => x.TakesWholeVenue && (!x.IsCancelled || whole.Contains(x)))];
+
         List<Column> columns = [];
 
         // Without any rooms the day still needs somewhere to book into, so the one column gets the gaps.
         if (unplaced.Count > 0 || named.Count == 0)
         {
             columns.Add(new Column(PartyDiaryColumnKind.Unplaced, null, Blocks(unplaced, date, clashing),
-                named.Count == 0 ? GapsIn(items, items, date, window, nowMinute, past) : []));
+                named.Count == 0 ? GapsIn([.. items.Where(x => !x.IsCancelled || unplaced.Contains(x)), .. everywhere], date, window, nowMinute, past) : []));
         }
 
         if (hires.Count > 0)
@@ -83,7 +86,7 @@ public static class PartyDiaryLayout
             List<WhatsOnItem> inRoom = [.. items.Where(x => IsIn(room, x))];
 
             columns.Add(new Column(PartyDiaryColumnKind.Room, room, Blocks(inRoom, date, clashing),
-                GapsIn(inRoom, items, date, window, nowMinute, past)));
+                GapsIn([.. inRoom, .. everywhere], date, window, nowMinute, past)));
         }
 
         return new Day(date, window, columns, Blocks(whole, date, clashing), clashes);
@@ -165,7 +168,7 @@ public static class PartyDiaryLayout
                 .All(other => Math.Abs(other.StartMinute - x.StartMinute) >= InsetMinutes)))];
     }
 
-    private static List<Gap> GapsIn(IEnumerable<WhatsOnItem> column, IEnumerable<WhatsOnItem> all, DateOnly date,
+    private static List<Gap> GapsIn(IEnumerable<WhatsOnItem> taking, DateOnly date,
         TimelineLayout.Window window, int? nowMinute, bool past)
     {
         if (past)
@@ -174,7 +177,7 @@ public static class PartyDiaryLayout
         }
 
         // Cancelled parties count too when they're shown, or the button would sit underneath one.
-        IEnumerable<(int Start, int End)> busy = column.Concat(all.Where(x => x.TakesWholeVenue))
+        IEnumerable<(int Start, int End)> busy = taking
             .Select(x => TimelineLayout.Minutes(x, date))
             .OrderBy(x => x.Start);
 
