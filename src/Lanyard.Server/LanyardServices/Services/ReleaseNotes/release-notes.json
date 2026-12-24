@@ -1614,6 +1614,8 @@
       "An automation rule has its own page instead of a three-step window: when it runs, what it checks and what it does, all in one place. Each action is one line until you edit it, and the More menu moves actions up and down.",
       "The DMX desk keeps its buttons on one row where they fit, and its kiosk box no longer shows a kiosk that hasn't been chosen. Scene keybinds are now called keyboard shortcuts.",
       "Projection control says Nothing is playing when no show is running.",
+      "A new Arena screen widget for laser tag TVs shows the time left, both teams' totals and every gun's score, big enough to read across a room. After a game it shows the winner, the top three and the final scores.",
+      "Between games the Arena screen shows the Hall of Fame, the best accuracy and the next parties, with a party's time, type and room but no names. Choose Arena scoreboard TV when you make a dashboard to start with one. Dashboards you already have stay the same.",
       "Dashboards have a labelled menu. Insights shows ratios to one decimal place, with a symbol as well as a colour, and its chart legends no longer overlap the next chart on a phone.",
       "Parties are listed by day under each date. Cancelling a party is at the top of the party and asks first.",
       "Users are on one searchable list. Roles have readable names and ask before being deleted.",

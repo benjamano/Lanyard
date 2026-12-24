@@ -214,7 +214,68 @@ public abstract class VirtualKioskScenario
     }
 
     // Gives the kiosk's main screen a show, as assigning one on the Clients page does.
-    private protected async Task ShowAsync(Guid clientId, params TestScene[] scenes)
+    private protected Task ShowAsync(Guid clientId, params TestScene[] scenes) =>
+        ShowScenesAsync(clientId, [.. scenes.Select((scene, index) => new ShowScene
+        {
+            SortOrder = index,
+            Name = scene.Title,
+            Layout = SceneLayout.Full,
+            BackgroundKind = SceneBackgroundKind.Colour,
+            BackgroundColour = DesktopScreenshot.Describe(scene.Colour),
+            Transition = SceneTransition.Cut,
+            AdvanceKind = SceneAdvanceKind.AfterTime,
+            DurationMilliseconds = (int)scene.Length.TotalMilliseconds,
+            Layers =
+            [
+                new ShowSceneLayer
+                {
+                    Kind = SceneLayerKind.Title,
+                    SettingsJson = SceneLayerSettingsJson.Serialize(new TitleLayerSettings { Title = scene.Title, Subtitle = "Lanyard's virtual kiosk", Colour = "#ffffff" })
+                }
+            ]
+        })]);
+
+    // The same, with one scene that's a dashboard, filling the screen for good.
+    private protected async Task ShowDashboardAsync(Guid clientId, params DashboardWidget[] widgets)
+    {
+        Dashboard dashboard = new()
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = await KioskTestSupport.GetSeedCompanyIdAsync(Server),
+            Name = "Virtual kiosk dashboard",
+            IsActive = true,
+            FitToScreen = true,
+            CreateDate = DateTime.UtcNow,
+            Widgets = [.. widgets]
+        };
+
+        await using (ApplicationDbContext db = await Server.OpenDatabaseAsync())
+        {
+            db.Add(dashboard);
+            await db.SaveChangesAsync();
+        }
+
+        await ShowScenesAsync(clientId, [new ShowScene
+        {
+            Name = dashboard.Name,
+            Layout = SceneLayout.Full,
+            BackgroundKind = SceneBackgroundKind.Colour,
+            BackgroundColour = "#ffffff",
+            Transition = SceneTransition.Cut,
+            AdvanceKind = SceneAdvanceKind.AfterTime,
+            DurationMilliseconds = (int)TimeSpan.FromMinutes(10).TotalMilliseconds,
+            Layers =
+            [
+                new ShowSceneLayer
+                {
+                    Kind = SceneLayerKind.Dashboard,
+                    SettingsJson = SceneLayerSettingsJson.Serialize(new DashboardLayerSettings { DashboardId = dashboard.Id })
+                }
+            ]
+        }]);
+    }
+
+    private async Task ShowScenesAsync(Guid clientId, List<ShowScene> scenes)
     {
         DateTime now = DateTime.UtcNow;
 
@@ -233,25 +294,7 @@ public abstract class VirtualKioskScenario
                     CreatedUtc = now,
                     UpdatedUtc = now,
                     PublishedUtc = now,
-                    Scenes = [.. scenes.Select((scene, index) => new ShowScene
-                    {
-                        SortOrder = index,
-                        Name = scene.Title,
-                        Layout = SceneLayout.Full,
-                        BackgroundKind = SceneBackgroundKind.Colour,
-                        BackgroundColour = DesktopScreenshot.Describe(scene.Colour),
-                        Transition = SceneTransition.Cut,
-                        AdvanceKind = SceneAdvanceKind.AfterTime,
-                        DurationMilliseconds = (int)scene.Length.TotalMilliseconds,
-                        Layers =
-                        [
-                            new ShowSceneLayer
-                            {
-                                Kind = SceneLayerKind.Title,
-                                SettingsJson = SceneLayerSettingsJson.Serialize(new TitleLayerSettings { Title = scene.Title, Subtitle = "Lanyard's virtual kiosk", Colour = "#ffffff" })
-                            }
-                        ]
-                    })]
+                    Scenes = scenes
                 }
             ]
         };

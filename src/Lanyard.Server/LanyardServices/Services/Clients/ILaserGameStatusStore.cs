@@ -26,4 +26,8 @@ public interface ILaserGameStatusStore
 
     event Action<LaserGameStatusDTO>? OnStatusUpdated;
     event Action<Guid>? OnGameRecorded;
+
+    // Raised when a kiosk's status is dropped because it disconnected, so a screen showing its game
+    // can say the scores are out of date instead of counting down as if nothing had happened.
+    event Action<Guid>? OnStatusRemoved;
 }

@@ -327,7 +327,8 @@ public class WidgetDispatchCoverageTests
         WidgetType.MusicSongSearch,
         WidgetType.MusicKiosksOverview,
         WidgetType.MusicScheduleToday,
-        WidgetType.MusicBeatPulse
+        WidgetType.MusicBeatPulse,
+        WidgetType.LaserArenaScreen
     ];
 
     [TestMethod]

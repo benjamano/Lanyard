@@ -1,0 +1,265 @@
+@using System.Text.Json
+@using Lanyard.Application.Services.LaserArena
+@using Lanyard.Shared.DTO
+@implements IAsyncDisposable
+
+@inject ILaserGameStatusStore StatusStore
+@inject IArenaScreenService ArenaScreenService
+@inject IJSRuntime JS
+@inject ILogger<RenderLaserArenaScreenWidget> Logger
+
+@* The public screen in the arena. ArenaScreenDirector decides what's on it and laserArena.js draws
+   it inside this element, which Blazor renders once and then leaves alone. *@
+<div class="arena-screen" role="img" aria-label="Arena screen" hidden="@(!HasKiosk)" @ref="_screen"></div>
+@if (!HasKiosk)
+{
+    <div class="arena-screen-empty">
+        <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a kiosk</FluentBadge>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public required LaserArenaScreenWidget Widget { get; set; }
+
+    // The dashboard's company: a kiosk's dashboard runs signed out, so nothing else scopes the reads.
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    // Four looks a second, but only a changed picture is sent, which is once a second in a game and
+    // once a page between them. A one-second timer would now and then skip a second on the clock.
+    private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan IdleReloadInterval = TimeSpan.FromMinutes(1);
+
+    private readonly CancellationTokenSource _closed = new();
+
+    private ArenaScreenDirector _director = new();
+    private ArenaIdleData? _idle;
+    private DateTime _idleLoadedUtc;
+    private bool _loadingIdle;
+
+    private (Guid? ClientId, HallOfFamePeriod Period, bool ShowParties, int? CompanyId)? _loadedFor;
+    private Guid? _watching;
+
+    private ElementReference _screen;
+    private IJSObjectReference? _module;
+    private string? _sent;
+    private bool _drawFailed;
+
+    private bool HasKiosk => Widget.ClientId is Guid id && id != Guid.Empty;
+
+    protected override void OnParametersSet()
+    {
+        if (_watching != Widget.ClientId)
+        {
+            _watching = Widget.ClientId;
+            _director = new ArenaScreenDirector();
+
+            if (HasKiosk && StatusStore.TryGetStatus(Widget.ClientId!.Value, out LaserGameStatusDTO? status) && status is not null)
+            {
+                _director.Apply(status, status.LastUpdateUtc);
+            }
+        }
+
+        // The designer edits this same widget instance, so a changed setting shows up here.
+        if (_loadedFor is not null && _loadedFor != Wanted)
+        {
+            _idleLoadedUtc = default;
+        }
+    }
+
+    private (Guid? ClientId, HallOfFamePeriod Period, bool ShowParties, int? CompanyId) Wanted => (Widget.ClientId, Widget.Period, Widget.ShowParties, CompanyId);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        StatusStore.OnStatusUpdated += HandleStatusUpdated;
+        StatusStore.OnStatusRemoved += HandleStatusRemoved;
+        StatusStore.OnGameRecorded += HandleGameRecorded;
+
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/laserArena.js");
+            await _module.InvokeVoidAsync("start", _screen);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
+        {
+            return;
+        }
+        catch (JSException ex)
+        {
+            Logger.LogWarning(ex, "The Arena screen's script didn't load");
+            return;
+        }
+
+        _ = RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        using PeriodicTimer timer = new(TickInterval);
+
+        try
+        {
+            do
+            {
+                await InvokeAsync(TickAsync);
+            }
+            while (await timer.WaitForNextTickAsync(_closed.Token));
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or JSDisconnectedException)
+        {
+            // The dashboard closed.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "The Arena screen for client {ClientId} stopped updating", Widget.ClientId);
+        }
+    }
+
+    private async Task TickAsync()
+    {
+        if (!HasKiosk || _module is null || _closed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        DateTime nowUtc = DateTime.UtcNow;
+
+        if (nowUtc - _idleLoadedUtc >= IdleReloadInterval && !_loadingIdle)
+        {
+            // Not awaited: a slow read mustn't hold up a live game's clock.
+            _ = LoadIdleAsync(nowUtc);
+        }
+
+        ArenaScreenView view = _director.View(nowUtc, _idle ?? ArenaIdleData.Empty);
+
+        // Until the first read comes back there's nothing to show between games but a wrong "No scores yet".
+        if (view.Phase == ArenaPhase.Idle && _idle is null)
+        {
+            return;
+        }
+
+        string json = JsonSerializer.Serialize(view);
+
+        if (json == _sent)
+        {
+            return;
+        }
+
+        _sent = json;
+
+        try
+        {
+            await _module.InvokeVoidAsync("update", _closed.Token, _screen, view);
+            _drawFailed = false;
+        }
+        catch (JSException ex)
+        {
+            // The next change gets another go; only the first of a run is worth logging.
+            if (!_drawFailed)
+            {
+                Logger.LogWarning(ex, "The Arena screen for client {ClientId} couldn't draw {Phase}", Widget.ClientId, view.Phase);
+            }
+
+            _drawFailed = true;
+        }
+    }
+
+    private async Task LoadIdleAsync(DateTime nowUtc)
+    {
+        _loadingIdle = true;
+        _idleLoadedUtc = nowUtc;
+        var wanted = Wanted;
+        _loadedFor = wanted;
+
+        try
+        {
+            Result<ArenaIdleData>? result = await FindCompanyAsync() is int companyId && wanted.ClientId is Guid clientId
+                ? await ArenaScreenService.GetIdleDataAsync(companyId, clientId, wanted.Period, wanted.ShowParties, nowUtc)
+                : null;
+
+            // A setting changed while this was loading: go again rather than show the old one's data.
+            if (wanted != Wanted)
+            {
+                _idleLoadedUtc = default;
+                return;
+            }
+
+            // A read that failed keeps what's already on the screen.
+            _idle = result?.Data ?? _idle ?? ArenaIdleData.Empty;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "The Arena screen for client {ClientId} couldn't load its Hall of Fame", wanted.ClientId);
+            _idle ??= ArenaIdleData.Empty;
+        }
+        finally
+        {
+            _loadingIdle = false;
+        }
+    }
+
+    // An unsaved dashboard in the designer has no company yet, so the person designing it stands in.
+    private async Task<int?> FindCompanyAsync() =>
+        CompanyId is > 0 ? CompanyId : (await _currentLocationContext.GetScopeAsync()).Data?.CompanyId;
+
+    // These three come from the hub's threads.
+    private void HandleStatusUpdated(LaserGameStatusDTO status)
+    {
+        if (status.ClientId == Widget.ClientId)
+        {
+            Post(() => _director.Apply(status, status.LastUpdateUtc));
+        }
+    }
+
+    private void HandleStatusRemoved(Guid clientId)
+    {
+        if (clientId == Widget.ClientId)
+        {
+            Post(() => _director.Disconnect());
+        }
+    }
+
+    private void HandleGameRecorded(Guid clientId)
+    {
+        if (clientId == Widget.ClientId)
+        {
+            Post(() => _idleLoadedUtc = default);
+        }
+    }
+
+    private void Post(Action change)
+    {
+        if (!_closed.IsCancellationRequested)
+        {
+            _ = InvokeAsync(change);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        StatusStore.OnStatusUpdated -= HandleStatusUpdated;
+        StatusStore.OnStatusRemoved -= HandleStatusRemoved;
+        StatusStore.OnGameRecorded -= HandleGameRecorded;
+        await _closed.CancelAsync();
+
+        if (_module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _module.InvokeVoidAsync("stop", _screen);
+            await _module.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException or ObjectDisposedException)
+        {
+        }
+    }
+}

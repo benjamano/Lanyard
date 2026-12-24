@@ -7,6 +7,7 @@ public class LaserGameStatusStore : ILaserGameStatusStore
 {
     public event Action<LaserGameStatusDTO>? OnStatusUpdated;
     public event Action<Guid>? OnGameRecorded;
+    public event Action<Guid>? OnStatusRemoved;
 
     private readonly ConcurrentDictionary<Guid, LaserGameStatusDTO> _statusByClientId = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _gameStartedUtcByClientId = new();
@@ -35,8 +36,13 @@ public class LaserGameStatusStore : ILaserGameStatusStore
 
     public void RemoveStatus(Guid clientId)
     {
-        _statusByClientId.TryRemove(clientId, out _);
+        bool removed = _statusByClientId.TryRemove(clientId, out _);
         _gameStartedUtcByClientId.TryRemove(clientId, out _);
+
+        if (removed)
+        {
+            OnStatusRemoved?.Invoke(clientId);
+        }
     }
 
     public void MarkGameStarted(Guid clientId, DateTime startedAtUtc)

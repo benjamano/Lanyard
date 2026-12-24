@@ -29,6 +29,10 @@
     padding: 0.5rem;
 }
 
+.dashboard-grid.fit-to-screen.is-whole-screen {
+    padding: 0;
+}
+
 .dashboard-grid-item {
     min-width: 0;
     min-height: 0;
