@@ -121,7 +121,7 @@ public static class KioskHealthEvaluator
 
         if (snapshot.PacketCaptureConfigured && !snapshot.PacketCaptureRunning)
         {
-            reasons.Add("Zone scoreboard capture stopped");
+            reasons.Add("Laser tag capture stopped");
         }
 
         if (snapshot.OfflineFallbackReady == false)

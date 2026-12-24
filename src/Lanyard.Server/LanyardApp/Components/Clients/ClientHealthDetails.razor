@@ -25,7 +25,7 @@ else
 
         @if (_selfTestLine != null)
         {
-            <p class="client-health-muted client-health-self-test">@_selfTestLine Run one with the Self-test button on the Kiosks page.</p>
+            <p class="client-health-muted client-health-self-test">@_selfTestLine Run one with Self-test@(Look.IsNew ? ", under More" : " on the Kiosks page").</p>
         }
 
         @if (KioskHealthDisplay.Details(_health, includeLastHeartbeat: false).Any())
@@ -65,7 +65,7 @@ else
                 <dt>Preferred audio device</dt>
                 <dd>@(_snapshot.PreferredAudioDevicePresent switch { null => "None set", true => "Connected", false => "Missing" })</dd>
 
-                <dt>Zone scoreboard capture</dt>
+                <dt>Laser tag capture</dt>
                 <dd>@(!_snapshot.PacketCaptureConfigured ? "Not used" : _snapshot.PacketCaptureRunning ? "Running" : "Stopped")</dd>
 
                 <dt>Projection windows open</dt>
@@ -88,6 +88,8 @@ else
 }
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public Guid ClientId { get; set; }
 

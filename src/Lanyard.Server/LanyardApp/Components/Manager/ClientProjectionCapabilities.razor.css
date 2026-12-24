@@ -76,3 +76,64 @@
         justify-content: space-between;
     }
 }
+
+/* The new look's card. */
+.screens-card ::deep .ly-card-header {
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--ly-border-subtle);
+}
+
+.screens-card ::deep .ly-card-actions { gap: 8px; }
+
+.screen-number {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-sm);
+    font-weight: 600;
+}
+
+.screen-row .ly-list-title,
+.screen-row .ly-list-meta {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.screen-actions {
+    display: flex;
+    flex: none;
+    gap: 4px;
+}
+
+.screen-identify {
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+@media (max-width: 767.98px) {
+    .screen-row {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .screen-row .ly-list-main { flex-basis: calc(100% - 60px); }
+
+    .screen-actions {
+        justify-content: space-between;
+        width: 100%;
+        padding-left: 44px;
+    }
+
+    .screen-actions ::deep .ly-btn { min-width: 44px; min-height: 44px; }
+
+    .screen-identify { padding-inline: 16px; }
+
+    /* The title over its two buttons, which don't fit beside it. */
+    .screens-card ::deep .ly-card-heading { width: 100%; }
+    .screens-card ::deep .ly-card-actions { margin: 0; }
+}
