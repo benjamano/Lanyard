@@ -1652,6 +1652,7 @@
       "In the demo, the request waiting on Shift requests can now be approved: it used to clash with a shift the person was already working.",
       "Lanyard says \"Sign in\" and \"Sign out\" everywhere, in place of a mix with \"Log in\" and \"Logout\".",
       "Confirmation messages are shorter (\"Role created.\", \"Saved.\"), and several explanatory notes on settings pages have moved to the help pages.",
+      "In the new look, My shifts has three tabs that fit on a phone, Shifts, Open shifts and Time off, instead of five you had to scroll sideways. Hours worked is a row at the top of Shifts, Availability is under Time off, and Open shifts shows how many shifts, swaps and offers you could answer.",
       "The dot on What's new that marks a release you haven't opened is easy to see on any company colour, in both looks. In the new look on a phone or tablet, so are your location's name and the pin beside it.",
       "A training course you leave part way opens where you left it, with the sections you had read still unlocked. It used to start again from the first section.",
       "A finished course opens as finished: the date and your score under its name, a Certificate button, every section unlocked for reading again, and your result where the quiz was.",
