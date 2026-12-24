@@ -1,0 +1,213 @@
+@using Lanyard.App.Components.Conditions
+@using Lanyard.Shared.Enum
+
+@* What sets a rule off: the kiosk, the trigger, then that trigger's own fields. Shared by the rule page
+   (TwoColumns) and the classic rule window. *@
+<div class="trigger-fields @(TwoColumns ? "is-two" : null)">
+    <FluentSelect Label="@(Form.IsClientOnlyALabel ? "Associated kiosk" : "Kiosk")"
+                  TOption="ClientConnectedDTO"
+                  TValue="string"
+                  Items="@Options.Clients"
+                  OptionText="@(c => c?.Name ?? string.Empty)"
+                  OptionValue="@(c => c?.Id.ToString())"
+                  Placeholder="Select kiosk"
+                  @bind-Value="Form.TriggerClientIdString" @bind-Value:after="NotifyAsync"
+                  Message="@(Checked && string.IsNullOrEmpty(Form.TriggerClientIdString) ? "Choose a kiosk." : null)"
+                  MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                  MessageState="MessageState.Error"
+                  Width="100%" />
+
+    <FluentSelect Label="Trigger"
+                  TOption="string"
+                  TValue="string"
+                  @bind-Value="Form.TriggerTypeString" @bind-Value:after="NotifyAsync"
+                  Width="100%">
+        <FluentOption Value="@AutomationTriggerType.GameStatusTransition.ToString()">Game status change</FluentOption>
+        <FluentOption Value="@AutomationTriggerType.ClientIdle.ToString()">Kiosk idle</FluentOption>
+        <FluentOption Value="@AutomationTriggerType.Scheduled.ToString()">Scheduled</FluentOption>
+        <FluentOption Value="@AutomationTriggerType.TimeRemainingBelow.ToString()">Time remaining drops below</FluentOption>
+        <FluentOption Value="@AutomationTriggerType.ScoreThreshold.ToString()">Score reaches</FluentOption>
+        <FluentOption Value="@AutomationTriggerType.GameEnded.ToString()">Game ends with a winner</FluentOption>
+        @if (Options.PartiesEnabled || Form.TriggerTypeString == AutomationTriggerType.PartyMilestone.ToString())
+        {
+            <FluentOption Value="@AutomationTriggerType.PartyMilestone.ToString()">Party time</FluentOption>
+        }
+    </FluentSelect>
+
+    @if (Form.TriggerTypeString == AutomationTriggerType.ClientIdle.ToString())
+    {
+        @* The game event means nothing for these types, so it isn't shown as though it did. *@
+        <FluentNumberInput TValue="int?"
+                           Label="Minutes idle"
+                           Min="1"
+                           Message="@(Checked && Form.IdleThresholdMinutes is not > 0 ? "Enter 1 minute or more." : null)"
+                           MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                           MessageState="MessageState.Error"
+                           Value="@Form.IdleThresholdMinutes"
+                           ValueChanged="@((int? minutes) => SetAsync(() => Form.IdleThresholdMinutes = minutes))"
+                           Width="100%" />
+    }
+    else if (Form.TriggerTypeString == AutomationTriggerType.Scheduled.ToString())
+    {
+        <AnyTimePicker @bind-Value="Form.ScheduledTimeOfDay" @bind-Value:after="NotifyAsync"
+                       Label="Time"
+                       Width="100%" />
+
+        @* No days picked means every day, and the label says so. *@
+        <DayChips Label="@(Form.ScheduledDays.Count == 0 ? "Days (every day)" : "Days")" Days="@Form.ScheduledDays" OnChanged="@OnChanged" />
+    }
+    else if (Form.TriggerTypeString == AutomationTriggerType.TimeRemainingBelow.ToString())
+    {
+        <FluentNumberInput TValue="int?"
+                           Label="Seconds remaining"
+                           Min="1"
+                           Message="@(Checked && Form.TimeRemainingSeconds is not > 0 ? "Enter 1 second or more." : null)"
+                           MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                           MessageState="MessageState.Error"
+                           Width="100%"
+                           Value="@Form.TimeRemainingSeconds"
+                           ValueChanged="@((int? seconds) => SetAsync(() => Form.TimeRemainingSeconds = seconds))" />
+    }
+    else if (Form.TriggerTypeString == AutomationTriggerType.ScoreThreshold.ToString())
+    {
+        <FluentNumberInput TValue="int?"
+                           Label="Score"
+                           Min="1"
+                           Message="@(Checked && Form.ScoreThreshold is not > 0 ? "Enter a score of 1 or more." : null)"
+                           MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                           MessageState="MessageState.Error"
+                           Width="100%"
+                           Value="@Form.ScoreThreshold"
+                           ValueChanged="@((int? score) => SetAsync(() => Form.ScoreThreshold = score))" />
+        <div class="trigger-pair">
+            <FluentSelect TOption="string"
+                          TValue="string"
+                          Label="Whose score"
+                          Width="100%"
+                          @bind-Value="Form.ScoreScopeString" @bind-Value:after="NotifyAsync">
+                <FluentOption Value="@AutomationScoreScope.AnyPlayer.ToString()">Any one player</FluentOption>
+                <FluentOption Value="@AutomationScoreScope.Team.ToString()">A team's total</FluentOption>
+            </FluentSelect>
+            <FluentSelect TOption="string"
+                          TValue="string"
+                          Label="Team"
+                          Width="100%"
+                          @bind-Value="Form.ScoreTeamString" @bind-Value:after="NotifyAsync">
+                <FluentOption Value="@(AutomationRuleForm.AnyTeam)">Any team</FluentOption>
+                <FluentOption Value="@Team.Red.ToString()">Red</FluentOption>
+                <FluentOption Value="@Team.Green.ToString()">Green</FluentOption>
+            </FluentSelect>
+        </div>
+    }
+    else if (Form.TriggerTypeString == AutomationTriggerType.PartyMilestone.ToString())
+    {
+        <FluentSelect TOption="Location"
+                      TValue="string"
+                      Label="Parties at"
+                      Placeholder="Select location"
+                      Width="100%"
+                      Items="@Options.Locations"
+                      OptionText="@(l => l?.Name ?? string.Empty)"
+                      OptionValue="@(l => l?.Id.ToString())"
+                      Message="@(Checked && Form.PartyLocationId is null ? "Choose a location." : null)"
+                      MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                      MessageState="MessageState.Error"
+                      Value="@Form.PartyLocationIdString"
+                      ValueChanged="@((string? id) => OnPartyLocationChange.InvokeAsync(id))" />
+        <div class="trigger-pair">
+            <FluentSelect TOption="string"
+                          TValue="string"
+                          Label="When"
+                          Width="100%"
+                          @bind-Value="Form.PartyMilestoneString" @bind-Value:after="NotifyAsync">
+                <FluentOption Value="@PartyMilestone.Start.ToString()">Party starts</FluentOption>
+                <FluentOption Value="@PartyMilestone.EatTime.ToString()">Eat time</FluentOption>
+                <FluentOption Value="@PartyMilestone.LaserTag.ToString()">Laser tag time</FluentOption>
+                <FluentOption Value="@PartyMilestone.End.ToString()">Party ends</FluentOption>
+            </FluentSelect>
+            <FluentNumberInput TValue="int?"
+                               Label="Minutes before"
+                               Min="0"
+                               Max="@PartyTriggerRules.MaxLeadMinutes"
+                               Width="100%"
+                               Value="@Form.PartyLeadMinutes"
+                               ValueChanged="@((int? minutes) => SetAsync(() => Form.PartyLeadMinutes = minutes))" />
+        </div>
+        <FluentTextInput Label="Room (optional)"
+                         Placeholder="Any room"
+                         Maxlength="100"
+                         Appearance="TextInputAppearance.Outline"
+                         Width="100%"
+                         @bind-Value="Form.PartyRoom" @bind-Value:after="NotifyAsync" />
+        @if (Options.RoomSuggestions.Count > 0)
+        {
+            <div class="room-chips" role="group" aria-label="Rooms used at this location">
+                @foreach (string room in Options.RoomSuggestions)
+                {
+                    <FluentButton Size="ButtonSize.Small"
+                                  Appearance="@(string.Equals(Form.PartyRoom?.Trim(), room, StringComparison.OrdinalIgnoreCase) ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                  OnClick="@(() => SetAsync(() => Form.PartyRoom = room))">@room</FluentButton>
+                }
+            </div>
+        }
+        @* A missing location is said under its own field. *@
+        @if (Checked && Form.PartyLocationId is not null && Form.PartyTriggerError is string partyError)
+        {
+            <div class="trigger-error" role="alert">@partyError</div>
+        }
+    }
+    else if (Form.TriggerTypeString == AutomationTriggerType.GameEnded.ToString())
+    {
+        <FluentSelect TOption="string"
+                      TValue="string"
+                      Label="Winning team"
+                      Width="100%"
+                      @bind-Value="Form.WinningTeamString" @bind-Value:after="NotifyAsync">
+            <FluentOption Value="@(AutomationRuleForm.AnyTeam)">Any team</FluentOption>
+            <FluentOption Value="@Team.Red.ToString()">Red</FluentOption>
+            <FluentOption Value="@Team.Green.ToString()">Green</FluentOption>
+        </FluentSelect>
+    }
+    else
+    {
+        <FluentSelect Label="Event"
+                      TOption="string"
+                      TValue="string"
+                      @bind-Value="Form.TriggerEventString" @bind-Value:after="NotifyAsync"
+                      Width="100%">
+            <FluentOption Value="@GameStatus.InGame.ToString()">Game starts</FluentOption>
+            <FluentOption Value="@GameStatus.NotStarted.ToString()">Game ends</FluentOption>
+        </FluentSelect>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required AutomationRuleForm Form { get; set; }
+
+    [Parameter, EditorRequired]
+    public required AutomationRuleOptions Options { get; set; }
+
+    // Set once Save (or Next) has been pressed, so nothing is marked wrong before there's been a
+    // chance to fill it in.
+    [Parameter]
+    public bool Checked { get; set; }
+
+    [Parameter]
+    public bool TwoColumns { get; set; }
+
+    // The parent changes the location, since the rooms offered come from its bookings.
+    [Parameter]
+    public EventCallback<string?> OnPartyLocationChange { get; set; }
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private Task NotifyAsync() => OnChanged.InvokeAsync();
+
+    private Task SetAsync(Action change)
+    {
+        change();
+        return OnChanged.InvokeAsync();
+    }
+}

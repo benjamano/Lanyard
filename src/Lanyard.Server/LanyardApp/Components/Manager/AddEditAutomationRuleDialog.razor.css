@@ -1,68 +1,6 @@
-.room-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: -6px;
-}
-
 .rule-error {
     font-size: 0.85rem;
     color: var(--colorStatusDangerForeground1);
-}
-
-/* Mobile first: pairs of fields stack, and sit side by side only once there's room for both. */
-.condition-fields {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 12px;
-    /* The rule details step's FluentStack aligns children to the start, which would otherwise
-       shrink this div to its content. */
-    width: 100%;
-}
-
-.condition-fields ::deep fluent-field,
-.condition-fields ::deep fluent-text-input {
-    width: 100%;
-    max-width: none;
-}
-
-@media (min-width: 600px) {
-    .condition-fields {
-        grid-template-columns: 1fr 1fr;
-    }
-}
-
-/* An action's fields: one full-width column on a phone, two or more where there's room. */
-.automation-action-fields {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    column-gap: 12px;
-    align-items: start;
-    min-width: 0;
-}
-
-.automation-action-fields > * {
-    min-width: 0;
-}
-
-.automation-action-fields ::deep fluent-field,
-.automation-action-fields ::deep fluent-dropdown,
-.automation-action-fields ::deep fluent-text-input {
-    width: 100%;
-    min-width: 0;
-    max-width: none;
-}
-
-@media (min-width: 600px) {
-    .automation-action-fields {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-/* The "carry on where it left off" tick box gets a line of its own, so its long label doesn't
-   wrap inside one column. */
-.automation-music-resume {
-    grid-column: 1 / -1;
 }
 
 /* An action: its fields on the left; the remove button stays on the right, level with the first
@@ -103,8 +41,7 @@ body:has(.ly-shell) .automation-action-remove {
         min-height: 44px;
     }
 
-    .automation-action-add ::deep fluent-button,
-    .room-chips ::deep fluent-button {
+    .automation-action-add ::deep fluent-button {
         min-height: 44px;
     }
 }

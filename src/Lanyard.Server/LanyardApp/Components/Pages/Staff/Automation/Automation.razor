@@ -9,6 +9,7 @@
 @using Microsoft.EntityFrameworkCore
 @using System.Text.Json
 @using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Automation
 @using Lanyard.App.Components.Manager
 
 @inject IAutomationRuleService _ruleService
@@ -28,7 +29,7 @@
         <Title>Automation</Title>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Automation" />
-            <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="OpenAddRuleDialogAsync">New rule</LyButton>
+            <LyButton Variant="LyVariant.Primary" Icon="plus" Href="/automation/new">New rule</LyButton>
         </Actions>
     </LyPageHeader>
 
@@ -48,7 +49,7 @@
             {
                 <LyEmptyState Icon="workflow" Title="No rules yet">
                     <Actions>
-                        <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="OpenAddRuleDialogAsync">New rule</LyButton>
+                        <LyButton Variant="LyVariant.Primary" Icon="plus" Href="/automation/new">New rule</LyButton>
                     </Actions>
                 </LyEmptyState>
             }
@@ -78,7 +79,7 @@
                                           OnClick="@(() => TestRuleAsync(rule))" />
                                 <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="pencil"
                                           Title="Edit rule" AriaLabel="@($"Edit {rule.Name}")"
-                                          OnClick="@(() => OpenEditRuleDialogAsync(rule))" />
+                                          Href="@($"/automation/{rule.Id}")" />
                                 <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="copy"
                                           Title="Duplicate rule" AriaLabel="@($"Duplicate {rule.Name}")"
                                           Disabled="@(_duplicatingRuleId != null)"
@@ -484,6 +485,7 @@ else
         }
     }
 
+    // The classic look's window; the new look has a page for a rule (AutomationRuleEditor).
     private async Task OpenAddRuleDialogAsync()
     {
         DialogResult result = await _dialogService.ShowDialogAsync<AddEditAutomationRuleDialog>(options =>
@@ -532,9 +534,15 @@ else
                 return;
             }
 
+            // Straight into the copy, so it can be renamed and changed before it's switched on.
+            if (Look.IsNew)
+            {
+                _navigationManager.NavigateTo($"/automation/{copy.Id}");
+                return;
+            }
+
             await LoadRulesAsync();
 
-            // Straight into the copy, so it can be renamed and changed before it's switched on.
             AutomationRule? reloaded = _rules.FirstOrDefault(r => r.Id == copy.Id);
 
             if (reloaded != null)
@@ -555,60 +563,18 @@ else
             return;
         }
 
-        Result<List<AutomationActionDescription>> described = await _ruleService.DescribeActionsAsync(rule.Id);
-
-        if (!described.IsSuccess || described.Data is not List<AutomationActionDescription> descriptions)
-        {
-            _toastService.ShowError(described.Error ?? "Couldn't read the rule's actions.");
-            return;
-        }
-
-        DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmAutomationTestRunDialog>(options =>
-        {
-            options.Width = "560px";
-            options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmAutomationTestRunDialog.Rule), rule);
-            options.Parameters.Add(nameof(ConfirmAutomationTestRunDialog.KioskName), GetClientName(rule.TriggerClientId));
-            options.Parameters.Add(nameof(ConfirmAutomationTestRunDialog.EngineEnabled), _engineEnabled);
-            options.Parameters.Add(nameof(ConfirmAutomationTestRunDialog.Actions), descriptions);
-        });
-
-        if (confirm.Cancelled || confirm.Value is not bool checkConditions)
-        {
-            return;
-        }
-
-        _testingRuleId = rule.Id;
-        StateHasChanged();
-
-        try
-        {
-            Result<AutomationTestRunResult> result = await _ruleService.TestRunRuleAsync(rule.Id, checkConditions);
-
-            await LoadExecutionsAsync();
-
-            if (!result.IsSuccess || result.Data is not AutomationTestRunResult run)
+        await AutomationTestRun.RunAsync(rule, GetClientName(rule.TriggerClientId), _engineEnabled,
+            _ruleService, _dialogService, _toastService, async running =>
             {
-                _toastService.ShowError(result.Error ?? "The test couldn't run.");
-                return;
-            }
+                _testingRuleId = running ? rule.Id : null;
 
-            _testingRuleId = null;
-            StateHasChanged();
+                if (!running)
+                {
+                    await LoadExecutionsAsync();
+                }
 
-            await _dialogService.ShowDialogAsync<AutomationTestRunResultDialog>(options =>
-            {
-                options.Width = "560px";
-                options.Modal = true;
-                options.Parameters.Add(nameof(AutomationTestRunResultDialog.RuleName), rule.Name);
-                options.Parameters.Add(nameof(AutomationTestRunResultDialog.Result), run);
-                options.Parameters.Add(nameof(AutomationTestRunResultDialog.Descriptions), descriptions);
+                StateHasChanged();
             });
-        }
-        finally
-        {
-            _testingRuleId = null;
-        }
     }
 
     private async Task ConfirmDeleteRuleAsync(AutomationRule rule)
