@@ -236,6 +236,12 @@ body:has(.ly-shell) {
     box-shadow: var(--ly-focus);
 }
 
+/* A dropdown's own border already shows it has the keyboard; the button inside it doesn't need a
+   second ring. */
+:where(body:has(.ly-shell)) fluent-dropdown button[role="combobox"]:focus-visible {
+    box-shadow: none;
+}
+
 :where(body:has(.ly-shell)) :is(h1, h2, h3, h4) {
     font-weight: 600;
     letter-spacing: -0.018em;
@@ -476,6 +482,8 @@ body:has(.ly-shell) fluent-dialog [slot="title"] > .fluent-stack-horizontal > sv
     display: none;
 }
 
+/* The slot itself as well as a heading in it: a dialog given only a title has plain text there. */
+body:has(.ly-shell) fluent-dialog-body > [slot="title"],
 body:has(.ly-shell) fluent-dialog [slot="title"] :is(h1, h2, h3, h4, fluent-text) {
     margin: 0;
     font-family: var(--ly-font-display);
@@ -488,6 +496,11 @@ body:has(.ly-shell) fluent-dialog [slot="title"] :is(h1, h2, h3, h4, fluent-text
 
 body:has(.ly-shell) fluent-dialog-body::part(content) {
     color: var(--ly-text-2);
+}
+
+/* A name with no spaces in it wraps where the dialog ends. */
+body:has(.ly-shell) fluent-dialog-body {
+    overflow-wrap: anywhere;
 }
 
 /* One footer for every dialog: the buttons sit in a row at the right, at their own width, with the
@@ -528,8 +541,9 @@ body:has(.ly-shell) fluent-dialog-body:not(:has(> [slot="action"] *))::part(acti
 
 /* ...and its Save / Cancel row lines up with every other dialog's footer. */
 body:has(.ly-shell) fluent-dialog form .fluent-stack-horizontal:has(> fluent-button[type="submit"]) {
-    /* FluentStack writes its alignment as an inline style. */
+    /* FluentStack writes its alignment and gap as an inline style. */
     justify-content: flex-end !important;
+    gap: 8px !important;
     margin-top: 16px;
 }
 
@@ -562,6 +576,14 @@ body:has(.ly-shell) fluent-dialog fluent-field.my-3-o {
     margin-bottom: 14px;
 }
 
+/* The choices in one group sit together; the space goes after the group. */
+body:has(.ly-shell) fluent-dialog fluent-radio-group fluent-field.my-3-o { margin-bottom: 0; }
+body:has(.ly-shell) fluent-dialog fluent-radio-group { gap: 4px 16px; margin: 0; }
+
+/* A menu is as wide as its longest item. Fluent puts the text of an item with no icon in a 20px
+   column, so it never counted towards the width and was cut off. */
+body:has(.ly-shell) fluent-menu-item[data-indent="0"] { grid-template-columns: auto; }
+
 @media (max-width: 767.98px) {
     body:has(.ly-shell) fluent-dialog::part(dialog) {
         width: 100vw !important;
@@ -578,11 +600,87 @@ body:has(.ly-shell) fluent-dialog fluent-field.my-3-o {
         max-height: calc(92dvh - env(safe-area-inset-bottom));
     }
 
-    /* On a phone the footer buttons share the width and are tall enough to tap. */
-    body:has(.ly-shell) fluent-dialog-body > [slot="action"] > fluent-button,
+    /* On a phone the footer buttons share the width and are tall enough to tap, however deep the
+       dialog has them. A label never breaks onto a second line: when the buttons don't fit on one
+       row, the last one goes underneath. */
+    body:has(.ly-shell) fluent-dialog-body > [slot="action"] :is(fluent-button, a),
     body:has(.ly-shell) fluent-dialog form .fluent-stack-horizontal:has(> fluent-button[type="submit"]) > fluent-button {
         flex: 1 1 0;
+        min-width: max-content;
         min-height: 44px;
+    }
+
+    body:has(.ly-shell) fluent-dialog-body > [slot="action"] :is(div, .fluent-stack-horizontal):has(> fluent-button) {
+        display: flex;
+        flex: 1 1 100%;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        width: 100%;
+    }
+
+    body:has(.ly-shell) fluent-dialog-body > [slot="action"] a { justify-content: center; }
+
+    /* Everything else you can press in a dialog. Buttons that are part of a field or a message bar
+       keep the size of the thing they are in. */
+    body:has(.ly-shell) fluent-dialog-body > :not([slot]) fluent-button:not(:is(fluent-text-input, fluent-message-bar, fluent-calendar) *) {
+        min-height: 44px;
+    }
+
+    body:has(.ly-shell) fluent-dialog-body > :not([slot]) fluent-button[icon-only]:not(:is(fluent-text-input, fluent-message-bar, fluent-calendar) *) {
+        min-width: 44px;
+    }
+
+    /* A tick box, switch or radio: the whole row takes the tap, label included. */
+    body:has(.ly-shell) fluent-dialog fluent-field.my-3-o:has(> :is(fluent-checkbox, fluent-switch, fluent-radio)) {
+        align-items: center;
+        min-height: 44px;
+        margin-block: 0;
+    }
+
+    body:has(.ly-shell) fluent-dialog fluent-field:has(> :is(fluent-checkbox, fluent-switch, fluent-radio)) > label {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}
+
+/* A slider's step marks run together into a dashed line when the steps are small. */
+body:has(.ly-shell) fluent-slider::part(track-container)::after { background-image: none; }
+
+/* The main button of a dialog that removes or deletes something. */
+body:has(.ly-shell) fluent-button.danger-button {
+    border-color: transparent;
+    background-color: var(--ly-danger);
+    color: #fff;
+}
+
+body:has(.ly-shell) fluent-button.danger-button:hover {
+    background-color: color-mix(in oklab, var(--ly-danger) 88%, black);
+}
+
+body:has(.ly-shell) fluent-button.danger-button:active {
+    background-color: color-mix(in oklab, var(--ly-danger) 78%, black);
+}
+
+/* Toasts are Fluent's own. Its card has no edge in the dark, and its close button is small. */
+body:has(.ly-shell) fluent-toast-b::part(dialog) {
+    border-color: var(--ly-border-strong);
+}
+
+@media (pointer: coarse) {
+    body:has(.ly-shell) fluent-toast-b > fluent-button[slot="action"] {
+        min-width: 44px;
+        min-height: 44px;
+        margin: -10px -10px -10px 0;
+    }
+}
+
+/* Nearly instant and not "none": the toast is taken off the page when its leaving animation ends. */
+@media (prefers-reduced-motion: reduce) {
+    fluent-toast-b::part(dialog) {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0s !important;
+        transition: none !important;
     }
 }
 
@@ -942,7 +1040,7 @@ body:has(.ly-shell) .fluent-data-grid td {
     border-radius: var(--ly-r-full);
     background: var(--ly-accent);
     color: var(--ly-on-accent);
-    font-size: 11px;
+    font-size: var(--ly-text-xs);
     font-weight: 620;
     font-variant-numeric: tabular-nums;
     line-height: 1;
@@ -995,7 +1093,7 @@ body[data-theme="dark"] .ly-avatar {
     background: var(--ly-surface);
     color: var(--ly-text-3);
     font-family: var(--ly-font);
-    font-size: 11px;
+    font-size: var(--ly-text-xs);
     font-weight: 550;
     line-height: 1;
 }
@@ -1104,7 +1202,7 @@ body[data-theme="dark"] .ly-avatar {
     box-shadow: 0 0 0 3px var(--ly-accent-ring);
 }
 
-.ly-field--invalid .ly-input { border-color: var(--ly-danger); }
+.ly-field--invalid :is(.ly-input, .ly-select) { border-color: var(--ly-danger); }
 
 .ly-select {
     padding-right: 36px;
@@ -1243,6 +1341,52 @@ body[data-theme="dark"] .ly-avatar {
     .ly-segmented--fill { max-width: none; }
 }
 
+/* A view switch (list or calendar): one bordered box, icons only on a phone. */
+.ly-segmented--outlined {
+    padding: 0;
+    gap: 0;
+    border-color: var(--ly-border-strong);
+    background: var(--ly-surface);
+    overflow: hidden;
+}
+
+.ly-segmented.ly-segmented--outlined button {
+    justify-content: center;
+    height: 32px;
+    border-radius: 0;
+    color: var(--ly-text-3);
+}
+
+.ly-segmented--outlined button + button { border-left: 1px solid var(--ly-border-strong); }
+
+.ly-segmented.ly-segmented--outlined button[aria-pressed="true"] {
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text);
+    box-shadow: none;
+}
+
+.ly-segmented--outlined button:focus-visible {
+    outline: 2px solid var(--ly-accent-text);
+    outline-offset: -2px;
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+    .ly-segmented.ly-segmented--outlined button { height: 42px; min-width: 44px; }
+}
+
+@media (max-width: 767.98px) {
+    .ly-segmented.ly-segmented--outlined button { padding: 0; }
+
+    .ly-segmented-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 .ly-tabs {
     display: flex;
     gap: 20px;
@@ -1284,9 +1428,10 @@ body[data-theme="dark"] .ly-avatar {
 
 /* Page header ------------------------------------------------------------------------------ */
 
+/* The actions sit on the title's row, whether or not there is a line under the title. */
 .ly-page-header {
     display: flex;
-    align-items: flex-end;
+    align-items: flex-start;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 16px 24px;
@@ -1316,6 +1461,11 @@ body[data-theme="dark"] .ly-avatar {
     color: var(--ly-text);
 }
 
+/* Something beside the title, such as a badge: it follows the last word, but isn't in the heading. */
+.ly-page-title-row { font-size: var(--ly-text-3xl); line-height: 1.15; text-wrap: balance; }
+.ly-page-title-row > .ly-page-title { display: inline; }
+.ly-page-title-aside { display: inline-flex; margin-left: 6px; vertical-align: middle; }
+
 .ly-page-description {
     margin: 8px 0 0;
     max-width: 62ch;
@@ -1330,8 +1480,12 @@ body[data-theme="dark"] .ly-avatar {
 }
 
 @media (max-width: 767.98px) {
-    .ly-page-title { font-size: var(--ly-text-2xl); }
+    .ly-page-title,
+    .ly-page-title-row { font-size: var(--ly-text-2xl); }
     .ly-page-header { margin-bottom: 20px; }
+
+    /* When the buttons wrap, the main one comes first rather than alone on a second row. */
+    .ly-page-actions .ly-btn--primary { order: -1; }
 }
 
 .ly-section-title {
@@ -1386,10 +1540,9 @@ body[data-theme="dark"] .ly-avatar {
 
 .ly-stat-hint {
     font-size: var(--ly-text-xs);
+    line-height: 1.35;
     color: var(--ly-text-3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 /* Empty state ------------------------------------------------------------------------------- */
@@ -1728,7 +1881,7 @@ button.ly-list-row {
 
 .ly-datetile-weekday,
 .ly-datetile-month {
-    font-size: 11px;
+    font-size: var(--ly-text-xs);
     font-weight: 500;
     color: var(--ly-text-3);
 }
@@ -2021,7 +2174,7 @@ html:has(.ly-shell--bare) { scroll-behavior: auto; }
     display: flex;
     gap: 12px;
     padding: 6px 8px 0;
-    font-size: 11px;
+    font-size: var(--ly-text-xs);
 }
 
 .ly-sidebar-legal a {
@@ -2166,8 +2319,9 @@ html:has(.ly-shell--bare) { scroll-behavior: auto; }
     .ly-sidebar-close { display: inline-flex; margin-left: auto; }
 
     /* Finger-sized rows. */
-    .ly-sidebar .ly-nav-link { height: 40px; }
-    .ly-sidebar .ly-nav-children .ly-nav-link { height: 38px; }
+    .ly-sidebar .ly-nav-link,
+    .ly-sidebar .ly-nav-children .ly-nav-link { height: 44px; }
+    .ly-sidebar-close { min-width: 44px; min-height: 44px; }
 
     .ly-shell[data-drawer="open"] .ly-sidebar {
         transform: none;
@@ -2191,6 +2345,16 @@ html:has(.ly-shell--bare) { scroll-behavior: auto; }
 @media (max-width: 767.98px) {
     .ly-main { padding-bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom)); }
     .ly-content { padding-bottom: 80px; }
+
+    /* Chat is the whole screen on a phone, not a card on one. */
+    .ly-content:has(.chat-page) { padding-top: 0; padding-left: 0; padding-right: 0; }
+
+    /* A location picker has a set width beside other controls; on a phone it has the row to itself. */
+    .ly-content fluent-field:is([style*="width: 280px"], [style*="width: 320px"]):has(> fluent-dropdown) { width: 100% !important; }
+
+    /* The tab bar has a Menu button, so the one in the header isn't needed as well. */
+    .ly-shell:has(.ly-tabbar) .ly-topbar-menu { display: none; }
+    .ly-shell:has(.ly-tabbar) .ly-topbar { padding-left: max(12px, var(--ly-safe-left)); }
 
     .ly-tabbar {
         position: fixed;
@@ -2219,7 +2383,7 @@ html:has(.ly-shell--bare) { scroll-behavior: auto; }
         background: none;
         color: var(--ly-text-2);
         font: inherit;
-        font-size: 11px;
+        font-size: var(--ly-text-xs);
         font-weight: 520;
         text-decoration: none;
         cursor: pointer;
@@ -2260,8 +2424,8 @@ html:has(.ly-shell--bare) { scroll-behavior: auto; }
 }
 
 /* Two things can already be along the bottom, and the toast goes above them, not over them: a save
-   bar that is following the screen, and the Music page's small player. */
-.ly-main:has(.ly-savebar.is-sticky) .ly-undo-region,
+   bar (saveBarPlace.js says when one is really down there), and the Music page's small player. */
+.ly-main[data-savebar="low"] .ly-undo-region,
 .ly-main:has(.music-compact-bar.is-visible) .ly-undo-region { bottom: 88px; }
 
 .ly-undo {
@@ -2358,9 +2522,9 @@ html:has(.ly-shell--bare) { scroll-behavior: auto; }
 }
 
 @media (pointer: coarse) {
-    .ly-undo { min-height: 48px; }
+    .ly-undo { min-height: 52px; padding-block: 4px; }
     .ly-undo-btn,
-    .ly-reconnect-btn { height: 36px; padding: 0 16px; }
+    .ly-reconnect-btn { height: 44px; padding: 0 16px; }
 
     /* No Ctrl+Z to tell a screen reader about on a phone. */
     .ly-undo-hint { display: none; }
@@ -2374,7 +2538,7 @@ html:has(.ly-shell--bare) { scroll-behavior: auto; }
     }
 
     /* A save bar wraps onto two lines at this width. */
-    .ly-main:has(.ly-savebar.is-sticky) .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 108px); }
+    .ly-main[data-savebar="low"] .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 108px); }
     .ly-main:has(.music-compact-bar.is-visible) .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 82px); }
 }
 
@@ -2621,8 +2785,24 @@ html.lanyard-ios-app .ly-content::-webkit-scrollbar { display: none; }
 
 .ly-palette-footer span { display: inline-flex; align-items: center; gap: 6px; }
 
+/* In place of the Esc key on a phone, which has none. */
+.ly-palette-close {
+    display: none;
+    align-items: center;
+    height: 44px;
+    margin-right: -8px;
+    padding: 0 8px;
+    border: 0;
+    background: none;
+    color: var(--ly-accent-text);
+    font: inherit;
+    font-weight: 550;
+    cursor: pointer;
+}
+
 .ly-palette-empty {
     padding: 40px 16px;
+    overflow-wrap: anywhere;
     text-align: center;
     color: var(--ly-text-3);
     font-size: var(--ly-text-sm);
@@ -2631,7 +2811,11 @@ html.lanyard-ios-app .ly-content::-webkit-scrollbar { display: none; }
 @media (max-width: 767.98px) {
     .ly-palette-scrim { padding: calc(8px + var(--ly-safe-top)) 8px 8px; }
     .ly-palette { max-height: 80dvh; }
-    .ly-palette-footer { display: none; }
+    .ly-palette-footer,
+    .ly-palette-search .ly-kbd,
+    .ly-palette-enter { display: none; }
+    .ly-palette-item { height: 44px; }
+    .ly-palette-close { display: inline-flex; }
 }
 
 /* 8. Utilities -------------------------------------------------------------------------------- */
@@ -2730,7 +2914,7 @@ body:not([data-theme="dark"]) .ly-only-dark { display: none; }
         align-items: center;
         gap: 3px;
         max-width: 100%;
-        font-size: 11px;
+        font-size: var(--ly-text-xs);
         font-weight: 500;
         color: var(--ly-text-3);
         overflow: hidden;

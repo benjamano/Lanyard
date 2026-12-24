@@ -38,7 +38,7 @@ public static class KioskSelfTestCatalogue
         [SelfTestCheckKeys.GroupDisplays] = "Screens",
     };
 
-    private const string RestartHint = "Restart the kiosk from the Clients page (Restart, then Restart Lanyard client). If it happens again, send the kiosk's log from Diagnostics.";
+    private const string RestartHint = "Restart the kiosk from the Kiosks page (Restart, then Restart Lanyard client). If it happens again, send the kiosk's log from Diagnostics.";
 
     // Hints by key and code. A code that can turn up for any key (a crash, a time-out) is matched
     // without a key; see Hint().
@@ -73,7 +73,7 @@ public static class KioskSelfTestCatalogue
 
         [(SelfTestCheckKeys.WebView2Runtime, SelfTestCodes.Missing)] = "Install the Evergreen WebView2 Runtime from Microsoft, then restart the kiosk.",
         [(SelfTestCheckKeys.WebView2Runtime, SelfTestCodes.Outdated)] = "Run Windows Update, or reinstall the Evergreen WebView2 Runtime from Microsoft.",
-        [(SelfTestCheckKeys.WebView2Windows, SelfTestCodes.WindowNotLoaded)] = "Use Screens on the Clients page to see what's showing, then restart the kiosk.",
+        [(SelfTestCheckKeys.WebView2Windows, SelfTestCodes.WindowNotLoaded)] = "Use Screens on the Kiosks page to see what's showing, then restart the kiosk.",
         [(SelfTestCheckKeys.DisplaysList, SelfTestCodes.NoDisplays)] = "Check the screens are switched on and their cables are plugged into the PC, then restart the kiosk.",
         [(SelfTestCheckKeys.WebView2Windows, SelfTestCodes.ShowingOffline)] = "The kiosk lost the server and is showing its offline copy. Check the PC's internet connection; it switches back on its own.",
     };

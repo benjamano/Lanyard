@@ -69,7 +69,7 @@ public static class AutomationActionDescriptions
         {
             Guid id = target.References.FirstOrDefault(r => r.Kind == kind).Id;
 
-            return id == Guid.Empty ? fallback : $"'{nameOf(kind, id) ?? "a deleted " + AutomationActionTargets.Describe(kind)}'";
+            return id == Guid.Empty ? fallback : $"“{nameOf(kind, id) ?? "a deleted " + AutomationActionTargets.Describe(kind)}”";
         }
 
         string what = actionType switch
@@ -81,18 +81,18 @@ public static class AutomationActionDescriptions
                     : "Play the music",
 
             AutomationActionTypes.StartProjectionProgram =>
-                $"Start projection program {Named(AutomationActionTargetKind.ProjectionProgram, "(none chosen)")}",
+                $"Start show {Named(AutomationActionTargetKind.ProjectionProgram, "(none chosen)")}",
 
-            AutomationActionTypes.StopProjectionProgram => "Stop the projection program",
+            AutomationActionTypes.StopProjectionProgram => "Stop the show",
 
             AutomationActionTypes.ProjectionProgramControl => (operation ?? ProjectionProgramControlActionExecutor.Start) switch
             {
-                ProjectionProgramControlActionExecutor.Start => $"Start projection program {Named(AutomationActionTargetKind.ProjectionProgram, "(none chosen)")}",
-                ProjectionProgramControlActionExecutor.Stop => "Stop the projection program",
-                ProjectionProgramControlActionExecutor.Pause => "Pause the projection program",
-                ProjectionProgramControlActionExecutor.Resume => "Resume the projection program",
-                ProjectionProgramControlActionExecutor.SkipToNext => "Skip to the next projection step",
-                ProjectionProgramControlActionExecutor.SkipToPrevious => "Go back a projection step",
+                ProjectionProgramControlActionExecutor.Start => $"Start show {Named(AutomationActionTargetKind.ProjectionProgram, "(none chosen)")}",
+                ProjectionProgramControlActionExecutor.Stop => "Stop the show",
+                ProjectionProgramControlActionExecutor.Pause => "Pause the show",
+                ProjectionProgramControlActionExecutor.Resume => "Resume the show",
+                ProjectionProgramControlActionExecutor.SkipToNext => "Skip to the next scene",
+                ProjectionProgramControlActionExecutor.SkipToPrevious => "Go back a scene",
                 _ => $"Projection: {operation}"
             },
 

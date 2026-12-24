@@ -45,3 +45,41 @@
     color: var(--ly-text-2);
     font-size: 0.8125rem;
 }
+
+.roles-new ::deep .roles-list-empty {
+    margin: 0;
+    padding: 12px 0;
+    color: var(--ly-text-2);
+}
+
+.roles-new ::deep .user-roles-user { max-width: 320px; }
+
+/* The roles somebody has beside the ones they could be given, one above the other on a phone. */
+.roles-new ::deep .user-roles-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 24px 32px;
+    margin-top: 20px;
+}
+
+.roles-new ::deep .user-roles-column {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.roles-new ::deep .user-roles-heading {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+@media (max-width: 767.98px) {
+    .roles-new ::deep .user-roles-user { max-width: none; }
+
+    .roles-new ::deep .roles-list .ly-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}

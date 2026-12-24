@@ -12,25 +12,19 @@
 <PageTitle>Checklists</PageTitle>
 
 <div class="my-checklists">
-    <div class="my-checklists-header">
-        <div class="my-checklists-heading">
-            @if (Look.IsNew)
-            {
-                <h1 class="ly-page-title">Today's checklists</h1>
-            }
-            else
-            {
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Today's checklists</FluentText>
-            }
-            @if (day is not null)
-            {
-                <FluentText Class="my-checklists-sub">@day.LocationName · @day.VenueDate.ToString("dddd d MMMM", RotaFormat.Uk)</FluentText>
-            }
-        </div>
-        @if (Look.IsNew && day is { Runs.Count: > 0 })
+    @if (Look.IsNew)
+    {
+        <LyPageHeader Summary="@(day is null ? null : $"{day.LocationName}, {day.VenueDate.ToString("dddd d MMMM", RotaFormat.Uk)}")">
+            <Title>Today's checklists</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Checklists" />
+            </Actions>
+        </LyPageHeader>
+
+        @if (day is { Runs.Count: > 0 })
         {
-            @* Preview look: a ring round the λ fills as checklists are finished; when the last one
-               is done it closes and the λ settles once. *@
+            @* A ring round the λ fills as checklists are finished; when the last one is done it closes
+               and the λ settles once. *@
             <div class="checklists-progress @(AllDone ? "is-done" : null) @(justFinished ? "just-finished" : null)">
                 <span class="checklists-ring" aria-hidden="true">
                     <svg viewBox="0 0 44 44">
@@ -44,8 +38,20 @@
                 </span>
             </div>
         }
-        <HelpButton AreaKey="@HelpRegistry.Checklists" />
-    </div>
+    }
+    else
+    {
+        <div class="my-checklists-header">
+            <div class="my-checklists-heading">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Today's checklists</FluentText>
+                @if (day is not null)
+                {
+                    <FluentText Class="my-checklists-sub">@day.LocationName, @day.VenueDate.ToString("dddd d MMMM", RotaFormat.Uk)</FluentText>
+                }
+            </div>
+            <HelpButton AreaKey="@HelpRegistry.Checklists" />
+        </div>
+    }
 
     <div class="my-checklists-live" role="status" aria-live="polite">@announcement</div>
 
@@ -60,22 +66,27 @@
             <FluentText>Loading...</FluentText>
         </FluentStack>
     }
+    else if (day.Runs.Count == 0 && Look.IsNew)
+    {
+        <LyCard>
+            <LyEmptyState Icon="list-checks" Title="@($"No checklists at {day.LocationName} today")" />
+        </LyCard>
+    }
     else if (day.Runs.Count == 0)
     {
         <FluentCard Height="auto">
-            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
-                <FluentText Weight="TextWeight.Semibold">No checklists today</FluentText>
-                <FluentText>There's nothing to tick off at @day.LocationName today.</FluentText>
-            </FluentStack>
+            <FluentText>No checklists at @day.LocationName today</FluentText>
         </FluentCard>
     }
     else
     {
-        @foreach (ChecklistRunView run in day.Runs)
-        {
-            <ChecklistRunCard @key="run.RunId" Run="@run" CurrentUserId="@userId" Interactive="true" CanUndoAnyone="@canUndoAnyone"
-                              OnTick="@TickAsync" OnUndo="@UndoAsync" />
-        }
+        <div class="my-checklists-runs">
+            @foreach (ChecklistRunView run in day.Runs)
+            {
+                <ChecklistRunCard @key="run.RunId" Run="@run" CurrentUserId="@userId" Interactive="true" CanUndoAnyone="@canUndoAnyone"
+                                  OnTick="@TickAsync" OnUndo="@UndoAsync" />
+            }
+        </div>
     }
 </div>
 

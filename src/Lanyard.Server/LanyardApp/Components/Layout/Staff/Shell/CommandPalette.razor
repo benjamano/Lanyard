@@ -17,6 +17,7 @@
                        aria-activedescendant="@(Results.Count > 0 ? ItemId(_selected) : null)"
                        @onkeydown="OnKeyDownAsync" />
                 <LyKbd>Esc</LyKbd>
+                <button type="button" class="ly-palette-close" @onclick="CloseAsync">Cancel</button>
             </div>
 
             <div class="ly-palette-results" id="ly-palette-results" role="listbox" aria-label="Results">
@@ -47,7 +48,7 @@
                             }
                             @if (index == _selected)
                             {
-                                <LyIcon Name="corner-down-left" Size="14" />
+                                <span class="ly-palette-enter"><LyIcon Name="corner-down-left" Size="14" /></span>
                             }
                         </button>
                     }
@@ -55,8 +56,11 @@
             </div>
 
             <div class="ly-palette-footer" aria-hidden="true">
-                <span><LyKbd>↑</LyKbd><LyKbd>↓</LyKbd> to move</span>
-                <span><LyKbd>↵</LyKbd> to open</span>
+                @if (Results.Count > 0)
+                {
+                    <span><LyKbd>↑</LyKbd><LyKbd>↓</LyKbd> to move</span>
+                    <span><LyKbd>↵</LyKbd> to open</span>
+                }
                 <span><LyKbd>Esc</LyKbd> to close</span>
             </div>
         </div>
@@ -127,7 +131,7 @@
 
         yield return new PaletteEntry("Help", null, "circle-question-mark", "Pages", () => Go("/help"), "help guide how");
         yield return new PaletteEntry("Account settings", null, "circle-user", "Pages", () => Go("/account/manage"), "account profile password passkey home screen");
-        yield return new PaletteEntry("What's new", null, "sparkles", "Pages", () => Go("/whats-new"), "release notes changes");
+        yield return new PaletteEntry("What's new", null, "gift", "Pages", () => Go("/whats-new"), "release notes changes");
 
         yield return new PaletteEntry("Switch light or dark theme", null, "moon", "Actions",
             () => OnToggleTheme.InvokeAsync(), "theme dark light mode appearance");

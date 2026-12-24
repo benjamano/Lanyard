@@ -7,7 +7,7 @@
         {
             RotaHolidayDay holiday = View.HolidayOn(day);
             <div class="month-day-header @DayClasses(day) @HolidayClass(holiday)" role="columnheader"
-                 title="@(RotaHolidayRules.Describe(holiday) is string about ? $"{day.DayLabel()} · {about}" : day.DayLabel())">
+                 title="@(RotaHolidayRules.Describe(holiday) is string about ? $"{day.DayLabel()}: {about}" : day.DayLabel())">
                 <span class="month-day-name">@day.ToString("ddd", RotaDisplayExtensions.Uk)[..2]</span>
                 <span class="month-day-number">@day.Day</span>
                 @if (!holiday.IsOrdinary)

@@ -65,9 +65,10 @@
 
 /* Real buttons with aria-pressed, 44px so a thumb can hit them. */
 .day-chip {
-    min-width: 44px;
+    /* One width for all seven, whatever the day's name. */
+    width: 56px;
     min-height: 44px;
-    padding: 0 10px;
+    padding: 0;
     border-radius: 22px;
     border: 1px solid var(--colorNeutralStroke1);
     background: var(--colorNeutralBackground1);
@@ -90,7 +91,7 @@
 .day-presets {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 8px;
 }
 
 .editor-pair {
@@ -181,7 +182,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 2px;
+    gap: 4px;
     flex-shrink: 0;
 }
 
@@ -224,13 +225,29 @@ html[data-look="new"] .editor-section {
     scroll-margin-top: 64px;
 }
 
+/* The list already sits in the Tasks card, so it has no box of its own. */
+html[data-look="new"] .task-list {
+    border: 0;
+    border-radius: 0;
+}
+
+html[data-look="new"] .task-item {
+    padding-inline: 0;
+    border-bottom-color: var(--ly-border-subtle);
+}
+
+html[data-look="new"] .task-item:last-child { padding-bottom: 0; }
+
 /* The jump row undoes the content area's 12px; this page adds 8px of its own. */
 .checklist-editor ::deep .ly-section-nav { margin-inline: -20px; }
 
 /* On a phone the seven days share one row evenly instead of wrapping Sat and Sun underneath. */
 @media (max-width: 767.98px) {
     .day-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-    .day-chip { min-width: 0; padding: 0; }
+    .day-chip { width: auto; min-width: 0; }
+    .day-presets ::deep fluent-button { min-height: 44px; }
+    .task-actions { gap: 8px; }
+    .task-actions ::deep fluent-button { min-width: 44px; min-height: 44px; }
 }
 
 /* The narrowest phones (320px): seven chips are about 30px each, so a slightly smaller label. */

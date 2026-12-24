@@ -7,19 +7,15 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
             <FluentIcon Value="@(new Icons.Regular.Size20.Clock())" />
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Opening hours</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Opening hours for @Content.Name</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         <div class="opening-hours">
-            <FluentText>
-                When @Content.Name is open, in UK time. Add more than one set of hours to a day if you close in between. Automation rules can use these to only run during, or outside, opening hours.
-            </FluentText>
-
             @if (_days is null)
             {
                 <LyLoading Shape="LySkeletonShape.Fields" Count="4">
-                    <div class="opening-hours-hint">Loading...</div>
+                    <div class="opening-hours-hint">Loading…</div>
                 </LyLoading>
             }
             else
@@ -54,6 +50,7 @@
                                 <div class="opening-hours-remove">
                                     <FluentButton IconStart="@(new Icons.Regular.Size20.Dismiss())"
                                                   Title="Remove these hours"
+                                                  aria-label="@($"Remove these hours on {capturedDay.Day}")"
                                                   OnClick="@(() => capturedDay.Windows.Remove(capturedWindow))" />
                                 </div>
                             </div>
@@ -66,7 +63,7 @@
 
                         @if (Problem is { } problem && problem.Day == capturedDay.Day)
                         {
-                            <FluentText Color="Color.Error">@problem.Message</FluentText>
+                            <div class="opening-hours-error" role="alert">@problem.Message</div>
                         }
                     </div>
                 }
@@ -76,7 +73,7 @@
     <ActionTemplate>
         <FluentButton Appearance="ButtonAppearance.Primary"
                       Loading="@_isSaving"
-                      Disabled="@(_days is null || Problem is not null)"
+                      Disabled="@(_days is null)"
                       OnClick="SaveAsync">
             Save
         </FluentButton>
@@ -124,7 +121,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError(result.Error ?? "Failed to load opening hours.");
+            _toastService.ShowError(result.Error ?? "Couldn't load the opening hours.");
             await Dialog.CancelAsync();
             return;
         }
@@ -150,6 +147,12 @@
 
     private async Task SaveAsync()
     {
+        // Already said under the day it's about.
+        if (Problem is not null)
+        {
+            return;
+        }
+
         _isSaving = true;
 
         Result<bool> result = await _openingHoursService.SaveOpeningHoursAsync(Content.Id, ToWindows());
@@ -161,7 +164,7 @@
         }
         else
         {
-            _toastService.ShowError(result.Error ?? "Failed to save opening hours.");
+            _toastService.ShowError(result.Error ?? "Couldn't save the opening hours.");
             _isSaving = false;
         }
     }

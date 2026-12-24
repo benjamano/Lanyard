@@ -6,7 +6,7 @@
     <TitleTemplate>
         <div class="file-preview-title">
             <span class="file-preview-name" title="@Current.FileName">@Current.FileName</span>
-            <span class="file-preview-meta">@Current.TypeName · @FileTypeInfo.FormatSize(Current.FileSize)@(Files.Count > 1 ? $" · {_index + 1} of {Files.Count}" : "")</span>
+            <span class="file-preview-meta">@Current.TypeName, @FileTypeInfo.FormatSize(Current.FileSize)@(Files.Count > 1 ? $", {_index + 1} of {Files.Count}" : "")</span>
         </div>
     </TitleTemplate>
     <ChildContent>
@@ -54,13 +54,11 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="4" HorizontalAlignment="HorizontalAlignment.End">
-            @* A plain link: Blazor leaves an <a download> alone, where it would route a Fluent anchor button. *@
-            <a class="files-link-button is-primary" href="@FileBrowserFormat.DownloadUrl(Current.Id)" download="@Current.FileName">
-                <FluentIcon Value="@(new Icons.Regular.Size20.ArrowDownload())" Color="Color.Default" /> Download
-            </a>
-            <FluentButton OnClick="() => Dialog.CancelAsync()">Close</FluentButton>
-        </FluentStack>
+        @* A plain link: Blazor leaves an <a download> alone, where it would route a Fluent anchor button. *@
+        <a class="files-link-button is-primary" href="@FileBrowserFormat.DownloadUrl(Current.Id)" download="@Current.FileName">
+            <FluentIcon Value="@(new Icons.Regular.Size20.ArrowDownload())" Color="Color.Default" /> Download
+        </a>
+        <FluentButton OnClick="() => Dialog.CancelAsync()">Close</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

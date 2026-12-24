@@ -24,9 +24,11 @@
             <LySegmented TValue="bool" Options="@WhenOptions" Value="@past" ValueChanged="@SetPastAsync" AriaLabel="Which parties to show" />
             @if (locationOptions.Count > 1)
             {
-                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="280px" />
+                <div class="location-select">
+                    <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                                  AriaLabel="Location" Title="Location" Width="100%" />
+                </div>
             }
             <FluentSelect TOption="PaymentFilterOption" TValue="string" Items="@NewLookPaymentFilters" OptionText="@(x => x.Name)"
                           OptionValue="@(x => x.Key)" @bind-Value="paymentFilter" AriaLabel="Payment" Title="Payment" Width="170px" />
@@ -78,9 +80,27 @@
     }
     else if (!Visible.Any())
     {
-        <FluentCard Height="auto">
-            <FluentText>@EmptyText</FluentText>
-        </FluentCard>
+        @if (Look.IsNew)
+        {
+            @if (NothingBooked)
+            {
+                <LyEmptyState Icon="party-popper" Title="@EmptyTitle">
+                    <Actions>
+                        <LyButton Icon="plus" Href="@NewPartyHref">Book a party</LyButton>
+                    </Actions>
+                </LyEmptyState>
+            }
+            else
+            {
+                <LyEmptyState Icon="party-popper" Title="@EmptyTitle" />
+            }
+        }
+        else
+        {
+            <FluentCard Height="auto">
+                <FluentText>@EmptyTitle</FluentText>
+            </FluentCard>
+        }
     }
     else
     {
@@ -97,7 +117,7 @@
                         </span>
                         <span class="parties-day-text">
                             <span class="parties-day-name">@(day.Key == today ? "Today" : day.Key == today.AddDays(1) ? "Tomorrow" : day.Key.ToString("dddd", RotaFormat.Uk))</span>
-                            <span class="parties-day-date">@day.Key.ToString("d MMMM yyyy", RotaFormat.Uk) · @(day.Count() == 1 ? "1 party" : $"{day.Count()} parties")</span>
+                            <span class="parties-day-date">@day.Key.ToString("d MMMM yyyy", RotaFormat.Uk), @(day.Count() == 1 ? "1 party" : $"{day.Count()} parties")</span>
                         </span>
                     </h2>
                 }
@@ -119,8 +139,8 @@
                            href="@($"/manage/parties/{party.Id}")">
                             <div class="party-card-top">
                                 <div>
-                                    <div class="party-child">@(party.IsPrivateHire ? $"Private hire · {party.ContactName}" : party.ChildLabel())</div>
-                                    <div class="party-when">@party.TimeRange()@(party.HireKind is PrivateHireKind kind ? $" · {kind.Label()}" : party.PartyType.Length > 0 ? $" · {party.PartyType}" : string.Empty)</div>
+                                    <div class="party-child">@(party.IsPrivateHire ? $"Private hire: {party.ContactName}" : party.ChildLabel())</div>
+                                    <div class="party-when">@party.TimeRange()@(party.HireKind is PrivateHireKind kind ? $", {kind.Label()}" : party.PartyType.Length > 0 ? $", {party.PartyType}" : string.Empty)</div>
                                 </div>
                                 @if (Look.IsNew)
                                 {
@@ -159,7 +179,7 @@
                             </div>
 
                             <div class="party-facts">
-                                <span>@party.ExpectedChildren @(party.IsPrivateHire ? (party.ExpectedChildren == 1 ? "guest" : "guests") : party.ExpectedChildren == 1 ? "child" : "children")@(party.ExpectedAdults is int adults ? $" · {adults} {(adults == 1 ? "adult" : "adults")}" : string.Empty)</span>
+                                <span>@party.ExpectedChildren @(party.IsPrivateHire ? (party.ExpectedChildren == 1 ? "guest" : "guests") : party.ExpectedChildren == 1 ? "child" : "children")@(party.ExpectedAdults is int adults ? $", {adults} {(adults == 1 ? "adult" : "adults")}" : string.Empty)</span>
                                 @if (party.Room is not null)
                                 {
                                     <span>@party.Room</span>
@@ -234,7 +254,8 @@
     {
         get
         {
-            if (bookings is null)
+            // An empty list says so itself.
+            if (bookings is null || bookings.Count == 0)
             {
                 return null;
             }
@@ -297,9 +318,10 @@
         }
     }
 
-    private string EmptyText => past
-        ? "No past parties match."
-        : paymentFilter == "all" ? "No parties booked yet. Use \"Book a party\" to add one." : "No upcoming parties match.";
+    private bool NothingBooked => !past && paymentFilter == "all";
+
+    private string EmptyTitle => NothingBooked ? "No parties booked"
+        : paymentFilter != "all" ? "No parties match" : "No past parties";
 
     protected override async Task OnInitializedAsync()
     {

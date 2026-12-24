@@ -18,12 +18,12 @@ public static class RotaDisplayExtensions
 
     public static string TimeRange(this Shift shift) => RotaFormat.TimeRange(shift.StartUtc, shift.EndUtc);
 
-    // "Sat 3 Oct · 09:00–17:00 · Supervisor": one shift in a sentence, for requests and swaps.
+    // "Sat 3 Oct, 09:00–17:00, Supervisor": one shift in a sentence, for requests and swaps.
     public static string Describe(this Shift shift)
     {
-        string text = $"{shift.LocalDate().DayLabel()} · {shift.TimeRange()}";
+        string text = $"{shift.LocalDate().DayLabel()}, {shift.TimeRange()}";
 
-        return shift.StaffPosition?.Name is { Length: > 0 } position ? $"{text} · {position}" : text;
+        return shift.StaffPosition?.Name is { Length: > 0 } position ? $"{text}, {position}" : text;
     }
 
     // "09–17", "09:30–17" - for the month grid's narrow cells.
@@ -63,6 +63,23 @@ public static class RotaDisplayExtensions
         TimeOffStatus.Approved => BadgeColor.Success,
         TimeOffStatus.Rejected => BadgeColor.Danger,
         _ => BadgeColor.Subtle
+    };
+
+    // Where someone's own clocked time has got to.
+    public static string StatusLabel(this TimeEntry entry) => entry switch
+    {
+        { IsOpen: true } => "On the clock",
+        { IsApproved: true } => "Approved",
+        { NeedsReview: true } => "Being checked",
+        _ => "Waiting for approval"
+    };
+
+    public static BadgeColor StatusColor(this TimeEntry entry) => entry switch
+    {
+        { IsOpen: true } => BadgeColor.Informative,
+        { IsApproved: true } => BadgeColor.Success,
+        { NeedsReview: true } => BadgeColor.Warning,
+        _ => BadgeColor.Brand
     };
 
     // "18 days left of 28 (2026/27)", "Unlimited", "No allowance set".

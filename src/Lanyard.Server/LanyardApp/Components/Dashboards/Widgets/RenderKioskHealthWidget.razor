@@ -15,7 +15,7 @@
     <div class="kiosk-health-body">
         <div class="kiosk-health-header">
             <span class="kiosk-health-title">@(Widget.Title ?? "Kiosk health")</span>
-            <span class="kiosk-health-count">@(_onlineCount) / @(_totalCount) online</span>
+            <span class="kiosk-health-count">@_onlineCount of @_totalCount online</span>
         </div>
 
         @if (_displayedClients.Count == 0)
@@ -176,12 +176,12 @@
         switch (health?.Status)
         {
             case KioskHealthStatus.Healthy:
-                return "healthy";
+                return "Healthy";
             case KioskHealthStatus.Degraded:
                 return string.Join(", ", health.Reasons);
             case KioskHealthStatus.Unresponsive:
             case KioskHealthStatus.Offline:
-                string silent = $"{KioskHealthDisplay.Label(health.Status).ToLowerInvariant()}, last heartbeat {KioskHealthDisplay.Ago(health.SinceLastHeartbeat ?? TimeSpan.Zero)}";
+                string silent = $"{KioskHealthDisplay.Label(health.Status)}, last heartbeat {KioskHealthDisplay.Ago(health.SinceLastHeartbeat ?? TimeSpan.Zero)}";
 
                 // Tells staff whether the screens are likely still showing something.
                 return KioskHealthDisplay.ShouldBePlayingOffline(health) ? $"{silent}, screens should be playing their offline copy" : silent;
@@ -189,7 +189,7 @@
 
         if (client.IsCurrentlyConnected)
         {
-            return "online";
+            return "Online";
         }
 
         DateTime? lastSeen = client.LastDisconnectDate;
@@ -201,7 +201,7 @@
 
         if (lastSeen is not DateTime seenAt)
         {
-            return "never connected";
+            return "Never connected";
         }
 
         TimeSpan elapsed = DateTime.UtcNow - seenAt;
@@ -211,7 +211,7 @@
             elapsed = TimeSpan.Zero;
         }
 
-        return $"last seen {elapsed.Humanize(precision: 1, minUnit: Humanizer.Localisation.TimeUnit.Second)} ago";
+        return $"Last seen {elapsed.Humanize(precision: 1, minUnit: Humanizer.Localisation.TimeUnit.Second)} ago";
     }
 
     public void Dispose()

@@ -12,13 +12,14 @@
     gap: 12px;
 }
 
-.availability-dialog-dates ::deep fluent-datepicker,
-.availability-dialog-dates ::deep .fluent-datepicker {
-    width: 100%;
-}
-
 .availability-dialog-hint {
     margin-top: -6px;
     font-size: 0.8rem;
     color: var(--colorNeutralForeground3);
+}
+
+.availability-dialog-error {
+    margin-top: -6px;
+    font-size: 0.85rem;
+    color: var(--colorPaletteRedForeground1);
 }

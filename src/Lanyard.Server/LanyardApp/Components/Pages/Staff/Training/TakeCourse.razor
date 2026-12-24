@@ -5,6 +5,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using Lanyard.Application.Services.Training
 @using Lanyard.Infrastructure.DTO.Training
+@using Lanyard.Infrastructure.Enum
 
 @inject ICourseAssignmentService _courseAssignmentService
 @inject ILogger<TakeCourse> _logger
@@ -26,9 +27,8 @@ else if (Look.IsNew)
             <LyIcon Name="chevron-left" Size="16" />
             My training
         </a>
-        <LyPageHeader>
+        <LyPageHeader Summary="@(IsCompleted ? CompletedSummary : null)" TitleAside="DueBadge">
             <Title>@assignment.Course!.Name</Title>
-            <Description>@CourseSummary</Description>
             <Actions>
                 @if (IsCompleted)
                 {
@@ -43,8 +43,7 @@ else if (Look.IsNew)
                                  StartStepIndex="resume.StartStepIndex" ReadStepIndexes="resume.ReadStepIndexes"
                                  CompletedContent="@(IsCompleted ? CompletedContent : null)"
                                  GradeQuizAsync="GradeAsync" OnPassed="ShowCompletedDialogAsync"
-                                 OnSectionTransition="HandleSectionTransition"
-                                 ShowWalkthrough="showWalkthrough" OnWalkthroughFinished="HandleWalkthroughFinishedAsync" />
+                                 OnSectionTransition="HandleSectionTransition" />
         </div>
     </div>
 }
@@ -64,8 +63,7 @@ else
                              StartStepIndex="resume.StartStepIndex" ReadStepIndexes="resume.ReadStepIndexes"
                              CompletedContent="@(IsCompleted ? CompletedContent : null)"
                              GradeQuizAsync="GradeAsync" OnPassed="ShowCompletedDialogAsync"
-                             OnSectionTransition="HandleSectionTransition"
-                             ShowWalkthrough="showWalkthrough" OnWalkthroughFinished="HandleWalkthroughFinishedAsync" />
+                             OnSectionTransition="HandleSectionTransition" />
     </FluentCard>
 }
 
@@ -74,43 +72,6 @@ else
     public Guid AssignmentId { get; set; }
 
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
-
-    // "3 sections, then a 5-question quiz. Pass mark 80%. Due 13 Dec." under the preview look's title.
-    private string CourseSummary
-    {
-        get
-        {
-            // A finished course says so, in place of what there is to do.
-            if (assignment!.CompletedDate is not null)
-            {
-                return CompletedSummary;
-            }
-
-            Course course = assignment!.Course!;
-            List<string> parts = [];
-            int sections = course.Sections.Count;
-            int questions = course.Questions.Count;
-
-            if (sections > 0)
-            {
-                parts.Add(sections == 1 ? "1 section" : $"{sections} sections");
-            }
-
-            if (questions > 0)
-            {
-                parts.Add($"a {questions}-question quiz, pass mark {course.PassMarkPercent}%");
-            }
-
-            string summary = parts.Count == 0 ? string.Empty : string.Join(", then ", parts) + ".";
-
-            if (assignment.DueDate is DateTime due && assignment.CompletedDate is null)
-            {
-                summary = $"{summary} Due {due:d MMM yyyy}.".Trim();
-            }
-
-            return summary.Length > 0 ? char.ToUpperInvariant(summary[0]) + summary[1..] : summary;
-        }
-    }
 
     private CourseAssignment? assignment;
 
@@ -132,15 +93,34 @@ else
         }
     }
 
+    // When it's due, beside the title. Nothing once it's finished, or with no due date.
+    private RenderFragment? DueBadge
+    {
+        get
+        {
+            if (IsCompleted || assignment?.DueDate is not DateTime due)
+            {
+                return null;
+            }
+
+            DateOnly today = RotaTime.Today(DateTime.UtcNow);
+            DateOnly dueDay = DateOnly.FromDateTime(due);
+
+            return @<LyBadge Tone="@(dueDay < today ? LyTone.Danger : LyTone.Neutral)">@TrainingDueText.Badge(dueDay, today)</LyBadge>;
+        }
+    }
+
     // The last step of a finished course: the result in place of the quiz.
     private RenderFragment CompletedContent => __builder =>
     {
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
             <FluentText Weight="TextWeight.Semibold">@CompletedSummary</FluentText>
-            <div>
+            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalGap="8px" Wrap="true">
+                <FluentButton Appearance="ButtonAppearance.Primary" Class="course-done-button"
+                              OnClick="@(() => _navigationManager.NavigateTo("/training"))">Back to My training</FluentButton>
                 <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
-                              OnClick="DownloadCertificate">Download certificate</FluentButton>
-            </div>
+                              Class="course-done-button" OnClick="DownloadCertificate">Download certificate</FluentButton>
+            </FluentStack>
         </FluentStack>
     };
 
@@ -149,11 +129,10 @@ else
         // forceLoad so the browser handles the PDF response as a download.
         _navigationManager.NavigateTo($"api/training/assignments/{AssignmentId}/certificate", forceLoad: true);
     }
+
     private bool isLoading;
     private string currentUserId = string.Empty;
     private CourseWizardRunner? runnerRef;
-    private bool showWalkthrough;
-    private bool walkthroughRecorded;
 
     protected override async Task OnInitializedAsync()
     {
@@ -163,7 +142,7 @@ else
 
         if (!currentUserResult.IsSuccess || currentUserResult.Data is null)
         {
-            _toastService.ShowError("Could not determine the current user.");
+            _toastService.ShowError("Couldn't determine the current user.");
             isLoading = false;
             _navigationManager.NavigateTo("/training");
             return;
@@ -175,7 +154,7 @@ else
 
         if (!startResult.IsSuccess)
         {
-            _toastService.ShowError($"Failed to open training: {startResult.Error}");
+            _toastService.ShowError($"Couldn't open training: {startResult.Error}");
             isLoading = false;
             _navigationManager.NavigateTo("/training");
             return;
@@ -185,7 +164,7 @@ else
 
         if (!loadResult.IsSuccess || loadResult.Data is null)
         {
-            _toastService.ShowError($"Failed to load training: {loadResult.Error}");
+            _toastService.ShowError($"Couldn't load training: {loadResult.Error}");
             isLoading = false;
             _navigationManager.NavigateTo("/training");
             return;
@@ -212,40 +191,24 @@ else
             }
         }
 
-        // Not being able to check is no reason to block the course - just don't start the tour.
-        Result<bool> walkthroughResult = await _courseAssignmentService.ShouldShowCourseWalkthroughAsync(currentUserId);
-
-        if (walkthroughResult.IsSuccess)
-        {
-            showWalkthrough = walkthroughResult.Data;
-            walkthroughRecorded = !walkthroughResult.Data;
-        }
-        else
-        {
-            _logger.LogWarning("Could not check the course walkthrough for {UserId}: {Error}", currentUserId, walkthroughResult.Error);
-            walkthroughRecorded = true;
-        }
-
         isLoading = false;
     }
 
-    // Finishing or skipping both count: the tour stops starting by itself after the first time.
-    // Replays from How this works don't write anything.
-    private async Task HandleWalkthroughFinishedAsync()
+    // The page behind the "Course completed" window becomes the finished course: the date and score
+    // under the title, and the result with its certificate where the quiz was.
+    private async Task ShowAsCompletedAsync()
     {
-        if (walkthroughRecorded)
+        Result<CourseAssignment> reloaded = await _courseAssignmentService.GetAssignmentAsync(AssignmentId, currentUserId);
+
+        if (!reloaded.IsSuccess || reloaded.Data is null)
         {
+            _logger.LogWarning("Could not reload the finished course {AssignmentId}: {Error}", AssignmentId, reloaded.Error);
             return;
         }
 
-        walkthroughRecorded = true;
-
-        Result<bool> result = await _courseAssignmentService.MarkCourseWalkthroughCompletedAsync(currentUserId);
-
-        if (!result.IsSuccess)
-        {
-            _logger.LogWarning("Could not save the course walkthrough for {UserId}: {Error}", currentUserId, result.Error);
-        }
+        assignment!.CompletedDate = reloaded.Data.CompletedDate;
+        assignment.Attempts = reloaded.Data.Attempts;
+        StateHasChanged();
     }
 
     private Task _pendingSectionTransition = Task.CompletedTask;
@@ -299,7 +262,7 @@ else
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to submit quiz: {result.Error}");
+            _toastService.ShowError($"Couldn't submit quiz: {result.Error}");
             return null;
         }
 
@@ -308,6 +271,8 @@ else
 
     private async Task ShowCompletedDialogAsync(QuizGradeResult result)
     {
+        await ShowAsCompletedAsync();
+
         await _dialogService.ShowDialogAsync<CourseCompletedDialog>(options =>
         {
             options.Header.Title = "Course completed";

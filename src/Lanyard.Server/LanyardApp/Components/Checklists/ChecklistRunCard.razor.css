@@ -231,13 +231,13 @@ html[data-look="new"] .run-progress progress {
     height: 6px;
     border: 0;
     border-radius: var(--ly-r-full);
-    background: var(--ly-surface-sunken);
+    background: var(--ly-border);
     appearance: none;
     overflow: hidden;
 }
 
 html[data-look="new"] .run-progress progress::-webkit-progress-bar {
-    background: var(--ly-surface-sunken);
+    background: var(--ly-border);
     border-radius: var(--ly-r-full);
 }
 
@@ -259,8 +259,26 @@ html[data-look="new"] .run-item {
     border-bottom-color: var(--ly-border-subtle);
 }
 
+/* Drawn here rather than by the browser, whose empty box is a solid grey square in dark mode and
+   looks ticked at a glance. Empty is an outline; only a ticked box is filled. */
 html[data-look="new"] .run-check {
-    accent-color: var(--ly-accent);
+    appearance: none;
+    border: 1.5px solid var(--ly-text-3);
+    border-radius: var(--ly-r-sm);
+    background: transparent center / 20px no-repeat;
+}
+
+html[data-look="new"] .run-check:checked {
+    border-color: var(--ly-accent);
+    background-color: var(--ly-accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+html[data-look="new"] .run-check:disabled { opacity: 0.55; }
+
+html[data-look="new"] .run-check:focus-visible {
+    outline: none;
+    box-shadow: var(--ly-focus);
 }
 
 html[data-look="new"] .run-item-title {

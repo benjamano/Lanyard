@@ -23,6 +23,11 @@
     max-width: 110px;
 }
 
+.bulk-error {
+    color: var(--colorPaletteRedForeground1);
+    font-size: 0.85rem;
+}
+
 .bulk-positions {
     display: flex;
     flex-direction: column;

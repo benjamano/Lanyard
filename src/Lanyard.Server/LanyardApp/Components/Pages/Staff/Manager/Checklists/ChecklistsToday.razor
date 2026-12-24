@@ -48,7 +48,7 @@
         <div class="today-heading">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Checklists today</FluentText>
             <FluentText Class="today-intro">
-                What has been ticked, by whom and when, and what was missed. <a href="@SetupLink">Set up checklists</a>.
+                <a href="@SetupLink">Set up checklists</a>
             </FluentText>
         </div>
         <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="today" />
@@ -95,7 +95,10 @@
     }
     else
     {
-        <FluentText Weight="TextWeight.Semibold" Class="today-day-title">@DayTitle</FluentText>
+        @if (!Look.IsNew)
+        {
+            <FluentText Weight="TextWeight.Semibold" Class="today-day-title">@DayTitle</FluentText>
+        }
 
         @if (board.Runs.Count == 0 && Look.IsNew)
         {
@@ -133,7 +136,7 @@
         }
         else if (history.Count == 0)
         {
-            <FluentText Class="today-intro">No checklists have run here yet.</FluentText>
+            <FluentText Class="today-intro">No checklists have run here yet</FluentText>
         }
         else
         {

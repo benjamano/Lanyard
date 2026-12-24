@@ -4,26 +4,20 @@
     gap: 10px;
 }
 
-.entry-dialog ::deep .entry-hint {
-    color: var(--colorNeutralForeground3);
-    font-size: 0.85rem;
-}
-
 .entry-times {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    gap: 6px 12px;
 }
 
-.entry-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-    flex-wrap: wrap;
-    width: 100%;
+/* The total sits right under the two times it comes from. */
+.entry-dialog .entry-times ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
 }
 
-.entry-actions ::deep .entry-remove {
-    margin-right: auto;
+.entry-total {
+    grid-column: 1 / -1;
+    color: var(--colorNeutralForeground3);
+    font-size: 0.85rem;
 }

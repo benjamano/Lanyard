@@ -22,10 +22,6 @@
     min-width: 0;
 }
 
-.checklists-page ::deep .checklists-intro {
-    color: var(--colorNeutralForeground3);
-}
-
 .checklists-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -96,7 +92,7 @@
 .checklist-meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 8px;
+    gap: 4px 16px;
     color: var(--colorNeutralForeground3);
     font-size: 0.9rem;
 }
@@ -158,6 +154,12 @@
 .ck-wrap {
     white-space: normal;
     overflow-wrap: anywhere;
+}
+
+.ck-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
 }
 
 .ck-actions {

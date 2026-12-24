@@ -65,16 +65,16 @@
                         {
                             Announcement current = item;
                             <li @key="current.Id" class="ly-list-row ann-row @(IsExpired(current) ? "is-expired" : null)">
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title">@current.Title</span>
+                                    <span class="ly-list-meta">
+                                        @(current.Location == null ? "Unassigned" : current.Location.GetDisplayName()), posted @current.CreateDate.ToLocalTime().ToString("d MMM yyyy")
+                                    </span>
+                                </span>
                                 @if (current.IsPinned)
                                 {
                                     <LyIcon Name="star" Size="16" Class="ann-pin" Label="Pinned" />
                                 }
-                                <span class="ly-list-main">
-                                    <span class="ly-list-title">@current.Title</span>
-                                    <span class="ly-list-meta">
-                                        @(current.Location == null ? "Unassigned" : current.Location.GetDisplayName()) · Posted @current.CreateDate.ToLocalTime().ToString("d MMM yyyy")
-                                    </span>
-                                </span>
                                 @if (IsExpired(current))
                                 {
                                     <LyBadge>Expired</LyBadge>
@@ -164,7 +164,7 @@ else
 
         @* Same reasoning as the Courses grid: five columns don't fit a phone, so the grid keeps a
            workable minimum width and the page scrolls it sideways rather than clipping buttons. *@
-        <div style="overflow-x: auto;">
+        <div class="ann-grid-scroll">
             <FluentDataGrid ShowHover="true" Items="@_announcements.AsQueryable()"
                             GridTemplateColumns="2fr 1fr 1fr 1fr 240px"
                             Class="w-100" Style="min-width: 860px;" RowSize="@DataGridRowSize.Medium">
@@ -343,7 +343,7 @@ else
         }
         else
         {
-            _toastService.ShowError(result.Error ?? "Failed to load announcements.");
+            _toastService.ShowError(result.Error ?? "Couldn't load announcements.");
         }
 
         _isLoading = false;
@@ -390,7 +390,7 @@ else
 
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Are you sure?";
+            options.Header.Title = "Delete announcement";
             options.Width = "500px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.DisplayName), announcement.Title);
@@ -405,13 +405,13 @@ else
 
         if (deleteResult.IsSuccess)
         {
-            _toastService.ShowSuccess("Announcement deleted.");
+            _toastService.ShowSuccess($"Deleted “{announcement.Title}”.");
 
             await LoadAnnouncementsAsync();
         }
         else
         {
-            _toastService.ShowError(deleteResult.Error ?? "Delete failed.");
+            _toastService.ShowError(deleteResult.Error ?? "Couldn't delete the announcement.");
         }
     }
 

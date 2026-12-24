@@ -93,11 +93,6 @@
 .widget-palette-description {
     font-size: var(--fontSizeBase200);
     color: var(--colorNeutralForeground3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
 }
 
 .widget-palette ::deep .widget-palette-grip,

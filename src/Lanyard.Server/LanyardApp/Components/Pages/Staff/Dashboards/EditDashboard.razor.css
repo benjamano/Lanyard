@@ -46,6 +46,10 @@
     overflow: hidden;
 }
 
+.designer-preview-note {
+    margin-left: 8px;
+}
+
 .designer-unsaved-dot {
     flex: 0 0 auto;
     width: 8px;

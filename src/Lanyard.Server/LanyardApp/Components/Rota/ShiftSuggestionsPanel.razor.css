@@ -9,7 +9,6 @@
     min-width: 0;
 }
 
-::deep .suggestions-intro,
 ::deep .suggestions-empty {
     font-size: 0.85rem;
     color: var(--colorNeutralForeground3);

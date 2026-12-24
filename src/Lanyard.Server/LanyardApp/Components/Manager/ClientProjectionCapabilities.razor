@@ -4,47 +4,46 @@
 
 @if (ClientId != null)
 {
-    <section class="client-projection-identify" aria-label="Identify this kiosk's screens">
-        <FluentText>
-            Not sure which screen is which? Identify displays shows each screen's number, name, resolution and program on the screen itself for a few seconds.
-        </FluentText>
-        <IdentifyDisplaysButton ClientId="@ClientId" ClientName="@ClientName" IsConnected="@IsConnected" ShowLabel="true" ShowResults="true" />
-    </section>
-
-    <FluentStack Orientation="@Orientation.Horizontal" HorizontalAlignment="@HorizontalAlignment.Right" VerticalAlignment="@VerticalAlignment.Center" Margin="@Margin.Bottom2">
+    <div class="projection-tools">
         <FluentButton IconStart="new Icons.Regular.Size20.Add()" OnClick="OpenAddProjectionDialog">Add projection</FluentButton>
-    </FluentStack>
+        <IdentifyDisplaysButton ClientId="@ClientId" ClientName="@ClientName" IsConnected="@IsConnected" ShowLabel="true" ShowResults="true" />
+    </div>
 
-    <FluentStack>
-        <div class="client-projection-grid-wrapper">
-            <FluentDataGrid ShowHover="true" Items="@projectionSettings.OrderBy(x => x.DisplayIndex).AsQueryable()" GridTemplateColumns="1fr 1.4fr 1.2fr 1fr 0.6fr" Style="width: 100%;">
-                <ChildContent>
-                    <TemplateColumn Title="Screen">
-                        @DisplayIdentifyRules.ScreenTitle(context.DisplayIndex)
-                    </TemplateColumn>
-                    <PropertyColumn Property="x => x.ProjectionProgram!.Name" Title="Usual show" />
-                    <TemplateColumn Title="Schedule">
-                        <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.CalendarClock())"
-                                      OnClick="@(() => OpenScheduleAsync(context))">
-                            @(context.ScheduleSlots.Count(s => s.IsActive) is int n && n > 0 ? $"{n} {(n == 1 ? "time" : "times")}" : "Set times")
+    @* Rows rather than a FluentDataGrid: its fixed columns ran off the side of a phone. *@
+    @if (!projectionSettings.Any())
+    {
+        <p class="projection-empty">Nothing is set to play on this kiosk's screens yet.</p>
+    }
+    else
+    {
+        <ul class="projection-list">
+            @foreach (ClientProjectionSettings settings in projectionSettings.OrderBy(x => x.DisplayIndex))
+            {
+                string screen = DisplayIdentifyRules.ScreenTitle(settings.DisplayIndex);
+
+                <li class="projection-row" @key="settings.Id">
+                    <div class="projection-text">
+                        <span class="projection-screen">@screen</span>
+                        <span class="projection-show">@(settings.ProjectionProgram?.Name ?? "No show chosen")</span>
+                        @if (settings.Width > 0 && settings.Height > 0)
+                        {
+                            <span class="projection-size">@settings.Width × @settings.Height px</span>
+                        }
+                    </div>
+                    <div class="projection-actions">
+                        <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.CalendarClock())"
+                                      aria-label="@($"Schedule for {screen}")"
+                                      OnClick="@(() => OpenScheduleAsync(settings))">
+                            @ScheduleLabel(settings)
                         </FluentButton>
-                    </TemplateColumn>
-                    <TemplateColumn Title="Size">
-                        @context.Width x @context.Height px
-                    </TemplateColumn>
-                    <TemplateColumn Title="Delete">
-                        <FluentIcon Value="@(new Icons.Regular.Size20.BinRecycle())" OnClick="() => DeleteClientProjectionSettings(context.Id)"></FluentIcon>
-                    </TemplateColumn>
-                </ChildContent>
-                <LoadingContent>
-                    Loading...
-                </LoadingContent>
-                <EmptyContent>
-                    Nothing is set to play on this kiosk's screens yet.
-                </EmptyContent>
-            </FluentDataGrid>
-        </div>
-    </FluentStack>
+                        <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size20.Delete())"
+                                      Title="Remove projection" aria-label="@($"Remove the projection on {screen}")"
+                                      OnClick="@(() => DeleteClientProjectionSettings(settings))" />
+                    </div>
+                </li>
+            }
+        </ul>
+    }
 }
 
 @code {
@@ -61,6 +60,18 @@
     public bool IsConnected { get; set; } = true;
 
     private IEnumerable<ClientProjectionSettings> projectionSettings = Array.Empty<ClientProjectionSettings>();
+
+    private static string ScheduleLabel(ClientProjectionSettings settings)
+    {
+        int count = settings.ScheduleSlots.Count(s => s.IsActive);
+
+        return count switch
+        {
+            0 => "Set times",
+            1 => "1 time",
+            _ => $"{count} times"
+        };
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -80,7 +91,7 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load client projection settings, {result.Error}");
+            _toastService.ShowError($"Couldn't load the kiosk's screens: {result.Error}");
         }
     }
 
@@ -91,7 +102,7 @@
             await _dialogService.ShowDialogAsync<AddNewProjectionDialog>(options =>
             {
                 options.Header.Title = "Add projection";
-                options.Width = "50%";
+                options.Width = "min(640px, 95vw)";
                 options.Modal = true;
                 options.Parameters.Add(nameof(AddNewProjectionDialog.Content), ClientId.Value);
             });
@@ -104,7 +115,7 @@
     {
         await _dialogService.ShowDialogAsync<Lanyard.App.Components.Shows.DisplayScheduleDialog>(options =>
         {
-            options.Header.Title = $"{DisplayIdentifyRules.ScreenTitle(settings.DisplayIndex)}: schedule";
+            options.Header.Title = $"Schedule for {DisplayIdentifyRules.ScreenTitle(settings.DisplayIndex)}";
             options.Width = "min(720px, 96vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(Lanyard.App.Components.Shows.DisplayScheduleDialog.SettingsId), settings.Id);
@@ -113,9 +124,24 @@
         await RefreshCapabilities();
     }
 
-    private async Task DeleteClientProjectionSettings(Guid projectionSettingsId)
+    private async Task DeleteClientProjectionSettings(ClientProjectionSettings settings)
     {
-        Result<bool> result = await _clientService.DeleteClientProjectionSettingsAsync(projectionSettingsId);
+        DialogResult dialog = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
+        {
+            options.Header.Title = "Remove projection";
+            options.Width = "min(480px, 95vw)";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
+                $"Remove “{settings.ProjectionProgram?.Name ?? "the show"}” from {DisplayIdentifyRules.ScreenTitle(settings.DisplayIndex)}? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Remove");
+        });
+
+        if (dialog.Cancelled)
+        {
+            return;
+        }
+
+        Result<bool> result = await _clientService.DeleteClientProjectionSettingsAsync(settings.Id);
 
         if (result.IsSuccess)
         {
@@ -128,7 +154,7 @@
         }
         else
         {
-            _toastService.ShowError($"An error occured when deleting the projection, {result.Error}");
+            _toastService.ShowError($"Couldn't remove the projection: {result.Error}");
         }
     }
 }

@@ -38,9 +38,12 @@
             </div>
             <div @ref="host" class="composer-editor"></div>
         </div>
-        <button type="button" class="composer-send" aria-label="Send" title="Send" @onclick="SendAsync">
-            <FluentIcon Value="@(new Icons.Filled.Size24.Send())" Color="Color.Custom" CustomColor="currentColor" />
-        </button>
+        @if (ShowSend)
+        {
+            <button type="button" class="composer-send" aria-label="Send" title="Send" @onclick="SendAsync">
+                <FluentIcon Value="@(new Icons.Filled.Size24.Send())" Color="Color.Custom" CustomColor="currentColor" />
+            </button>
+        }
     </div>
 </div>
 
@@ -54,6 +57,10 @@
 
     [Parameter]
     public string Placeholder { get; set; } = "Write a message";
+
+    // Off where the page has a button of its own that calls SendAsync (a dialog's footer).
+    [Parameter]
+    public bool ShowSend { get; set; } = true;
 
     // Shown instead of the box when the person can't post (suspended, blocked).
     [Parameter]
@@ -105,7 +112,7 @@
     [JSInvokable("OnTyping")]
     public void Typing(bool typing) => OnTyping?.Invoke(typing);
 
-    private async Task SendAsync()
+    public async Task SendAsync()
     {
         try
         {

@@ -84,11 +84,11 @@
 
             if (added.Data)
             {
-                _toastService.ShowSuccess($"Added to \"{playlist.Name}\"");
+                _toastService.ShowSuccess($"Added to “{playlist.Name}”.");
             }
             else
             {
-                _toastService.ShowInfo($"It's already in \"{playlist.Name}\"");
+                _toastService.ShowInfo($"It's already in “{playlist.Name}”.");
             }
 
             await Dialog.CloseAsync(playlist.Id);

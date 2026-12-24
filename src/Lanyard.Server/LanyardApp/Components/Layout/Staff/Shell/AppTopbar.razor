@@ -16,7 +16,8 @@
         @if (Shell.Locate(CurrentPath) is NavLocation location)
         {
             string? parent = location.Group?.Label ?? location.Section.Title;
-            @if (parent is not null)
+            @* A group and its first page can share a name ("Parties"); the bar says it once. *@
+            @if (parent is not null && !string.Equals(parent, location.Item.Label, StringComparison.OrdinalIgnoreCase))
             {
                 <span class="ly-crumbs-parent">@parent</span>
                 <LyIcon Name="chevron-right" Size="14" />
@@ -78,7 +79,8 @@
         ("/privacy", "Privacy"),
         ("/design", "Design system"),
         ("/manage/projectionprograms", "Shows"),
-        ("/rota/scan", "Clock in")
+        ("/rota/scan", "Clock in"),
+        ("/files", "Files")
     ];
 
     private string CurrentPath => "/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri);

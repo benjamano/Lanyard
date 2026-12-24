@@ -18,43 +18,34 @@
                 <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
             }
 
-            <fieldset class="holiday-dialog-kinds">
-                <legend>What kind of day</legend>
+            <FluentRadioGroup TValue="RotaHolidayKind" Label="Kind of day" Orientation="Orientation.Vertical" @bind-Value="kind">
                 @foreach (RotaHolidayKind option in kinds)
                 {
-                    RotaHolidayKind current = option;
-                    <label class="holiday-kind @(kind == current ? "is-selected" : string.Empty)">
-                        <input type="radio" name="holiday-kind" checked="@(kind == current)" @onchange="@(() => SetKind(current))" />
-                        <span class="holiday-kind-text">
-                            <strong>@current.Label()</strong>
-                            <span>@KindHint(current)</span>
-                        </span>
-                    </label>
+                    <FluentRadio Value="@option" Label="@option.Label()" />
                 }
-            </fieldset>
+            </FluentRadioGroup>
 
-            <FluentTextInput @bind-Value="name" Label="Name" Placeholder="@NamePlaceholder" Required="true" Width="100%"
-                             Maxlength="@RotaHolidayRules.MaxNameLength" />
+            <FluentTextInput @bind-Value="name" Label="Name" Placeholder="@NamePlaceholder" Width="100%"
+                             Maxlength="@RotaHolidayRules.MaxNameLength" Message="@nameError"
+                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
 
             <div class="holiday-dialog-pair">
-                <FluentDatePicker TValue="DateTime?" @bind-Value="startDate" Label="@(kind == RotaHolidayKind.SchoolHoliday ? "First day" : "Date")" Culture="@RotaFormat.Uk" />
-                <FluentDatePicker TValue="DateTime?" @bind-Value="endDate" Label="Last day" Culture="@RotaFormat.Uk" />
+                <FluentDatePicker TValue="DateTime?" @bind-Value="startDate" Label="First day" Culture="@RotaFormat.Uk" Width="100%"
+                                  Message="@startError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
+                <FluentDatePicker TValue="DateTime?" @bind-Value="endDate" Label="Last day (optional)" Culture="@RotaFormat.Uk" Width="100%"
+                                  Message="@endError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
             </div>
-            <div class="holiday-dialog-hint">For one day, set the same first and last day.</div>
 
             @if (kind == RotaHolidayKind.BankHoliday)
             {
                 <FluentSelect TOption="DayOfWeek" TValue="string" Items="@dayOptions" OptionText="@(x => RotaFormat.Uk.DateTimeFormat.GetDayName(x))"
                               OptionValue="@(x => x.ToString())" @bind-Value="staffLike" Label="Staff it like a" Width="100%" />
-                <div class="holiday-dialog-hint">Auto-build uses that day's shift templates instead. It also counts as a school holiday.</div>
             }
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8px">
-            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
-            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
+        <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -79,6 +70,9 @@
     private DateTime? endDate;
     private string staffLike = nameof(DayOfWeek.Sunday);
     private string? errorMessage;
+    private string? nameError;
+    private string? startError;
+    private string? endError;
     private bool isBusy;
 
     private string NamePlaceholder => kind switch
@@ -86,13 +80,6 @@
         RotaHolidayKind.BankHoliday => "e.g. Summer bank holiday",
         RotaHolidayKind.Closed => "e.g. Christmas Day",
         _ => "e.g. Summer holidays"
-    };
-
-    private static string KindHint(RotaHolidayKind value) => value switch
-    {
-        RotaHolidayKind.BankHoliday => "Staffed like another day of the week",
-        RotaHolidayKind.Closed => "No shifts that day",
-        _ => "Shift templates set to school holidays run"
     };
 
     protected override void OnInitialized()
@@ -107,15 +94,15 @@
         }
     }
 
-    private void SetKind(RotaHolidayKind value) => kind = value;
-
     private async Task SaveAsync()
     {
         errorMessage = null;
+        nameError = string.IsNullOrWhiteSpace(name) ? "Enter a name." : null;
+        startError = startDate is null ? "Choose the first day." : null;
+        endError = startDate is DateTime first && endDate is DateTime last && last < first ? "The last day must be on or after the first day." : null;
 
-        if (startDate is not DateTime start)
+        if (startDate is not DateTime start || nameError is not null || endError is not null)
         {
-            errorMessage = kind == RotaHolidayKind.SchoolHoliday ? "Choose the first day." : "Choose the date.";
             return;
         }
 

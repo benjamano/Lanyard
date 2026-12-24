@@ -1,0 +1,179 @@
+/* My shifts, as a month (new look only). It lays itself out by its own width, not the window's:
+   short labels on a phone, fuller ones from 600px, and the chosen day beside the month from 960px. */
+.shift-cal-box { container-type: inline-size; }
+
+.shift-cal {
+    display: grid;
+    gap: 16px;
+}
+
+.shift-cal-main { min-width: 0; }
+
+.shift-cal-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    margin-bottom: 12px;
+}
+
+.shift-cal-head h2 {
+    margin: 0;
+    font-size: var(--ly-text-lg);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.shift-cal-move {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text);
+    cursor: pointer;
+}
+
+.shift-cal-move:first-child { margin-left: -8px; }
+.shift-cal-move:hover { background: var(--ly-hover); }
+.shift-cal-switch { margin-left: auto; }
+
+.shift-cal-grid {
+    padding: 8px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+.shift-cal-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+}
+
+.shift-cal-week + .shift-cal-week { margin-top: 3px; }
+
+.shift-cal-weekday {
+    padding: 4px 0;
+    text-align: center;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.shift-cal-date {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-height: 46px;
+    padding: 2px 0;
+    border: 1px solid transparent;
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.shift-cal-date:hover { background: var(--ly-hover); }
+.shift-cal-date.is-shift, .shift-cal-date.is-shift:hover { background: var(--ly-accent-soft-2); }
+.shift-cal-date.is-past, .shift-cal-date.is-past:hover { background: var(--ly-surface-sunken); }
+.shift-cal-date.has-open { border: 1px dashed var(--ly-text-3); }
+.shift-cal-date:is(.is-shift, .is-past):not(.is-chosen):hover { border-color: var(--ly-border-strong); }
+
+/* The chosen day. A ring inside the box, so choosing one never moves its text. */
+.shift-cal-date.is-chosen {
+    border: 1px solid var(--ly-text);
+    box-shadow: inset 0 0 0 1px var(--ly-text);
+}
+
+.shift-cal-number {
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    font-variant-numeric: tabular-nums;
+}
+
+.is-outside .shift-cal-number { color: var(--ly-text-3); font-weight: 400; }
+
+/* Today stays marked when another day is chosen. */
+.is-today .shift-cal-number { font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+
+.shift-cal-label {
+    max-width: 100%;
+    font-size: 10px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--ly-text-3);
+}
+
+.is-shift .shift-cal-label { color: var(--ly-text-2); }
+.shift-cal-more { display: none; }
+
+.shift-cal-day-card {
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    overflow: hidden;
+}
+
+.shift-cal-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+}
+
+.shift-cal-day-card > * + .shift-cal-row,
+.shift-cal-day-card ::deep .shift-cal-row + .my-shift { border-top: 1px solid var(--ly-border-subtle); }
+
+.shift-cal-row-text { flex: 1; min-width: 0; }
+
+.shift-cal-row-title {
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+}
+
+.shift-cal-row-meta {
+    font-size: var(--ly-text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--ly-text-3);
+}
+
+@container (min-width: 600px) {
+    .shift-cal-date {
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 2px;
+        min-height: 92px;
+        padding: 8px;
+        text-align: left;
+    }
+
+    .shift-cal-label {
+        font-size: var(--ly-text-xs);
+        text-align: left;
+        overflow-wrap: break-word;
+    }
+
+    .shift-cal-more { display: inline; }
+    .is-shift .shift-cal-more { display: block; overflow: hidden; text-overflow: ellipsis; }
+}
+
+@container (min-width: 960px) {
+    .shift-cal {
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 24px;
+        align-items: start;
+    }
+
+    /* Level with the top of the month, below its heading. */
+    .shift-cal-day { margin-top: 56px; }
+}

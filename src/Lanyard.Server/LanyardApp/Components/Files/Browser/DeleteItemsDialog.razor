@@ -65,10 +65,8 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="4" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="() => Dialog.CloseAsync(true)">Delete</FluentButton>
-            <FluentButton OnClick="() => Dialog.CancelAsync()">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" OnClick="() => Dialog.CloseAsync(true)">Delete</FluentButton>
+        <FluentButton OnClick="() => Dialog.CancelAsync()">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

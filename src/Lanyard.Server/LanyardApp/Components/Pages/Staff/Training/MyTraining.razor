@@ -4,6 +4,7 @@
 
 @using Microsoft.AspNetCore.Authorization
 @using Lanyard.Application.Services.Training
+@using Lanyard.Infrastructure.DTO.Training
 @using Lanyard.Infrastructure.Enum
 @using Lanyard.App.Components.Manager.Training
 
@@ -52,7 +53,7 @@
                                             <span class="ly-list-title">@group.Label</span>
                                             <span class="ly-list-meta">@DueText(primary)</span>
                                         </span>
-                                        <LyBadge Tone="@StatusTone(primary)">@StatusText(primary)</LyBadge>
+                                        <LyBadge Tone="@StatusTone(primary)" Class="training-status">@StatusText(primary)</LyBadge>
                                         <LyIcon Name="chevron-right" Size="16" Class="training-chevron" />
                                     </button>
                                 </div>
@@ -71,16 +72,18 @@
                             @foreach ((string label, CourseAssignment completed) in done)
                             {
                                 <div role="listitem" class="ly-list-row training-row is-done">
-                                    <span class="training-icon is-done">
-                                        <LyIcon Name="circle-check" Size="18" />
-                                    </span>
-                                    <span class="ly-list-main">
-                                        <button type="button" class="training-done-name" @onclick="@(() => OpenAssignment(completed.Id))">@label</button>
-                                        <span class="ly-list-meta">@DoneText(completed)</span>
-                                    </span>
+                                    <button type="button" class="training-done-open" @onclick="@(() => OpenAssignment(completed.Id))">
+                                        <span class="training-icon is-done">
+                                            <LyIcon Name="circle-check" Size="18" />
+                                        </span>
+                                        <span class="ly-list-main">
+                                            <span class="ly-list-title">@label</span>
+                                            <span class="ly-list-meta">@DoneText(completed)</span>
+                                        </span>
+                                    </button>
                                     <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="download"
                                               AriaLabel="@($"Certificate for {label}, finished {completed.CompletedDate:d MMM yyyy}")"
-                                              OnClick="@(() => DownloadCertificate(completed.Id))">Certificate</LyButton>
+                                              Class="training-certificate" OnClick="@(() => DownloadCertificate(completed.Id))">Certificate</LyButton>
                                 </div>
                             }
                         </div>
@@ -199,33 +202,15 @@ else
         : assignment.StartedDate is not null ? LyTone.Info
         : LyTone.Neutral;
 
-    private string DueText(CourseAssignment assignment)
-    {
-        if (assignment.DueDate is not DateTime due)
-        {
-            return "No due date";
-        }
-
-        DateOnly dueDay = DateOnly.FromDateTime(due);
-        int days = dueDay.DayNumber - today.DayNumber;
-
-        return days switch
-        {
-            < -1 => $"Was due {dueDay:d MMM yyyy}, {-days} days ago",
-            -1 => $"Was due yesterday, {dueDay:d MMM}",
-            0 => "Due today",
-            1 => "Due tomorrow",
-            < 14 => $"Due in {days} days, {dueDay:ddd d MMM}",
-            _ => $"Due {dueDay:d MMM yyyy}"
-        };
-    }
+    private string DueText(CourseAssignment assignment) =>
+        TrainingDueText.For(assignment.DueDate is DateTime due ? DateOnly.FromDateTime(due) : null, today);
 
     private static string DoneText(CourseAssignment assignment)
     {
         string text = $"Finished {assignment.CompletedDate:d MMM yyyy}";
         int? best = assignment.Attempts.Where(a => a.Passed).Select(a => (int?)a.ScorePercent).Max();
 
-        return best is int score ? $"{text} · scored {score}%" : text;
+        return best is int score ? $"{text}, {score}%" : text;
     }
 
     protected override async Task OnInitializedAsync()
@@ -236,7 +221,7 @@ else
 
         if (!currentUserResult.IsSuccess || currentUserResult.Data is null)
         {
-            _toastService.ShowError("Could not determine the current user.");
+            _toastService.ShowError("Couldn't determine the current user.");
             isLoading = false;
             return;
         }
@@ -245,7 +230,7 @@ else
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load training: {result.Error}");
+            _toastService.ShowError($"Couldn't load training: {result.Error}");
             assignments = [];
         }
         else

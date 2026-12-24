@@ -32,6 +32,8 @@
     box-shadow: inset 0 3px 0 var(--colorBrandStroke1);
 }
 
+html[data-look="new"] .wo-week-day.is-today { box-shadow: none; }
+
 .wo-week-head {
     display: flex;
     align-items: baseline;
@@ -64,9 +66,8 @@
     font-size: 0.8rem;
 }
 
-.is-empty .wo-week-summary span:first-child {
-    font-style: italic;
-}
+/* A week with nothing in it needs no tall columns. */
+.wo-week:not(:has(.wo-chip)) .wo-week-day { min-height: 0; }
 
 .wo-chip {
     display: flex;

@@ -82,8 +82,7 @@
 .heatmap-flag {
     position: absolute;
     top: 1px;
-    right: 3px;
-    font-size: 9px;
+    right: 2px;
     line-height: 1;
 }
 

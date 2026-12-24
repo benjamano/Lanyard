@@ -66,7 +66,7 @@ else
 
                         <div class="grab-actions">
                             <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isBusy" OnClick="@(() => WithdrawAsync(mine.Claim))">
-                                @(mine.Claim.Kind == ShiftClaimKind.SwapOffer ? "Take back my offer" : "Withdraw")
+                                @(mine.Claim.Kind == ShiftClaimKind.SwapOffer ? "Withdraw offer" : "Withdraw")
                             </FluentButton>
                         </div>
                     </div>
@@ -78,7 +78,7 @@ else
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Shifts you could pick up</FluentText>
             @if (market.OpenShifts.Count == 0)
             {
-                <FluentText Style="color: var(--colorNeutralForeground3);">No open shifts right now. You'll get a notification when one comes up.</FluentText>
+                <FluentText Style="color: var(--colorNeutralForeground3);">No open shifts</FluentText>
             }
             @foreach (OpenShiftView open in market.OpenShifts)
             {
@@ -87,11 +87,7 @@ else
                         <div>
                             <div class="grab-shift">@open.Shift.Describe()</div>
                             <div class="grab-meta">
-                                @open.Shift.Location?.Name
-                                @if (open.Shift.BreakMinutes > 0)
-                                {
-                                    <span> · @open.Shift.BreakMinutes min break</span>
-                                }
+                                @open.Shift.Location?.Name@(open.Shift.BreakMinutes > 0 ? $", {open.Shift.BreakMinutes} min break" : string.Empty)
                             </div>
                             @if (!string.IsNullOrWhiteSpace(open.Shift.Notes))
                             {
@@ -149,7 +145,6 @@ else
                                           Disabled="@isBusy" OnClick="@(() => PickUpAsync(open))">
                                 @(open.NeedsApproval ? "Ask for this shift" : "Pick up this shift")
                             </FluentButton>
-                            <span class="grab-meta">@(open.NeedsApproval ? "A manager confirms who gets it." : "First to pick it up gets it.")</span>
                         </div>
                     }
                 </div>
@@ -157,10 +152,10 @@ else
         </section>
 
         <section class="grabs-section" data-ly-flow>
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Swaps you could help with</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Swap requests</FluentText>
             @if (market.SwapRequests.Count == 0)
             {
-                <FluentText Style="color: var(--colorNeutralForeground3);">Nobody is looking for a swap you could take.</FluentText>
+                <FluentText Style="color: var(--colorNeutralForeground3);">No swap requests</FluentText>
             }
             @foreach (SwapRequestView swap in market.SwapRequests)
             {
@@ -208,9 +203,9 @@ else
     [Parameter]
     public EventCallback OnChanged { get; set; }
 
-    // How many things here the person could act on now, each time the list loads.
+    // What's here, each time the list loads: the page counts it, and shows open shifts on the calendar.
     [Parameter]
-    public EventCallback<int> CountChanged { get; set; }
+    public EventCallback<ShiftMarketplace> Loaded { get; set; }
 
     private ShiftMarketplace? market;
     private string? userId;
@@ -251,7 +246,7 @@ else
         }
 
         market = result.Data;
-        await CountChanged.InvokeAsync(market.ActionableCount);
+        await Loaded.InvokeAsync(market);
     }
 
     // Only changes at the viewer's own locations matter; everything else would just be a wasted reload.

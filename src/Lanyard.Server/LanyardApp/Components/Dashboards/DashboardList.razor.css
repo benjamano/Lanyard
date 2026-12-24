@@ -101,18 +101,24 @@ a.dashboard-card-preview:focus-visible {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 2px;
-    padding: 6px 10px 10px;
+    gap: 8px;
+    padding: 6px 14px 12px;
 }
 
 .dashboard-card-actions-spacer {
     flex: 1 1 auto;
 }
 
-.dashboard-card-open {
-    display: flex;
-    gap: 6px;
-    margin-left: auto;
+.dashboard-card-actions ::deep .dashboard-menu-delete {
+    color: var(--colorPaletteRedForeground1);
+}
+
+html[data-look="new"] .dashboard-card-actions ::deep .dashboard-menu-delete {
+    color: var(--ly-danger);
+}
+
+html[data-look="new"] .dashboard-card:hover {
+    box-shadow: none;
 }
 
 .dashboards-empty {

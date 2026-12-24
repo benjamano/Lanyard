@@ -18,8 +18,9 @@
                 <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
             }
 
-            <FluentTextInput @bind-Value="name" Label="Name" Placeholder="e.g. Saturday AM" Required="true" Width="100%"
-                             Maxlength="@ShiftTemplateRules.MaxNameLength" />
+            <FluentTextInput @bind-Value="name" Label="Name" Placeholder="e.g. Saturday AM" Width="100%"
+                             Maxlength="@ShiftTemplateRules.MaxNameLength" Message="@nameError"
+                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
 
             <FluentSelect TOption="DayOption" TValue="string" Items="@dayOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
                           @bind-Value="day" Label="Every" Width="100%" />
@@ -54,10 +55,6 @@
                                           Disabled="@(slots.Count == 1)" OnClick="@(() => slots.Remove(current))" />
                         </div>
                         <div class="template-slot-regulars">
-                            @if (current.Headcount == 0)
-                            {
-                                <span class="template-slot-hint">Nobody normally. Parties and private hires can add people to this shift.</span>
-                            }
                             <span class="template-slot-regulars-label">Regulars</span>
                             @foreach (string regularId in current.Regulars)
                             {
@@ -72,11 +69,11 @@
                             {
                                 <FluentSelect @key="@($"{current.Key}-{current.Regulars.Count}")" TOption="RegularCandidate" TValue="string" Items="@options"
                                               OptionText="@(x => x.Name)" OptionValue="@(x => x.UserId)" Placeholder="Add a regular..."
-                                              ValueChanged="@(value => AddRegular(current, value))" Width="200px" Class="template-regular-pick" />
+                                              ValueChanged="@(value => AddRegular(current, value))" AriaLabel="Add a regular" Width="100%" />
                             }
                             else if (current.Regulars.Count == 0)
                             {
-                                <span class="template-slot-hint">Nobody here holds this position yet.</span>
+                                <span class="template-slot-hint">Nobody at this location holds this position</span>
                             }
                         </div>
                     </div>
@@ -89,10 +86,6 @@
 
             <FluentSelect TOption="TemplateRuns" TValue="string" Items="@runsOptions" OptionText="@(x => x.Label())"
                           OptionValue="@(x => x.ToString())" @bind-Value="runs" Label="Runs" Width="100%" />
-            <div class="template-dialog-hint template-dialog-runs-hint">
-                @RunsHint
-                <a href="@($"/manage/rota/holidays?location={LocationId}")" target="_blank">Set the dates under Holidays</a>.
-            </div>
 
             <div class="template-dialog-pair template-dialog-dates">
                 <FluentDatePicker TValue="DateTime?" @bind-Value="effectiveFrom" Label="Starting (optional)" Culture="@RotaFormat.Uk" />
@@ -101,10 +94,8 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8px">
-            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
-            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
+        <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -169,17 +160,11 @@
     private readonly List<TemplateRuns> runsOptions = [TemplateRuns.EveryWeek, TemplateRuns.TermTimeOnly, TemplateRuns.SchoolHolidaysOnly];
     private List<SlotModel> slots = [];
 
-    private string RunsHint => Enum.TryParse(runs, out TemplateRuns value) ? value switch
-    {
-        TemplateRuns.TermTimeOnly => "Auto-build skips it in the location's school holidays and on bank holidays.",
-        TemplateRuns.SchoolHolidaysOnly => "Auto-build only uses it in the location's school holidays and on bank holidays.",
-        _ => "Auto-build uses it in term time and school holidays."
-    } : string.Empty;
-
     // Positions the template already uses stay choosable even if they've since been archived.
     private List<StaffPosition> allPositions = [];
 
     private string? errorMessage;
+    private string? nameError;
     private bool isBusy;
 
     protected override void OnInitialized()
@@ -236,6 +221,12 @@
     private async Task SaveAsync()
     {
         errorMessage = null;
+        nameError = string.IsNullOrWhiteSpace(name) ? "Enter a name." : null;
+
+        if (nameError is not null)
+        {
+            return;
+        }
 
         ShiftTemplate template = new()
         {

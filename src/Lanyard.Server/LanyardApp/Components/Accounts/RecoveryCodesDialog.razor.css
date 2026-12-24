@@ -1,6 +1,8 @@
 .recovery-codes-grid {
     font-family: monospace;
     display: grid;
+    box-sizing: border-box;
+    width: 100%;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
     padding: 12px;

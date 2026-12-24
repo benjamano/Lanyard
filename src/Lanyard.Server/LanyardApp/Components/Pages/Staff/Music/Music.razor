@@ -65,7 +65,7 @@
         {
             <LyCard>
                 <LyEmptyState Icon="speaker" Title="No kiosks yet">
-                    <Description>Pair a kiosk in <a href="/manage/clients">Clients</a> first.</Description>
+                    <Description>Pair a kiosk in <a href="/manage/clients">Kiosks</a> first.</Description>
                 </LyEmptyState>
             </LyCard>
         }
@@ -74,7 +74,7 @@
             <div class="music-page-empty">
                 <FluentIcon Value="@(new Icons.Regular.Size48.Speaker2())" Color="Color.Default" />
                 <h2>No kiosks yet</h2>
-                <p>Music plays through a kiosk's speakers. Once a kiosk is paired in <a href="/manage/clients">Clients</a>, you can control it here.</p>
+                <p>Music plays through a kiosk's speakers. Once a kiosk is paired in <a href="/manage/clients">Kiosks</a>, you can control it here.</p>
             </div>
         }
     }
@@ -581,8 +581,9 @@
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Delete \"{playlist.Name}\"? Its songs stay in the library. A kiosk playing it carries on until you pick something else.");
+                $"Delete “{playlist.Name}”? Its songs stay in the library. A kiosk playing it carries on until you pick something else.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -597,7 +598,7 @@
             return;
         }
 
-        _toastService.ShowSuccess($"Deleted \"{playlist.Name}\"");
+        _toastService.ShowSuccess($"Deleted “{playlist.Name}”.");
         _selectedPlaylistId = null;
         _tracks = null;
         await LoadPlaylistsAsync();
@@ -637,8 +638,9 @@
             options.Header.Title = "Remove song";
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Remove \"{row.Name}\" from \"{playlist.Name}\"? It stays in the library.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Remove “{row.Name}” from “{playlist.Name}”? It stays in the library.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Remove");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)

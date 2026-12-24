@@ -41,69 +41,23 @@
             else
             {
                 <ul class="ly-list">
-                    @foreach (ClientReleaseOverviewDTO item in _releases)
+                    @foreach (ClientReleaseOverviewDTO item in RecentReleases)
                     {
-                        bool withdrawn = item.Release.WithdrawnAt is not null;
-
-                        <li class="ly-list-row cr-row @(withdrawn ? "is-withdrawn" : null)" @key="item.Release.Version">
-                            <div class="ly-list-main">
-                                <div class="cr-title">
-                                    <span class="ly-list-title cr-version">v@(item.Release.Version)</span>
-                                    @if (item.Release.Version == _currentStable)
-                                    {
-                                        <LyBadge Tone="LyTone.Success" Dot="true">Current stable</LyBadge>
-                                    }
-                                    else if (item.Release.Version == _currentCanary)
-                                    {
-                                        <LyBadge Tone="LyTone.Info" Dot="true">Current canary</LyBadge>
-                                    }
-
-                                    @if (withdrawn)
-                                    {
-                                        <LyBadge Tone="LyTone.Danger">Withdrawn</LyBadge>
-                                    }
-                                    else if (item.IsStable)
-                                    {
-                                        <LyBadge Tone="LyTone.Success">Stable</LyBadge>
-                                    }
-                                    else
-                                    {
-                                        <LyBadge Tone="LyTone.Info">Canary only</LyBadge>
-                                    }
-                                </div>
-                                <span class="ly-list-meta cr-wrap">
-                                    Published @FormatDate(item.Release.PublishedAt)
-                                    · @item.ReportedPcCount @(item.ReportedPcCount == 1 ? "PC" : "PCs") running it
-                                    @if (item.Release.PromotedToStableAt is DateTime promotedAt)
-                                    {
-                                        @($" · Promoted {FormatDate(promotedAt)}")
-                                    }
-                                </span>
-                                @if (item.Release.WithdrawnAt is DateTime withdrawnAt)
-                                {
-                                    <span class="cr-reason">Withdrawn @FormatDate(withdrawnAt): @item.Release.WithdrawnReason</span>
-                                }
-                            </div>
-                            <div class="cr-actions">
-                                @if (withdrawn)
-                                {
-                                    <LyButton Size="LySize.Small" Disabled="@_busy"
-                                              OnClick="@(() => RunActionAsync(ClientReleaseAction.Restore, item.Release.Version))">Restore</LyButton>
-                                }
-                                else
-                                {
-                                    @if (!item.IsStable)
-                                    {
-                                        <LyButton Variant="LyVariant.Primary" Size="LySize.Small" Disabled="@_busy"
-                                                  OnClick="@(() => RunActionAsync(ClientReleaseAction.Promote, item.Release.Version))">Promote</LyButton>
-                                    }
-                                    <LyButton Size="LySize.Small" Disabled="@_busy"
-                                              OnClick="@(() => RunActionAsync(ClientReleaseAction.Withdraw, item.Release.Version))">Withdraw</LyButton>
-                                }
-                            </div>
-                        </li>
+                        @ReleaseRow(item)
                     }
                 </ul>
+                @if (OlderReleases.Count > 0)
+                {
+                    <details class="cr-older">
+                        <summary>Older releases (@OlderReleases.Count)</summary>
+                        <ul class="ly-list">
+                            @foreach (ClientReleaseOverviewDTO item in OlderReleases)
+                            {
+                                @ReleaseRow(item)
+                            }
+                        </ul>
+                    </details>
+                }
             }
         </LyCard>
     }
@@ -217,6 +171,86 @@ else
     private bool _loading;
     private bool _busy;
 
+    // The releases that matter today: the ones kiosks are meant to be on, any still running
+    // somewhere, and anything newer than the stable one. The rest are folded away.
+    private List<ClientReleaseOverviewDTO> RecentReleases => (_releases ?? []).Where(IsRecent).ToList();
+    private List<ClientReleaseOverviewDTO> OlderReleases => (_releases ?? []).Where(x => !IsRecent(x)).ToList();
+
+    private bool IsRecent(ClientReleaseOverviewDTO item)
+    {
+        if (item.Release.Version == _currentStable || item.Release.Version == _currentCanary || item.ReportedPcCount > 0 || _currentStable is null)
+        {
+            return true;
+        }
+
+        int stableIndex = _releases!.ToList().FindIndex(x => x.Release.Version == _currentStable);
+
+        return _releases!.ToList().IndexOf(item) < stableIndex;
+    }
+
+    private RenderFragment ReleaseRow(ClientReleaseOverviewDTO item) => __builder =>
+    {
+            bool withdrawn = item.Release.WithdrawnAt is not null;
+
+            <li class="ly-list-row cr-row @(withdrawn ? "is-withdrawn" : null)" @key="item.Release.Version">
+                <div class="ly-list-main">
+                    <div class="cr-title">
+                        <span class="ly-list-title cr-version">v@(item.Release.Version)</span>
+                        @if (item.Release.Version == _currentStable)
+                        {
+                            <LyBadge Tone="LyTone.Success" Dot="true">Current stable</LyBadge>
+                        }
+                        else if (item.Release.Version == _currentCanary)
+                        {
+                            <LyBadge Tone="LyTone.Info" Dot="true">Current canary</LyBadge>
+                        }
+
+                        @if (withdrawn)
+                        {
+                            <LyBadge Tone="LyTone.Danger">Withdrawn</LyBadge>
+                        }
+                        else if (item.IsStable)
+                        {
+                            <LyBadge Tone="LyTone.Success">Stable</LyBadge>
+                        }
+                        else
+                        {
+                            <LyBadge Tone="LyTone.Info">Canary only</LyBadge>
+                        }
+                    </div>
+                    <span class="ly-list-meta cr-wrap">
+                        Published @FormatDate(item.Release.PublishedAt)
+                        @(item.ReportedPcCount == 0 ? null : $", {item.ReportedPcCount} {(item.ReportedPcCount == 1 ? "PC" : "PCs")} running it")
+                        @if (item.Release.PromotedToStableAt is DateTime promotedAt)
+                        {
+                            @($", promoted {FormatDate(promotedAt)}")
+                        }
+                    </span>
+                    @if (item.Release.WithdrawnAt is DateTime withdrawnAt)
+                    {
+                        <span class="cr-reason">Withdrawn @FormatDate(withdrawnAt): @item.Release.WithdrawnReason</span>
+                    }
+                </div>
+                <div class="cr-actions">
+                    @if (withdrawn)
+                    {
+                        <LyButton Size="LySize.Small" Disabled="@_busy"
+                                  OnClick="@(() => RunActionAsync(ClientReleaseAction.Restore, item.Release.Version))">Restore</LyButton>
+                    }
+                    else
+                    {
+                        @if (!item.IsStable)
+                        {
+                            <LyButton Variant="LyVariant.Primary" Size="LySize.Small" Disabled="@_busy"
+                                      OnClick="@(() => RunActionAsync(ClientReleaseAction.Promote, item.Release.Version))">Promote</LyButton>
+                        }
+                        <LyButton Size="LySize.Small" Disabled="@_busy"
+                                  OnClick="@(() => RunActionAsync(ClientReleaseAction.Withdraw, item.Release.Version))">Withdraw</LyButton>
+                    }
+                </div>
+            </li>
+    };
+
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync(forceRefresh: false);
@@ -255,9 +289,9 @@ else
         {
             options.Header.Title = action switch
             {
-                ClientReleaseAction.Promote => $"Promote v{version} to stable?",
-                ClientReleaseAction.Withdraw => $"Withdraw v{version}?",
-                _ => $"Restore v{version}?"
+                ClientReleaseAction.Promote => $"Promote v{version} to stable",
+                ClientReleaseAction.Withdraw => $"Withdraw v{version}",
+                _ => $"Restore v{version}"
             };
             options.Width = "min(520px, 95vw)";
             options.Modal = true;

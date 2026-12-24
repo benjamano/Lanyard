@@ -34,7 +34,7 @@
                     <EditForm Model="@model" OnValidSubmit="HandleConfirm">
                         <DataAnnotationsValidator />
                         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
-                            <FluentTextInput @bind-Value="model.Code" Label="Verification code" Required="true"
+                            <FluentTextInput @bind-Value="model.Code" Width="100%" Label="Verification code" Required="true"
                                              Placeholder="6-digit code" Class="enable-authenticator-field"
                                              MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                                 <FluentIcon Value="@(new Icons.Regular.Size16.LockClosed())" Slot="start" />
@@ -82,7 +82,7 @@
         }
         else
         {
-            ToastService.ShowError($"Failed to start enrollment: {result.Error}");
+            ToastService.ShowError($"Couldn't start enrollment: {result.Error}");
             await Dialog.CancelAsync();
         }
     }
@@ -103,7 +103,7 @@
             }
             else
             {
-                ToastService.ShowError($"Failed to verify code: {result.Error}");
+                ToastService.ShowError($"Couldn't verify code: {result.Error}");
             }
         }
         catch (Exception ex)

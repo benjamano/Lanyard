@@ -16,7 +16,15 @@
         <Title>Music schedule</Title>
         <Actions>
             <HelpButton AreaKey="@HelpRegistry.Music" Topic="schedule" />
-            @if (schedule is not null)
+            @if (locationOptions.Count > 1)
+            {
+                <div class="ms-location">
+                    <LySelect TItem="Location" Items="@locationOptions" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                              SelectedValue="@locationId?.ToString()" SelectedValueChanged="@OnLocationChangedAsync" aria-label="Location" />
+                </div>
+            }
+            @* While there's nothing yet, the button in the empty message below is the only one. *@
+            @if (schedule is { Dayparts.Count: > 0 })
             {
                 <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@AddDaypartAsync">Add part of the day</LyButton>
             }
@@ -24,13 +32,6 @@
     </LyPageHeader>
 
     <div class="ms-new">
-        @if (locationOptions.Count > 1)
-        {
-            <FluentSelect TOption="Location" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChangedAsync"
-                          Label="Location" Width="320px" />
-        }
-
         @if (loadError is not null)
         {
             <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
@@ -63,7 +64,7 @@
             {
                 <LyAlert Tone="LyTone.Info">
                     @(conflictingRules.Count == 1 ? "The automation rule" : "The automation rules")
-                    @string.Join(", ", conflictingRules.Select(x => $"\"{x}\"")) also
+                    @string.Join(", ", conflictingRules.Select(x => $"“{x}”")) also
                     @(conflictingRules.Count == 1 ? "changes" : "change") the music on a kiosk here. When one runs, it counts as a change by hand.
                 </LyAlert>
             }
@@ -72,7 +73,7 @@
             {
                 <LyCard>
                     <LyEmptyState Icon="calendar-clock" Title="No parts of the day yet">
-                        <Actions><LyButton Icon="plus" OnClick="@AddDaypartAsync">Add part of the day</LyButton></Actions>
+                        <Actions><LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@AddDaypartAsync">Add part of the day</LyButton></Actions>
                     </LyEmptyState>
                 </LyCard>
             }
@@ -157,7 +158,7 @@ else
                     {
                         <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
                             @(conflictingRules.Count == 1 ? "The automation rule" : "The automation rules")
-                            @string.Join(", ", conflictingRules.Select(x => $"\"{x}\"")) also
+                            @string.Join(", ", conflictingRules.Select(x => $"“{x}”")) also
                             @(conflictingRules.Count == 1 ? "changes" : "change") the music on a kiosk here. When one runs, it counts as a change by hand.
                         </FluentMessageBar>
                     }
@@ -369,8 +370,9 @@ else
             options.Header.Title = "Delete part of the day";
             options.Width = "450px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete \"{daypart.Name}\" from the schedule? Its times will leave the music as it is.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete “{daypart.Name}” from the schedule? Its times will leave the music as it is.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Value is not true)
@@ -386,7 +388,7 @@ else
             return;
         }
 
-        _toastService.ShowSuccess($"Deleted \"{daypart.Name}\".");
+        _toastService.ShowSuccess($"Deleted “{daypart.Name}”.");
         await LoadAsync();
     }
 }

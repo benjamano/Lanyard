@@ -50,7 +50,7 @@
             }
             else if (timings.Count == 0)
             {
-                <FluentText>No section timing data recorded yet.</FluentText>
+                <FluentText>No section times recorded yet.</FluentText>
             }
             else
             {
@@ -102,7 +102,7 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load section timings: {result.Error}");
+            _toastService.ShowError($"Couldn't load section timings: {result.Error}");
             timings = [];
         }
         else

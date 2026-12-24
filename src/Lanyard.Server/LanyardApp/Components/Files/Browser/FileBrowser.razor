@@ -29,6 +29,8 @@
             }
         </nav>
 
+        @if (CanManage || _tree is null || _tree.Count > 0)
+        {
         <div class="files-rail-tree">
             <div class="files-rail-heading">Folders</div>
             @if (_tree is null)
@@ -37,7 +39,7 @@
             }
             else if (_tree.Count == 0)
             {
-                <p class="files-rail-empty">@(CanManage ? "No folders yet." : "Nothing has been shared with staff yet.")</p>
+                <p class="files-rail-empty">No folders yet</p>
             }
             else
             {
@@ -46,6 +48,7 @@
                                 OnSelect="id => GoAsync(new FilesLocation(FilesView.Folder, id))" />
             }
         </div>
+        }
 
         @if (CanManage && _storage is not null)
         {
@@ -161,6 +164,16 @@
                 <div class="files-view-controls">
                     @if (Location.View != FilesView.Recent)
                     {
+                    @if (Look.IsNew)
+                    {
+                        <div class="files-sort-new">
+                            <LySelect TItem="(string Value, string Label)" Items="@SortOptions"
+                                      OptionValue="@(o => o.Value)" OptionText="@(o => o.Label)"
+                                      SelectedValue="@SortValue" SelectedValueChanged="@ApplySortAsync" aria-label="Sort by" />
+                        </div>
+                    }
+                    else
+                    {
                     <label class="files-sort">
                         <span class="files-visually-hidden">Sort by</span>
                         <select @onchange="OnSortChanged" aria-label="Sort by">
@@ -170,6 +183,7 @@
                             }
                         </select>
                     </label>
+                    }
                     }
                     <div class="files-view-toggle" role="group" aria-label="View">
                         <button type="button" class="files-icon-button @(_grid ? "is-on" : "")" aria-pressed="@(_grid ? "true" : "false")" title="Grid" aria-label="Grid view" @onclick="() => SetGridAsync(true)">
@@ -609,9 +623,11 @@
         return Location.View == FilesView.Search ? GoAsync(FilesLocation.Home) : Task.CompletedTask;
     }
 
-    private async Task OnSortChanged(ChangeEventArgs e)
+    private Task OnSortChanged(ChangeEventArgs e) => ApplySortAsync(e.Value?.ToString());
+
+    private async Task ApplySortAsync(string? value)
     {
-        (_sort, _descending) = (e.Value?.ToString()) switch
+        (_sort, _descending) = value switch
         {
             "name-desc" => (FileSort.Name, true),
             "uploaded-desc" => (FileSort.Uploaded, true),
@@ -820,7 +836,7 @@
             options.Width = "min(440px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(FileNameDialog.Label), "Folder name");
-            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Create");
+            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Save");
             options.Parameters.Add(nameof(FileNameDialog.Save), (Func<string, Task<string?>>)(async name =>
             {
                 Result<Folder> saved = await _fileService.CreateFolderAsync(name, parent, CancellationToken.None);
@@ -832,7 +848,7 @@
         if (result.Cancelled)
             return;
 
-        _toast.ShowSuccess($"Created \"{result.Value}\"");
+        _toast.ShowSuccess($"Created “{result.Value}”.");
         await RefreshAsync();
     }
 
@@ -1011,7 +1027,7 @@
             options.Parameters.Add(nameof(FileNameDialog.Label), "File name");
             options.Parameters.Add(nameof(FileNameDialog.InitialValue), file.FileName);
             options.Parameters.Add(nameof(FileNameDialog.KeepExtension), true);
-            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Rename");
+            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Save");
             options.Parameters.Add(nameof(FileNameDialog.Save), (Func<string, Task<string?>>)(async name =>
             {
                 if (name == file.FileName)
@@ -1035,7 +1051,7 @@
             options.Modal = true;
             options.Parameters.Add(nameof(FileNameDialog.Label), "Folder name");
             options.Parameters.Add(nameof(FileNameDialog.InitialValue), folder.Name);
-            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Rename");
+            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Save");
             options.Parameters.Add(nameof(FileNameDialog.Save), (Func<string, Task<string?>>)(async name =>
             {
                 if (name == folder.Name)
@@ -1061,8 +1077,8 @@
         }
 
         _toast.ShowSuccess(shared
-            ? $"Every staff member can now see \"{folder.Name}\" and everything in it"
-            : $"\"{folder.Name}\" is for file managers only again");
+            ? $"Every staff member can now see “{folder.Name}” and everything in it."
+            : $"Only file managers can see “{folder.Name}” now.");
 
         await RefreshAsync();
 
@@ -1104,7 +1120,7 @@
 
         if (moved.IsSuccess && moved.Data is { Succeeded: > 0, Failures.Count: 0 })
         {
-            ShowUndo(count == 1 ? $"Moved to {destination}" : $"Moved {count} items to {destination}", async () =>
+            ShowUndo(count == 1 ? $"Moved to {destination}." : $"Moved {count} items to {destination}.", async () =>
             {
                 foreach (IGrouping<Guid?, KeyValuePair<Guid, Guid?>> group in fileOrigins.Concat(folderOrigins).GroupBy(x => x.Value))
                 {
@@ -1116,7 +1132,7 @@
         }
         else
         {
-            ReportBulk(moved, $"Moved to {destination}");
+            ReportBulk(moved, $"Moved to {destination}.");
         }
 
         ClearSelection();
@@ -1140,7 +1156,7 @@
             return;
 
         Result<BulkOperationResult> deleted = await _library.MoveToBinAsync(fileIds, folderIds, CancellationToken.None);
-        string done = names.Count == 1 ? $"\"{names[0]}\" is in the Recycle bin" : $"{names.Count} items are in the Recycle bin";
+        string done = names.Count == 1 ? $"“{names[0]}” is in the Recycle bin." : $"{names.Count} items are in the Recycle bin.";
 
         if (deleted.IsSuccess && deleted.Data is { Succeeded: > 0, Failures.Count: 0 })
             ShowUndo(done, () => _library.RestoreAsync(fileIds, folderIds, CancellationToken.None));
@@ -1166,7 +1182,7 @@
             ? await _library.RestoreAsync([], [item.Id], CancellationToken.None)
             : await _library.RestoreAsync([item.Id], [], CancellationToken.None);
 
-        ReportBulk(restored, $"Restored \"{item.Name}\"");
+        ReportBulk(restored, $"Restored “{item.Name}”.");
         await RefreshAsync();
     }
 
@@ -1178,8 +1194,9 @@
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Delete \"{item.Name}\"{(item.Kind == BinItemKind.Folder ? " and everything in it" : "")} permanently? This can't be undone.");
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete permanently");
+                $"Delete “{item.Name}”{(item.Kind == BinItemKind.Folder ? " and everything in it" : "")} permanently? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -1189,7 +1206,7 @@
             ? await _library.DeleteForeverAsync([], [item.Id], CancellationToken.None)
             : await _library.DeleteForeverAsync([item.Id], [], CancellationToken.None);
 
-        ReportBulk(deleted, $"Deleted \"{item.Name}\" permanently");
+        ReportBulk(deleted, $"Deleted “{item.Name}” permanently.");
         await RefreshAsync();
     }
 
@@ -1202,13 +1219,14 @@
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
                 $"Delete all {FileBrowserFormat.Plural(_bin?.Count ?? 0, "item")} in the Recycle bin permanently? Anything still in use stays. This can't be undone.");
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Empty bin");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Empty");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
             return;
 
-        ReportBulk(await _library.EmptyBinAsync(CancellationToken.None), "Emptied the Recycle bin");
+        ReportBulk(await _library.EmptyBinAsync(CancellationToken.None), "Emptied the Recycle bin.");
         await RefreshAsync();
     }
 
@@ -1387,7 +1405,7 @@
         _undo = null;
         _undoTimer?.Cancel();
         await undo.Undo();
-        _toast.ShowSuccess("Undone");
+        _toast.ShowSuccess("Undone.");
         await RefreshAsync();
     }
 
@@ -1405,7 +1423,7 @@
             if (error is not null)
                 _toast.ShowWarning(error);
             else
-                _toast.ShowInfo("Your download is starting");
+                _toast.ShowInfo("Your download is starting.");
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
         {
@@ -1467,9 +1485,9 @@
         if (done.Failures.Count == 0)
             _toast.ShowSuccess(success);
         else if (done.Succeeded == 0 && done.Failures.Count == 1)
-            _toast.ShowWarning($"\"{done.Failures[0].Name}\": {done.Failures[0].Reason}");
+            _toast.ShowWarning($"“{done.Failures[0].Name}”: {done.Failures[0].Reason}");
         else
-            _toast.ShowWarning($"{done.Succeeded} done. {done.Failures.Count} couldn't be: {string.Join(" ", done.Failures.Take(3).Select(x => $"\"{x.Name}\": {x.Reason}"))}");
+            _toast.ShowWarning($"{done.Succeeded} done. {done.Failures.Count} couldn't be: {string.Join(" ", done.Failures.Take(3).Select(x => $"“{x.Name}”: {x.Reason}"))}");
 
         foreach (string note in done.Notes)
             _toast.ShowInfo(note);
@@ -1521,7 +1539,7 @@
                         @FileBrowserFormat.FolderSummary(folder)
                         @if (Location.View == FilesView.Search && folder.ParentFolderId is not null)
                         {
-                            <span class="files-item-path"> · in @(_tree?.FirstOrDefault(x => x.Id == folder.ParentFolderId)?.Name)</span>
+                            <span class="files-item-path">, in @(_tree?.FirstOrDefault(x => x.Id == folder.ParentFolderId)?.Name)</span>
                         }
                     </span>
                 </span>
@@ -1579,10 +1597,10 @@
                 <span class="files-item-text">
                     <span class="files-item-name">@file.FileName</span>
                     <span class="files-item-meta">
-                        @FileTypeInfo.FormatSize(file.FileSize) · @FileBrowserFormat.Ago(file.UploadedAt)
+                        @FileTypeInfo.FormatSize(file.FileSize), @FileBrowserFormat.Ago(file.UploadedAt)
                         @if (Location.View != FilesView.Folder && file.FolderPath.Length > 0)
                         {
-                            <span class="files-item-path"> · @file.FolderPath</span>
+                            <span class="files-item-path">, in @file.FolderPath</span>
                         }
                     </span>
                 </span>
@@ -1633,23 +1651,11 @@
                     {
                         <FluentIcon Value="@(new Icons.Regular.Size24.FolderOpen())" Color="Color.Default" />
                         <h2>@(Location.FolderId is null ? "No files yet" : "This folder is empty")</h2>
-                        @if (!Look.IsNew)
-                        {
-                            <p>Upload posters, videos, music and documents here, or make folders to keep them tidy.</p>
-                        }
-                        <FluentStack HorizontalGap="8" HorizontalAlignment="HorizontalAlignment.Center">
-                            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowUpload())" OnClick="UploadAsync">Upload</FluentButton>
-                            <FluentButton IconStart="@(new Icons.Regular.Size20.FolderAdd())" OnClick="NewFolderAsync">New folder</FluentButton>
-                        </FluentStack>
                     }
                     else
                     {
                         <FluentIcon Value="@(new Icons.Regular.Size24.FolderPeople())" Color="Color.Default" />
-                        <h2>@(Location.FolderId is null ? "Nothing shared yet" : "This folder is empty")</h2>
-                        @if (!Look.IsNew)
-                        {
-                            <p>Your managers can share folders of menus, posters and guides with everyone. They'll show up here.</p>
-                        }
+                        <h2>@(Location.FolderId is null ? "No shared files" : "This folder is empty")</h2>
                     }
                     break;
             }
@@ -1688,12 +1694,10 @@
                     <span class="files-item-text">
                         <span class="files-item-name">@item.Name</span>
                         <span class="files-item-meta">
-                            @(item.Kind == BinItemKind.Folder ? $"{FileBrowserFormat.Plural(item.ItemCount, "item")} · " : "")@FileTypeInfo.FormatSize(item.Bytes)
-                            · from @(item.OriginalPath.Length > 0 ? item.OriginalPath : "Files")
+                            @(item.Kind == BinItemKind.Folder ? $"{FileBrowserFormat.Plural(item.ItemCount, "item")}, " : "")@FileTypeInfo.FormatSize(item.Bytes), from @(item.OriginalPath.Length > 0 ? item.OriginalPath : "Files")
                         </span>
                         <span class="files-item-meta">
-                            Deleted @FileBrowserFormat.Ago(item.DeletedAt)@(item.DeletedByName is string by ? $" by {by}" : "")
-                            · <span class="files-bin-purge">@FileBrowserFormat.PurgeIn(item.PurgeAfter)</span>
+                            Deleted @FileBrowserFormat.Ago(item.DeletedAt)@(item.DeletedByName is string by ? $" by {by}" : ""). <span class="files-bin-purge">@FileBrowserFormat.PurgeIn(item.PurgeAfter)</span>
                         </span>
                     </span>
                     <span class="files-bin-actions">

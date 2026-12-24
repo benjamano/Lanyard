@@ -33,3 +33,14 @@
         padding: 14px 14px 18px;
     }
 }
+
+@media (max-width: 767.98px) {
+    .course-back {
+        min-height: 44px;
+    }
+
+    .course-page ::deep .course-done-button {
+        flex: 1 1 100%;
+        min-height: 44px;
+    }
+}

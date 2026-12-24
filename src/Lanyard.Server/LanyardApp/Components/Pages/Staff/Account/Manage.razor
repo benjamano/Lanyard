@@ -40,7 +40,6 @@
                         <HomeScreenCard @ref="homeScreenCard" />
                     </ChildContent>
                     <Footer>
-                        <span class="account-save-scope">Saves your details and home screen</span>
                         <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@_saving" OnClick="@SaveDetails">Save changes</LyButton>
                     </Footer>
                 </LySettingsSection>
@@ -330,7 +329,7 @@ else
 
         if (yourDetailsCard is not null || contactDetailsCard is not null)
         {
-            ToastService.ShowSuccess("Details saved");
+            ToastService.ShowSuccess("Details saved.");
         }
 
         if (reload)

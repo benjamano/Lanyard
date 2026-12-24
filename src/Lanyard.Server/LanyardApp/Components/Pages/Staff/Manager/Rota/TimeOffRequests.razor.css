@@ -161,3 +161,14 @@ html[data-look="new"] .request-card ::deep .request-own {
 html[data-look="new"] .request-actions {
     margin-top: 2px;
 }
+
+/* The location list fills the row on a phone, where a fixed width wrapped long names. */
+.location-select {
+    display: grid;
+    flex: 0 1 280px;
+    min-width: 0;
+}
+
+@media (max-width: 767.98px) {
+    .location-select { flex-basis: 100%; }
+}
