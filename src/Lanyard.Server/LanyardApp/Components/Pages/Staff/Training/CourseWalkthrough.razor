@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
+@* The tour behind How this works on a course. It never opens by itself. *@
 @if (isOpen)
 {
     WalkthroughStep step = steps[currentIndex];
@@ -17,9 +18,7 @@
             <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center"
                          HorizontalAlignment="HorizontalAlignment.SpaceBetween">
                 <FluentText Size="TextSize.Size200" Class="cw-counter">Step @(currentIndex + 1) of @steps.Count</FluentText>
-                <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" OnClick="SkipAsync">
-                    Skip tour
-                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="CloseAsync">Close</FluentButton>
             </FluentStack>
 
             <FluentText As="TextTag.H5" Size="TextSize.Size400" Weight="TextWeight.Semibold" Id="course-walkthrough-title">
@@ -27,22 +26,15 @@
             </FluentText>
             <FluentText Id="course-walkthrough-body">@step.Body</FluentText>
 
-            <div class="cw-dots" aria-hidden="true">
-                @for (int i = 0; i < steps.Count; i++)
-                {
-                    <span class="cw-dot @(i == currentIndex ? "cw-dot-active" : string.Empty)"></span>
-                }
-            </div>
-
-            <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8px">
+            <div class="cw-actions">
                 @if (!isFirst)
                 {
                     <FluentButton OnClick="Back">Back</FluentButton>
                 }
                 <FluentButton Appearance="ButtonAppearance.Primary" OnClick="NextAsync" data-walkthrough-primary>
-                    @(isLast ? "Finish" : isFirst ? "Show me" : "Next")
+                    @(isLast ? "Done" : "Next")
                 </FluentButton>
-            </FluentStack>
+            </div>
         </FluentStack>
     </div>
 }
@@ -62,7 +54,15 @@
     [Parameter]
     public int PassMarkPercent { get; set; }
 
-    // Fires when the tour closes, whether the user finished it or skipped it.
+    // A phone: the stepper is a row of unnamed circles there, so its step is worded for that.
+    [Parameter]
+    public bool IsNarrow { get; set; }
+
+    // Whether Next stays locked until the section has been scrolled to its end (not in the preview).
+    [Parameter]
+    public bool ScrollGate { get; set; } = true;
+
+    // Fires when the tour closes.
     [Parameter]
     public EventCallback OnFinished { get; set; }
 
@@ -91,26 +91,21 @@
     {
         List<WalkthroughStep> list =
         [
-            new(null, "Welcome to your training",
-                "Here's a quick tour of how a course works. It only takes a minute, and you can skip it at any time."),
-            new(StepperSelector, "Sections",
-                "Each course is split into sections, listed here in order. The one you're on is highlighted, and finished sections get a tick."),
-            new(ContentSelector, "Read each section",
-                "The section's content appears here. Read it all the way through and scroll down to the end."),
-            new(NextSelector, "Next",
-                "Next takes you to the following section. It unlocks once you've scrolled to the bottom of the section you're on."),
-            new(PreviousSelector, "Previous",
-                "Previous takes you back a section, so you can read something again at any point.")
+            new(StepperSelector, "Sections", IsNarrow
+                ? "The course is split into sections, one circle each. The section you are on is filled in and finished sections are ticked. Its name is above the text."
+                : "The course is split into sections, listed here in order. The section you are on is highlighted and finished sections are ticked."),
+            new(ContentSelector, "Section text", "Read the section through to the end."),
+            new(NextSelector, "Next", ScrollGate
+                ? "Next opens the following section. It unlocks when you have scrolled to the end of this one."
+                : "Next opens the following section."),
+            new(PreviousSelector, "Previous", "Previous goes back a section.")
         ];
 
         if (HasQuiz)
         {
-            list.Add(new(QuizStepSelector, "The quiz",
-                $"After the last section there's a short quiz, one question at a time. You need {PassMarkPercent}% to pass, and you can retry if you don't get there first time."));
+            list.Add(new(QuizStepSelector, "Quiz",
+                $"The last step is a quiz, one question at a time. The pass mark is {PassMarkPercent}%. If you don't reach it, you can try again."));
         }
-
-        list.Add(new(null, "You're ready",
-            "That's everything. If you want to see this again, press How this works at the top of the course."));
 
         return list;
     }
@@ -135,8 +130,6 @@
             needsPlacement = true;
         }
     }
-
-    private Task SkipAsync() => CloseAsync();
 
     private async Task HandleKeyDownAsync(KeyboardEventArgs e)
     {

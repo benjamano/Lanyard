@@ -6,9 +6,17 @@
     <FluentWizard @ref="wizardRef" @bind-Value="currentWizardStepIndex" StepperPosition="@stepperPosition"
                   Height="@wizardHeight" OnFinish="HandleFinishAsync">
         <Steps>
-            @foreach (CourseSection courseSection in Course.Sections)
+            @for (int sectionIndex = 0; sectionIndex < Course.Sections.Count; sectionIndex++)
             {
+                CourseSection courseSection = Course.Sections[sectionIndex];
+                int sectionNumber = sectionIndex + 1;
                 <FluentWizardStep Label="@courseSection.Title">
+                    @* Phone only (the stylesheet hides it on a wider screen): there the stepper is a row
+                       of dots with no names, so the section says which one it is. *@
+                    <div class="take-course-section-head">
+                        <span class="take-course-section-count">Section @sectionNumber of @Course.Sections.Count</span>
+                        <h2 class="take-course-section-title">@courseSection.Title</h2>
+                    </div>
                     <div class="take-course-section-body ql-editor">
                         @((MarkupString)SafeBody(courseSection))
                     </div>
@@ -41,24 +49,26 @@
                             else
                             {
                                 <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-                                    You scored @lastGradeResult.ScorePercent% - you need @Course.PassMarkPercent% to
-                                    pass. Review the marked questions below and try again.
+                                    You scored @lastGradeResult.ScorePercent%. The pass mark is @Course.PassMarkPercent%.
                                 </FluentMessageBar>
+                                @* The only way on from a failed attempt: the answers are locked until it is
+                                   pressed, so the same ones can't be sent in again as another attempt. *@
+                                <div class="quiz-try-again">
+                                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RetryQuiz">Try again</FluentButton>
+                                </div>
                             }
                         }
                     </div>
 
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="24px">
-                        <div class="quiz-progress-host">
-                            <FluentText Weight="TextWeight.Semibold">
-                                Question @(currentQuestionIndex + 1) of @Course.Questions.Count
-                            </FluentText>
-                            <FluentProgressBar Min="0" Max="@Course.Questions.Count"
-                                               Value="@(currentQuestionIndex + 1)" aria-label="Quiz progress" />
-                        </div>
+                        <FluentText Weight="TextWeight.Semibold">
+                            Question @(currentQuestionIndex + 1) of @Course.Questions.Count
+                        </FluentText>
 
                         @{
                             CourseQuestion question = Course.Questions[currentQuestionIndex];
+                            Guid chosenOptionId = GetSelectedOptionId(question.Id);
+                            bool answerWasWrong = quizSubmitted && !WasQuestionCorrect(question.Id);
                         }
 
                         <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
@@ -76,27 +86,27 @@
                                     </span>
                                 }
                             </div>
-                            @* Keyed by question: one group reused for every question kept the previous
-                               question's ticked option, so a stored answer came back showing nothing picked. *@
-                            <div class="quiz-option-radio-host" role="group" aria-labelledby="@QuestionElementId(question.Id)" @key="question.Id">
-                                <FluentRadioGroup TValue="Guid" Orientation="Orientation.Vertical"
-                                                  Value="@GetSelectedOptionId(question.Id)"
-                                                  ValueChanged="@((Guid v) => SetSelectedOptionId(question.Id, v))"
-                                                  Disabled="@(quizSubmitted && lastGradeResult!.Passed)">
-                                    @foreach (CourseQuestionOption option in GetDisplayOptions(question))
-                                    {
-                                        <FluentRadio Value="@option.Id" Label="@option.OptionText" />
-                                    }
-                                </FluentRadioGroup>
+                            @* Native radios, one full-width row each, so the whole row is the tap target.
+                               Keyed by question, so one question's ticked option never shows on the next. *@
+                            <div class="quiz-options" role="radiogroup" aria-labelledby="@QuestionElementId(question.Id)" @key="question.Id">
+                                @foreach (CourseQuestionOption option in GetDisplayOptions(question))
+                                {
+                                    Guid optionId = option.Id;
+                                    bool isChosen = optionId == chosenOptionId;
+                                    bool isWrongChoice = isChosen && answerWasWrong;
+                                    <label class="quiz-option @(isChosen ? "is-chosen" : null) @(isWrongChoice ? "is-wrong" : null)">
+                                        <input type="radio" name="@QuestionElementId(question.Id)" value="@optionId" checked="@isChosen"
+                                               disabled="@quizSubmitted"
+                                               @onchange="@(() => SetSelectedOptionId(question.Id, optionId))" />
+                                        <span class="quiz-option-text">@option.OptionText</span>
+                                        @if (isWrongChoice)
+                                        {
+                                            <span class="quiz-option-mark">Your answer</span>
+                                        }
+                                    </label>
+                                }
                             </div>
                         </FluentStack>
-
-                        @if (quizSubmitted && lastGradeResult is not null && !lastGradeResult.Passed)
-                        {
-                            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RetryQuiz">
-                                Retry
-                            </FluentButton>
-                        }
                     </FluentStack>
                 }
             </FluentWizardStep>
@@ -107,7 +117,7 @@
                 bool isQuizStep = stepIndex == Course.Sections.Count;
                 bool hasQuestions = Course.Questions.Count > 0;
                 bool onLastQuestion = !hasQuestions || currentQuestionIndex == Course.Questions.Count - 1;
-                bool showPrevious = isQuizStep ? (currentQuestionIndex > 0 || stepIndex > 0) : stepIndex > 0;
+                bool showPrevious = stepIndex > 0 || PreviousIsAQuestion(stepIndex);
             }
             <div id="take-course-previous-slot">
                 @* While the walkthrough runs on the first section there's no Previous yet, so it shows a
@@ -119,6 +129,11 @@
                 }
             </div>
             <FluentSpacer />
+            @if (EnableScrollGate && stepIndex < Course.Sections.Count && !readSections.Contains(stepIndex))
+            {
+                @* Why Next is off. In words on the bar: a tooltip never shows on a phone. *@
+                <span id="take-course-next-reason">Scroll to the end of the section to continue.</span>
+            }
             <div id="take-course-next-slot">
                 @if (isQuizStep && CompletedContent is not null)
                 {
@@ -126,7 +141,11 @@
                 }
                 else if (isQuizStep && !onLastQuestion)
                 {
-                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="GoToNextQuestion">Next</FluentButton>
+                    <FluentButton Appearance="@(quizSubmitted ? ButtonAppearance.Default : ButtonAppearance.Primary)" OnClick="GoToNextQuestion">Next</FluentButton>
+                }
+                else if (isQuizStep && quizSubmitted)
+                {
+                    @* Marked: a pass has nothing left to send, and a fail goes on through Try again. *@
                 }
                 else if (isQuizStep)
                 {
@@ -138,21 +157,17 @@
                     <FluentButton Id="take-course-next-button"
                                   Appearance="ButtonAppearance.Primary"
                                   DisabledFocusable="@(EnableScrollGate && !readSections.Contains(stepIndex))"
+                                  aria-describedby="@(EnableScrollGate && !readSections.Contains(stepIndex) ? "take-course-next-reason" : null)"
                                   OnClick="@(() => HandleContentNextAsync(stepIndex))">Next</FluentButton>
-                    @if (EnableScrollGate && !readSections.Contains(stepIndex))
-                    {
-                        <FluentTooltip Anchor="take-course-next-button" UseTooltipService="false">
-                            Scroll to the bottom of this section to continue.
-                        </FluentTooltip>
-                    }
                 }
             </div>
         </ButtonTemplate>
     </FluentWizard>
 </div>
 
-<CourseWalkthrough @ref="walkthroughRef" HasQuiz="@(Course.Questions.Count > 0)"
-                   PassMarkPercent="Course.PassMarkPercent" OnFinished="HandleWalkthroughFinishedAsync" />
+<CourseWalkthrough @ref="walkthroughRef" HasQuiz="@(Course.Questions.Count > 0)" ScrollGate="EnableScrollGate"
+                   IsNarrow="@(stepperPosition == StepperPosition.Top)"
+                   PassMarkPercent="Course.PassMarkPercent" OnFinished="@(() => StateHasChanged())" />
 
 @code {
     // Sections are cleaned when they're saved; this also covers ones saved before that, and is
@@ -204,27 +219,13 @@
     [Parameter]
     public Action<Guid?, Guid?, DateTime>? OnSectionTransition { get; set; }
 
-    // Starts the walkthrough by itself once the player has rendered. The page decides this, from
-    // whether the user has been through it before.
-    [Parameter]
-    public bool ShowWalkthrough { get; set; }
-
-    [Parameter]
-    public EventCallback OnWalkthroughFinished { get; set; }
-
     private CourseWalkthrough? walkthroughRef;
-    private bool walkthroughAutoStarted;
 
+    // The tour only ever opens from the page's How this works button.
     public void StartWalkthrough()
     {
         walkthroughRef?.Start();
         StateHasChanged();
-    }
-
-    private async Task HandleWalkthroughFinishedAsync()
-    {
-        StateHasChanged();
-        await OnWalkthroughFinished.InvokeAsync();
     }
 
     protected StepperPosition stepperPosition = StepperPosition.Left;
@@ -264,12 +265,6 @@
         {
             _viewportRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("viewportWatcher.init", _viewportRef, 768);
-        }
-
-        if (ShowWalkthrough && !walkthroughAutoStarted)
-        {
-            walkthroughAutoStarted = true;
-            StartWalkthrough();
         }
 
         if (currentWizardStepIndex != lastTrackedStepIndexForTiming)
@@ -376,19 +371,27 @@
         }
     }
 
+    // The right answers stay; the wrong ones are cleared and the first of them is opened.
     private void RetryQuiz()
     {
-        selectedAnswers.Clear();
+        if (lastGradeResult is not null)
+        {
+            QuizRetry.ClearIncorrect(selectedAnswers, lastGradeResult);
+        }
+
         quizSubmitted = false;
         lastGradeResult = null;
-        currentQuestionIndex = 0;
+        currentQuestionIndex = QuizRetry.FirstUnansweredIndex([.. Course.Questions.Select(x => x.Id)], selectedAnswers);
     }
+
+    // Whether Previous goes back a question rather than a section. Not once the course is finished:
+    // the result is on show in place of the questions, so there's none to go back to.
+    private bool PreviousIsAQuestion(int stepIndex) =>
+        stepIndex == Course.Sections.Count && CompletedContent is null && currentQuestionIndex > 0;
 
     private async Task HandleWizardPreviousAsync(int stepIndex)
     {
-        bool isQuizStep = stepIndex == Course.Sections.Count;
-
-        if (isQuizStep && currentQuestionIndex > 0)
+        if (PreviousIsAQuestion(stepIndex))
         {
             currentQuestionIndex--;
             return;

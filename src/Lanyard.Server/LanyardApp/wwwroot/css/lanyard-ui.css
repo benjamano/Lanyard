@@ -1202,7 +1202,7 @@ body[data-theme="dark"] .ly-avatar {
     box-shadow: 0 0 0 3px var(--ly-accent-ring);
 }
 
-.ly-field--invalid .ly-input { border-color: var(--ly-danger); }
+.ly-field--invalid :is(.ly-input, .ly-select) { border-color: var(--ly-danger); }
 
 .ly-select {
     padding-right: 36px;
@@ -1461,6 +1461,11 @@ body[data-theme="dark"] .ly-avatar {
     color: var(--ly-text);
 }
 
+/* Something beside the title, such as a badge: it follows the last word, but isn't in the heading. */
+.ly-page-title-row { font-size: var(--ly-text-3xl); line-height: 1.15; text-wrap: balance; }
+.ly-page-title-row > .ly-page-title { display: inline; }
+.ly-page-title-aside { display: inline-flex; margin-left: 6px; vertical-align: middle; }
+
 .ly-page-description {
     margin: 8px 0 0;
     max-width: 62ch;
@@ -1475,7 +1480,8 @@ body[data-theme="dark"] .ly-avatar {
 }
 
 @media (max-width: 767.98px) {
-    .ly-page-title { font-size: var(--ly-text-2xl); }
+    .ly-page-title,
+    .ly-page-title-row { font-size: var(--ly-text-2xl); }
     .ly-page-header { margin-bottom: 20px; }
 
     /* When the buttons wrap, the main one comes first rather than alone on a second row. */

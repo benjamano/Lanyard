@@ -198,10 +198,14 @@
     height: 44px;
 }
 
-/* Preview look: "Your badge is nearly ready" ------------------------------------------------- */
+/* Preview look: the set-up list and its badge ------------------------------------------------- */
 /* Full screen (MainLayout shows /welcome with no navigation in the preview look). */
 
 .fr {
+    /* The company's colour moved a little towards the text on it: it hardly shows on an ordinary
+       colour, and gives a white or near-black one an edge against the page. */
+    --fr-accent-edge: color-mix(in oklab, var(--ly-on-accent) 18%, var(--ly-accent));
+
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
@@ -250,22 +254,26 @@
     gap: 12px;
 }
 
+.fr-head ::deep fluent-button {
+    flex: none;
+    min-height: 44px;
+}
+
 .fr-title {
-    margin: 6px 0 4px;
+    margin: 6px 0 18px;
     font-size: 27px;
     font-weight: 650;
     letter-spacing: -0.02em;
     line-height: 1.15;
 }
 
+.fr-title + .fr-sub {
+    margin-top: -10px;
+}
+
 .fr-sub {
     margin: 0 0 18px;
     color: var(--ly-text-2);
-}
-
-.fr-muted {
-    color: var(--ly-text-3);
-    font-size: var(--ly-text-sm);
 }
 
 /* The badge */
@@ -288,6 +296,7 @@
     border-radius: 10px;
     background: var(--ly-accent);
     color: var(--ly-on-accent);
+    box-shadow: inset 0 0 0 1px var(--fr-accent-edge);
 }
 
 .fr-clip ::deep .ly-mark {
@@ -323,6 +332,7 @@
     width: 62px;
     height: 62px;
     margin-bottom: 10px;
+    border: 1px solid var(--ly-border-strong);
     border-radius: 50%;
     background: var(--ly-accent-soft-2);
     color: var(--ly-accent-text);
@@ -357,13 +367,8 @@
     height: 100%;
     border-radius: 3px;
     background: var(--ly-accent);
+    box-shadow: inset 0 0 0 1px var(--fr-accent-edge);
     transition: width 600ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-.fr-progress-label {
-    margin-top: 6px;
-    color: var(--ly-text-3);
-    font-size: 12px;
 }
 
 /* The steps */
@@ -442,7 +447,8 @@ button.fr-step:disabled {
     height: 24px;
     border: 1.5px solid var(--ly-border-strong);
     border-radius: 50%;
-    color: #fff;
+    /* The page's own surface: white on the light green, near-black on the dark theme's pale one. */
+    color: var(--ly-surface);
 }
 
 .fr-step.is-done .fr-step-state {
@@ -459,10 +465,12 @@ button.fr-step:disabled {
 .fr-skip {
     align-self: center;
     margin-top: 14px;
-    padding: 10px 14px;
+    min-width: 96px;
+    min-height: 44px;
+    padding: 0 14px;
     border: 0;
     background: none;
-    color: var(--ly-text-3);
+    color: var(--ly-text-2);
     font: inherit;
     font-size: var(--ly-text-sm);
     font-weight: 550;
@@ -475,8 +483,9 @@ button.fr-step:disabled {
     align-items: center;
     gap: 2px;
     align-self: flex-start;
-    margin: 0 0 18px -4px;
-    padding: 6px 4px;
+    min-height: 44px;
+    margin: 0 0 12px -4px;
+    padding: 0 8px 0 4px;
     border: 0;
     background: none;
     color: var(--ly-text-2);
@@ -524,6 +533,7 @@ button.fr-step:disabled {
 }
 
 .fr-btn-primary {
+    border-color: var(--fr-accent-edge);
     background: var(--ly-accent);
     color: var(--ly-on-accent);
 }
@@ -578,10 +588,19 @@ button.fr-step:disabled {
     outline-offset: 0;
 }
 
-.fr-error {
-    margin: 0;
+/* A field's hint, and its error in the same place: as the sign-in form shows them. */
+.fr-hint {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-xs);
+    font-weight: 450;
+}
+
+.fr-field.is-invalid input {
+    border-color: var(--ly-danger);
+}
+
+.fr-field.is-invalid .fr-hint {
     color: var(--ly-danger);
-    font-size: var(--ly-text-sm);
 }
 
 /* All set: the badge hangs on the company's colour and swings once. */
