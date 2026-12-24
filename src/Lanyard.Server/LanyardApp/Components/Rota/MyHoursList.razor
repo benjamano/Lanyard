@@ -70,7 +70,7 @@ else
                                     @(entry.ClockOutUtc is DateTime outUtc ? RotaFormat.TimeRange(entry.ClockInUtc, outUtc) : $"{RotaFormat.LocalTime(entry.ClockInUtc)} – now")
                                     <span class="my-hours-meta">@entry.Location?.Name</span>
                                 </div>
-                                <FluentBadge Appearance="BadgeAppearance.Filled" Color="@StatusColor(entry)">@StatusText(entry)</FluentBadge>
+                                <FluentBadge Appearance="BadgeAppearance.Filled" Color="@entry.StatusColor()">@entry.StatusLabel()</FluentBadge>
                             </div>
                         }
                     </section>
@@ -102,20 +102,4 @@ else
         Result<List<TimeEntry>> result = await _timeEntryService.GetEntriesForUserAsync(user.Data, from, today);
         entries = result.IsSuccess ? result.Data ?? [] : [];
     }
-
-    private static string StatusText(TimeEntry entry) => entry switch
-    {
-        { IsOpen: true } => "On the clock",
-        { IsApproved: true } => "Approved",
-        { NeedsReview: true } => "Being checked",
-        _ => "Awaiting approval"
-    };
-
-    private static BadgeColor StatusColor(TimeEntry entry) => entry switch
-    {
-        { IsOpen: true } => BadgeColor.Informative,
-        { IsApproved: true } => BadgeColor.Success,
-        { NeedsReview: true } => BadgeColor.Warning,
-        _ => BadgeColor.Brand
-    };
 }

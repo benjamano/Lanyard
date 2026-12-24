@@ -208,9 +208,9 @@ else
     [Parameter]
     public EventCallback OnChanged { get; set; }
 
-    // How many things here the person could act on now, each time the list loads.
+    // What's here, each time the list loads: the page counts it, and shows open shifts on the calendar.
     [Parameter]
-    public EventCallback<int> CountChanged { get; set; }
+    public EventCallback<ShiftMarketplace> Loaded { get; set; }
 
     private ShiftMarketplace? market;
     private string? userId;
@@ -251,7 +251,7 @@ else
         }
 
         market = result.Data;
-        await CountChanged.InvokeAsync(market.ActionableCount);
+        await Loaded.InvokeAsync(market);
     }
 
     // Only changes at the viewer's own locations matter; everything else would just be a wasted reload.

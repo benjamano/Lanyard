@@ -43,7 +43,33 @@ html[data-look="new"] .my-shifts-page ::deep .my-shifts-ly-header {
     max-width: 760px;
 }
 
+/* The calendar uses the page's width, for the chosen day beside the month. */
+.my-shifts-section.is-wide { max-width: 1240px; }
+
 .my-shifts-section[hidden] { display: none; }
+
+.my-shifts-view {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.my-shifts-view[hidden] { display: none; }
+
+.my-shifts-view-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    margin-bottom: -8px;
+}
+
+.my-shifts-view-head h2 {
+    margin: 0;
+    font-size: var(--ly-text-lg);
+    font-weight: 600;
+}
 
 .my-shifts-availability {
     margin-top: 12px;

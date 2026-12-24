@@ -55,6 +55,26 @@ public class LySegmentedIntegrationTests
     }
 
     [TestMethod]
+    public async Task OutlinedChoices_KeepTheirNames_WhenAPhoneShowsOnlyIcons()
+    {
+        using IServiceScope scope = _factory.Services.CreateScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        IReadOnlyList<(bool Value, string Label, string? Icon)> options = [(false, "List", "rows-3"), (true, "Calendar", "calendar")];
+
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<LySegmented<bool>>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                ["Options"] = options,
+                ["Value"] = true,
+                ["Outlined"] = true
+            }))).ToHtmlString());
+
+        StringAssert.Contains(html, "<span class=\"ly-segmented-label\">List</span>");
+        StringAssert.Contains(html, "<span class=\"ly-segmented-label\">Calendar</span>");
+        StringAssert.Contains(html.Split("<button")[2], "aria-pressed=\"true\"");
+    }
+
+    [TestMethod]
     public async Task NoCount_WhenThereIsNothingWaiting()
     {
         string html = await RenderAsync(openShifts: 0);

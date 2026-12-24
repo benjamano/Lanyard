@@ -1653,6 +1653,7 @@
       "Lanyard says \"Sign in\" and \"Sign out\" everywhere, in place of a mix with \"Log in\" and \"Logout\".",
       "Confirmation messages are shorter (\"Role created.\", \"Saved.\"), and several explanatory notes on settings pages have moved to the help pages.",
       "In the new look, My shifts has three tabs that fit on a phone, Shifts, Open shifts and Time off, instead of five you had to scroll sideways. Hours worked is a row at the top of Shifts, Availability is under Time off, and Open shifts shows how many shifts, swaps and offers you could answer.",
+      "In the new look, My shifts can also be a calendar: a month with your shifts, the hours you've worked and open shifts you could work. Select a day for its details and buttons. The page remembers whether you last used the list or the calendar.",
       "The dot on What's new that marks a release you haven't opened is easy to see on any company colour, in both looks. In the new look on a phone or tablet, so are your location's name and the pin beside it."
     ]
   },
