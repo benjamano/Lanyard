@@ -1,12 +1,12 @@
-@* One action in a LyPageBar's "..." menu. Choosing it closes the menu (lySectionList.js), except a
-   switch, which stays put so its new state can be seen. *@
+@* One action in a LyPageBar's "..." menu. Choosing it closes the menu (lySectionList.js), a switch too:
+   on a phone the message that says it was saved would otherwise lie over it. *@
 
 @if (Switch)
 {
-    <label class="ly-bar-item">
+    <label class="ly-bar-item @(NarrowOnly ? "is-narrow-only" : null)" data-bar-close>
         <LyIcon Name="@Icon" Size="18" />
         <span class="ly-bar-item-label">@Label</span>
-        <span class="ly-check ly-switch"><input type="checkbox" checked="@On" disabled="@Disabled" @onchange="@(e => OnChanged.InvokeAsync(e.Value is true))" /></span>
+        <span class="ly-check ly-switch"><input type="checkbox" disabled="@Disabled" @bind:get="On" @bind:set="OnChanged.InvokeAsync" /></span>
     </label>
 }
 else if (Href is not null && !Disabled)
