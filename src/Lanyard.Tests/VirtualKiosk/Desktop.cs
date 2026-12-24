@@ -24,6 +24,12 @@ internal static class Desktop
     private const int MessageBoxTextId = 0xFFFF;
     private const string TaskbarClass = "Shell_TrayWnd";
     private const uint WholeWindow = 2;
+    private const uint KeepSizeAndPlace = 0x0001 | 0x0002;
+    private const uint WithoutTheKeyboard = 0x0010;
+    private const nint AboveEverything = -1;
+    private const int ExtendedStyle = -20;
+    private const int AlwaysOnTopStyle = 0x0008;
+    private const uint MouseMoved = 0x0001;
     private static readonly nint PerMonitorAwareV2 = -4;
 
     // How far apart to look, in pixels: no window worth worrying about fits in between.
@@ -149,6 +155,91 @@ internal static class Desktop
 
     public static void Close(OpenWindow window) => PostMessage(window.Handle, CloseMessage, 0, 0);
 
+    // The first window anybody can see with these words in its title, or 0. A program's log window is
+    // titled with the program's path.
+    public static nint WindowTitled(string words)
+    {
+        nint found = 0;
+
+        EnumWindows((window, _) =>
+        {
+            if (IsWindowVisible(window) && TextOf(window).Contains(words, StringComparison.OrdinalIgnoreCase))
+            {
+                found = window;
+            }
+
+            return found == 0;
+        }, 0);
+
+        return found;
+    }
+
+    // To the top of the pile of ordinary windows, without moving it, sizing it or giving it the
+    // keyboard. Measured on GitHub's machines: this works for the kiosk app's own log window, which
+    // is the active window while a kiosk runs, and does nothing for a window of some other program
+    // that nobody is using. PutAboveEverything is for those.
+    public static void PutOnTop(nint window) => SetWindowPos(window, 0, 0, 0, 0, 0, KeepSizeAndPlace | WithoutTheKeyboard);
+
+    // Always-on-top, and in front of the other always-on-top windows: as far forward as any
+    // program can put a window of its own, with nobody at the PC to click on it.
+    public static void PutAboveEverything(nint window) => SetWindowPos(window, AboveEverything, 0, 0, 0, 0, KeepSizeAndPlace | WithoutTheKeyboard);
+
+    public static bool IsAlwaysOnTop(nint window) => (GetWindowLong(window, ExtendedStyle) & AlwaysOnTopStyle) != 0;
+
+    // True when nearly all of a window can be seen, with nothing in front of it.
+    public static bool CanBeSeen(nint window) => InRealPixels(() =>
+    {
+        const int across = 6;
+
+        if (!IsWindowVisible(window) || !GetWindowRect(window, out ScreenArea area) || area.Right <= area.Left || area.Bottom <= area.Top)
+        {
+            return false;
+        }
+
+        int seen = 0;
+
+        for (int row = 0; row < across; row++)
+        {
+            for (int column = 0; column < across; column++)
+            {
+                ScreenPoint point = new()
+                {
+                    X = area.Left + (area.Right - area.Left) * (2 * column + 1) / (2 * across),
+                    Y = area.Top + (area.Bottom - area.Top) * (2 * row + 1) / (2 * across)
+                };
+
+                if (GetAncestor(WindowFromPoint(point), WholeWindow) == window)
+                {
+                    seen++;
+                }
+            }
+        }
+
+        return seen >= across * across * 9 / 10;
+    });
+
+    // A nudge of the mouse and back, which is all it takes for Windows to count the PC as in use.
+    public static void MoveTheMouse()
+    {
+        Input[] nudges = [Nudge(1), Nudge(-1)];
+
+        if (SendInput((uint)nudges.Length, nudges, Marshal.SizeOf<Input>()) != nudges.Length)
+        {
+            throw new VirtualKioskException("Windows wouldn't take a mouse movement from the test, so it couldn't act as somebody using the PC.");
+        }
+    }
+
+    // How long since anybody used this PC's keyboard or mouse.
+    public static TimeSpan SinceLastUsed()
+    {
+        LastInput last = new() { Size = (uint)Marshal.SizeOf<LastInput>() };
+
+        // Both count milliseconds since Windows started, and wrap round together.
+        return GetLastInputInfo(ref last) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - last.Time)) : TimeSpan.MaxValue;
+    }
+
+    private static Input Nudge(int right) => new() { Type = 0, Mouse = new MouseInput { X = right, Flags = MouseMoved } };
+
     // Without this, Windows tells the test host about a smaller screen when text is scaled up.
     private static T InRealPixels<T>(Func<T> look)
     {
@@ -237,6 +328,46 @@ internal static class Desktop
         public int Right;
         public int Bottom;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int X;
+        public int Y;
+        public uint Data;
+        public uint Flags;
+        public uint Time;
+        public nuint ExtraInfo;
+    }
+
+    // INPUT, with only the mouse's part of it: the biggest, so the size is right for all three.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint Type;
+        public MouseInput Mouse;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInput
+    {
+        public uint Size;
+        public uint Time;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint SendInput(uint count, [In] Input[] inputs, int size);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInput last);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(nint window, int index);
 
     [DllImport("user32.dll")]
     private static extern nint SetThreadDpiAwarenessContext(nint context);

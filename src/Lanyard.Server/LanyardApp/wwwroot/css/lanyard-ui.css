@@ -2063,7 +2063,8 @@ button.ly-list-row {
     white-space: nowrap;
 }
 
-.ly-crumbs .ly-icon { color: var(--ly-border-strong); }
+/* The chevron only: the location's pin is in here too, and takes its text's colour. */
+.ly-crumbs > .ly-icon { color: var(--ly-border-strong); }
 
 .ly-crumbs-current {
     color: var(--ly-text);
@@ -2872,10 +2873,6 @@ html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }
         color: var(--ly-on-accent);
     }
 
-    .ly-topbar .ly-topbar-location {
-        opacity: 0.85;
-    }
-
     .ly-topbar .ly-btn--ghost {
         --_fg: var(--ly-on-accent);
         --_bg-hover: color-mix(in oklab, var(--ly-on-accent) 16%, transparent);
@@ -2885,9 +2882,13 @@ html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }
     .ly-topbar .ly-btn--ghost:hover {
         color: var(--ly-on-accent);
     }
+}
 
+/* At desktop width the bar has no colour, so the unread marker is red there. */
+@media (min-width: 1200px) {
     .ly-topbar .whats-new-dot {
-        box-shadow: 0 0 0 2px var(--ly-accent);
+        background: var(--colorPaletteRedBackground3, #d13438);
+        box-shadow: 0 0 0 2px var(--colorNeutralBackground1, #fff);
     }
 }
 

@@ -3,7 +3,9 @@
     display: inline-flex;
 }
 
-/* Unread marker in the button's top-right corner. White ring so it reads on the accent header. */
+/* Unread marker in the button's top-right corner. Both looks put it on the company's colour, which can
+   be any colour, red included, so it takes the text colour picked for that one. The new look's desktop
+   bar has no colour and turns it red (lanyard-ui.css). */
 .whats-new-dot {
     position: absolute;
     top: 4px;
@@ -11,9 +13,16 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--colorPaletteRedBackground3, #d13438);
-    box-shadow: 0 0 0 2px var(--colorNeutralBackground1, #fff);
+    background: var(--ly-on-accent, #fff);
+    box-shadow: 0 0 0 2px var(--ly-accent, transparent);
     pointer-events: none;
+}
+
+/* High contrast replaces the colours above with the page's own and drops the ring. */
+@media (forced-colors: active) {
+    .whats-new-dot {
+        background: Highlight !important;
+    }
 }
 
 .whats-new-backdrop {

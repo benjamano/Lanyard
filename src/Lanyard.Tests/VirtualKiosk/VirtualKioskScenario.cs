@@ -32,18 +32,10 @@ public abstract class VirtualKioskScenario
     public const string ClientFolderVariable = "LANYARD_VIRTUAL_KIOSK_CLIENT";
     public const string OutputFolderVariable = "LANYARD_VIRTUAL_KIOSK_OUTPUT";
 
-    // On a PC that has never had a lighting adapter plugged in, the kiosk app's FTD2XX_NET library
-    // opens two message boxes in a row naming this file, sometimes in front of the show. Until the
-    // kiosk app stops that, they're closed when they're in the way, as somebody at the venue would.
-    // Any other message box fails the scenario, and once it's fixed so should these: delete this and
-    // everything that uses it.
-    private const string LightingDriverFile = "FTD2XX.DLL";
-
-    // Windows gives the kiosk app a console window with its log in it when the Watchdog starts it, and
-    // the app doesn't keep its show in front of that. Now and then the show opens behind it, which
-    // fails a scenario, as it should (see the virtual-kiosk skill). This only gives that window its
-    // plain name in the failure.
-    private const string LogWindowTitle = KioskProfile.ClientProcessName + ".exe";
+    // Windows gives the kiosk app a console window with its log in it when the Watchdog starts it. About
+    // once in 400 starts the show used to open behind that and stay there, until the app began keeping
+    // its show in front (see InFrontScenario). This gives that window its plain name if it ever is.
+    private protected const string LogWindowTitle = KioskProfile.ClientProcessName + ".exe";
 
     private static readonly TimeSpan SeeTimeout = TimeSpan.FromSeconds(60);
 
@@ -170,9 +162,16 @@ public abstract class VirtualKioskScenario
     // version starts, and it remembers nothing about what was playing or showing. (Both servers run
     // in this process, so a static field would survive. The only one that matters to a kiosk is the
     // hub's list of connections, and that empties as they drop.)
-    private protected async Task ReleaseNewServerAsync(TimeSpan away)
+    private protected Task ReleaseNewServerAsync(TimeSpan away)
     {
         DateTime back = DateTime.UtcNow + away;
+
+        return ReleaseNewServerAsync(() => WaitUntilTimeAsync(back));
+    }
+
+    // The same, with the new server kept away until something has happened on the kiosk without one.
+    private protected async Task ReleaseNewServerAsync(Func<Task> untilItIsBack)
+    {
         Cable.Cut();
 
         VirtualKioskServer old = Server;
@@ -182,7 +181,7 @@ public abstract class VirtualKioskScenario
         _server = VirtualKioskServer.Start(_database!, NewLog("server"));
         _started.Insert(_started.IndexOf(Cable), _server);
 
-        await WaitUntilTimeAsync(back);
+        await untilItIsBack();
         Cable.MoveTo(_server.Port);
         Cable.PlugIn();
     }
@@ -363,23 +362,11 @@ public abstract class VirtualKioskScenario
                 throw new VirtualKioskException($"Waited {SeeTimeout.TotalSeconds:0} seconds to see \"{caption}\". {instead}.");
             }
 
-            CloseLightingDriverMessages();
             await Task.Delay(250);
         }
     }
 
-    private void CloseLightingDriverMessages()
-    {
-        foreach (OpenWindow box in Desktop.MessageBoxesOf(KioskProfile.ClientProcessName).Where(IsAboutTheLightingDriver))
-        {
-            TestContext.WriteLine($"Closed a message box from the kiosk app: \"{box.Words}\"");
-            Desktop.Close(box);
-        }
-    }
-
-    private static bool IsAboutTheLightingDriver(OpenWindow box) => box.Words.Contains(LightingDriverFile, StringComparison.OrdinalIgnoreCase);
-
-    private static string NameOf(OpenWindow window) =>
+    private protected static string NameOf(OpenWindow window) =>
         window.Words.Contains(LogWindowTitle, StringComparison.OrdinalIgnoreCase) ? "the kiosk app's own log window" : window.ToString();
 
     private protected void KeepPicture(DesktopScreenshot screen, string caption)
@@ -439,12 +426,13 @@ public abstract class VirtualKioskScenario
     }
 
     // Every scenario's test method is one call to this. Whatever the steps check, the kiosk mustn't
-    // end up with a message box open: nobody at a venue is there to press OK.
+    // end up with a message box open: nobody at a venue is there to press OK. (The lighting driver's
+    // library used to open two on any PC that had never had a lighting adapter, this one included.)
     private protected Task RunAsync(Func<Task> steps) => KeepingFailureAsync(async () =>
     {
         await steps();
 
-        OpenWindow? unexpected = Desktop.MessageBoxesOf(KioskProfile.ClientProcessName).FirstOrDefault(x => !IsAboutTheLightingDriver(x));
+        OpenWindow? unexpected = Desktop.MessageBoxesOf(KioskProfile.ClientProcessName).FirstOrDefault();
 
         if (unexpected is not null)
         {
