@@ -33,3 +33,20 @@
         padding: 14px 14px 18px;
     }
 }
+
+/* The due date beside the title: a little off the name, and level with its middle. */
+.course-page ::deep .course-due {
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+@media (max-width: 767.98px) {
+    .course-back {
+        min-height: 44px;
+    }
+
+    .course-page ::deep .course-done-button {
+        flex: 1 1 100%;
+        min-height: 44px;
+    }
+}

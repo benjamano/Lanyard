@@ -37,11 +37,11 @@ else if (isLoading || course is null)
 else if (Look.IsNew)
 {
     <LyPageHeader>
-        <Context>Course preview · last saved version</Context>
+        <Context>Course preview</Context>
         <Title>@course.Name</Title>
         <Actions>
-            @* Shows managers the same tour new staff get on their first course. *@
-            <LyButton Variant="LyVariant.Ghost" Icon="circle-question-mark" OnClick="@(() => runnerRef?.StartWalkthrough())">How this works</LyButton>
+            @* The same tour staff open from the course. *@
+            <LyButton Icon="circle-question-mark" OnClick="@(() => runnerRef?.StartWalkthrough())">How this works</LyButton>
             <LyButton Icon="arrow-left" Href="@($"/manage/training/courses/{CourseId}")">Back to editor</LyButton>
         </Actions>
     </LyPageHeader>
@@ -63,7 +63,7 @@ else
                          VerticalAlignment="VerticalAlignment.Center" Wrap="true">
                 <FluentText As="TextTag.H4" Size="TextSize.Size500">@course.Name</FluentText>
                 <FluentStack Orientation="Orientation.Horizontal" Width="auto" HorizontalGap="8px" Wrap="true">
-                    @* Shows managers the same tour new staff get on their first course. *@
+                    @* The same tour staff open from the course. *@
                     <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.QuestionCircle())"
                                   OnClick="@(() => runnerRef?.StartWalkthrough())">
                         How this works
