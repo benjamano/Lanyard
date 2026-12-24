@@ -193,6 +193,18 @@
     .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* The winter scene (ChristmasScene) stands in the right-hand end of a wide band. In a narrower one it
+   runs along the bottom instead, below the text and the clock, so the band is taller there: 100% is
+   the band's width, so this is 58px below 1040px and the usual padding above. */
+.home-hero.has-scene {
+    padding-bottom: clamp(28px, calc((1040px - 100%) * 999), 58px);
+}
+
+@media (max-width: 767.98px) {
+    /* Clear of the snowflake in the corner. */
+    .home-hero.has-scene .home-hero-eyebrow { padding-right: 52px; }
+}
+
 /* Staff badge (phone, staff only): a card clipped on by the λ, in place of the greeting band. */
 .home-badge-wrap {
     display: none;
