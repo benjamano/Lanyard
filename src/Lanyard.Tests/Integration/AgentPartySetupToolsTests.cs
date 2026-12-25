@@ -32,7 +32,7 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
         Assert.AreEqual("Cheese pizza", item.GetProperty("name").GetString());
         Assert.AreEqual("Contains: Gluten", item.GetProperty("allergens").GetString());
 
-        Guid party = Id(await CallAsync(manager, "lanyard_parties_add", new { date = "2027-07-10", startTime = "14:00", endTime = "16:00", childName = "Ava", contactName = "Sam", contactPhone = "01234 567890" }));
+        Guid party = Id(await CallAsync(manager, "lanyard_parties_add", new { date = "2027-07-10", startTime = "14:00", endTime = "16:00", childName = "Ava", contactName = "Sam", contactPhone = "01234 567890", children = 12 }));
         await CallAsync(manager, "lanyard_parties_set_room", new { partyId = party, room = "Jungle" });
         await CallAsync(manager, "lanyard_party_rooms_save", new { roomId = room, name = "Rainforest" });
         await WithDbAsync(async (ctx, _) => Assert.AreEqual("Rainforest", (await ctx.PartyBookings.SingleAsync(x => x.Id == party)).Room));
@@ -73,7 +73,7 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
     public async Task OtherLocations_AndStaff_AreRefused()
     {
         await SetPartiesAsync(Wisbech, true);
-        PartyRoom wisbech = new() { CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, LocationId = Wisbech, Name = "Theirs" };
+        PartyRoom wisbech = new() { LocationId = Wisbech, Name = "Theirs" };
         await WithDbAsync(async (ctx, _) =>
         {
             ctx.PartyRooms.Add(wisbech);

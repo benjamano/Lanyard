@@ -31,6 +31,8 @@ Many services don't check permissions. They rely on the page's `[Authorize]`. So
 - `[Description]` says what a person would need to know to use it, especially anything that notifies people, plays out loud or can't be undone. Leave out what the name already says.
 - Shared logic that only exists in a page's `@code` moves to a service, and the page uses it too.
 
+Helpers beside `AgentCaller`: `AgentText` (dates and times as text, and clearing a text or id with an empty string), `AgentFile` (send back a PDF, picture or text file) and `AgentLookups` (names and ids the caller may use from an area this tool isn't about, without that area's service counting as covered).
+
 ## Coverage
 
 `AgentToolCoverageTests` reads the tools' source and expects every `I*Service` method to be called from one, as `injectedName.Method(`.
@@ -40,6 +42,6 @@ Many services don't check permissions. They rely on the page's `[Authorize]`. So
 
 ## Tests
 
-Extend `AgentMcpTestBase` (`src/Lanyard.Tests/Integration`): it runs the real app and connects with a real key. For each area test the main flow, that someone without the role is refused, and that another company's or location's ids are refused. `EveryTool_SaysWhoMayUseItAndWhetherItChangesAnything` covers the attributes.
+Extend `AgentMcpTestBase` (`src/Lanyard.Tests/Integration`): it runs the real app and connects with a real key. For each area test the main flow, that someone without the role is refused, and that another company's or location's ids are refused. `EveryTool_SaysWhoMayUseItAndWhetherItChangesAnything` covers the attributes. `EveryReadToolThatNeedsNoDetails_Answers` calls every read tool that has no required parameter; if yours needs one of several optional ones, add it to `_needOneOf`.
 
 Also update the AI agents help tab (`Components/Help/Account/AiAgentsHelpTab.razor`) when agents gain a new area, and the release notes.

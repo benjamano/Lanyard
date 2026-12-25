@@ -55,7 +55,7 @@ public class AgentAutomationToolsTests : AgentWorkTestBase
     {
         (int company, int location) = await AddOtherCompanyAsync();
         Client theirs = new() { Name = "Their PC", CompanyId = company, LocationId = location };
-        AutomationRule theirRule = new() { Name = "Theirs", CompanyId = company, TriggerClientId = theirs.Id, TriggerClient = theirs, IsEnabled = true };
+        AutomationRule theirRule = new() { Name = "Theirs", CompanyId = company, TriggerClientId = theirs.Id, TriggerClient = theirs, IsActive = true, IsEnabled = true };
         await WithDbAsync(async (ctx, _) =>
         {
             ctx.AutomationRules.Add(theirRule);

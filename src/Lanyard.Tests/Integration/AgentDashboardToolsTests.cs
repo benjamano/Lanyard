@@ -20,7 +20,7 @@ public class AgentDashboardToolsTests : AgentWorkTestBase
         (int company, int location) = await AddOtherCompanyAsync();
         Client ours = new() { Name = "Arena PC", CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, LocationId = Ipswich };
         Client theirs = new() { Name = "Their PC", CompanyId = company, LocationId = location };
-        Dashboard other = new() { Name = "Theirs", CompanyId = company };
+        Dashboard other = new() { Name = "Theirs", CompanyId = company, IsActive = true };
         await WithDbAsync(async (ctx, _) =>
         {
             ctx.AddRange(ours, theirs, other);
@@ -31,7 +31,7 @@ public class AgentDashboardToolsTests : AgentWorkTestBase
         await using McpClient _m = manager;
         Guid dashboard = Id(await CallAsync(manager, "lanyard_dashboards_create", new { name = "Front desk" }));
 
-        object Music(Guid kiosk) => new { dashboardId = dashboard, type = nameof(WidgetType.MusicControls), settings = new { clientId = kiosk } };
+        object Music(Guid kiosk) => new { dashboardId = dashboard, type = nameof(WidgetType.MusicUpNext), settings = new { clientId = kiosk } };
         await RefusalAsync(manager, "lanyard_dashboards_save_widget", Music(theirs.Id));
         JsonElement saved = Items(await CallAsync(manager, "lanyard_dashboards_save_widget", Music(ours.Id)), "widgets").Single();
         Guid widget = Id(saved);
@@ -80,7 +80,7 @@ public class AgentDashboardToolsTests : AgentWorkTestBase
     [TestMethod]
     public async Task Staff_CanLookButNotChange()
     {
-        Dashboard ours = new() { Name = "Front desk", CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId };
+        Dashboard ours = new() { Name = "Front desk", CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, IsActive = true };
         await WithDbAsync(async (ctx, _) =>
         {
             ctx.Dashboards.Add(ours);

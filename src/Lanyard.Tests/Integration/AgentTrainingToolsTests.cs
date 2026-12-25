@@ -52,9 +52,9 @@ public class AgentTrainingToolsTests : AgentWorkTestBase
     public async Task Staff_CantManageCourses_AndOnlyPeopleAndCoursesOnThePageCanBeUsed()
     {
         (int company, int location) = await AddOtherCompanyAsync();
-        Course theirs = new() { Name = "Theirs", CompanyId = company, LocationId = location, IsShared = true };
-        Course wisbech = new() { Name = "Wisbech only", CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, LocationId = Wisbech };
-        CourseAssignment wisbechAssignment = new() { CourseId = wisbech.Id, UserId = await AddUserAsync("trainwisbech", "Staff"), LocationId = Wisbech };
+        Course theirs = new() { Name = "Theirs", CompanyId = company, LocationId = location, IsShared = true, IsActive = true };
+        Course wisbech = new() { Name = "Wisbech only", CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, LocationId = Wisbech, IsActive = true };
+        CourseAssignment wisbechAssignment = new() { CourseId = wisbech.Id, UserId = await AddUserAsync("trainwisbech", "Staff"), LocationId = Wisbech, IsActive = true };
         string stranger = await AddUserAsync("trainstranger", "Staff");
 
         await WithDbAsync(async (ctx, _) =>

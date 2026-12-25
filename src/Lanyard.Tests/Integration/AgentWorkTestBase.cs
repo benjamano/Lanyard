@@ -22,7 +22,7 @@ public abstract class AgentWorkTestBase : AgentMcpTestBase
     protected async Task<(int CompanyId, int LocationId)> AddOtherCompanyAsync()
     {
         Company company = new() { Name = "Somewhere Else" };
-        Location location = new() { Name = "Elsewhere", Company = company };
+        Location location = new() { Name = "Elsewhere", CompanyId = 0, Company = company };
 
         await WithDbAsync(async (ctx, _) =>
         {

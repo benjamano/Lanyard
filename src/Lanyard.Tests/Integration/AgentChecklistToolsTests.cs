@@ -19,7 +19,7 @@ public class AgentChecklistToolsTests : AgentWorkTestBase
         (_, McpClient manager) = await SignInAsync("checkmanager", "Manager");
         await using McpClient _m = manager;
         Guid checklist = Id(await CallAsync(manager, "lanyard_checklists_add", new { name = "Fridges", onlyWhenOpen = false }));
-        await CallAsync(manager, "lanyard_checklists_add_task", new { checklistId = checklist, title = "Main fridge", answer = "Reading", unit = "C", lowestReading = 0, highestReading = 5 });
+        await CallAsync(manager, "lanyard_checklists_add_task", new { checklistId = checklist, title = "Main fridge", answer = "Number", unit = "C", lowestReading = 0, highestReading = 5 });
 
         (string staffId, McpClient staff) = await SignInAsync("checkstaff", "Staff");
         await using McpClient _s = staff;

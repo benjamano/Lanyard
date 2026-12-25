@@ -11,6 +11,9 @@ namespace Lanyard.Tests.Integration;
 [TestClass]
 public class AgentReadToolsTests : AgentWorkTestBase
 {
+    // Every detail is optional, but one of them has to be given.
+    private static readonly string[] _needOneOf = ["lanyard_files_used_by", "lanyard_training_assignments"];
+
     // A tool whose service isn't registered, or whose answer can't be turned into JSON, fails here.
     [TestMethod]
     public async Task EveryReadToolThatNeedsNoDetails_Answers()
@@ -27,7 +30,7 @@ public class AgentReadToolsTests : AgentWorkTestBase
 
         foreach (McpClientTool tool in await client.ListToolsAsync())
         {
-            if (tool.ProtocolTool.Annotations?.ReadOnlyHint != true || tool.ProtocolTool.Annotations.OpenWorldHint == true
+            if (tool.ProtocolTool.Annotations?.ReadOnlyHint != true || tool.ProtocolTool.Annotations.OpenWorldHint == true || _needOneOf.Contains(tool.Name)
                 || (tool.JsonSchema.TryGetProperty("required", out JsonElement required) && required.GetArrayLength() > 0))
             {
                 continue;

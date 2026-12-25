@@ -54,10 +54,10 @@ public class AgentEverydayToolsTests : AgentWorkTestBase
         (string userId, McpClient staff) = await SignInAsync("pushstaff", "Staff");
         await using McpClient _s = staff;
         string colleague = await AddUserAsync("pushcolleague", "Staff");
-        PushSubscription theirs = new() { UserId = colleague, Endpoint = "https://push.example.com/secret-theirs", P256dh = "k", Auth = "a" };
+        UserPushSubscription theirs = new() { DeviceLabel = "Phone", UserId = colleague, Endpoint = "https://push.example.com/secret-theirs", P256dh = "k", Auth = "a" };
         await WithDbAsync(async (ctx, _) =>
         {
-            ctx.PushSubscriptions.AddRange(theirs, new() { UserId = userId, Endpoint = "https://push.example.com/secret-mine", P256dh = "k", Auth = "a" });
+            ctx.PushSubscriptions.AddRange(theirs, new() { DeviceLabel = "Laptop", UserId = userId, Endpoint = "https://push.example.com/secret-mine", P256dh = "k", Auth = "a" });
             await ctx.SaveChangesAsync();
         });
 
@@ -89,7 +89,7 @@ public class AgentEverydayToolsTests : AgentWorkTestBase
     public async Task OtherCompaniesAlerts_CantBeDealtWith()
     {
         (int company, int location) = await AddOtherCompanyAsync();
-        OperationsAlert theirs = new() { CompanyId = company, LocationId = location, Title = "Theirs", Fingerprint = "x" };
+        OperationsAlert theirs = new() { CompanyId = company, LocationId = location, Title = "Theirs", DedupKey = "x" };
         await WithDbAsync(async (ctx, _) =>
         {
             ctx.OperationsAlerts.Add(theirs);
