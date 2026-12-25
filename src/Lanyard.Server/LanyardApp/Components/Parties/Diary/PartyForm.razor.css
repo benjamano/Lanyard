@@ -1,0 +1,43 @@
+.pf { display: flex; flex-direction: column; gap: 16px; }
+.pf ::deep .ly-field { min-width: 0; margin: 0; }
+.pf ::deep .ly-input { width: 100%; }
+
+.pf-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.pf-pair--name { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+
+.pf-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.pf-chips button {
+    min-height: 36px;
+    margin: 0;
+    padding: 6px 14px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-weight: 520;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.pf-chips button:hover { background: var(--ly-hover); }
+.pf-chips button:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: 2px; }
+
+.pf-chips button[aria-pressed="true"] {
+    border-color: var(--ly-accent-text);
+    background: var(--ly-accent-soft);
+    outline: 1px solid var(--ly-accent-text);
+    outline-offset: -2px;
+}
+
+.pf-warning { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -4px; }
+.pf-warning ::deep .ly-icon { flex: none; color: var(--ly-warning); }
+
+.pf-area { height: auto; min-height: 76px; padding: 8px 12px; resize: vertical; }
+
+@media (max-width: 767.98px) {
+    .pf-chips button { min-height: 44px; }
+    .pf ::deep :is(.ly-input, .ly-select) { min-height: 44px; font-size: 16px; }
+}

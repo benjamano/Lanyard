@@ -1,0 +1,538 @@
+@* One party's page: what's happening, what's owed and who to ring, read at a glance. Edit on a card
+   opens the boxes it's about beside it. *@
+
+@using Lanyard.App.Components.Dialogs
+
+@inject IPartyBookingService _partyBookingService
+
+<PageTitle>@(_party is null ? "Party" : _party.DisplayName)</PageTitle>
+
+<div class="ly-container py @(_editing is not null ? "has-panel" : null)">
+    @if (_loadError is not null)
+    {
+        <a class="ly-back py-back" href="/manage/parties"><LyIcon Name="arrow-left" Size="14" />Parties</a>
+        <LyAlert Tone="LyTone.Danger" Title="Couldn't load the party">
+            <p class="py-error">@_loadError</p>
+            <LyButton Size="LySize.Small" OnClick="@RetryAsync">Try again</LyButton>
+        </LyAlert>
+    }
+    else if (_party is null || _scope is null)
+    {
+        <LySkeleton Shape="LySkeletonShape.Fields" Count="5" Card="true" />
+    }
+    else
+    {
+        <LyPageHeader>
+            <Context><a class="ly-back py-back" href="@DiaryHref"><LyIcon Name="arrow-left" Size="14" />@_party.LocalDate().ToString("ddd d MMMM", RotaFormat.Uk)</a></Context>
+            <Title>@_party.DisplayName</Title>
+            <TitleAside>
+                @if (Cancelled)
+                {
+                    <LyBadge Tone="LyTone.Danger">Cancelled</LyBadge>
+                }
+                else if (_party.ExternalIsProvisional)
+                {
+                    <LyBadge Tone="LyTone.Warning">Provisional</LyBadge>
+                }
+            </TitleAside>
+            <Description>
+                <span class="py-summary">
+                    <b>@RotaFormat.LocalTime(_party.StartUtc) – @RotaFormat.LocalTime(_party.EndUtc)</b>
+                    <span>@(_party.Room ?? "No room yet")</span>
+                    <span><b>@_party.ExpectedChildren</b> @(_party.IsPrivateHire ? _party.ExpectedChildren == 1 ? "guest" : "guests" : _party.ExpectedChildren == 1 ? "child" : "children")</span>
+                    @if (_party.ExpectedAdults is int adults)
+                    {
+                        <span><b>@adults</b> @(adults == 1 ? "adult" : "adults")</span>
+                    }
+                </span>
+            </Description>
+            <Actions>
+                @if (Cancelled)
+                {
+                    <LyButton Variant="LyVariant.Primary" Loading="@_busy" OnClick="@(() => SetCancelledAsync(false))">@(_party.IsPrivateHire ? "Reinstate hire" : "Reinstate party")</LyButton>
+                }
+                else if (!_party.IsPrivateHire)
+                {
+                    <LyButton Variant="LyVariant.Primary" Icon="file-text" Href="@DocumentHref("pack")" target="_blank">Print everything</LyButton>
+                }
+                <button type="button" class="ly-btn ly-btn--icon" popovertarget="party-more" aria-label="More" title="More"><LyIcon Name="ellipsis" Size="16" /></button>
+                <div class="ly-bar-pop ly-bar-menu" id="party-more" popover="auto" role="group" aria-label="More" data-ly-no-pull>
+                    <div class="ly-bar-sheet">
+                        @if (!Cancelled)
+                        {
+                            <LyBarItem Icon="ban" Label="@CancelLabel" Disabled="@_busy" OnClick="@ConfirmCancelAsync" />
+                        }
+                        <LyBarItem Icon="circle-question-mark" Label="Help" Href="@HelpRegistry.Get(HelpRegistry.Parties).UrlFor("payments")" />
+                    </div>
+                </div>
+            </Actions>
+        </LyPageHeader>
+
+        @if (_staffing is not null)
+        {
+            <LyAlert Tone="LyTone.Warning" Title="@_staffing.Title" Class="py-alert">
+                @if (_staffing.Detail is not null)
+                {
+                    <p class="py-error">@_staffing.Detail</p>
+                }
+                <LyButton Size="LySize.Small" Href="@_staffing.LinkUrl">Rerun Auto-build for @_staffing.Day.ToString("ddd d MMM", RotaFormat.Uk)</LyButton>
+            </LyAlert>
+        }
+
+        @if (_party.AllergyNotes is not null)
+        {
+            <div class="py-allergy">
+                <LyIcon Name="triangle-exclamation-point" Size="18" />
+                <div><b>Allergies</b><span>@_party.AllergyNotes</span></div>
+            </div>
+        }
+
+        <div class="py-grid">
+            <div>
+                <section class="py-card">
+                    <h2>@(_party.IsPrivateHire ? "The hire" : "The party") @EditButton(Edit.Party)</h2>
+                    <ol class="py-times">
+                        @foreach ((DateTime at, string what) in Times)
+                        {
+                            <li><time>@RotaFormat.LocalTime(at)</time><span>@what</span></li>
+                        }
+                    </ol>
+                    <dl class="py-facts">
+                        <div><dt>Room</dt><dd>@(_party.Room ?? "No room yet")</dd></div>
+                        <div><dt>Type</dt><dd>@(_party.HireKind is PrivateHireKind kind ? kind.Label() : _party.PartyType.Length > 0 ? _party.PartyType : "Not set")</dd></div>
+                        @if (!_party.IsPrivateHire)
+                        {
+                            <div><dt>Food</dt><dd>@_party.MenuType.Label()</dd></div>
+                        }
+                        <div><dt>Host</dt><dd>@(_party.PartyHost?.GetName() ?? "No host yet")</dd></div>
+                        @if (_locations.Count > 1)
+                        {
+                            <div><dt>Location</dt><dd>@(_party.Location?.GetDisplayName() ?? "Not known")</dd></div>
+                        }
+                        @if (_party.IsImported)
+                        {
+                            <div><dt>Source</dt><dd>Just Step Online@(_party.ExternalRef is string reference ? $", {reference}" : null)</dd></div>
+                        }
+                    </dl>
+                </section>
+
+                <section class="py-card">
+                    <h2>@(_party.IsPrivateHire ? "Notes" : "Allergies and notes") @EditButton(Edit.Notes)</h2>
+                    <p class="py-notes">@(_party.Notes ?? (_party.AllergyNotes is null ? _party.IsPrivateHire ? "No notes" : "No allergies or notes" : "No other notes"))</p>
+                </section>
+
+                @if (!_party.IsPrivateHire)
+                {
+                    <section class="py-card">
+                        <h2>Print</h2>
+                        <ul class="py-print">
+                            @foreach ((string document, string name) in Documents)
+                            {
+                                <li><a href="@DocumentHref(document)" target="_blank"><LyIcon Name="file-text" Size="16" />@name<LyIcon Name="external-link" Size="14" /></a></li>
+                            }
+                        </ul>
+                    </section>
+                }
+            </div>
+            <div>
+                <section class="py-card">
+                    <h2>Payment @EditButton(Edit.Payment)</h2>
+                    <p class="py-due">
+                        @if (_party.BalancePaidUtc is not null)
+                        {
+                            <b>Paid in full</b>
+                        }
+                        else if (_party.BalanceDue is decimal due)
+                        {
+                            <b>@PartyDiaryText.Money(due)</b> <text>to pay of @PartyDiaryText.Money(_party.TotalPrice ?? 0)</text>
+                        }
+                        else
+                        {
+                            <text>No price set</text>
+                        }
+                    </p>
+                    <ul class="py-pay">
+                        <li>
+                            <span><b>Deposit@(_party.DepositAmount is decimal deposit ? $", {PartyDiaryText.Money(deposit)}" : null)</b>@Paid(_party.DepositPaidUtc)</span>
+                            <LyButton Size="LySize.Small" Variant="@(_party.DepositPaidUtc is null ? LyVariant.Secondary : LyVariant.Ghost)" Disabled="@_busy"
+                                      OnClick="@(() => SetDepositPaidAsync(_party.DepositPaidUtc is null))">@(_party.DepositPaidUtc is null ? "Mark deposit paid" : "Undo")</LyButton>
+                        </li>
+                        <li>
+                            <span><b>Balance@(_party.BalanceDue is decimal balance && _party.BalancePaidUtc is null ? $", {PartyDiaryText.Money(balance)}" : null)</b>@Paid(_party.BalancePaidUtc)</span>
+                            <LyButton Size="LySize.Small" Variant="@(_party.BalancePaidUtc is null ? LyVariant.Secondary : LyVariant.Ghost)" Disabled="@_busy"
+                                      OnClick="@(() => SetBalancePaidAsync(_party.BalancePaidUtc is null))">@(_party.BalancePaidUtc is null ? "Mark paid in full" : "Undo")</LyButton>
+                        </li>
+                    </ul>
+                    @if (_party.PaymentNotes is not null)
+                    {
+                        <p class="py-notes py-pay-notes">@_party.PaymentNotes</p>
+                    }
+                </section>
+
+                <section class="py-card">
+                    <h2>Contact @EditButton(Edit.Contact)</h2>
+                    <p class="py-who">@_party.ContactName</p>
+                    <div class="py-call">
+                        @if (_party.ContactPhone.Length > 0)
+                        {
+                            <LyButton Icon="phone" Href="@($"tel:{_party.ContactPhone.Replace(" ", "")}")">@_party.ContactPhone</LyButton>
+                        }
+                        @if (_party.ContactEmail is not null)
+                        {
+                            <LyButton Icon="mail" Href="@($"mailto:{_party.ContactEmail}")" title="@_party.ContactEmail">Email</LyButton>
+                        }
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        @if (_editing is Edit part && _draft is not null)
+        {
+            <PartyPanel Title="@EditTitle(part)" Subtitle="@_party.DisplayName" OnClose="@CloseEditAsync" Full="true">
+                <ChildContent>
+                    <PartyForm @key="_draft" Scope="@_scope" Draft="@_draft" Parts="@_parts" Locations="@_locations" Saved="@_party" Errors="@_errors" OnChanged="@Changed" />
+                    <LyLeaveGuard Dirty="@_draft.IsDirty" When="@(() => _draft?.IsDirty == true)" />
+                </ChildContent>
+                <Footer>
+                    <LyButton Variant="LyVariant.Primary" Loading="@_busy" OnClick="@SaveAsync">Save changes</LyButton>
+                    <LyButton Disabled="@_busy" OnClick="@CloseEditAsync">Cancel</LyButton>
+                </Footer>
+            </PartyPanel>
+        }
+    }
+</div>
+
+@code {
+    private enum Edit
+    {
+        Party,
+        Notes,
+        Payment,
+        Contact
+    }
+
+    [Parameter, EditorRequired] public Guid BookingId { get; set; }
+
+    private LocationScope? _scope;
+    private List<PartyLocationOption> _locations = [];
+    private PartyBooking? _party;
+    private PartyStaffingAlertView? _staffing;
+    private string? _loadError;
+    private Guid? _loaded;
+
+    private Edit? _editing;
+    private PartyDraft? _draft;
+
+    // What the panel shows: the card's own part, and anything else that has to be put right to save.
+    private PartyPart _parts;
+    private Dictionary<string, string> _errors = [];
+    private bool _busy;
+
+    private bool Cancelled => _party?.Status == PartyBookingStatus.Cancelled;
+
+    private string CancelLabel => _party?.IsPrivateHire == true ? "Cancel hire" : "Cancel party";
+
+    private string DiaryHref => $"/manage/parties?date={_party!.LocalDate():yyyy-MM-dd}&location={_party!.LocationId}";
+
+    private IEnumerable<(DateTime At, string What)> Times => new (DateTime? At, string What)[]
+    {
+        (_party!.StartUtc, "Arrive"),
+        (_party.LaserTagTimeUtc, "Laser tag"),
+        (_party.EatTimeUtc, "Eat"),
+        (_party.EndUtc, "Finish")
+    }.Where(x => x.At is not null).Select(x => (x.At!.Value, x.What)).OrderBy(x => x.Item1);
+
+    private IEnumerable<(string Document, string Name)> Documents =>
+    [
+        ("reserved-card", "Reserved table card"),
+        ("food-sheet", _party?.MenuType == PartyMenuType.Cold ? "Cold food sheet" : "Hot food sheet"),
+        ("voucher", "Free return voucher"),
+        ("feedback-form", "Feedback form")
+    ];
+
+    private string DocumentHref(string document) => $"/api/parties/{BookingId}/documents/{document}";
+
+    private static string Paid(DateTime? at) => at is DateTime paid ? $"Paid {RotaFormat.DayAndTime(paid)}" : "Not paid";
+
+    private string EditTitle(Edit part) => part switch
+    {
+        Edit.Party => _party!.IsPrivateHire ? "Edit hire" : "Edit party",
+        Edit.Notes => _party!.IsPrivateHire ? "Edit notes" : "Edit allergies and notes",
+        Edit.Payment => "Edit payment",
+        _ => "Edit contact"
+    };
+
+    private static PartyPart Parts(Edit part) => part switch
+    {
+        Edit.Party => PartyPart.Kind | PartyPart.Child | PartyPart.Guests | PartyPart.When | PartyPart.Times | PartyPart.Room | PartyPart.Type | PartyPart.Food | PartyPart.Host,
+        Edit.Notes => PartyPart.Allergies | PartyPart.Notes,
+        Edit.Payment => PartyPart.Price,
+        _ => PartyPart.Contact
+    };
+
+    private RenderFragment EditButton(Edit part) => __builder =>
+    {
+        <button type="button" class="py-edit" aria-label="@EditTitle(part)" @onclick="@(() => StartEditAsync(part))">Edit</button>
+    };
+
+    protected override Task OnInitializedAsync() => LoadScopeAsync();
+
+    private async Task LoadScopeAsync()
+    {
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+
+        if (!scope.IsSuccess || scope.Data is null)
+        {
+            _loadError = $"Couldn't work out which location you're signed in to: {scope.Error}";
+            return;
+        }
+
+        if (scope.Data.IsAdmin)
+        {
+            Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync();
+            _locations = [.. (locations.Data ?? []).OrderBy(x => x.GetDisplayName()).Select(x => new PartyLocationOption(x.Id, x.GetDisplayName()))];
+        }
+
+        _scope = scope.Data;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_scope is not null && _loaded != BookingId)
+        {
+            _loaded = BookingId;
+            _party = null;
+            StopEditing();
+            await LoadAsync();
+        }
+    }
+
+    private async Task RetryAsync()
+    {
+        if (_scope is null)
+        {
+            await LoadScopeAsync();
+        }
+
+        _loaded = BookingId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_scope is null)
+        {
+            return;
+        }
+
+        Guid id = BookingId;
+        Result<PartyBooking> result = await _partyBookingService.GetBookingAsync(_scope, id);
+
+        if (id != BookingId)
+        {
+            return;
+        }
+
+        _loadError = result.IsSuccess ? null : result.Error;
+        _party = result.Data;
+
+        if (_party is null)
+        {
+            return;
+        }
+
+        // A closed location still has its old parties.
+        if (_scope.IsAdmin && _locations.All(x => x.Id != _party.LocationId))
+        {
+            _locations.Add(new PartyLocationOption(_party.LocationId, _party.Location?.GetDisplayName() ?? "This location"));
+        }
+
+        // A failure here only hides the banner; the Alerts page still has it.
+        Result<PartyStaffingAlertView?> staffing = await _partyBookingService.GetStaffingAlertAsync(_scope, id);
+        _staffing = staffing.IsSuccess ? staffing.Data : null;
+    }
+
+    private async Task StartEditAsync(Edit part)
+    {
+        if (_editing == part || _party is null || !await MayDiscardAsync() || !await RefreshAsync())
+        {
+            return;
+        }
+
+        _errors = [];
+        _draft = PartyDraft.From(_party);
+        _parts = Parts(part);
+        _editing = part;
+    }
+
+    // The party as it is now: it may have been moved in the diary, or by an import, since the page opened.
+    private async Task<bool> RefreshAsync()
+    {
+        if (_busy || _scope is null)
+        {
+            return false;
+        }
+
+        _busy = true;
+
+        try
+        {
+            Guid id = BookingId;
+            Result<PartyBooking> latest = await _partyBookingService.GetBookingAsync(_scope, id);
+
+            if (id != BookingId)
+            {
+                return false;
+            }
+
+            if (!latest.IsSuccess || latest.Data is null)
+            {
+                _toastService.ShowError(latest.Error ?? "Couldn't load the party.");
+                return false;
+            }
+
+            _party = latest.Data;
+
+            return true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StopEditing()
+    {
+        _editing = null;
+        _draft = null;
+        _errors = [];
+    }
+
+    private async Task CloseEditAsync()
+    {
+        if (!_busy && await MayDiscardAsync())
+        {
+            StopEditing();
+        }
+    }
+
+    private async Task<bool> MayDiscardAsync() => _draft?.IsDirty != true
+        || await ConfirmAsync("Discard changes?", "Your changes to this party haven't been saved.", "Discard", "Keep editing", danger: false);
+
+    private void Changed()
+    {
+        // A message goes as soon as what it's about is put right; new ones wait for Save.
+        if (_errors.Count > 0 && _draft is not null)
+        {
+            Dictionary<string, string> now = _draft.Check(_parts);
+            _errors = _errors.Keys.Where(now.ContainsKey).ToDictionary(x => x, x => now[x]);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_draft is not PartyDraft draft || _scope is null)
+        {
+            return;
+        }
+
+        _errors = draft.Check(_parts);
+
+        if (_errors.Count > 0 || !await RefreshAsync() || _draft != draft)
+        {
+            return;
+        }
+
+        PartyDraft whole = draft.Onto(_party!, _parts);
+
+        // An imported party can come without a phone number, say. It can't be saved until that's
+        // filled in, so the boxes for it join the ones already open.
+        if (whole.PartsToFix() is not PartyPart.None and PartyPart missing)
+        {
+            _parts |= missing;
+            _draft = whole;
+            _errors = whole.Check(_parts);
+            return;
+        }
+
+        LocationScope scope = _scope;
+        PartyBooking changed = whole.ToBooking();
+
+        if (await RunAsync(userId => _partyBookingService.SaveBookingAsync(scope, changed, userId), "Changes saved."))
+        {
+            StopEditing();
+        }
+    }
+
+    private async Task ConfirmCancelAsync()
+    {
+        if (_party is not null && await ConfirmAsync(CancelLabel, $"Cancel “{_party.DisplayName}”? You can reinstate it later.", CancelLabel, _party.IsPrivateHire ? "Keep hire" : "Keep party", danger: true))
+        {
+            await SetCancelledAsync(true);
+        }
+    }
+
+    private Task SetCancelledAsync(bool cancelled) =>
+        RunAsync(userId => _partyBookingService.SetCancelledAsync(_scope!, BookingId, cancelled, userId),
+            $"{(_party!.IsPrivateHire ? "Private hire" : "Party")} {(cancelled ? "cancelled" : "reinstated")}.");
+
+    private Task SetDepositPaidAsync(bool paid) =>
+        RunAsync(userId => _partyBookingService.SetDepositPaidAsync(_scope!, BookingId, paid, userId), paid ? "Deposit marked as paid." : "Deposit marked as not paid.");
+
+    private Task SetBalancePaidAsync(bool paid) =>
+        RunAsync(userId => _partyBookingService.SetBalancePaidAsync(_scope!, BookingId, paid, userId), paid ? "Marked as paid in full." : "Balance marked as not paid.");
+
+    private async Task<bool> RunAsync(Func<string, Task<Result<PartyBooking>>> action, string success)
+    {
+        if (_busy)
+        {
+            return false;
+        }
+
+        _busy = true;
+
+        try
+        {
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+            if (!actingUser.IsSuccess || actingUser.Data is null)
+            {
+                _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
+                return false;
+            }
+
+            Result<PartyBooking> result = await action(actingUser.Data);
+
+            if (!result.IsSuccess)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save the change.");
+                return false;
+            }
+
+            _toastService.ShowSuccess(success);
+            await LoadAsync();
+
+            return true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task<bool> ConfirmAsync(string title, string message, string confirm, string cancel, bool danger)
+    {
+        DialogResult answer = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = title;
+            options.Width = "460px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), message);
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), confirm);
+            options.Parameters.Add(nameof(ConfirmationDialog.CancelText), cancel);
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), danger);
+        });
+
+        return !answer.Cancelled && answer.Value is true;
+    }
+}

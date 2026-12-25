@@ -1,15 +1,22 @@
 @page "/manage/parties"
+@page "/manage/parties/new"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
 @attribute [RequiresFeature(CompanyFeature.Parties)]
 
 @using Lanyard.App.Components.Parties.Classic
 @using Lanyard.App.Components.Parties.Diary
 
-<PageTitle>Parties</PageTitle>
+@implements IDisposable
+
+<PageTitle>@(_booking ? "Book a party" : "Parties")</PageTitle>
 
 @if (Look.IsNew)
 {
-    <PartyDiary />
+    <PartyDiary Booking="@_booking" />
+}
+else if (_booking)
+{
+    <ClassicPartyEditor />
 }
 else
 {
@@ -18,4 +25,27 @@ else
 
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // Both addresses are this one page, so opening the form and closing it again leave the diary where
+    // it was. Moving between them changes no parameter, so it has to be listened for.
+    private bool _booking;
+
+    protected override void OnInitialized()
+    {
+        _booking = IsBooking(_navigationManager.Uri);
+        _navigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (IsBooking(e.Location) != _booking)
+        {
+            _booking = !_booking;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static bool IsBooking(string uri) => new Uri(uri).AbsolutePath.TrimEnd('/').EndsWith("/manage/parties/new", StringComparison.OrdinalIgnoreCase);
+
+    public void Dispose() => _navigationManager.LocationChanged -= OnLocationChanged;
 }
