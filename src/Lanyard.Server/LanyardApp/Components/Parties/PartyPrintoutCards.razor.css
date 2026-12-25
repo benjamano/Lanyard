@@ -1,0 +1,23 @@
+.poc { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+
+.poc-card { padding: 16px; border: 1px solid var(--ly-border); border-radius: var(--ly-r-lg); background: var(--ly-surface); }
+.poc-card h2 { margin: 16px 0 4px; font-size: 16px; font-weight: 620; }
+.poc-card p { margin: 0; color: var(--ly-text-2); }
+
+.poc-paper { display: grid; place-items: center; height: 240px; padding: 20px; box-sizing: border-box; border-radius: var(--ly-r-md); background: var(--ly-surface-sunken); }
+.poc-paper svg { width: 100%; height: 100%; min-height: 0; }
+
+/* Paper is white in dark mode too. */
+.poc-sheet { fill: #fff; stroke: var(--ly-border-strong); stroke-width: 0.6; }
+.poc-big { fill: #17171a; font-family: var(--ly-font-display); font-weight: 650; }
+.poc-small { fill: #5b5b63; }
+
+.poc-actions { display: flex; gap: 8px; margin-top: 14px; }
+
+@media (max-width: 1099.98px) {
+    .poc { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+}
+
+@media (max-width: 767.98px) {
+    .poc-actions ::deep .ly-btn { min-height: 44px; }
+}

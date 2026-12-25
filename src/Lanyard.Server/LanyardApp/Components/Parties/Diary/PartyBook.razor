@@ -1,0 +1,187 @@
+@* Booking a party beside the diary, in three steps. The diary shows where the party will go while
+   it's being filled in, and its free spaces fill in the time and room. *@
+
+@inject IPartyBookingService _partyBookingService
+
+<PartyPanel Title="@(Draft.Hire ? "Book a private hire" : "Book a party")" Subtitle="@(_step > 0 ? Draft.Summary : null)" OnClose="@OnClose" Full="true">
+    <ChildContent>
+        <ol class="pb-steps" tabindex="-1" @ref="_steps" aria-label="Steps">
+            @for (int i = 0; i < Steps.Length; i++)
+            {
+                int step = i;
+
+                <li class="@(step < _step ? "is-done" : step == _step ? "is-on" : null)" aria-current="@(step == _step ? "step" : null)">
+                    @if (step < _step)
+                    {
+                        <button type="button" disabled="@_busy" @onclick="@(() => Go(step))"><i><LyIcon Name="check" Size="13" /></i>@Steps[step].Name</button>
+                    }
+                    else
+                    {
+                        <i>@(step + 1)</i>
+                        @Steps[step].Name
+                    }
+                </li>
+            }
+        </ol>
+        <PartyForm Scope="@Scope" Draft="@Draft" Parts="@Steps[_step].Parts" Locations="@Locations" Errors="@_errors" OnChanged="@ChangedAsync" />
+        <LyLeaveGuard Dirty="@Draft.IsDirty" When="@(() => Draft.IsDirty)" Message="This party hasn't been booked. What you've entered will be lost if you leave." />
+    </ChildContent>
+    <Footer>
+        @if (_step > 0)
+        {
+            <LyButton Disabled="@_busy" OnClick="@(() => Go(_step - 1))">Back</LyButton>
+        }
+        <span class="pb-space"></span>
+        @if (_step == 0)
+        {
+            <LyButton Variant="LyVariant.Primary" OnClick="@Next">Next</LyButton>
+        }
+        else if (_step == 1)
+        {
+            <LyButton Loading="@_busy" OnClick="@BookAsync">Book now</LyButton>
+            <LyButton Variant="LyVariant.Primary" Disabled="@_busy" OnClick="@Next">Add details</LyButton>
+        }
+        else
+        {
+            <LyButton Variant="LyVariant.Primary" Loading="@_busy" OnClick="@BookAsync">@(Draft.Hire ? "Book hire" : "Book party")</LyButton>
+        }
+    </Footer>
+</PartyPanel>
+
+@code {
+    private static readonly (string Name, PartyPart Parts)[] Steps =
+    [
+        ("When", PartyPart.Kind | PartyPart.When | PartyPart.Room | PartyPart.Type),
+        ("Who", PartyPart.Child | PartyPart.Guests | PartyPart.Contact),
+        ("Details", PartyPart.Times | PartyPart.Food | PartyPart.Allergies | PartyPart.Host | PartyPart.Price | PartyPart.Notes)
+    ];
+
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public PartyDraft Draft { get; set; } = default!;
+    [Parameter] public IReadOnlyList<PartyLocationOption> Locations { get; set; } = [];
+
+    /// <summary>Something on the form changed, so the diary can move the party it's drawing.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<PartyBooking> OnBooked { get; set; }
+
+    private int _step;
+    private Dictionary<string, string> _errors = [];
+    private bool _busy;
+    private bool _focusSteps;
+    private ElementReference _steps;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSteps)
+        {
+            // Starts the next step from its top, for the scroll position and a screen reader alike.
+            _focusSteps = false;
+            await _steps.FocusAsync();
+        }
+    }
+
+    // The diary beside the form fills some of it in too.
+    protected override void OnParametersSet() => Recheck();
+
+    private async Task ChangedAsync()
+    {
+        Recheck();
+        await OnChanged.InvokeAsync();
+    }
+
+    // A message goes as soon as what it's about is put right; new ones wait for Next.
+    private void Recheck()
+    {
+        if (_errors.Count > 0)
+        {
+            Dictionary<string, string> now = Draft.Check(Steps[_step].Parts);
+            _errors = _errors.Keys.Where(now.ContainsKey).ToDictionary(x => x, x => now[x]);
+        }
+    }
+
+    private void Go(int step)
+    {
+        _step = step;
+        _errors = [];
+        _focusSteps = true;
+    }
+
+    private void Next()
+    {
+        _errors = Draft.Check(Steps[_step].Parts);
+
+        if (_errors.Count == 0)
+        {
+            Go(_step + 1);
+        }
+    }
+
+    private async Task BookAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        // Goes back to the first step with something to put right: the laser tag time, say, if the
+        // arrival was moved after it was set.
+        for (int step = 0; step < Steps.Length; step++)
+        {
+            Dictionary<string, string> errors = Draft.Check(Steps[step].Parts);
+
+            if (errors.Count > 0)
+            {
+                if (step != _step)
+                {
+                    Go(step);
+                }
+
+                _errors = errors;
+                return;
+            }
+        }
+
+        _busy = true;
+
+        try
+        {
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+            if (!actingUser.IsSuccess || actingUser.Data is null)
+            {
+                _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
+                return;
+            }
+
+            Result<PartyBooking> result = await _partyBookingService.SaveBookingAsync(Scope, Draft.ToBooking(), actingUser.Data);
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save the party.");
+                return;
+            }
+
+            // It's booked from here on, whatever happens to the deposit: trying again would book it twice.
+            Draft.MarkSaved();
+            _toastService.ShowSuccess(result.Data.IsPrivateHire ? "Private hire booked." : $"{result.Data.ChildName}'s party is booked.");
+
+            if (Draft.DepositPaid)
+            {
+                Result<PartyBooking> deposit = await _partyBookingService.SetDepositPaidAsync(Scope, result.Data.Id, true, actingUser.Data);
+
+                if (!deposit.IsSuccess)
+                {
+                    _toastService.ShowError($"The deposit couldn't be marked as paid: {deposit.Error}");
+                }
+            }
+
+            await OnBooked.InvokeAsync(result.Data);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
