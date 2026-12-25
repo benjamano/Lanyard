@@ -62,3 +62,14 @@ dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj
 4. Ensure the build and test suite pass (see above).
 5. Push your branch and open a pull request against `dev`, describing what changed and why.
 6. Address any review feedback. A maintainer will merge once the PR is approved.
+
+## Licensing Your Contribution
+
+Lanyard is published under the [Functional Source License 1.1](LICENSE). By opening a pull request
+you confirm that:
+
+- the work is yours, or you have permission to contribute it; and
+- you keep the copyright in it, and give Benjamin Mercer a permanent, worldwide, royalty-free right
+  to use, change, publish, sell and license it under any terms, including different licences later.
+
+If you can't agree to that, please open an issue instead of a pull request.
