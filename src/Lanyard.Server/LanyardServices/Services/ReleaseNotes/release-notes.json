@@ -1630,6 +1630,8 @@
       "Party settings has a list of your party rooms, in the order the diary shows them. Renaming a room also changes it on bookings, kiosks, automation rules, dashboards and shows.",
       "Cancelling a party is at the top of the party and asks first.",
       "Users are on one searchable list. Roles have readable names and ask before being deleted.",
+      "Users, Checklists, Announcements, Courses and Compliance have one row at the top and shorter lists, so more fits on a phone. Select an announcement to edit it.",
+      "The File manager opens as a compact list, with search, sorting, New folder and Upload in one row. On a phone, Recent, Images, Documents and the Recycle bin are behind the filter button. Grid is still there if you prefer it.",
       "Companies & locations shows a live preview of your menu, sign-in and staff badge as you pick a colour and logo, and warns when a colour is too pale for white text.",
       "Lanyard's own colour is now indigo instead of green, on the sign-in pages, the app icon and any company that hasn't chosen a colour. The sign-in page stays dark if you use dark mode.",
       "Emails have a new design with your company's colour and logo, a greeting, and a plain link underneath in case the button doesn't work.",
