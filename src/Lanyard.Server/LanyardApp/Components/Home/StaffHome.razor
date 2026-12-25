@@ -161,7 +161,12 @@ else
             StartClock();
         }
 
-        if (!RendererInfo.IsInteractive && Initialized && !_failed)
+        // Only a complete Home is handed over: anything that failed to load is tried again once live.
+        bool isComplete = HomeScreenDashboardId is null
+            ? !_failed && _userName.Length > 0
+            : _homeScreenDashboard is not null;
+
+        if (!RendererInfo.IsInteractive && Initialized && isComplete)
         {
             DrawnKey = _handoff.Leave(user, new Drawn(_homeScreenDashboard, _userName, _userId, _scope));
         }

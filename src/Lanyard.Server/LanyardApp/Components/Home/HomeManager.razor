@@ -317,6 +317,10 @@ else
             _showsAlerts = drawn.ShowsAlerts;
             _loadedUtc = drawn.LoadedUtc;
             _loading = false;
+
+            // An alert may have come in before this was listening. The day itself is cached, so this
+            // is one small query, and the board stays up while it runs.
+            await ReloadAsync();
             return;
         }
 

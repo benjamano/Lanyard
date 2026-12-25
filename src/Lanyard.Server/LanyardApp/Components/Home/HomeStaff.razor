@@ -396,8 +396,8 @@
             _colleaguesFor = drawn.ColleaguesFor;
             _allColleagues = drawn.Colleagues;
             _loadedUtc = drawn.LoadedUtc;
-            await UpdateHeadlineAsync();
             _loading = false;
+            await UpdateHeadlineAsync();
 
             // They may have clocked in or out before this was listening.
             await CheckClockAsync();
