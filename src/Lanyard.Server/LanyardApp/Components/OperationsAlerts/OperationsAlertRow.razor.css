@@ -1,0 +1,3 @@
+.alert-icon { display: flex; }
+.alert-icon--critical { color: var(--ly-danger); }
+.alert-icon--warning { color: var(--ly-warning); }

@@ -14,7 +14,7 @@
 
 @code {
     // How the services start a failure nobody planned for; the technical reason follows the colon.
-    private const string Unplanned = "Failed to load ";
+    private static readonly string[] Unplanned = ["Failed to load ", "Couldn't load "];
 
     /// <summary>The service's own words. "Failed to load the rota: (reason)" is shown without the reason, which
     /// goes to the log instead.</summary>
@@ -37,9 +37,9 @@
         shownFor = Message;
         text = Message;
 
-        if (Message.StartsWith(Unplanned, StringComparison.Ordinal) && Message.IndexOf(": ", StringComparison.Ordinal) is int colon and > 0)
+        if (Unplanned.FirstOrDefault(x => Message.StartsWith(x, StringComparison.Ordinal)) is string start && Message.IndexOf(": ", StringComparison.Ordinal) is int colon and > 0)
         {
-            text = $"Couldn't load {Message[Unplanned.Length..colon]}.";
+            text = $"Couldn't load {Message[start.Length..colon]}.";
             _logger.LogWarning("A page couldn't load: {Error}", Message);
         }
     }

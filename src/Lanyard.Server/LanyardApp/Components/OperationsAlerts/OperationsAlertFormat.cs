@@ -2,6 +2,7 @@ using Humanizer;
 using Lanyard.Infrastructure.DTO.OperationsAlerts;
 using Lanyard.Infrastructure.Enum;
 using System.Globalization;
+using Lanyard.App.Components.UI;
 
 namespace Lanyard.App.Components.OperationsAlerts;
 
@@ -25,6 +26,46 @@ public static class OperationsAlertFormat
         OperationsAlertType.PartyStaffingOutOfDate => "Party staffing out of date",
         OperationsAlertType.AccountDeletionRequested => "Account deletion requested",
         _ => type.ToString()
+    };
+
+    public static string Icon(OperationsAlertType type) => type switch
+    {
+        OperationsAlertType.KioskOffline or OperationsAlertType.KioskNeedsAttention => "monitor",
+        OperationsAlertType.AutomationRuleFailed => "workflow",
+        OperationsAlertType.MissedClockIn => "clock",
+        OperationsAlertType.TrainingOverdue => "graduation-cap",
+        OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired => "file-text",
+        OperationsAlertType.ChecklistMissed or OperationsAlertType.ChecklistReadingOutOfRange => "list-checks",
+        OperationsAlertType.PartyBookingImportFailed or OperationsAlertType.PartyStaffingOutOfDate => "party-popper",
+        _ => "bell"
+    };
+
+    public static LyTone Tone(OperationsAlertSeverity severity) => severity switch
+    {
+        OperationsAlertSeverity.Critical => LyTone.Danger,
+        OperationsAlertSeverity.Warning => LyTone.Warning,
+        _ => LyTone.Neutral
+    };
+
+    // Admins can open every linked page. The kiosk and automation pages are Admin-only, so a Manager only
+    // gets the link for staff alerts (Timesheets and Compliance are theirs too), and for checklists and
+    // party staffing (their own Checklists and Rota pages).
+    public static bool CanOpenLink(OperationsAlertType type, bool isAdmin) => isAdmin || type is OperationsAlertType.MissedClockIn
+        or OperationsAlertType.TrainingOverdue or OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired
+        or OperationsAlertType.ChecklistMissed or OperationsAlertType.ChecklistReadingOutOfRange
+        or OperationsAlertType.PartyStaffingOutOfDate;
+
+    public static string LinkLabel(OperationsAlertType type) => type switch
+    {
+        OperationsAlertType.KioskOffline or OperationsAlertType.KioskNeedsAttention => "Open clients",
+        OperationsAlertType.AutomationRuleFailed => "Open automation",
+        OperationsAlertType.MissedClockIn => "Open timesheets",
+        OperationsAlertType.TrainingOverdue or OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired => "Open compliance",
+        OperationsAlertType.ChecklistMissed or OperationsAlertType.ChecklistReadingOutOfRange => "Open today's checklists",
+        OperationsAlertType.PartyBookingImportFailed => "Open booking import",
+        OperationsAlertType.PartyStaffingOutOfDate => "Rerun Auto-build for that day",
+        OperationsAlertType.AccountDeletionRequested => "Open their account",
+        _ => "Open"
     };
 
     // "12 minutes ago", from the server's clock rather than the browser's.

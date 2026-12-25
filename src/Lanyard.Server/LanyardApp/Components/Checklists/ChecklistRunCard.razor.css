@@ -311,3 +311,40 @@ html[data-look="new"] .run-input {
     background: var(--ly-surface);
     color: var(--ly-text);
 }
+
+/* A checklist whose heading folds it (Checklists today). */
+.run-card--fold.run-card--fold.run-card--fold {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.run-fold { margin: 0; font: inherit; }
+
+.run-fold-button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 54px;
+    padding: 8px 12px;
+    border: 0;
+    background: var(--ly-surface-2);
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.run-fold-button:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; }
+.run-fold-text { flex: 1; min-width: 0; }
+.run-fold-text > span { display: block; }
+.run-fold-button ::deep .run-fold-chevron { flex: none; color: var(--ly-text-3); }
+.run-fold-button[aria-expanded="true"] ::deep .run-fold-chevron { transform: rotate(180deg); }
+
+html[data-look="new"] .run-fold-button .run-name { font-size: var(--ly-text-md); font-weight: 600; letter-spacing: 0; }
+html[data-look="new"] .run-fold-button .run-due { color: var(--ly-text-2); }
+
+.run-fold-body { display: flex; flex-direction: column; gap: 10px; padding: 0 12px; border-top: 1px solid var(--ly-border-subtle); }
+.run-fold-body > .run-description { padding-top: 10px; }
+.run-fold-body .run-items { border-top: 0; }
