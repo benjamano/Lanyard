@@ -390,6 +390,26 @@ public class AgentMcpIntegrationTests
         StringAssert.Contains(refused.Message, "isn't allowed to use AI agents");
     }
 
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AccountPage_OffersKeysOnlyToPeopleWhoMayHaveOne(bool allowed)
+    {
+        await AddUserAsync("agentaccount", allowed ? ["Staff", AgentAccess.CanUseAiAgents] : ["Staff"]);
+        HttpClient client = _factory.CreateClient();
+        HttpResponseMessage login = await client.PostAsJsonAsync("/api/auth/login", new { username = "agentaccount", password = Password, locationId = Ipswich });
+        Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
+
+        string page = await client.GetStringAsync("/account/manage");
+
+        StringAssert.Contains(page, "Delete your account");
+        Assert.AreEqual(allowed, page.Contains("id=\"ai-agents\""));
+        Assert.AreEqual(allowed, page.Contains("No keys yet"));
+    }
+
+    [TestMethod]
+    public void RoleName_ReadsAsWords() => Assert.AreEqual("Can use AI agents", Lanyard.App.Components.Manager.RoleDisplayNames.For(AgentAccess.CanUseAiAgents));
+
     // A tool with no [Authorize] would be open to every key holder without anyone deciding that.
     [TestMethod]
     public void EveryTool_SaysWhoMayUseItAndWhetherItChangesAnything()

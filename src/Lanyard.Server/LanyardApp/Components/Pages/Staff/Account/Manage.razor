@@ -5,10 +5,13 @@
 @using Lanyard.App.Components.Layout.Staff
 @using Lanyard.App.Components.Notifications
 @using Lanyard.App.Components.Rota.CalendarFeed
+@using Lanyard.Application.Services.Agents
 @using Lanyard.Application.Services.Authentication
+@using Lanyard.Mcp
 
 @inject INotificationService ToastService
 @inject ICompanyFeatureService _companyFeatureService
+@inject IConfiguration _configuration
 
 <PageTitle>Account management</PageTitle>
 
@@ -93,6 +96,20 @@
                     </div>
                 </LySettingsSection>
             </div>
+
+            @if (_showAiAgents)
+            {
+                <div id="ai-agents">
+                    <LySettingsSection Title="AI agents" Flush="true">
+                        <Actions>
+                            <LyButton Size="LySize.Small" OnClick="@AddAgentKey">Add a key</LyButton>
+                        </Actions>
+                        <ChildContent>
+                            <AiAgentKeysCard @ref="aiAgentKeysCard" />
+                        </ChildContent>
+                    </LySettingsSection>
+                </div>
+            }
 
             @if (_showClockInPin)
             {
@@ -202,6 +219,19 @@ else
                 </div>
             </FluentCard>
 
+            @if (_showAiAgents)
+            {
+                <FluentCard Width="100%">
+                    <div class="account-manage-section" id="ai-agents">
+                        <div class="account-manage-section-header">
+                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">AI agents</FluentText>
+                            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="@AddAgentKey">Add a key</FluentButton>
+                        </div>
+                        <AiAgentKeysCard @ref="aiAgentKeysCard" />
+                    </div>
+                </FluentCard>
+            }
+
             @if (_showClockInPin)
             {
                 <FluentCard Width="100%">
@@ -248,16 +278,33 @@ else
 
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
-    private IReadOnlyList<(string Id, string Label)> JumpSections => _showClockInPin
-        ? [("details", "Details"), ("home-screen", "Home screen"), ("look", "Appearance"), ("notifications", "Notifications"),
-           ("security", "Security"), ("clock-in-pin", "PIN"), ("calendar", "Calendar"), ("delete-account", "Delete")]
-        : [("details", "Details"), ("home-screen", "Home screen"), ("look", "Appearance"), ("notifications", "Notifications"),
-           ("security", "Security"), ("delete-account", "Delete")];
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private AiAgentKeysCard? aiAgentKeysCard;
+
+    // Only for people who may have a key, and only while the MCP server is switched on.
+    private bool _showAiAgents;
+
+    private IReadOnlyList<(string Id, string Label)> JumpSections =>
+    [
+        ("details", "Details"), ("home-screen", "Home screen"), ("look", "Appearance"), ("notifications", "Notifications"), ("security", "Security"),
+        .. _showAiAgents ? [("ai-agents", "AI agents")] : Array.Empty<(string, string)>(),
+        .. _showClockInPin ? [("clock-in-pin", "PIN"), ("calendar", "Calendar")] : Array.Empty<(string, string)>(),
+        ("delete-account", "Delete")
+    ];
 
     protected override async Task OnInitializedAsync()
     {
+        if (AuthenticationState is not null && _configuration.IsLanyardMcpEnabled())
+        {
+            ClaimsPrincipal user = (await AuthenticationState).User;
+            _showAiAgents = AgentAccess.Roles.Split(',').Any(user.IsInRole);
+        }
+
         _showClockInPin = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.StaffScheduling);
     }
+
+    private Task AddAgentKey() => aiAgentKeysCard?.AddAsync() ?? Task.CompletedTask;
 
     private ContactDetailsCard? contactDetailsCard;
     private HomeScreenCard? homeScreenCard;

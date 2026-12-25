@@ -1,0 +1,49 @@
+<HelpTab>
+    <FluentText>
+        An AI agent, such as Claude Code, can work in Lanyard as you. Say what you want in your own words, for example
+        "add Ava's party on Saturday at 2pm", and it does it here. For now it can work with parties: look them up, add,
+        change and cancel them, and record what has been paid. It never takes or refunds money.
+    </FluentText>
+
+    <HelpSection Title="Who can use one">
+        <FluentText>
+            Admins, and people with the <strong>Can use AI agents</strong> role. An Admin or Manager gives that role on the
+            <a href="/manage/roles">Roles</a> page. The agent can only do what your own account can do, at locations you
+            can use, and what it changes is recorded as changed by you.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Connecting Claude Code">
+        <ol>
+            <li>On your <a href="/account/manage">account page</a>, find <strong>AI agents</strong> and select <strong>Add a key</strong>.</li>
+            <li>Type a <strong>Name</strong> that says where the key will be used.</li>
+            <li>Choose <strong>Read only</strong> if the agent should look things up but never change anything, or
+                <strong>Can make changes</strong>.</li>
+            <li>Choose when it <strong>Expires after</strong>, then select <strong>Add key</strong>.</li>
+            <li>Copy the <strong>Claude Code command</strong> and run it once on the computer where you use Claude Code.</li>
+        </ol>
+        <FluentText>
+            The key works at the location you're signed in to when you make it. An Admin's key also reaches their company's
+            other locations.
+        </FluentText>
+        <HelpNote Intent="MessageBarIntent.Warning">
+            Anyone who has the key can do what it allows as you, so don't share it. Lanyard shows it once. If you lose
+            it, remove it and add another.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Other AI apps">
+        <FluentText>
+            Any app that can connect to a remote MCP server and send its own header works too. Give it your Lanyard
+            address followed by <strong>/mcp</strong>, and a header called <strong>Authorization</strong> with the value
+            <strong>Bearer</strong>, a space, then the key. Apps that only offer a sign-in page can't connect yet.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="When a key stops working">
+        <FluentText>
+            Select <strong>Remove</strong> beside a key to stop it straight away. Keys also stop when they expire, when you
+            change your password or two-factor authentication, and when you lose the role or the location. You can have up to 10 at a time.
+        </FluentText>
+    </HelpSection>
+</HelpTab>
