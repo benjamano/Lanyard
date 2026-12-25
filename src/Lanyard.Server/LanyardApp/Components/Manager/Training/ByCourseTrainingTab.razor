@@ -38,23 +38,20 @@
     }
     else
     {
-    <div class="course-picker-host">
-        <FluentSelect TOption="Course" TValue="Guid" Items="@courses.OrderBy(x => x.Name)"
-                      OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i!.Id)" Placeholder="Select a course"
-                      Label="Course" Value="@selectedCourseId" ValueChanged="@((Guid v) => OnCourseSelectedAsync(v))"
-                      Width="100%">
-        </FluentSelect>
-    </div>
+    <TrainingCoursePicker Courses="@courses" Value="@selectedCourseId" ValueChanged="@OnCourseSelectedAsync" />
     }
 
     @if (selectedCourseId != Guid.Empty)
     {
+        @if (Dashboard is null)
+        {
         <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.End" Class="mt-2 mb-2">
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.PersonAdd())"
                           OnClick="OpenBulkAssignDialogAsync">
                 Bulk assign
             </FluentButton>
         </FluentStack>
+        }
 
         @if (isLoadingAssignments)
         {
@@ -63,6 +60,17 @@
                     <FluentSpinner />
                 </FluentStack>
             </LyLoading>
+        }
+        else if (Dashboard is not null)
+        {
+            <TrainingAssignmentList Groups="@groupedAssignments" People="true" EmptyText="Nobody is assigned to this course yet">
+                <Buttons Context="assignment">
+                    <LyButton Icon="copy" OnClick="@(() => CopyLinkAsync(assignment))">Copy link</LyButton>
+                    <LyButton Icon="calendar-days" OnClick="@(() => OpenEditDueDateDialogAsync(assignment))">Due date</LyButton>
+                    <LyButton Icon="timer" OnClick="@(() => OpenTimingDialogAsync(assignment))">Timing</LyButton>
+                    <LyButton Icon="x" OnClick="@(() => UnassignAsync(assignment))">Unassign</LyButton>
+                </Buttons>
+            </TrainingAssignmentList>
         }
         else
         {
@@ -140,6 +148,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private TrainingDashboardView? Dashboard { get; set; }
+
     private List<Course> courses = [];
     private List<CourseAssignment> assignments = [];
     private Dictionary<string, string> userNamesById = [];
@@ -157,7 +167,17 @@
         groupedAssignments = TrainingAssignmentGroup.BuildGroups(assignments, a => a.UserId, g => GetUserName(g.Key));
     }
 
-    protected override Task OnInitializedAsync() => LoadCoursesAsync();
+    protected override Task OnInitializedAsync()
+    {
+        if (Dashboard is not null)
+        {
+            // Through a callback of this component's own, so the list is drawn again afterwards: the button
+            // is in the page's toolbar, and pressing it only draws the page.
+            Dashboard.BulkAssign = () => EventCallback.Factory.Create(this, OpenBulkAssignDialogAsync).InvokeAsync();
+        }
+
+        return LoadCoursesAsync();
+    }
 
     private async Task LoadCoursesAsync()
     {
@@ -195,7 +215,8 @@
         // Start on the first course in the list, so the tab opens on people rather than an empty box.
         if (selectedCourseId == Guid.Empty && courses.Count > 0)
         {
-            await OnCourseSelectedAsync(courses.OrderBy(x => x.Name).First().Id);
+            Guid chosen = Dashboard?.CourseId ?? Guid.Empty;
+            await OnCourseSelectedAsync(courses.Any(x => x.Id == chosen) ? chosen : courses.OrderBy(x => x.Name).First().Id);
         }
     }
 
@@ -220,6 +241,12 @@
     private async Task OnCourseSelectedAsync(Guid value)
     {
         selectedCourseId = value;
+
+        if (Dashboard is not null)
+        {
+            Dashboard.CourseId = value;
+        }
+
         await LoadAssignmentsAsync();
     }
 
@@ -248,7 +275,14 @@
             return;
         }
 
-        Result<List<CourseAssignment>> result = await _courseAssignmentService.GetAssignmentsForCourseAsync(selectedCourseId, scope);
+        Guid asked = selectedCourseId;
+        Result<List<CourseAssignment>> result = await _courseAssignmentService.GetAssignmentsForCourseAsync(asked, scope);
+
+        // Another course was chosen meanwhile.
+        if (asked != selectedCourseId)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {
@@ -290,6 +324,13 @@
 
     private async Task OpenBulkAssignDialogAsync()
     {
+        // The new look's button is in the toolbar, there before any course is.
+        if (selectedCourseId == Guid.Empty)
+        {
+            _toastService.ShowWarning("Choose a course first.");
+            return;
+        }
+
         // Someone who's on their way off the course would still count as assigned.
         await _undoService.FlushAsync();
 

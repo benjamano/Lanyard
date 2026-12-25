@@ -3,6 +3,7 @@
 @attribute [RequiresFeature(CompanyFeature.Checklists)]
 
 @using Lanyard.App.Components.Checklists
+@using Lanyard.App.Components.Rota
 @using Lanyard.Application.Services.Checklists
 @using Lanyard.Infrastructure.DTO.Checklists
 @using Lanyard.Infrastructure.DTO.Scheduling
@@ -15,32 +16,29 @@
 <div class="checklists-today">
     @if (Look.IsNew)
     {
-        <LyPageHeader>
-            <Title>Checklists today</Title>
-            <Actions>
-                <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="today" />
-                <LyButton Icon="settings" Href="@SetupLink">Set up checklists</LyButton>
-            </Actions>
-        </LyPageHeader>
-
-        <div class="today-filterbar">
-            @if (locationOptions.Count > 1)
-            {
-                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              AriaLabel="Location" Title="Location" Width="280px" />
-            }
-            <div class="today-stepper" role="group" aria-label="Day">
-                <LyButton Icon="chevron-left" AriaLabel="Previous day" Title="Previous day" OnClick="@(() => ShowDayAsync(day.AddDays(-1)))" />
-                <FluentDatePicker TValue="DateTime?" Value="@day.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnDayChanged"
-                                  AriaLabel="Day" Culture="@RotaFormat.Uk" Width="150px" />
-                <LyButton Icon="chevron-right" AriaLabel="Next day" Title="Next day" Disabled="@(day >= today)" OnClick="@(() => ShowDayAsync(day.AddDays(1)))" />
-            </div>
-            @if (day != today)
-            {
-                <LyButton Variant="LyVariant.Ghost" OnClick="@(() => ShowDayAsync(today))">Back to today</LyButton>
-            }
-        </div>
+        <LyPageBar Name="Checklists" Period="@BarDay" PeriodLong="@DayTitle" Place="@BarPlace"
+                   OnPrevious="@(() => ShowDayAsync(day.AddDays(-1)))" OnNext="@(() => ShowDayAsync(day.AddDays(1)))"
+                   PreviousLabel="Previous day" NextLabel="Next day" NextDisabled="@(day >= today)"
+                   HelpArea="@HelpRegistry.ManageChecklists" HelpTopic="today">
+            <View>
+                <div class="ly-bar-narrow">
+                    <RotaDatePicker Selected="@day" From="@day" To="@day" Today="@today" Max="@today" OnPick="@ShowDayAsync" />
+                </div>
+                <div class="ly-bar-wide today-date">
+                    <FluentDatePicker TValue="DateTime?" Value="@day.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnDayChanged"
+                                      AriaLabel="Day" Culture="@RotaFormat.Uk" Width="150px" />
+                </div>
+                <LyButton Class="ly-bar-wide" Disabled="@(day == today)" OnClick="@(() => ShowDayAsync(today))">Today</LyButton>
+                @if (locationOptions.Count > 1)
+                {
+                    <LySelect TItem="LocationOption" Label="Location" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" SelectedValue="@locationId?.ToString()" SelectedValueChanged="@OnLocationChanged" />
+                }
+            </View>
+            <More>
+                <LyBarItem Icon="settings" Label="Set up checklists" Href="@SetupLink" />
+            </More>
+        </LyPageBar>
     }
     else
     {
@@ -77,7 +75,7 @@
     {
         @if (Look.IsNew)
         {
-            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+            <LyLoadError Message="@loadError" CanRetry="@(locationId is not null)" OnRetry="@ReloadAsync" />
         }
         else
         {
@@ -118,6 +116,7 @@
                 @foreach (ChecklistRunView run in board.Runs)
                 {
                     <ChecklistRunCard @key="run.RunId" Run="@run" CurrentUserId="@userId" Interactive="@(day == today)" CanUndoAnyone="true"
+                                      Foldable="@Look.IsNew" StartFolded="@ChecklistDisplay.StartsFolded(run, day == today, _timeProvider.GetUtcNow().UtcDateTime)"
                                       IsToday="@(day == today)" OnTick="@TickAsync" OnUndo="@UndoAsync"
                                       ReadingsHref="@(item => item.TaskId is Guid taskId ? $"/manage/checklists/tasks/{taskId}/readings" : null)" />
                 }
@@ -198,6 +197,14 @@
 
     private string SetupLink => locationId is int id ? $"/manage/checklists?location={id}" : "/manage/checklists";
 
+    // The day in the bar, short enough for a phone.
+    private string BarDay => day == today
+        ? $"Today, {day.ToString("d MMM", RotaFormat.Uk)}"
+        : day.ToString("ddd d MMM", RotaFormat.Uk);
+
+    // Only worth saying to someone who can change it.
+    private string? BarPlace => locationOptions.Count > 1 ? locationOptions.FirstOrDefault(x => x.Id == locationId)?.Name : null;
+
     private string DayTitle => day == today
         ? $"Today, {day.ToString("dddd d MMMM", RotaFormat.Uk)}"
         : day.ToString("dddd d MMMM yyyy", RotaFormat.Uk);
@@ -255,7 +262,14 @@
             return;
         }
 
-        Result<ChecklistDayView> result = await _runService.GetDayBoardAsync(scope, userId, location, day);
+        DateOnly asked = day;
+        Result<ChecklistDayView> result = await _runService.GetDayBoardAsync(scope, userId, location, asked);
+
+        // Another day or location was chosen meanwhile.
+        if (asked != day || location != locationId)
+        {
+            return;
+        }
 
         loadError = result.IsSuccess ? null : result.Error;
         board = result.Data;
@@ -269,7 +283,20 @@
         }
 
         Result<List<ChecklistHistoryRow>> result = await _runService.GetHistoryAsync(scope, location, today.AddDays(-(HistoryDays - 1)), today);
+
+        if (location != locationId)
+        {
+            return;
+        }
+
         history = result.Data ?? [];
+    }
+
+    private async Task ReloadAsync()
+    {
+        loadError = null;
+        await LoadBoardAsync();
+        await LoadHistoryAsync();
     }
 
     private async Task ShowDayAsync(DateOnly value)
