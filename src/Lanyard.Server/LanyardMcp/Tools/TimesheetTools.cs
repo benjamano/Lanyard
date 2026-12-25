@@ -179,6 +179,7 @@ public class TimesheetTools(
     }
 
     [McpServerTool(Name = "lanyard_clock_in_terminals_rename", Title = "Rename a clock-in terminal", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Changes the name a clock-in tablet is listed under.")]
     public async Task<bool> RenameTerminalAsync(Guid terminalId, string name) =>
         AgentCaller.Unwrap(await terminals.RenameAsync(await caller.GetScopeAsync(), terminalId, name));
 

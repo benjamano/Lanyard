@@ -96,6 +96,18 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             Company? existing = company.Id == 0 ? null : await ctx.Companies.TagWith("The company being saved, to update it").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == company.Id);
 
+            // The logo and background are served to anyone, so a newly chosen one can't be a
+            // restricted file such as somebody's passport, or another company's.
+            Guid[] newImages = [.. new[] { company.LogoFileId, company.BackgroundImageFileId }
+                .OfType<Guid>().Where(x => x != existing?.LogoFileId && x != existing?.BackgroundImageFileId).Distinct()];
+
+            if (newImages.Length > 0
+                && await ctx.FileMetadata.TagWith("How many of the chosen branding images can be used").TagWithCallSite()
+                    .CountAsync(x => newImages.Contains(x.Id) && x.IsActive && !x.IsRestricted) != newImages.Length)
+            {
+                return Result<Company>.Fail("That image can't be used. Choose another.");
+            }
+
             Company target;
 
             if (existing is null)

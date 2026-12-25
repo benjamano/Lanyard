@@ -173,11 +173,11 @@ public class ShiftTemplateTools(
     public async Task<HolidayList> HolidaysAsync(bool includePast = false, [Description("Leave out for your current location.")] int? locationId = null)
     {
         int location = await caller.ResolveLocationAsync(locationId);
-        LocationScopeDates dates = Dates;
+        (DateOnly today, DateOnly endOfNextYear) = Dates;
 
         return new HolidayList(location,
-            [.. AgentCaller.Unwrap(await holidays.GetHolidaysAsync(await caller.GetScopeAsync(), location, includePast ? null : dates.Today)).Select(Describe)],
-            [.. AgentCaller.Unwrap(await holidays.GetMissingBankHolidaysAsync(await caller.GetScopeAsync(), location, dates.Today, dates.EndOfNextYear)).Select(x => Describe(x) with { Id = null })]);
+            [.. AgentCaller.Unwrap(await holidays.GetHolidaysAsync(await caller.GetScopeAsync(), location, includePast ? null : today)).Select(Describe)],
+            [.. AgentCaller.Unwrap(await holidays.GetMissingBankHolidaysAsync(await caller.GetScopeAsync(), location, today, endOfNextYear)).Select(x => Describe(x) with { Id = null })]);
     }
 
     [McpServerTool(Name = "lanyard_rota_holiday_save", Title = "Add or change a rota holiday", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
@@ -230,15 +230,13 @@ public class ShiftTemplateTools(
         AgentCaller.Unwrap(await holidays.AddBankHolidaysAsync(
             await caller.GetScopeAsync(), await caller.ResolveLocationAsync(locationId), Dates.Today, Dates.EndOfNextYear, await caller.GetUserIdAsync()));
 
-    private readonly record struct LocationScopeDates(DateOnly Today, DateOnly EndOfNextYear);
-
-    private LocationScopeDates Dates
+    private (DateOnly Today, DateOnly EndOfNextYear) Dates
     {
         get
         {
             DateOnly today = RotaTime.Today(timeProvider.GetUtcNow().UtcDateTime);
 
-            return new LocationScopeDates(today, new DateOnly(today.Year + 1, 12, 31));
+            return (today, new DateOnly(today.Year + 1, 12, 31));
         }
     }
 

@@ -208,6 +208,13 @@ public class BrandingCacheTests
 
         Guid newLogo = Guid.NewGuid();
         Guid newBackground = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.FileMetadata.AddRange(new[] { newLogo, newBackground }.Select(x => new FileMetadata { Id = x, FileName = "image.png", FilePath = $"/{x}.png" }));
+            await ctx.SaveChangesAsync();
+        }
+
         Result<Company> saved = await service.SaveCompanyAsync(new Company
         {
             Id = company.Id,
