@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 using Lanyard.Application.Services.Parties;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
@@ -107,7 +108,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
             ChildName = childName ?? string.Empty,
             ChildAgeTurning = ageTurning,
             PartyType = partyType ?? string.Empty,
-            HireKind = string.IsNullOrWhiteSpace(privateHireKind) ? null : AgentCaller.ParseEnum<PrivateHireKind>(privateHireKind, nameof(privateHireKind)),
+            HireKind = ParseHireKind(privateHireKind),
             Room = PartyRooms.Normalise(room),
             MenuType = AgentCaller.ParseEnum<PartyMenuType>(menu, nameof(menu)),
             AllergyNotes = allergyNotes,
@@ -122,8 +123,8 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
     }
 
     [McpServerTool(Name = "lanyard_parties_update", Title = "Change a party", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Changes a party booking. Only what you pass is changed; pass an empty string to clear an optional text or time. "
-        + "Moving the date keeps the times. Cancelling and payments have their own tools.")]
+    [Description("Changes a party booking. Only what you pass is changed; pass an empty string to clear an optional text or time, "
+        + "and use clear for numbers. Moving the date keeps the times. Cancelling and payments have their own tools.")]
     public async Task<PartyInfo> UpdateAsync(
         Guid partyId,
         [Description("yyyy-MM-dd")] string? date = null,
@@ -139,6 +140,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         string? childName = null,
         int? ageTurning = null,
         string? partyType = null,
+        [Description("PlayOnly, LaserTagAndPlay or LaserTagOnly. An empty string makes it a child's party.")] string? privateHireKind = null,
         string? room = null,
         [Description("Hot or Cold")] string? menu = null,
         string? allergyNotes = null,
@@ -146,16 +148,22 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         decimal? totalPrice = null,
         decimal? depositAmount = null,
         string? paymentNotes = null,
-        string? hostUserId = null)
+        string? hostUserId = null,
+        [Description("Numbers to remove: adults, ageTurning, totalPrice, depositAmount.")] PartyNumber[]? clear = null)
     {
         PartyBooking booking = await LoadAsync(partyId);
-        DateOnly day = date is null ? RotaTime.LocalDate(booking.StartUtc) : AgentCaller.ParseDate(date, nameof(date));
+        DateOnly oldDay = RotaTime.LocalDate(booking.StartUtc);
+        DateOnly day = date is null ? oldDay : AgentCaller.ParseDate(date, nameof(date));
 
-        // Always rebuilt from local times, so a move across a clock change keeps 14:00 as 14:00.
-        booking.StartUtc = At(day, startTime ?? Time(booking.StartUtc), nameof(startTime));
-        booking.EndUtc = At(day, endTime ?? Time(booking.EndUtc), nameof(endTime));
-        booking.EatTimeUtc = OptionalAt(day, eatTime ?? OptionalTime(booking.EatTimeUtc), nameof(eatTime));
-        booking.LaserTagTimeUtc = OptionalAt(day, laserTagTime ?? OptionalTime(booking.LaserTagTimeUtc), nameof(laserTagTime));
+        // Moved as local times, so 14:00 stays 14:00 across a clock change. An imported party can
+        // finish after midnight, so each time also stays as many days after the start as it was.
+        DateTime Moved(DateTime utc) => RotaTime.ToUtc(day.AddDays(RotaTime.LocalDate(utc).DayNumber - oldDay.DayNumber), RotaTime.LocalTime(utc));
+        DateTime? MovedOptional(DateTime? utc) => utc is DateTime value ? Moved(value) : null;
+
+        booking.StartUtc = startTime is null ? Moved(booking.StartUtc) : At(day, startTime, nameof(startTime));
+        booking.EndUtc = endTime is null ? Moved(booking.EndUtc) : At(day, endTime, nameof(endTime));
+        booking.EatTimeUtc = eatTime is null ? MovedOptional(booking.EatTimeUtc) : OptionalAt(day, eatTime, nameof(eatTime));
+        booking.LaserTagTimeUtc = laserTagTime is null ? MovedOptional(booking.LaserTagTimeUtc) : OptionalAt(day, laserTagTime, nameof(laserTagTime));
         booking.ContactName = contactName ?? booking.ContactName;
         booking.ContactPhone = contactPhone ?? booking.ContactPhone;
         booking.ContactEmail = contactEmail ?? booking.ContactEmail;
@@ -164,6 +172,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         booking.ChildName = childName ?? booking.ChildName;
         booking.ChildAgeTurning = ageTurning ?? booking.ChildAgeTurning;
         booking.PartyType = partyType ?? booking.PartyType;
+        booking.HireKind = privateHireKind is null ? booking.HireKind : ParseHireKind(privateHireKind);
         booking.Room = room is null ? booking.Room : PartyRooms.Normalise(room);
         booking.MenuType = menu is null ? booking.MenuType : AgentCaller.ParseEnum<PartyMenuType>(menu, nameof(menu));
         booking.AllergyNotes = allergyNotes ?? booking.AllergyNotes;
@@ -173,6 +182,17 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         booking.PaymentNotes = paymentNotes ?? booking.PaymentNotes;
         booking.PartyHostUserId = hostUserId ?? booking.PartyHostUserId;
 
+        foreach (PartyNumber number in clear ?? [])
+        {
+            switch (number)
+            {
+                case PartyNumber.Adults: booking.ExpectedAdults = null; break;
+                case PartyNumber.AgeTurning: booking.ChildAgeTurning = null; break;
+                case PartyNumber.TotalPrice: booking.TotalPrice = null; break;
+                case PartyNumber.DepositAmount: booking.DepositAmount = null; break;
+            }
+        }
+
         return await SaveAsync(booking);
     }
 
@@ -180,7 +200,14 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
     [Description("Cancels a party, or reinstates a cancelled one. A cancelled party stays on record.")]
     public async Task<PartyInfo> SetCancelledAsync(Guid partyId, [Description("true to cancel, false to reinstate")] bool cancelled)
     {
-        await LoadAsync(partyId);
+        PartyBooking booking = await LoadAsync(partyId);
+
+        // Saving again would re-run the staffing check for a change that didn't happen.
+        if ((booking.Status == PartyBookingStatus.Cancelled) == cancelled)
+        {
+            return Describe(booking);
+        }
+
         AgentCaller.Unwrap(await parties.SetCancelledAsync(await caller.GetScopeAsync(), partyId, cancelled, await caller.GetUserIdAsync()));
 
         return Describe(await LoadAsync(partyId));
@@ -222,6 +249,9 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         return Describe(await LoadAsync(saved.Id));
     }
 
+    private static PrivateHireKind? ParseHireKind(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : AgentCaller.ParseEnum<PrivateHireKind>(value, "privateHireKind");
+
     private static DateTime At(DateOnly day, string time, string name) => RotaTime.ToUtc(day, AgentCaller.ParseTime(time, name));
 
     private static DateTime? OptionalAt(DateOnly day, string? time, string name) => string.IsNullOrWhiteSpace(time) ? null : At(day, time, name);
@@ -237,6 +267,15 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         OptionalTime(x.EatTimeUtc), OptionalTime(x.LaserTagTimeUtc), x.PartyType, x.HireKind?.ToString(), x.ChildName, x.ChildAgeTurning,
         x.ContactName, x.ContactPhone, x.ContactEmail, x.ExpectedChildren, x.ExpectedAdults, x.Room, x.MenuType.ToString(), x.PartyHostUserId,
         x.PartyHost?.GetName(), x.AllergyNotes, x.Notes, x.TotalPrice, x.DepositAmount, x.PaymentStatus.ToString(), x.BalanceDue, x.PaymentNotes, x.ExternalSource);
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<PartyNumber>))]
+public enum PartyNumber
+{
+    [JsonStringEnumMemberName("adults")] Adults,
+    [JsonStringEnumMemberName("ageTurning")] AgeTurning,
+    [JsonStringEnumMemberName("totalPrice")] TotalPrice,
+    [JsonStringEnumMemberName("depositAmount")] DepositAmount
 }
 
 public record PartyOptions(List<string> PartyTypes, List<string> Rooms);

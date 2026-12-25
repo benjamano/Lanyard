@@ -202,6 +202,61 @@ public class AgentMcpIntegrationTests
         Assert.AreEqual(0, day.GetProperty("parties").GetArrayLength());
     }
 
+    // An imported party can finish after midnight. Changing something else, or the date, keeps that.
+    [TestMethod]
+    public async Task PartyPastMidnight_KeepsItsTimesWhenChanged()
+    {
+        string userId = await AddUserAsync("agentlate", "Manager", AgentAccess.CanUseAiAgents);
+        await using McpClient client = await ConnectAsync((await MakeKeyAsync(userId)).Token);
+        Guid id = (await CallAsync(client, "lanyard_parties_add", NewParty())).GetProperty("id").GetGuid();
+
+        await WithDbAsync(async (ctx, _) =>
+        {
+            PartyBooking stored = await ctx.PartyBookings.SingleAsync(x => x.Id == id);
+            (stored.StartUtc, stored.EndUtc, stored.EatTimeUtc) = (new(2027, 7, 10, 21, 30, 0, DateTimeKind.Utc), new(2027, 7, 10, 23, 30, 0, DateTimeKind.Utc), null);
+            await ctx.SaveChangesAsync();
+        });
+
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, notes = "Late one" });
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, date = "2027-07-17" });
+
+        await WithDbAsync(async (ctx, _) =>
+        {
+            PartyBooking stored = await ctx.PartyBookings.SingleAsync(x => x.Id == id);
+            Assert.AreEqual(new DateTime(2027, 7, 17, 21, 30, 0, DateTimeKind.Utc), stored.StartUtc);
+            Assert.AreEqual(new DateTime(2027, 7, 17, 23, 30, 0, DateTimeKind.Utc), stored.EndUtc);
+        });
+    }
+
+    [TestMethod]
+    public async Task Update_CanChangeTheHireKindAndClearNumbers_AndRepeatingACancelSavesNothing()
+    {
+        string userId = await AddUserAsync("agenteditor", "Manager", AgentAccess.CanUseAiAgents);
+        await using McpClient client = await ConnectAsync((await MakeKeyAsync(userId)).Token);
+        Guid id = (await CallAsync(client, "lanyard_parties_add", NewParty())).GetProperty("id").GetGuid();
+
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, privateHireKind = "LaserTagOnly", clear = new[] { "totalPrice", "depositAmount" } });
+        await WithDbAsync(async (ctx, _) =>
+        {
+            PartyBooking stored = await ctx.PartyBookings.SingleAsync(x => x.Id == id);
+            Assert.AreEqual(PrivateHireKind.LaserTagOnly, stored.HireKind);
+            Assert.IsNull(stored.TotalPrice);
+            Assert.IsNull(stored.DepositAmount);
+        });
+
+        async Task<DateTime?> CancelAsync()
+        {
+            JsonElement party = await CallAsync(client, "lanyard_parties_set_cancelled", new { partyId = id, cancelled = true });
+            Assert.AreEqual("Cancelled", party.GetProperty("status").GetString());
+            DateTime? changed = null;
+            await WithDbAsync(async (ctx, _) => changed = (await ctx.PartyBookings.SingleAsync(x => x.Id == id)).UpdateDate);
+
+            return changed;
+        }
+
+        Assert.AreEqual(await CancelAsync(), await CancelAsync());
+    }
+
     [TestMethod]
     public async Task PageRoles_DecideWhichToolsExist()
     {
@@ -314,6 +369,16 @@ public class AgentMcpIntegrationTests
 
         // Admin's page, with an Admin's key: sent to sign in like anyone else.
         Assert.AreEqual(HttpStatusCode.Redirect, await StatusAsync(token, "/automation/new"));
+    }
+
+    // Clients try a GET for a stream the server doesn't offer, and read the bare 405.
+    [TestMethod]
+    public async Task OtherErrors_AreBareStatusCodes()
+    {
+        HttpResponseMessage response = await _factory.CreateClient(new() { AllowAutoRedirect = false }).GetAsync("/mcp");
+
+        Assert.AreEqual(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.AreEqual(string.Empty, await response.Content.ReadAsStringAsync());
     }
 
     [TestMethod]

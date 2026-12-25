@@ -5,7 +5,6 @@ using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
@@ -72,26 +71,9 @@ public class AgentAuthenticationHandler(
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
-        DisableStatusCodePages();
         Response.StatusCode = StatusCodes.Status401Unauthorized;
         Response.Headers.Append(HeaderNames.WWWAuthenticate, "Bearer");
 
         return Task.CompletedTask;
-    }
-
-    protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
-    {
-        DisableStatusCodePages();
-
-        return base.HandleForbiddenAsync(properties);
-    }
-
-    // Agents need the bare status code, not the "not found" page.
-    private void DisableStatusCodePages()
-    {
-        if (Context.Features.Get<IStatusCodePagesFeature>() is IStatusCodePagesFeature pages)
-        {
-            pages.Enabled = false;
-        }
     }
 }

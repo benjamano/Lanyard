@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Lanyard.Application.Services.Agents;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.RateLimiting;
 using ModelContextProtocol.AspNetCore;
 
@@ -58,6 +59,30 @@ public static class McpServiceCollectionExtensions
         return services;
     }
 
-    public static void MapLanyardMcp(this IEndpointRouteBuilder endpoints) =>
+    // Agents need the bare status code, not the "not found" page. Goes straight after
+    // UseStatusCodePages, so it covers every error on the path, including a 405 or a 429, which never
+    // get as far as the sign-in handler.
+    public static void UseBareMcpStatusCodes(this IApplicationBuilder app) => app.Use((context, next) =>
+    {
+        if (context.Request.Path.StartsWithSegments(Path) && context.Features.Get<IStatusCodePagesFeature>() is IStatusCodePagesFeature pages)
+        {
+            pages.Enabled = false;
+        }
+
+        return next(context);
+    });
+
+    public static void MapLanyardMcp(this IEndpointRouteBuilder endpoints)
+    {
         endpoints.MapMcp(Path).RequireAuthorization(AgentAccess.Policy).RequireRateLimiting(RateLimitPolicy);
+
+        // A stateless server has no stream to open or session to end, and clients expect a 405 for
+        // both. Without this they fall through to the page router and get a 404.
+        endpoints.MapMethods(Path, [HttpMethods.Get, HttpMethods.Delete], (HttpContext context) =>
+        {
+            context.Response.Headers.Allow = HttpMethods.Post;
+
+            return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
+        }).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
+    }
 }

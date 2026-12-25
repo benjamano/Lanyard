@@ -776,6 +776,7 @@ app.Use(async (context, next) =>
 });
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseBareMcpStatusCodes();
 app.UseStaticFiles();
 
 app.UseAuthentication();

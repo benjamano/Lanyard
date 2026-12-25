@@ -21,11 +21,20 @@ public static class AgentToolRules
             McpServerPrimitiveCollection<McpServerTool>? tools = context.Server.ServerOptions.ToolCollection;
             List<Tool> allowed = [];
 
+            if (tools is null || await GetPersonRefusalAsync(context.User, context.Services) is not null)
+            {
+                result.Tools = allowed;
+
+                return result;
+            }
+
+            // Asked once per feature, not once per tool.
+            Dictionary<CompanyFeature, bool> features = [];
+
             foreach (Tool listed in result.Tools)
             {
-                if (tools is not null
-                    && tools.TryGetPrimitive(listed.Name, out McpServerTool? tool)
-                    && await GetRefusalAsync(tool, context.User, context.Services) is null)
+                if (tools.TryGetPrimitive(listed.Name, out McpServerTool? tool)
+                    && await GetToolRefusalAsync(tool, context.User!, context.Services!, features) is null)
                 {
                     allowed.Add(listed);
                 }
@@ -45,7 +54,7 @@ public static class AgentToolRules
             string? toolName = context.Params?.Name;
 
             string? refusal = context.MatchedPrimitive is McpServerTool tool
-                ? await GetRefusalAsync(tool, context.User, context.Services)
+                ? await GetPersonRefusalAsync(context.User, context.Services) ?? await GetToolRefusalAsync(tool, context.User!, context.Services!, [])
                 : "There is no such tool.";
 
             if (refusal is not null)
@@ -55,36 +64,43 @@ public static class AgentToolRules
                 throw new McpException(refusal);
             }
 
-            CallToolResult result = await next(context, cancellationToken);
+            // Before it runs, so a call that fails is on record too. Never the arguments: they can
+            // hold a parent's or child's details.
+            logger.LogInformation("Running agent tool {Tool} for {UserId} with key {KeyId}", toolName, userId, keyId);
 
-            // Never the arguments: they can hold a parent's or child's details.
-            logger.LogInformation("Agent tool {Tool} run for {UserId} with key {KeyId} (error: {IsError})", toolName, userId, keyId, result.IsError == true);
-
-            return result;
+            return await next(context, cancellationToken);
         };
 
-    private static async Task<string?> GetRefusalAsync(McpServerTool tool, ClaimsPrincipal? user, IServiceProvider? services)
+    private static async Task<string?> GetPersonRefusalAsync(ClaimsPrincipal? user, IServiceProvider? services)
     {
         if (user?.Identity?.IsAuthenticated != true || services is null)
         {
             return "You're not signed in.";
         }
 
+        return await services.GetRequiredService<ITwoFactorPolicyService>().IsSetupRequiredForCurrentUserAsync()
+            ? "Your company requires two-factor authentication. Set it up in Lanyard first."
+            : null;
+    }
+
+    private static async Task<string?> GetToolRefusalAsync(
+        McpServerTool tool, ClaimsPrincipal user, IServiceProvider services, Dictionary<CompanyFeature, bool> features)
+    {
         if (user.HasClaim(AgentAccess.ReadOnlyClaim, "true") && tool.ProtocolTool.Annotations?.ReadOnlyHint != true)
         {
             return "This access key is read only, so it can't make changes.";
-        }
-
-        if (await services.GetRequiredService<ITwoFactorPolicyService>().IsSetupRequiredForCurrentUserAsync())
-        {
-            return "Your company requires two-factor authentication. Set it up in Lanyard first.";
         }
 
         foreach (RequiresFeatureAttribute required in tool.Metadata.OfType<RequiresFeatureAttribute>())
         {
             CompanyFeature feature = required.Feature;
 
-            if (!await services.GetRequiredService<ICompanyFeatureService>().IsEnabledForCurrentUserAsync(feature))
+            if (!features.TryGetValue(feature, out bool enabled))
+            {
+                enabled = features[feature] = await services.GetRequiredService<ICompanyFeatureService>().IsEnabledForCurrentUserAsync(feature);
+            }
+
+            if (!enabled)
             {
                 return $"{feature} isn't switched on at this location.";
             }
