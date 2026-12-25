@@ -1,3 +1,5 @@
+using Lanyard.Application.Services;
+using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Features;
 using Lanyard.Infrastructure.Enum;
@@ -25,4 +27,17 @@ public class AgentLookups(IServiceProvider services, AgentCaller caller)
 
     public Task<bool> IsFeatureOnAsync(CompanyFeature feature) =>
         services.GetRequiredService<ICompanyFeatureService>().IsEnabledForCurrentUserAsync(feature);
+
+    // The ids the kiosk, show, playlist and clip pickers offer, for checking one an agent sends.
+    public async Task<HashSet<Guid>> GetKioskIdsAsync() =>
+        [.. AgentCaller.Unwrap(await services.GetRequiredService<IClientService>().GetClientsAsync()).Select(x => x.Id)];
+
+    public async Task<HashSet<Guid>> GetShowIdsAsync() =>
+        [.. AgentCaller.Unwrap(await services.GetRequiredService<IProjectionProgramService>().GetProjectionProgramsAsync()).Select(x => x.Id)];
+
+    public async Task<HashSet<Guid>> GetPlaylistIdsAsync() =>
+        [.. AgentCaller.Unwrap(await services.GetRequiredService<IPlaylistService>().GetActivePlaylistSummariesAsync()).Select(x => x.Id)];
+
+    public async Task<HashSet<Guid>> GetAudioClipIdsAsync() =>
+        [.. AgentCaller.Unwrap(await services.GetRequiredService<IAudioClipService>().ListAsync(await caller.GetScopeAsync())).Select(x => x.Id)];
 }

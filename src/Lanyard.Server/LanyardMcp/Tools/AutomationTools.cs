@@ -271,7 +271,8 @@ public class AutomationTools(IAutomationRuleService rules, IAutomationLogService
         }
     }
 
-    private static ConditionRow ReadCondition(AutomationConditionInfo condition)
+    // Dashboard widgets use the same conditions, so DashboardTools reads and describes them with these.
+    internal static ConditionRow ReadCondition(AutomationConditionInfo condition)
     {
         ConditionRow row = new()
         {
@@ -366,7 +367,7 @@ public class AutomationTools(IAutomationRuleService rules, IAutomationLogService
         };
     }
 
-    private static AutomationConditionInfo Describe(ConditionRow x)
+    internal static AutomationConditionInfo Describe(ConditionRow x)
     {
         string type = x.ConditionType.ToString();
         int? location = int.TryParse(x.LocationIdString, out int id) ? id : null;
