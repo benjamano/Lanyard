@@ -14,8 +14,8 @@
 // Run both when wording or a screen changes in both looks. The demo's rota is seeded from the date,
 // so the people and times in the pictures change with the day they are taken.
 //
-// Around Halloween and Christmas, first turn off "Show seasonal themes" on the demo admin's and staff
-// member's account pages, or the pictures keep the snow all year.
+// Around Halloween, Christmas and New Year, first turn off "Show seasonal themes" on the demo admin's and staff
+// member's account pages, or the pictures keep the decorations all year.
 //
 // --only rota,chat retakes just those pictures, of the look being taken. The three options are
 // --base-url, --look and --only, each as "--only rota" or "--only=rota". Anything else on the
