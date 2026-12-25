@@ -20,6 +20,7 @@
 @inject ShellNavState Shell
 @inject AppInfo AppInfo
 @inject FeedbackPanelState FeedbackPanel
+@inject Lanyard.App.Services.IPrerenderHandoff Handoff
 
 @* The staff navigation. On a desktop it's the column down the left; on a phone the same element
    slides in as a drawer from the top bar's menu button (see .ly-sidebar in lanyard-ui.css). *@
@@ -201,6 +202,13 @@
 
     private bool Has(CompanyFeature feature) => !_hiddenFeatures.Contains(feature);
 
+    // What the menu was drawn from in the first HTML, so it's all there the moment the page goes live.
+    private sealed record MenuData(IReadOnlySet<CompanyFeature> HiddenFeatures, bool HasSharedFiles, string? DisplayName,
+        int UnreadChat, int PendingTimeOff, int PendingShiftRequests, int OpenAlerts, int OpenChatReports, int UnreviewedFeedback);
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? MenuKey { get; set; }
+
     private MusicNavLinks MusicLinks =>
         MusicNavLinks.For(_canControlMusic, _canPlayAudioClips, Has(CompanyFeature.AudioClips), _isManager);
 
@@ -260,6 +268,24 @@
         _canPostAnnouncements = _isAdmin || user.IsInRole("CanPostAnnouncements");
         _canPlayAudioClips = _isManager || user.IsInRole("CanPlayAudioClips");
 
+        MenuData? drawn = Handoff.Take<MenuData>(user, MenuKey);
+
+        if (drawn is not null)
+        {
+            _hiddenFeatures = drawn.HiddenFeatures;
+            _hasSharedFiles = drawn.HasSharedFiles;
+            _displayName = drawn.DisplayName;
+            _pendingTimeOff = drawn.PendingTimeOff;
+            _pendingShiftRequests = drawn.PendingShiftRequests;
+            _openAlerts = drawn.OpenAlerts;
+            _openChatReports = drawn.OpenChatReports;
+            _unreviewedFeedback = drawn.UnreviewedFeedback;
+            ChatUnread.StartFrom(drawn.UnreadChat);
+
+            // The counts are still read again below, in case one changed before this was listening.
+            Publish();
+        }
+
         if (_isAuthenticated)
         {
             _hiddenFeatures = await CompanyFeatures.GetHiddenFeaturesForCurrentUserAsync();
@@ -270,13 +296,16 @@
                 await ChatUnread.StartAsync();
             }
 
-            if (!_canManageFiles)
+            if (!_canManageFiles && drawn is null)
             {
                 Result<IReadOnlyList<Lanyard.Infrastructure.DTO.Files.FolderNode>> shared = await FileLibrary.GetTreeAsync(sharedOnly: true, CancellationToken.None);
                 _hasSharedFiles = shared.Data?.Count > 0;
             }
 
-            _displayName = await SecurityService.GetCurrentUserName();
+            if (drawn is null)
+            {
+                _displayName = await SecurityService.GetCurrentUserName();
+            }
 
             if (_isManager)
             {
@@ -316,6 +345,12 @@
                 Result<int> unreviewed = await Feedback.CountUnreviewedAsync();
                 _unreviewedFeedback = unreviewed.IsSuccess ? unreviewed.Data : 0;
             }
+        }
+
+        if (!RendererInfo.IsInteractive)
+        {
+            MenuKey = Handoff.Leave(user, new MenuData(_hiddenFeatures, _hasSharedFiles, _displayName, ChatUnread.Count,
+                _pendingTimeOff, _pendingShiftRequests, _openAlerts, _openChatReports, _unreviewedFeedback));
         }
 
         Publish();

@@ -20,6 +20,16 @@ public sealed class ChatUnreadTracker(IChatService chatService, IChatEventBus ev
 
     public event Action? Changed;
 
+    // The count the first HTML was drawn with, so the page doesn't go live without it. StartAsync
+    // still counts for itself.
+    public void StartFrom(int count)
+    {
+        if (!_started)
+        {
+            Count = count;
+        }
+    }
+
     public async Task StartAsync()
     {
         if (_started)

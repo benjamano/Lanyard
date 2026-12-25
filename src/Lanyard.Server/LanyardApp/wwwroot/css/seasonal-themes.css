@@ -162,6 +162,9 @@ body:has(.season-back),
     visibility: visible;
 }
 
+/* Not on top of the cover while the app starts (js/bootCloak.js). */
+html[data-app-booting] .season-over > .is-placed { visibility: hidden; }
+
 .season-over svg {
     display: block;
     width: 100%;

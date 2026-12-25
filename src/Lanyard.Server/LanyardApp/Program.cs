@@ -298,6 +298,7 @@ builder.Services.AddHostedService<ChatRetentionHostedService>();
 builder.Services.AddHostedService<TemplateSuggestionHostedService>();
 builder.Services.AddHostedService<YoungWorkerCleanupHostedService>();
 builder.Services.AddScoped<ChatUnreadTracker>();
+builder.Services.AddSingleton<Lanyard.App.Services.IPrerenderHandoff, Lanyard.App.Services.PrerenderHandoff>();
 // What the staff app shell (sidebar, top bar, search, tab bar) shows - one per circuit.
 builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.Shell.ShellNavState>();
 // "Deleted. Undo" in place of "Are you sure?" (see IUndoService) - one per circuit. What's held back

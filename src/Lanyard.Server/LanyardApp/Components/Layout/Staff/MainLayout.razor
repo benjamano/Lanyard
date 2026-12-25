@@ -55,12 +55,13 @@ else
 {
     @if (HasScene)
     {
-        @* The same stylesheet js/seasonalThemes.js loads, under the same id. Here so the decorations
-           arrive drawn with the page. *@
+        @* Here so the decorations arrive drawn with the page. js/seasonalThemes.js keeps a copy of its
+           own in <head>, which is still there when the page is drawn again. *@
         <link id="lanyard-season-css" rel="stylesheet" href="@Assets["css/seasonal-themes.css"]" />
     }
 
-    <div class="ly-shell" data-drawer="@(_drawerOpen ? "open" : "closed")">
+    @* The season is for js/seasonStart.js, which decorates the page as it arrives. *@
+    <div class="ly-shell" data-drawer="@(_drawerOpen ? "open" : "closed")" data-season="@(_season == SeasonalTheme.None ? null : SeasonName(_season))">
         <LySkipLink />
         <AppSidebar OnSearch="OpenPaletteAsync" ShowFeedback="@(IsLanyardApp == true && !_isDemoSession)" OnClose="CloseDrawerAsync" OnShown="RevealCurrentLinkAsync" ShortcutLabel="@_shortcutLabel" OnChooseTabs="ChooseTabsAsync" />
         <div class="ly-sidebar-scrim" @onclick="CloseDrawerAsync" aria-hidden="true"></div>
@@ -341,10 +342,7 @@ else
     private Task SyncThemeAsync() => InvokeShellAsync("syncTheme");
 
     private ErrorBoundary? _errorBoundary;
-    private string? _companyLogoUrl;
     private AppInstallLinks _installLinks = AppInstallLinks.Default;
-    private string? _locationDisplayName;
-    private string? _companyName;
 
     // The sign-in pages (and 2FA, under the same path) have the whole screen to themselves.
     // HandleLogin is the stop on the way there, for an expired session or a page you can't open.
@@ -377,11 +375,14 @@ else
 
         // After _isAuthenticated, not in OnInitializedAsync: waiting there would draw the signed-out
         // frame first, then start the page over in the signed-in one.
-        if (isAuthenticated && SeasonAtLoad is null)
+        if (isAuthenticated && !_brandingLoaded)
         {
-            await LoadSeasonAsync();
+            _brandingLoaded = true;
+            await LoadBrandingAsync();
         }
     }
+
+    private bool _brandingLoaded;
 
     // "/" for a signed-out visitor is the public homepage, which the iPhone and Android app skips.
     private bool _isPublicHome;
@@ -447,28 +448,50 @@ else
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public SeasonalTheme? SeasonAtLoad { get; set; }
 
-    private async Task LoadSeasonAsync()
+    // The company's name, logo and season, in time for the first thing anyone sees. All of it is in
+    // the server's memory by the time the page goes live (BrandingCache), so it's there at once then too.
+    private async Task LoadBrandingAsync()
+    {
+        (CompanyBrandingInfo? branding, string? locationDisplayName) = await ReadBrandingAsync();
+
+        if (branding is null)
+        {
+            return;
+        }
+
+        _installLinks = AppInstallLinks.For(branding);
+        Shell.SetBranding(branding.Name, locationDisplayName, LogoUrl(branding));
+
+        SeasonAtLoad ??= await ResolveSeasonAsync(branding.SeasonalThemeSetting);
+        SetSeason(SeasonAtLoad.Value);
+    }
+
+    private async Task<(CompanyBrandingInfo? Branding, string? LocationDisplayName)> ReadBrandingAsync()
     {
         try
         {
             Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+            string? locationDisplayName = scope.Success ? scope.Data?.LocationDisplayName : null;
 
             if (scope.Success && scope.Data is { CompanyId: int companyId })
             {
                 Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
 
-                if (branding.Success && branding.Data is not null)
-                {
-                    SeasonAtLoad = await ResolveSeasonAsync(branding.Data.SeasonalThemeSetting);
-                    SetSeason(SeasonAtLoad.Value);
-                }
+                return (branding.Success ? branding.Data : null, locationDisplayName);
             }
+
+            return (null, locationDisplayName);
         }
         catch
         {
-            // Only decoration: ApplyBrandingAsync works it out again once the page is live.
+            // Branding is cosmetic - never fail the whole page over it.
+            return (null, null);
         }
     }
+
+    private static string? LogoUrl(CompanyBrandingInfo branding) => branding.LogoFileId is Guid logoFileId
+        ? $"/api/companies/{branding.CompanyId}/logo?v={logoFileId:N}"
+        : null;
 
     private Task OnSeasonalThemeChanged() => InvokeAsync(ApplyBrandingAsync);
 
@@ -583,40 +606,11 @@ else
             return;
         }
 
-        string accentColor = BrandConstants.PrimaryColorHex;
-        _companyLogoUrl = null;
-        _locationDisplayName = null;
-        _companyName = null;
-        int? brandedCompanyId = null;
-        _installLinks = AppInstallLinks.Default;
-        SeasonalThemeSetting companySeasonSetting = SeasonalThemeSetting.Automatic;
+        (CompanyBrandingInfo? branding, string? locationDisplayName) = await ReadBrandingAsync();
 
-        try
-        {
-            Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
-
-            _locationDisplayName = scopeResult.Success ? scopeResult.Data?.LocationDisplayName : null;
-
-            if (scopeResult.Success && scopeResult.Data is { CompanyId: int companyId })
-            {
-                Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
-
-                if (branding.Success && branding.Data is not null)
-                {
-                    accentColor = BrandConstants.ResolveAccentColor(branding.Data.ThemeColorHex);
-
-                    _companyLogoUrl = branding.Data.LogoFileId is Guid logoFileId
-                        ? $"/api/companies/{companyId}/logo?v={logoFileId:N}"
-                        : null;
-
-                    brandedCompanyId = companyId;
-                    _companyName = branding.Data.Name;
-                    _installLinks = AppInstallLinks.For(branding.Data);
-                    companySeasonSetting = branding.Data.SeasonalThemeSetting;
-                }
-            }
-        }
-        catch { }
+        string accentColor = branding is null ? BrandConstants.PrimaryColorHex : BrandConstants.ResolveAccentColor(branding.ThemeColorHex);
+        string? logoUrl = branding is null ? null : LogoUrl(branding);
+        _installLinks = branding is null ? AppInstallLinks.Default : AppInstallLinks.For(branding);
 
         // A demo visitor trying out their own branding: their colour and logo, in this browser only.
         if (_isDemoSession)
@@ -628,7 +622,7 @@ else
                 if (DemoBranding.Current is { } preview)
                 {
                     accentColor = preview.ColorHex ?? accentColor;
-                    _companyLogoUrl = preview.LogoUrl ?? _companyLogoUrl;
+                    logoUrl = preview.LogoUrl ?? logoUrl;
                 }
             }
             catch { }
@@ -649,16 +643,16 @@ else
             await SyncThemeAsync();
             await JSRuntime.InvokeVoidAsync("lanyardSetStatusBarColor", accentColor);
 
-            if (brandedCompanyId is int appCompanyId)
+            if (branding is not null)
             {
-                await JSRuntime.InvokeVoidAsync("lanyardSetAppCompany", appCompanyId, _installLinks.ManifestHref, _installLinks.AppleTouchIconHref, _installLinks.AppName);
+                await JSRuntime.InvokeVoidAsync("lanyardSetAppCompany", branding.CompanyId, _installLinks.ManifestHref, _installLinks.AppleTouchIconHref, _installLinks.AppName);
             }
         }
         catch { }
 
-        Shell.SetBranding(_companyName, _locationDisplayName is null ? null : DemoBranding.RebrandLocationName(_locationDisplayName), _companyLogoUrl);
+        Shell.SetBranding(branding?.Name, DemoBranding.RebrandLocationName(locationDisplayName), logoUrl);
 
-        SetSeason(await ResolveSeasonAsync(companySeasonSetting));
+        SetSeason(await ResolveSeasonAsync(branding?.SeasonalThemeSetting ?? SeasonalThemeSetting.Automatic));
 
         // Rendered first: the season's script fills in what SeasonPage has put on the page.
         StateHasChanged();
@@ -702,6 +696,9 @@ else
         }
     }
 
+    // What the stylesheet and js/seasonalThemes.js call it.
+    private static string SeasonName(SeasonalTheme season) => season.ToString().ToLowerInvariant();
+
     private async Task ApplySeasonAsync()
     {
         // Login and 2FA (both under /login) stay plain. The public homepage is signed-out only, and a
@@ -709,7 +706,7 @@ else
         // The phone app's welcome screens have no shell for a season to be drawn in.
         SeasonalTheme season = IsLoginPage || (IsWelcomePage && HasScene) ? SeasonalTheme.None : _season;
 
-        string name = season.ToString().ToLowerInvariant();
+        string name = SeasonName(season);
 
         if (name == _appliedSeason)
         {
@@ -718,8 +715,9 @@ else
 
         try
         {
-            // Nothing to tear down and nothing to show: don't even fetch the module.
-            if (_seasonModule is null && season == SeasonalTheme.None)
+            // Nothing to tear down and nothing to show: don't even fetch the module. If the page arrived
+            // with a season, js/seasonStart.js has already put it up.
+            if (_seasonModule is null && season == SeasonalTheme.None && SeasonAtLoad is null or SeasonalTheme.None)
             {
                 _appliedSeason = name;
                 return;
