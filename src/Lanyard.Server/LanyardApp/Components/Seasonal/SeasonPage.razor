@@ -1,0 +1,50 @@
+@* What a season adds around a page in the new look. MainLayout puts it in three places: the snow
+   behind the page (Back, Christmas only), the small things over it (Over: holly and the robin, or the
+   party popper), and the forest or the town after it (End). js/seasonalThemes.js places the last two,
+   because where they fit depends on the page. Everything starts hidden (inline) so nothing is seen
+   before seasonal-themes.css has loaded. *@
+
+@switch (Place)
+{
+    case Where.Back when Season == SeasonalTheme.Christmas:
+        <div class="season-back" aria-hidden="true" style="display:none"></div>
+        break;
+    case Where.Over when Season == SeasonalTheme.Christmas:
+        <div class="season-over" aria-hidden="true" style="display:none">
+            <span class="season-holly">@SeasonalArt.Holly</span>
+            <span class="season-robin">@SeasonalArt.Robin</span>
+        </div>
+        break;
+    case Where.Over:
+        <div class="season-over" aria-hidden="true" style="display:none">
+            <span class="season-popper">@NewYearArt.Popper</span>
+        </div>
+        break;
+    case Where.End when Season == SeasonalTheme.Christmas:
+        <div class="season-ground" aria-hidden="true" style="display:none">
+            <svg focusable="false">
+                <defs><pattern id="season-forest" width="960" height="150" patternUnits="userSpaceOnUse">@SeasonalArt.Forest</pattern></defs>
+                <rect width="100%" height="150" fill="url(#season-forest)" />
+            </svg>
+        </div>
+        break;
+    case Where.End:
+        <div class="season-ground season-ground--town" aria-hidden="true" style="display:none">
+            <div class="season-sky"></div>
+            <svg focusable="false">
+                <defs><pattern id="season-town" width="960" height="150" patternUnits="userSpaceOnUse">@NewYearArt.Town</pattern></defs>
+                <rect width="100%" height="150" fill="url(#season-town)" />
+            </svg>
+        </div>
+        break;
+}
+
+@code {
+    public enum Where { Back, Over, End }
+
+    [Parameter, EditorRequired] public SeasonalTheme Season { get; set; }
+    [Parameter, EditorRequired] public Where Place { get; set; }
+
+    // The seasons the new look draws into the page itself. Halloween is put on by the script alone.
+    public static bool IsDrawnFor(SeasonalTheme season) => season is SeasonalTheme.Christmas or SeasonalTheme.NewYear;
+}

@@ -1,0 +1,28 @@
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@* What to know about someone, beside their name on the phone rota: under 18, a contract or under-18
+   limit not met that week, a shift when they can't work or have asked to be off, and training it needs. The words are under "rota warnings". *@
+
+@if (Row.IsYoungWorker)
+{
+    <YoungWorkerChip />
+}
+@if (Clash || Row.Warnings.Any(x => x.WeekStart == Week))
+{
+    <span class="rota-mark" title="@Why"><LyIcon Name="triangle-exclamation-point" Size="13" Label="@(Why ?? "Rota warning")" /></span>
+}
+@if (Training)
+{
+    <span class="rota-mark" title="@(Why ?? "Missing training")"><LyIcon Name="graduation-cap" Size="13" Label="Missing training" /></span>
+}
+
+@code {
+    [Parameter, EditorRequired] public required RotaStaffRow Row { get; set; }
+    [Parameter] public DateOnly Week { get; set; }
+    [Parameter] public bool Clash { get; set; }
+
+    // The warnings in words, for a mouse to hover over.
+    [Parameter] public string? Why { get; set; }
+
+    [Parameter] public bool Training { get; set; }
+}

@@ -26,8 +26,8 @@ else
     <div class="claim-actions">
         @if (Look.IsNew)
         {
+            <LyButton OnClick="@OnReject" data-ly-swipe-go="left">Reject</LyButton>
             <LyButton Variant="LyVariant.Primary" Icon="check" OnClick="@OnApprove" data-ly-swipe-go="right">Approve</LyButton>
-            <LyButton Icon="x" OnClick="@OnReject" data-ly-swipe-go="left">Reject</LyButton>
         }
         else
         {

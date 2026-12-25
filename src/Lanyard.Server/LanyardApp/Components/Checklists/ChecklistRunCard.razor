@@ -5,32 +5,67 @@
    past day. Each task is a real checkbox whose label is the task, so screen readers and keyboards
    get a plain "checkbox, Unlock the fire exits, not checked". *@
 
-<section class="run-card" aria-labelledby="@HeadingId">
-    <div class="run-header">
-        <div class="run-heading">
-            <h2 id="@HeadingId" class="run-name">@Run.Name</h2>
-            <span class="run-due">@DueText</span>
-        </div>
-        @if (Look.IsNew)
-        {
-            <LyBadge Tone="@ChecklistDisplay.StatusColor(Run.Status).ToLyTone()" Dot="true">@ChecklistDisplay.StatusLabel(Run.Status, IsToday)</LyBadge>
-        }
-        else
-        {
-            <FluentBadge Appearance="BadgeAppearance.Tint" Color="@ChecklistDisplay.StatusColor(Run.Status)">@ChecklistDisplay.StatusLabel(Run.Status, IsToday)</FluentBadge>
-        }
-    </div>
-
-    @if (!string.IsNullOrEmpty(Run.Description))
+<section class="run-card @(Foldable ? "run-card--fold" : "")" aria-labelledby="@HeadingId">
+    @if (Foldable)
     {
-        <p class="run-description">@Run.Description</p>
+        <h2 class="run-fold">
+            <button type="button" class="run-fold-button" id="@HeadingId" aria-expanded="@(folded ? "false" : "true")" aria-controls="@(folded ? null : BodyId)" @onclick="@(() => folded = !folded)">
+                <span class="run-fold-text">
+                    <span class="run-name">@Run.Name</span>
+                    <span class="run-due"><span class="ly-sr-only">, </span>@Run.Done of @Run.Total@(Run.DueUtc is null ? "" : $", {DueText.ToLowerInvariant()}")</span>
+                </span>
+                <LyBadge Tone="@ChecklistDisplay.StatusColor(Run.Status).ToLyTone()">@ChecklistDisplay.StatusLabel(Run.Status, IsToday)</LyBadge>
+                <LyIcon Name="chevron-down" Size="16" Class="run-fold-chevron" />
+            </button>
+        </h2>
+    }
+    else
+    {
+        <div class="run-header">
+            <div class="run-heading">
+                <h2 id="@HeadingId" class="run-name">@Run.Name</h2>
+                <span class="run-due">@DueText</span>
+            </div>
+            @if (Look.IsNew)
+            {
+                <LyBadge Tone="@ChecklistDisplay.StatusColor(Run.Status).ToLyTone()" Dot="true">@ChecklistDisplay.StatusLabel(Run.Status, IsToday)</LyBadge>
+            }
+            else
+            {
+                <FluentBadge Appearance="BadgeAppearance.Tint" Color="@ChecklistDisplay.StatusColor(Run.Status)">@ChecklistDisplay.StatusLabel(Run.Status, IsToday)</FluentBadge>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(Run.Description))
+        {
+            <p class="run-description">@Run.Description</p>
+        }
+
+        <div class="run-progress">
+            <progress max="@Math.Max(Run.Total, 1)" value="@Run.Done" aria-label="@($"{Run.Name}: {Run.Done} of {Run.Total} done")"></progress>
+            <span class="run-count">@Run.Done of @Run.Total done</span>
+        </div>
     }
 
-    <div class="run-progress">
-        <progress max="@Math.Max(Run.Total, 1)" value="@Run.Done" aria-label="@($"{Run.Name}: {Run.Done} of {Run.Total} done")"></progress>
-        <span class="run-count">@Run.Done of @Run.Total done</span>
-    </div>
+    @if (!Foldable)
+    {
+        @Body
+    }
+    else if (!folded)
+    {
+        <div class="run-fold-body" id="@BodyId">
+            @if (!string.IsNullOrEmpty(Run.Description))
+            {
+                <p class="run-description">@Run.Description</p>
+            }
+            @Body
+        </div>
+    }
+</section>
 
+@code {
+    private RenderFragment Body =>
+        @<text>
     @if (Interactive && !Run.CanTick && Run.CantTickReason is string reason)
     {
         <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">@reason</FluentMessageBar>
@@ -140,7 +175,8 @@
             </li>
         }
     </ul>
-</section>
+        </text>;
+}
 
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
@@ -181,6 +217,20 @@
     // Bumped after every toggle so each checkbox is rebuilt from the data: a refused tick must not
     // leave the browser's own checkbox showing as ticked.
     private int revision;
+
+    /// <summary>The heading folds the tasks away and opens them again. New look only.</summary>
+    [Parameter]
+    public bool Foldable { get; set; }
+
+    /// <summary>How a foldable checklist first shows. It's left as the reader has it after that.</summary>
+    [Parameter]
+    public bool StartFolded { get; set; }
+
+    private bool folded;
+
+    protected override void OnInitialized() => folded = StartFolded;
+
+    private string BodyId => $"run-body-{Run.RunId:N}";
 
     private string HeadingId => $"run-{Run.RunId:N}";
 

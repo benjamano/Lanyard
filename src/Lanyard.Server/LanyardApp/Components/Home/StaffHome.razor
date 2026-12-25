@@ -44,11 +44,11 @@ else
     <div class="ly-container">
         @if (_scope is { IsAdmin: true } or { IsManager: true })
         {
-            <HomeManager Scope="_scope" UserId="@_userId" NowUtc="_nowUtc" DateText="@DateText" IsChristmas="IsChristmas" />
+            <HomeManager Scope="_scope" UserId="@_userId" NowUtc="_nowUtc" DateText="@DateText" Season="_shell.Season" />
         }
         else if (_scope is not null)
         {
-            <HomeStaff Scope="_scope" UserId="@_userId" UserName="@_userName" NowUtc="_nowUtc" DateText="@DateText" IsChristmas="IsChristmas" />
+            <HomeStaff Scope="_scope" UserId="@_userId" UserName="@_userName" NowUtc="_nowUtc" DateText="@DateText" Season="_shell.Season" />
         }
         else if (_failed)
         {
@@ -99,17 +99,20 @@ else
     private PeriodicTimer? _clockTimer;
     private CancellationTokenSource? _clockCancellation;
 
-    private bool IsChristmas => _shell.Season == SeasonalTheme.Christmas;
-
     private string DateText
     {
         get
         {
             DateTime now = RotaTime.ToVenueLocal(_nowUtc);
 
-            return IsChristmas && now is { Month: 12, Day: 24 or 25 }
-                ? now.Day == 24 ? "Christmas Eve" : "Christmas Day"
-                : now.ToString("dddd d MMMM", RotaFormat.Uk);
+            return (_shell.Season, now.Month, now.Day) switch
+            {
+                (SeasonalTheme.Christmas, 12, 24) => "Christmas Eve",
+                (SeasonalTheme.Christmas, 12, 25) => "Christmas Day",
+                (SeasonalTheme.NewYear, 12, 31) => "New Year's Eve",
+                (SeasonalTheme.NewYear, 1, 1) => "New Year's Day",
+                _ => now.ToString("dddd d MMMM", RotaFormat.Uk)
+            };
         }
     }
 
@@ -160,7 +163,7 @@ else
         }
 
         _clockCancellation = new CancellationTokenSource();
-        _clockTimer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        _clockTimer = new PeriodicTimer(UntilNextMinute());
         CancellationToken token = _clockCancellation.Token;
 
         _ = Task.Run(async () =>
@@ -170,6 +173,7 @@ else
                 while (await _clockTimer.WaitForNextTickAsync(token))
                 {
                     DateTime now = DateTime.UtcNow;
+                    _clockTimer.Period = UntilNextMinute();
 
                     if (now.Minute == _nowUtc.Minute && now.Hour == _nowUtc.Hour)
                     {
@@ -186,6 +190,10 @@ else
             }
         });
     }
+
+    // Just after the minute turns, so the date changes at midnight along with the decorations.
+    private static TimeSpan UntilNextMinute() =>
+        TimeSpan.FromMilliseconds(60_050 - DateTime.UtcNow.TimeOfDay.TotalMilliseconds % 60_000);
 
     // The counts and links come from the navigation, which fills in after this page.
     private void OnShellChanged() => _ = InvokeAsync(StateHasChanged);

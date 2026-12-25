@@ -1,0 +1,73 @@
+@* One line of a manager's list, inside <ul class="ly-rows">: a picture or icon, a name over a detail, a
+   badge and buttons. With Href the line opens a page and with
+   OnSelect does something, such as open an editor; with ChildContent it unfolds to show more. *@
+
+<li class="ly-item" data-open="@(_open ? "true" : null)">
+    <div class="ly-row-line">
+        @if (Href is not null)
+        {
+            <a class="ly-row-main" href="@Href">@Main<LyIcon Name="chevron-right" Size="16" Class="ly-row-chevron" /></a>
+        }
+        else if (OnSelect.HasDelegate)
+        {
+            <button type="button" class="ly-row-main" @onclick="OnSelect">@Main<LyIcon Name="chevron-right" Size="16" Class="ly-row-chevron" /></button>
+        }
+        else if (ChildContent is not null)
+        {
+            <button type="button" class="ly-row-main" aria-expanded="@(_open ? "true" : "false")" aria-controls="@(_open ? _bodyId : null)" @onclick="@(() => _open = !_open)">
+                @Main
+                <LyIcon Name="chevron-down" Size="16" Class="ly-row-chevron" />
+            </button>
+        }
+        else
+        {
+            <div class="ly-row-main">@Main</div>
+        }
+        @if (Actions is not null)
+        {
+            <div class="ly-row-actions">@Actions</div>
+        }
+    </div>
+    @if (_open)
+    {
+        <div class="ly-row-body" id="@_bodyId">@ChildContent</div>
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Detail { get; set; }
+    [Parameter] public RenderFragment? Lead { get; set; }
+    [Parameter] public RenderFragment? Badge { get; set; }
+
+    /// <summary>Buttons at the end of the line, apart from the rest of it.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public string? Href { get; set; }
+
+    [Parameter] public EventCallback OnSelect { get; set; }
+
+    /// <summary>What the line unfolds to show.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly string _bodyId = $"ly-row-{Guid.NewGuid():N}";
+    private bool _open;
+
+    private RenderFragment Main =>
+        @<text>
+            @if (Lead is not null)
+            {
+                <span class="ly-row-lead">@Lead</span>
+            }
+            <span class="ly-row-text">
+                <span class="ly-row-title">@Title</span>
+                @if (!string.IsNullOrEmpty(Detail))
+                {
+                    <span class="ly-row-detail"><span class="ly-sr-only">, </span>@Detail</span>
+                }
+            </span>
+            @if (Badge is not null)
+            {
+                <span class="ly-row-badge">@Badge</span>
+            }
+        </text>;
+}

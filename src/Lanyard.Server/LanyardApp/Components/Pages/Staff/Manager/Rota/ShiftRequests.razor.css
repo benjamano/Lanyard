@@ -137,8 +137,8 @@ html[data-look="new"] .requests-page ::deep .ly-bar { margin-bottom: 0; }
 }
 
 html[data-look="new"] .request-card {
-    gap: 10px;
-    padding: 16px 18px;
+    gap: 6px;
+    padding: 12px;
     border-color: var(--ly-border);
     border-radius: var(--ly-r-lg);
     background: var(--ly-surface);
@@ -163,9 +163,6 @@ html[data-look="new"] .swap-who {
 }
 
 html[data-look="new"] .request-note {
-    padding: 10px 12px;
-    border-radius: var(--ly-r-md);
-    background: var(--ly-surface-sunken);
     color: var(--ly-text-2);
     font-size: var(--ly-text-sm);
 }
@@ -173,3 +170,21 @@ html[data-look="new"] .request-note {
 html[data-look="new"] .request-people li + li {
     border-top-color: var(--ly-border-subtle);
 }
+
+/* When it was asked for, with the buttons at the other end. The classic look keeps them apart. */
+.request-foot { display: contents; }
+
+html[data-look="new"] .request-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 12px;
+    margin-top: auto;
+}
+
+html[data-look="new"] .request-foot > .request-meta { margin-right: auto; }
+
+/* Under each name when several people want one shift: the buttons at the end, as on the other cards. */
+html[data-look="new"] .request-people ::deep .claim-actions { justify-content: flex-end; }
+html[data-look="new"] .request-people li:last-child { padding-bottom: 0; }

@@ -1574,7 +1574,7 @@
   {
     "version": "1.5.1",
     "releaseDate": "2026-12-24",
-    "summary": "A new look for Lanyard, with a new menu, home page and search. Training courses remember where you left them, kiosk music carries on after a lost connection, and there are new Christmas decorations.",
+    "summary": "A new look for Lanyard, with a new menu, home page and search. Training courses remember where you left them, kiosk music carries on after a lost connection, and there are new Christmas and New Year decorations.",
     "details": [
       "Everyone gets the new look from this version. To go back to the old one on the device you're using, turn on Use the classic look under Appearance in Account management. The classic look has the same switch at the top of every page, to come back.",
       "Every page has a cleaner design in light and dark, with a reorganised menu and your company's colour and logo. Press Ctrl+K (⌘K on a Mac) to search for any page.",
@@ -1583,12 +1583,18 @@
       "My shifts can also be a calendar: a month with your shifts, the hours you've worked and open shifts you could work. Select a day for its details and buttons.",
       "\"Up for grabs\" is now \"Open shifts\", and \"Can't make it\" is \"Can't work this shift\". Managers see those requests under \"Call-offs\".",
       "Shift requests and Time off requests have the same two buttons, Approve and Reject. On a phone, swipe a request right to approve it or left to reject it; you are asked to confirm first.",
-      "Shift requests keeps its title, location filter and More menu in one row, so the first request is higher up on a phone. The switch for whether pick-ups and swaps need approval is in the More menu.",
-      "The Rota builder shows the week you're building as its title, with whether it's published beside it. In the month view, shift times with minutes (such as 09:30) stay inside their own day, and the message after Auto-build can be dismissed.",
-      "Timesheets shows each person's clocked hours against their rota, writes hours as \"10 h 15 min\" and counts what Approve all will approve. The payroll export has one Period list.",
+      "Shift requests and Time off keep their title, location filter and buttons in one row, and each request is shorter, so more of them fit on a phone. The switch for whether pick-ups and swaps need approval is in the More menu.",
+      "The Rota builder has one row at the top: the dates, location, view, Publish, Add shift, and a More menu with Auto-build and Copy last week. In the month view, shift times with minutes (such as 09:30) stay inside their own day, and the message after Auto-build can be dismissed.",
+      "On a computer, the week in the Rota builder fits more people on the screen, grouped by position, with how many are on each day along the bottom. A new Day view draws one day's shifts against the hours and lists everyone who isn't working.",
+      "On a phone, the Rota builder opens on one day, with everyone's shift drawn against the hours and the shifts nobody is on at the top. Tap Week for all seven days, or the dates for a calendar and a whole month. Publish is along the bottom while there are changes to publish.",
+      "Timesheets is one list for the week, with each person's clocked hours against their rota and a line for each day. It points out late starts, early finishes, staying 15 minutes or more after a shift, and shifts nobody clocked in for. On a phone, Approve all is along the bottom and tapping the times edits them.",
+      "Export for payroll is in the More menu on Timesheets, and has one Period list.",
+      "Operations alerts is a short list, one line for each alert. Select one to see what happened and open the page it's about. Type, severity and location are behind one filter button on a phone.",
+      "The Training dashboard has two lists at the top: what to show, and which course or person. People are listed with anyone overdue first, and selecting a person shows their quiz attempts and buttons. It keeps the course you chose when you change what it shows.",
+      "Checklists today folds away the checklists that are done or not needed yet, so the ones to do now fit on a phone. Tap the date for a calendar.",
       "Learn from past rota is a page of its own, with a card for each day. Tick a whole day or single templates, and see how often each shift ran.",
       "Clock-in terminals show your venue and a large clock, with a PIN pad in your company's colour. A wrong PIN is shown above the keypad so you can try again straight away.",
-      "Pages with a lot of sections no longer have a row of tabs to scroll sideways. On a phone, one button shows the section you're in and opens a list of them all; on a computer the list is down the side, or along the top of the Training dashboard.",
+      "Pages with a lot of sections no longer have a row of tabs to scroll sideways. On a phone, one button shows the section you're in and opens a list of them all; on a computer the list is down the side.",
       "On a phone, the bar at the top shows your company and location, and the page's title moves up into it as you scroll. Pull a page down from its top to reload it.",
       "On a phone, you can choose which four pages sit in the bar along the bottom: open Menu, then Change tabs.",
       "Taking one small thing off a list, such as an announcement, a holiday or a song in a playlist, no longer asks \"Are you sure?\". A bar at the bottom offers Undo for eight seconds. Bigger things, such as deleting a course or a user, still ask first.",
@@ -1626,6 +1632,8 @@
       "A party's page shows its times, allergies, payment, contact and printouts at a glance, with an Edit button on each part. Cancelling a party is in its menu and asks first.",
       "Printouts shows the reserved table card, voucher and feedback form side by side, each with Edit and Preview. What they print is the same as before.",
       "Users are on one searchable list. Roles have readable names and ask before being deleted.",
+      "Users, Checklists, Announcements, Courses and Compliance have one row at the top and shorter lists, so more fits on a phone. Select an announcement to edit it.",
+      "The File manager opens as a compact list, with search, sorting, New folder and Upload in one row. On a phone, Recent, Images, Documents and the Recycle bin are behind the filter button. Grid is still there if you prefer it.",
       "Companies & locations shows a live preview of your menu, sign-in and staff badge as you pick a colour and logo, and warns when a colour is too pale for white text.",
       "Lanyard's own colour is now indigo instead of green, on the sign-in pages, the app icon and any company that hasn't chosen a colour. The sign-in page stays dark if you use dark mode.",
       "Emails have a new design with your company's colour and logo, a greeting, and a plain link underneath in case the button doesn't work.",
@@ -1639,6 +1647,7 @@
       "Fixed: Face ID and two-factor settings sometimes failed to load, kiosk settings could save a blank name, and the Disabled roles list could keep loading for good.",
       "Christmas has new decorations, shown until 26 December: a snowy forest in your company's colour, a sprig of holly, and a robin that sits on a different card each day. Click the robin or the holly to see what they do. To hide them, turn off Show seasonal themes on your account page.",
       "Falling snow now goes behind the page, so it no longer crosses anything you're reading. With reduced motion switched on, the decorations show without moving.",
+      "New Year decorations take over from 27 December to 2 January: a town at night in your company's colour, with small, slow fireworks and a church clock that tells the time. Click the picture on Home to send a firework up, or the party popper to set it off.",
       "If a song ends while a kiosk can't reach Lanyard, the next one starts as soon as it reconnects. A kiosk that goes offline starts its saved songs even when the last song had just ended.",
       "A full-screen show on a kiosk stays in front of other windows on that PC. Touch the mouse or keyboard and the other windows come back; two minutes after the last touch, the show covers them again.",
       "A kiosk stays confirmed for 24 hours after it was last used, up from 12, so text you can edit on its screen is less likely to say the screen \"couldn't be confirmed as a kiosk\".",
@@ -1653,7 +1662,11 @@
       "The demo now has sample parties and checklists. They start afresh every night, and visitors' voice presets are cleared too.",
       "Home for staff has your badge and one box: how long until you start or finish, what you have to do, and who's on with you. Everyone on a published shift can see the names and times of the people whose shifts at that location overlap theirs.",
       "When a location is closed, Home says when it next opens and shows that day.",
-      "Home has its own help page."
+      "Home has its own help page.",
+      "Insights opens with three answers: whether there were more or fewer laser games than in the same days before, the hours that were short of staff, and the hours with more staff than needed. The detailed figures are underneath, each beside the period before.",
+      "Insights says more or fewer only when the change is at least 10% and too big to be chance, and says so when there isn't enough history to compare. A venue with no laser tag is compared on its parties.",
+      "In Insights, days marked closed on the rota no longer count towards the averages, so a typical week isn't pulled down by a day you were shut.",
+      "In Insights and the Demand and staffing widget, hours with games but nobody clocked in are now listed as No clock-ins. They used to count as busy for the staff on, when the cause may only have been a missed clock-in."
     ]
   }
 ]

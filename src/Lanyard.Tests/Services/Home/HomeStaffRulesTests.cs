@@ -75,6 +75,17 @@ public class HomeStaffRulesTests
     }
 
     [TestMethod]
+    public void OverdueTraining_InSummer_ShowsTheDayItWasDueAndNotTheDayAfter()
+    {
+        // Due dates are kept as the last moment of the day in UTC, which is already the next day in British Summer Time.
+        HomeOverdueCourse overdue = new(Guid.NewGuid(), "Fire safety", new DateTime(2027, 7, 9, 0, 0, 0, DateTimeKind.Utc).AddDays(1).AddTicks(-1));
+
+        HomeHeadline headline = Headline(new DateTime(2027, 7, 17, 9, 0, 0, DateTimeKind.Utc), [], overdue: overdue);
+
+        Assert.AreEqual("Due 9 July", headline.Lines.Single());
+    }
+
+    [TestMethod]
     [DataRow(1, "Next shift tomorrow at 14:00")]
     [DataRow(2, "Next shift on Monday at 14:00")]
     [DataRow(9, "Next shift on Monday 25 January at 14:00")]

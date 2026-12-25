@@ -3966,6 +3966,7 @@ html[data-look="new"] .app-splash-spinner::before {
 
 .ly-bar-period-long,
 .ly-bar-extra,
+.ly-bar .ly-bar-wide,
 .ly-bar-main-long { display: none; }
 
 .ly-bar-filter { position: relative; }
@@ -3985,7 +3986,7 @@ html[data-look="new"] .app-splash-spinner::before {
 /* On its own row, under everything else in the bar. */
 .ly-bar-under { order: 1; flex: 1 0 100%; min-width: 0; }
 .ly-bar-under .ly-segmented { display: flex; width: 100%; }
-.ly-bar-under .ly-segmented button { flex: 1; justify-content: center; height: 38px; }
+.ly-bar-under .ly-segmented button { flex: 1; justify-content: center; height: 38px; white-space: nowrap; }
 .ly-bar-under .ly-control .ly-input { height: 44px; }
 
 /* Closed, the browser hides a popover; open, it covers the page with the sheet at the bottom of it. */
@@ -4052,6 +4053,7 @@ html[data-look="new"] .app-splash-spinner::before {
 
 .ly-bar-item:hover { background: var(--ly-hover); color: var(--ly-text); }
 .ly-bar-item:disabled { background: none; color: var(--ly-text-disabled); cursor: default; }
+.ly-bar-item.is-wide-only { display: none; }
 .ly-bar-item > .ly-icon { flex: none; }
 .ly-bar-item-label { flex: 1; min-width: 0; }
 
@@ -4079,6 +4081,8 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-bar-place,
     .ly-bar-filter,
     .ly-bar-main-short,
+    .ly-bar-narrow,
+    .ly-bar .ly-bar-main.is-narrow-only,
     .ly-bar-sheet-title,
     .ly-bar-item.is-narrow-only { display: none; }
 
@@ -4087,6 +4091,7 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-bar-period-long,
     .ly-bar-main-long { display: inline; }
     .ly-bar-extra { display: flex; gap: 8px; }
+    .ly-bar .ly-bar-wide { display: inline-flex; }
 
     .ly-bar-under { order: 0; flex: 0 1 auto; }
     .ly-bar-under .ly-segmented { display: inline-flex; width: auto; }
@@ -4140,6 +4145,176 @@ html[data-look="new"] .app-splash-spinner::before {
     }
 
     .ly-bar-item { min-height: 38px; gap: 12px; font-size: var(--ly-text-md); }
+    .ly-bar-item.is-wide-only { display: flex; }
+}
+
+/* Two or three choices side by side under the title (LyPageBar's Under). */
+.ly-bar-picks { display: flex; gap: 8px; }
+.ly-bar-picks > .ly-field { flex: 1 1 0; }
+.ly-bar-picks .ly-select { height: 44px; text-overflow: ellipsis; }
+
+.ly-bar-picks .ly-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (min-width: 1100px) {
+    .ly-bar-picks > .ly-field { flex: 0 1 auto; }
+    .ly-bar-under .ly-bar-picks .ly-control { width: auto; }
+    .ly-bar-picks .ly-select { width: auto; min-width: 150px; max-width: 280px; height: 36px; }
+}
+
+/* Filters in use, under the bar, each with what takes it off. */
+.ly-bar-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+
+.ly-bar-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-full);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    cursor: pointer;
+}
+
+.ly-bar-chip:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: 2px; }
+
+/* From here the filters are in the row and show what they are set to. */
+@media (min-width: 1100px) {
+    .ly-bar-chips { display: none; }
+}
+
+/* The cross that empties a search box, in place of the one only some browsers draw. */
+.ly-bar-clear { position: absolute; right: 4px; }
+.ly-control:has(> .ly-bar-clear) .ly-input { padding-right: 44px; }
+.ly-control:has(> .ly-bar-clear) .ly-input::-webkit-search-cancel-button { display: none; }
+
+/* A box inside View whose words stay beside it on a wide screen, where labels are hidden. */
+.ly-bar-inline { display: flex; align-items: center; gap: 8px; font-size: var(--ly-text-md); white-space: nowrap; }
+.ly-bar-inline .ly-input { width: 76px; height: 36px; }
+.ly-bar-view .ly-check { white-space: nowrap; }
+
+/* A manager's list (LyRow). */
+.ly-rows {
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-size: var(--ly-text-md);
+    list-style: none;
+    overflow: hidden;
+}
+
+.ly-item + .ly-item { border-top: 1px solid var(--ly-border-subtle); }
+.ly-row-line { display: flex; align-items: center; gap: 8px; min-height: 54px; padding-right: 12px; }
+
+.ly-row-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    align-self: stretch;
+    gap: 12px;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 0 8px 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: 0;
+    text-align: left;
+    text-decoration: none;
+}
+
+button.ly-row-main { cursor: pointer; }
+a.ly-row-main:hover { color: inherit; text-decoration: none; }
+:is(a, button).ly-row-main:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; }
+
+@media (hover: hover) {
+    .ly-row-line:has(:is(a, button).ly-row-main:hover) { background: var(--ly-hover); }
+}
+
+.ly-row-lead { display: flex; flex: none; color: var(--ly-text-2); }
+.ly-row-text { flex: 1; min-width: 0; }
+.ly-row-title { display: block; font-weight: 560; overflow-wrap: anywhere; }
+.ly-row-detail { display: block; color: var(--ly-text-2); font-size: var(--ly-text-sm); overflow-wrap: anywhere; }
+.ly-row-badge, .ly-row-chevron { flex: none; }
+.ly-row-chevron { color: var(--ly-text-3); }
+.ly-item[data-open] .ly-row-chevron { transform: rotate(180deg); }
+.ly-row-actions { display: flex; flex: none; align-items: center; gap: 8px; }
+.ly-row-line .ly-btn { height: 40px; }
+
+.ly-row-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--ly-border-subtle);
+    color: var(--ly-text-2);
+    font-size: var(--ly-text-sm);
+    overflow-wrap: anywhere;
+}
+
+.ly-row-body p { margin: 0; }
+.ly-row-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* On one kind of screen only, for a button that moves between the line and what it unfolds. */
+@media (max-width: 767.98px) {
+    .ly-only-wide.ly-only-wide { display: none; }
+}
+
+@media (min-width: 768px) {
+    .ly-only-phone.ly-only-phone { display: none; }
+    .ly-row-line .ly-btn { height: 34px; }
+}
+
+/* A page that couldn't load (LyLoadError). */
+.ly-load-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+
+/* One thing waiting to be finished (LyPendingBar), just above the tab bar. */
+.ly-pending {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-sizing: border-box;
+    min-height: 54px;
+    padding: 6px 12px 6px 16px;
+    border-top: 1px solid var(--ly-border-strong);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-size: 14px;
+    font-weight: 560;
+}
+
+.ly-pending-text { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ly-pending .ly-btn { flex: none; height: 40px; }
+
+/* Room to scroll the end of the page clear of it. */
+.ly-content:has(.ly-pending) { padding-bottom: 86px; }
+
+@media (max-width: 767.98px) {
+    .ly-pending { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom)); }
+    .ly-content:has(.ly-pending) { padding-bottom: 134px; }
+}
+
+@media (min-width: 1100px) {
+    .ly-pending { display: none; }
+    .ly-content:has(.ly-pending) { padding-bottom: 32px; }
 }
 
 /* A browser too old for popovers shows the filters and the menu in place. Left as they are, the closed
@@ -4170,4 +4345,46 @@ html[data-look="new"] .app-splash-spinner::before {
         box-shadow: none;
         overflow: visible;
     }
+}
+
+/* The File manager (FileBrowser): the bar runs over the folders and the list. */
+html[data-look="new"] .files { row-gap: 0; }
+html[data-look="new"] .files > .ly-bar { grid-column: 1 / -1; }
+
+html[data-look="new"] .files-list,
+html[data-look="new"] .files-bin {
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    overflow: hidden;
+}
+
+html[data-look="new"] .files-list .files-item { border-bottom-color: var(--ly-border-subtle); }
+html[data-look="new"] .files-list .files-item:last-child,
+html[data-look="new"] .files-bin-item:last-child { border-bottom: 0; }
+html[data-look="new"] .files-bin-item { padding: 8px 12px; border-bottom-color: var(--ly-border-subtle); }
+html[data-look="new"] .files-bin-item .files-item-thumb { width: 34px; height: 34px; }
+
+html[data-look="new"] .files-list .files-item-main {
+    display: flex;
+    min-height: 54px;
+    padding: 8px 88px 8px 12px;
+}
+
+html[data-look="new"] .files-list .files-item-thumb { width: 34px; height: 34px; }
+html[data-look="new"] .files-list .files-item-col { display: none; }
+html[data-look="new"] .files-result-count { margin-bottom: 8px; }
+html[data-look="new"] .files-list .files-item-meta { display: block; }
+html[data-look="new"] .files-list .files-item-name { font-size: var(--ly-text-md); font-weight: 560; }
+
+/* Its checkbox takes the picture's place when it shows. */
+html[data-look="new"] .files-list .files-item-check { left: 12px; width: 34px; height: 34px; background: var(--ly-surface); }
+
+/* It lies over the picture, so on a touch screen, where it can't be seen until something is selected, a tap goes through. */
+@media (hover: none) {
+    html[data-look="new"] .files:not(.has-selection) .files-item-check { pointer-events: none; }
+}
+
+@media (max-width: 760px) {
+    html[data-look="new"] .files-list .files-item-main { padding-right: 52px; }
 }

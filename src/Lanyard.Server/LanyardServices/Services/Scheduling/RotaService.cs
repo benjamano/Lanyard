@@ -260,6 +260,18 @@ public class RotaService(
                 .Select(x => x.UserId)
                 .ToListAsync();
 
+            List<Shift> openShifts = locationShifts.Where(x => x.UserId is null && x.IsActive).ToList();
+            List<Guid> openShiftIds = openShifts.Select(x => x.Id).ToList();
+
+            Dictionary<Guid, int> openShiftRequests = openShiftIds.Count == 0 ? [] : await ctx.ShiftClaims
+                .AsNoTracking()
+                .TagWith("How many people are waiting to hear about each open shift, for the rota")
+                .TagWithCallSite()
+                .Where(x => openShiftIds.Contains(x.ShiftId) && x.Kind == ShiftClaimKind.Pickup && x.Status == ShiftClaimStatus.Pending)
+                .GroupBy(x => x.ShiftId)
+                .Select(x => new { ShiftId = x.Key, Count = x.Count() })
+                .ToDictionaryAsync(x => x.ShiftId, x => x.Count);
+
             return Result<RotaRangeView>.Ok(new RotaRangeView(
                 locationId,
                 companyId,
@@ -271,7 +283,8 @@ public class RotaService(
                 pendingUserIds.Count,
                 pendingUserIds.Where(x => x is not null).Distinct().Count())
             {
-                OpenShifts = locationShifts.Where(x => x.UserId is null && x.IsActive).ToList(),
+                OpenShifts = openShifts,
+                OpenShiftRequests = openShiftRequests,
                 UnpublishedOpenShiftCount = pendingUserIds.Count(x => x is null),
                 TrainingGapsByShift = trainingGaps,
                 Holidays = await RotaHolidayService.ForRangeAsync(ctx, locationId, from, to)

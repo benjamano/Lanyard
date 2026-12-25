@@ -1,0 +1,170 @@
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.Enum
+
+@* The whole week on a computer: a short row per person under their position, with how many are on
+   each day along the bottom. A day's heading opens that day. The classic look has RotaWeekGrid. *@
+
+<div class="rww">
+    <div role="grid" aria-label="@($"Rota for the week of {View.From.DayLabel()}")">
+        <div class="rww-row rww-head" role="row">
+            <span role="columnheader"><span class="ly-sr-only">Staff</span></span>
+            @foreach (DateOnly day in days)
+            {
+                DateOnly thisDay = day;
+                RotaHolidayDay holiday = View.HolidayOn(day);
+
+                <span role="columnheader">
+                    <button type="button" class="@(day == Today ? "is-today" : null)" title="@RotaHolidayRules.Describe(holiday)" @onclick="@(() => OnDay.InvokeAsync(thisDay))"
+                            aria-label="@($"{day.ToString("dddd d MMMM", RotaDisplayExtensions.Uk)}{(holiday.IsOrdinary ? string.Empty : $", {RotaHolidayRules.ShortLabel(holiday)}")}")">
+                        <small>@day.ToString("ddd", RotaDisplayExtensions.Uk)</small>
+                        <b>@day.Day</b>
+                        @if (!holiday.IsOrdinary)
+                        {
+                            <em class="@(holiday.IsClosed ? "is-closed" : null)">@RotaHolidayRules.ShortLabel(holiday)</em>
+                        }
+                    </button>
+                </span>
+            }
+        </div>
+
+        <div class="rww-row is-open" role="row">
+            <span class="rww-name" role="rowheader"><b>Open</b></span>
+            @foreach (DateOnly day in days)
+            {
+                List<Shift> shifts = [.. View.OpenShifts.Where(x => x.LocalDate() == day)];
+
+                <span role="gridcell">
+                    @foreach (Shift shift in shifts)
+                    {
+                        int asked = View.OpenShiftRequests.GetValueOrDefault(shift.Id);
+
+                        <button type="button" class="rww-shift rww-shift--open @(shift.GetState() is ShiftState.Published ? null : "is-dashed")"
+                                title="@shift.Tooltip([])" aria-label="@($"{day.DayLabel()}, {shift.Tooltip([])}{(asked > 0 ? $" {asked} asked for it." : string.Empty)}")"
+                                @onclick="@(() => OnEdit.InvokeAsync(shift))">
+                            @shift.TimeRange()
+                            <small>@(shift.StaffPosition?.Name ?? "No position")@(asked > 0 ? $", {asked} asked" : string.Empty)</small>
+                        </button>
+                    }
+                    @AddButton(new RotaCellRef(RotaCellRef.OpenShift, day), $"Add an open shift on {day.DayLabel()}", shifts.Count > 0)
+                </span>
+            }
+        </div>
+
+        @foreach (IGrouping<Guid?, RotaStaffRow> group in View.Rows
+            .OrderBy(x => View.PositionOrder(x.PrimaryPosition?.StaffPosition))
+            .GroupBy(x => x.PrimaryPosition?.StaffPosition?.Id))
+        {
+            StaffPosition? position = group.First().PrimaryPosition?.StaffPosition;
+
+            <div class="rww-group" role="row">
+                <span role="rowheader">
+                    <i class="theme-colour" style="@PositionColours.CssVariables(position?.ColorIndex)"></i>
+                    @(position?.Name ?? "No position")
+                    <em>@group.Count()</em>
+                </span>
+            </div>
+
+            @foreach (RotaStaffRow row in group)
+            {
+                List<string> why = View.WarningsFor(row, View.From, days);
+
+                <div class="rww-row" role="row" @key="row.User.Id">
+                    <span class="rww-name" role="rowheader">
+                        <b>
+                            <span title="@row.DisplayName">@row.DisplayName</span>
+                            <RotaNameMarks Row="@row" Week="@View.From" Clash="@days.Any(row.HasClashOn)" Why="@(why.Count > 0 ? string.Join("\n", why) : null)"
+                                           Training="@row.Shifts.Any(x => View.TrainingGapsFor(x).Count > 0)" />
+                        </b>
+                        <small title="Paid hours this week, across every location">
+                            @RotaDisplayExtensions.FormatHours(row.HoursByWeek.GetValueOrDefault(View.From))@(row.IsLocationMember ? string.Empty : ", no longer here")
+                        </small>
+                    </span>
+                    @foreach (DateOnly day in days)
+                    {
+                        List<Shift> shifts = row.ShiftsOn(day);
+                        List<StaffAvailability> cannot = row.UnavailableOn(day);
+                        TimeOffRequest? timeOff = row.TimeOffOn(day);
+
+                        <span role="gridcell">
+                            @foreach (Shift shift in shifts)
+                            {
+                                IReadOnlyList<TrainingGap> gaps = View.TrainingGapsFor(shift);
+
+                                <button type="button" class="rww-shift theme-colour @StateClass(shift)" style="@PositionColours.CssVariables(shift.StaffPosition?.ColorIndex)"
+                                        title="@shift.Tooltip(gaps)" aria-label="@($"{row.DisplayName}, {day.DayLabel()}, {shift.Tooltip(gaps)}")"
+                                        disabled="@(!shift.IsActive)" @onclick="@(() => OnEdit.InvokeAsync(shift))">
+                                    @shift.TimeRange()
+                                    @if (gaps.Count > 0)
+                                    {
+                                        <LyIcon Name="graduation-cap" Size="13" Class="rww-cap" />
+                                    }
+                                    @if (shift.StaffPositionId != position?.Id)
+                                    {
+                                        <small>@(shift.StaffPosition?.Name ?? "No position")</small>
+                                    }
+                                </button>
+                            }
+                            @if (timeOff is not null)
+                            {
+                                <i class="rww-away" title="@AwayTitle(timeOff)">@(timeOff.Status == TimeOffStatus.Pending ? "Asked off" : "Time off")</i>
+                            }
+                            @if (cannot.Count > 0)
+                            {
+                                <i class="rww-away" title="@cannot.Reason()">Can't work <small>@cannot.Times()</small></i>
+                            }
+                            @if (row.IsLocationMember)
+                            {
+                                @AddButton(new RotaCellRef(row.User.Id, day), $"Add a shift for {row.DisplayName} on {day.DayLabel()}", shifts.Count > 0 || timeOff is not null || cannot.Count > 0)
+                            }
+                        </span>
+                    }
+                </div>
+            }
+        }
+
+        <div class="rww-row rww-foot" role="row">
+            <span class="rww-name" role="rowheader"><b>On</b></span>
+            @foreach (DateOnly day in days)
+            {
+                <span role="gridcell">@View.PeopleOn(day)</span>
+            }
+        </div>
+    </div>
+
+    <RotaWarnings Warnings="@warnings" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required RotaRangeView View { get; set; }
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public EventCallback<DateOnly> OnDay { get; set; }
+    [Parameter] public EventCallback<RotaCellRef> OnAdd { get; set; }
+    [Parameter] public EventCallback<Shift> OnEdit { get; set; }
+
+    private List<DateOnly> days = [];
+    private List<(string Who, string What)> warnings = [];
+
+    protected override void OnParametersSet()
+    {
+        days = [.. View.Days()];
+        warnings = View.WarningsFor(View.From, days);
+    }
+
+    // Fills an empty square; in one with something in it, a small button on its bottom edge, clear
+    // of the shift's times.
+    private RenderFragment AddButton(RotaCellRef cell, string label, bool beside) =>
+        @<button type="button" class="rww-add @(beside ? "is-beside" : null)" title="@label" aria-label="@label" @onclick="@(() => OnAdd.InvokeAsync(cell))">
+            <LyIcon Name="plus" Size="14" />
+        </button>;
+
+    private static string AwayTitle(TimeOffRequest request) =>
+        $"{request.TimeOffType?.Name ?? "Time off"}, {TimeOffFormat.DateRange(request.StartDate, request.EndDate)}. {(request.Status == TimeOffStatus.Pending ? "Waiting for a decision" : "Approved")}";
+
+    private static string StateClass(Shift shift) => shift.GetState() switch
+    {
+        ShiftState.Draft => "is-draft",
+        ShiftState.Changed => "is-changed",
+        ShiftState.RemovedPendingNotice => "is-removed",
+        _ => string.Empty
+    };
+}

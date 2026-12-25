@@ -110,11 +110,15 @@
         }
         @if (MainLabel is not null)
         {
-            <LyButton Class="ly-bar-main" Variant="LyVariant.Primary" Icon="@MainIcon" Disabled="@MainDisabled" Href="@MainHref"
+            <LyButton Class="@(WideMain is null ? "ly-bar-main" : "ly-bar-main is-narrow-only")" Variant="LyVariant.Primary" Icon="@MainIcon" Disabled="@MainDisabled" Href="@MainHref"
                       AriaLabel="@MainLabel" OnClick="@OnMain">
                 <span class="ly-bar-main-long">@MainLabel</span>
                 <span class="ly-bar-main-short">@(MainShort ?? MainLabel)</span>
             </LyButton>
+        }
+        @if (WideMain is not null)
+        {
+            <div class="ly-bar-extra">@WideMain</div>
         }
     </div>
 </header>
@@ -164,6 +168,9 @@
 
     /// <summary>One more button, on a wide screen only. Give the menu a NarrowOnly LyBarItem for it.</summary>
     [Parameter] public RenderFragment? Extra { get; set; }
+
+    /// <summary>The main button on a wide screen, when it isn't the one a phone has.</summary>
+    [Parameter] public RenderFragment? WideMain { get; set; }
 
     [Parameter] public string? MainLabel { get; set; }
     [Parameter] public string? MainShort { get; set; }

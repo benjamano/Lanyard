@@ -62,21 +62,7 @@
         _ => string.Empty
     };
 
-    private string Tooltip
-    {
-        get
-        {
-            string position = Shift.StaffPosition?.Name ?? "No position";
-            string breakText = Shift.BreakMinutes > 0 ? $", {Shift.BreakMinutes} min break" : string.Empty;
-            string notes = string.IsNullOrWhiteSpace(Shift.Notes) ? string.Empty : $". {Shift.Notes}";
-
-            string open = Shift.UserId is null ? " Open shift, nobody on it yet." : string.Empty;
-
-            string training = HasTrainingGaps ? $" Missing training: {TrainingNames}." : string.Empty;
-
-            return $"{Shift.TimeRange()} {position}{breakText}.{open} {State.StateLabel()}{notes}{training}";
-        }
-    }
+    private string Tooltip => Shift.Tooltip(TrainingGaps ?? []);
 
     private async Task HandleClickAsync()
     {
