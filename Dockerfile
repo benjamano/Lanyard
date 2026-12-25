@@ -11,6 +11,7 @@ COPY src/Lanyard.Shared/                          Lanyard.Shared/
 COPY src/Lanyard.Infrastructure/                  Lanyard.Infrastructure/
 COPY src/Lanyard.Server/LanyardServices/          Lanyard.Server/LanyardServices/
 COPY src/Lanyard.Server/LanyardAPI/               Lanyard.Server/LanyardAPI/
+COPY src/Lanyard.Server/LanyardMcp/               Lanyard.Server/LanyardMcp/
 COPY src/Lanyard.Server/LanyardApp/               Lanyard.Server/LanyardApp/
 
 WORKDIR /src/Lanyard.Server/LanyardApp

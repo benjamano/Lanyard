@@ -41,6 +41,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LanyardAPI\Lanyard.API.csproj" />
+    <ProjectReference Include="..\LanyardMcp\Lanyard.Mcp.csproj" />
     <ProjectReference Include="..\..\Lanyard.Infrastructure\Lanyard.Infrastructure.csproj" />
     <ProjectReference Include="..\LanyardServices\Lanyard.Services.csproj" />
   </ItemGroup>

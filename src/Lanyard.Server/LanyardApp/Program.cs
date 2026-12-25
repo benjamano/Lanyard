@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Lanyard.App;
 using Lanyard.App.Components;
+using Lanyard.Mcp;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Feedback;
 using Lanyard.Application.Services.Themes;
@@ -715,6 +716,9 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
+// AI agents: /mcp, signed in to with a person's access key. Set Mcp__Enabled=false to switch it off.
+builder.Services.AddLanyardMcp();
+
 builder.Services.AddDataProtection()
     .PersistKeysToDbContext<ApplicationDbContext>();
 
@@ -804,6 +808,11 @@ app.MapHub<SignalRControlHub>("/websocket")
 // controllers: kiosks and staff behind one venue NAT share an IP, and a thumbnail grid or a
 // kiosk warming its song cache burns through 25 requests in seconds.
 app.MapControllers();
+
+if (app.Configuration.IsLanyardMcpEnabled())
+{
+    app.MapLanyardMcp();
+}
 
 // The training help's old address, kept so bookmarks and links in emails still work.
 app.MapGet("/manage/training/help", () => Results.Redirect("/help/training")).AllowAnonymous();
