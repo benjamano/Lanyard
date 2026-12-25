@@ -52,7 +52,7 @@ public class VoiceTools(IVoicePresetService presets, IAudioClipService clips, IL
         + "so check the words first. It is kept for 30 days with the person's name. One announcement every 5 seconds. Stop one with lanyard_clips_stop.")]
     public async Task<ClipPlayResult> AnnounceAsync(
         [Description("Up to 300 characters. Live parts such as {party.child-name} only work in saved announcements.")] string words,
-        [Description("From lanyard_clips_kiosks.")] Guid[] kioskIds,
+        [Description("From lanyard_clips_kiosks: ones with readyForAnnouncements.")] Guid[] kioskIds,
         [Description("A saved voice. Give this or voiceId, or neither for the usual voice.")] Guid? voicePresetId = null,
         string? voiceId = null,
         [Description("0.5 to 2, 1 being normal. Not with a preset.")] double? speed = null,

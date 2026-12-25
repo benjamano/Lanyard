@@ -23,6 +23,7 @@ public class AgentMusicToolsTests : AgentSoundTestBase
         JsonElement listed = (await CallAsync(client, "lanyard_music_kiosks")).GetProperty("kiosks").EnumerateArray().Single(x => x.GetProperty("kioskId").GetGuid() == kiosk.Id);
         Assert.IsTrue(listed.GetProperty("online").GetBoolean());
 
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_music_play", new { kioskId = kiosk.Id }), "nothing");
         JsonElement playing = await CallAsync(client, "lanyard_music_play", new { kioskId = kiosk.Id, playlistId = playlist });
         Assert.AreEqual("First", playing.GetProperty("song").GetProperty("name").GetString());
         Assert.AreEqual("Party hits", playing.GetProperty("playlist").GetString());
@@ -170,6 +171,12 @@ public class AgentMusicToolsTests : AgentSoundTestBase
         await RefusalAsync(client, "lanyard_music_schedule_get", new { locationId = Wisbech });
         await RefusalAsync(client, "lanyard_music_schedule_set_enabled", new { enabled = true, locationId = Wisbech });
         Assert.AreEqual(0, (await CallAsync(client, "lanyard_music_schedule_remove_part", new { partId })).GetProperty("parts").GetArrayLength());
+
+        // A change by hand holds the schedule off, and the answer says so straight away.
+        await CallAsync(client, "lanyard_music_schedule_save_part", new { name = "Evenings", startTime = "18:00", endTime = "21:00", playlistId = playlist });
+        await using TestKiosk kiosk = await AddOnlineKioskAsync();
+        JsonElement paused = await CallAsync(client, "lanyard_music_control", new { kioskId = kiosk.Id, action = "Pause" });
+        Assert.AreEqual(JsonValueKind.String, paused.GetProperty("schedule").GetProperty("changedByHandUntil").ValueKind, paused.ToString());
 
         await using McpClient dj = await ConnectAsAsync("agentdj", MusicRoles.CanControlMusic);
         await RefusalAsync(dj, "lanyard_music_schedule_get");

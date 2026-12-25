@@ -5,6 +5,7 @@ using Lanyard.Application.Services.Speech;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.AudioClips;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -17,6 +18,12 @@ public class AgentClipToolsTests : AgentSoundTestBase
 {
     [TestInitialize]
     public Task TurnOnClips() => SetFeatureAsync(CompanyFeature.AudioClips, Ipswich, true);
+
+    private Task SetKioskVersionAsync(Guid kioskId, string version) => WithDbAsync(async (ctx, _) =>
+    {
+        (await ctx.Clients.SingleAsync(x => x.Id == kioskId)).ReportedClientVersion = version;
+        await ctx.SaveChangesAsync();
+    });
 
     private static object Upload(int? locationId = null, bool everyLocation = false) =>
         new { fileName = "Closing.wav", contentBase64 = Convert.ToBase64String(SilentWav()), locationId, everyLocation };
@@ -44,9 +51,14 @@ public class AgentClipToolsTests : AgentSoundTestBase
         JsonElement played = await CallAsync(client, "lanyard_clips_play", new { clipId = id, kioskIds = new[] { kiosk.Id } });
         Assert.AreEqual("Sent", played.GetProperty("kiosks")[0].GetProperty("status").GetString(), played.ToString());
         Assert.AreEqual("Closing", (await CallAsync(client, "lanyard_clips_recent")).GetProperty("plays")[0].GetProperty("clip").GetString());
-        await CallAsync(client, "lanyard_clips_stop", new { kioskId = kiosk.Id });
+        // This kiosk never says it stopped, so the tool mustn't claim it did.
+        Assert.IsFalse((await CallAsync(client, "lanyard_clips_stop", new { kioskId = kiosk.Id })).GetProperty("stopped").GetBoolean());
 
+        await CallAsync(client, "lanyard_clip_schedules_save", new { name = "Lunch", clipId = id, when = "AtTime", time = "12:00" });
         await CallAsync(client, "lanyard_clips_remove", new { clipId = id });
+        JsonElement orphan = (await CallAsync(client, "lanyard_clip_schedules_list")).GetProperty("schedules")[0];
+        Assert.IsTrue(orphan.GetProperty("clipDeleted").GetBoolean());
+        Assert.AreEqual(0, orphan.GetProperty("nextPlays").GetArrayLength());
         Assert.AreEqual(0, (await CallAsync(client, "lanyard_clips_list")).GetProperty("clips").GetArrayLength());
     }
 
@@ -98,6 +110,12 @@ public class AgentClipToolsTests : AgentSoundTestBase
         await RefusalAsync(client, "lanyard_clip_schedules_list");
         await RefusalAsync(client, "lanyard_voices_preview", new { words = "Hello" });
 
+        await SetKioskVersionAsync(kiosk.Id, "1.0.45");
+        JsonElement old = (await CallAsync(client, "lanyard_clips_kiosks")).GetProperty("kiosks")[0];
+        Assert.IsTrue(old.GetProperty("ready").GetBoolean());
+        Assert.IsFalse(old.GetProperty("readyForAnnouncements").GetBoolean());
+        await SetKioskVersionAsync(kiosk.Id, SpeechAnnouncementRules.MinimumLiveClientVersion);
+
         JsonElement said = await CallAsync(client, "lanyard_announce", new { words = "Time for pizza", kioskIds = new[] { kiosk.Id } });
         Assert.AreEqual("Sent", said.GetProperty("kiosks")[0].GetProperty("status").GetString(), said.ToString());
         StringAssert.Contains(await RefusalAsync(client, "lanyard_announce", new { words = "Again", kioskIds = new[] { kiosk.Id } }), "moment");
@@ -120,7 +138,7 @@ public class AgentClipToolsTests : AgentSoundTestBase
         Assert.AreEqual("ArenaEcho", renamed.GetProperty("effect").GetString());
         Assert.AreEqual(0.9, renamed.GetProperty("speed").GetDouble());
 
-        await RefusalAsync(client, "lanyard_clips_add_announcement", new { words = "Welcome {party.child-name}" });
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_clips_add_announcement", new { words = "Welcome {party.child-name}" }), "instead");
         JsonElement clip = await CallAsync(client, "lanyard_clips_add_announcement", new { words = "Welcome {party.child-name}", wordsInstead = "Welcome", voicePresetId = presetId });
         Guid clipId = clip.GetProperty("clipId").GetGuid();
         Assert.AreEqual("Welcome", clip.GetProperty("name").GetString());

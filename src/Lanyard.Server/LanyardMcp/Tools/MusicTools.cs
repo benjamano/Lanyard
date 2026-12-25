@@ -117,10 +117,16 @@ public class MusicTools(
         }
         else
         {
+            // The kiosk would ignore it, and the schedule would still be held off.
+            if (player.GetSnapshot(kioskId).Song is null)
+            {
+                throw new McpException("This kiosk has nothing to carry on with. Give a playlistId or a songId.");
+            }
+
             AgentCaller.Unwrap(await player.Play(kioskId));
         }
 
-        return await DescribeAsync(kiosk);
+        return await DescribeAfterManualChangeAsync(kiosk);
     }
 
     [McpServerTool(Name = "lanyard_music_control", Title = "Pause or skip music", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
@@ -139,7 +145,8 @@ public class MusicTools(
             _ => await player.Pause(kioskId)
         });
 
-        return await DescribeAsync(kiosk);
+        // Skipping isn't a change by hand: the schedule's own music carries on.
+        return wanted == MusicAction.Pause ? await DescribeAfterManualChangeAsync(kiosk) : await DescribeAsync(kiosk);
     }
 
     [McpServerTool(Name = "lanyard_music_set", Title = "Volume, shuffle, repeat and equaliser", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
@@ -205,6 +212,8 @@ public class MusicTools(
         if (volume is int level)
         {
             AgentCaller.Unwrap(await player.SetVolume(kioskId, level));
+
+            return await DescribeAfterManualChangeAsync(kiosk);
         }
 
         return await DescribeAsync(kiosk);
@@ -245,7 +254,7 @@ public class MusicTools(
     [Description("Puts a kiosk whose music was changed by hand straight back on its location's music schedule. This can start, change or pause what is playing out loud.")]
     public async Task<MusicPlayerInfo> ResumeScheduleAsync(Guid kioskId)
     {
-        MusicKiosk kiosk = await LoadKioskAsync(kioskId);
+        MusicKiosk kiosk = await LoadOnlineKioskAsync(kioskId);
 
         Result<MusicScheduleKioskStatus?> status = await schedule.GetStatusAsync(kioskId);
 
@@ -329,6 +338,15 @@ public class MusicTools(
         {
             throw new McpException("That song is no longer in the library.");
         }
+    }
+
+    // The schedule notes a change by hand in the background. Waiting for it here means the answer says
+    // the schedule is held off; writing it twice changes nothing.
+    private async Task<MusicPlayerInfo> DescribeAfterManualChangeAsync(MusicKiosk kiosk)
+    {
+        await schedule.RecordManualChangeAsync(kiosk.Id);
+
+        return await DescribeAsync(kiosk);
     }
 
     private async Task<MusicPlayerInfo> DescribeAsync(MusicKiosk kiosk)

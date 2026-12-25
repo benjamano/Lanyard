@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
@@ -6,6 +7,7 @@ using Lanyard.Application.Services.Speech;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.AudioClips;
+using Lanyard.Shared.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using ModelContextProtocol;
@@ -19,7 +21,7 @@ public record ClipInfo(
 
 public record ClipList(List<ClipInfo> Clips);
 
-public record ClipKioskInfo(Guid KioskId, string Kiosk, int? LocationId, string? Location, bool Ready, string? WhyNot, string? PlayingNow);
+public record ClipKioskInfo(Guid KioskId, string Kiosk, int? LocationId, string? Location, bool Ready, string? WhyNot, bool ReadyForAnnouncements, string? PlayingNow);
 
 public record ClipKioskList(List<ClipKioskInfo> Kiosks);
 
@@ -30,6 +32,8 @@ public record ClipPlayList(List<ClipPlayInfo> Plays);
 public record ClipKioskOutcome(Guid KioskId, string Kiosk, string Status, string? Problem);
 
 public record ClipPlayResult(List<ClipKioskOutcome> Kiosks);
+
+public record ClipStopResult(Guid KioskId, bool Stopped, string? StillPlaying);
 
 public record ClipFileInfo(Guid FileId, string FileName);
 
@@ -49,6 +53,7 @@ public class AudioClipTools(IAudioClipService clips, IAudioClipPlaybackService p
     // Base64 is a third bigger than the file, and has to fit in one request.
     private const int MaxUploadMegabytes = 20;
     private const int MaxNameFromWords = 40;
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(3);
 
     [McpServerTool(Name = "lanyard_clips_list", Title = "List audio clips", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Audio clips and typed announcements that can be played over the music. A clip with no location can be used at every location.")]
@@ -62,7 +67,7 @@ public class AudioClipTools(IAudioClipService clips, IAudioClipPlaybackService p
     }
 
     [McpServerTool(Name = "lanyard_clips_kiosks", Title = "Kiosks that can play clips", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("The kiosks you can play clips and announcements on, whether each is ready, and the clip it is playing now.")]
+    [Description("The kiosks you can play clips on, whether each is ready, and the clip it is playing now. Live announcements need a newer kiosk app, so check readyForAnnouncements for lanyard_announce.")]
     public async Task<ClipKioskList> KiosksAsync() =>
         new([.. AgentCaller.Unwrap(await clips.ListKiosksAsync(await caller.GetScopeAsync())).Select(x =>
         {
@@ -71,7 +76,7 @@ public class AudioClipTools(IAudioClipService clips, IAudioClipPlaybackService p
                 : !x.CanPlayClips ? "Its kiosk app needs updating"
                 : null;
 
-            return new ClipKioskInfo(x.Id, x.Name, x.LocationId, x.LocationName, whyNot is null, whyNot, playback.GetNowPlaying(x.Id)?.ClipName);
+            return new ClipKioskInfo(x.Id, x.Name, x.LocationId, x.LocationName, whyNot is null, whyNot, whyNot is null && CanAnnounce(x), playback.GetNowPlaying(x.Id)?.ClipName);
         })]);
 
     [McpServerTool(Name = "lanyard_clips_recent", Title = "Recent clip plays", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
@@ -94,12 +99,22 @@ public class AudioClipTools(IAudioClipService clips, IAudioClipPlaybackService p
     }
 
     [McpServerTool(Name = "lanyard_clips_stop", Title = "Stop a clip", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Stops the clip or announcement playing on a kiosk. The music comes back up.")]
-    public async Task<ClipKioskList> StopAsync(Guid kioskId)
+    [Description("Stops the clip or announcement playing on a kiosk. The music comes back up. If stopped is false, the kiosk hasn't confirmed it yet.")]
+    public async Task<ClipStopResult> StopAsync(Guid kioskId, CancellationToken cancellationToken)
     {
         AgentCaller.Unwrap(await clips.StopAsync(await caller.GetScopeAsync(), kioskId));
 
-        return await KiosksAsync();
+        // It counts as playing until the kiosk says it has stopped.
+        long started = Stopwatch.GetTimestamp();
+
+        while (playback.GetNowPlaying(kioskId) is not null && Stopwatch.GetElapsedTime(started) < StopTimeout)
+        {
+            await Task.Delay(100, cancellationToken);
+        }
+
+        string? still = playback.GetNowPlaying(kioskId)?.ClipName;
+
+        return new ClipStopResult(kioskId, still is null, still);
     }
 
     [McpServerTool(Name = "lanyard_clips_files", Title = "Files that can be clips", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
@@ -208,6 +223,12 @@ public class AudioClipTools(IAudioClipService clips, IAudioClipPlaybackService p
         [Description("0 to 10000")] int? fadeDownMs = null,
         [Description("0 to 10000")] int? fadeUpMs = null)
     {
+        // Before the name, which comes from these words when it's left out.
+        if (SpeechTemplate.Validate(words, wordsInstead) is string invalid)
+        {
+            throw new McpException(invalid);
+        }
+
         LocationScope scope = await caller.GetScopeAsync();
         AudioClipSpeech speech = new(words, VoiceChoice.From(clips.ListVoices(), voicePresetId, voiceId, speed, pitch), voicePresetId, wordsInstead);
         AudioClipDetails details = new(
@@ -298,6 +319,11 @@ public class AudioClipTools(IAudioClipService clips, IAudioClipPlaybackService p
 
     internal static ClipPlayResult DescribeOutcomes(List<AudioClipKioskOutcome> outcomes) =>
         new([.. outcomes.Select(x => new ClipKioskOutcome(x.ClientId, x.ClientName, x.Status.ToString(), x.Error))]);
+
+    // The same check as the Announce page.
+    private static bool CanAnnounce(AudioClipKiosk kiosk) =>
+        ClientVersionFormat.TryNormalize(kiosk.Version, out string version)
+        && ClientVersionFormat.Compare(version, SpeechAnnouncementRules.MinimumLiveClientVersion) >= 0;
 
     // Null means every location.
     private async Task<int?> PlaceAsync(int? locationId, bool everyLocation) => (locationId, everyLocation) switch

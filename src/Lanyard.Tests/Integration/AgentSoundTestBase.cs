@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Lanyard.Application.Services.Speech;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Agents;
 using Lanyard.Mcp;
 using Lanyard.Shared.AudioClips;
@@ -89,6 +90,16 @@ public abstract class AgentSoundTestBase : AgentMcpTestBase
 
         await connection.StartAsync();
         Assert.IsNotNull(await KioskTestSupport.WaitForClientAsync(_factory, id, x => !string.IsNullOrEmpty(x.MostRecentConnectionId)));
+
+        // The hub saves the connection a moment before it tells the player the kiosk is there.
+        IMusicPlayerService player = _factory.Services.GetRequiredService<IMusicPlayerService>();
+
+        for (int attempt = 0; attempt < 50 && !player.GetSnapshot(id).IsConnected; attempt++)
+        {
+            await Task.Delay(100);
+        }
+
+        Assert.IsTrue(player.GetSnapshot(id).IsConnected, "The kiosk never came online.");
 
         await WithDbAsync(async (ctx, _) =>
         {

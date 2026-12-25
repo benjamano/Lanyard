@@ -9,7 +9,7 @@ using ModelContextProtocol.Server;
 namespace Lanyard.Mcp.Tools;
 
 public record ClipScheduleInfo(
-    Guid ScheduleId, string Name, bool On, Guid ClipId, string? Clip, int LocationId, string? Location, string Plays, string When, string? Time, int? Minutes, List<string> Days,
+    Guid ScheduleId, string Name, bool On, Guid ClipId, string? Clip, bool ClipDeleted, int LocationId, string? Location, string Plays, string When, string? Time, int? Minutes, List<string> Days,
     List<string> NextPlays, bool LocationHasOpeningHours);
 
 public record ClipScheduleList(List<ClipScheduleInfo> Schedules);
@@ -22,7 +22,7 @@ public record ClipScheduleList(List<ClipScheduleInfo> Schedules);
 public class AudioClipScheduleTools(IAudioClipScheduleService schedules, AgentCaller caller)
 {
     [McpServerTool(Name = "lanyard_clip_schedules_list", Title = "List clip schedules", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("When clips play by themselves on a location's kiosks, with the next few times. One set by opening or closing time doesn't play where the location has no opening hours.")]
+    [Description("When clips play by themselves on a location's kiosks, with the next few times. One set by opening or closing time doesn't play where the location has no opening hours. One whose clip was deleted never plays.")]
     public async Task<ClipScheduleList> ListAsync() =>
         new([.. AgentCaller.Unwrap(await schedules.ListAsync(await caller.GetScopeAsync())).Select(Describe)]);
 
@@ -100,11 +100,12 @@ public class AudioClipScheduleTools(IAudioClipScheduleService schedules, AgentCa
     private static ClipScheduleInfo Describe(AudioClipScheduleSummary summary)
     {
         AudioClipSchedule x = summary.Schedule;
+        bool clipDeleted = x.AudioClip?.DeleteDate is not null;
         bool atTime = x.Anchor == AudioClipScheduleAnchor.AtTime;
 
         return new ClipScheduleInfo(
-            x.Id, x.Name, x.IsEnabled, x.AudioClipId, x.AudioClip?.Name, x.LocationId, x.Location?.Name, AudioClipScheduleRules.Describe(x), x.Anchor.ToString(),
+            x.Id, x.Name, x.IsEnabled, x.AudioClipId, x.AudioClip?.Name, clipDeleted, x.LocationId, x.Location?.Name, AudioClipScheduleRules.Describe(x), x.Anchor.ToString(),
             atTime ? x.TimeOfDay?.ToString("HH:mm") : null, atTime ? null : x.OffsetMinutes, Weekdays.Names(x.DaysOfWeek),
-            x.IsEnabled ? [.. summary.NextPlaysLocal.Select(t => t.ToString("yyyy-MM-dd HH:mm"))] : [], summary.LocationHasHours);
+            x.IsEnabled && !clipDeleted ? [.. summary.NextPlaysLocal.Select(t => t.ToString("yyyy-MM-dd HH:mm"))] : [], summary.LocationHasHours);
     }
 }
