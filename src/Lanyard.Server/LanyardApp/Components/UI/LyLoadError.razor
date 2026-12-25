@@ -16,6 +16,8 @@
     // How the services start a failure nobody planned for; the technical reason follows the colon.
     private static readonly string[] Unplanned = ["Failed to load ", "Couldn't load "];
 
+    private const string UnknownLocation = "Failed to resolve location scope: ";
+
     /// <summary>The service's own words. "Failed to load the rota: (reason)" is shown without the reason, which
     /// goes to the log instead.</summary>
     [Parameter, EditorRequired] public string Message { get; set; } = string.Empty;
@@ -40,6 +42,11 @@
         if (Unplanned.FirstOrDefault(x => Message.StartsWith(x, StringComparison.Ordinal)) is string start && Message.IndexOf(": ", StringComparison.Ordinal) is int colon and > 0)
         {
             text = $"Couldn't load {Message[start.Length..colon]}.";
+            _logger.LogWarning("A page couldn't load: {Error}", Message);
+        }
+        else if (Message.StartsWith(UnknownLocation, StringComparison.Ordinal))
+        {
+            text = "Couldn't work out which location you're in. Try again, or sign out and back in.";
             _logger.LogWarning("A page couldn't load: {Error}", Message);
         }
     }

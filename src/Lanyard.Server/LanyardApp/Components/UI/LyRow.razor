@@ -1,11 +1,16 @@
 @* One line of a manager's list, inside <ul class="ly-rows">: a picture or icon, a name over a detail, a
-   badge and buttons. With Href the line opens a page; with ChildContent it unfolds to show more. *@
+   badge and buttons. With Href the line opens a page and with
+   OnSelect does something, such as open an editor; with ChildContent it unfolds to show more. *@
 
 <li class="ly-item" data-open="@(_open ? "true" : null)">
     <div class="ly-row-line">
         @if (Href is not null)
         {
             <a class="ly-row-main" href="@Href">@Main<LyIcon Name="chevron-right" Size="16" Class="ly-row-chevron" /></a>
+        }
+        else if (OnSelect.HasDelegate)
+        {
+            <button type="button" class="ly-row-main" @onclick="OnSelect">@Main<LyIcon Name="chevron-right" Size="16" Class="ly-row-chevron" /></button>
         }
         else if (ChildContent is not null)
         {
@@ -38,6 +43,8 @@
     /// <summary>Buttons at the end of the line, apart from the rest of it.</summary>
     [Parameter] public RenderFragment? Actions { get; set; }
     [Parameter] public string? Href { get; set; }
+
+    [Parameter] public EventCallback OnSelect { get; set; }
 
     /// <summary>What the line unfolds to show.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }

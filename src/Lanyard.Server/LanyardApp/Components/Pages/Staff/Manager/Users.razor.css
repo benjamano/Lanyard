@@ -41,47 +41,21 @@
     margin-bottom: 12px;
 }
 
-/* Preview look: one card listing everyone, with a search box above. The classic grid is above. */
+/* New look. */
 .people-page {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    max-width: 860px;
-}
-
-.people-toolbar {
-    display: flex;
-    align-items: center;
     gap: 12px;
 }
 
-.people-search {
-    flex: 1;
-    max-width: 360px;
-}
-
-.people-count {
-    color: var(--ly-text-3);
-    font-size: var(--ly-text-sm);
-    font-variant-numeric: tabular-nums;
-}
+.people-page ::deep .ly-bar { margin-bottom: 0; }
 
 .people-skeleton {
     height: 40px;
     margin-bottom: 10px;
 }
 
-.people-row {
-    gap: 14px;
-}
-
 .people-more {
     display: flex;
     justify-content: center;
-}
-
-@media (max-width: 599px) {
-    .people-search {
-        max-width: none;
-    }
 }

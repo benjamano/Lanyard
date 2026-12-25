@@ -40,10 +40,10 @@
 
         @if (ActiveFilters.Count > 0)
         {
-            <div class="ops-chips">
+            <div class="ly-bar-chips">
                 @foreach ((string label, Action clear) in ActiveFilters)
                 {
-                    <button type="button" class="ops-chip" @onclick="@(() => SetFilterAsync(clear))"><span class="ly-sr-only">Remove filter: </span>@label<LyIcon Name="x" Size="14" /></button>
+                    <button type="button" class="ly-bar-chip" @onclick="@(() => SetFilterAsync(clear))"><span class="ly-sr-only">Remove filter: </span>@label<LyIcon Name="x" Size="14" /></button>
                 }
             </div>
         }

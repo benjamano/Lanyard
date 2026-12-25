@@ -14,93 +14,65 @@
 @if (Look.IsNew)
 {
     <div class="ann-page">
-        <LyPageHeader Summary="@NewLookSummary">
-            <Title>Announcements</Title>
-            <Actions>
-                <HelpButton AreaKey="@HelpRegistry.Announcements" />
-                <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@_scopeFailed" OnClick="OpenAddDialogAsync">New announcement</LyButton>
-            </Actions>
-        </LyPageHeader>
+        <LyPageBar Name="Announcements" Filtered="@_allLocations" HelpArea="@HelpRegistry.Announcements"
+                   View="@(_currentScope?.IsAdmin == true ? Filters : null)"
+                   MainLabel="New announcement" MainShort="New" MainIcon="plus" MainDisabled="@_scopeFailed" OnMain="@OpenAddDialogAsync" />
 
-        @if (_currentScope?.IsAdmin == true)
+        @if (_scopeFailed || _loadFailed)
         {
-            <div class="ann-filterbar">
-                <FluentSwitch @bind-Value="_allLocations" @bind-Value:after="LoadAnnouncementsAsync" Label="Show all locations" />
-            </div>
-        }
-
-        @if (_scopeFailed)
-        {
-            <LyAlert Tone="LyTone.Danger" Title="Couldn't list your announcements">
-                We couldn't work out which location you're working in. This is usually temporary - try again, or sign out and back in.
-            </LyAlert>
-            <div>
-                <LyButton Icon="refresh-cw" OnClick="LoadAnnouncementsAsync">Reload</LyButton>
-            </div>
+            <LyLoadError Message="@_loadError"
+                         OnRetry="@LoadAnnouncementsAsync" />
         }
         else if (_isLoading)
         {
             <LySkeleton Card="true" />
         }
+        else if (_announcements.Count == 0)
+        {
+            <LyCard>
+                <LyEmptyState Icon="megaphone" Title="@EmptyTitle" />
+            </LyCard>
+        }
         else
         {
-            @if (_allLocations && _currentScope?.IsAdmin == true)
-            {
-                <LyAlert Tone="LyTone.Info">
-                    Showing announcements from every location, not just @(_currentScope.LocationDisplayName ?? "the location you signed in to").
-                </LyAlert>
-            }
-
-            @if (_announcements.Count == 0)
-            {
-                <LyCard>
-                    <LyEmptyState Icon="megaphone" Title="@EmptyTitle" />
-                </LyCard>
-            }
-            else
-            {
-                <LyCard Flush="true">
-                    <ul class="ly-list" aria-label="Announcements" data-ly-flow>
-                        @foreach (Announcement item in _announcements)
-                        {
-                            Announcement current = item;
-                            <li @key="current.Id" class="ly-list-row ann-row @(IsExpired(current) ? "is-expired" : null)">
-                                <span class="ly-list-main">
-                                    <span class="ly-list-title">@current.Title</span>
-                                    <span class="ly-list-meta">
-                                        @(current.Location == null ? "Unassigned" : current.Location.GetDisplayName()), posted @current.CreateDate.ToLocalTime().ToString("d MMM yyyy")
-                                    </span>
-                                </span>
-                                @if (current.IsPinned)
-                                {
-                                    <LyIcon Name="star" Size="16" Class="ann-pin" Label="Pinned" />
-                                }
-                                @if (IsExpired(current))
-                                {
-                                    <LyBadge>Expired</LyBadge>
-                                }
-                                else if (current.ExpiryDate is DateTime expiry)
-                                {
-                                    <LyBadge Tone="LyTone.Success" Dot="true">Until @expiry.ToLocalTime().AddDays(-1).ToString("d MMM")</LyBadge>
-                                }
-                                else
-                                {
-                                    <LyBadge Tone="LyTone.Success" Dot="true">Live</LyBadge>
-                                }
-                                @if (CanWrite(current))
-                                {
-                                    <span class="ann-actions">
-                                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {current.Title}")" Title="Edit"
-                                                  OnClick="@(() => OpenEditDialogAsync(current))" />
-                                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Delete {current.Title}")" Title="Delete"
-                                                  OnClick="@(() => ConfirmDeleteAsync(current))" />
-                                    </span>
-                                }
-                            </li>
-                        }
-                    </ul>
-                </LyCard>
-            }
+            <ul class="ly-rows" aria-label="Announcements" data-ly-flow>
+                @foreach (Announcement item in _announcements)
+                {
+                    <LyRow @key="item.Id" Title="@item.Title" Detail="@Posted(item)"
+                           OnSelect="@(CanWrite(item) ? EventCallback.Factory.Create(this, () => OpenEditDialogAsync(item)) : default)">
+                        <Lead>
+                            @if (item.IsPinned)
+                            {
+                                <LyIcon Name="pin" Size="18" Class="ann-pin" Label="Pinned" />
+                            }
+                            else
+                            {
+                                <LyIcon Name="megaphone" Size="18" />
+                            }
+                        </Lead>
+                        <Badge>
+                            @if (IsExpired(item))
+                            {
+                                <LyBadge>Expired</LyBadge>
+                            }
+                            else if (item.ExpiryDate is DateTime expiry)
+                            {
+                                <LyBadge Tone="LyTone.Success">Until @expiry.ToLocalTime().AddDays(-1).ToString("d MMM")</LyBadge>
+                            }
+                            else
+                            {
+                                <LyBadge Tone="LyTone.Success">Live</LyBadge>
+                            }
+                        </Badge>
+                        <Actions>
+                            @if (CanWrite(item))
+                            {
+                                <LyButton Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Delete {item.Title}")" Title="Delete" OnClick="@(() => ConfirmDeleteAsync(item))" />
+                            }
+                        </Actions>
+                    </LyRow>
+                }
+            </ul>
         }
     </div>
 }
@@ -237,28 +209,21 @@ else
         ? $"No announcements at {_currentScope.LocationDisplayName ?? "this location"}"
         : "No announcements yet";
 
-    private string? NewLookSummary
-    {
-        get
-        {
-            // Before the list has loaded, or when it couldn't be, a count of 0 would be wrong.
-            if (_isLoading || _scopeFailed || _loadFailed)
-            {
-                return null;
-            }
+    private RenderFragment Filters =>
+        @<LyCheckbox Switch="true" Value="@_allLocations" ValueChanged="@SetAllLocationsAsync" Label="Show all locations" />;
 
-            int live = _announcements.Count(a => !IsExpired(a));
-            return live switch
-            {
-                0 => "Nothing showing to staff right now.",
-                1 => "1 announcement showing to staff.",
-                _ => $"{live} announcements showing to staff."
-            };
-        }
+    private Task SetAllLocationsAsync(bool value)
+    {
+        _allLocations = value;
+        return LoadAnnouncementsAsync();
     }
+
+    private static string Posted(Announcement announcement) =>
+        $"{(announcement.Location is null ? "Unassigned" : announcement.Location.GetDisplayName())}, posted {announcement.CreateDate.ToLocalTime():d MMM yyyy}";
 
     private List<Announcement> _announcements = [];
     private bool _loadFailed;
+    private string _loadError = string.Empty;
     private LocationScope? _currentScope;
 
     private bool _isLoading;
@@ -286,7 +251,13 @@ else
 
         if (!scopeResult.IsSuccess)
         {
-            _toastService.ShowError(scopeResult.Error!);
+            _loadError = scopeResult.Error!;
+
+            // The new look says so on the page.
+            if (!Look.IsNew)
+            {
+                _toastService.ShowError(scopeResult.Error!);
+            }
 
             // The toast auto-dismisses. Without this flag the list would render as permanently
             // empty, indistinguishable from genuinely having no announcements.
@@ -343,7 +314,12 @@ else
         }
         else
         {
-            _toastService.ShowError(result.Error ?? "Couldn't load announcements.");
+            _loadError = $"Couldn't load the announcements: {result.Error}";
+
+            if (!Look.IsNew)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't load announcements.");
+            }
         }
 
         _isLoading = false;

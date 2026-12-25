@@ -97,27 +97,3 @@ html[data-look="new"] .ops-page {
 }
 
 html[data-look="new"] .ops-more { padding-top: 12px; }
-
-.ops-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-
-.ops-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--ly-border-strong);
-    border-radius: var(--ly-r-full);
-    background: var(--ly-surface);
-    color: var(--ly-text);
-    font: inherit;
-    font-size: var(--ly-text-sm);
-    cursor: pointer;
-}
-
-.ops-chip:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: 2px; }
-
-/* From here the filters are in the row and show what they are set to. */
-@media (min-width: 1100px) {
-    .ops-chips { display: none; }
-}
