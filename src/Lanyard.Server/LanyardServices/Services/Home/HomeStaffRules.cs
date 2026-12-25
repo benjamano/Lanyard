@@ -26,6 +26,9 @@ public sealed record HomeWordsPlace(double Left, bool IsOutside);
 
 public static class HomeStaffRules
 {
+    // A course is due on a day, kept as that day's last moment in UTC. Changing it to venue time would show the day after all summer.
+    public static string TrainingDue(DateTime dueUtc) => $"Due {dueUtc.ToString("d MMMM", RotaFormat.Uk)}";
+
     // The one thing a member of staff most needs to know when they open the app.
     public static HomeHeadline Headline(
         DateTime nowUtc, bool showsShifts, IReadOnlyList<PublishedShift> shifts, DateTime? clockedInSinceUtc, HomeOverdueCourse? overdue, string dateText)
@@ -62,7 +65,7 @@ public static class HomeStaffRules
         if (overdue is not null)
         {
             return new HomeHeadline(HomeHeadlineKind.TrainingOverdue, $"{overdue.Name} is overdue",
-                overdue.DueUtc is DateTime due ? [$"Due {RotaTime.ToVenueLocal(due).ToString("d MMMM", RotaFormat.Uk)}"] : []);
+                overdue.DueUtc is DateTime due ? [TrainingDue(due)] : []);
         }
 
         if (next is not null)

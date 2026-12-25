@@ -360,7 +360,7 @@
         .ThenBy(x => x.DueDate ?? DateTime.MaxValue)];
 
     internal static string? Due(CourseAssignment assignment) => assignment.DueDate is DateTime due
-        ? $"Due {RotaTime.ToVenueLocal(due).ToString("d MMMM", RotaFormat.Uk)}"
+        ? HomeStaffRules.TrainingDue(due)
         : null;
 
     private static bool IsOverdue(CourseAssignment assignment) => assignment.GetStatus() == CourseAssignmentStatus.Overdue;
