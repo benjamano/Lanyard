@@ -10,92 +10,60 @@
 
 @if (Look.IsNew)
 {
-    <LyPageHeader>
-        <Title>Checklists</Title>
-        <Actions>
-            <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="setup" />
-            <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(checklists is null)" OnClick="@NewChecklist">New checklist</LyButton>
-        </Actions>
-    </LyPageHeader>
+    <LyPageBar Name="Checklists" Place="@BarPlace" Filtered="@showArchived" HelpArea="@HelpRegistry.ManageChecklists" HelpTopic="setup"
+               MainLabel="New checklist" MainShort="New" MainIcon="plus" MainDisabled="@(checklists is null)" OnMain="@NewChecklist">
+        <View>
+            @if (locationOptions.Count > 1)
+            {
+                <LySelect TItem="LocationOption" Label="Location" Items="@locationOptions" OptionText="@(x => x.Name)"
+                          OptionValue="@(x => x.Id.ToString())" SelectedValue="@locationId?.ToString()" SelectedValueChanged="@OnLocationChanged" />
+            }
+            <LyCheckbox Switch="true" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" Label="Show archived" />
+        </View>
+    </LyPageBar>
 
     <div class="ck-new">
-        @if (locationOptions.Count > 1)
-        {
-            <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                          Label="Location" Width="320px" />
-        }
-
         @if (loadError is not null)
         {
-            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+            <LyLoadError Message="@loadError" CanRetry="@(locationId is not null)" OnRetry="@LoadAsync" />
         }
         else if (checklists is null)
         {
-            <div class="ck-loading" aria-busy="true" aria-label="Loading checklists"></div>
+            <LyLoading Shape="LySkeletonShape.Table" Count="4" Card="true" />
+        }
+        else if (checklists.Count == 0)
+        {
+            <LyCard>
+                <LyEmptyState Icon="list-checks" Title="No checklists yet" />
+            </LyCard>
         }
         else
         {
-            <LyCard Flush="true" aria-label="Checklists">
-                <Actions>
-                    <LyCheckbox Switch="true" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" Label="Show archived" Class="ck-switch" />
-                </Actions>
-                <ChildContent>
-                    @if (checklists.Count == 0)
-                    {
-                        <LyEmptyState Icon="list-checks" Title="No checklists yet">
-                            <Actions>
-                                <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@NewChecklist">New checklist</LyButton>
-                            </Actions>
-                        </LyEmptyState>
-                    }
-                    else
-                    {
-                        <ul class="ly-list" aria-label="Checklists">
-                            @foreach (Checklist checklist in checklists)
+            <ul class="ly-rows" aria-label="Checklists">
+                @foreach (Checklist checklist in checklists)
+                {
+                    <LyRow @key="checklist.Id" Title="@checklist.Name" Detail="@Summary(checklist)" Href="@($"/manage/checklists/{checklist.Id}")">
+                        <Lead><LyIcon Name="list-checks" Size="18" /></Lead>
+                        <Badge>
+                            @if (!checklist.IsActive)
                             {
-                                <li class="ly-list-row ck-row @(checklist.IsActive ? null : "is-archived")" @key="checklist.Id">
-                                    <span class="ck-icon" aria-hidden="true"><LyIcon Name="list-checks" Size="18" /></span>
-                                    <div class="ly-list-main">
-                                        <div class="ck-title">
-                                            <a class="ly-list-title ck-name" href="@($"/manage/checklists/{checklist.Id}")">@checklist.Name</a>
-                                            @if (!checklist.IsActive)
-                                            {
-                                                <LyBadge>Archived</LyBadge>
-                                            }
-                                        </div>
-                                        <span class="ly-list-meta ck-wrap ck-facts">
-                                            <span>@ChecklistRules.DaysLabel(checklist.Days)</span>
-                                            <span>@ChecklistRules.DueLabel(checklist)</span>
-                                            <span>@TaskCount(checklist)</span>
-                                        </span>
-                                        @if (checklist.StaffPosition is StaffPosition position)
-                                        {
-                                            <span class="ly-list-meta ck-wrap">Only @position.Name, Managers and Admins can tick it</span>
-                                        }
-                                    </div>
-                                    <div class="ck-actions">
-                                        @if (checklist.IsActive)
-                                        {
-                                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="pencil"
-                                                      Title="@($"Edit {checklist.Name}")" AriaLabel="@($"Edit {checklist.Name}")" Disabled="@isBusy"
-                                                      OnClick="@(() => _navigationManager.NavigateTo($"/manage/checklists/{checklist.Id}"))" />
-                                            <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="archive"
-                                                      Title="@($"Archive {checklist.Name}")" AriaLabel="@($"Archive {checklist.Name}")" Disabled="@isBusy"
-                                                      OnClick="@(() => SetArchivedAsync(checklist, true))" />
-                                        }
-                                        else
-                                        {
-                                            <LyButton Size="LySize.Small" Icon="archive-arrow-up" Disabled="@isBusy"
-                                                      OnClick="@(() => SetArchivedAsync(checklist, false))">Restore</LyButton>
-                                        }
-                                    </div>
-                                </li>
+                                <LyBadge>Archived</LyBadge>
                             }
-                        </ul>
-                    }
-                </ChildContent>
-            </LyCard>
+                        </Badge>
+                        <Actions>
+                            @if (checklist.IsActive)
+                            {
+                                <LyButton Variant="LyVariant.Ghost" Icon="archive" Title="@($"Archive {checklist.Name}")" AriaLabel="@($"Archive {checklist.Name}")"
+                                          Disabled="@isBusy" OnClick="@(() => SetArchivedAsync(checklist, true))" />
+                            }
+                            else
+                            {
+                                <LyButton AriaLabel="@($"Restore {checklist.Name}")" Disabled="@isBusy" OnClick="@(() => SetArchivedAsync(checklist, false))">Restore</LyButton>
+                            }
+                        </Actions>
+                    </LyRow>
+                }
+            </ul>
         }
     </div>
 }
@@ -254,7 +222,14 @@ else
             return;
         }
 
-        Result<List<Checklist>> result = await _checklistService.GetChecklistsAsync(scope, location, showArchived);
+        bool archived = showArchived;
+        Result<List<Checklist>> result = await _checklistService.GetChecklistsAsync(scope, location, archived);
+
+        // Another location or list was asked for meanwhile.
+        if (location != locationId || archived != showArchived)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {
@@ -322,6 +297,18 @@ else
             : $"{checklist.Name} restored.");
 
         await LoadAsync();
+    }
+
+    // The location under the title on a phone, for someone who can change it.
+    private string? BarPlace => locationOptions.Count > 1 ? locationOptions.FirstOrDefault(x => x.Id == locationId)?.Name : null;
+
+    // "Every day, by 14:00, 5 tasks. Only Bar, Managers and Admins can tick it"
+    private static string Summary(Checklist checklist)
+    {
+        string due = ChecklistRules.DueLabel(checklist);
+        string facts = $"{ChecklistRules.DaysLabel(checklist.Days)}, {char.ToLowerInvariant(due[0])}{due[1..]}, {TaskCount(checklist)}";
+
+        return checklist.StaffPosition is StaffPosition position ? $"{facts}. Only {position.Name}, Managers and Admins can tick it" : facts;
     }
 
     private static string TaskCount(Checklist checklist) =>

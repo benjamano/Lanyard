@@ -20,27 +20,13 @@
 <div class="time-off-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader Summary="@NewLookSummary">
-            <Title>Time off requests</Title>
-            <Actions>
-                <HelpButton AreaKey="@HelpRegistry.Rota" Topic="time-off" />
-                <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(locationId is null || companyId is null)" OnClick="@OpenRecordAsync">
-                    Record time off
-                </LyButton>
-            </Actions>
-        </LyPageHeader>
-
-        <div class="time-off-filterbar">
-            <LySegmented TValue="TimeOffListFilter" Options="@NewLookFilters" Value="@filter" ValueChanged="@SetFilterAsync" AriaLabel="Which requests to show" />
-            @if (locationOptions.Count > 1)
-            {
-                <div class="location-select">
-                    <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                                  AriaLabel="Location" Title="Location" Width="100%" />
-                </div>
-            }
-        </div>
+        <LyPageBar Name="Time off" Place="@LocationName" View="@(locationOptions.Count > 1 ? LocationFilter : null)"
+                   HelpArea="@HelpRegistry.Rota" HelpTopic="time-off"
+                   MainLabel="Record time off" MainShort="Add" MainIcon="plus" MainDisabled="@(locationId is null || companyId is null)" OnMain="@OpenRecordAsync">
+            <Under>
+                <LySegmented TValue="TimeOffListFilter" Options="@NewLookFilters" Value="@filter" ValueChanged="@SetFilterAsync" AriaLabel="Which requests to show" />
+            </Under>
+        </LyPageBar>
     }
     else
     {
@@ -75,7 +61,7 @@
     {
         @if (Look.IsNew)
         {
-            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+            <LyLoadError Message="@loadError" CanRetry="@(locationId is not null)" OnRetry="@LoadAsync" />
         }
         else
         {
@@ -119,7 +105,11 @@
                             <div class="request-name">@view.DisplayName</div>
                             <div class="request-dates">@TimeOffFormat.DateRange(request.StartDate, request.EndDate)</div>
                         </div>
-                        @if (Look.IsNew)
+                        @if (Look.IsNew && request.Status == TimeOffStatus.Pending)
+                        {
+                            @* The buttons say it's waiting. *@
+                        }
+                        else if (Look.IsNew)
                         {
                             <LyBadge Tone="@request.Status.Color().ToLyTone()" Dot="true">@request.Status.Label()</LyBadge>
                         }
@@ -129,15 +119,22 @@
                         }
                     </div>
 
-                    <div class="request-facts">
-                        <span>@request.TimeOffType?.Name</span>
-                        <span>@TimeOffFormat.DaysAndHours(request.Hours, view.HoursPerDay)</span>
-                        @if (view.Balance is TimeOffBalance balance)
-                        {
-                            <span>@balance.Summary(view.HoursPerDay)</span>
-                        }
-                        <span>Asked @RotaTime.LocalDate(request.RequestedDateUtc).DayLabel()</span>
-                    </div>
+                    @if (Look.IsNew)
+                    {
+                        <div class="request-facts">@Facts(view)</div>
+                    }
+                    else
+                    {
+                        <div class="request-facts">
+                            <span>@request.TimeOffType?.Name</span>
+                            <span>@TimeOffFormat.DaysAndHours(request.Hours, view.HoursPerDay)</span>
+                            @if (view.Balance is TimeOffBalance balance)
+                            {
+                                <span>@balance.Summary(view.HoursPerDay)</span>
+                            }
+                            <span>Asked @RotaTime.LocalDate(request.RequestedDateUtc).DayLabel()</span>
+                        </div>
+                    }
 
                     @if (request.Notes is string requestNotes)
                     {
@@ -176,38 +173,44 @@
                         }
                     }
 
-                    @if (IsOwnRequest(request) && request.IsLive)
-                    {
-                        <FluentText Class="request-own">This is your own request. Another manager or an admin needs to decide it.</FluentText>
-                    }
-                    else if (request.Status == TimeOffStatus.Pending)
-                    {
-                        <div class="request-actions">
-                            @if (Look.IsNew)
-                            {
-                                <LyButton Variant="LyVariant.Primary" Icon="check" OnClick="@(() => DecideAsync(view, true))" data-ly-swipe-go="right">Approve</LyButton>
-                                <LyButton Icon="x" OnClick="@(() => DecideAsync(view, false))" data-ly-swipe-go="left">Reject</LyButton>
-                            }
-                            else
-                            {
-                                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())" OnClick="@(() => DecideAsync(view, true))">Approve</FluentButton>
-                                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@(() => DecideAsync(view, false))">Reject</FluentButton>
-                            }
-                        </div>
-                    }
-                    else if (request.Status == TimeOffStatus.Approved && request.EndDate > Today)
-                    {
-                        <div class="request-actions">
-                            @if (Look.IsNew)
-                            {
-                                <LyButton OnClick="@(() => DecideAsync(view, false))">@(request.StartDate <= Today ? "Cut short" : "Withdraw approval")</LyButton>
-                            }
-                            else
-                            {
-                                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => DecideAsync(view, false))">@(request.StartDate <= Today ? "Cut short" : "Withdraw approval")</FluentButton>
-                            }
-                        </div>
-                    }
+                    <div class="request-foot">
+                        @if (Look.IsNew)
+                        {
+                            <span class="request-asked">Asked @RotaTime.LocalDate(request.RequestedDateUtc).DayLabel()</span>
+                        }
+                        @if (IsOwnRequest(request) && request.IsLive)
+                        {
+                            <FluentText Class="request-own">This is your own request. Another manager or an admin needs to decide it.</FluentText>
+                        }
+                        else if (request.Status == TimeOffStatus.Pending)
+                        {
+                            <div class="request-actions">
+                                @if (Look.IsNew)
+                                {
+                                    <LyButton OnClick="@(() => DecideAsync(view, false))" data-ly-swipe-go="left">Reject</LyButton>
+                                    <LyButton Variant="LyVariant.Primary" Icon="check" OnClick="@(() => DecideAsync(view, true))" data-ly-swipe-go="right">Approve</LyButton>
+                                }
+                                else
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())" OnClick="@(() => DecideAsync(view, true))">Approve</FluentButton>
+                                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@(() => DecideAsync(view, false))">Reject</FluentButton>
+                                }
+                            </div>
+                        }
+                        else if (request.Status == TimeOffStatus.Approved && request.EndDate > Today)
+                        {
+                            <div class="request-actions">
+                                @if (Look.IsNew)
+                                {
+                                    <LyButton OnClick="@(() => DecideAsync(view, false))">@(request.StartDate <= Today ? "Cut short" : "Withdraw approval")</LyButton>
+                                }
+                                else
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => DecideAsync(view, false))">@(request.StartDate <= Today ? "Cut short" : "Withdraw approval")</FluentButton>
+                                }
+                            </div>
+                        }
+                    </div>
                 </section>
             }
         </div>
@@ -218,18 +221,26 @@
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     private IReadOnlyList<(TimeOffListFilter Value, string Label, string? Icon)> NewLookFilters =>
-        Filters.Select(x => (x.Item1, x.Item1 == TimeOffListFilter.Pending && pendingCount > 0 ? $"{x.Item2} ({pendingCount})" : x.Item2, (string?)null)).ToList();
-
-    // Only count once the list and the count have both loaded: "nothing waiting" next to a load
-    // error (or before the first load) would tell a manager there's nothing to do when there may be.
-    private string? NewLookSummary => views is null || loadError is not null || !pendingKnown
-        ? null
-        : pendingCount switch
+        Filters.Select(x => (x.Item1, x.Item1 switch
         {
-            0 => "Nothing waiting for a decision.",
-            1 => "1 request waiting for a decision.",
-            _ => $"{pendingCount} requests waiting for a decision."
-        };
+            TimeOffListFilter.Pending when pendingCount > 0 => $"Waiting {pendingCount}",
+            TimeOffListFilter.Recent => "Recent",
+            _ => x.Item2
+        }, (string?)null)).ToList();
+
+    private RenderFragment LocationFilter => @<LySelect TItem="TerminalLocationOption" Label="Location" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                                       OptionValue="@(x => x.Id.ToString())" SelectedValue="@locationId?.ToString()"
+                                                       SelectedValueChanged="@OnLocationChanged" />;
+
+    private string? LocationName => locationOptions.Count > 1 ? locationOptions.FirstOrDefault(l => l.Id == locationId)?.Name : null;
+
+    // "Annual leave, 5 days (40 h). 23 days left of 28 days"
+    private static string Facts(TimeOffRequestView view)
+    {
+        string text = $"{view.Request.TimeOffType?.Name}, {TimeOffFormat.DaysAndHours(view.Request.Hours, view.HoursPerDay)}";
+
+        return view.Balance is TimeOffBalance balance ? $"{text}. {balance.Summary(view.HoursPerDay)}" : text;
+    }
 
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
@@ -250,7 +261,6 @@
     private TimeOffListFilter filter = TimeOffListFilter.Pending;
     private List<TimeOffRequestView>? views;
     private int pendingCount;
-    private bool pendingKnown;
     private string? loadError;
     private int? loadedLocationId;
 
@@ -334,11 +344,16 @@
         }
 
         loadedLocationId = location;
+        TimeOffListFilter shownFilter = filter;
 
         Result<List<TimeOffRequestView>> result = await _timeOffService.GetRequestsForLocationAsync(scope, location, filter);
         Result<int> pending = await _timeOffService.CountPendingAsync(scope, location);
 
-        pendingKnown = pending.IsSuccess;
+        // Another filter or location was chosen while this loaded, and its own load is on the way.
+        if (location != loadedLocationId || shownFilter != filter)
+        {
+            return;
+        }
 
         if (!result.IsSuccess)
         {

@@ -1,0 +1,32 @@
+@using Microsoft.AspNetCore.Components.Sections
+
+@* Which course a Training dashboard section is about: in the page's toolbar in the new look, above the
+   section in the classic one. *@
+
+@if (Dashboard is not null)
+{
+    <SectionContent SectionId="@TrainingDashboardView.PickerSlot">
+        <LySelect TItem="Course" Label="Course" Items="@Sorted" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                  SelectedValue="@Value.ToString()" SelectedValueChanged="@(v => ValueChanged.InvokeAsync(Guid.TryParse(v, out Guid id) ? id : Guid.Empty))" />
+    </SectionContent>
+}
+else
+{
+    <div class="course-picker-host">
+        <FluentSelect TOption="Course" TValue="Guid" Items="@Sorted"
+                      OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i!.Id)" Placeholder="Select a course"
+                      Label="Course" Value="@Value" ValueChanged="@((Guid v) => ValueChanged.InvokeAsync(v))"
+                      Width="100%">
+        </FluentSelect>
+    </div>
+}
+
+@code {
+    [CascadingParameter] private TrainingDashboardView? Dashboard { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyCollection<Course> Courses { get; set; } = [];
+    [Parameter] public Guid Value { get; set; }
+    [Parameter] public EventCallback<Guid> ValueChanged { get; set; }
+
+    private IEnumerable<Course> Sorted => Courses.OrderBy(x => x.Name);
+}

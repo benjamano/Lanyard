@@ -38,13 +38,7 @@
     }
     else
     {
-    <div class="course-picker-host">
-        <FluentSelect TOption="Course" TValue="Guid" Items="@courses.OrderBy(x => x.Name)"
-                      OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i!.Id)" Placeholder="Select a course"
-                      Label="Course" Value="@selectedCourseId" ValueChanged="@((Guid v) => OnCourseSelectedAsync(v))"
-                      Width="100%">
-        </FluentSelect>
-    </div>
+    <TrainingCoursePicker Courses="@courses" Value="@selectedCourseId" ValueChanged="@OnCourseSelectedAsync" />
     }
 
     @if (selectedCourseId != Guid.Empty)
@@ -91,6 +85,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private TrainingDashboardView? Dashboard { get; set; }
+
     private List<Course> courses = [];
     private Guid selectedCourseId = Guid.Empty;
     private bool coursesLoaded;
@@ -143,7 +139,8 @@
         // Start on the first course in the list, so the tab opens on its figures rather than an empty box.
         if (selectedCourseId == Guid.Empty && courses.Count > 0)
         {
-            await OnCourseSelectedAsync(courses.OrderBy(x => x.Name).First().Id);
+            Guid chosen = Dashboard?.CourseId ?? Guid.Empty;
+            await OnCourseSelectedAsync(courses.Any(x => x.Id == chosen) ? chosen : courses.OrderBy(x => x.Name).First().Id);
         }
     }
 
@@ -168,6 +165,12 @@
     private async Task OnCourseSelectedAsync(Guid value)
     {
         selectedCourseId = value;
+
+        if (Dashboard is not null)
+        {
+            Dashboard.CourseId = value;
+        }
+
         await LoadAnalyticsAsync();
     }
 
@@ -192,9 +195,16 @@
             return;
         }
 
-        Result<List<TraineeScoreRankingRow>> scores = await _analyticsService.GetTopScoringTraineesAsync(selectedCourseId, scope);
-        Result<List<TraineeTimingRankingRow>> fastest = await _analyticsService.GetFastestCompletionsAsync(selectedCourseId, scope);
-        Result<CourseCompletionSummary> summary = await _analyticsService.GetCourseCompletionSummaryAsync(selectedCourseId, scope);
+        Guid asked = selectedCourseId;
+        Result<List<TraineeScoreRankingRow>> scores = await _analyticsService.GetTopScoringTraineesAsync(asked, scope);
+        Result<List<TraineeTimingRankingRow>> fastest = await _analyticsService.GetFastestCompletionsAsync(asked, scope);
+        Result<CourseCompletionSummary> summary = await _analyticsService.GetCourseCompletionSummaryAsync(asked, scope);
+
+        // Another course was chosen meanwhile.
+        if (asked != selectedCourseId)
+        {
+            return;
+        }
 
         scoreChartData = MapScores(scores);
         fastestChartData = MapTimings(fastest);

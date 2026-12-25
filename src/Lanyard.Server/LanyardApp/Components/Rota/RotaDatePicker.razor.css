@@ -23,3 +23,5 @@
 .rdp-days .is-today { font-weight: 700; color: var(--ly-accent-text); }
 .rdp-days .is-chosen { border-radius: var(--ly-r-md); background: var(--ly-accent); color: var(--ly-on-accent); }
 .rdp-days button:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; }
+
+.rdp-days button:disabled { opacity: .4; cursor: default; }

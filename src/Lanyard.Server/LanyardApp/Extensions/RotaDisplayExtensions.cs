@@ -123,6 +123,11 @@ public static class RotaDisplayExtensions
             : $"{from.ToString("d MMM", Uk)} – {to.ToString("d MMM yyyy", Uk)}";
     }
 
+    // The same without the year, for a phone.
+    public static string ShortRange(DateOnly from, DateOnly to) => from.Month == to.Month && from.Year == to.Year
+        ? $"{from.Day} – {to.ToString("d MMM", Uk)}"
+        : $"{from.ToString("d MMM", Uk)} – {to.ToString("d MMM", Uk)}";
+
     private static string Compact(TimeOnly time) =>
         time.Minute == 0 ? time.ToString("HH", Uk) : time.ToString("HH:mm", Uk);
 }

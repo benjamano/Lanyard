@@ -6,7 +6,7 @@
     <div class="rdp-head">
         <LyButton Icon="chevron-left" Variant="LyVariant.Ghost" AriaLabel="Previous month" Title="Previous month" OnClick="@(() => month = month.AddMonths(-1))" />
         <b>@month.ToString("MMMM yyyy", RotaDisplayExtensions.Uk)</b>
-        <LyButton Icon="chevron-right" Variant="LyVariant.Ghost" AriaLabel="Next month" Title="Next month" OnClick="@(() => month = month.AddMonths(1))" />
+        <LyButton Icon="chevron-right" Variant="LyVariant.Ghost" AriaLabel="Next month" Title="Next month" Disabled="@(month.AddMonths(1) > Max)" OnClick="@(() => month = month.AddMonths(1))" />
         <button type="button" class="ly-btn rdp-today" data-bar-close @onclick="@(() => OnPick.InvokeAsync(Today))"><span class="ly-btn-label">Today</span></button>
     </div>
     <div class="rdp-days">
@@ -20,6 +20,7 @@
 
             <button type="button" class="@(day >= From && day <= To ? "is-shown" : null) @(day == Selected ? "is-chosen" : null) @(day == Today ? "is-today" : null) @(day.Month != month.Month ? "is-out" : null)"
                     aria-label="@day.ToString("dddd d MMMM yyyy", RotaDisplayExtensions.Uk)" aria-pressed="@(day == Selected ? "true" : "false")"
+                    disabled="@(thisDay > Max)"
                     data-bar-close @onclick="@(() => OnPick.InvokeAsync(thisDay))">@day.Day</button>
         }
     </div>
@@ -33,6 +34,9 @@
     [Parameter] public DateOnly From { get; set; }
     [Parameter] public DateOnly To { get; set; }
     [Parameter] public DateOnly Today { get; set; }
+
+    /// <summary>The last day that can be chosen, if there is one.</summary>
+    [Parameter] public DateOnly? Max { get; set; }
     [Parameter] public EventCallback<DateOnly> OnPick { get; set; }
 
     private DateOnly month;
