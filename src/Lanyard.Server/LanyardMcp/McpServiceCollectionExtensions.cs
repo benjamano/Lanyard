@@ -21,6 +21,7 @@ public static class McpServiceCollectionExtensions
     {
         services.AddScoped<IAgentAccessKeyService, AgentAccessKeyService>();
         services.AddScoped<AgentCaller>();
+        services.AddScoped<AgentLookups>();
 
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, AgentAuthenticationHandler>(AgentAccess.Scheme, _ => { });
