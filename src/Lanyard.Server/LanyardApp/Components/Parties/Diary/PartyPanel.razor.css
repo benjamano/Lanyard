@@ -15,6 +15,9 @@
     outline: none;
 }
 
+/* Focus moves here when the panel opens; only its own controls need a ring. */
+.pp:focus-visible { box-shadow: none; }
+
 .pp-scrim { display: none; }
 
 .pp-head {

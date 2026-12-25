@@ -201,7 +201,8 @@ public static class PartyDiaryLayout
     // Two live bookings in one room at once, or anything else on while the whole venue is hired out.
     private static List<Clash> ClashesIn(IEnumerable<WhatsOnItem> items)
     {
-        List<WhatsOnItem> live = [.. items.Where(x => !x.IsCancelled).OrderBy(x => x.StartUtc).ThenBy(x => x.Title)];
+        // The one being booked says which rooms are taken itself.
+        List<WhatsOnItem> live = [.. items.Where(x => !x.IsCancelled && x.Id != Guid.Empty).OrderBy(x => x.StartUtc).ThenBy(x => x.Title)];
         List<Clash> clashes = [];
 
         for (int i = 0; i < live.Count; i++)
