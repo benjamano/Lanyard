@@ -563,6 +563,15 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<GameResult>()
                 .HasIndex(x => new { x.ClientId, x.PlayedAtUtc });
 
+            // How a player's phone finds a game.
+            modelBuilder.Entity<GameResult>()
+                .HasIndex(x => x.ShareToken)
+                .IsUnique();
+
+            modelBuilder.Entity<GameResult>()
+                .Property(x => x.ShareToken)
+                .HasMaxLength(32);
+
             // The Clients page lists a company's recordings newest first.
             modelBuilder.Entity<PacketRecording>()
                 .HasIndex(x => new { x.CompanyId, x.RecordedAtUtc });

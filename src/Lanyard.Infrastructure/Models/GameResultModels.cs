@@ -29,6 +29,14 @@ public class GameResult : ICompanyOwned
     // saved, or from kiosks too old to send it (client 1.0.50+). Solo modes have no team winner.
     public GameMode? GameMode { get; set; }
 
+    // The random code in the link that opens this game on a player's phone. Null when phone results
+    // were switched off at the kiosk's location as the game ended, and such a game can't be opened.
+    public string? ShareToken { get; set; }
+
+    // Where a game with a ShareToken was played. Kept with the game because the kiosk can move, and
+    // it's this location's phone results switch that decides whether the link still works.
+    public int? ShareLocationId { get; set; }
+
     public virtual List<GameResultPlayerScore> PlayerScores { get; set; } = [];
 }
 

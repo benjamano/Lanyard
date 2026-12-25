@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.LaserGames;
 using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -60,6 +61,8 @@ public class GameResultService(
                 ? start
                 : null;
 
+            int? shareLocationId = await LaserGameShareService.FindSharingLocationAsync(ctx, clientId);
+
             GameResult gameResult = new()
             {
                 Id = Guid.NewGuid(),
@@ -69,6 +72,8 @@ public class GameResultService(
                 StartedAtUtc = plausibleStartUtc,
                 DurationSeconds = status.TotalTimeSeconds,
                 GameMode = status.GameMode,
+                ShareToken = shareLocationId is null ? null : LaserGameShareService.NewToken(),
+                ShareLocationId = shareLocationId,
                 PlayerScores = [.. status.PlayerScores.Select(x => new GameResultPlayerScore
                 {
                     Id = Guid.NewGuid(),

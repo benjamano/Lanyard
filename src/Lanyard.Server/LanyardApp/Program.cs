@@ -252,6 +252,7 @@ builder.Services.AddScoped<IPartyDocumentService, PartyDocumentService>();
 builder.Services.AddScoped<IWhatsOnSource, PartyWhatsOnSource>();
 builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
 builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
+builder.Services.AddScoped<Lanyard.Application.Services.LaserGames.ILaserGameShareService, Lanyard.Application.Services.LaserGames.LaserGameShareService>();
 builder.Services.AddScoped<IHomeDayService, HomeDayService>();
 
 // Just Step Online booking import. The client drives the login + report by hand, so its HTTP
@@ -696,6 +697,20 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
+    // A whole game of players scans the same code at once from the venue's wifi, so they share an
+    // address. High enough for several games' worth, low enough to stop one address hammering it.
+    options.AddPolicy(Lanyard.App.LaserGames.SharedGameEndpoint.RateLimitPolicy, httpContext =>
+    {
+        string ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 300,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
     // Per feed, not per address: Google and Apple poll every subscriber's calendar from a shared
     // pool of addresses. A real calendar app polls at most a few times an hour.
     options.AddPolicy(Lanyard.API.Controllers.CalendarFeedController.RateLimitPolicy, httpContext =>
@@ -807,6 +822,8 @@ app.MapControllers();
 
 // The training help's old address, kept so bookmarks and links in emails still work.
 app.MapGet("/manage/training/help", () => Results.Redirect("/help/training")).AllowAnonymous();
+
+Lanyard.App.LaserGames.SharedGameEndpoint.Map(app);
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

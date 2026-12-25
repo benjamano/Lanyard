@@ -62,6 +62,135 @@
     white-space: nowrap;
 }
 
+/* What the screen draws in; the code to scan takes its room from the side or the bottom of it. */
+.arena-screen ::deep .arena-frame {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+}
+
+/* --u is one unit of a 1920x1080 screen (1080x1920 when it's taller than wide), set by laserArena.js. */
+.arena-screen ::deep .arena-code {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    background: #17171c;
+    color: #fff;
+}
+
+.arena-screen ::deep .arena-code.is-full {
+    grid-template-columns: calc(860 * var(--u)) minmax(0, 1fr);
+}
+
+.arena-screen ::deep .arena-code.is-full.is-tall {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.arena-screen ::deep .arena-code-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: calc(50 * var(--u)) calc(50 * var(--u)) 0;
+}
+
+/* Everything else on the screen is kept to one line. */
+.arena-screen ::deep .arena-code-title,
+.arena-screen ::deep .arena-code-result {
+    white-space: normal;
+}
+
+.arena-screen ::deep .arena-code-title {
+    font-size: calc(172 * var(--u));
+    line-height: .96;
+    letter-spacing: -.02em;
+}
+
+.arena-screen ::deep .is-tall .arena-code-title {
+    font-size: calc(140 * var(--u));
+}
+
+.arena-screen ::deep .arena-code-time {
+    margin-top: .8em;
+    font-family: 'Arena Text', sans-serif;
+    font-size: calc(48 * var(--u));
+}
+
+.arena-screen ::deep .arena-code-result {
+    margin: auto calc(-50 * var(--u)) 0;
+    padding: calc(44 * var(--u)) calc(50 * var(--u));
+    font-size: calc(96 * var(--u));
+    overflow-wrap: anywhere;
+}
+
+.arena-screen ::deep .is-tall .arena-code-result {
+    margin-top: calc(50 * var(--u));
+}
+
+.arena-screen ::deep .arena-code-image {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    min-height: 0;
+    background: #fff;
+}
+
+.arena-screen ::deep .arena-code-image img {
+    display: block;
+    width: calc(980 * var(--u));
+    image-rendering: pixelated;
+}
+
+.arena-screen ::deep .arena-code.is-side {
+    left: auto;
+    width: calc(520 * var(--u));
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: calc(40 * var(--u));
+    padding: calc(40 * var(--u));
+}
+
+.arena-screen ::deep .arena-code.is-side .arena-code-image {
+    order: -1;
+}
+
+.arena-screen ::deep .arena-code.is-side .arena-code-text {
+    padding: 0;
+}
+
+.arena-screen ::deep .arena-code.is-side .arena-code-title {
+    font-size: calc(76 * var(--u));
+    line-height: 1.02;
+}
+
+.arena-screen ::deep .arena-code.is-side .arena-code-time {
+    font-size: calc(42 * var(--u));
+}
+
+.arena-screen ::deep .arena-code.is-side .arena-code-image img {
+    width: calc(440 * var(--u));
+}
+
+.arena-screen ::deep .arena-code.is-side.is-tall {
+    inset: auto 0 0;
+    width: auto;
+    height: calc(500 * var(--u));
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.arena-screen ::deep .arena-code.is-side.is-tall .arena-code-image {
+    order: 0;
+}
+
+.arena-screen ::deep .arena-code.is-side.is-tall .arena-code-title {
+    font-size: calc(92 * var(--u));
+}
+
+.arena-screen ::deep .arena-code.is-side.is-tall .arena-code-image img {
+    width: calc(420 * var(--u));
+}
+
 .arena-screen ::deep .arena-stage {
     position: absolute;
     inset: 0;
