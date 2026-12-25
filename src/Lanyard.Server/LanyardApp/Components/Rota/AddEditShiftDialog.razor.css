@@ -9,42 +9,62 @@
 .shift-dialog-times {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    gap: 6px 12px;
+    margin-bottom: 14px;
+}
+
+/* The row spaces itself, so the paid hours sit right under the two times. */
+.shift-dialog .shift-dialog-times ::deep fluent-field,
+.shift-dialog .shift-dialog-staff ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
 }
 
 .shift-dialog-hint {
-    margin-top: -4px;
+    grid-column: 1 / -1;
     font-size: 0.8rem;
     color: var(--colorNeutralForeground3);
 }
 
-.shift-dialog-actions {
+/* Suggest staff sits beside the dropdown, level with its box; on a phone it goes underneath. */
+.shift-dialog-staff {
     display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-    flex-wrap: wrap;
-    width: 100%;
+    align-items: flex-end;
+    gap: 8px;
+    margin-bottom: 14px;
 }
 
-/* Remove sits on its own at the far left so it's never the button a quick "Save" lands on. */
-.shift-dialog-actions ::deep .shift-dialog-delete {
-    margin-right: auto;
+.shift-dialog-staff-field {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.shift-dialog-staff > ::deep fluent-button {
+    flex: 0 0 auto;
+    min-height: 36px;
+}
+
+@media (max-width: 767.98px) {
+    .shift-dialog-staff {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .shift-dialog-staff > ::deep fluent-button {
+        min-height: 44px;
+    }
+}
+
+.shift-dialog-error {
+    margin-top: -18px;
+    font-size: 0.8rem;
+    color: var(--colorPaletteRedForeground1);
 }
 
 .shift-dialog-suggest {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
     gap: 10px;
-}
-
-.shift-dialog-suggest > ::deep * {
-    align-self: stretch;
-}
-
-.shift-dialog-suggest > ::deep fluent-button {
-    align-self: flex-start;
 }
 
 .shift-dialog-young-list {

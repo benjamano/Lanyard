@@ -9,7 +9,6 @@
 // URL is only released once neither the app nor the dialog can still be showing it.
 window.lanyardDemoBranding = (() => {
     const storageKey = 'lanyard:demo-branding';
-    const promptKey = 'lanyard:demo-branding-prompt-dismissed';
     const maxFileBytes = 5 * 1024 * 1024;
     const maxLogoSide = 384;
 
@@ -160,18 +159,29 @@ window.lanyardDemoBranding = (() => {
     };
 
     // The tab's favicon follows the saved logo, and goes back to Lanyard's own without one.
+    // The page has more than one icon link (an SVG and a PNG fallback), and the browser may pick
+    // any of them, so the logo goes into every one; each gets its own href and type back afterwards.
     const applyFavicon = async () => {
-        const link = document.querySelector('link[rel="icon"]');
+        const links = [...document.querySelectorAll('link[rel="icon"]')];
 
-        if (!link) {
+        if (links.length === 0) {
             return;
         }
 
         if (originalFavicon === null) {
-            originalFavicon = link.getAttribute('href');
+            originalFavicon = links.map(link => ({ link, href: link.getAttribute('href'), type: link.getAttribute('type') }));
         }
 
-        link.setAttribute('href', saved.dataUrl ? await makeIcon(saved.dataUrl, 64, false) : originalFavicon);
+        const icon = saved.dataUrl ? await makeIcon(saved.dataUrl, 64, false) : null;
+
+        for (const original of originalFavicon) {
+            original.link.setAttribute('href', icon ?? original.href);
+            if (icon) {
+                original.link.setAttribute('type', 'image/png');
+            } else if (original.type) {
+                original.link.setAttribute('type', original.type);
+            }
+        }
     };
 
     return {
@@ -308,8 +318,5 @@ window.lanyardDemoBranding = (() => {
 
             return { name: body.name || null, color, logoUrl, site: body.site || null };
         },
-
-        promptDismissed: () => tryStorage(() => localStorage.getItem(promptKey) === '1') === true,
-        dismissPrompt: () => { tryStorage(() => localStorage.setItem(promptKey, '1')); },
     };
 })();

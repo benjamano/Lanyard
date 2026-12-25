@@ -19,6 +19,7 @@ public class SchedulingSettingsService(IDbContextFactory<ApplicationDbContext> f
 
             CompanySchedulingSettings? settings = await ctx.CompanySchedulingSettings
                 .AsNoTracking()
+                .TagWith("Company scheduling settings, for the rota and scheduling pages")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == companyId);
 
@@ -49,6 +50,8 @@ public class SchedulingSettingsService(IDbContextFactory<ApplicationDbContext> f
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             CompanySchedulingSettings? existing = await ctx.CompanySchedulingSettings
+                .TagWith("Existing company scheduling settings row, to update on save")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == settings.CompanyId);
 
             if (existing is null)

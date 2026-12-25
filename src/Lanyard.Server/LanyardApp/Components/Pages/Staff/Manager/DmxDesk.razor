@@ -16,12 +16,22 @@
 @inject IDmxSceneService _dmxSceneService
 @inject IJSRuntime JS
 
-<PageTitle>DMX Desk</PageTitle>
+<PageTitle>DMX desk</PageTitle>
 
 <DmxSurface>
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Title>DMX desk</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Dmx" />
+            </Actions>
+        </LyPageHeader>
+    }
+
     <div class="dmx-toolbar" role="toolbar" aria-label="DMX desk">
         <div class="dmx-toolbar-kiosk">
-            <ClientSelector InitialClientId="@initialClientId" OnClientSelected="SetSelectedClientAsync" />
+            <ClientSelector InitialClientId="@initialClientId" OnClientSelected="SetSelectedClientAsync" OnClientsLoaded="@(count => kioskCount = count)" />
         </div>
 
         <div class="dmx-segmented" role="radiogroup" aria-label="Output">
@@ -73,7 +83,10 @@
             <span class="dmx-toolbar-label">Fixtures</span>
         </FluentButton>
 
-        <HelpButton AreaKey="@HelpRegistry.Dmx" Compact="true" />
+        @if (!Look.IsNew)
+        {
+            <HelpButton AreaKey="@HelpRegistry.Dmx" Compact="true" />
+        }
     </div>
 
     @if (state.OutputState.IsBlackout)
@@ -106,10 +119,19 @@
             <div class="dmx-main-content">
             @if (NoClient)
             {
-                <div class="dmx-empty">
-                    <FluentText Weight="TextWeight.Semibold">Choose a kiosk</FluentText>
-                    <FluentText>Pick the kiosk whose lights you want to control. Kiosks that are off show as offline: you can still set up their fixtures and scenes.</FluentText>
-                </div>
+                @if (Look.IsNew)
+                {
+                    @if (kioskCount is int count)
+                    {
+                        <LyEmptyState Icon="monitor" Title="@(count == 0 ? "No kiosks yet" : "Choose a kiosk")" />
+                    }
+                }
+                else
+                {
+                    <div class="dmx-empty">
+                        <FluentText Weight="TextWeight.Semibold">Choose a kiosk</FluentText>
+                    </div>
+                }
             }
             else if (tab == DeskTab.Channels)
             {
@@ -133,6 +155,9 @@
 </DmxSurface>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [SupplyParameterFromQuery(Name = "client")]
     public Guid? ClientQuery { get; set; }
 
@@ -153,6 +178,9 @@
     private int _renderPending;
 
     private bool NoClient => state.ClientId == null;
+
+    // Null until the kiosk list has loaded, so the preview doesn't say "Choose a kiosk" too early.
+    private int? kioskCount;
 
     private string MasterPercent => $"{Math.Round(state.OutputState.GrandMaster / 2.55)}%";
 
@@ -258,12 +286,12 @@
         {
             DialogResult result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
             {
-                options.Header.Title = "Send your changes?";
+                options.Header.Title = "Unsent changes";
                 options.Width = "min(450px, calc(100vw - 32px))";
                 options.Modal = true;
-                options.Parameters.Add(nameof(ConfirmationDialog.Message), "The lights haven't seen the changes you made in Blind. Going Live sends them now. To go Live without them, press Discard changes first.");
-                options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Send and go Live");
-                options.Parameters.Add(nameof(ConfirmationDialog.CancelText), "Stay Blind");
+                options.Parameters.Add(nameof(ConfirmationDialog.Message), "Going live sends the changes you made in Blind to the lights.");
+                options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Send");
+                options.Parameters.Add(nameof(ConfirmationDialog.CancelText), "Cancel");
             });
 
             if (result.Cancelled)

@@ -12,16 +12,46 @@
 <PageTitle>Checklists</PageTitle>
 
 <div class="my-checklists">
-    <div class="my-checklists-header">
-        <div class="my-checklists-heading">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Today's checklists</FluentText>
-            @if (day is not null)
-            {
-                <FluentText Class="my-checklists-sub">@day.LocationName · @day.VenueDate.ToString("dddd d MMMM", RotaFormat.Uk)</FluentText>
-            }
+    @if (Look.IsNew)
+    {
+        <LyPageHeader Summary="@(day is null ? null : $"{day.LocationName}, {day.VenueDate.ToString("dddd d MMMM", RotaFormat.Uk)}")">
+            <Title>Today's checklists</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Checklists" />
+            </Actions>
+        </LyPageHeader>
+
+        @if (day is { Runs.Count: > 0 })
+        {
+            @* A ring round the λ fills as checklists are finished; when the last one is done it closes
+               and the λ settles once. *@
+            <div class="checklists-progress @(AllDone ? "is-done" : null) @(justFinished ? "just-finished" : null)">
+                <span class="checklists-ring" aria-hidden="true">
+                    <svg viewBox="0 0 44 44">
+                        <circle class="checklists-ring-track" cx="22" cy="22" r="20" />
+                        <circle class="checklists-ring-bar" cx="22" cy="22" r="20" style="@($"stroke-dashoffset: {RingOffset.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)};")" />
+                    </svg>
+                    <span class="checklists-ring-mark"><LyMark /></span>
+                </span>
+                <span class="checklists-progress-text">
+                    @(AllDone ? $"All {day.Runs.Count} done today" : $"{DoneRuns} of {day.Runs.Count} done today")
+                </span>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="my-checklists-header">
+            <div class="my-checklists-heading">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Today's checklists</FluentText>
+                @if (day is not null)
+                {
+                    <FluentText Class="my-checklists-sub">@day.LocationName, @day.VenueDate.ToString("dddd d MMMM", RotaFormat.Uk)</FluentText>
+                }
+            </div>
+            <HelpButton AreaKey="@HelpRegistry.Checklists" />
         </div>
-        <HelpButton AreaKey="@HelpRegistry.Checklists" />
-    </div>
+    }
 
     <div class="my-checklists-live" role="status" aria-live="polite">@announcement</div>
 
@@ -36,26 +66,40 @@
             <FluentText>Loading...</FluentText>
         </FluentStack>
     }
+    else if (day.Runs.Count == 0 && Look.IsNew)
+    {
+        <LyCard>
+            <LyEmptyState Icon="list-checks" Title="@($"No checklists at {day.LocationName} today")" />
+        </LyCard>
+    }
     else if (day.Runs.Count == 0)
     {
         <FluentCard Height="auto">
-            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
-                <FluentText Weight="TextWeight.Semibold">No checklists today</FluentText>
-                <FluentText>There's nothing to tick off at @day.LocationName today.</FluentText>
-            </FluentStack>
+            <FluentText>No checklists at @day.LocationName today</FluentText>
         </FluentCard>
     }
     else
     {
-        @foreach (ChecklistRunView run in day.Runs)
-        {
-            <ChecklistRunCard @key="run.RunId" Run="@run" CurrentUserId="@userId" Interactive="true" CanUndoAnyone="@canUndoAnyone"
-                              OnTick="@TickAsync" OnUndo="@UndoAsync" />
-        }
+        <div class="my-checklists-runs">
+            @foreach (ChecklistRunView run in day.Runs)
+            {
+                <ChecklistRunCard @key="run.RunId" Run="@run" CurrentUserId="@userId" Interactive="true" CanUndoAnyone="@canUndoAnyone"
+                                  OnTick="@TickAsync" OnUndo="@UndoAsync" />
+            }
+        </div>
     }
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private const double RingLength = 2 * Math.PI * 20;
+    private bool justFinished;
+
+    private int DoneRuns => day?.Runs.Count(x => x.Status == ChecklistRunStatus.Complete) ?? 0;
+    private bool AllDone => day is { Runs.Count: > 0 } && DoneRuns == day.Runs.Count;
+    private double RingOffset => day is { Runs.Count: > 0 } ? RingLength * (1 - (double)DoneRuns / day.Runs.Count) : RingLength;
+
     private LocationScope? scope;
     private string? userId;
     private ChecklistDayView? day;
@@ -119,7 +163,14 @@
             announcement = $"{tick.Item.Title} ticked.";
         }
 
+        bool wasDone = AllDone;
         await LoadAsync();
+        justFinished = !wasDone && AllDone;
+
+        if (justFinished)
+        {
+            announcement = $"{announcement} That's every checklist done for today.";
+        }
     }
 
     private async Task UndoAsync(ChecklistTickView tick)
@@ -141,6 +192,7 @@
             announcement = "Tick taken back.";
         }
 
+        justFinished = false;
         await LoadAsync();
     }
 }

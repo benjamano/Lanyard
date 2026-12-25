@@ -1,69 +1,70 @@
-﻿@* The signed-in staff home screen. Rendered by Pages/Staff/Home/Home.razor, which shows the public
-   homepage instead to anyone who isn't signed in. *@
+@* The signed-in staff home screen. Rendered by Pages/Staff/Home/Home.razor, which shows the public
+   homepage instead to anyone who isn't signed in. Someone with a home-screen dashboard gets that;
+   managers and admins get today at their location (HomeManager), and staff get their own day
+   (HomeStaff). *@
 
-@using Lanyard.App.Components.Layout.Staff
-@using Lanyard.App.Components.Training
+@using Lanyard.App.Components.Layout.Staff.Shell
 @using Lanyard.App.Components.Dashboards
+@using Lanyard.Infrastructure.DTO.Scheduling
 @using Lanyard.Application.Services.Authentication
-@using Microsoft.AspNetCore.Authorization
+@implements IDisposable
 
 @inject ISecurityService _securityService
 @inject IDashboardService _dashboardService
 @inject ILogger<StaffHome> _logger
-@inject ICompanyFeatureService _companyFeatureService
+@inject ShellNavState _shell
+@inject AuthenticationStateProvider _authentication
+@inject Lanyard.App.Services.IPrerenderHandoff _handoff
 
-<PageTitle>Staff Home</PageTitle>
+<PageTitle>Staff home</PageTitle>
 
 @if (_homeScreenDashboard is not null)
 {
-    <div class="mx-3">
-        @if (_homeScreenWidgets.Count > 0)
-        {
-            <DashboardGrid Widgets="_homeScreenWidgets" CompanyId="_homeScreenDashboard?.CompanyId" RowHeight="_homeScreenDashboard!.RowHeight" PreviewMode="true" />
-        }
-        else
-        {
-            <FluentCard Appearance="CardAppearance.Filled">
-                <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">
-                        Your home screen dashboard has no widgets yet
-                    </FluentText>
-                    <FluentText>
-                        "@_homeScreenDashboard.Name" is set as
-                        @(HomeScreenIsOrganisationDefault ? "everyone's home screen" : "your home screen"),
+    @if (_homeScreenWidgets.Count > 0)
+    {
+        <DashboardGrid Widgets="_homeScreenWidgets" CompanyId="_homeScreenDashboard?.CompanyId" RowHeight="_homeScreenDashboard!.RowHeight" PreviewMode="true" />
+    }
+    else
+    {
+        <div class="ly-container">
+            <LyCard>
+                <LyEmptyState Icon="layout-dashboard" Title="Your home screen dashboard has no widgets yet">
+                    <Description>
+                        “@_homeScreenDashboard.Name” is set as @(HomeScreenIsOrganisationDefault ? "everyone's home screen" : "your home screen"),
                         but nothing has been added to it.
-                    </FluentText>
-                    <FluentLink Href="/account/manage">
-                        Change your home screen
-                    </FluentLink>
-                </FluentStack>
-            </FluentCard>
-        }
-    </div>
+                    </Description>
+                    <Actions>
+                        <LyButton Href="/account/manage" Icon="settings">Change your home screen</LyButton>
+                    </Actions>
+                </LyEmptyState>
+            </LyCard>
+        </div>
+    }
 }
 else
 {
-<div class="mx-3">
-    <FluentGrid AdaptiveRendering="true" Spacing="2">
-        <FluentGridItem HiddenWhen="@GridItemHidden.SmAndUp" Sm="12" Xs="12">
-            <FluentCard Appearance="@CardAppearance.Outline" Padding="@Padding.Top0" Height="100%">
-                <CompanyLogo Url="@CompanyLogoUrl" />
-            </FluentCard>
-            @* <FluentDivider /> *@
-        </FluentGridItem>
-        <FluentGridItem Lg="4" Md="6" Sm="12" Xs="12">
-            <GreetingCard />
-        </FluentGridItem>
-            @if (_showTraining)
+    <div class="ly-container">
+        @if (_scope is { IsAdmin: true } or { IsManager: true })
+        {
+            <HomeManager Scope="_scope" UserId="@_userId" NowUtc="_nowUtc" DateText="@DateText" Season="_shell.Season" />
+        }
+        else if (_scope is not null)
+        {
+            <HomeStaff Scope="_scope" UserId="@_userId" UserName="@_userName" NowUtc="_nowUtc" DateText="@DateText" Season="_shell.Season" />
+        }
+        else if (_failed)
+        {
+            @if (_scopeError is not null)
             {
-                <FluentGridItem Lg="4" Md="6" Sm="12" Xs="12">
-                    <OutstandingTrainingCard />
-                </FluentGridItem>
+                <LyAlert Tone="LyTone.Danger" Title="@_scopeError">
+                    <LyButton Size="LySize.Small" Href="/logout?returnUrl=/">Sign in again</LyButton>
+                </LyAlert>
             }
-            <FluentGridItem Lg="4" Md="6" Sm="12" Xs="12" HiddenWhen="GridItemHidden.MdAndDown">
-                <DigitalClock />
-            </FluentGridItem>
-        </FluentGrid>
+            else
+            {
+                <LyAlert Tone="LyTone.Danger" Title="Home couldn't be loaded">Reload the page to try again.</LyAlert>
+            }
+        }
     </div>
 }
 
@@ -74,16 +75,14 @@ else
 
     // This page prerenders, then initialises again on the interactive circuit. Everything the
     // prerender pass resolved that is cheap to serialise is carried across so the interactive pass
-    // skips the scope, branding and home-screen-selection lookups. The Dashboard itself is not
-    // persisted - its widgets hold a back-reference to it, so the graph is cyclic - only its id is,
-    // and that one query is repeated. Initialized is only set once both lookups succeeded, so a
-    // failed prerender-time lookup is retried on the interactive pass rather than persisted.
+    // skips the home-screen-selection lookup. The Dashboard itself is not persisted - its widgets
+    // hold a back-reference to it, so the graph is cyclic - only its id is. It is handed over in the
+    // server's memory instead (Drawn), and only looked up again when that has gone. Initialized is
+    // only set once the lookup succeeded, so a failed prerender-time lookup is retried on the
+    // interactive pass rather than persisted.
     // SkipLastSnapshot: after a circuit pause/resume the page re-resolves everything fresh.
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool Initialized { get; set; }
-
-    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
-    public string? CompanyLogoUrl { get; set; }
 
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public Guid? HomeScreenDashboardId { get; set; }
@@ -94,26 +93,153 @@ else
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool HomeScreenIsOrganisationDefault { get; set; }
 
-    // Not persisted: it's one cached lookup, and a stale prerender value would show a module the
-    // company has just lost.
-    private bool _showTraining;
+    // What the first HTML was drawn from, so Home doesn't go blank as the page goes live.
+    private sealed record Drawn(Dashboard? Dashboard, string UserName, string UserId, LocationScope? Scope);
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? DrawnKey { get; set; }
+
+    private LocationScope? _scope;
+    private string _userId = string.Empty;
+    private string _userName = string.Empty;
+    private bool _failed;
+    private string? _scopeError;
+    private DateTime _nowUtc = DateTime.UtcNow;
+    private PeriodicTimer? _clockTimer;
+    private CancellationTokenSource? _clockCancellation;
+
+    private string DateText
+    {
+        get
+        {
+            DateTime now = RotaTime.ToVenueLocal(_nowUtc);
+
+            return (_shell.Season, now.Month, now.Day) switch
+            {
+                (SeasonalTheme.Christmas, 12, 24) => "Christmas Eve",
+                (SeasonalTheme.Christmas, 12, 25) => "Christmas Day",
+                (SeasonalTheme.NewYear, 12, 31) => "New Year's Eve",
+                (SeasonalTheme.NewYear, 1, 1) => "New Year's Day",
+                _ => now.ToString("dddd d MMMM", RotaFormat.Uk)
+            };
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
-        _showTraining = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.Training);
+        _shell.Changed += OnShellChanged;
+
+        ClaimsPrincipal user = (await _authentication.GetAuthenticationStateAsync()).User;
+
+        if (_handoff.Take<Drawn>(user, DrawnKey) is Drawn drawn)
+        {
+            if (drawn.Dashboard is not null)
+            {
+                Show(drawn.Dashboard);
+                return;
+            }
+
+            _userName = drawn.UserName;
+            _userId = drawn.UserId;
+            _scope = drawn.Scope;
+            StartClock();
+            return;
+        }
 
         if (Initialized)
         {
             await LoadHomeScreenDashboardWidgetsAsync();
+        }
+        else
+        {
+            Initialized = await LoadHomeScreenDashboardAsync();
+        }
+
+        if (_homeScreenDashboard is null)
+        {
+            await LoadPersonAsync();
+            StartClock();
+        }
+
+        // Only a complete Home is handed over: anything that failed to load is tried again once live.
+        bool isComplete = HomeScreenDashboardId is null
+            ? !_failed && _userName.Length > 0
+            : _homeScreenDashboard is not null;
+
+        if (!RendererInfo.IsInteractive && Initialized && isComplete)
+        {
+            DrawnKey = _handoff.Leave(user, new Drawn(_homeScreenDashboard, _userName, _userId, _scope));
+        }
+    }
+
+    private async Task LoadPersonAsync()
+    {
+        _userName = await _securityService.GetCurrentUserName() ?? string.Empty;
+        Result<string> userId = await _securityService.GetCurrentUserIdAsync();
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+
+        if (!userId.IsSuccess || string.IsNullOrEmpty(userId.Data) || !scope.IsSuccess || scope.Data is null)
+        {
+            _logger.LogWarning("Failed to work out who is looking at Home: {Error}", userId.Error ?? scope.Error);
+            _failed = true;
+            _scopeError = userId.IsSuccess ? scope.Error : null;
             return;
         }
 
-        Task<bool> logoTask = GetCurrentCompanyLogoUrlAsync();
-        Task<bool> homeScreenTask = LoadHomeScreenDashboardAsync();
+        _userId = userId.Data;
+        _scope = scope.Data;
+    }
 
-        bool[] results = await Task.WhenAll(logoTask, homeScreenTask);
+    // Home moves on by the minute: the line for the time, "you start in", what's late.
+    private void StartClock()
+    {
+        if (_clockTimer is not null)
+        {
+            return;
+        }
 
-        Initialized = results.All(x => x);
+        _clockCancellation = new CancellationTokenSource();
+        _clockTimer = new PeriodicTimer(UntilNextMinute());
+        CancellationToken token = _clockCancellation.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (await _clockTimer.WaitForNextTickAsync(token))
+                {
+                    DateTime now = DateTime.UtcNow;
+                    _clockTimer.Period = UntilNextMinute();
+
+                    if (now.Minute == _nowUtc.Minute && now.Hour == _nowUtc.Hour)
+                    {
+                        continue;
+                    }
+
+                    _nowUtc = now;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected when the component is disposed.
+            }
+        });
+    }
+
+    // Just after the minute turns, so the date changes at midnight along with the decorations.
+    private static TimeSpan UntilNextMinute() =>
+        TimeSpan.FromMilliseconds(60_050 - DateTime.UtcNow.TimeOfDay.TotalMilliseconds % 60_000);
+
+    // The counts and links come from the navigation, which fills in after this page.
+    private void OnShellChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        _shell.Changed -= OnShellChanged;
+        _clockCancellation?.Cancel();
+        _clockTimer?.Dispose();
+        _clockCancellation?.Dispose();
     }
 
     // Fired here rather than in OnInitializedAsync so the user sees it exactly once - that method
@@ -176,32 +302,13 @@ else
             return;
         }
 
+        Show(dashboard);
+    }
+
+    private void Show(Dashboard dashboard)
+    {
         // GetDashboardAsync already excludes soft-deleted widgets; the filter is kept as a guard.
         _homeScreenWidgets = dashboard.Widgets.Where(x => x.IsActive).ToList();
         _homeScreenDashboard = dashboard;
-    }
-
-    private async Task<bool> GetCurrentCompanyLogoUrlAsync()
-    {
-        Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
-
-        if (!scopeResult.Success || scopeResult.Data is not { CompanyId: int companyId })
-        {
-            _logger.LogWarning("Failed to resolve the current location scope for the home page logo: {Error}", scopeResult.Error);
-            return false;
-        }
-
-        Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
-
-        if (!branding.Success || branding.Data is null)
-        {
-            _logger.LogWarning("Failed to get company branding for company {CompanyId}: {Error}", companyId, branding.Error);
-            return false;
-        }
-
-        CompanyLogoUrl = branding.Data.LogoFileId is Guid logoFileId
-            ? $"/api/companies/{companyId}/logo?v={logoFileId:N}"
-            : null;
-        return true;
     }
 }

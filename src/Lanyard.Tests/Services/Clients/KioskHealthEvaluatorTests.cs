@@ -134,7 +134,7 @@ public class KioskHealthEvaluatorTests
     {
         KioskHealthView view = Evaluate(Snapshot(TimeSpan.Zero, s => { s.PacketCaptureConfigured = true; s.PacketCaptureRunning = false; }));
 
-        CollectionAssert.Contains(view.Reasons.ToList(), "Zone scoreboard capture stopped");
+        CollectionAssert.Contains(view.Reasons.ToList(), "Laser tag capture stopped");
     }
 
     [TestMethod]

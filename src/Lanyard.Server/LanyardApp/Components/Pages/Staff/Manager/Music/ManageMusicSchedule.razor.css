@@ -44,3 +44,47 @@
 .music-schedule ::deep .music-schedule-muted {
     color: var(--colorNeutralForeground3);
 }
+
+/* Preview look (Lanyard UI) -------------------------------------------------------------------- */
+
+.ms-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.ms-loading {
+    height: 160px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface-sunken);
+}
+
+.ms-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    font-weight: 540;
+}
+
+.ms-kiosks {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0 0;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+/* Beside the header's buttons; on a phone, the whole width above them. */
+.ms-location { width: 220px; }
+
+@media (max-width: 767.98px) {
+    .ms-location {
+        order: -1;
+        flex: 1 0 100%;
+        width: 100%;
+    }
+}

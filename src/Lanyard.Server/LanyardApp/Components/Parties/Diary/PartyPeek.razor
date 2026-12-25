@@ -1,0 +1,203 @@
+@* One party, opened from the diary without leaving it: where it is, who to ring, what's owed. *@
+
+@inject IPartyBookingService _partyBookingService
+
+<PartyPanel Title="@Item.Title" Subtitle="@Subtitle" OnClose="@OnClose">
+    <ChildContent>
+        @if (_error is not null)
+        {
+            <LyAlert Tone="LyTone.Danger">@_error</LyAlert>
+        }
+        else if (_party is null)
+        {
+            <LySkeleton Shape="LySkeletonShape.Lines" Count="6" />
+        }
+        else
+        {
+            @if (_party.Status == PartyBookingStatus.Cancelled)
+            {
+                <div class="pk-badges"><LyBadge Tone="LyTone.Danger">Cancelled</LyBadge></div>
+            }
+            else if (_party.ExternalIsProvisional)
+            {
+                <div class="pk-badges"><LyBadge Tone="LyTone.Warning">Provisional</LyBadge></div>
+            }
+
+            @if (_party.AllergyNotes is not null)
+            {
+                <div class="pk-allergy">
+                    <LyIcon Name="triangle-exclamation-point" Size="16" />
+                    <span><b>Allergies</b> @_party.AllergyNotes</span>
+                </div>
+            }
+
+            @if (Rooms.Count > 0 && _party.Status == PartyBookingStatus.Booked)
+            {
+                <h3>Room</h3>
+                <PartyRoomPicker Rooms="@Rooms" Items="@Items" StartUtc="@_party.StartUtc" EndUtc="@_party.EndUtc" Except="@_party.Id"
+                                 Value="@_party.Room" Disabled="@_busy" ValueChanged="@SetRoomAsync" />
+            }
+
+            <dl class="pk-facts">
+                @if (Rooms.Count == 0 && _party.Room is string room)
+                {
+                    <dt>Room</dt>
+                    <dd>@room</dd>
+                }
+                <dt>Guests</dt>
+                <dd>@Item.Headcount().Replace(" · ", ", ")</dd>
+                @if (!_party.IsPrivateHire)
+                {
+                    <dt>Food</dt>
+                    <dd>@_party.MenuType.Label()@(_party.EatTimeUtc is DateTime eat ? $" at {RotaFormat.LocalTime(eat)}" : null)</dd>
+                }
+                @if (_party.LaserTagTimeUtc is DateTime laser)
+                {
+                    <dt>Laser tag</dt>
+                    <dd>@RotaFormat.LocalTime(laser)</dd>
+                }
+                <dt>Host</dt>
+                <dd>@(_party.PartyHost?.GetName() ?? "Not set")</dd>
+                <dt>Payment</dt>
+                <dd>@Payment(_party)</dd>
+                <dt>Contact</dt>
+                <dd>
+                    @_party.ContactName
+                    @if (_party.ContactPhone.Length > 0)
+                    {
+                        <a href="tel:@_party.ContactPhone.Replace(" ", "")">@_party.ContactPhone</a>
+                    }
+                </dd>
+                @if (_party.IsImported)
+                {
+                    <dt>Source</dt>
+                    <dd>Just Step Online@(_party.ExternalRef is string reference ? $", {reference}" : null)</dd>
+                }
+                @if (_party.Notes is not null)
+                {
+                    <dt>Notes</dt>
+                    <dd class="pk-notes">@_party.Notes</dd>
+                }
+            </dl>
+        }
+    </ChildContent>
+    <Footer>
+        <LyButton Variant="LyVariant.Primary" Href="@Item.Href">Open party</LyButton>
+        @if (_party is { Status: PartyBookingStatus.Booked })
+        {
+            @if (_party.PaymentStatus != PartyPaymentStatus.PaidInFull)
+            {
+                <LyButton Loading="@_busy" OnClick="@MarkPaidAsync">Mark paid in full</LyButton>
+            }
+            @if (!_party.IsPrivateHire)
+            {
+                <LyButton Icon="file-text" Href="@($"/api/parties/{_party.Id}/documents/pack")" target="_blank">Print</LyButton>
+            }
+        }
+    </Footer>
+</PartyPanel>
+
+@code {
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public WhatsOnItem Item { get; set; } = default!;
+
+    /// <summary>Everything on that day, to say which rooms are free.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<WhatsOnItem> Items { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> Rooms { get; set; } = [];
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>The party was changed here, so the diary needs loading again.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private PartyBooking? _party;
+    private Guid _loaded;
+    private string? _error;
+    private bool _busy;
+
+    private string Subtitle => Item.Subtitle is null ? Item.TimeRange() : $"{Item.TimeRange()}, {Item.Subtitle}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == Item.Id)
+        {
+            return;
+        }
+
+        _loaded = Item.Id;
+        _party = null;
+        _error = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Guid id = Item.Id;
+        Result<PartyBooking> result = await _partyBookingService.GetBookingAsync(Scope, id);
+
+        // Another party was picked while this one was on its way.
+        if (id != Item.Id)
+        {
+            return;
+        }
+
+        _error = result.IsSuccess ? null : result.Error;
+        _party = result.Data;
+    }
+
+    private static string Payment(PartyBooking party)
+    {
+        if (party.PaymentStatus == PartyPaymentStatus.PaidInFull)
+        {
+            return "Paid in full";
+        }
+
+        string deposit = party.DepositPaidUtc is null ? "Unpaid"
+            : party.DepositAmount is decimal amount ? $"{PartyDiaryText.Money(amount)} deposit paid" : "Deposit paid";
+
+        return party.BalanceDue is decimal due ? $"{deposit}, {PartyDiaryText.Money(due)} to pay" : deposit;
+    }
+
+    private Task SetRoomAsync(string? room) =>
+        RunAsync(userId => _partyBookingService.SetRoomAsync(Scope, _party!.Id, room, userId), room is null ? "Room cleared." : $"Moved to {room}.");
+
+    private Task MarkPaidAsync() =>
+        RunAsync(userId => _partyBookingService.SetBalancePaidAsync(Scope, _party!.Id, true, userId), "Marked as paid in full.");
+
+    private async Task RunAsync(Func<string, Task<Result<PartyBooking>>> action, string success)
+    {
+        if (_party is null || _busy)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+            if (!actingUser.IsSuccess || actingUser.Data is null)
+            {
+                _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
+                return;
+            }
+
+            Result<PartyBooking> result = await action(actingUser.Data);
+
+            if (!result.IsSuccess)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save the change.");
+                return;
+            }
+
+            _toastService.ShowSuccess(success);
+            await LoadAsync();
+            await OnChanged.InvokeAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

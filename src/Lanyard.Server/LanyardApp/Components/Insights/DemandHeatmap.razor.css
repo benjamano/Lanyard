@@ -12,8 +12,8 @@
 .heat-1 { background: color-mix(in srgb, var(--colorBrandBackground) 14%, var(--colorNeutralBackground1)); }
 .heat-2 { background: color-mix(in srgb, var(--colorBrandBackground) 32%, var(--colorNeutralBackground1)); }
 .heat-3 { background: color-mix(in srgb, var(--colorBrandBackground) 52%, var(--colorNeutralBackground1)); }
-.heat-4 { background: color-mix(in srgb, var(--colorBrandBackground) 74%, var(--colorNeutralBackground1)); color: var(--colorNeutralForegroundOnBrand); }
-.heat-5 { background: var(--colorBrandBackground); color: var(--colorNeutralForegroundOnBrand); }
+.heat-4 { background: color-mix(in srgb, var(--colorBrandBackground) 84%, var(--colorNeutralBackground1)); }
+.heat-5 { background: var(--colorBrandBackground); }
 
 /* ---- Grid (tablet and up) ---- */
 
@@ -82,8 +82,7 @@
 .heatmap-flag {
     position: absolute;
     top: 1px;
-    right: 3px;
-    font-size: 9px;
+    right: 2px;
     line-height: 1;
 }
 
@@ -209,4 +208,133 @@
     .heatmap-list {
         display: none;
     }
+}
+
+/* Last, so it beats the cells' own text colour. */
+.heat-4,
+.heat-5 {
+    color: var(--colorNeutralForegroundOnBrand);
+}
+
+.heatmap-cell.is-unclocked,
+.heatmap-hour-row.is-unclocked {
+    outline: 2px dashed var(--colorNeutralStroke1);
+    outline-offset: -2px;
+}
+
+/* ---- New look: shaded with the text colour, so the flags are the only colour in it ---- */
+
+.is-new .heat-0 { background: var(--ly-surface-sunken); }
+.is-new .heat-1 { background: color-mix(in srgb, var(--ly-text) 7%, var(--ly-surface)); }
+.is-new .heat-2 { background: color-mix(in srgb, var(--ly-text) 13%, var(--ly-surface)); }
+.is-new .heat-3 { background: color-mix(in srgb, var(--ly-text) 20%, var(--ly-surface)); }
+.is-new .heat-4 { background: color-mix(in srgb, var(--ly-text) 28%, var(--ly-surface)); }
+.is-new .heat-5 { background: color-mix(in srgb, var(--ly-text) 38%, var(--ly-surface)); }
+
+.is-new .heatmap-corner,
+.is-new .heatmap-hour,
+.is-new .heatmap-day,
+.is-new .heatmap-legend {
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.is-new .heatmap-day,
+.is-new .heatmap-legend {
+    color: var(--ly-text-2);
+}
+
+.is-new .heatmap-cell {
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text);
+    box-shadow: none;
+    outline: 0;
+}
+
+.is-new .heatmap-cell.is-closed {
+    border: 0;
+}
+
+.is-new .heatmap-flag {
+    top: 2px;
+    display: grid;
+}
+
+.is-new .heatmap-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.heatmap-day-button {
+    min-height: 44px;
+    padding: 0;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text-2);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+    cursor: pointer;
+}
+
+.heatmap-day-button[aria-pressed="true"] {
+    border-color: var(--ly-text);
+    background: var(--ly-text);
+    color: var(--ly-surface);
+}
+
+.is-new .heatmap-hours {
+    gap: 0;
+}
+
+.is-new .heatmap-hour-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: "label bar value";
+    align-items: center;
+    gap: 10px;
+    min-height: 34px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    font-size: var(--ly-text-sm);
+}
+
+.is-new .heatmap-hour-label {
+    font-weight: 400;
+    color: var(--ly-text-2);
+}
+
+.is-new .heatmap-bar-track {
+    border-radius: 0;
+    background: none;
+}
+
+.is-new .heatmap-bar {
+    border-radius: 0 4px 4px 0;
+    background: var(--ly-text);
+}
+
+.heatmap-hour-value {
+    grid-area: value;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.is-new .heatmap-legend {
+    gap: 6px;
+}
+
+.is-new .heatmap-legend-flag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 10px 0 0;
+}
+
+.is-new .heatmap-swatch + span:not(.heatmap-swatch) {
+    margin-right: 10px;
 }

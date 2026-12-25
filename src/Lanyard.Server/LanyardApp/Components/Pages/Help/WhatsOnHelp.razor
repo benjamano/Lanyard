@@ -6,13 +6,13 @@
 @using Lanyard.App.Components.Help.WhatsOn
 
 <HelpPage AreaKey="@HelpRegistry.WhatsOn">
-    <FluentTab Id="help-day" Header="Day View" IconStart="@(new Icons.Regular.Size16.CalendarDay())">
+    <LySection Id="help-day" Label="Day view" Icon="@(new Icons.Regular.Size16.CalendarDay())">
         <WhatsOnDayHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-week" Header="Week View" IconStart="@(new Icons.Regular.Size16.CalendarWorkWeek())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-week" Label="Week view" Icon="@(new Icons.Regular.Size16.CalendarWorkWeek())" Deferred="true">
         <WhatsOnWeekHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-staff" Header="Totals &amp; Staff" IconStart="@(new Icons.Regular.Size16.People())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-staff" Label="Totals &amp; staff" Icon="@(new Icons.Regular.Size16.People())" Deferred="true">
         <WhatsOnStaffHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

@@ -1,0 +1,94 @@
+@using Lanyard.App.Components.Dialogs
+
+@* Asks before leaving a page that has unsaved changes. Moving to another page in Lanyard opens a
+   "Leave without saving?" window; closing or reloading the tab gets the browser's own warning.
+   LySaveBar includes one for its Dirty state, so a page only adds this itself when what counts as
+   unsaved differs from what the bar shows (a new party has no Discard, but typing into it still counts). *@
+
+<NavigationLock OnBeforeInternalNavigation="@ConfirmLeaveAsync" ConfirmExternalNavigation="@Dirty" />
+
+@code {
+    // Also decides the browser's own warning on closing or reloading the tab, which can't wait for an
+    // async check.
+    [Parameter] public bool Dirty { get; set; }
+
+    // Read at the moment of leaving instead of Dirty, which is only as fresh as the last render. Pages
+    // that save (or delete) and then navigate in one go pass it, so the move they make themselves
+    // isn't questioned.
+    [Parameter] public Func<bool>? When { get; set; }
+
+    // As When, for a check that has to ask the browser (the text in a rich-text editor).
+    [Parameter] public Func<Task<bool>>? WhenAsync { get; set; }
+
+    [Parameter] public string Message { get; set; } = "You have changes that haven't been saved. They'll be lost if you leave this page.";
+
+    private bool _asking;
+    private bool _letNextThrough;
+
+    private async Task ConfirmLeaveAsync(LocationChangingContext context)
+    {
+        // The Undo toast settles what it holds when they move to another page. Not before this has
+        // an answer: if they stay, Undo stays with them.
+        using IDisposable deciding = _undoService.DecidingToLeave();
+
+        if (_letNextThrough)
+        {
+            _letNextThrough = false;
+            return;
+        }
+
+        // One window at a time: a second click while it's open waits for the answer to the first.
+        if (_asking)
+        {
+            context.PreventNavigation();
+            return;
+        }
+
+        bool dirty = WhenAsync is not null ? await WhenAsync() : When?.Invoke() ?? Dirty;
+
+        if (!dirty)
+        {
+            return;
+        }
+
+        _asking = true;
+        DialogResult result;
+
+        try
+        {
+            result = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+            {
+                options.Header.Title = "Leave without saving?";
+                options.Width = "450px";
+                options.Modal = true;
+                options.Parameters.Add(nameof(ConfirmationDialog.Message), Message);
+                options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Leave");
+                options.Parameters.Add(nameof(ConfirmationDialog.CancelText), "Stay");
+            });
+        }
+        finally
+        {
+            _asking = false;
+        }
+
+        bool leave = !result.Cancelled && result.Value is true;
+
+        if (!context.CancellationToken.IsCancellationRequested)
+        {
+            if (!leave)
+            {
+                context.PreventNavigation();
+            }
+
+            return;
+        }
+
+        // Another navigation started while the window was open, which cancels this one. Start it
+        // again if they chose to leave.
+        if (leave)
+        {
+            _letNextThrough = true;
+            _navigationManager.NavigateTo(context.TargetLocation);
+        }
+    }
+}

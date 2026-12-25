@@ -18,6 +18,38 @@
    automation rules and (later) staff. New ones arrive without a reload, and are read out by the
    live region below. *@
 <div class="ops-page">
+    @if (Look.IsNew)
+    {
+        <LyPageBar Name="Operations alerts" Count="@(_counts is null || _showHistory ? null : _counts.Open + _counts.Acknowledged)" CountLabel="open"
+                   Filtered="@(ActiveFilters.Count > 0)" HelpArea="@HelpRegistry.OperationsAlerts">
+            <Under>
+                <LySegmented TValue="bool" Options="@ViewOptions" Value="@_showHistory" ValueChanged="@ShowHistoryAsync" AriaLabel="Which alerts to show" />
+            </Under>
+            <View>
+                <LySelect TItem="FilterOption" Label="Type" Items="@TypeOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
+                          SelectedValue="@_type" SelectedValueChanged="@(v => SetFilterAsync(() => _type = v ?? Any))" />
+                <LySelect TItem="FilterOption" Label="Severity" Items="@SeverityOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
+                          SelectedValue="@_severity" SelectedValueChanged="@(v => SetFilterAsync(() => _severity = v ?? Any))" />
+                @if (_viewer?.Scope.IsAdmin == true && _locationOptions.Count > 2)
+                {
+                    <LySelect TItem="FilterOption" Label="Location" Items="@_locationOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
+                              SelectedValue="@_location" SelectedValueChanged="@(v => SetFilterAsync(() => _location = v ?? Any))" />
+                }
+            </View>
+        </LyPageBar>
+
+        @if (ActiveFilters.Count > 0)
+        {
+            <div class="ly-bar-chips">
+                @foreach ((string label, Action clear) in ActiveFilters)
+                {
+                    <button type="button" class="ly-bar-chip" @onclick="@(() => SetFilterAsync(clear))"><span class="ly-sr-only">Remove filter: </span>@label<LyIcon Name="x" Size="14" /></button>
+                }
+            </div>
+        }
+    }
+    else
+    {
     <div class="ops-header">
         <div class="ops-heading">
             <h1 class="ops-title">Operations alerts</h1>
@@ -28,9 +60,12 @@
         </div>
         <HelpButton AreaKey="@HelpRegistry.OperationsAlerts" />
     </div>
+    }
 
     <div class="visually-hidden" aria-live="polite" aria-atomic="true">@_announcement</div>
 
+    @if (!Look.IsNew)
+    {
     <div class="ops-toolbar">
         <div class="ops-views" role="group" aria-label="Which alerts to show">
             <FluentButton Appearance="@(_showHistory ? ButtonAppearance.Outline : ButtonAppearance.Primary)"
@@ -51,14 +86,30 @@
             }
         </div>
     </div>
+    }
 
     @if (_error is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
+        @if (Look.IsNew)
+        {
+            <LyLoadError Message="@_error" CanRetry="@(_viewer is not null)" OnRetry="@(() => LoadAsync())" />
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
+        }
     }
     else if (_items is null)
     {
-        <FluentProgressBar />
+        <LyLoading Card="true" Count="3">
+            <FluentProgressBar />
+        </LyLoading>
+    }
+    else if (_items.Count == 0 && Look.IsNew)
+    {
+        <LyCard role="status">
+            <LyEmptyState Icon="circle-check" Title="@EmptyTitle" />
+        </LyCard>
     }
     else if (_items.Count == 0)
     {
@@ -69,7 +120,19 @@
     }
     else
     {
-        <div class="ops-list">
+        @if (Look.IsNew)
+        {
+            <ul class="ly-rows" data-ly-flow>
+                @foreach (OperationsAlertView alert in _items)
+                {
+                    <OperationsAlertRow @key="alert.Id" Alert="alert" NowUtc="_now" Busy="_busyId == alert.Id" IsAdmin="@(_viewer?.Scope.IsAdmin == true)"
+                                        OnAcknowledge="AcknowledgeAsync" OnResolve="ResolveAsync" />
+                }
+            </ul>
+        }
+        else
+        {
+        <div class="ops-list" data-ly-flow>
             @foreach (OperationsAlertView alert in _items)
             {
                 <OperationsAlertCard @key="alert.Id" Alert="alert" NowUtc="_now" Busy="_busyId == alert.Id"
@@ -77,19 +140,65 @@
                                      OnAcknowledge="AcknowledgeAsync" OnResolve="ResolveAsync" />
             }
         </div>
+        }
 
         @if (_showHistory && _items.Count < _historyTotal)
         {
             <div class="ops-more">
-                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="LoadMoreHistoryAsync">
-                    Show more (@(_historyTotal - _items.Count) left)
-                </FluentButton>
+                @if (Look.IsNew)
+                {
+                    <LyButton OnClick="LoadMoreHistoryAsync">Show more (@(_historyTotal - _items.Count) left)</LyButton>
+                }
+                else
+                {
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="LoadMoreHistoryAsync">
+                        Show more (@(_historyTotal - _items.Count) left)
+                    </FluentButton>
+                }
             </div>
         }
     }
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> ViewOptions =
+        [(false, "Open", null), (true, "History", null)];
+
+    // The filters in use, each with what takes it off. On a phone the filters themselves are in a closed sheet.
+    private List<(string Label, Action Clear)> ActiveFilters
+    {
+        get
+        {
+            List<(string, Action)> active = [];
+
+            if (_type != Any)
+            {
+                active.Add((TypeOptions.First(x => x.Value == _type).Label, () => _type = Any));
+            }
+
+            if (_severity != Any)
+            {
+                active.Add((SeverityOptions.First(x => x.Value == _severity).Label, () => _severity = Any));
+            }
+
+            if (_location != Any)
+            {
+                active.Add((_locationOptions.First(x => x.Value == _location).Label, () => _location = Any));
+            }
+
+            return active;
+        }
+    }
+
+    private string EmptyTitle => (ActiveFilters.Count > 0, _showHistory) switch
+    {
+        (true, _) => "No alerts match the filters",
+        (_, true) => "No alerts were resolved in the last 90 days",
+        _ => "No open alerts"
+    };
+
     private record FilterOption(string Value, string Label);
 
     private const string Any = "";
@@ -128,6 +237,9 @@
     private string? _announcement;
     private Guid? _busyId;
     private DateTime _now;
+
+    // Counts the loads, so one that a later filter overtook doesn't replace the list.
+    private int _load;
 
     private RenderCoalescer? _eventRefresh;
     private PeriodicTimer? _clockTimer;
@@ -244,6 +356,7 @@
     private async Task LoadAsync(bool keepHistoryPages = false)
     {
         _now = _timeProvider.GetUtcNow().UtcDateTime;
+        int load = ++_load;
 
         Result<OperationsAlertCounts> counts = await _alerts.GetCountsAsync();
         _counts = counts.Data;
@@ -252,6 +365,11 @@
         {
             int pages = keepHistoryPages ? _historyPage + 1 : 1;
             Result<OperationsAlertHistoryPage> history = await _alerts.GetHistoryAsync(Query(), 0, pages * HistoryPageSize);
+
+            if (load != _load)
+            {
+                return;
+            }
 
             if (!history.IsSuccess || history.Data is null)
             {
@@ -267,6 +385,11 @@
         {
             Result<List<OperationsAlertView>> open = await _alerts.GetOpenAsync(Query());
 
+            if (load != _load)
+            {
+                return;
+            }
+
             if (!open.IsSuccess || open.Data is null)
             {
                 _error = open.Error ?? "Couldn't load alerts.";
@@ -281,7 +404,14 @@
 
     private async Task LoadMoreHistoryAsync()
     {
+        int load = _load;
         Result<OperationsAlertHistoryPage> next = await _alerts.GetHistoryAsync(Query(), _historyPage + 1, HistoryPageSize);
+
+        // The list was loaded again, for another filter perhaps.
+        if (load != _load)
+        {
+            return;
+        }
 
         if (next.IsSuccess && next.Data is not null)
         {
@@ -351,7 +481,7 @@
     {
         if (counts.Open + counts.Acknowledged == 0)
         {
-            return "All clear";
+            return "No open alerts";
         }
 
         List<string> parts = [$"{counts.Open} open"];

@@ -50,6 +50,7 @@ public sealed class ClientReleaseAdminService(
 
             Dictionary<string, int> counts = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Number of kiosk PCs per reported client version, for the releases overview")
                 .TagWithCallSite()
                 .Where(x => x.ReportedClientVersion != null)
                 .GroupBy(x => x.ReportedClientVersion!)
@@ -162,6 +163,7 @@ public sealed class ClientReleaseAdminService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             ClientRelease? release = await ctx.ClientReleases
+                .TagWith("Kiosk release by version, to apply a platform admin change to it")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Version == version, cancellationToken);
 

@@ -115,7 +115,7 @@
     justify-content: flex-end;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
     .timesheet-line {
         grid-template-columns: 1fr 1fr;
     }
@@ -129,4 +129,18 @@
     .timesheet-line-actions {
         justify-content: flex-start;
     }
+}
+
+/* New look: the list is TimesheetList. */
+html[data-look="new"] .timesheets-page {
+    gap: 0;
+    padding: 0;
+}
+
+.timesheets-check {
+    align-self: center;
+    color: var(--ly-warning);
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    white-space: nowrap;
 }

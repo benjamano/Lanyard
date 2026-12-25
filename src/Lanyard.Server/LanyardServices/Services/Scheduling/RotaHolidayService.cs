@@ -19,6 +19,7 @@ public class RotaHolidayService(
     internal static Task<List<RotaHoliday>> ForRangeAsync(ApplicationDbContext ctx, int locationId, DateOnly from, DateOnly to) =>
         ctx.RotaHolidays
             .AsNoTracking()
+            .TagWith("Active rota holidays at a location overlapping a date range")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.IsActive && x.StartDate <= to && x.EndDate >= from)
             .OrderBy(x => x.StartDate)
@@ -37,6 +38,7 @@ public class RotaHolidayService(
 
             List<RotaHoliday> holidays = await ctx.RotaHolidays
                 .AsNoTracking()
+                .TagWith("Active rota holidays at a location, for the holidays list")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.IsActive && (from == null || x.EndDate >= from))
                 .OrderBy(x => x.StartDate)
@@ -70,6 +72,7 @@ public class RotaHolidayService(
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("The location a holiday is being saved for, to check it is active")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == holiday.LocationId && x.IsActive);
 
@@ -98,6 +101,8 @@ public class RotaHolidayService(
             else
             {
                 RotaHoliday? existing = await ctx.RotaHolidays
+                    .TagWith("The existing rota holiday being edited")
+                    .TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.Id == holiday.Id && x.LocationId == holiday.LocationId && x.IsActive);
 
                 if (existing is null)
@@ -135,7 +140,10 @@ public class RotaHolidayService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            RotaHoliday? holiday = await ctx.RotaHolidays.FirstOrDefaultAsync(x => x.Id == holidayId && x.IsActive);
+            RotaHoliday? holiday = await ctx.RotaHolidays
+                .TagWith("The rota holiday being removed")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == holidayId && x.IsActive);
 
             if (holiday is null || !SchedulingAccess.CanManageLocation(scope, holiday.LocationId))
             {
@@ -192,6 +200,7 @@ public class RotaHolidayService(
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("The location bank holidays are being added to, to check it is active")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
 

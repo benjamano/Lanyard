@@ -10,68 +10,131 @@
 @using Lanyard.App.Components.Rota.Claims
 @using Lanyard.App.Components.Rota.CalendarFeed
 @using Lanyard.App.Components.Rota.Availability
+@using Lanyard.App.Components.UI
+@using Lanyard.Infrastructure.DTO.Scheduling
 @using Microsoft.AspNetCore.Components.Routing
 @implements IDisposable
 @inject Lanyard.Application.Services.Scheduling.IYoungWorkerService _youngWorkerService
+@inject IJSRuntime JS
 
-<PageTitle>My Shifts</PageTitle>
+<PageTitle>My shifts</PageTitle>
 
 <div class="p-2 my-shifts-page">
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px">
-        <div class="my-shifts-header">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size700">My Shifts</FluentText>
-            <div class="my-shifts-header-actions">
-                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.CalendarAdd())" OnClick="OpenCalendarFeedAsync">
-                    Add to calendar
-                </FluentButton>
-                <HelpButton AreaKey="@HelpRegistry.MyShifts" Topic="@HelpTopicForActiveTab" />
+        @if (Look.IsNew)
+        {
+            <LyPageHeader Class="my-shifts-ly-header">
+                <Title>My shifts</Title>
+                <Actions>
+                    <HelpButton AreaKey="@HelpRegistry.MyShifts" Topic="@HelpTopicForActiveTab" />
+                    <LyButton Variant="LyVariant.Secondary" Icon="calendar-days" OnClick="OpenCalendarFeedAsync">Add to calendar</LyButton>
+                </Actions>
+            </LyPageHeader>
+        }
+        else
+        {
+            <div class="my-shifts-header">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size700">My shifts</FluentText>
+                <div class="my-shifts-header-actions">
+                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.CalendarAdd())" OnClick="OpenCalendarFeedAsync">
+                        Add to calendar
+                    </FluentButton>
+                    <HelpButton AreaKey="@HelpRegistry.MyShifts" Topic="@HelpTopicForActiveTab" />
+                </div>
             </div>
-        </div>
+        }
         @if (isYoungWorker)
         {
             <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
                 Young worker hours apply to you: at most 8 hours a day and 40 a week, a 30 minute break on shifts over
                 4.5 hours, 12 hours off between working days, 48 hours off in a row each week, and no night work. Shifts
-                that would go over these show as unavailable under Up for grabs.
+                that would go over these show as unavailable under Open shifts.
             </FluentMessageBar>
         }
-        <FluentTabs @bind-ActiveTabId="activeTabId">
-            <FluentTab Id="shifts" Header="Upcoming shifts" IconStart="@(new Icons.Regular.Size20.CalendarLtr())">
-                <div class="pt-3">
-                    <MyShiftsList @ref="shiftsList" WeeksAhead="6" />
+        @if (Look.IsNew)
+        {
+            @* Three sections, so the row always fits a phone. Hours worked is a row in Shifts and
+               availability is under Time off. A section is drawn the first time it's opened and then
+               kept, so going back to one doesn't load it again. Open shifts is there from the start:
+               the number on its button comes from it. *@
+            <LySegmented TValue="string" Fill="true" Options="@SectionOptions" Value="@Section" ValueChanged="Show"
+                         CountFor="@(x => x == "open" ? market?.ActionableCount ?? 0 : 0)" AriaLabel="My shifts sections" />
+
+            <div class="my-shifts-section @(showCalendar ? "is-wide" : null)" hidden="@(Section != "shifts")">
+                <div class="my-shifts-view" hidden="@showCalendar">
+                    <div class="my-shifts-view-head">
+                        <h2>@RotaTime.Today(DateTime.UtcNow).ToString("ddd d MMMM", RotaDisplayExtensions.Uk)</h2>
+                        @ViewSwitch
+                    </div>
+                    <MyHoursList Weeks="3" Collapsible="true" />
+                    <MyShiftsList @ref="shiftsList" WeeksAhead="6" OnChanged="@(() => calendar?.ReloadAsync() ?? Task.CompletedTask)" />
                 </div>
-            </FluentTab>
-            <FluentTab Id="open" Header="Up for grabs" IconStart="@(new Icons.Regular.Size20.PeopleSwap())" DeferredLoading="true">
-                <div class="pt-3">
-                    <UpForGrabsPanel OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" />
-                </div>
-            </FluentTab>
-            <FluentTab Id="hours" Header="My hours" IconStart="@(new Icons.Regular.Size20.Clock())" DeferredLoading="true">
-                <div class="pt-3">
-                    <MyHoursList Weeks="3" />
-                </div>
-            </FluentTab>
-            <FluentTab Id="time-off" Header="Time off" IconStart="@(new Icons.Regular.Size20.CalendarPerson())" DeferredLoading="true">
-                <div class="pt-3">
-                    <MyTimeOffPanel />
-                </div>
-            </FluentTab>
-            <FluentTab Id="availability" Header="Availability" IconStart="@(new Icons.Regular.Size20.CalendarClock())" DeferredLoading="true">
-                <div class="pt-3">
+                @if (calendarOpened)
+                {
+                    <div class="my-shifts-view" hidden="@(!showCalendar)">
+                        <ShiftCalendar @ref="calendar" ViewSwitch="@ViewSwitch" OpenShifts="@(market?.OpenShifts ?? [])"
+                                       OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" OnRequestTimeOff="RequestTimeOff" />
+                    </div>
+                }
+            </div>
+            <div class="my-shifts-section" hidden="@(Section != "open")">
+                <OpenShiftsPanel Loaded="OnMarketLoadedAsync" />
+            </div>
+            @if (timeOffOpened)
+            {
+                <div class="my-shifts-section" hidden="@(Section != "time-off")">
+                    <MyTimeOffPanel @ref="timeOffPanel" Loaded="OnTimeOffLoaded" />
                     @if (currentUserId is not null)
                     {
-                        <AvailabilityEditor UserId="@currentUserId" />
+                        <section id="availability" class="my-shifts-availability" aria-labelledby="availability-title">
+                            <AvailabilityEditor UserId="@currentUserId" Heading="Availability" HeadingId="availability-title" />
+                        </section>
                     }
                 </div>
-            </FluentTab>
-        </FluentTabs>
+            }
+        }
+        else
+        {
+            <FluentTabs @bind-ActiveTabId="activeTabId">
+                <FluentTab Id="shifts" Header="Upcoming shifts" IconStart="@(new Icons.Regular.Size20.CalendarLtr())">
+                    <div class="pt-3">
+                        <MyShiftsList @ref="shiftsList" WeeksAhead="6" />
+                    </div>
+                </FluentTab>
+                <FluentTab Id="open" Header="Open shifts" IconStart="@(new Icons.Regular.Size20.PeopleSwap())" DeferredLoading="true">
+                    <div class="pt-3">
+                        <OpenShiftsPanel OnChanged="@(() => shiftsList?.ReloadAsync() ?? Task.CompletedTask)" />
+                    </div>
+                </FluentTab>
+                <FluentTab Id="hours" Header="My hours" IconStart="@(new Icons.Regular.Size20.Clock())" DeferredLoading="true">
+                    <div class="pt-3">
+                        <MyHoursList Weeks="3" />
+                    </div>
+                </FluentTab>
+                <FluentTab Id="time-off" Header="Time off" IconStart="@(new Icons.Regular.Size20.CalendarPerson())" DeferredLoading="true">
+                    <div class="pt-3">
+                        <MyTimeOffPanel />
+                    </div>
+                </FluentTab>
+                <FluentTab Id="availability" Header="Availability" IconStart="@(new Icons.Regular.Size20.CalendarClock())" DeferredLoading="true">
+                    <div class="pt-3">
+                        @if (currentUserId is not null)
+                        {
+                            <AvailabilityEditor UserId="@currentUserId" />
+                        }
+                    </div>
+                </FluentTab>
+            </FluentTabs>
+        }
     </FluentStack>
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private string? activeTabId;
 
-    // Maps each tab to the My Shifts help topic that explains it.
+    // Maps each tab to the My shifts help topic that explains it.
     private string HelpTopicForActiveTab => activeTabId switch
     {
         "open" => "changes",
@@ -80,17 +143,57 @@
         "availability" => "availability",
         _ => "overview"
     };
+
+    private static readonly IReadOnlyList<(string Value, string Label, string? Icon)> SectionOptions =
+        [("shifts", "Shifts", null), ("open", "Open shifts", null), ("time-off", "Time off", null)];
+
+    // The new look's section for whatever the address (or the classic tabs) asked for.
+    private string Section => activeTabId switch
+    {
+        "open" => "open",
+        "time-off" or "availability" => "time-off",
+        _ => "shifts"
+    };
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> ViewOptions =
+        [(false, "List", "rows-3"), (true, "Calendar", "calendar")];
+
+    // The new look's shifts can be a list or a month. The choice is kept in this browser.
+    private const string ViewKey = "lanyard.shifts.view";
+
+    private bool showCalendar;
+    private bool calendarOpened;
+    private bool focusViewSwitch;
+    private ShiftCalendar? calendar;
+    private ShiftMarketplace? market;
+
+    private RenderFragment ViewSwitch => __builder =>
+    {
+        <LySegmented TValue="bool" Outlined="true" Options="@ViewOptions" Value="@showCalendar" ValueChanged="SetViewAsync" AriaLabel="View" />
+    };
+
+    private bool timeOffOpened;
     private string? currentUserId;
     private MyShiftsList? shiftsList;
     private bool isYoungWorker;
 
-    // /rota/time-off opens straight on the Time off tab (it's what the nav's "Time Off" link and any
+    // /rota/availability opens Time off at the availability part of it, once what's above it has
+    // loaded and won't push it down any more.
+    private bool timeOffLoaded;
+    private bool showAvailability;
+
+    // "Request time off" on a day in the calendar: opens Time off with the form on that day.
+    private MyTimeOffPanel? timeOffPanel;
+    private DateOnly? requestDay;
+
+    // /rota/time-off opens straight on the Time off tab (it's what the nav's "Time off" link and any
     // "your request was decided" link point at). /rota and /rota/time-off are the same component,
     // so moving between them reuses this instance without re-initialising it - the tab follows the
     // address on every navigation instead. Clicking a tab doesn't navigate, so it never snaps back.
+    // The new look has three sections, so there /rota/availability opens Time off, further down.
     protected override async Task OnInitializedAsync()
     {
-        activeTabId = TabFor(_navigationManager.Uri);
+        Show(TabFor(_navigationManager.Uri));
         _navigationManager.LocationChanged += OnLocationChanged;
 
         Result<string> userId = await _securityService.GetCurrentUserIdAsync();
@@ -105,13 +208,135 @@
         }
     }
 
+    private void Show(string tab)
+    {
+        activeTabId = tab;
+        timeOffOpened |= Section == "time-off";
+        showAvailability = tab == "availability";
+        requestDay = null;
+    }
+
+    private void OnTimeOffLoaded() => timeOffLoaded = true;
+
+    private void RequestTimeOff(DateOnly day)
+    {
+        Show("time-off");
+        requestDay = day;
+    }
+
+    // Open shifts reloads after anything done there and whenever a request at the person's location
+    // changes, such as a manager giving them a shift they asked for. Their own shifts may have
+    // changed with it, so those follow.
+    private async Task OnMarketLoadedAsync(ShiftMarketplace loaded)
+    {
+        bool isFirst = market is null;
+        market = loaded;
+
+        if (isFirst)
+        {
+            return;
+        }
+
+        await (shiftsList?.ReloadAsync() ?? Task.CompletedTask);
+        await (calendar?.ReloadAsync() ?? Task.CompletedTask);
+    }
+
+    private async Task SetViewAsync(bool asCalendar)
+    {
+        if (asCalendar == showCalendar)
+        {
+            return;
+        }
+
+        showCalendar = asCalendar;
+        calendarOpened |= asCalendar;
+        focusViewSwitch = true;
+
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", ViewKey, asCalendar ? "calendar" : "list");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Private browsing or blocked storage: it just isn't remembered.
+        }
+    }
+
+    private async Task RestoreViewAsync()
+    {
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", ViewKey) == "calendar")
+            {
+                showCalendar = true;
+                calendarOpened = true;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // The list is fine.
+        }
+    }
+
+    private async Task FocusViewSwitchAsync()
+    {
+        try
+        {
+            await using IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/shiftCalendar.js");
+            await module.InvokeVoidAsync("focusViewSwitch");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Only where the keyboard carries on from.
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Look.IsNew)
+        {
+            await RestoreViewAsync();
+        }
+
+        if (focusViewSwitch)
+        {
+            focusViewSwitch = false;
+            await FocusViewSwitchAsync();
+        }
+
+        if (requestDay is DateOnly day && timeOffLoaded && timeOffPanel is not null)
+        {
+            requestDay = null;
+            await timeOffPanel.RequestAsync(day);
+        }
+
+        if (!Look.IsNew || !showAvailability || !timeOffLoaded || currentUserId is null)
+        {
+            return;
+        }
+
+        showAvailability = false;
+
+        try
+        {
+            await using IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/lySectionNav.js");
+            await module.InvokeVoidAsync("jumpTo", "availability");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit has gone; there's nothing left to scroll.
+        }
+    }
+
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
         string tab = TabFor(e.Location);
 
-        if (tab != activeTabId)
+        // The availability part can be scrolled away from, so its address always goes back to it.
+        if (tab != activeTabId || tab == "availability")
         {
-            activeTabId = tab;
+            Show(tab);
             _ = InvokeAsync(StateHasChanged);
         }
     }

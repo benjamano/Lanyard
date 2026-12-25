@@ -1,4 +1,6 @@
-@* Approve / turn down buttons for one request, or why it can't be decided here. *@
+@* Approve and Reject for one request, or why it can't be approved here. The same two words as on
+   Time off requests, whatever kind of request it is. On a phone the row they sit in can be swiped
+   instead (data-ly-swipe-go; see lanyardShell.js). *@
 @if (Item.Problem is string problem)
 {
     <div class="claim-problem">
@@ -8,27 +10,38 @@
     @if (!IsOwn)
     {
         <div class="claim-actions">
-            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@OnReject">@RejectLabel</FluentButton>
+            @if (Look.IsNew)
+            {
+                <LyButton Icon="x" OnClick="@OnReject" data-ly-swipe-go="left">Reject</LyButton>
+            }
+            else
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@OnReject">Reject</FluentButton>
+            }
         </div>
     }
 }
 else
 {
     <div class="claim-actions">
-        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())" OnClick="@OnApprove">@ApproveLabel</FluentButton>
-        <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@OnReject">@RejectLabel</FluentButton>
+        @if (Look.IsNew)
+        {
+            <LyButton OnClick="@OnReject" data-ly-swipe-go="left">Reject</LyButton>
+            <LyButton Variant="LyVariant.Primary" Icon="check" OnClick="@OnApprove" data-ly-swipe-go="right">Approve</LyButton>
+        }
+        else
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())" OnClick="@OnApprove">Approve</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="@OnReject">Reject</FluentButton>
+        }
     </div>
 }
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required ClaimReviewItem Item { get; set; }
-
-    [Parameter, EditorRequired]
-    public required string ApproveLabel { get; set; }
-
-    [Parameter, EditorRequired]
-    public required string RejectLabel { get; set; }
 
     [Parameter]
     public EventCallback OnApprove { get; set; }

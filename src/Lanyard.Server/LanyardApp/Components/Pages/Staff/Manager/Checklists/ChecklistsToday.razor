@@ -3,6 +3,7 @@
 @attribute [RequiresFeature(CompanyFeature.Checklists)]
 
 @using Lanyard.App.Components.Checklists
+@using Lanyard.App.Components.Rota
 @using Lanyard.Application.Services.Checklists
 @using Lanyard.Infrastructure.DTO.Checklists
 @using Lanyard.Infrastructure.DTO.Scheduling
@@ -13,11 +14,39 @@
 <PageTitle>Checklists today</PageTitle>
 
 <div class="checklists-today">
+    @if (Look.IsNew)
+    {
+        <LyPageBar Name="Checklists" Period="@BarDay" PeriodLong="@DayTitle" Place="@BarPlace"
+                   OnPrevious="@(() => ShowDayAsync(day.AddDays(-1)))" OnNext="@(() => ShowDayAsync(day.AddDays(1)))"
+                   PreviousLabel="Previous day" NextLabel="Next day" NextDisabled="@(day >= today)"
+                   HelpArea="@HelpRegistry.ManageChecklists" HelpTopic="today">
+            <View>
+                <div class="ly-bar-narrow">
+                    <RotaDatePicker Selected="@day" From="@day" To="@day" Today="@today" Max="@today" OnPick="@ShowDayAsync" />
+                </div>
+                <div class="ly-bar-wide today-date">
+                    <FluentDatePicker TValue="DateTime?" Value="@day.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnDayChanged"
+                                      AriaLabel="Day" Culture="@RotaFormat.Uk" Width="150px" />
+                </div>
+                <LyButton Class="ly-bar-wide" Disabled="@(day == today)" OnClick="@(() => ShowDayAsync(today))">Today</LyButton>
+                @if (locationOptions.Count > 1)
+                {
+                    <LySelect TItem="LocationOption" Label="Location" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" SelectedValue="@locationId?.ToString()" SelectedValueChanged="@OnLocationChanged" />
+                }
+            </View>
+            <More>
+                <LyBarItem Icon="settings" Label="Set up checklists" Href="@SetupLink" />
+            </More>
+        </LyPageBar>
+    }
+    else
+    {
     <div class="today-header">
         <div class="today-heading">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Checklists today</FluentText>
             <FluentText Class="today-intro">
-                What has been ticked, by whom and when, and what was missed. <a href="@SetupLink">Set up checklists</a>.
+                <a href="@SetupLink">Set up checklists</a>
             </FluentText>
         </div>
         <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="today" />
@@ -40,23 +69,42 @@
                           Disabled="@(day >= today)" OnClick="@(() => ShowDayAsync(day.AddDays(1)))" />
         </FluentStack>
     </div>
+    }
 
     @if (loadError is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        @if (Look.IsNew)
+        {
+            <LyLoadError Message="@loadError" CanRetry="@(locationId is not null)" OnRetry="@ReloadAsync" />
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        }
     }
     else if (board is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Card="true">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {
-        <FluentText Weight="TextWeight.Semibold" Class="today-day-title">@DayTitle</FluentText>
+        @if (!Look.IsNew)
+        {
+            <FluentText Weight="TextWeight.Semibold" Class="today-day-title">@DayTitle</FluentText>
+        }
 
-        @if (board.Runs.Count == 0)
+        @if (board.Runs.Count == 0 && Look.IsNew)
+        {
+            <LyCard>
+                <LyEmptyState Icon="list-checks" Title="@($"No checklists ran at {board.LocationName} on this day")" />
+            </LyCard>
+        }
+        else if (board.Runs.Count == 0)
         {
             <FluentCard Height="auto">
                 <FluentText>No checklists ran at @board.LocationName on this day.</FluentText>
@@ -68,6 +116,7 @@
                 @foreach (ChecklistRunView run in board.Runs)
                 {
                     <ChecklistRunCard @key="run.RunId" Run="@run" CurrentUserId="@userId" Interactive="@(day == today)" CanUndoAnyone="true"
+                                      Foldable="@Look.IsNew" StartFolded="@ChecklistDisplay.StartsFolded(run, day == today, _timeProvider.GetUtcNow().UtcDateTime)"
                                       IsToday="@(day == today)" OnTick="@TickAsync" OnUndo="@UndoAsync"
                                       ReadingsHref="@(item => item.TaskId is Guid taskId ? $"/manage/checklists/tasks/{taskId}/readings" : null)" />
                 }
@@ -80,11 +129,13 @@
 
         @if (history is null)
         {
-            <FluentText>Loading...</FluentText>
+            <LyLoading Shape="LySkeletonShape.Lines" Count="3">
+                <FluentText>Loading...</FluentText>
+            </LyLoading>
         }
         else if (history.Count == 0)
         {
-            <FluentText Class="today-intro">No checklists have run here yet.</FluentText>
+            <FluentText Class="today-intro">No checklists have run here yet</FluentText>
         }
         else
         {
@@ -101,9 +152,18 @@
                                 {
                                     <span class="history-run">
                                         <span>@row.Name</span>
-                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="@ChecklistDisplay.StatusColor(row.Status)">
-                                            @ChecklistDisplay.StatusLabel(row.Status, row.VenueDate == today) @row.Done/@row.Total
-                                        </FluentBadge>
+                                        @if (Look.IsNew)
+                                        {
+                                            <LyBadge Tone="@ChecklistDisplay.StatusColor(row.Status).ToLyTone()">
+                                                @ChecklistDisplay.StatusLabel(row.Status, row.VenueDate == today) @row.Done/@row.Total
+                                            </LyBadge>
+                                        }
+                                        else
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="@ChecklistDisplay.StatusColor(row.Status)">
+                                                @ChecklistDisplay.StatusLabel(row.Status, row.VenueDate == today) @row.Done/@row.Total
+                                            </FluentBadge>
+                                        }
                                     </span>
                                 }
                             </span>
@@ -116,6 +176,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private record LocationOption(int Id, string Name);
 
     private const int HistoryDays = 14;
@@ -134,6 +196,14 @@
     private string? loadError;
 
     private string SetupLink => locationId is int id ? $"/manage/checklists?location={id}" : "/manage/checklists";
+
+    // The day in the bar, short enough for a phone.
+    private string BarDay => day == today
+        ? $"Today, {day.ToString("d MMM", RotaFormat.Uk)}"
+        : day.ToString("ddd d MMM", RotaFormat.Uk);
+
+    // Only worth saying to someone who can change it.
+    private string? BarPlace => locationOptions.Count > 1 ? locationOptions.FirstOrDefault(x => x.Id == locationId)?.Name : null;
 
     private string DayTitle => day == today
         ? $"Today, {day.ToString("dddd d MMMM", RotaFormat.Uk)}"
@@ -192,7 +262,14 @@
             return;
         }
 
-        Result<ChecklistDayView> result = await _runService.GetDayBoardAsync(scope, userId, location, day);
+        DateOnly asked = day;
+        Result<ChecklistDayView> result = await _runService.GetDayBoardAsync(scope, userId, location, asked);
+
+        // Another day or location was chosen meanwhile.
+        if (asked != day || location != locationId)
+        {
+            return;
+        }
 
         loadError = result.IsSuccess ? null : result.Error;
         board = result.Data;
@@ -206,7 +283,20 @@
         }
 
         Result<List<ChecklistHistoryRow>> result = await _runService.GetHistoryAsync(scope, location, today.AddDays(-(HistoryDays - 1)), today);
+
+        if (location != locationId)
+        {
+            return;
+        }
+
         history = result.Data ?? [];
+    }
+
+    private async Task ReloadAsync()
+    {
+        loadError = null;
+        await LoadBoardAsync();
+        await LoadHistoryAsync();
     }
 
     private async Task ShowDayAsync(DateOnly value)

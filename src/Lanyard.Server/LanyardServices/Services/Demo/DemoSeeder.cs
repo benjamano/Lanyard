@@ -11,13 +11,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Lanyard.Application.Services.Demo;
 
 // Builds the public demo company: a made-up two-site entertainment venue with staff, a published
-// rota, time off, training, announcements, chat, dashboards and (hardware-less) venue controls.
+// rota, parties, checklists, time off, training, announcements, chat, dashboards and
+// (hardware-less) venue controls. Parties and checklists are in DemoSeeder.Venue.cs.
 // Everything is dated relative to "today" so the demo always looks current.
 //
 // Runs after DemoDataWiper has emptied the company, so it only ever inserts. The company, its two
 // locations and the people's accounts keep fixed identities across resets, which is what lets a
 // visitor's open session survive the nightly reset.
-public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, UserManager<UserProfile> userManager, TimeProvider timeProvider)
+public sealed partial class DemoSeeder(DbContextOptions<ApplicationDbContext> options, UserManager<UserProfile> userManager, TimeProvider timeProvider)
 {
     public const string CompanyName = "Starlight Leisure";
     private const string ThemeColorHex = "#6D28D9";
@@ -32,18 +33,18 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
     [
         new(DemoAccounts.AdminUserId, "Alex", "Morgan", [Riverside, Harbourside],
             ["Admin", "Manager", "Staff", "CanControlMusic", "CanManageDmxSystems", "CanManageFiles", "CanPostAnnouncements"], null),
-        new(DemoAccounts.ManagerUserId, "Priya", "Patel", [Riverside],
+        new(DemoAccounts.ManagerUserId, "Emma", "Taylor", [Riverside],
             ["Manager", "Staff", "CanControlMusic", "CanPostAnnouncements"], "Duty manager"),
         new(DemoAccounts.StaffUserId, "Jordan", "Lee", [Riverside], ["Staff"], "Marshal"),
-        new("lanyard-demo-sam", "Sam", "Okafor", [Riverside], ["Staff"], "Marshal"),
-        new("lanyard-demo-ellie", "Ellie", "Chen", [Riverside], ["Staff"], "Party host"),
+        new("lanyard-demo-sam", "Sam", "Wright", [Riverside], ["Staff"], "Marshal"),
+        new("lanyard-demo-ellie", "Ellie", "Turner", [Riverside], ["Staff"], "Party host"),
         new("lanyard-demo-tom", "Tom", "Hughes", [Riverside], ["Staff"], "Front desk"),
-        new("lanyard-demo-maya", "Maya", "Singh", [Riverside], ["Staff"], "Café"),
+        new("lanyard-demo-molly", "Molly", "Shaw", [Riverside], ["Staff"], "Café"),
         new("lanyard-demo-ben", "Ben", "Carter", [Riverside], ["Staff"], "Marshal"),
         new("lanyard-demo-chloe", "Chloe", "Adams", [Riverside], ["Staff"], "Party host"),
         new("lanyard-demo-ryan", "Ryan", "Brooks", [Harbourside], ["Manager", "Staff"], "Duty manager"),
-        new("lanyard-demo-aisha", "Aisha", "Khan", [Harbourside], ["Staff"], "Marshal"),
-        new("lanyard-demo-liam", "Liam", "Walsh", [Harbourside], ["Staff"], "Front desk"),
+        new("lanyard-demo-amy", "Amy", "Clarke", [Harbourside], ["Staff"], "Marshal"),
+        new("lanyard-demo-liam", "Liam", "Ward", [Harbourside], ["Staff"], "Front desk"),
         new("lanyard-demo-zoe", "Zoe", "Price", [Harbourside], ["Staff"], "Café"),
     ];
 
@@ -65,7 +66,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
     {
         await using ApplicationDbContext ctx = new(options);
 
-        Company? company = await ctx.Companies.FirstOrDefaultAsync(x => x.IsDemo, ct);
+        Company? company = await ctx.Companies.TagWith("Demo: find the demo company").TagWithCallSite().FirstOrDefaultAsync(x => x.IsDemo, ct);
 
         if (company is null)
         {
@@ -76,7 +77,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
 
         foreach (string name in new[] { Riverside, Harbourside })
         {
-            if (!await ctx.Locations.AnyAsync(x => x.CompanyId == company.Id && x.Name == name, ct))
+            if (!await ctx.Locations.TagWith("Demo: whether the demo location already exists").TagWithCallSite().AnyAsync(x => x.CompanyId == company.Id && x.Name == name, ct))
             {
                 ctx.Locations.Add(new Location { CompanyId = company.Id, Name = name, IsActive = true, CreateDate = Now, UpdateDate = Now });
             }
@@ -93,19 +94,24 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
     {
         await using ApplicationDbContext ctx = new(options);
 
-        Company company = await ctx.Companies.SingleAsync(x => x.Id == companyId && x.IsDemo, ct);
+        Company company = await ctx.Companies.TagWith("Demo reset: load the demo company to put it back to its seeded state").TagWithCallSite().SingleAsync(x => x.Id == companyId && x.IsDemo, ct);
         company.Name = CompanyName;
         company.IsActive = true;
         company.ThemeColorHex = ThemeColorHex;
         company.LogoFileId = null;
         company.BackgroundImageFileId = null;
+        company.ShowPartyNamesOnScreens = false;
+        company.SpeakPartyNamesAloud = false;
+        company.SeasonalThemeSetting = SeasonalThemeSetting.Automatic;
         company.UpdateDate = Now;
 
-        List<int> locationIds = await ctx.Locations.Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
+        List<int> locationIds = await ctx.Locations.TagWith("Demo reset: ids of the demo company's locations").TagWithCallSite().Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
 
         // Accounts visitors created in the demo. Only users who belong to nothing but the demo -
         // anyone who's also a member of a real company is never touched.
         List<string> strayUserIds = await ctx.UserLocationMemberships
+            .TagWith("Demo reset: ids of visitor-created accounts that only belong to the demo")
+            .TagWithCallSite()
             .Where(m => locationIds.Contains(m.LocationId) && !PersonIds.Contains(m.UserId))
             .Select(m => m.UserId)
             .Distinct()
@@ -115,20 +121,20 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         List<string> demoUserIds = [.. PersonIds, .. strayUserIds];
 
         // Per-user rows that aren't company-owned, so the wipe didn't reach them.
-        await ctx.NotificationPreferences.Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
-        await ctx.PushSubscriptions.Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
-        await ctx.AppInstallations.Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
-        await ctx.UserClockInPins.Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
-        await ctx.ChatBlocks.Where(x => demoUserIds.Contains(x.BlockerUserId) || demoUserIds.Contains(x.BlockedUserId)).ExecuteDeleteAsync(ct);
-        await ctx.UserLocationMemberships.Where(x => locationIds.Contains(x.LocationId)).ExecuteDeleteAsync(ct);
+        await ctx.NotificationPreferences.TagWith("Demo reset: delete notification preferences of demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
+        await ctx.PushSubscriptions.TagWith("Demo reset: delete push subscriptions of demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
+        await ctx.AppInstallations.TagWith("Demo reset: delete app installations of demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
+        await ctx.UserClockInPins.TagWith("Demo reset: delete clock-in PINs of demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.UserId)).ExecuteDeleteAsync(ct);
+        await ctx.ChatBlocks.TagWith("Demo reset: delete chat blocks involving demo accounts").TagWithCallSite().Where(x => demoUserIds.Contains(x.BlockerUserId) || demoUserIds.Contains(x.BlockedUserId)).ExecuteDeleteAsync(ct);
+        await ctx.UserLocationMemberships.TagWith("Demo reset: delete memberships at the demo locations").TagWithCallSite().Where(x => locationIds.Contains(x.LocationId)).ExecuteDeleteAsync(ct);
 
         // Locations a visitor added. Everything that referenced them went with the wipe.
-        await ctx.Locations.Where(x => x.CompanyId == companyId && x.Name != Riverside && x.Name != Harbourside).ExecuteDeleteAsync(ct);
-        await ctx.Locations.Where(x => x.CompanyId == companyId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, true), ct);
+        await ctx.Locations.TagWith("Demo reset: delete locations a visitor added to the demo company").TagWithCallSite().Where(x => x.CompanyId == companyId && x.Name != Riverside && x.Name != Harbourside).ExecuteDeleteAsync(ct);
+        await ctx.Locations.TagWith("Demo reset: set every demo location back to active").TagWithCallSite().Where(x => x.CompanyId == companyId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, true), ct);
 
         // Every feature back on at both demo locations: features are off until switched on.
-        List<int> keptLocationIds = await ctx.Locations.Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
-        await ctx.LocationFeatureSettings.Where(x => keptLocationIds.Contains(x.LocationId)).ExecuteDeleteAsync(ct);
+        List<int> keptLocationIds = await ctx.Locations.TagWith("Demo reset: ids of the demo locations that remain").TagWithCallSite().Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
+        await ctx.LocationFeatureSettings.TagWith("Demo reset: delete feature switches at the demo locations").TagWithCallSite().Where(x => keptLocationIds.Contains(x.LocationId)).ExecuteDeleteAsync(ct);
 
         foreach (int locationId in keptLocationIds)
         {
@@ -149,6 +155,8 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         }
 
         Dictionary<string, int> locationByName = await ctx.Locations
+            .TagWith("Demo reset: demo locations by name, to place each demo account")
+            .TagWithCallSite()
             .Where(x => x.CompanyId == companyId)
             .ToDictionaryAsync(x => x.Name, x => x.Id, ct);
 
@@ -217,7 +225,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         // CompanyId, and it can't write anywhere else.
         await using ApplicationDbContext ctx = new(options, new FixedTenantProvider(companyId));
 
-        Dictionary<string, Location> locations = await ctx.Locations.Where(x => x.CompanyId == companyId).ToDictionaryAsync(x => x.Name, ct);
+        Dictionary<string, Location> locations = await ctx.Locations.TagWith("Demo seed: the demo company's locations by name").TagWithCallSite().Where(x => x.CompanyId == companyId).ToDictionaryAsync(x => x.Name, ct);
         Random random = new(RotaTime.Today(Now).DayNumber);
 
         Dictionary<string, StaffPosition> positions = SeedPositions(ctx, companyId);
@@ -225,6 +233,8 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         await ctx.SaveChangesAsync(ct);
 
         SeedRota(ctx, locations, positions, random);
+        SeedParties(ctx, companyId, locations);
+        SeedChecklists(ctx, companyId, locations, positions);
         SeedTimeOff(ctx, companyId, locations);
         SeedTraining(ctx, locations, positions);
         SeedAnnouncements(ctx, locations);
@@ -326,7 +336,8 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
 
         List<(Shift Shift, bool Worked)> worked = [];
 
-        const int historyDays = 28;
+        // Nine weeks, so Insights always has four whole weeks and the four before them to compare.
+        const int historyDays = 63;
 
         for (int day = -historyDays; day < 21; day++)
         {
@@ -337,9 +348,18 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
             worked.AddRange(AddDay(ctx, locations[Harbourside], positions, harboursidePattern, date, day + historyDays, published, random));
         }
 
-        // Up for grabs next week: one open to anyone, one only for marshals.
+        // Open shifts next week: one open to anyone, one only for marshals. Two accounts have to
+        // be free for the marshal one. Sam asks for it below, so it is on a day Sam has off: on a
+        // day Sam works, every marshal shift in the pattern overlaps an evening, and a manager
+        // could only reject the request. And the demo's Staff account is sent to the marshalling
+        // course for it (SeedTraining). That account is the one marshal in on Sam's day off, on
+        // the pattern's 10:00 to 18:00, so the open shift starts when that ends: any earlier and
+        // the Staff account is told it is already working. DemoResetServiceTests holds both.
+        Person sam = People.Single(p => p.Id == "lanyard-demo-sam");
+        DateOnly samsDayOff = Enumerable.Range(7, 7).Select(weekStart.AddDays).First(date => IsDayOff(sam, date));
+
         Shift openAny = NewShift(locations[Riverside], null, positions["Front desk"], weekStart.AddDays(9), new(12, 0), new(18, 0), published: true);
-        Shift openMarshal = NewShift(locations[Riverside], null, positions["Marshal"], weekStart.AddDays(12), new(16, 0), new(22, 0), published: true);
+        Shift openMarshal = NewShift(locations[Riverside], null, positions["Marshal"], samsDayOff, new(18, 0), new(22, 0), published: true);
         ctx.Shifts.AddRange(openAny, openMarshal);
 
         // Sam has asked to pick up the marshal shift - it's waiting in Shift Requests.
@@ -463,7 +483,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
             Request("lanyard-demo-ellie", annual, riverside, today.AddDays(17), 5, TimeOffStatus.Pending, "Holiday booked a while back."),
             Request("lanyard-demo-sam", annual, riverside, today.AddDays(-12), 3, TimeOffStatus.Approved, null),
             Request("lanyard-demo-tom", unpaid, riverside, today.AddDays(6), 1, TimeOffStatus.Rejected, "Driving test.", "Sorry Tom, we're short that day - can you move it?"),
-            Request("lanyard-demo-maya", sickness, riverside, today.AddDays(-5), 1, TimeOffStatus.Approved, null),
+            Request("lanyard-demo-molly", sickness, riverside, today.AddDays(-5), 1, TimeOffStatus.Approved, null),
             Request(DemoAccounts.StaffUserId, annual, riverside, today.AddDays(-30), 2, TimeOffStatus.Approved, null));
     }
 
@@ -527,7 +547,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
 
         // Marshals need the marshalling course before they can pick up a Riverside marshal shift.
         // Sam and Ben have done it (Sam's pending pickup stays valid); the demo staff account
-        // hasn't finished it yet, so Up for grabs shows the open marshal shift with its link.
+        // hasn't finished it yet, so Open shifts shows the open marshal shift with its link.
         ctx.StaffPositionRequiredCourses.Add(new StaffPositionRequiredCourse
         {
             Id = Guid.NewGuid(),
@@ -761,6 +781,10 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         cafe.LocationId = riverside.Id;
         ctx.Clients.AddRange(arena, cafe);
 
+        // One for each gun SeedGame can use.
+        string[] guns = ["Alpha", "Blaze", "Comet", "Dragon", "Eagle", "Falcon", "Ghost", "Hawk", "Inferno", "Viper"];
+        ctx.LaserGuns.AddRange(guns.Select((name, i) => new LaserGun { Id = Guid.NewGuid(), LocationId = riverside.Id, GunNumber = i + 1, Name = name, CreateDate = Now.AddDays(-90), UpdateDate = Now.AddDays(-90) }));
+
         return (arena, cafe);
     }
 
@@ -862,14 +886,14 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         ctx.AutomationRules.Add(rule);
     }
 
-    // A month of laser tag games in the arena during opening hours, for the Hall of Fame widget and
+    // Two months of laser tag games in the arena during opening hours, for the Hall of Fame widget and
     // the Insights page: quiet weekday mornings, busier after school, and busiest on weekend
     // afternoons, with Saturday afternoon deliberately busier than the rota allows for.
     private void SeedGameResults(ApplicationDbContext ctx, Client arena, Random random)
     {
         DateOnly today = RotaTime.Today(Now);
 
-        for (int day = 0; day < 30; day++)
+        for (int day = 0; day <= 58; day++)
         {
             DateOnly date = today.AddDays(-day);
             bool weekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
@@ -893,6 +917,13 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
                     (false, < 20) => 4,
                     _ => 1
                 };
+
+                // Weekday afternoons and evenings have picked up since, for Insights to show.
+                if (day > 28 && !weekend && hour >= 12)
+                {
+                    busy--;
+                }
+
                 int games = Math.Max(0, busy + random.Next(-1, 2));
 
                 for (int g = 0; g < games; g++)
@@ -931,27 +962,25 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         ctx.GameResults.Add(result);
     }
 
-    // The company's home screen: set as the organisation default, so every demo account lands on it.
+    // Neither is set as anyone's home screen, so every demo account opens on the standard Home.
     private void SeedDashboards(ApplicationDbContext ctx, Client arena, Client cafe)
     {
-        Dashboard home = new() { Id = Guid.NewGuid(), Name = "Team home", Description = "What everyone sees when they sign in.", IsActive = true, CreateDate = Now.AddDays(-30) };
-        home.Widgets.Add(Place(new GreetingWidget(), 0, 0, 8, 1));
-        home.Widgets.Add(Place(new DigitalClockWidget(), 8, 0, 4, 1));
-        home.Widgets.Add(Place(new MyShiftsWidget { Title = "My shifts" }, 0, 1, 4, 4));
-        home.Widgets.Add(Place(new WhoIsOnTodayWidget { Title = "Who's on today" }, 4, 1, 4, 4));
-        home.Widgets.Add(Place(new AnnouncementsWidget { Title = "Announcements" }, 8, 1, 4, 4));
-        home.Widgets.Add(Place(new MyTrainingWidget { Title = "My training" }, 0, 5, 4, 3));
-        home.Widgets.Add(Place(new HallOfFameWidget { Title = "Hall of fame", Period = HallOfFamePeriod.ThisMonth, ClientId = arena.Id }, 4, 5, 4, 3));
-        home.Widgets.Add(Place(new PendingTimeOffWidget { Title = "Time off to approve" }, 8, 5, 4, 3));
+        Dashboard team = new() { Id = Guid.NewGuid(), Name = "Team board", Description = "Shifts, announcements and training for the team.", IsActive = true, CreateDate = Now.AddDays(-30) };
+        team.Widgets.Add(Place(new GreetingWidget(), 0, 0, 8, 1));
+        team.Widgets.Add(Place(new DigitalClockWidget(), 8, 0, 4, 1));
+        team.Widgets.Add(Place(new MyShiftsWidget { Title = "My shifts" }, 0, 1, 4, 4));
+        team.Widgets.Add(Place(new WhoIsOnTodayWidget { Title = "Who's on today" }, 4, 1, 4, 4));
+        team.Widgets.Add(Place(new AnnouncementsWidget { Title = "Announcements" }, 8, 1, 4, 4));
+        team.Widgets.Add(Place(new MyTrainingWidget { Title = "My training" }, 0, 5, 4, 3));
+        team.Widgets.Add(Place(new HallOfFameWidget { Title = "Hall of fame", Period = HallOfFamePeriod.ThisMonth, ClientId = arena.Id }, 4, 5, 4, 3));
+        team.Widgets.Add(Place(new PendingTimeOffWidget { Title = "Time off to approve" }, 8, 5, 4, 3));
 
         Dashboard venue = new() { Id = Guid.NewGuid(), Name = "Venue control", Description = "Music, lighting and kiosks at Riverside.", IsActive = true, CreateDate = Now.AddDays(-30) };
         venue.Widgets.Add(Place(new KioskHealthWidget { Title = "Kiosks" }, 0, 0, 6, 3));
         venue.Widgets.Add(Place(new MusicPlaylistSelectorWidget { Title = "Café music", ClientId = cafe.Id }, 6, 0, 6, 3));
         venue.Widgets.Add(Place(new MusicTimelineWidget { Title = "Arena music", ClientId = arena.Id }, 0, 3, 12, 2));
 
-        ctx.Dashboards.AddRange(home, venue);
-
-        ctx.AppSettings.Add(new AppSetting { Id = Guid.NewGuid(), Key = "Dashboard.OrganisationDefaultDashboardId", Value = home.Id.ToString(), CreateDate = Now });
+        ctx.Dashboards.AddRange(team, venue);
     }
 
     private static DashboardWidget Place(DashboardWidget widget, int x, int y, int w, int h)

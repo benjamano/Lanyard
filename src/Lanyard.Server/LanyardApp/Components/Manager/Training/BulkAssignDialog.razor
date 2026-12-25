@@ -6,73 +6,79 @@
 @inject ApplicationRolesService _rolesService
 
 <FluentDialogBody>
-    <TitleTemplate>
-        <FluentStack VerticalAlignment="VerticalAlignment.Center">
-            <FluentIcon Value="@(new Icons.Regular.Size24.PersonAdd())" Margin="@Margin.End2" />
-            <FluentText As=" TextTag.H4" Size="TextSize.Size500">Bulk Assign Course</FluentText>
-        </FluentStack>
-    </TitleTemplate>
     <ChildContent>
         @if (scopeFailed)
         {
-            <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px">
-                <FluentMessageBar Intent="MessageBarIntent.Error">
-                    We couldn't work out which location you're working in, so nobody can be
-                    assigned right now. This is usually temporary - try again, or sign out and
-                    back in.
-                </FluentMessageBar>
-                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
-                    <FluentButton Appearance="ButtonAppearance.Primary"
-                                  IconStart="@(new Icons.Regular.Size20.ArrowClockwise())" OnClick="LoadAsync">
-                        Reload
-                    </FluentButton>
-                    <FluentButton OnClick="CancelAsync">Close</FluentButton>
-                </FluentStack>
-            </FluentStack>
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                We couldn't work out which location you're working in, so nobody can be
+                assigned right now. Try again, or sign out and back in.
+            </FluentMessageBar>
         }
         else
         {
-            <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px">
-                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
-                    <FluentButton
-                        Appearance="@(mode == AssignMode.Individually ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                        OnClick="@(() => mode = AssignMode.Individually)">
-                        Individually
-                    </FluentButton>
-                    <FluentButton
-                        Appearance="@(mode == AssignMode.ByRole ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                        OnClick="@(() => mode = AssignMode.ByRole)">
-                        By Role
-                    </FluentButton>
-                </FluentStack>
+            <div class="bulk-assign">
+                <FluentRadioGroup TValue="AssignMode" Value="@mode" ValueChanged="@((AssignMode m) => ChangeMode(m))"
+                                  Label="Assign" Orientation="Orientation.Horizontal">
+                    <FluentRadio Value="AssignMode.Individually" Label="Individually" />
+                    <FluentRadio Value="AssignMode.ByRole" Label="By role" />
+                </FluentRadioGroup>
 
                 @if (mode == AssignMode.Individually)
                 {
-                    <FluentListbox TOption="UserProfile" TValue="string" Items="@users.OrderBy(x => x.GetName())"
-                                   OptionText="@(i => i?.GetName() ?? string.Empty)" OptionValue="@(i => i?.Id)"
-                                   @bind-SelectedItems="selectedUsers" Multiple="true" Label="Select users" Height="220px" Width="100%">
-                    </FluentListbox>
+                    <div class="bulk-people-field">
+                        <span id="bulk-people-label" class="bulk-people-label">People</span>
+                        <div class="bulk-people" role="group" aria-labelledby="bulk-people-label">
+                            @if (loaded && users.Count == 0)
+                            {
+                                <p class="bulk-people-empty">There's nobody at this location yet.</p>
+                            }
+                            @foreach (UserProfile user in users)
+                            {
+                                UserProfile captured = user;
+                                <div @key="captured.Id" class="bulk-person">
+                                    <FluentCheckbox Value="@selectedUserIds.Contains(captured.Id)"
+                                                    ValueChanged="@((bool ticked) => TogglePerson(captured.Id, ticked))"
+                                                    Label="@captured.GetName()" />
+                                </div>
+                            }
+                        </div>
+                    </div>
                 }
                 else
                 {
                     <FluentSelect TOption="ApplicationRole" TValue="string" Items="@roles.OrderBy(x => x.Name)"
-                                  OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i?.Id)" Placeholder="Select a role..."
-                                  Label="Role" @bind-Value="selectedRoleId" Width="100%">
+                                  OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i?.Id)" Placeholder="Select a role"
+                                  Label="Role" @bind-Value="selectedRoleId" @bind-Value:after="ClearError" Width="100%">
                     </FluentSelect>
                 }
 
-                <FluentDatePicker TValue="DateTime?" @bind-Value="dueDate" Label="Due Date (optional)" Width="100%" Margin="@Margin.Top0">
-                </FluentDatePicker>
+                @if (whoError is not null)
+                {
+                    <p class="bulk-error" role="alert">@whoError</p>
+                }
 
-                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
-                    <FluentButton Appearance="ButtonAppearance.Primary" Loading="@isSubmitting" OnClick="SubmitAsync">
-                        Assign
-                    </FluentButton>
-                    <FluentButton OnClick="CancelAsync" Disabled="@isSubmitting">Cancel</FluentButton>
-                </FluentStack>
-            </FluentStack>
+                <FluentDatePicker TValue="DateTime?" @bind-Value="dueDate" Label="Due date (optional)" Width="100%" Margin="@Margin.Top0">
+                </FluentDatePicker>
+            </div>
         }
     </ChildContent>
+    <ActionTemplate>
+        @if (scopeFailed)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary"
+                          IconStart="@(new Icons.Regular.Size20.ArrowClockwise())" OnClick="LoadAsync">
+                Reload
+            </FluentButton>
+            <FluentButton OnClick="CancelAsync">Close</FluentButton>
+        }
+        else
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" Loading="@isSubmitting" OnClick="SubmitAsync">
+                Assign
+            </FluentButton>
+            <FluentButton OnClick="CancelAsync" Disabled="@isSubmitting">Cancel</FluentButton>
+        }
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -85,11 +91,14 @@
     public required IDialogInstance Dialog { get; set; }
 
     private AssignMode mode = AssignMode.Individually;
-    private IEnumerable<UserProfile> users = [];
-    private IEnumerable<UserProfile> selectedUsers = [];
+    private List<UserProfile> users = [];
+    private readonly HashSet<string> selectedUserIds = [];
     private List<ApplicationRole> roles = [];
     private string? selectedRoleId;
     private DateTime? dueDate;
+    // Nobody ticked, or no role chosen: shown under the people list, not in a toast behind the dialog.
+    private string? whoError;
+    private bool loaded;
     private bool isSubmitting;
     private bool scopeFailed;
     private LocationScope? currentScope;
@@ -105,7 +114,7 @@
             return;
         }
 
-        users = await _securityService.GetActiveUsersInLocationAsync(scope.LocationId!.Value);
+        users = [.. (await _securityService.GetActiveUsersInLocationAsync(scope.LocationId!.Value)).OrderBy(x => x.GetName())];
 
         Result<List<ApplicationRole>> rolesResult = await _rolesService.GetAllApplicationRolesAsync();
 
@@ -113,7 +122,31 @@
         {
             roles = rolesResult.Data;
         }
+
+        loaded = true;
     }
+
+    private void ChangeMode(AssignMode newMode)
+    {
+        mode = newMode;
+        ClearError();
+    }
+
+    private void TogglePerson(string userId, bool ticked)
+    {
+        if (ticked)
+        {
+            selectedUserIds.Add(userId);
+        }
+        else
+        {
+            selectedUserIds.Remove(userId);
+        }
+
+        ClearError();
+    }
+
+    private void ClearError() => whoError = null;
 
     private async Task<LocationScope?> ResolveScopeAsync()
     {
@@ -135,6 +168,8 @@
 
     private async Task SubmitAsync()
     {
+        ClearError();
+
         LocationScope? scope = await ResolveScopeAsync();
 
         if (scope is null)
@@ -148,7 +183,7 @@
         {
             if (string.IsNullOrEmpty(selectedRoleId))
             {
-                _toastService.ShowError("Select a role.");
+                whoError = "Choose a role.";
                 return;
             }
 
@@ -156,7 +191,7 @@
 
             if (!usersInRoleResult.IsSuccess || usersInRoleResult.Data is null)
             {
-                _toastService.ShowError($"Failed to resolve role members: {usersInRoleResult.Error}");
+                _toastService.ShowError($"Couldn't resolve role members: {usersInRoleResult.Error}");
                 return;
             }
 
@@ -166,7 +201,7 @@
 
             if (!locationUsersResult.IsSuccess || locationUsersResult.Data is null)
             {
-                _toastService.ShowError($"Failed to load location members: {locationUsersResult.Error}");
+                _toastService.ShowError($"Couldn't load location members: {locationUsersResult.Error}");
                 return;
             }
 
@@ -175,12 +210,14 @@
         }
         else
         {
-            userIds = [.. selectedUsers.Select(x => x.Id)];
+            userIds = [.. selectedUserIds];
         }
 
         if (userIds.Count == 0)
         {
-            _toastService.ShowError("Select at least one person.");
+            whoError = mode == AssignMode.ByRole
+                ? "Nobody at your location has this role."
+                : "Choose at least one person.";
             return;
         }
 
@@ -190,7 +227,7 @@
 
         if (!currentUserResult.IsSuccess || currentUserResult.Data is null)
         {
-            _toastService.ShowError("Could not determine the current user.");
+            _toastService.ShowError("Couldn't determine the current user.");
             isSubmitting = false;
             return;
         }
@@ -200,7 +237,7 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to assign course: {result.Error}");
+            _toastService.ShowError($"Couldn't assign course: {result.Error}");
             isSubmitting = false;
             return;
         }

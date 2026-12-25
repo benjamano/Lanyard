@@ -17,6 +17,8 @@ public class AutomationLogService(IDbContextFactory<ApplicationDbContext> factor
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
             IEnumerable<AutomationRuleExecution> executions = await ctx.AutomationRuleExecutions
+                .TagWith("Most recent automation rule executions with their action results, for the log")
+                .TagWithCallSite()
                 .Include(e => e.ActionExecutions)
                     .ThenInclude(ae => ae.AutomationRuleAction)
                 .OrderByDescending(e => e.ExecutedAt)
@@ -37,6 +39,7 @@ public class AutomationLogService(IDbContextFactory<ApplicationDbContext> factor
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
             AutomationRuleExecution? execution = await ctx.AutomationRuleExecutions
+                .TagWith("Latest real (non-skipped, non-test) execution of one rule, for the widget's last run")
                 // A skip isn't a run, and nor is a manual test: the widget's "last run" should
                 // show the last time the rule's trigger ran its actions and whether they worked.
                 .Where(e => e.AutomationRuleId == ruleId && e.SkipReason == null && !e.IsTestRun)

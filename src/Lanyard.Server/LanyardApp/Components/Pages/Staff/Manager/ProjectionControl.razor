@@ -4,10 +4,31 @@
 @using Microsoft.AspNetCore.Authorization
 @using Lanyard.App.Components.ProjectionPrograms
 
-<PageTitle>Projection Control</PageTitle>
+<PageTitle>Projection control</PageTitle>
 
-<div class="d-flex justify-content-end mb-2">
-    <HelpButton AreaKey="@HelpRegistry.Projection" Topic="control" />
-</div>
+@if (Look.IsNew)
+{
+    <div class="ly-container">
+        <LyPageHeader>
+            <Title>Projection control</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Projection" Topic="control" />
+            </Actions>
+        </LyPageHeader>
 
-<ProjectionProgramLiveControl />
+        <ProjectionProgramLiveControl />
+    </div>
+}
+else
+{
+    <div class="d-flex justify-content-end mb-2">
+        <HelpButton AreaKey="@HelpRegistry.Projection" Topic="control" />
+    </div>
+
+    <ProjectionProgramLiveControl />
+}
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+}

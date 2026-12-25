@@ -1,0 +1,125 @@
+@using Lanyard.Infrastructure.DTO.Clients
+@implements IHandleEvent
+
+@* What the guns at a kiosk's location are called. Saved with the rest of the kiosk's settings. *@
+<LyCard Title="@(Moving || Value.LocationId is null ? "Gun names" : $"Gun names at {Value.LocationName}")">
+    @if (Problem is not null)
+    {
+        <LyAlert Tone="LyTone.Danger" Title="Couldn't load the gun names">@Problem</LyAlert>
+    }
+    else if (Moving)
+    {
+        <LyEmptyState Icon="map-pin" Title="Save the new location first" />
+    }
+    else if (Value.LocationId is null)
+    {
+        <LyEmptyState Icon="map-pin" Title="No location set">
+            <Actions><LyButton OnClick="OnChooseLocation">Choose a location</LyButton></Actions>
+        </LyEmptyState>
+    }
+    else if (Value.Guns.Count == 0)
+    {
+        <LyEmptyState Icon="zap" Title="No guns yet">
+            <Actions><LyButton Icon="plus" OnClick="AddAsync">Add gun</LyButton></Actions>
+        </LyEmptyState>
+    }
+    else
+    {
+        IReadOnlyDictionary<int, string> errors = ShowErrors ? GunNameRules.Problems(Value.Guns) : new Dictionary<int, string>();
+
+        <div class="gun-names" style="--rows:@((Value.Guns.Count + 1) / 2)">
+            @foreach (GunNameRow gun in Value.Guns)
+            {
+                string? error = errors.GetValueOrDefault(gun.Number);
+                string id = $"gun-name-{gun.Number}";
+
+                <div @key="gun.Number" class="gun-name ly-field @(error is not null ? "ly-field--invalid" : null)">
+                    <label for="@id">@gun.Number</label>
+                    <div class="ly-control">
+                        <input id="@id" @ref="_boxes[gun.Number]" class="ly-input" type="text" value="@gun.Name" placeholder="Gun @gun.Number"
+                               aria-label="Gun @gun.Number" maxlength="@GunNameRules.MaxLength" autocomplete="off" enterkeyhint="next"
+                               aria-invalid="@(error is not null ? "true" : null)" aria-describedby="@(error is not null ? $"{id}-error" : null)"
+                               @onchange="@(e => RenameAsync(gun.Number, e.Value?.ToString()))"
+                               @onkeydown="@(e => OnKeyAsync(e, gun.Number))" />
+                    </div>
+                    @if (error is not null)
+                    {
+                        <div class="ly-hint" id="@($"{id}-error")">@error</div>
+                    }
+                </div>
+            }
+        </div>
+        <div class="gun-names-add">
+            <LyButton Icon="plus" OnClick="AddAsync">Add gun</LyButton>
+        </div>
+    }
+</LyCard>
+
+@code {
+    [Parameter, EditorRequired] public GunNameSheet Value { get; set; } = GunNameSheet.None;
+
+    /// <summary>
+    /// A change to make to the page's names. Not a new sheet, because with someone typing quickly
+    /// Value can be a step behind the page, and a sheet made from it would undo that step.
+    /// </summary>
+    [Parameter] public EventCallback<Func<GunNameSheet, GunNameSheet>> OnChange { get; set; }
+
+    /// <summary>Why the names couldn't be read.</summary>
+    [Parameter] public string? Problem { get; set; }
+
+    /// <summary>The kiosk's location has been changed but not saved, so its guns aren't known yet.</summary>
+    [Parameter] public bool Moving { get; set; }
+
+    [Parameter] public bool ShowErrors { get; set; }
+    [Parameter] public EventCallback OnChooseLocation { get; set; }
+
+    private readonly Dictionary<int, ElementReference> _boxes = [];
+    private int? _focusOn;
+
+    // Every key press comes here for the sake of Enter, and none of them changes the card itself:
+    // the page draws it again when the names change.
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg) => callback.InvokeAsync(arg);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusOn is int number && Value.Guns.Any(x => x.Number == number) && _boxes.TryGetValue(number, out ElementReference box))
+        {
+            _focusOn = null;
+            await box.FocusAsync();
+        }
+    }
+
+    private Task RenameAsync(int number, string? name) => OnChange.InvokeAsync(guns => guns.With(number, name ?? string.Empty));
+
+    // Enter goes to the next gun, so a whole set can be typed in one go.
+    private async Task OnKeyAsync(KeyboardEventArgs e, int number)
+    {
+        if (e.Key != "Enter")
+        {
+            return;
+        }
+
+        if (Value.Guns.FirstOrDefault(x => x.Number > number) is GunNameRow next)
+        {
+            await _boxes[next.Number].FocusAsync();
+        }
+        else
+        {
+            await AddAsync();
+        }
+    }
+
+    // The lowest number not listed: normally one more than the last.
+    private Task AddAsync() => OnChange.InvokeAsync(guns =>
+    {
+        int number = Enumerable.Range(1, GunNameRules.MaxNumber).FirstOrDefault(x => !guns.Guns.Any(g => g.Number == x));
+
+        if (number == 0)
+        {
+            return guns;
+        }
+
+        _focusOn = number;
+        return guns.With(number, string.Empty);
+    });
+}

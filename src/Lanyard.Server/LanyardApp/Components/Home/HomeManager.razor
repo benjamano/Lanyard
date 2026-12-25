@@ -1,0 +1,529 @@
+@* Home for managers and admins: today at their location on the day board, then what is waiting for
+   them. Admins can switch the board to another location. *@
+
+@using Lanyard.App.Components.Layout.Staff.Shell
+@using Lanyard.Application.Services.Home
+@using Lanyard.Application.Services.OperationsAlerts
+@using Lanyard.Application.Services.Scheduling
+@using Lanyard.Application.Services.Training
+@using Lanyard.Infrastructure.DTO.Home
+@using Lanyard.Infrastructure.DTO.OperationsAlerts
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Shared.DTO
+@using Lanyard.Shared.Enum
+@implements IDisposable
+
+@inject IHomeDayService _homeDayService
+@inject IOperationsAlertService _operationsAlertService
+@inject ICompanyFeatureService _companyFeatureService
+@inject ICourseAssignmentService _courseAssignmentService
+@inject ILaserGameStatusStore _laserGameStatusStore
+@inject IShiftClaimEventBus _shiftClaimEvents
+@inject ITerminalEventBus _terminalEvents
+@inject IOperationsAlertEventBus _alertEvents
+@inject ShellNavState _shell
+@inject ILogger<HomeManager> _logger
+@inject AuthenticationStateProvider _authentication
+@inject Lanyard.App.Services.IPrerenderHandoff _handoff
+
+@if (_day is not null)
+{
+    <HomeDayBoard Day="_day" NowUtc="NowUtc" DateText="@DateText" ViewerId="@UserId" Game="RunningGame" Season="Season"
+                  LocationPicker="@(_locations.Count > 1 ? Picker : null)" />
+}
+else if (_noLocations)
+{
+    <LyCard>
+        <LyEmptyState Icon="map-pin" Title="No locations yet">
+            <Actions>
+                <LyButton Href="/manage/companies-locations">Add a location</LyButton>
+            </Actions>
+        </LyEmptyState>
+    </LyCard>
+}
+else if (_loading)
+{
+    <div class="home-loading" role="status" aria-label="Loading today"><span class="ly-skeleton"></span></div>
+}
+else
+{
+    <LyAlert Tone="LyTone.Danger" Title="Today couldn't be loaded">
+        <LyButton Size="LySize.Small" OnClick="RetryAsync">Try again</LyButton>
+    </LyAlert>
+}
+
+<div class="home-foot @(HasMain ? null : "is-single")">
+    @if (HasMain)
+    {
+        <div class="ly-stack">
+            @if (SetupSteps.Count > 0)
+            {
+                <LyCard Title="@($"Set up {_day!.LocationName}")" Flush="true">
+                    <ul class="ly-list">
+                        @foreach (SetupStep step in SetupSteps)
+                        {
+                            <li class="ly-list-row">
+                                <LyIcon Name="@(step.Done ? "circle-check" : "circle-dot")" Size="18" Class="@(step.Done ? "home-done" : null)" />
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title d-block">@step.Title</span>
+                                    @if (!step.Done)
+                                    {
+                                        <span class="ly-list-meta d-block">@step.Missing</span>
+                                    }
+                                </span>
+                                @if (step.Done)
+                                {
+                                    <span class="home-quiet">Done</span>
+                                }
+                                else
+                                {
+                                    <LyButton Size="LySize.Small" Href="@step.Href">@step.Action</LyButton>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </LyCard>
+            }
+
+            @if (Waiting.Count > 0)
+            {
+                <LyCard Title="Waiting for you" Flush="true">
+                    <ul class="ly-list">
+                        @foreach (WaitingRow row in Waiting)
+                        {
+                            <li>
+                                <a class="ly-list-row" href="@row.Href">
+                                    <LyIcon Name="@row.Icon" Size="18" />
+                                    <span class="ly-list-main">
+                                        <span class="ly-list-title d-block">@row.Title</span>
+                                        @if (row.Meta is not null)
+                                        {
+                                            <span class="ly-list-meta d-block">@row.Meta</span>
+                                        }
+                                    </span>
+                                    @if (row.Count is int count)
+                                    {
+                                        <span class="home-count ly-num">@count</span>
+                                    }
+                                    <LyIcon Name="chevron-right" Size="16" />
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </LyCard>
+            }
+        </div>
+    }
+
+    <div class="ly-stack">
+        @if (OtherLocations.Count > 0)
+        {
+            <LyCard Title="Other locations" Flush="true">
+                <ul class="ly-list">
+                    @foreach (HomeLocation location in OtherLocations)
+                    {
+                        <li>
+                            <button type="button" class="ly-list-row home-switch" @onclick="() => SwitchAsync(location.Id)">
+                                <LyIcon Name="map-pin" Size="18" />
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title d-block">@location.Name</span>
+                                    <span class="ly-list-meta d-block">@Describe(location)</span>
+                                </span>
+                                @if (_showsAlerts && location.OpenAlerts > 0)
+                                {
+                                    <LyBadge Tone="LyTone.Warning">@location.OpenAlerts @(location.OpenAlerts == 1 ? "alert" : "alerts")</LyBadge>
+                                }
+                                <LyIcon Name="chevron-right" Size="16" />
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </LyCard>
+        }
+        <HomeShortcuts Links="Shortcuts" />
+    </div>
+</div>
+
+@code {
+    private sealed record SetupStep(string Title, bool Done, string Missing, string Action, string Href);
+    private sealed record WaitingRow(string Icon, string Title, string? Meta, int? Count, string Href);
+
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public string UserId { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public DateTime NowUtc { get; set; }
+    [Parameter, EditorRequired] public string DateText { get; set; } = string.Empty;
+    [Parameter] public SeasonalTheme Season { get; set; }
+
+    // Bookings, rota changes and ticked checklists have no event to listen for, so the day is read
+    // again this often. Clock-ins, shift requests and alerts arrive straight away.
+    private static readonly TimeSpan _refreshEvery = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan _eventSettle = TimeSpan.FromMilliseconds(400);
+
+    // A kiosk that stopped reporting mid-game leaves its last status behind.
+    private static readonly TimeSpan _staleGame = TimeSpan.FromMinutes(1);
+
+    private const int MaxAlerts = 3;
+
+    private HomeDay? _day;
+    private List<HomeLocation> _locations = [];
+    private List<OperationsAlertView> _alerts = [];
+    private List<CourseAssignment> _training = [];
+    private int? _locationId;
+    private bool _loading = true;
+    private bool _noLocations;
+    private bool _showsAlerts;
+    // Whether anything failed to load, and so is worth trying again when the page goes live.
+    private bool _anyFailed;
+    private DateTime _loadedUtc;
+    private int _load;
+    private CancellationTokenSource? _pending;
+    private bool _disposed;
+
+    // What the first HTML was drawn from, so the board doesn't go blank as the page goes live.
+    private sealed record Drawn(HomeDay? Day, List<HomeLocation> Locations, bool NoLocations, List<OperationsAlertView> Alerts,
+        List<CourseAssignment> Training, int? LocationId, bool ShowsAlerts, DateTime LoadedUtc);
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? DrawnKey { get; set; }
+
+    private bool HasMain => SetupSteps.Count > 0 || Waiting.Count > 0;
+
+    private List<HomeLocation> OtherLocations => _locations.Count > 1 ? [.. _locations.Where(x => x.Id != _locationId)] : [];
+
+    private HomeDayBoard.HomeRunningGame? RunningGame
+    {
+        get
+        {
+            if (_day is null)
+            {
+                return null;
+            }
+
+            foreach (Guid kiosk in _day.KioskIds)
+            {
+                if (_laserGameStatusStore.TryGetStatus(kiosk, out LaserGameStatusDTO? status)
+                    && status is { Status: GameStatus.InGame, IsReplay: false, TimeRemainingSeconds: > 0 }
+                    && status.LastUpdateUtc > DateTime.UtcNow - _staleGame)
+                {
+                    DateTime end = status.LastUpdateUtc.AddSeconds(status.TimeRemainingSeconds);
+                    DateTime start = _laserGameStatusStore.TryGetGameStart(kiosk, out DateTime started)
+                        ? started
+                        : end.AddSeconds(-Math.Max(status.TotalTimeSeconds, status.TimeRemainingSeconds));
+
+                    return new HomeDayBoard.HomeRunningGame(start, end, DateTime.UtcNow);
+                }
+            }
+
+            return null;
+        }
+    }
+
+    private List<WaitingRow> Waiting
+    {
+        get
+        {
+            // What the board already points out isn't said twice.
+            List<OperationsAlertView> alerts = [.. _alerts.Where(x => _day is null || !HomeDayRules.IsOnBoard(x, _day.Today, NowUtc))];
+
+            List<WaitingRow> rows = [.. alerts.Take(MaxAlerts).Select(x => new WaitingRow(
+                "bell",
+                x.SubjectName is null ? x.Title : $"{x.Title}: {x.SubjectName}",
+                $"Since {(RotaTime.LocalDate(x.RaisedAtUtc) == RotaTime.Today(NowUtc) ? RotaFormat.LocalTime(x.RaisedAtUtc) : RotaFormat.DayAndTime(x.RaisedAtUtc))}",
+                null,
+                x.LinkUrl ?? "/manage/alerts"))];
+
+            if (alerts.Count > MaxAlerts)
+            {
+                rows.Add(new WaitingRow("bell", "More alerts", null, alerts.Count - MaxAlerts, "/manage/alerts"));
+            }
+
+            // Everything the menu counts. Alerts are listed above; chat goes last. The rota's counts are
+            // for the location the person signed in to, so they'd be wrong beside another one's day.
+            bool elsewhere = Scope.LocationId is int own && own != _locationId;
+
+            rows.AddRange(_shell.AllLinks()
+                .Where(x => x.Item.Count > 0 && x.Item.Href is not "/chat" and not "/manage/alerts" && !(elsewhere && x.Item.Href.StartsWith("/manage/rota")))
+                .Select(x => new WaitingRow(x.Item.Href == "/manage/rota/time-off" ? "calendar-off" : x.Group?.Icon ?? x.Item.Icon,
+                    x.Item.Label, x.Item.CountLabel, x.Item.Count, x.Item.Href)));
+
+            if (_training.FirstOrDefault() is CourseAssignment course)
+            {
+                rows.Add(new WaitingRow("graduation-cap", "Your training", string.Join(", ", new[] { course.Course?.Name, HomeStaff.Due(course)?.Replace("Due", "due") }.Where(x => x is not null)), _training.Count, "/training"));
+            }
+
+            if (_shell.AllLinks().Select(x => x.Item).FirstOrDefault(x => x.Href == "/chat" && x.Count > 0) is NavItem chat)
+            {
+                rows.Add(new WaitingRow("messages-square", "Unread messages", null, chat.Count, "/chat"));
+            }
+
+            return rows;
+        }
+    }
+
+    // Only steps the person's own menu can take them to.
+    private List<SetupStep> SetupSteps
+    {
+        get
+        {
+            if (_day?.Setup is not HomeSetup setup)
+            {
+                return [];
+            }
+
+            HashSet<string> links = [.. _shell.AllLinks().Select(x => x.Item.Href)];
+
+            return [.. new[]
+            {
+                new SetupStep("Opening hours", setup.HasOpeningHours, "Not set", "Set hours", "/manage/companies-locations"),
+                new SetupStep("Staff", setup.HasStaff, "Only you so far", "Add staff", "/manage/users"),
+                new SetupStep("Rota", false, "Nothing published yet", "Start the rota", "/manage/rota"),
+                new SetupStep("Kiosks", setup.HasKiosk, "None paired", "Pair a kiosk", "/manage/clients")
+            }.Where(x => links.Contains(x.Href))];
+        }
+    }
+
+    // The jobs that start from Home, in this order, for whichever of them the menu has.
+    private List<HomeShortcuts.Shortcut> Shortcuts
+    {
+        get
+        {
+            Dictionary<string, string> menu = _shell.AllLinks().DistinctBy(x => x.Item.Href).ToDictionary(x => x.Item.Href, x => x.Item.Label);
+
+            return [.. new (string Href, string Icon)[]
+            {
+                ("/manage/rota", "calendar"), ("/manage/parties/new", "party-popper"), ("/manage/parties", "calendar-days"),
+                ("/manage/rota/timesheets", "clock"), ("/manage/checklists/today", "list-checks"), ("/manage/users", "users"),
+                ("/manage/training", "graduation-cap"), ("/manage/announcements", "megaphone")
+            }.Where(x => menu.ContainsKey(x.Href)).Take(6).Select(x => new HomeShortcuts.Shortcut(menu[x.Href], x.Href, x.Icon))];
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _shiftClaimEvents.OnChanged += OnLocationChanged;
+        _terminalEvents.OnClock += OnClock;
+        _alertEvents.OnChanged += OnAlertChanged;
+
+        ClaimsPrincipal user = (await _authentication.GetAuthenticationStateAsync()).User;
+
+        if (_handoff.Take<Drawn>(user, DrawnKey) is Drawn drawn)
+        {
+            _day = drawn.Day;
+            _locations = drawn.Locations;
+            _noLocations = drawn.NoLocations;
+            _alerts = drawn.Alerts;
+            _training = drawn.Training;
+            _locationId = drawn.LocationId;
+            _showsAlerts = drawn.ShowsAlerts;
+            _loadedUtc = drawn.LoadedUtc;
+            _loading = false;
+
+            // An alert may have come in before this was listening. The day itself is cached, so this
+            // is one small query, and the board stays up while it runs.
+            await ReloadAsync();
+            return;
+        }
+
+        _showsAlerts = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.OperationsAlerts);
+        _locationId = Scope.LocationId;
+
+        await RetryAsync();
+        await LoadTrainingAsync();
+
+        if (!RendererInfo.IsInteractive && !_anyFailed)
+        {
+            DrawnKey = _handoff.Leave(user, new Drawn(_day, _locations, _noLocations, _alerts, _training, _locationId, _showsAlerts, _loadedUtc));
+        }
+    }
+
+    private async Task RetryAsync()
+    {
+        await LoadLocationsAsync();
+        _locationId ??= _locations.FirstOrDefault()?.Id;
+        await ReloadAsync(fresh: _day is null && !_loading);
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Straight away at midnight, or the board would stay on yesterday until the next refresh.
+        bool isNewDay = RotaTime.Today(NowUtc) != RotaTime.Today(_loadedUtc);
+
+        if (!_loading && (isNewDay || NowUtc - _loadedUtc >= _refreshEvery))
+        {
+            _loadedUtc = NowUtc;
+            QueueReload(TimeSpan.Zero, fresh: isNewDay);
+        }
+    }
+
+    private async Task ReloadAsync(bool fresh = false)
+    {
+        // Two loads can overlap (switching location while one is under way); only the last one counts.
+        int load = ++_load;
+        _loadedUtc = NowUtc;
+
+        if (_locationId is not int locationId)
+        {
+            _loading = false;
+            return;
+        }
+
+        Result<HomeDay> day = await _homeDayService.GetDayAsync(Scope, UserId, locationId, fresh);
+        List<OperationsAlertView> alerts = [];
+
+        if (_showsAlerts)
+        {
+            Result<List<OperationsAlertView>> open = await _operationsAlertService.GetOpenAsync(new OperationsAlertQuery(OnlyUnacknowledged: true));
+
+            if (open.IsSuccess && open.Data is not null)
+            {
+                // Some belong to the whole company, such as a request to delete an account.
+                alerts = [.. open.Data.Where(x => x.LocationId is null || x.LocationId == locationId)];
+            }
+            else
+            {
+                _anyFailed = true;
+                _logger.LogWarning("Failed to load open alerts for Home at location {LocationId}: {Error}", locationId, open.Error);
+            }
+        }
+
+        if (load != _load)
+        {
+            return;
+        }
+
+        if (day.IsSuccess && day.Data is not null)
+        {
+            _day = day.Data;
+        }
+        else
+        {
+            // A failed refresh leaves the last good board up; another location's must not stay.
+            _day = _day?.LocationId == locationId ? _day : null;
+            _anyFailed = true;
+            _logger.LogWarning("Failed to load the day for Home at location {LocationId}: {Error}", locationId, day.Error);
+        }
+
+        _alerts = alerts;
+        _loading = false;
+    }
+
+    private async Task LoadLocationsAsync()
+    {
+        if (!Scope.IsAdmin)
+        {
+            return;
+        }
+
+        Result<List<HomeLocation>> locations = await _homeDayService.GetLocationsAsync(Scope);
+
+        if (locations.IsSuccess && locations.Data is not null)
+        {
+            _locations = locations.Data;
+            _noLocations = _locations.Count == 0;
+        }
+        else
+        {
+            _anyFailed = true;
+            _logger.LogWarning("Failed to load the locations for Home: {Error}", locations.Error);
+        }
+    }
+
+    private async Task LoadTrainingAsync()
+    {
+        if (await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.Training))
+        {
+            Result<List<CourseAssignment>> assignments = await _courseAssignmentService.GetAssignmentsForUserAsync(UserId);
+            _training = assignments.IsSuccess && assignments.Data is not null ? HomeStaff.ToDo(assignments.Data) : [];
+            _anyFailed |= !assignments.IsSuccess;
+        }
+    }
+
+    private async Task SwitchAsync(int locationId)
+    {
+        if (locationId == _locationId)
+        {
+            return;
+        }
+
+        _locationId = locationId;
+        await ReloadAsync();
+    }
+
+    private Task OnPickedAsync(ChangeEventArgs args) =>
+        int.TryParse(args.Value?.ToString(), out int id) ? SwitchAsync(id) : Task.CompletedTask;
+
+    private void OnLocationChanged(int locationId)
+    {
+        if (locationId == _locationId)
+        {
+            QueueReload(_eventSettle, fresh: true);
+        }
+    }
+
+    private void OnClock(TerminalClockEvent clock) => OnLocationChanged(clock.LocationId);
+
+    // Every company's alerts come through here.
+    private void OnAlertChanged(OperationsAlertChanged change)
+    {
+        if (Scope.CompanyId is null || Scope.CompanyId == change.CompanyId)
+        {
+            QueueReload(_eventSettle, fresh: true);
+        }
+    }
+
+    // Several events often arrive together; they make one reload.
+    private void QueueReload(TimeSpan delay, bool fresh) => _ = InvokeAsync(async () =>
+    {
+        if (_disposed || _loading)
+        {
+            return;
+        }
+
+        _pending?.Cancel();
+        CancellationTokenSource mine = new();
+        _pending = mine;
+
+        try
+        {
+            await Task.Delay(delay, mine.Token);
+            await LoadLocationsAsync();
+            await ReloadAsync(fresh);
+            StateHasChanged();
+        }
+        catch (OperationCanceledException)
+        {
+            // A later event took over, or the page has gone.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to refresh Home");
+        }
+    });
+
+    private string Describe(HomeLocation location)
+    {
+        string open = HomeDayRules.DescribeOpening(location.Opening, NowUtc);
+        return location.WorkingNow == 0 ? open : $"{open}, {location.WorkingNow} on now";
+    }
+
+    private RenderFragment Picker =>
+        @<label class="home-picker">
+            <LyIcon Name="map-pin" Size="14" />
+            <select aria-label="Location" value="@_locationId" @onchange="OnPickedAsync">
+                @foreach (HomeLocation location in _locations)
+                {
+                    <option value="@location.Id" selected="@(location.Id == _locationId)">@location.Name</option>
+                }
+            </select>
+            <LyIcon Name="chevron-down" Size="14" />
+        </label>;
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _shiftClaimEvents.OnChanged -= OnLocationChanged;
+        _terminalEvents.OnClock -= OnClock;
+        _alertEvents.OnChanged -= OnAlertChanged;
+        _pending?.Cancel();
+    }
+}

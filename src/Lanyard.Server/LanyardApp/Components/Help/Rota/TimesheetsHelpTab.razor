@@ -9,11 +9,24 @@
 
     <HelpSection Title="Checking and approving">
         <ol>
-            <li>Open <a href="/manage/rota/timesheets">Timesheets</a> and choose the week.</li>
-            <li>Each person's days show the rota shift next to the clocked time, with any difference.</li>
-            <li>Select <strong>Approve</strong> on an entry, or <strong>Approve N ready</strong> to approve every
-                finished entry that isn't flagged.</li>
+            <li>Open <a href="/manage/rota/timesheets">Timesheets</a> and choose the week with the arrows. On a
+                phone, tap the dates to pick one from a calendar or change the location.</li>
+            <li>Each person's days show the clocked time and the rota shift, and whether they were late or left
+                early.</li>
+            <li>Select <strong>Approve</strong> on an entry (the tick, on a phone), or approve every finished entry
+                that isn't flagged at once: <strong>Approve</strong> with a number at the top, or
+                <strong>Approve all</strong> along the bottom of a phone or tablet.</li>
+            <li>Beside it, <strong>to review</strong> is how many flagged entries are left, and <strong>for another
+                manager</strong> is how many are your own.</li>
         </ol>
+        <FluentText>
+            Someone who stays 15 minutes or more after their shift is marked as over, and shifts still to come are on
+            one line under each person.
+        </FluentText>
+        <HelpNote>
+            The classic look has no calendar and doesn't mark time over the rota. <strong>Approve all</strong> is at the
+            top, each shift still to come has its own line, and the flagged entries are counted above the list.
+        </HelpNote>
         <FluentText>Entries are flagged for review when, for example:</FluentText>
         <ul>
             <li>nobody clocked out, so the entry was closed automatically after 16 hours;</li>
@@ -24,23 +37,27 @@
 
     <HelpSection Title="Adding or correcting time">
         <FluentText>
-            Use <strong>Add time</strong> for cover shifts and forgotten clock-ins, or the edit button on an entry
-            to correct it. Saving counts as your approval, except for your own time, which another manager or
+            Use <strong>Add time</strong> (<strong>Add</strong> on a phone) for cover shifts and forgotten clock-ins. A shift
+            nobody clocked in for has its own <strong>Add time</strong> button. To correct an entry, select its
+            times, or the pencil (only the pencil in the classic look). Tick <strong>Not clocked out yet</strong> if they're still working. Saving counts as your approval, except for your own time, which another manager or
             an admin approves. Entries can't overlap, be in the future or be longer than 24 hours.
         </FluentText>
     </HelpSection>
 
     <HelpSection Title="Exporting for payroll">
         <ol>
-            <li>Select <strong>Export</strong>.</li>
-            <li>Choose <strong>Last pay period</strong> or <strong>This pay period</strong> (once your pay period
-                is set in Rota Settings), <strong>This week</strong>, <strong>Last week</strong>, or your own dates.</li>
+            <li>Open the <strong>More</strong> menu and select <strong>Export</strong>. In the classic look, <strong>Export</strong> is at the top.</li>
+            <li>Under <strong>Period</strong>, choose <strong>Last pay period</strong> or <strong>This pay period</strong> (once
+                your pay period is set in the general rota settings), <strong>Last week</strong>, <strong>This week</strong>, or
+                <strong>Custom dates</strong> to pick your own.</li>
             <li>Select <strong>Download CSV</strong>.</li>
         </ol>
         <FluentText>
             The file has one row per person per day of approved hours, plus a total for each person. Time that
             isn't approved yet is listed as Excluded rows and not counted, so approve or fix it first if it
-            should be paid this time.
+            should be paid this time. The <strong>Not counted</strong> line in the dialog says how much there is. Breaks are only
+            taken off paid time if you've set that up under <strong>Payroll export</strong> in the
+            <a href="/manage/rota/settings">general rota settings</a>.
         </FluentText>
     </HelpSection>
 </HelpTab>

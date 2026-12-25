@@ -1,0 +1,51 @@
+@* What opens beside the diary: a party, the staff on, a new booking. Down the right-hand side of a wide
+   screen with the diary still in use next to it; from the bottom of a phone, or the whole of it with
+   Full. *@
+
+<div class="pp-scrim" @onclick="OnClose"></div>
+<aside class="pp @(Full ? "pp--full" : null)" role="dialog" aria-label="@Title" tabindex="-1" @ref="_panel" @onkeydown="KeyAsync" data-ly-no-pull>
+    <header class="pp-head">
+        <div class="pp-head-text">
+            <h2>@Title</h2>
+            @if (Subtitle is not null)
+            {
+                <p>@Subtitle</p>
+            }
+        </div>
+        <LyButton Variant="LyVariant.Ghost" Icon="x" AriaLabel="Close" OnClick="@(() => OnClose.InvokeAsync())" />
+    </header>
+    <div class="pp-body">@ChildContent</div>
+    @if (Footer is not null)
+    {
+        <footer class="pp-foot">@Footer</footer>
+    }
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Covers the whole of a phone, for a form.</summary>
+    [Parameter] public bool Full { get; set; }
+
+    private ElementReference _panel;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _panel.FocusAsync(preventScroll: true);
+        }
+    }
+
+    private async Task KeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await OnClose.InvokeAsync();
+        }
+    }
+}

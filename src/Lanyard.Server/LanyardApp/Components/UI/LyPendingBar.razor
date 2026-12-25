@@ -1,0 +1,31 @@
+@* One thing waiting to be finished on a page, such as changes to publish: what it is and the button
+   that does it, just above the tab bar. From 1100px the page's LyPageBar has the button instead. *@
+
+<div class="ly-pending" role="status" data-ly-bottom-bar>
+    <span class="ly-pending-text">
+        @if (ChildContent is not null)
+        {
+            @ChildContent
+        }
+        else
+        {
+            <span class="ly-savebar-dot"></span>
+            <span>@Text</span>
+        }
+    </span>
+    @if (ActionLabel is not null)
+    {
+        <LyButton Variant="LyVariant.Primary" Icon="@ActionIcon" Disabled="@Disabled" OnClick="@OnAction">@ActionLabel</LyButton>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Text { get; set; }
+
+    /// <summary>Instead of Text, for something other than a plain line.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? ActionLabel { get; set; }
+    [Parameter] public string? ActionIcon { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnAction { get; set; }
+}

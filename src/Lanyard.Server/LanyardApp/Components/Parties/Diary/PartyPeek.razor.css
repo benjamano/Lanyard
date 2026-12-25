@@ -1,0 +1,21 @@
+h3 { margin: 0 0 8px; font-size: var(--ly-text-sm); font-weight: 550; }
+
+.pk-badges { margin-bottom: 14px; }
+
+.pk-allergy {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 18px;
+    padding: 11px 14px;
+    border-radius: var(--ly-r-md);
+    background: color-mix(in oklab, var(--ly-warning) 13%, var(--ly-surface));
+}
+
+.pk-allergy ::deep .ly-icon { flex: none; margin-top: 2px; color: var(--ly-warning); }
+.pk-allergy b { display: block; font-weight: 620; }
+
+.pk-facts { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 11px 12px; margin: 18px 0 0; }
+.pk-facts dt { font-weight: 450; color: var(--ly-text-3); }
+.pk-facts dd { margin: 0; font-weight: 520; overflow-wrap: anywhere; }
+.pk-facts a { display: block; padding: 4px 0; }
+.pk-notes { white-space: pre-line; }

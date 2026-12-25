@@ -10,12 +10,61 @@
 @inject INotificationService _toastService
 @inject NavigationManager _navigationManager
 
-<PageTitle>Training Courses</PageTitle>
+<PageTitle>Training courses</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageBar Name="Courses" Filtered="@allLocations" HelpArea="@HelpRegistry.ManageTraining" HelpTopic="courses"
+               View="@(currentScope?.IsAdmin == true ? Filters : null)"
+               MainLabel="New course" MainShort="New" MainIcon="plus" MainDisabled="@scopeFailed" OnMain="@CreateCourseAsync" />
+
+    @if (scopeFailed || loadFailed)
+    {
+        <LyLoadError Message="@loadError"
+                     OnRetry="@LoadCoursesAsync" />
+    }
+    else if (isLoading)
+    {
+        <LyLoading Shape="LySkeletonShape.Table" Count="4" Card="true" />
+    }
+    else if (courses.Count == 0)
+    {
+        <LyCard>
+            <LyEmptyState Icon="graduation-cap"
+                          Title="@(currentScope?.IsAdmin == true && !allLocations ? $"No courses at {currentScope.LocationDisplayName ?? "this location"}" : "No courses yet")" />
+        </LyCard>
+    }
+    else
+    {
+        <ul class="ly-rows" aria-label="Courses">
+            @foreach (Course course in courses)
+            {
+                <LyRow @key="course.Id" Title="@course.Name" Detail="@Summary(course)" Href="@($"/manage/training/courses/{course.Id}")">
+                    <Lead><LyIcon Name="graduation-cap" Size="18" /></Lead>
+                    <Badge>
+                        @if (course.AutoAssignOnUserCreation)
+                        {
+                            <LyBadge Tone="LyTone.Accent" title="Given to everyone new automatically">Auto-assign</LyBadge>
+                        }
+                    </Badge>
+                    <Actions>
+                        @if (CanWrite(course))
+                        {
+                            <LyButton Variant="LyVariant.Ghost" Icon="trash" Title="Delete course" AriaLabel="@($"Delete {course.Name}")"
+                                      OnClick="@(() => DeleteCourseAsync(course.Id, course.Name))" />
+                        }
+                    </Actions>
+                </LyRow>
+            }
+        </ul>
+    }
+}
+else
+{
 <FluentCard Height="auto">
     <FluentStack Orientation="Orientation.Horizontal" Class="w-100" VerticalAlignment="VerticalAlignment.Center"
                  HorizontalGap="6" Wrap="true">
-        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training Courses</FluentText>
+        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training courses</FluentText>
 
         @* Admins are the only role that can read across locations, so the switch is theirs alone.
            It defaults to off: the list should reflect the location you actually signed in to. *@
@@ -32,7 +81,7 @@
         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.FormNew())"
                       Class="@(currentScope?.IsAdmin == true ? null : "ms-auto")"
                       Disabled="@scopeFailed" OnClick="CreateCourseAsync">
-            New Course
+            New course
         </FluentButton>
 
         <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
@@ -77,7 +126,7 @@
                             Class="w-100" Style="min-width: 860px;" RowSize="@DataGridRowSize.Medium">
                 <ChildContent>
                     <PropertyColumn Property="x => x.Name" Title="Course" Sortable="true" />
-                    <PropertyColumn Property="x => x.PassMarkPercent" Title="Pass Mark %" />
+                    <PropertyColumn Property="x => x.PassMarkPercent" Title="Pass mark %" />
                     <PropertyColumn Property="@(x => x.AutoAssignOnUserCreation ? "Yes" : "No")" Title="Auto-assign" />
                     @* "Unassigned" is a real state: a course created before locations existed, or by an
                        Admin who never picked one, has a null LocationId and no location can see it. *@
@@ -103,24 +152,41 @@
                     @if (currentScope?.IsAdmin == true && !allLocations)
                     {
                         <span>
-                            No courses for @(currentScope.LocationDisplayName ?? "this location") - turn on
-                            "Show all locations" to see courses owned elsewhere, or click "New Course" to build one.
+                            No courses at @(currentScope.LocationDisplayName ?? "this location")
                         </span>
                     }
                     else
                     {
-                        <span>No courses yet - click "New Course" to build one.</span>
+                        <span>No courses yet</span>
                     }
                 </EmptyContent>
             </FluentDataGrid>
         </div>
     }
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private RenderFragment Filters =>
+        @<LyCheckbox Switch="true" Value="@allLocations" ValueChanged="@SetAllLocationsAsync" Label="Show all locations" />;
+
+    // One shared from another location opens to look at only.
+    private string Summary(Course course) =>
+        $"Pass mark {course.PassMarkPercent}%, {(course.Location is null ? "Unassigned" : course.Location.GetDisplayName())}{(CanWrite(course) ? "" : ", view only")}";
+
+    private async Task SetAllLocationsAsync(bool value)
+    {
+        allLocations = value;
+        await LoadCoursesAsync();
+    }
+
     private List<Course> courses = [];
     private bool isLoading;
     private bool scopeFailed;
+    private bool loadFailed;
+    private string loadError = string.Empty;
     private bool allLocations;
     private int loadSequence;
     private LocationScope? currentScope;
@@ -137,13 +203,20 @@
         await LoadCoursesAsync();
     }
 
-    private async Task<LocationScope?> ResolveScopeAsync()
+    private async Task<LocationScope?> ResolveScopeAsync(bool loading = false)
     {
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
 
         if (!scopeResult.IsSuccess)
         {
-            _toastService.ShowError(scopeResult.Error!);
+            loadError = scopeResult.Error!;
+
+            // The new look says so on the page when it was the list that couldn't load.
+            if (!Look.IsNew || !loading)
+            {
+                _toastService.ShowError(scopeResult.Error!);
+            }
+
             // The toast auto-dismisses. Without this flag the list would just render as
             // permanently empty, indistinguishable from genuinely having no courses.
             scopeFailed = true;
@@ -164,7 +237,7 @@
 
         isLoading = true;
 
-        LocationScope? scope = await ResolveScopeAsync();
+        LocationScope? scope = await ResolveScopeAsync(loading: true);
 
         if (sequence != loadSequence)
         {
@@ -185,9 +258,17 @@
             return;
         }
 
+        loadFailed = !result.IsSuccess || result.Data is null;
+
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load courses: {result.Error}");
+            loadError = $"Couldn't load the courses: {result.Error}";
+
+            if (!Look.IsNew)
+            {
+                _toastService.ShowError($"Couldn't load courses: {result.Error}");
+            }
+
             courses = [];
         }
         else
@@ -210,7 +291,7 @@
         Result<Course> result = await _courseService.SaveCourseAsync(new Course
         {
             Id = Guid.Empty,
-            Name = "New Course",
+            Name = "New course",
             PassMarkPercent = 80,
             // SaveCourseAsync honours the supplied LocationId for an Admin and ignores it for
             // everyone else. Without this an Admin's new course was created with no location at
@@ -220,7 +301,7 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to create course: {result.Error}");
+            _toastService.ShowError($"Couldn't create course: {result.Error}");
             return;
         }
 
@@ -236,10 +317,11 @@
     {
         DialogResult confirmResult = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Are you sure?";
-            options.Width = "500px";
+            options.Header.Title = "Delete course";
+            options.Width = "min(500px, 95vw)";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.DisplayName), courseName);
+            options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
+                $"Delete “{courseName}”? Its sections and quiz go with it.");
         });
 
         if (confirmResult.Cancelled)
@@ -258,7 +340,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to delete course: {result.Error}");
+            _toastService.ShowError($"Couldn't delete course: {result.Error}");
             return;
         }
 

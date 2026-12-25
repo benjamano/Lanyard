@@ -41,6 +41,7 @@ public class PartyBookingService(
 
             List<PartyBooking> bookings = await ctx.PartyBookings
                 .AsNoTracking()
+                .TagWith("Party bookings at a location in a date range with their hosts, for the party calendar")
                 .TagWithCallSite()
                 .Include(x => x.PartyHost)
                 .Where(x => x.LocationId == locationId && x.StartUtc >= fromUtc && x.StartUtc < toUtc)
@@ -65,6 +66,7 @@ public class PartyBookingService(
 
             PartyBooking? booking = await ctx.PartyBookings
                 .AsNoTracking()
+                .TagWith("One party booking with its host and location, by id")
                 .TagWithCallSite()
                 .Include(x => x.PartyHost)
                 .Include(x => x.Location)
@@ -110,6 +112,7 @@ public class PartyBookingService(
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active location a party is being booked at")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == booking.LocationId && x.IsActive);
 
@@ -122,10 +125,19 @@ public class PartyBookingService(
             {
                 bool hostWorksHere = await ctx.UserLocationMemberships
                     .AsNoTracking()
+                    .TagWith("Whether the chosen party host works at this location")
                     .TagWithCallSite()
                     .AnyAsync(x => x.UserId == hostId && x.LocationId == booking.LocationId);
 
-                if (!hostWorksHere)
+                // Someone who has left since can stay on a party they were already down for, or nothing
+                // else about it could be changed.
+                bool alreadyHost = !hostWorksHere && booking.Id != Guid.Empty && await ctx.PartyBookings
+                    .AsNoTracking()
+                    .TagWith("Whether the party already has this host at this location")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Id == booking.Id && x.PartyHostUserId == hostId && x.LocationId == booking.LocationId);
+
+                if (!hostWorksHere && !alreadyHost)
                 {
                     return Result<PartyBooking>.Fail("The party host must be a member of staff at this location.");
                 }
@@ -159,7 +171,7 @@ public class PartyBookingService(
             }
             else
             {
-                PartyBooking? existing = await ctx.PartyBookings.FirstOrDefaultAsync(x => x.Id == booking.Id);
+                PartyBooking? existing = await ctx.PartyBookings.TagWith("Existing party booking being edited, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == booking.Id);
 
                 if (existing is null)
                 {
@@ -218,6 +230,7 @@ public class PartyBookingService(
 
             PartyBooking? booking = await ctx.PartyBookings
                 .AsNoTracking()
+                .TagWith("Party booking whose staffing alert is being checked, by id")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == bookingId);
 
@@ -236,6 +249,7 @@ public class PartyBookingService(
 
             OperationsAlert? alert = await ctx.OperationsAlerts
                 .AsNoTracking()
+                .TagWith("Open party staffing alert for the party's day, if there is one")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.DedupKey == key && x.Type == OperationsAlertType.PartyStaffingOutOfDate
                     && x.Status != OperationsAlertStatus.Resolved);
@@ -278,6 +292,16 @@ public class PartyBookingService(
             }
         });
 
+    public async Task<Result<PartyBooking>> SetRoomAsync(LocationScope scope, Guid bookingId, string? room, string actingUserId)
+    {
+        if (room is not null && room.Trim().Length > PartyRooms.MaxLength)
+        {
+            return Result<PartyBooking>.Fail($"The room can be at most {PartyRooms.MaxLength} characters.");
+        }
+
+        return await UpdateAsync(scope, bookingId, actingUserId, "change the room", x => x.Room = PartyRooms.Normalise(room));
+    }
+
     public async Task<Result<List<string>>> GetPartyTypeSuggestionsAsync(LocationScope scope, int locationId)
     {
         try
@@ -291,6 +315,7 @@ public class PartyBookingService(
 
             List<string> types = await ctx.PartyBookings
                 .AsNoTracking()
+                .TagWith("Most used party types at a location, for the type suggestions")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.PartyType != string.Empty)
                 .GroupBy(x => x.PartyType)
@@ -321,6 +346,7 @@ public class PartyBookingService(
 
             List<string?> rooms = await ctx.PartyBookings
                 .AsNoTracking()
+                .TagWith("Most used party rooms at a location, for the room suggestions")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.Room != null && x.Room != string.Empty)
                 .GroupBy(x => x.Room)
@@ -353,7 +379,7 @@ public class PartyBookingService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            PartyBooking? booking = await ctx.PartyBookings.FirstOrDefaultAsync(x => x.Id == bookingId);
+            PartyBooking? booking = await ctx.PartyBookings.TagWith("Party booking being changed, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == bookingId);
 
             if (booking is null)
             {

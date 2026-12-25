@@ -11,8 +11,159 @@
 @inject IStaffPositionService _staffPositionService
 @inject ITemplateLearningService _learningService
 
-<PageTitle>Shift Templates</PageTitle>
+<PageTitle>Shift templates</PageTitle>
 
+@if (Look.IsNew)
+{
+<div class="st-new">
+    <LyPageHeader>
+        <Title>Shift templates</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
+            <LyButton Icon="lightbulb" Disabled="@(templates is null)" Href="@LearnLink">Learn from past rota</LyButton>
+            <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(templates is null || positions.Count == 0)" OnClick="@(() => OpenDialogAsync(null))">
+                New shift template
+            </LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <div class="st-filterbar">
+        @if (locationOptions.Count > 1)
+        {
+            <div class="location-select">
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Title="Location" Width="100%" />
+            </div>
+        }
+        <FluentCheckbox Label="Show archived" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" />
+    </div>
+
+    @if (openSuggestions is TemplateSuggestionRun newRun)
+    {
+        <LyAlert Tone="LyTone.Info" Icon="lightbulb" Title="@(newRun.FirstSetup ? "Templates learned from your rota" : "Suggested changes")">
+            @if (newRun.FirstSetup)
+            {
+                <text>
+                    Lanyard has learned @newRun.Suggestions @(newRun.Suggestions == 1 ? "template" : "templates") from the rota you published
+                    from @RotaDisplayExtensions.RangeLabel(newRun.From, newRun.To)@(newRun.MatchPercent is int newMatch ? $". With them, Auto-build would have made {newMatch}% of that rota the same" : string.Empty).
+                    Review them to set up Auto-build.
+                </text>
+            }
+            else
+            {
+                <text>
+                    The rota you published from @RotaDisplayExtensions.RangeLabel(newRun.From, newRun.To) suggests
+                    @newRun.Suggestions @(newRun.Suggestions == 1 ? "change" : "changes") to these templates.
+                </text>
+            }
+            <div class="st-suggestion-actions">
+                <LyButton Size="LySize.Small" Variant="LyVariant.Primary" Href="@LearnLink">@(newRun.FirstSetup ? "Set up Auto-build" : "Review")</LyButton>
+                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Disabled="@isBusy" OnClick="@DismissSuggestionsAsync">Dismiss</LyButton>
+            </div>
+        </LyAlert>
+    }
+
+    @if (loadError is not null)
+    {
+        <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+    }
+    else if (templates is null)
+    {
+        <LySkeleton Card="true" />
+    }
+    else
+    {
+        @if (positions.Count == 0)
+        {
+            <LyAlert Tone="LyTone.Info">
+                Templates say which positions a shift needs. Add some <a href="/manage/rota/positions">positions</a> first.
+            </LyAlert>
+        }
+
+        @if (templates.Count == 0)
+        {
+            <LyCard>
+                <LyEmptyState Icon="calendar-clock" Title="No shift templates yet">
+                    <Actions>
+                        <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(positions.Count == 0)" OnClick="@(() => OpenDialogAsync(null))">New shift template</LyButton>
+                    </Actions>
+                </LyEmptyState>
+            </LyCard>
+        }
+        else
+        {
+            <p class="st-summary">
+                @templates.Count(x => x.IsActive) @(templates.Count(x => x.IsActive) == 1 ? "template needs" : "templates need")
+                @RotaFormat.Hours(WeeklyHours) of staff time a week.
+            </p>
+
+            @foreach (IGrouping<DayOfWeek, ShiftTemplate> day in templates.GroupBy(x => x.DayOfWeek))
+            {
+                <section class="st-day" aria-labelledby="@($"st-day-{day.Key}")">
+                    <h2 class="ly-section-title" id="@($"st-day-{day.Key}")">@DayName(day.Key)</h2>
+                    <LyCard Flush="true">
+                        <ul class="ly-list">
+                            @foreach (ShiftTemplate template in day)
+                            {
+                                ShiftTemplate current = template;
+                                <li class="ly-list-row st-row @(current.IsActive ? null : "is-archived")">
+                                    <span class="ly-list-main">
+                                        <span class="st-title">
+                                            <span class="st-name">@current.Name</span>
+                                            <span class="st-time">@TimeLabel(current)</span>
+                                            @if (current.Runs != TemplateRuns.EveryWeek)
+                                            {
+                                                <LyBadge Tone="@(current.Runs == TemplateRuns.SchoolHolidaysOnly ? LyTone.Accent : LyTone.Info)">@current.Runs.Label()</LyBadge>
+                                            }
+                                            @if (!current.IsActive)
+                                            {
+                                                <LyBadge>Archived</LyBadge>
+                                            }
+                                        </span>
+                                        <span class="st-slots">
+                                            @foreach (ShiftTemplateSlot slot in OrderedSlots(current))
+                                            {
+                                                <span class="st-slot">
+                                                    <span class="template-swatch theme-colour-swatch" style="@PositionColours.CssVariables(slot.StaffPosition?.ColorIndex ?? 0)" aria-hidden="true"></span>
+                                                    @(slot.Headcount == 0 ? $"{slot.StaffPosition?.Name ?? "Position"} for parties and hires" : $"{slot.Headcount} × {slot.StaffPosition?.Name ?? "Position"}")
+                                                    @if (slot.Regulars.Count > 0)
+                                                    {
+                                                        <span class="st-regulars">(@string.Join(", ", slot.Regulars.OrderBy(r => r.SortOrder).Select(r => r.User is null ? "Someone" : RotaNames.For(r.User))))</span>
+                                                    }
+                                                </span>
+                                            }
+                                        </span>
+                                        @if (DatesLabel(current) is string newDates)
+                                        {
+                                            <span class="ly-list-meta st-wrap">@newDates</span>
+                                        }
+                                    </span>
+                                    <span class="st-actions">
+                                        @if (current.IsActive)
+                                        {
+                                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {current.Name}")" Title="Edit"
+                                                      Disabled="@isBusy" OnClick="@(() => OpenDialogAsync(current))" />
+                                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="archive" AriaLabel="@($"Archive {current.Name}")" Title="Archive"
+                                                      Disabled="@isBusy" OnClick="@(() => SetArchivedAsync(current, true))" />
+                                        }
+                                        else
+                                        {
+                                            <LyButton Size="LySize.Small" Icon="archive-arrow-up" Disabled="@isBusy" OnClick="@(() => SetArchivedAsync(current, false))">Restore</LyButton>
+                                        }
+                                    </span>
+                                </li>
+                            }
+                        </ul>
+                    </LyCard>
+                </section>
+            }
+        }
+    }
+</div>
+}
+else
+{
 <div class="shift-templates">
     <div class="templates-header">
         <div class="templates-heading">
@@ -169,8 +320,11 @@
         }
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private record LocationOption(int Id, string Name, int CompanyId);
 
     [SupplyParameterFromQuery(Name = "location")]
@@ -186,6 +340,9 @@
     private TemplateSuggestionRun? openSuggestions;
     private string? loadError;
     private bool isBusy;
+
+    // The page looks back eight weeks to start with, the same as the monthly suggestions.
+    private string LearnLink => $"/manage/rota/templates/learn?location={locationId}";
 
     private string RotaLink => locationId is int id ? $"/manage/rota?location={id}" : "/manage/rota";
 
@@ -307,6 +464,7 @@
         }
     }
 
+    // Classic look only; the new look has a page for it (LearnTemplates).
     private async Task LearnAsync(int weeks)
     {
         if (locationId is not int location)
@@ -372,7 +530,7 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -398,7 +556,7 @@
     private static string TimeLabel(ShiftTemplate template) =>
         $"{template.StartTime.ToString("HH:mm", RotaFormat.Uk)} – {template.EndTime.ToString("HH:mm", RotaFormat.Uk)}"
         + (template.RunsPastMidnight ? " (next day)" : string.Empty)
-        + (template.BreakMinutes > 0 ? $" · {template.BreakMinutes} min break" : string.Empty);
+        + (template.BreakMinutes > 0 ? $", {template.BreakMinutes} min break" : string.Empty);
 
     private static string? DatesLabel(ShiftTemplate template) => (template.EffectiveFrom, template.EffectiveTo) switch
     {

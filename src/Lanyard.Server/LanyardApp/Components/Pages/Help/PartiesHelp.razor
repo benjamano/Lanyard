@@ -6,16 +6,19 @@
 @using Lanyard.App.Components.Help.Parties
 
 <HelpPage AreaKey="@HelpRegistry.Parties">
-    <FluentTab Id="help-bookings" Header="Booking a Party" IconStart="@(new Icons.Regular.Size16.Balloon())">
+    <LySection Id="help-diary" Label="The diary" Icon="@(new Icons.Regular.Size16.CalendarDay())">
+        <PartiesDiaryHelpTab />
+    </LySection>
+    <LySection Id="help-bookings" Label="Booking a party" Icon="@(new Icons.Regular.Size16.Balloon())" Deferred="true">
         <PartiesBookingsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-payments" Header="Payments &amp; Cancelling" IconStart="@(new Icons.Regular.Size16.Money())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-payments" Label="Payments &amp; cancelling" Icon="@(new Icons.Regular.Size16.Money())" Deferred="true">
         <PartiesPaymentsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-printing" Header="Printing" IconStart="@(new Icons.Regular.Size16.Print())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-printing" Label="Printing" Icon="@(new Icons.Regular.Size16.Print())" Deferred="true">
         <PartiesPrintingHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-settings" Header="Settings &amp; Printouts" IconStart="@(new Icons.Regular.Size16.Settings())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-settings" Label="Settings &amp; printouts" Icon="@(new Icons.Regular.Size16.Settings())" Deferred="true">
         <PartiesSettingsHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

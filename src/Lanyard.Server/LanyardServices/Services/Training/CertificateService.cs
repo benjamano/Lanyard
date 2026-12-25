@@ -39,6 +39,7 @@ public class CertificateService(
 
             CourseAssignment? assignment = await ctx.CourseAssignments
                 .AsNoTracking()
+                .TagWith("Active course assignment with its course, for the certificate")
                 .TagWithCallSite()
                 .Include(x => x.Course)
                 .FirstOrDefaultAsync(x => x.Id == assignmentId && x.IsActive, cancellationToken);
@@ -60,6 +61,7 @@ public class CertificateService(
 
             UserProfile? user = await ctx.Users
                 .AsNoTracking()
+                .TagWith("The user the certificate is for")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == assignment.UserId, cancellationToken);
 

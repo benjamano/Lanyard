@@ -1,6 +1,7 @@
 /* Topic labels are long ("Multi-Location Rules", "Results & Certificates"), so on a phone the tab
    list would clip; let it scroll sideways instead. fluent-tablist is rendered inside FluentTabs, so
-   it needs ::deep from a plain element this component owns. */
+   it needs ::deep from a plain element this component owns. Classic look: the new one has a list of
+   topics instead (LySections). */
 .help-tabs-host ::deep fluent-tablist {
     overflow-x: auto;
 }
@@ -8,4 +9,48 @@
 .help-summary {
     margin-top: 4px;
     margin-bottom: 8px;
+}
+
+/* Preview look. The text keeps to a readable measure however wide the window is. HelpTab, HelpSection and HelpNote are drawn inside the
+   tabs, so they're reached with ::deep from here. */
+.help-new .help-tabs-host ::deep .help-tab {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 74ch;
+    padding: 0 0 8px;
+    font-size: var(--ly-text-md);
+    line-height: 1.6;
+    color: var(--ly-text);
+}
+
+.help-new .help-tabs-host ::deep .help-tab > .help-section:first-child { padding-top: 0; }
+
+.help-new .help-tabs-host ::deep .help-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+}
+
+.help-new .help-tabs-host ::deep .help-section-title {
+    margin: 0;
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-lg);
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    color: var(--ly-text);
+}
+
+.help-new .help-tabs-host ::deep ul,
+.help-new .help-tabs-host ::deep ol {
+    margin: 0;
+    padding-left: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.help-new .help-tabs-host ::deep a {
+    color: var(--ly-accent-text);
 }

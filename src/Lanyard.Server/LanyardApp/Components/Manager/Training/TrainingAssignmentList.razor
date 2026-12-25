@@ -1,0 +1,81 @@
+@* People on a course, or one person's courses, as lines that unfold for the quiz attempts, any earlier
+   assignments of the same course, and the buttons. New look; the classic one has a table. *@
+
+@if (Groups.Count == 0)
+{
+    <LyCard>
+        <LyEmptyState Icon="graduation-cap" Title="@EmptyText" />
+    </LyCard>
+}
+else
+{
+    <ul class="ly-rows" data-ly-flow>
+        @foreach (TrainingAssignmentGroup group in Groups.OrderBy(x => Order(x.Primary)).ThenBy(x => x.Label))
+        {
+            <LyRow @key="group.Primary.Id" Title="@group.Label" Detail="@group.Primary.Summary()">
+                <Lead>
+                    @if (People)
+                    {
+                        <LyAvatar Name="@group.Label" Size="30" />
+                    }
+                    else
+                    {
+                        <LyIcon Name="graduation-cap" Size="18" />
+                    }
+                </Lead>
+                <Badge>
+                    <LyBadge Tone="@group.Primary.GetStatusColor().ToLyTone()">@group.Primary.GetStatusLabel()</LyBadge>
+                </Badge>
+                <ChildContent>
+                    @foreach (CourseAssignment assignment in group.Assignments)
+                    {
+                        <section class="tal-item" @key="assignment.Id">
+                            <p>
+                                Assigned @RotaTime.ToVenueLocal(assignment.AssignedDate).ToString("d MMM yyyy", RotaDisplayExtensions.Uk)@(assignment.DueDate is DateTime due ? $", due {due.ToString("d MMM yyyy", RotaDisplayExtensions.Uk)}" : ", no due date")
+                                @if (group.Assignments.Count > 1)
+                                {
+                                    <LyBadge Tone="@assignment.GetStatusColor().ToLyTone()">@assignment.GetStatusLabel()</LyBadge>
+                                }
+                            </p>
+                            @if (assignment.Attempts.Count == 0)
+                            {
+                                <p>No quiz attempts</p>
+                            }
+                            else
+                            {
+                                <ul class="tal-attempts" aria-label="Quiz attempts">
+                                    @foreach (CourseQuizAttempt attempt in assignment.Attempts.OrderByDescending(x => x.AttemptNumber))
+                                    {
+                                        <li>
+                                            <span>Attempt @attempt.AttemptNumber, @RotaTime.ToVenueLocal(attempt.SubmittedDate).ToString("d MMM yyyy HH:mm", RotaDisplayExtensions.Uk)</span>
+                                            <span>@attempt.ScorePercent%, @(attempt.Passed ? "passed" : "failed")</span>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            <div class="ly-row-buttons">@Buttons(assignment)</div>
+                        </section>
+                    }
+                </ChildContent>
+            </LyRow>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TrainingAssignmentGroup> Groups { get; set; } = [];
+
+    /// <summary>The lines are people, so they have initials.</summary>
+    [Parameter] public bool People { get; set; }
+    [Parameter, EditorRequired] public RenderFragment<CourseAssignment> Buttons { get; set; } = _ => _ => { };
+    [Parameter, EditorRequired] public string EmptyText { get; set; } = string.Empty;
+
+    // What needs chasing first.
+    private static int Order(CourseAssignment assignment) => assignment.GetStatus() switch
+    {
+        CourseAssignmentStatus.Overdue => 0,
+        CourseAssignmentStatus.InProgress => 1,
+        CourseAssignmentStatus.NotStarted => 2,
+        _ => 3
+    };
+}

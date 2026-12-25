@@ -12,9 +12,9 @@ public static class CompanyFeatureCatalog
     public static IReadOnlyList<CompanyFeatureInfo> All { get; } =
     [
         new(CompanyFeature.StaffScheduling, "Shift management",
-            "Rota builder, My Shifts, open shifts and swaps, time off, timesheets and clock-in terminals."),
+            "Rota builder, My shifts, open shifts and swaps, time off, timesheets and clock-in terminals."),
         new(CompanyFeature.Training, "Training",
-            "Courses, My Training, the training dashboard and the My Training widget."),
+            "Courses, My training, the training dashboard and the My training widget."),
         new(CompanyFeature.Chat, "Chat",
             "Staff chat, channels and chat moderation."),
         new(CompanyFeature.Onboarding, "Onboarding",
@@ -26,7 +26,7 @@ public static class CompanyFeatureCatalog
         new(CompanyFeature.Parties, "Parties",
             "Party bookings, deposits and the documents printed for each party."),
         new(CompanyFeature.AudioClips, "Audio clips",
-            "Short recordings played over the kiosk music, clip schedules and the Play Audio Clip automation action."),
+            "Short recordings played over the kiosk music, clip schedules and the Play audio clip automation action."),
         new(CompanyFeature.OperationsAlerts, "Operations alerts",
             "One list of kiosk, automation and staff problems for Admins and Managers, with the Operations alerts widget."),
         new(CompanyFeature.Checklists, "Checklists",

@@ -8,13 +8,13 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="@(new Icons.Regular.Size24.Play())" />
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Test "@Rule.Name" now?</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Test “@Rule.Name”</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
             <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-                This really runs the actions now, on @KioskName. Anyone in the venue will see and hear it.
+                This runs the actions for real on @KioskName. Anyone in the venue will see and hear it.
             </FluentMessageBar>
 
             <div>
@@ -31,23 +31,14 @@
             {
                 <FluentCheckbox @bind-Value="_checkConditions"
                                 Label="Check the rule's conditions first" />
-                <div class="automation-test-hint">
-                    @(_checkConditions
-                        ? "If a condition doesn't hold right now, nothing runs and you'll see which one."
-                        : "Left unticked, the actions run whatever the time, opening hours or game status.")
-                </div>
             }
 
             @if (!EngineEnabled)
             {
                 <div class="automation-test-hint">
-                    The automation engine is switched off. The test still runs, but the rule won't run by itself until the engine is on.
+                    The automation engine is off, so the rule won't run by itself.
                 </div>
             }
-
-            <div class="automation-test-hint">
-                The test is listed in the Execution Log. It doesn't change when the rule next runs by itself.
-            </div>
         </FluentStack>
     </ChildContent>
     <ActionTemplate>

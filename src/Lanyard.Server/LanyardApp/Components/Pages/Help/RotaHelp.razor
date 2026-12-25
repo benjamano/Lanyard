@@ -6,22 +6,22 @@
 @using Lanyard.App.Components.Help.Rota
 
 <HelpPage AreaKey="@HelpRegistry.Rota">
-    <FluentTab Id="help-overview" Header="Overview" IconStart="@(new Icons.Regular.Size16.Info())">
+    <LySection Id="help-overview" Label="Overview" Icon="@(new Icons.Regular.Size16.Info())">
         <RotaOverviewHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-building" Header="Building the Rota" IconStart="@(new Icons.Regular.Size16.CalendarEdit())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-building" Label="Building the rota" Icon="@(new Icons.Regular.Size16.CalendarEdit())" Deferred="true">
         <BuildingRotaHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-requests" Header="Shift Requests" IconStart="@(new Icons.Regular.Size16.PeopleSwap())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-requests" Label="Shift requests" Icon="@(new Icons.Regular.Size16.PeopleSwap())" Deferred="true">
         <ShiftRequestsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-time-off" Header="Time Off" IconStart="@(new Icons.Regular.Size16.CalendarPerson())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-time-off" Label="Time off" Icon="@(new Icons.Regular.Size16.CalendarPerson())" Deferred="true">
         <TimeOffHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-timesheets" Header="Timesheets &amp; Payroll" IconStart="@(new Icons.Regular.Size16.Clock())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-timesheets" Label="Timesheets &amp; payroll" Icon="@(new Icons.Regular.Size16.Clock())" Deferred="true">
         <TimesheetsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-setup" Header="Setting Up" IconStart="@(new Icons.Regular.Size16.Settings())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-setup" Label="Setting up" Icon="@(new Icons.Regular.Size16.Settings())" Deferred="true">
         <RotaSetupHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

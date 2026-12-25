@@ -68,6 +68,7 @@ public class RotaAutoBuildService(
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("The location and its company, to auto-build the rota")
                 .TagWithCallSite()
                 .Include(x => x.Company)
                 .FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
@@ -119,6 +120,7 @@ public class RotaAutoBuildService(
             Dictionary<string, string> names = stale.Any(x => x.UserId is not null)
                 ? await ctx.Users
                     .AsNoTracking()
+                    .TagWith("Names of staff on stale shifts, for the auto-build report")
                     .TagWithCallSite()
                     .Where(u => stale.Select(x => x.UserId).Contains(u.Id))
                     .ToDictionaryAsync(u => u.Id, u => RotaNames.For(u))
@@ -126,6 +128,7 @@ public class RotaAutoBuildService(
 
             Dictionary<Guid, string> positionNames = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("Position names for the company, for the auto-build report")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == location.CompanyId)
                 .ToDictionaryAsync(x => x.Id, x => x.Name);

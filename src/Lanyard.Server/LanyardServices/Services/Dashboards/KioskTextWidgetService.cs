@@ -45,10 +45,15 @@ public class KioskTextWidgetService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Client? client = await ctx.Clients.FirstOrDefaultAsync(x => x.Id == clientId);
+            Client? client = await ctx.Clients
+                .TagWith("The kiosk whose text widget is being edited")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clientId);
 
             TextAreaWidget? widget = await ctx.DashboardWidgets
                 .OfType<TextAreaWidget>()
+                .TagWith("The text widget being edited, with its dashboard")
+                .TagWithCallSite()
                 .Include(x => x.Dashboard)
                 .FirstOrDefaultAsync(x => x.Id == widgetId && x.IsActive);
 

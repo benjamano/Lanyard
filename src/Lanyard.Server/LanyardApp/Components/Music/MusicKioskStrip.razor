@@ -44,7 +44,7 @@
         }
 
         return playing ? song.Name
-            : snapshot.State == PlaybackState.Paused ? $"Paused · {song.Name}"
-            : $"Stopped · {song.Name}";
+            : snapshot.State == PlaybackState.Paused ? $"Paused, {song.Name}"
+            : $"Stopped, {song.Name}";
     }
 }

@@ -1,0 +1,51 @@
+<header class="ly-page-header @Class">
+    <div class="ly-page-header-text">
+        @if (Context is not null)
+        {
+            <div class="ly-page-context">@Context</div>
+        }
+        @if (TitleAside is null)
+        {
+            <h1 class="ly-page-title">@Title</h1>
+        }
+        else
+        {
+            <div class="ly-page-title-row">
+                <h1 class="ly-page-title">@Title</h1>
+                <span class="ly-page-title-aside">@TitleAside</span>
+            </div>
+        }
+        @if (Description is not null)
+        {
+            <p class="ly-page-description">@Description</p>
+        }
+        else if (!string.IsNullOrEmpty(Summary))
+        {
+            <p class="ly-page-description">@Summary</p>
+        }
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="ly-page-actions">@Actions</div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment Title { get; set; } = default!;
+
+    // A badge beside the title. Not part of it: the phone's top bar copies the heading's text, and a
+    // screen reader reads it as the page's name.
+    [Parameter] public RenderFragment? TitleAside { get; set; }
+
+    // A line above the title, for two cases only: a back link on a page opened from a list, or the
+    // page's own name when the title is data (a date range, a course's name). Never the menu
+    // section: the top bar's trail and the sidebar already show that.
+    [Parameter] public RenderFragment? Context { get; set; }
+    [Parameter] public RenderFragment? Description { get; set; }
+
+    // A live status line under the title, such as "3 requests waiting for you". Nothing is drawn
+    // when it's null or empty, so a page can leave it out until it has something to say.
+    [Parameter] public string? Summary { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

@@ -23,3 +23,135 @@
     height: 24px;
     border-radius: 4px;
 }
+
+/* Preview look ----------------------------------------------------------------------------- */
+
+.clm-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.clm-companies {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.clm-company {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 14px 6px 6px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-weight: 550;
+    cursor: pointer;
+}
+
+.clm-company:hover {
+    background: var(--ly-hover);
+}
+
+.clm-company.is-selected {
+    border-color: var(--ly-accent);
+    background: var(--ly-accent-soft);
+}
+
+.clm-company:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: var(--ly-focus);
+}
+
+.clm-company-chip {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--ly-r-md);
+    font-size: var(--ly-text-xs);
+    font-weight: 650;
+}
+
+/* Fields on the left, the live preview on the right; stacked when there isn't room for both. */
+.clm-brand {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+    gap: 28px;
+    align-items: start;
+}
+
+.clm-brand-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.clm-upload {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.clm-upload ::deep > :first-child {
+    width: 100%;
+}
+
+.clm-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.clm-new ::deep .ly-card-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.clm-new ::deep .clm-new-location {
+    flex: 1 1 220px;
+    max-width: 360px;
+    margin-right: auto;
+}
+
+@media (max-width: 820px) {
+    .clm-brand {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* A venue's full name wraps on a phone instead of being cut short. */
+.clm-new .ly-list-title {
+    white-space: normal;
+}
+
+.clm-new ::deep .clm-theme-select {
+    display: block;
+    max-width: 320px;
+}
+
+@media (max-width: 767.98px) {
+    .clm-new ::deep .clm-theme-select {
+        max-width: none;
+    }
+
+    .clm-row-actions {
+        gap: 8px;
+    }
+
+    .clm-row-actions ::deep .ly-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}

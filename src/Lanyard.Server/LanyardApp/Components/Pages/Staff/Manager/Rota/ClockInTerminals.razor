@@ -11,13 +11,83 @@
 @inject IClockInTerminalService _terminalService
 @inject ITerminalEphemeralTokenService _tokenService
 
-<PageTitle>Clock-In Terminals</PageTitle>
+<PageTitle>Clock-in terminals</PageTitle>
 
+@if (Look.IsNew)
+{
+<div class="ct-new">
+    <LyPageHeader>
+        <Title>Clock-in terminals</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
+            <LyButton Variant="LyVariant.Primary" Icon="monitor-smartphone" Disabled="@(locationOptions.Count == 0)" OnClick="@PairAsync">
+                Pair this device as a terminal
+            </LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    @if (pairingMessage is not null)
+    {
+        <LyAlert Tone="LyTone.Warning">
+            @pairingMessage
+            <div class="ct-alert-actions">
+                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" OnClick="@(() => pairingMessage = null)">Dismiss</LyButton>
+            </div>
+        </LyAlert>
+    }
+
+    @if (terminals is null)
+    {
+        <LySkeleton Card="true" Count="3" />
+    }
+    else if (terminals.Count == 0)
+    {
+        <LyCard>
+            <LyEmptyState Icon="monitor-smartphone" Title="No terminals yet">
+                <Description>Open this page on the tablet staff will clock in on, then press Pair this device as a terminal.</Description>
+            </LyEmptyState>
+        </LyCard>
+    }
+    else
+    {
+        <LyCard Flush="true">
+            <ul class="ly-list" aria-label="Terminals">
+                @foreach (ClockInTerminal terminal in terminals)
+                {
+                    ClockInTerminal current = terminal;
+                    <li class="ly-list-row ct-row @(current.IsActive ? null : "is-revoked")">
+                        <LyIcon Name="monitor-smartphone" Size="18" Class="ct-icon" />
+                        <span class="ly-list-main">
+                            <span class="ct-title">
+                                <span class="ct-name">@current.Name</span>
+                                <LyBadge Tone="@(current.IsActive ? LyTone.Success : LyTone.Neutral)" Dot="true">@(current.IsActive ? "Active" : "Unpaired")</LyBadge>
+                            </span>
+                            <span class="ly-list-meta ct-wrap">
+                                @MetaText(current)
+                            </span>
+                        </span>
+                        @if (current.IsActive)
+                        {
+                            <span class="ct-actions">
+                                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Rename {current.Name}")" Title="Rename"
+                                          OnClick="@(() => RenameAsync(current))" />
+                                <LyButton Size="LySize.Small" OnClick="@(() => RevokeAsync(current))">Unpair</LyButton>
+                            </span>
+                        }
+                    </li>
+                }
+            </ul>
+        </LyCard>
+    }
+</div>
+}
+else
+{
 <div class="terminals-page">
     <FluentCard Height="auto">
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="14">
             <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Clock-In Terminals</FluentText>
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Clock-in terminals</FluentText>
                 <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
             </FluentStack>
             <FluentText Class="terminals-intro">
@@ -63,19 +133,7 @@
                                     </FluentBadge>
                                 </div>
                                 <div class="terminal-list-meta">
-                                    @if (scope?.IsAdmin == true)
-                                    {
-                                        <span>@terminal.Location?.Name · </span>
-                                    }
-                                    Paired @RotaTime.ToVenueLocal(terminal.CreateDate).ToString("d MMM yyyy", RotaFormat.Uk)
-                                    @if (terminal.IsActive && terminal.LastSeenUtc is DateTime seen)
-                                    {
-                                        <span> · last used @LastSeenText(seen)</span>
-                                    }
-                                    @if (!terminal.IsActive && terminal.RevokedDateUtc is DateTime revoked)
-                                    {
-                                        <span> · unpaired @RotaTime.ToVenueLocal(revoked).ToString("d MMM yyyy", RotaFormat.Uk)</span>
-                                    }
+                                    @MetaText(terminal)
                                 </div>
                             </div>
                             @if (terminal.IsActive)
@@ -92,8 +150,11 @@
         </FluentStack>
     </FluentCard>
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [SupplyParameterFromQuery(Name = "pairing")]
     public string? Pairing { get; set; }
 
@@ -180,7 +241,7 @@
 
         if (!userId.IsSuccess || string.IsNullOrEmpty(userId.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -223,8 +284,9 @@
             options.Header.Title = "Unpair terminal";
             options.Width = "440px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Unpair \"{terminal.Name}\"? It stops working straight away and would need pairing again to be used.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Unpair “{terminal.Name}”? It stops working straight away, and has to be paired again to be used.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Unpair");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true || scope is null)
@@ -236,7 +298,7 @@
 
         if (!userId.IsSuccess || string.IsNullOrEmpty(userId.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -248,9 +310,25 @@
             return;
         }
 
-        _toastService.ShowSuccess($"\"{terminal.Name}\" unpaired.");
+        _toastService.ShowSuccess($"Unpaired “{terminal.Name}”.");
         await LoadAsync();
     }
+
+    // "Riverside, paired 22 Dec 2026, last used 1 h ago".
+    private string MetaText(ClockInTerminal terminal)
+    {
+        string paired = $"aired {VenueDate(terminal.CreateDate)}";
+        string text = scope?.IsAdmin == true && terminal.Location?.Name is string location ? $"{location}, p{paired}" : $"P{paired}";
+
+        return terminal switch
+        {
+            { IsActive: true, LastSeenUtc: DateTime seen } => $"{text}, last used {LastSeenText(seen)}",
+            { IsActive: false, RevokedDateUtc: DateTime revoked } => $"{text}, unpaired {VenueDate(revoked)}",
+            _ => text
+        };
+    }
+
+    private static string VenueDate(DateTime utc) => RotaTime.ToVenueLocal(utc).ToString("d MMM yyyy", RotaFormat.Uk);
 
     private static string LastSeenText(DateTime seenUtc)
     {

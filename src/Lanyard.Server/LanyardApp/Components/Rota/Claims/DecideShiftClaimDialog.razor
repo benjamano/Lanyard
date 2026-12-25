@@ -1,6 +1,6 @@
 @inject IShiftClaimService _shiftClaimService
 
-@* Approving or turning down a pick-up, call-off or swap, with an optional note the person sees. *@
+@* Approving or rejecting a pick-up, call-off or swap, with an optional note the person sees. *@
 <FluentDialogBody>
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
@@ -22,9 +22,9 @@
                 <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">@Consequence</FluentMessageBar>
             }
 
-            <FluentTextArea @bind-Value="reason" Rows="3" Maxlength="500" Style="width: 100%;"
+            <FluentTextArea @bind-Value="reason" Rows="3" Maxlength="500" Width="100%"
                             Label="@(Approve ? "Note (optional)" : "Reason (they'll see this)")"
-                            Placeholder="@(Approve ? string.Empty : "e.g. We're short that day - can you ask for a swap instead?")" />
+                            Placeholder="@(Approve ? string.Empty : "e.g. We're short that day. Can you ask for a swap instead?")" />
 
             @if (errorMessage is not null)
             {
@@ -34,7 +34,7 @@
     </ChildContent>
     <ActionTemplate>
         <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">
-            @(isBusy ? "Saving..." : ConfirmLabel)
+            @(isBusy ? "Saving..." : Approve ? "Approve" : "Reject")
         </FluentButton>
         <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
@@ -55,9 +55,6 @@
 
     [Parameter, EditorRequired]
     public required string Title { get; set; }
-
-    [Parameter, EditorRequired]
-    public required string ConfirmLabel { get; set; }
 
     [Parameter]
     public List<string> Summary { get; set; } = [];

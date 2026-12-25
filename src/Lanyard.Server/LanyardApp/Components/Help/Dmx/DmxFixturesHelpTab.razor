@@ -4,7 +4,7 @@
         desk can show it as a card with brightness and colour controls. Press <strong>Fixtures</strong> on the desk.
     </FluentText>
     <ol>
-        <li>Give the fixture a <strong>Name</strong> and its <strong>Start Channel</strong> (the DMX address set on the light).</li>
+        <li>Give the fixture a <strong>Name</strong> and its <strong>Start channel</strong> (the DMX address set on the light).</li>
         <li>Choose the <strong>Fixture type</strong> from one of:
             <ul>
                 <li><strong>Saved types</strong>: ones you've used before.</li>
@@ -12,10 +12,20 @@
                     <strong>Mode</strong> the light is set to.</li>
                 <li><strong>Import a file</strong>: a fixture file in the Open Fixture Library JSON format, downloaded
                     from open-fixture-library.org.</li>
-                <li><strong>Build your own</strong>: list the light's channels from its manual. It's saved under Saved
+                <li><strong>Build your own</strong>: list the light's channels in the order its
+                    manual gives them, for the mode the light is set to, and say what each one does. It's saved under Saved
                     types for next time.</li>
             </ul>
         </li>
-        <li>Press <strong>Add Fixture</strong>. Edit or delete fixtures from the same list.</li>
+        <li>Press <strong>Add fixture</strong>. Edit or delete fixtures from the same list.</li>
     </ol>
+    <FluentText>
+        When you build your own, a colour wheel or colour macro channel can have <strong>Colour values</strong>: which
+        values show which colour. A strobe channel can have <strong>Shutter values</strong>: which values close the
+        shutter (black) or open it (white). They're optional, and only change how the light looks on the desk.
+    </FluentText>
+    <FluentText>
+        If a fixture would share channels with another, Lanyard asks before adding it: both lights then answer to the
+        same channels. A type can't be deleted from <strong>Saved types</strong> while fixtures use it.
+    </FluentText>
 </HelpTab>

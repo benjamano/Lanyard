@@ -43,7 +43,7 @@ public class ClientDiagnosticsService(
     // Screens are captured one after another; past this, the rest are marked as not captured.
     private static readonly TimeSpan ScreenshotsBudget = TimeSpan.FromSeconds(30);
 
-    private const string TooOldForScreenshots = "This kiosk runs an older Lanyard Client without remote screenshots. Use Restart, then Restart Lanyard Client, to update it and try again.";
+    private const string TooOldForScreenshots = "This kiosk runs an older Lanyard Client without remote screenshots. Use Restart, then Restart Lanyard client, to update it and try again.";
 
     private readonly IClientService _clientService = clientService;
     private readonly IHubContext<SignalRControlHub> _hubContext = hubContext;
@@ -97,7 +97,7 @@ public class ClientDiagnosticsService(
                         // Raised when the kiosk has no RequestLogTail handler to return a result,
                         // i.e. it's running a client version from before remote diagnostics.
                         _logger.LogWarning("Client {ClientId} could not return its log tail: {Error}", clientId, ex.Message);
-                        return Result<ClientLogTailCapture>.Fail("This kiosk runs an older Lanyard Client without remote diagnostics. Use Restart, then Restart Lanyard Client, to update it and try again.");
+                        return Result<ClientLogTailCapture>.Fail("This kiosk runs an older Lanyard Client without remote diagnostics. Use Restart, then Restart Lanyard client, to update it and try again.");
                     }
                 }
 
@@ -351,6 +351,7 @@ public class ClientDiagnosticsService(
 
         return await ctx.ProjectionPrograms
             .AsNoTracking()
+            .TagWith("Names of the projection programs the kiosk screens are showing, for labelling")
             .TagWithCallSite()
             .Where(x => ids.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name);

@@ -9,7 +9,7 @@ namespace Lanyard.API.Controllers
     // server drops the row the next time its push service answers 410.
     //
     // A session that timed out (AutoLogoutManager) is not the person leaving the device, so it
-    // uses PlainSubmitScript and keeps notifications on: a phone would otherwise lose them every
+    // uses TimedOutSubmitScript and keeps notifications on: a phone would otherwise lose them every
     // time the session expired, and nothing turns them back on by itself.
     internal static class PushSignOut
     {
@@ -25,6 +25,18 @@ namespace Lanyard.API.Controllers
 
         public static string PlainSubmitScript(string formId) =>
             $"<script>document.getElementById('{formId}').submit();</script>";
+
+        // A session that timed out: notifications, saved shifts and shortcuts stay, as it is still
+        // their phone, but the number on the app's icon goes. It is only ever as fresh as the last
+        // time the app was open, and signed out there is nobody to count for.
+        public static string TimedOutSubmitScript(string formId) => $$"""
+            <script>
+            (function () {
+                {{ClearAppBadge}}
+                document.getElementById('{{formId}}').submit();
+            })();
+            </script>
+            """;
 
         // The page a successful POST returns instead of a plain redirect: unsubscribes this browser,
         // then moves on (after a short wait at most).
@@ -77,10 +89,30 @@ namespace Lanyard.API.Controllers
                 } catch (e) { }
             """;
 
+        // The number on the app's icon and the shortcuts under it (lanyardShell.js) were the last
+        // person's: their counts, and the pages on their tabs. Both go when they sign out, and the
+        // next person to sign in gets their own. The number is on an installed web app's icon too,
+        // which has no Capacitor to ask. Harmless where there is neither.
+        private const string ClearAppBadge = """
+                try {
+                    var badge = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Badge;
+                    var cleared = badge ? badge.clear() : (navigator.clearAppBadge ? navigator.clearAppBadge() : null);
+                    if (cleared && cleared.catch) { cleared.catch(function () { }); }
+                } catch (e) { }
+            """;
+
+        private const string ClearAppShortcuts = """
+                try {
+                    var shortcuts = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppShortcuts;
+                    var removed = shortcuts ? shortcuts.clear() : null;
+                    if (removed && removed.catch) { removed.catch(function () { }); }
+                } catch (e) { }
+            """;
+
         private static string Script(string formId, bool unsubscribe) => $$"""
             <script>
             (function () {
-                {{(unsubscribe ? ClearSavedShifts : "")}}
+                {{(unsubscribe ? ClearSavedShifts + ClearAppBadge + ClearAppShortcuts : "")}}
                 var form = document.getElementById('{{formId}}');
                 var sent = false;
                 function go() { if (!sent) { sent = true; form.submit(); } }

@@ -7,6 +7,11 @@ namespace Lanyard.Application.Services;
 /// <param name="Text">What the action does, in plain words, such as "Start lighting scene 'Party' on Arena 1".</param>
 public sealed record AutomationActionDescription(Guid ActionId, string ActionType, string Text);
 
+/// <param name="What">What the action does, without its kiosk: "Start lighting scene “Party”".</param>
+/// <param name="ClientId">The kiosk it runs on; Guid.Empty when none is chosen.</param>
+/// <param name="Extras">Optional settings to add after it, such as ", shuffle on", or empty.</param>
+public sealed record AutomationActionSummary(string What, Guid ClientId, string Extras);
+
 /// <summary>
 /// Turns an action's type and parameters into a sentence for people, for the test-run confirm and
 /// result dialogs. Pure: the names come from the caller's lookup, so it can be tested on its own.
@@ -18,6 +23,25 @@ public static class AutomationActionDescriptions
         string actionType,
         string parametersJson,
         Func<Guid, string?> kioskName,
+        Func<AutomationActionTargetKind, Guid, string?> nameOf)
+    {
+        if (Summarise(actionType, parametersJson, nameOf) is not AutomationActionSummary summary)
+        {
+            return "An action whose settings couldn't be read";
+        }
+
+        if (summary.ClientId == Guid.Empty)
+        {
+            return AutomationActionTargets.IsKnown(actionType) ? $"{summary.What} (no kiosk chosen){summary.Extras}" : summary.What;
+        }
+
+        return $"{summary.What} on {kioskName(summary.ClientId) ?? "a deleted kiosk"}{summary.Extras}";
+    }
+
+    /// <summary>The same words in parts, for the rule page, which shows the kiosk on its own line. Null when the settings can't be read.</summary>
+    public static AutomationActionSummary? Summarise(
+        string actionType,
+        string parametersJson,
         Func<AutomationActionTargetKind, Guid, string?> nameOf)
     {
         string? operation = null;
@@ -57,19 +81,19 @@ public static class AutomationActionDescriptions
         }
         catch (JsonException)
         {
-            return "An action whose settings couldn't be read";
+            return null;
         }
 
         if (!AutomationActionTargets.TryRead(actionType, parametersJson, out AutomationActionTarget target))
         {
-            return "An action whose settings couldn't be read";
+            return null;
         }
 
         string Named(AutomationActionTargetKind kind, string fallback)
         {
             Guid id = target.References.FirstOrDefault(r => r.Kind == kind).Id;
 
-            return id == Guid.Empty ? fallback : $"'{nameOf(kind, id) ?? "a deleted " + AutomationActionTargets.Describe(kind)}'";
+            return id == Guid.Empty ? fallback : $"“{nameOf(kind, id) ?? "a deleted " + AutomationActionTargets.Describe(kind)}”";
         }
 
         string what = actionType switch
@@ -81,18 +105,18 @@ public static class AutomationActionDescriptions
                     : "Play the music",
 
             AutomationActionTypes.StartProjectionProgram =>
-                $"Start projection program {Named(AutomationActionTargetKind.ProjectionProgram, "(none chosen)")}",
+                $"Start show {Named(AutomationActionTargetKind.ProjectionProgram, "(none chosen)")}",
 
-            AutomationActionTypes.StopProjectionProgram => "Stop the projection program",
+            AutomationActionTypes.StopProjectionProgram => "Stop the show",
 
             AutomationActionTypes.ProjectionProgramControl => (operation ?? ProjectionProgramControlActionExecutor.Start) switch
             {
-                ProjectionProgramControlActionExecutor.Start => $"Start projection program {Named(AutomationActionTargetKind.ProjectionProgram, "(none chosen)")}",
-                ProjectionProgramControlActionExecutor.Stop => "Stop the projection program",
-                ProjectionProgramControlActionExecutor.Pause => "Pause the projection program",
-                ProjectionProgramControlActionExecutor.Resume => "Resume the projection program",
-                ProjectionProgramControlActionExecutor.SkipToNext => "Skip to the next projection step",
-                ProjectionProgramControlActionExecutor.SkipToPrevious => "Go back a projection step",
+                ProjectionProgramControlActionExecutor.Start => $"Start show {Named(AutomationActionTargetKind.ProjectionProgram, "(none chosen)")}",
+                ProjectionProgramControlActionExecutor.Stop => "Stop the show",
+                ProjectionProgramControlActionExecutor.Pause => "Pause the show",
+                ProjectionProgramControlActionExecutor.Resume => "Resume the show",
+                ProjectionProgramControlActionExecutor.SkipToNext => "Skip to the next scene",
+                ProjectionProgramControlActionExecutor.SkipToPrevious => "Go back a scene",
                 _ => $"Projection: {operation}"
             },
 
@@ -114,12 +138,7 @@ public static class AutomationActionDescriptions
             ? MusicExtras(resumeIfLoaded && target.References.Any(r => r.Kind == AutomationActionTargetKind.Playlist), shuffle, repeat)
             : "";
 
-        if (target.ClientId == Guid.Empty)
-        {
-            return AutomationActionTargets.IsKnown(actionType) ? $"{what} (no kiosk chosen){extras}" : what;
-        }
-
-        return $"{what} on {kioskName(target.ClientId) ?? "a deleted kiosk"}{extras}";
+        return new AutomationActionSummary(what, target.ClientId, extras);
     }
 
     // Music Play's optional settings, such as ", carrying on if it's already loaded, shuffle on".

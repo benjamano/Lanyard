@@ -8,13 +8,88 @@
 @inject IStaffReadinessService ReadinessService
 @inject IJSRuntime JS
 
-<PageTitle>Staff Set-up</PageTitle>
+<PageTitle>Staff set-up</PageTitle>
 
-@* Who at this location has finished Get Started (/get-started): the app on their phone and
+@* Who at this location has finished Get started (/get-started): the app on their phone and
    notifications on. Managers use it after a set-up session to chase anyone who missed it. *@
+@if (Look.IsNew)
+{
+<div class="ss-new">
+    <LyPageHeader>
+        <Title>Staff set-up</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Users" Topic="staff-setup" />
+            <LyButton Icon="copy" OnClick="CopyLinkAsync">Copy set-up link</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    @if (rows is null)
+    {
+        <LySkeleton Shape="LySkeletonShape.Table" Count="6" Card="true" />
+    }
+    else if (loadError is not null)
+    {
+        <LyAlert Tone="LyTone.Warning">@loadError</LyAlert>
+    }
+    else if (rows.Count == 0)
+    {
+        <LyCard>
+            <LyEmptyState Icon="users" Title="@($"Nobody works at {locationName ?? "this location"} yet")" />
+        </LyCard>
+    }
+    else
+    {
+        <div class="ss-summary">
+            <p class="ss-count"><strong>@ReadyCount of @rows.Count</strong> ready@(locationName is null ? "" : $" at {locationName}")</p>
+            <FluentSwitch @bind-Value="notReadyOnly" Label="Only show who isn't ready" />
+        </div>
+
+        @if (Shown.Count == 0)
+        {
+            <LyCard>
+                <LyEmptyState Icon="circle-check" Title="Everyone is set up" />
+            </LyCard>
+        }
+        else
+        {
+            <LyCard Flush="true">
+                <ul class="ly-list" aria-label="Staff">
+                    @foreach (StaffReadinessRow row in Shown)
+                    {
+                        <li class="ly-list-row ss-row">
+                            <span class="ly-list-main">
+                                <a class="ly-list-title ss-name" href="@($"/manage/users/{row.UserId}")">@row.Name</a>
+                                <span class="ly-list-meta ss-wrap">
+                                    @(row.InvitePending ? "Invite not accepted yet"
+                                        : row.LastAppUseUtc is DateTime lastUsed
+                                        ? $"Last used the app {RotaTime.ToVenueLocal(lastUsed).ToString("d MMM", RotaFormat.Uk)}"
+                                        : "Hasn't opened the app on a phone yet")
+                                </span>
+                            </span>
+                            <span class="ss-chips">
+                                <LyBadge Tone="@(row.HasApp ? LyTone.Success : LyTone.Neutral)" title="@(row.HasApp ? "App installed" : "App not installed")" aria-label="@(row.HasApp ? "App installed" : "App not installed")">
+                                    <LyIcon Name="@(row.HasApp ? "check" : "x")" Size="12" />App
+                                </LyBadge>
+                                <LyBadge Tone="@(row.HasNotifications ? LyTone.Success : LyTone.Neutral)" title="@(row.HasNotifications ? "Notifications on" : "Notifications off")" aria-label="@(row.HasNotifications ? "Notifications on" : "Notifications off")">
+                                    <LyIcon Name="@(row.HasNotifications ? "check" : "x")" Size="12" />Notifications
+                                </LyBadge>
+                                <LyBadge Tone="@(row.HasPasskey ? LyTone.Success : LyTone.Neutral)" title="@(row.HasPasskey ? "Face ID or fingerprint sign-in set up" : "No Face ID or fingerprint sign-in")" aria-label="@(row.HasPasskey ? "Face ID or fingerprint sign-in set up" : "No Face ID or fingerprint sign-in")">
+                                    <LyIcon Name="@(row.HasPasskey ? "check" : "x")" Size="12" />Face ID
+                                </LyBadge>
+                            </span>
+                        </li>
+                    }
+                </ul>
+            </LyCard>
+        }
+    }
+</div>
+}
+else
+{
 <div class="staff-setup-page">
     <div class="staff-setup-header">
-        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size800">Staff Set-up</FluentText>
+        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size800">Staff set-up</FluentText>
         <HelpButton AreaKey="@HelpRegistry.Users" Topic="staff-setup" />
     </div>
 
@@ -59,7 +134,7 @@
             <ul class="staff-setup-list">
                 @foreach (StaffReadinessRow row in Shown)
                 {
-                    <li class="staff-setup-row @(row.IsReady ? "is-ready" : "")">
+                    <li class="staff-setup-row">
                         <div class="staff-setup-person">
                             <a href="@($"/manage/users/{row.UserId}")">@row.Name</a>
                             <span class="staff-setup-muted">
@@ -86,8 +161,11 @@
         }
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private List<StaffReadinessRow>? rows;
     private string? locationName;
     private string? loadError;

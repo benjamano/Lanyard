@@ -11,20 +11,29 @@
     </TitleTemplate>
     <ChildContent>
         <div class="daypart-dialog">
-            <FluentTextInput @bind-Value="name" Label="Name" Required="true" Width="100%"
-                             Placeholder="e.g. Before opening" />
+            <div tabindex="-1" @ref="nameField">
+                <FluentTextInput @bind-Value="name" Label="Name" Required="true" Width="100%"
+                                 Placeholder="e.g. Before opening"
+                                 Message="@nameError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
+            </div>
 
-            <div class="daypart-field">
-                <FluentText Weight="TextWeight.Semibold">Days</FluentText>
-                <div class="daypart-days">
+            <div class="daypart-field" tabindex="-1" @ref="daysField">
+                <span class="daypart-label">Days</span>
+                <div class="day-chips" role="group" aria-label="Days">
                     @foreach (DayOfWeek day in MusicDaypartRules.WeekOrder)
                     {
                         DayOfWeek capturedDay = day;
-                        <FluentCheckbox Value="@days.Contains(capturedDay)"
-                                        ValueChanged="@((bool ticked) => ToggleDay(capturedDay, ticked))"
-                                        Label="@(capturedDay.ToString()[..3])" />
+                        bool on = days.Contains(capturedDay);
+                        <button type="button" class="day-chip @(on ? "is-on" : null)" aria-pressed="@(on ? "true" : "false")"
+                                aria-label="@capturedDay" @onclick="@(() => ToggleDay(capturedDay, !on))">
+                            @(capturedDay.ToString()[..3])
+                        </button>
                     }
                 </div>
+                @if (daysError is not null)
+                {
+                    <div class="day-chips-error" role="alert">@daysError</div>
+                }
             </div>
 
             <div class="daypart-times">
@@ -33,7 +42,7 @@
             </div>
             @if (EndsNextDay)
             {
-                <FluentText Class="daypart-hint">Ends the next day, after midnight. The days above are the days it starts.</FluentText>
+                <FluentText Class="daypart-hint">Ends the next day</FluentText>
             }
 
             <FluentSelect TOption="string" TValue="string" @bind-Value="playlistValue" Label="Playlist" Width="100%">
@@ -57,40 +66,29 @@
                     @if (setsVolume)
                     {
                         <div class="daypart-volume">
-                            <FluentSlider TValue="int" Min="0" Max="100" Step="5" @bind-Value="volume" Class="daypart-volume-slider" />
+                            <FluentSlider TValue="int" Min="0" Max="100" Step="5" @bind-Value="volume" Class="daypart-volume-slider" aria-label="Volume" />
                             <FluentText Weight="TextWeight.Semibold" Class="daypart-volume-value">@volume%</FluentText>
                         </div>
-                    }
-                    else
-                    {
-                        <FluentText Class="daypart-hint">Each kiosk keeps the volume it's already at.</FluentText>
                     }
                 </div>
             }
 
             @if (errorMessage is not null)
             {
-                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+                <div class="daypart-error-bar">
+                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+                </div>
             }
-
-            <div class="daypart-actions">
-                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@SaveAsync" Disabled="@isSaving">
-                    @(isSaving ? "Saving..." : (Daypart is null ? "Add" : "Save"))
-                </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelAsync" Disabled="@isSaving">
-                    Cancel
-                </FluentButton>
-                @if (Daypart is not null)
-                {
-                    <span class="daypart-actions-spacer"></span>
-                    <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Delete())"
-                                  OnClick="@RequestDeleteAsync" Disabled="@isSaving">
-                        Delete
-                    </FluentButton>
-                }
-            </div>
         </div>
     </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@SaveAsync" Disabled="@isSaving">@(isSaving ? "Saving..." : "Save")</FluentButton>
+        <FluentButton OnClick="@CancelAsync" Disabled="@isSaving">Cancel</FluentButton>
+        @if (Daypart is not null)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" OnClick="@RequestDeleteAsync" Disabled="@isSaving">Delete</FluentButton>
+        }
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -123,6 +121,12 @@
     private bool setsVolume;
     private int volume = 50;
     private string? errorMessage;
+
+    // Shown under the field each is about; anything else goes in the bar above the buttons.
+    private string? nameError;
+    private string? daysError;
+    private ElementReference nameField;
+    private ElementReference daysField;
     private bool isSaving;
 
     private bool EndsNextDay => startTime is TimeOnly start && endTime is TimeOnly end && end < start;
@@ -163,6 +167,14 @@
     private async Task SaveAsync()
     {
         errorMessage = null;
+        nameError = string.IsNullOrWhiteSpace(name) ? "Give it a name." : null;
+        daysError = days.Count == 0 ? "Pick at least one day." : null;
+
+        if (nameError is not null || daysError is not null)
+        {
+            await (nameError is not null ? nameField : daysField).FocusAsync();
+            return;
+        }
 
         if (startTime is not TimeOnly start || endTime is not TimeOnly end)
         {

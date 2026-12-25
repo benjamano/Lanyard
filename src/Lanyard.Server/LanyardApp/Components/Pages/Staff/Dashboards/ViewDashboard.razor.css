@@ -71,3 +71,27 @@
         display: contents;
     }
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.view-dashboard ::deep .view-dashboard-page-header {
+    margin-bottom: 18px;
+}
+
+.view-dashboard-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.view-dashboard-back:hover {
+    color: var(--ly-text);
+}
+
+@media (max-width: 600px) {
+    .vd-label {
+        display: none;
+    }
+}

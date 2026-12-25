@@ -1,26 +1,41 @@
 <HelpTab>
     <FluentText>
-        <a href="/manage/companies-locations">Companies &amp; Locations</a> is for Admins only.
+        <a href="/manage/companies-locations">Companies &amp; locations</a> is for Admins only.
     </FluentText>
 
     <HelpSection Title="Company settings">
         <ul>
-            <li><strong>Company name</strong>, <strong>Theme color</strong> and a logo, shown in the menu when people
-                are signed in.</li>
+            <li><strong>Company name</strong>, <strong>Theme colour</strong> and a logo, shown in the menu when people
+                are signed in. Emails to your staff (invites, rota, training and time off) use them too: the colour
+                across the top and on the button, and the logo on a white tile, or Lanyard's own when you haven't
+                uploaded one.</li>
+            <li><strong>Preview</strong>, beside the fields, redraws the top of the menu, the company on the sign-in
+                list with its <strong>Sign in</strong> button, and a staff badge as you change the name, colour or
+                logo. Nothing is saved until you press <strong>Save changes</strong>. If the colour is too pale for
+                white text, a warning says so.</li>
             <li>An optional login background image.</li>
             <li><strong>Seasonal themes</strong>: decorations in the staff app. <strong>Automatic (follow the
-                calendar)</strong> shows falling snow from 1 to 26 December, and jack-o'-lanterns in the bottom corner, the odd
+                calendar)</strong> decorates Lanyard for Christmas from 1 to 26 December: snow falling behind the page, a
+                snowy forest in your company's colour on Home, in the menu and at the end of pages, a sprig of holly, and
+                a robin that sits on a different card each day. Click the robin and it flies to another card; click the
+                holly and it drops some berries. Ticking off a task on a checklist knocks a little snow off the
+                box. In the classic look, Christmas is falling snow only. From 27 December to 2 January it is
+                New Year: a town at night in your company's colour, with a church clock that tells the time and small,
+                slow fireworks. Click the picture on Home to send one up, click the party popper to throw some paper, and
+                tick off a task on a checklist for a little confetti. The classic look has no New Year decorations.
+                Automatic also shows jack-o'-lanterns in the bottom corner, the odd
                 bat flying past and cobwebs on cards from 24 to 31 October (UK time). <strong>Off</strong> turns them
                 off for everyone.
-                <strong>Christmas (always on)</strong> and <strong>Halloween (always on)</strong> show that season
+                <strong>Christmas (always on)</strong>, <strong>New Year (always on)</strong> and
+                <strong>Halloween (always on)</strong> show that season
                 straight away, whatever the date, so you can preview it. Set it back to Automatic afterwards.
-                Press <strong>Save Changes</strong> to apply it.</li>
+                Press <strong>Save changes</strong> to apply it.</li>
         </ul>
         <HelpNote>
             Seasonal themes never appear on kiosk screens, the clock-in terminal or the login page, and anyone can
-            turn them off for themselves under <strong>Seasonal Themes</strong> on their account page. With
-            reduced motion switched on in the device's settings, nothing moves: there's no snow, the pumpkins
-            don't flicker and there are no bats.
+            turn them off for themselves with <strong>Show seasonal themes</strong> on their account page. With
+            reduced motion switched on in the device's settings, nothing moves: the snow doesn't fall, the
+            pumpkins don't flicker, and there are no bats or fireworks. The other decorations stay.
         </HelpNote>
     </HelpSection>
 
@@ -30,11 +45,15 @@
             on the location you signed in to. Add a location with <strong>New location name</strong>, set its
             <strong>Opening hours</strong>, or deactivate one you no longer use.
         </FluentText>
+        <FluentText>
+            Opening hours are in UK time. Add more than one set of hours to a day if you close in between. Automation
+            rules can use them to run only during, or outside, opening hours.
+        </FluentText>
     </HelpSection>
 
     <HelpSection Title="Features">
         <FluentText>
-            <strong>Features for</strong> your company switches whole modules on or off for each location, such as
+            <strong>Features</strong> switches whole modules on or off for each location, such as
             Training, Shift management, Chat, Onboarding, Announcements and Audio clips. There's a row for each
             feature and a column for each location, and a switch saves as soon as you flip it. Staff only get the
             features switched on for the location they signed in to. Turning a feature off there hides it from
@@ -45,9 +64,24 @@
             <strong>A new location starts with every feature off.</strong> Press <strong>All on</strong> under the
             location's name to switch everything on at once, or flip the switches you want one by one.
         </FluentText>
+        <FluentText>What each one covers:</FluentText>
+        <ul>
+            <li><strong>Shift management</strong>: the rota builder, My shifts, open shifts and swaps, time off, timesheets
+                and clock-in terminals.</li>
+            <li><strong>Training</strong>: courses, My training, the training dashboard and the My training widget.</li>
+            <li><strong>Chat</strong>: staff chat, channels and chat moderation.</li>
+            <li><strong>Onboarding</strong>: onboarding emails and staff document types.</li>
+            <li><strong>Announcements</strong>: the Announcements page and widget.</li>
+            <li><strong>Insights</strong>: busy hours against staffing.</li>
+            <li><strong>Parties</strong>: party bookings, deposits and the documents printed for each party.</li>
+            <li><strong>Audio clips</strong>: recordings played over the kiosk music, clip schedules and the Play audio clip
+                automation action.</li>
+            <li><strong>Operations alerts</strong>: one list of kiosk, automation and staff problems for Admins and Managers.</li>
+            <li><strong>Checklists</strong>: opening, closing and other checklists. Needs Shift management.</li>
+        </ul>
         <HelpNote>
             Some things belong to the whole company rather than one location, such as calendar feeds,
-            onboarding emails, the Audio Clips page and audio clips in automation rules. These work when at least one location has
+            onboarding emails, the Audio clips page and audio clips in automation rules. These work when at least one location has
             the feature switched on.
         </HelpNote>
         <FluentText>
@@ -57,8 +91,9 @@
 
     <HelpSection Title="Who works where">
         <FluentText>
-            <strong>Staff Locations</strong>: choose a person with <strong>Select User</strong> to see their
-            <strong>Assigned Locations</strong>, then use <strong>Add Location</strong> or remove one. People can
+            <strong>Staff locations</strong>: choose a person to see where they work, then <strong>Add</strong> them
+            to another location or <strong>Remove</strong> them from one (the plus and bin buttons in the classic
+            look). Deactivating a location asks you to confirm first. People can
             only sign in to locations they belong to, and location chat channels follow these memberships.
         </FluentText>
     </HelpSection>

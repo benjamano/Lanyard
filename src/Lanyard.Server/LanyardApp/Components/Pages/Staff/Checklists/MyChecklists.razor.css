@@ -24,6 +24,22 @@
     color: var(--colorNeutralForeground3);
 }
 
+.my-checklists-runs {
+    display: grid;
+    gap: 16px;
+}
+
+/* The preview look fills the page like every other one, with short lists side by side. */
+html[data-look="new"] .my-checklists {
+    padding: 0;
+    max-width: none;
+}
+
+html[data-look="new"] .my-checklists-runs {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    align-items: start;
+}
+
 /* Read out by screen readers after each tick, never shown. */
 .my-checklists-live {
     position: absolute;
@@ -35,4 +51,82 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+
+/* Preview look: today's progress as a ring round the λ, under the heading. */
+.checklists-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+    color: var(--ly-text-2);
+}
+
+.checklists-progress.is-done {
+    color: var(--ly-text);
+}
+
+.checklists-ring {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+}
+
+.checklists-ring svg {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+}
+
+.checklists-ring circle {
+    fill: none;
+    stroke-width: 3;
+}
+
+.checklists-ring-track {
+    stroke: var(--ly-border);
+}
+
+.checklists-ring-bar {
+    stroke: var(--ly-accent);
+    stroke-linecap: round;
+    stroke-dasharray: 125.66;
+    transition: stroke-dashoffset 1s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.checklists-ring-mark {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.checklists-ring-mark ::deep .ly-mark {
+    width: 15px;
+    height: 15px;
+}
+
+.checklists-progress.just-finished .checklists-ring-mark {
+    animation: checklists-settle 0.5s 0.9s cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes checklists-settle {
+    40% { transform: scale(1.12); }
+    100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .checklists-ring-bar { transition: none; }
+    .checklists-progress.just-finished .checklists-ring-mark { animation: none; }
+}
+
+.checklists-progress-text {
+    white-space: nowrap;
 }

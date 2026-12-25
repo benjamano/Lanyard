@@ -57,3 +57,39 @@
     flex-direction: column;
     gap: 4px;
 }
+
+.announce-error {
+    color: var(--colorPaletteRedForeground1);
+    font-size: var(--fontSizeBase200);
+}
+
+/* Preview look (Lanyard UI): the form keeps a readable width under the full-width header, and the
+   kiosks are plain rows with a line between them. */
+html[data-look="new"] .announce { gap: 20px; max-width: none; }
+html[data-look="new"] .announce ::deep .fluent-card { max-width: 760px; }
+
+html[data-look="new"] .announce-kiosk {
+    min-height: 48px;
+    padding: 6px 0;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+html[data-look="new"] .announce-kiosks { gap: 0; }
+html[data-look="new"] .announce-kiosks ::deep .announce-kiosks-title { padding-bottom: 6px; }
+
+/* On a phone the buttons stay above the tab bar, however many kiosks are listed. */
+@media (max-width: 767.98px) {
+    html[data-look="new"] .announce-actions {
+        position: sticky;
+        bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom));
+        z-index: 1;
+        flex-wrap: nowrap;
+        padding: 10px 0;
+        background: var(--ly-surface);
+    }
+
+    html[data-look="new"] .announce-actions ::deep fluent-button {
+        flex: 1 1 0;
+        min-height: 44px;
+    }
+}

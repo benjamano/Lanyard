@@ -1,0 +1,358 @@
+@using Lanyard.App.Components.UI
+@using Lanyard.Application.Services.Scheduling
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.Enum
+@using System.Globalization
+@implements IAsyncDisposable
+
+@inject IRotaService _rotaService
+@inject ITimeEntryService _timeEntryService
+@inject IShiftClaimService _shiftClaimService
+@inject IJSRuntime JS
+@inject ILogger<ShiftCalendar> _logger
+
+@* My shifts as a month: the person's shifts, the hours they've worked and open shifts they could work.
+   Choosing a day shows it under the month, or beside it where there's room. The grid is one stop for
+   the Tab key and the arrow keys move between days (shiftCalendar.js). *@
+<div class="shift-cal-box">
+    <div class="shift-cal">
+        <div class="shift-cal-main">
+            <div class="shift-cal-head">
+                <button type="button" class="shift-cal-move" aria-label="Previous month" @onclick="@(() => MoveAsync(-1))">
+                    <LyIcon Name="chevron-left" Size="18" />
+                </button>
+                <h2 aria-live="polite">@month.Title</h2>
+                <button type="button" class="shift-cal-move" aria-label="Next month" @onclick="@(() => MoveAsync(1))">
+                    <LyIcon Name="chevron-right" Size="18" />
+                </button>
+                <div class="shift-cal-switch">@ViewSwitch</div>
+            </div>
+
+            <div class="shift-cal-grid" role="grid" aria-label="@month.Title" aria-busy="@(isLoaded ? null : "true")" @ref="grid">
+                <div class="shift-cal-week" role="row">
+                    @foreach (ShiftCalendarDay day in month.Days.Take(7))
+                    {
+                        <span class="shift-cal-weekday" role="columnheader" aria-label="@day.Date.ToString("dddd", RotaFormat.Uk)">@day.Date.ToString("ddd", RotaFormat.Uk)</span>
+                    }
+                </div>
+                @foreach (ShiftCalendarDay[] week in month.Days.Chunk(7))
+                {
+                    <div class="shift-cal-week" role="row" @key="week[0].Date">
+                        @foreach (ShiftCalendarDay day in week)
+                        {
+                            <div class="shift-cal-cell" role="gridcell" aria-selected="@(day.Date == selected ? "true" : "false")" @key="day.Date">
+                                <button type="button" class="shift-cal-date @DayClass(day)" aria-label="@day.ReadOut"
+                                        aria-current="@(day.IsToday ? "date" : null)" tabindex="@(day.Date == selected ? 0 : -1)"
+                                        @onclick="@(() => selected = day.Date)">
+                                    <span class="shift-cal-number">@day.Date.Day</span>
+                                    @if (day.Label is string label)
+                                    {
+                                        <span class="shift-cal-label">
+                                            @Breakable(label)
+                                            @if (day.MoreLabel is string more)
+                                            {
+                                                <span class="shift-cal-more">@(" ")@Breakable(more)</span>
+                                            }
+                                        </span>
+                                    }
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <section class="shift-cal-day" aria-label="@month.Day(selected).Name">
+            @if (!isLoaded)
+            {
+                <LyLoading Card="true" Count="1"><FluentSpinner /></LyLoading>
+            }
+            else if (loadFailed)
+            {
+                <div class="shift-cal-day-card">
+                    <div class="shift-cal-row">
+                        <div class="shift-cal-row-text shift-cal-row-title" role="alert">Couldn't load your shifts.</div>
+                        <LyButton OnClick="LoadAsync">Try again</LyButton>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="shift-cal-day-card" @key="selected">
+                    @DayDetails(month.Day(selected))
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    // The List / Calendar switch, which sits at the end of the month's own row.
+    [Parameter]
+    public RenderFragment? ViewSwitch { get; set; }
+
+    // Open shifts, loaded and kept up to date by the Open shifts section.
+    [Parameter]
+    public IReadOnlyList<OpenShiftView> OpenShifts { get; set; } = [];
+
+    // A shift was asked for, or a change to one was.
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<DateOnly> OnRequestTimeOff { get; set; }
+
+    private ShiftCalendarMonth month = null!;
+    private DateOnly today;
+    private DateOnly selected;
+    private DateOnly wantedMonth;
+    private int loadNumber;
+    private bool isLoaded;
+    private bool loadFailed;
+    private bool isBusy;
+
+    private string? userId;
+    private List<Shift> shifts = [];
+    private List<TimeEntry> entries = [];
+    private List<ShiftClaim> openClaims = [];
+
+    private ElementReference grid;
+    private IJSObjectReference? module;
+
+    protected override async Task OnInitializedAsync()
+    {
+        today = RotaTime.Today(DateTime.UtcNow);
+        selected = today;
+        wantedMonth = new DateOnly(today.Year, today.Month, 1);
+        BuildMonth(wantedMonth);
+
+        await LoadAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (isLoaded)
+        {
+            BuildMonth(month.FirstOfMonth);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/shiftCalendar.js");
+            await module.InvokeVoidAsync("useArrowKeys", grid);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Every day can still be pressed.
+        }
+    }
+
+    // Called by the page when something changed in the list or under Open shifts.
+    public async Task ReloadAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    // The month on screen stays until the next one is ready, so nothing flashes empty. Pressing the
+    // arrow quickly counts every press, and only the last month asked for is shown.
+    private async Task MoveAsync(int months)
+    {
+        wantedMonth = wantedMonth.AddMonths(months);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        int thisLoad = ++loadNumber;
+        DateOnly loading = wantedMonth;
+
+        if (userId is null)
+        {
+            Result<string> user = await _securityService.GetCurrentUserIdAsync();
+
+            if (!user.IsSuccess || string.IsNullOrEmpty(user.Data))
+            {
+                isLoaded = true;
+                loadFailed = true;
+                wantedMonth = month.FirstOfMonth;
+                return;
+            }
+
+            userId = user.Data;
+        }
+
+        (DateOnly from, DateOnly to) = ShiftCalendarMonth.Range(loading);
+
+        Result<List<Shift>> shiftResult = await _rotaService.GetShiftsForUserAsync(userId, RotaTime.StartOfDayUtc(from), RotaTime.StartOfDayUtc(to.AddDays(1)));
+        Result<List<TimeEntry>> entryResult = await _timeEntryService.GetEntriesForUserAsync(userId, from, to);
+        Result<List<ShiftClaim>> claimResult = await _shiftClaimService.GetOpenClaimsForUserAsync(userId);
+
+        if (thisLoad != loadNumber)
+        {
+            return;
+        }
+
+        isLoaded = true;
+
+        if (!shiftResult.IsSuccess || !entryResult.IsSuccess)
+        {
+            _logger.LogWarning("Couldn't load the shift calendar for {UserId}: {Error}", userId, shiftResult.Error ?? entryResult.Error);
+            loadFailed = true;
+            wantedMonth = month.FirstOfMonth;
+            return;
+        }
+
+        loadFailed = false;
+        shifts = shiftResult.Data ?? [];
+        entries = entryResult.Data ?? [];
+        openClaims = claimResult.Data ?? [];
+
+        bool moved = loading != month.FirstOfMonth;
+        BuildMonth(loading);
+
+        if (moved)
+        {
+            selected = month.FirstDayToShow;
+        }
+    }
+
+    private void BuildMonth(DateOnly first) => month = ShiftCalendarMonth.Build(first, today, shifts, entries, OpenShifts);
+
+    private ShiftClaim? OpenRequestOn(Shift shift) =>
+        openClaims.FirstOrDefault(x => x.ShiftId == shift.Id && x.Kind is ShiftClaimKind.Drop or ShiftClaimKind.Swap);
+
+    private async Task OnAskedAsync()
+    {
+        await LoadAsync();
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task PickUpAsync(OpenShiftView open)
+    {
+        if (userId is null || isBusy)
+        {
+            return;
+        }
+
+        isBusy = true;
+        Result<ShiftClaim> result = await _shiftClaimService.PickUpAsync(userId, open.Shift.Id, null);
+        isBusy = false;
+
+        if (result.IsSuccess)
+        {
+            _toastService.ShowSuccess(result.Data?.Status == ShiftClaimStatus.Approved
+                ? $"It's yours: {open.Shift.Describe()} is on your shifts."
+                : "Asked. Your manager will let you know.");
+        }
+        else
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't ask for the shift.");
+        }
+
+        await OnAskedAsync();
+    }
+
+    private string DayClass(ShiftCalendarDay day) => string.Join(' ', new[]
+    {
+        day.InMonth ? null : "is-outside",
+        day.IsToday ? "is-today" : null,
+        day.Date == selected ? "is-chosen" : null,
+        day.OpenShifts.Count > 0 ? "has-open" : null,
+        day.Kind switch
+        {
+            ShiftCalendarDayKind.Shift when !day.IsPast => "is-shift",
+            ShiftCalendarDayKind.Shift or ShiftCalendarDayKind.Worked => "is-past",
+            _ => null
+        }
+    }.Where(x => x is not null));
+
+    // "10:30–18:45" is wider than a day on a phone, so it may break after the dash.
+    private static MarkupString Breakable(string text) =>
+        new(System.Net.WebUtility.HtmlEncode(text).Replace("–", "–<wbr>").Replace("&#8211;", "–<wbr>"));
+
+    private RenderFragment DayDetails(ShiftCalendarDay day) => __builder =>
+    {
+        @foreach (Shift shift in day.ShiftsToShow)
+        {
+            <MyShiftRow @key="shift.Id" Shift="@shift" Today="@today" UserId="@userId" OpenRequest="@OpenRequestOn(shift)" OnAsked="OnAskedAsync" />
+        }
+
+        @foreach (TimeEntry entry in day.Entries)
+        {
+            <div class="shift-cal-row" @key="entry.Id">
+                <div class="shift-cal-row-text">
+                    <div class="shift-cal-row-title">@day.Name</div>
+                    <div class="shift-cal-row-meta">
+                        @if (entry.ClockOutUtc is DateTime outUtc)
+                        {
+                            @($"{RotaFormat.TimeRange(entry.ClockInUtc, outUtc)} · {RotaFormat.Hours(Math.Round(entry.ClockedHours ?? 0, 2))}")
+                        }
+                        else
+                        {
+                            @($"Since {RotaFormat.LocalTime(entry.ClockInUtc)}")
+                        }
+                        @(entry.Location?.Name is { Length: > 0 } place ? $" · {place}" : null)
+                    </div>
+                </div>
+                <FluentBadge Appearance="BadgeAppearance.Filled" Color="@entry.StatusColor()">@entry.StatusLabel()</FluentBadge>
+            </div>
+        }
+
+        @foreach (OpenShiftView open in day.OpenShifts)
+        {
+            <MyShiftRow @key="open.Shift.Id" Shift="@open.Shift" Today="@today" Badge="@(open.MyClaim is null ? "Open shift" : "Asked for")">
+                <Actions>
+                    @if (open.MyClaim is null)
+                    {
+                        <LyButton Variant="LyVariant.Primary" Disabled="@isBusy" OnClick="@(() => PickUpAsync(open))">
+                            @(open.NeedsApproval ? "Ask for this shift" : "Pick up this shift")
+                        </LyButton>
+                    }
+                    else
+                    {
+                        <span class="shift-cal-row-meta">Waiting for a manager to decide who gets it.</span>
+                    }
+                </Actions>
+            </MyShiftRow>
+        }
+
+        @if (day.Kind == ShiftCalendarDayKind.None)
+        {
+            <div class="shift-cal-row">
+                <div class="shift-cal-row-text">
+                    <div class="shift-cal-row-title">@day.Name</div>
+                    <div class="shift-cal-row-meta">No shift</div>
+                </div>
+                @if (!day.IsPast && OnRequestTimeOff.HasDelegate)
+                {
+                    <LyButton OnClick="@(() => OnRequestTimeOff.InvokeAsync(day.Date))">Request time off</LyButton>
+                }
+            </div>
+        }
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit has gone, and the module with it.
+        }
+    }
+}

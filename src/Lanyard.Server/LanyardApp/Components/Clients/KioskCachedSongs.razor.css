@@ -1,0 +1,11 @@
+.saved-songs-none {
+    margin: 0;
+    color: var(--ly-text-3);
+}
+
+.saved-songs {
+    max-height: 420px;
+    overflow-y: auto;
+}
+
+.saved-songs .ly-list-main { overflow-wrap: anywhere; }

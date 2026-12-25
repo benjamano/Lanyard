@@ -1,0 +1,47 @@
+.privacy {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 32px 20px;
+}
+
+/* New look: the policy reads as plain prose in Lanyard's type scale. */
+html[data-look="new"] body:has(.ly-shell:not(.ly-shell--bare)) .privacy {
+    margin: 0;
+    padding: 8px 0 48px;
+}
+
+html[data-look="new"] .privacy {
+    max-width: 720px;
+    color: var(--ly-text-2);
+    line-height: 1.65;
+}
+
+html[data-look="new"] .privacy h1 {
+    margin: 0 0 4px;
+    font-size: var(--ly-text-3xl);
+    line-height: 1.15;
+    font-weight: 620;
+    letter-spacing: -0.026em;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .privacy h1 + p {
+    margin-top: 0;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+html[data-look="new"] .privacy h2 {
+    margin: 36px 0 8px;
+    font-size: var(--ly-text-lg);
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .privacy ul { padding-left: 20px; }
+
+html[data-look="new"] .privacy li + li { margin-top: 6px; }
+
+html[data-look="new"] .privacy a { color: var(--ly-accent-text, var(--ly-accent)); }

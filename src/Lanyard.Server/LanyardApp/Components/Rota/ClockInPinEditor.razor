@@ -4,33 +4,49 @@
 @inject IClockInPinService _clockInPinService
 
 <div class="pin-editor">
-    <FluentText Style="color: var(--colorNeutralForeground3);">
-        @if (SetByManager)
-        {
-            <text>The 4-6 digit PIN this person types on the clock-in terminal after tapping their name. Only the person and their managers should know it.</text>
-        }
-        else
-        {
-            <text>The 4-6 digit PIN you type on the clock-in terminal after tapping your name. Keep it to yourself.</text>
-        }
-    </FluentText>
+    @if (!Look.IsNew)
+    {
+        <FluentText Class="account-intro" Style="color: var(--colorNeutralForeground3);">
+            @if (SetByManager)
+            {
+                <text>The 4-6 digit PIN this person types on the clock-in terminal after tapping their name. Only the person and their managers should know it.</text>
+            }
+            else
+            {
+                <text>The 4-6 digit PIN you type on the clock-in terminal after tapping your name. Keep it to yourself.</text>
+            }
+        </FluentText>
+    }
 
     @if (status is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="1">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else
     {
         <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8">
             @if (status.HasPin)
             {
-                <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Success">PIN set</FluentBadge>
+                @if (Look.IsNew)
+                {
+                    <LyBadge Tone="LyTone.Success">PIN set</LyBadge>
+                }
+                else
+                {
+                    <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Success">PIN set</FluentBadge>
+                }
                 <FluentText Style="color: var(--colorNeutralForeground3);">
                     on @status.SetDate!.Value.ToLocalTime().ToString("d MMM yyyy")
                 </FluentText>
+            }
+            else if (Look.IsNew)
+            {
+                <LyBadge Tone="LyTone.Warning">No PIN set</LyBadge>
             }
             else
             {
@@ -41,11 +57,11 @@
         <EditForm EditContext="@_editContext" OnValidSubmit="SetPinAsync">
             <DataAnnotationsValidator />
             <div class="pin-editor-fields">
-                <FluentTextInput @bind-Value="model.Pin" Label="@(status.HasPin ? "New PIN" : "PIN")" Required="true"
-                                 TextInputType="TextInputType.Password" Width="100%"
+                <FluentTextInput @bind-Value="model.Pin" Label="@(status.HasPin ? "New PIN" : "PIN")"
+                                 TextInputType="TextInputType.Password" Width="100%" Placeholder="@(Look.IsNew ? "4 to 6 digits" : null)"
                                  Message="@_editContext.GetValidationMessage(() => model.Pin)"
                                  MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
-                <FluentTextInput @bind-Value="model.ConfirmPin" Label="Confirm PIN" Required="true"
+                <FluentTextInput @bind-Value="model.ConfirmPin" Label="Confirm PIN"
                                  TextInputType="TextInputType.Password" Width="100%"
                                  Message="@_editContext.GetValidationMessage(() => model.ConfirmPin)"
                                  MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
@@ -68,6 +84,11 @@
 </div>
 
 @code {
+    // The new look has no paragraph of explanation above the fields. The one thing in it that is
+    // needed to fill the box in, how long a PIN is, is written in the box instead.
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required string UserId { get; set; }
 
@@ -97,7 +118,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load PIN status: {result.Error}");
+            _toastService.ShowError($"Couldn't load PIN status: {result.Error}");
         }
 
         status = result.IsSuccess ? result.Data : new ClockInPinStatus(false, null);
@@ -117,7 +138,7 @@
             if (!scopeResult.IsSuccess || scopeResult.Data is null || !currentUser.IsSuccess || string.IsNullOrEmpty(currentUser.Data))
             {
                 isBusy = false;
-                _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error ?? currentUser.Error}");
+                _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error ?? currentUser.Error}");
                 return;
             }
 
@@ -132,7 +153,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to set PIN: {result.Error}");
+            _toastService.ShowError($"Couldn't set PIN: {result.Error}");
             return;
         }
 
@@ -155,7 +176,7 @@
             if (!scopeResult.IsSuccess || scopeResult.Data is null)
             {
                 isBusy = false;
-                _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+                _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
                 return;
             }
 
@@ -170,7 +191,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to remove PIN: {result.Error}");
+            _toastService.ShowError($"Couldn't remove PIN: {result.Error}");
             return;
         }
 

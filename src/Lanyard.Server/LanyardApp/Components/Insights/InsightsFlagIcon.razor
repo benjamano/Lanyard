@@ -1,0 +1,56 @@
+@using Lanyard.Infrastructure.DTO.Insights
+
+@* The mark for a flagged hour: short of staff, more than needed, no clock-ins or mostly parties. Draws nothing for an hour with no flag.
+   Decorative unless ShowLabel is set, because the flag's name is normally written beside it. *@
+
+@if (InsightsDisplay.IsFlagged(Flag))
+{
+    <span class="insights-flag-icon @(Look.IsNew ? $"is-new is-{Name}" : null)" role="@(ShowLabel ? "img" : null)" aria-label="@(ShowLabel ? InsightsDisplay.FlagLabel(Flag, Look.IsNew) : null)"
+          aria-hidden="@(ShowLabel ? null : "true")">
+        @if (Look.IsNew)
+        {
+            <LyIcon Name="@LyName" Size="@Size" StrokeWidth="@(Flag is StaffingFlag.PartyHours or StaffingFlag.NoClockIns ? 2.25 : 3)" />
+        }
+        else
+        {
+            <FluentIcon Value="@ClassicIcon" Width="@($"{Size}px")" Color="Color.Custom" CustomColor="currentColor" />
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public StaffingFlag Flag { get; set; }
+
+    [Parameter]
+    public int Size { get; set; } = 14;
+
+    [Parameter]
+    public bool ShowLabel { get; set; }
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    private string LyName => Flag switch
+    {
+        StaffingFlag.Understaffed => "plus",
+        StaffingFlag.Overstaffed => "minus",
+        StaffingFlag.NoClockIns => "clock",
+        _ => "party-popper"
+    };
+
+    private string Name => Flag switch
+    {
+        StaffingFlag.Understaffed => "short",
+        StaffingFlag.Overstaffed => "over",
+        _ => "neutral"
+    };
+
+    private Icon ClassicIcon => Flag switch
+    {
+        StaffingFlag.Understaffed => new Icons.Regular.Size16.ArrowUp(),
+        StaffingFlag.Overstaffed => new Icons.Regular.Size16.ArrowDown(),
+        StaffingFlag.NoClockIns => new Icons.Regular.Size16.Clock(),
+        _ => new Icons.Regular.Size16.Balloon()
+    };
+}

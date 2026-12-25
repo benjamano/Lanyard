@@ -7,32 +7,21 @@
     </TitleTemplate>
     <ChildContent>
         <div class="pair-dialog">
-            <FluentText>
-                Do this on the tablet that will stay at the venue. It becomes a clock-in terminal: staff tap their name and
-                enter their PIN, or scan its code with their phone.
-            </FluentText>
-
-            <FluentTextInput @bind-Value="name" Label="Terminal name" Placeholder="Front desk tablet" Width="100%" Required="true" />
+            <FluentTextInput @bind-Value="name" Label="Terminal name" Placeholder="Front desk tablet" Width="100%"
+                             Message="@nameError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
 
             @if (Locations.Count > 1)
             {
                 <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@Locations" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" @bind-Value="locationId" Label="Location" Width="100%" />
+                              OptionValue="@(x => x.Id.ToString())" @bind-Value="locationId" Label="Location" Width="100%"
+                              Message="@locationError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
             }
             else if (Locations.Count == 1)
             {
                 <FluentText>Location: <strong>@Locations[0].Name</strong></FluentText>
             }
 
-            <FluentCheckbox @bind-Value="signOut" Label="Sign me out on this device afterwards" />
-            <FluentText Class="pair-hint">
-                Recommended - otherwise anyone at the tablet could use your account.
-            </FluentText>
-
-            @if (error is not null)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@error</FluentMessageBar>
-            }
+            <FluentCheckbox @bind-Value="signOut" Label="Sign me out on this device afterwards (recommended)" />
         </div>
     </ChildContent>
     <ActionTemplate>
@@ -51,7 +40,8 @@
     private string name = "Front desk tablet";
     private string? locationId;
     private bool signOut = true;
-    private string? error;
+    private string? nameError;
+    private string? locationError;
 
     protected override void OnInitialized()
     {
@@ -60,15 +50,11 @@
 
     private async Task ConfirmAsync()
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            error = "Give the terminal a name.";
-            return;
-        }
+        nameError = string.IsNullOrWhiteSpace(name) ? "Enter a name." : null;
+        locationError = int.TryParse(locationId, out int id) ? null : "Choose a location.";
 
-        if (!int.TryParse(locationId, out int id))
+        if (nameError is not null || locationError is not null)
         {
-            error = "Choose a location.";
             return;
         }
 

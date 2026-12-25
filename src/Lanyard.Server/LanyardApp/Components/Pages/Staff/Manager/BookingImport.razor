@@ -6,11 +6,135 @@
 @using Lanyard.Application.Services.BookingImport
 @using Lanyard.Infrastructure.Enum
 @using Lanyard.Infrastructure.Models
+@using Lanyard.Infrastructure.DTO.Scheduling
 
 @inject IBookingImportService _bookingImportService
 
 <PageTitle>Booking import</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Title>Booking import</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.BookingImport" Topic="setup" />
+        </Actions>
+    </LyPageHeader>
+
+    <div class="bi-new">
+        @if (locationOptions.Count > 1)
+        {
+            <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                          Label="Location" Width="320px" />
+        }
+
+        @if (loadError is not null)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else if (settings is null || scope is null || locationId is null)
+        {
+            <div class="bi-loading" aria-busy="true" aria-label="Loading booking import"></div>
+        }
+        else
+        {
+            <LySettingsSection Title="Just Step Online">
+                <ChildContent>
+                    <div class="bi-stack">
+                        <LyCheckbox Switch="true" @bind-Value="_enabled" Label="Import bookings for this location" />
+                        <div class="ly-settings-fields">
+                            <div class="ly-settings-field">
+                                <FluentTextInput @bind-Value="_username" Label="Just Step Online email" Width="100%"
+                                                 Placeholder="name@yourvenue.co.uk" autocomplete="off" />
+                            </div>
+                            <div class="ly-settings-field">
+                                <FluentTextInput @bind-Value="_newPassword" TextInputType="TextInputType.Password" Width="100%"
+                                                 Label="@(settings.HasPassword ? "New password (leave blank to keep the saved one)" : "Password")"
+                                                 Placeholder="@(settings.HasPassword ? "A password is saved" : "")" autocomplete="new-password" />
+                            </div>
+                        </div>
+                    </div>
+                </ChildContent>
+            </LySettingsSection>
+
+            <LySettingsSection Title="Schedule">
+                <ChildContent>
+                    <div class="ly-settings-fields">
+                        <div class="ly-settings-field">
+                            <FluentNumberInput TValue="int" @bind-Value="_frequencyHours" Label="Import every (hours)"
+                                               Min="1" Max="24" Step="1" Width="100%" />
+                        </div>
+                        <div class="ly-settings-field bi-hours">
+                            <FluentNumberInput TValue="int" @bind-Value="_startHour" Label="Only run between (from)"
+                                               Min="0" Max="23" Step="1" Width="100%" />
+                            <FluentNumberInput TValue="int" @bind-Value="_endHour" Label="and (to)"
+                                               Min="1" Max="24" Step="1" Width="100%" />
+                        </div>
+                    </div>
+                </ChildContent>
+            </LySettingsSection>
+
+            <div class="ly-savebar bi-actions" role="region" aria-label="Save and test">
+                <span class="bi-actions-status">
+                    @if (settings.UpdateDate is DateTime updated)
+                    {
+                        @($"Last changed {RotaTime.ToVenueLocal(updated).ToString("d MMM yyyy, HH:mm", RotaFormat.Uk)}")
+                    }
+                    else
+                    {
+                        @("Not set up yet")
+                    }
+                </span>
+                <span class="bi-actions-buttons">
+                    <LyButton Disabled="@isBusy" Loading="@isTesting" OnClick="@TestAsync">Test connection</LyButton>
+                    <LyButton Icon="refresh-cw" Disabled="@(isBusy || !_enabled || !settings.HasPassword)"
+                              Loading="@isRunning" OnClick="@RunNowAsync">Run now</LyButton>
+                    <LyButton Variant="LyVariant.Primary" Icon="check" Disabled="@isBusy" Loading="@isSaving" OnClick="@SaveAsync">Save</LyButton>
+                </span>
+            </div>
+
+            <LySettingsSection Title="Import runs" Flush="true">
+                <ChildContent>
+                    @if (runs.Count == 0)
+                    {
+                        <p class="bi-none">No imports have run for this location yet.</p>
+                    }
+                    else
+                    {
+                        <ul class="ly-list">
+                            @foreach (BookingImportRunView run in runs)
+                            {
+                                BookingImportTone tone = BookingImportDisplay.StatusTone(run.Status);
+
+                                <li class="ly-list-row bi-run">
+                                    <span class="bi-status bi-status--@tone.ToString().ToLowerInvariant()" role="img"
+                                          aria-label="@BookingImportDisplay.StatusLabel(run.Status)" title="@BookingImportDisplay.StatusLabel(run.Status)">
+                                        <LyIcon Name="@RunIcon(tone)" Size="18" />
+                                    </span>
+                                    <div class="ly-list-main">
+                                        <span class="ly-list-title bi-wrap">
+                                            @BookingImportDisplay.StatusLabel(run.Status) <span class="bi-counts">@BookingImportDisplay.Counts(run)</span>
+                                        </span>
+                                        <span class="ly-list-meta bi-wrap">
+                                            @RotaTime.ToVenueLocal(run.StartedAtUtc).ToString("d MMM, HH:mm", RotaFormat.Uk), @BookingImportDisplay.TriggerLabel(run.Trigger)
+                                        </span>
+                                        @if (!string.IsNullOrWhiteSpace(run.Error))
+                                        {
+                                            <span class="bi-error">@run.Error</span>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </ChildContent>
+            </LySettingsSection>
+        }
+    </div>
+}
+else
+{
 <div class="booking-import">
     <div class="booking-import-header">
         <h1>Booking import</h1>
@@ -87,7 +211,7 @@
 
                 @if (settings.UpdateDate is DateTime updated)
                 {
-                    <p class="settings-hint">Last changed @updated.ToString("d MMM yyyy HH:mm") UTC.</p>
+                    <p class="settings-hint">Last changed @RotaTime.ToVenueLocal(updated).ToString("d MMM yyyy, HH:mm", RotaFormat.Uk)</p>
                 }
             </section>
 
@@ -112,7 +236,7 @@
                     <div class="runs-grid-wrapper">
                         <FluentDataGrid Items="@runs.AsQueryable()" GridTemplateColumns="1.4fr 0.8fr 0.9fr 1.4fr 0.7fr" Class="runs-grid">
                             <TemplateColumn Title="When">
-                                @context.StartedAtUtc.ToString("d MMM HH:mm") <span class="runs-utc">UTC</span>
+                                @RotaTime.ToVenueLocal(context.StartedAtUtc).ToString("d MMM, HH:mm", RotaFormat.Uk)
                             </TemplateColumn>
                             <TemplateColumn Title="Trigger">
                                 @BookingImportDisplay.TriggerLabel(context.Trigger)
@@ -159,8 +283,19 @@
         </div>
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static string RunIcon(BookingImportTone tone) => tone switch
+    {
+        BookingImportTone.Positive => "circle-check",
+        BookingImportTone.Caution => "triangle-exclamation-point",
+        BookingImportTone.Negative => "circle-x",
+        _ => "circle-dot"
+    };
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 
@@ -326,7 +461,7 @@
 
             if (result.IsSuccess && result.Data)
             {
-                _toastService.ShowSuccess("Signed in to Just Step Online successfully.");
+                _toastService.ShowSuccess("Signed in to Just Step Online.");
             }
             else
             {

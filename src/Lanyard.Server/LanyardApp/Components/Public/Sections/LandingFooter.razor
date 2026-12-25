@@ -10,7 +10,14 @@
 <footer class="landing-footer">
     <div class="landing-footer-inner">
         <div class="landing-footer-brand">
-            <span class="landing-footer-name">Lanλard</span>
+            @if (NewLook)
+            {
+                <span class="landing-footer-name ly-wordmark" role="img" aria-label="Lanyard">Lan<LyMark Class="ly-wordmark-l" />ard</span>
+            }
+            else
+            {
+                <span class="landing-footer-name">Lanλard</span>
+            }
             <span class="landing-footer-tagline">Venue operations for entertainment centres.</span>
         </div>
 
@@ -26,7 +33,7 @@
             </div>
             <div class="landing-footer-group">
                 <span class="landing-footer-heading">More</span>
-                <a href="/login">Log in</a>
+                <a href="/login">Sign in</a>
                 @if (!string.IsNullOrWhiteSpace(ContactEmail))
                 {
                     <a href="#contact">Contact</a>
@@ -42,6 +49,10 @@
 @code {
     [Parameter]
     public bool ShowDemo { get; set; }
+
+    // The preview look's homepage: Lanyard's drawn λ in the name (its styles aren't loaded in the classic look).
+    [Parameter]
+    public bool NewLook { get; set; }
 
     // The homepage's contact address, or null when it has no "Get in touch" section.
     [Parameter]

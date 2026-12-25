@@ -128,7 +128,7 @@
 }
 
 .recurrence-field-host {
-    width: 40%;
+    width: 100%;
 }
 
 .course-name-field {
@@ -262,4 +262,26 @@
 
 .question-actions-group ::deep .fluent-stack-horizontal {
     width: 100%;
+}
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.course-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.course-back:hover { color: var(--ly-text); }
+
+.course-jump-target { scroll-margin-top: 64px; }
+
+.course-section-title {
+    margin: 0 0 8px;
+    font-size: var(--ly-text-lg);
+    font-weight: 600;
+    color: var(--ly-text);
+    outline: none;
 }

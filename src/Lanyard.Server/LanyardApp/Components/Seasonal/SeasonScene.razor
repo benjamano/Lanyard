@@ -1,0 +1,41 @@
+@* A winter forest at Christmas and a town at New Year, in shades of the company's own colour, behind
+   whatever is on it: the greeting on Home, and the company block at the top of the menu (Menu).
+   Decoration only. Its container needs "isolation: isolate" so it stays behind the text. Hidden
+   (inline) until seasonal-themes.css has loaded. *@
+
+@if (SeasonPage.IsDrawnFor(Season))
+{
+    <div class="season-scene @(Menu ? "season-scene--menu" : null) @(Season == SeasonalTheme.NewYear ? "season-scene--town" : null)" aria-hidden="true" style="display:none">
+        @if (Menu)
+        {
+            <svg class="season-menu-trees" viewBox="0 0 130 60" focusable="false">@MenuArt</svg>
+        }
+        else if (Season == SeasonalTheme.NewYear)
+        {
+            <div class="season-sky"></div>
+            <svg class="season-trees" viewBox="0 0 460 190" focusable="false">@NewYearArt.HeroTown</svg>
+            <svg class="season-street" viewBox="0 0 100 38" preserveAspectRatio="none" focusable="false">@NewYearArt.Street</svg>
+        }
+        else
+        {
+            <svg class="season-hill" viewBox="0 0 1000 90" preserveAspectRatio="none" focusable="false">
+                <path fill="var(--season-deep)" d="M0 90V68C200 44 360 76 550 50S860 4 1000 32V90Z" />
+            </svg>
+            <div class="season-fall"><svg viewBox="0 0 460 600" focusable="false">@SeasonalArt.HeroSnow</svg></div>
+            <svg class="season-flakes" viewBox="0 0 460 100" focusable="false">@SeasonalArt.HeroFlakes</svg>
+            <svg class="season-trees" viewBox="0 0 460 190" focusable="false">@SeasonalArt.HeroTrees</svg>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public SeasonalTheme Season { get; set; }
+    [Parameter] public bool Menu { get; set; }
+
+    // Menu only: the company's name or location reaches right across the block.
+    [Parameter] public bool LongText { get; set; }
+
+    private MarkupString MenuArt => Season == SeasonalTheme.NewYear
+        ? LongText ? NewYearArt.MenuTownDark : NewYearArt.MenuTown
+        : LongText ? SeasonalArt.MenuTreesBare : SeasonalArt.MenuTrees;
+}

@@ -4,10 +4,57 @@
 @inject IStaffDocumentTypeService _staffDocumentTypeService
 @inject INotificationService ToastService
 
+@if (Look.IsNew)
+{
+    <div class="doc-types-new">
+        @if (documentTypes is null)
+        {
+            <LySkeleton Card="true" />
+        }
+        else
+        {
+            <LyCard Flush="true">
+                <ChildContent>
+                    @if (documentTypes.Count == 0)
+                    {
+                        <LyEmptyState Icon="file-text" Title="No document types yet" />
+                    }
+                    else
+                    {
+                        <ul class="ly-list" aria-label="Staff document types">
+                            @foreach (StaffDocumentType type in documentTypes.OrderBy(x => x.SortOrder))
+                            {
+                                StaffDocumentType current = type;
+                                <li class="ly-list-row doc-row-new">
+                                    <LyIcon Name="file-text" Size="18" Class="doc-icon-new" />
+                                    <span class="ly-list-main">
+                                        <span class="ly-list-title doc-wrap">@current.Name</span>
+                                        @if (!string.IsNullOrWhiteSpace(current.Description))
+                                        {
+                                            <span class="ly-list-meta doc-wrap">@current.Description</span>
+                                        }
+                                        <span class="ly-list-meta">@(current.RequiresExpiryDate ? "Needs an expiry date" : "No expiry date")</span>
+                                    </span>
+                                    <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Deactivate {current.Name}")" Title="Deactivate"
+                                              OnClick="@(() => DeactivateAsync(current.Id))" />
+                                </li>
+                            }
+                        </ul>
+                    }
+                </ChildContent>
+                <Footer>
+                    <LyButton Icon="plus" OnClick="OpenCreateDialogAsync">New document type</LyButton>
+                </Footer>
+            </LyCard>
+        }
+    </div>
+}
+else
+{
 <FluentCard Height="auto" Class="mt-2">
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
         <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Staff Document Types</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Staff document types</FluentText>
             <HelpButton AreaKey="@HelpRegistry.Onboarding" Topic="documents" />
         </FluentStack>
 
@@ -15,7 +62,7 @@
         {
             <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
                 <FluentSpinner />
-                <FluentText>Loading...</FluentText>
+                <FluentText>Loading…</FluentText>
             </FluentStack>
         }
         else if (documentTypes.Count == 0)
@@ -51,12 +98,15 @@
 
         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Add())"
                       OnClick="OpenCreateDialogAsync">
-            New Document Type
+            New document type
         </FluentButton>
     </FluentStack>
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required int CompanyId { get; set; }
 
@@ -96,7 +146,7 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to deactivate document type: {result.Error}");
+            ToastService.ShowError($"Couldn't deactivate document type: {result.Error}");
             return;
         }
 

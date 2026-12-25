@@ -6,6 +6,11 @@
     min-width: 0;
 }
 
+.auto-build-working {
+    margin: 0;
+    color: var(--colorNeutralForeground2);
+}
+
 .auto-build-summary {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -26,6 +31,7 @@
 }
 
 .auto-build-number {
+    font-family: var(--ly-font-display);
     font-size: 1.5rem;
     font-weight: 600;
     line-height: 1.2;
@@ -70,10 +76,6 @@
 
 .auto-build-line:last-child {
     border-bottom: none;
-}
-
-.auto-build-line-open {
-    border-left: 3px solid var(--colorPaletteYellowBorderActive);
 }
 
 .auto-build-line-what,

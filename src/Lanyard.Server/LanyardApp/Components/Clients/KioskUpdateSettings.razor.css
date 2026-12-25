@@ -1,0 +1,35 @@
+.kiosk-updates {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.kiosk-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 40px;
+    margin: 0;
+}
+
+.kiosk-facts dt {
+    font-size: var(--ly-text-sm);
+    font-weight: 400;
+    color: var(--ly-text-3);
+}
+
+.kiosk-facts dd {
+    margin: 0;
+    font-weight: 600;
+}
+
+.kiosk-facts .kiosk-facts-aside {
+    font-size: var(--ly-text-sm);
+    font-weight: 400;
+    color: var(--ly-text-3);
+}
+
+/* Fluent leaves a gap under every choice for a message none of them has. */
+.kiosk-updates ::deep fluent-radio-group fluent-field {
+    margin: 0 !important;
+    padding: 6px 0;
+}

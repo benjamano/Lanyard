@@ -27,7 +27,7 @@
         }
         <div class="thread-title">
             <div class="thread-name">
-                @(thread?.Title ?? "Loading...")
+                @(thread?.Title ?? (loadError is not null ? "Conversation unavailable" : "Loading..."))
                 @if (thread?.IsMuted == true)
                 {
                     <FluentIcon Value="@(new Icons.Regular.Size16.AlertOff())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" Title="Muted" />
@@ -117,9 +117,11 @@
         }
         else if (thread is null)
         {
-            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" Style="padding: 24px;">
-                <FluentSpinner />
-            </FluentStack>
+            <LyLoading Leading="true" Count="4">
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center" Style="padding: 24px;">
+                    <FluentSpinner />
+                </FluentStack>
+            </LyLoading>
         }
         else
         {
@@ -255,9 +257,13 @@
        the reader's own messages. *@
     <div class="visually-hidden" aria-live="polite" aria-atomic="true">@announcement</div>
 
-    <ChatComposer @ref="composer" Submit="SubmitAsync" OnCancelContext="CancelContext" OnTyping="OnComposerTyping"
-                  DisabledReason="@thread?.CannotPostReason" Context="@composerContext" ContextIsEdit="@(editing is not null)"
-                  Placeholder="@(thread is null ? "Write a message" : $"Message {thread.Title}")" />
+    @* No message box for a conversation that couldn't be opened: there's nowhere to send to. *@
+    @if (thread is not null || loadError is null)
+    {
+        <ChatComposer @ref="composer" Submit="SubmitAsync" OnCancelContext="CancelContext" OnTyping="OnComposerTyping"
+                      DisabledReason="@thread?.CannotPostReason" Context="@composerContext" ContextIsEdit="@(editing is not null)"
+                      Placeholder="@(thread is null ? "Write a message" : $"Message {thread.Title}")" />
+    }
 </div>
 
 @code {
@@ -493,6 +499,8 @@
 
         loadedId = ConversationId;
         thread = null;
+        // The last conversation's failure says nothing about this one.
+        loadError = null;
         messages = [];
         typingLabel = null;
         announcement = null;
@@ -544,7 +552,14 @@
 
         if (!result.IsSuccess || result.Data is null)
         {
-            loadError = result.Error;
+            loadError = result.Error ?? "Couldn't load this conversation.";
+
+            if (thread is null)
+            {
+                // The message box is taken away with nothing to send to; drop the reference with it.
+                composer = null;
+            }
+
             return;
         }
 
@@ -1063,12 +1078,16 @@
             _logger.LogWarning(ex, "Couldn't mark chat {ConversationId} read on close for {UserId}", ConversationId, UserId);
         }
 
-        try
+        // Set once the page is interactive; a prerendered copy never watched anything, and can't call JS.
+        if (dotNetRef is not null)
         {
-            await JS.InvokeVoidAsync("lanyardChat.unwatchVisibility");
-        }
-        catch (JSDisconnectedException)
-        {
+            try
+            {
+                await JS.InvokeVoidAsync("lanyardChat.unwatchVisibility");
+            }
+            catch (JSDisconnectedException)
+            {
+            }
         }
 
         dotNetRef?.Dispose();

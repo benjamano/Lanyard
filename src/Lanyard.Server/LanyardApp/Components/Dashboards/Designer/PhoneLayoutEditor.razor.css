@@ -143,3 +143,7 @@
         display: none;
     }
 }
+
+html[data-look="new"] .phone-frame {
+    box-shadow: none;
+}

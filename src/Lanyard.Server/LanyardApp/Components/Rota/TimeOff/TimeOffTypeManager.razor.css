@@ -60,3 +60,24 @@
     gap: 6px;
     flex-shrink: 0;
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.type-row-new { align-items: flex-start; }
+
+.type-row-new.is-archived .ly-list-main { opacity: 0.6; }
+
+.type-wrap { white-space: normal; overflow-wrap: anywhere; }
+
+.type-badges-new {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.type-actions-new {
+    display: flex;
+    flex: none;
+    gap: 4px;
+}

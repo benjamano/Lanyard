@@ -1,3 +1,6 @@
+@using Lanyard.App.Components.Insights
+@using Lanyard.Infrastructure.DTO.Insights
+
 <HelpTab>
     <FluentText>
         If your company uses Parties, Insights counts the parties booked at the location alongside the games. Only
@@ -10,10 +13,10 @@
             <li><strong>Parties</strong>: parties starting in the range, counted on the day they start.</li>
             <li><strong>Party children</strong>: the children expected at those parties, as booked. It's the number on the
                 booking, not a head count on the day.</li>
-            <li>Under <strong>Games</strong>: how many games were played at parties and how many by walk-ins.</li>
-            <li>In <strong>Typical week</strong>, <strong>Shade by</strong> also offers <strong>Party games</strong> and
+            <li>Under <strong>@(Look.IsNew ? "Laser games" : "Games")</strong>: how many games were played at parties and how many by walk-ins.</li>
+            <li>In <strong>Typical week</strong>, you can also choose <strong>Party games</strong> and
                 <strong>Party children</strong> (children on site in that hour, on average).</li>
-            <li><strong>Games per day</strong> shows walk-in and party games as separate lines.</li>
+            <li><strong>Games per day</strong> shows walk-in and party games separately.</li>
         </ul>
         <FluentText>
             Insights shows counts only: no child's name, contact details, allergies or prices. <strong>Export CSV</strong>
@@ -48,8 +51,12 @@
         <FluentText>
             A party brings its own games and its own party staff, so it would make a normal hour look busy or quiet.
             Hours with a party on are left out of the typical games per staff hour and aren't flagged. An hour that has
-            a party in at least half of the weeks shows as <strong>● Mostly parties</strong> instead, and is listed
-            under <strong>Hours to look at</strong>.
+            a party in at least half of the weeks shows as <strong><InsightsFlagIcon Flag="StaffingFlag.PartyHours" /> Mostly parties</strong> instead@(Look.IsNew ? "." : ", and is listed under Hours to look at.")
         </FluentText>
     </HelpSection>
 </HelpTab>
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+}

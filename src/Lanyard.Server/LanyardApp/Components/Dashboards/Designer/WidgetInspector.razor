@@ -102,7 +102,7 @@
             <span class="inspector-heading-icon"><FluentIcon Value="@(new Icons.Regular.Size20.Grid())" /></span>
             <div class="inspector-heading-text">
                 <div class="inspector-heading-name">Dashboard</div>
-                <div class="inspector-heading-description">Select a widget to change it.</div>
+                <div class="inspector-heading-description is-help-note">Select a widget to change it.</div>
             </div>
         </div>
 
@@ -128,17 +128,25 @@
             <FluentSwitch Value="@Dashboard.FitToScreen"
                           ValueChanged="@(v => ChangeAsync(() => Dashboard.FitToScreen = v, v ? "Turned on fill the screen" : "Turned off fill the screen"))"
                           Label="Fill the screen" />
-            <div class="inspector-hint">Stretches the rows so the whole dashboard fits a kiosk TV with no scrolling. Use the TV view to check it.</div>
+            <div class="inspector-hint is-help-note">Stretches the rows so the whole dashboard fits a kiosk TV with no scrolling. Use the TV view to check it.</div>
         </section>
 
         <section class="inspector-section">
             <h3 class="inspector-section-title">Row height</h3>
+            @if (Look.IsNew)
+            {
+                <LySegmented TValue="int" Options="@RowHeights" Value="@DensityValue" AriaLabel="Row height"
+                             ValueChanged="@(v => ChangeAsync(() => Dashboard.RowHeight = v, "Changed row height"))" />
+            }
+            else
+            {
             <FluentRadioGroup TValue="int" Value="@DensityValue" ValueChanged="@(v => ChangeAsync(() => Dashboard.RowHeight = v, "Changed row height"))"
                               Orientation="Orientation.Vertical" aria-label="Row height">
-                <FluentRadio Value="90" Label="Compact (90px)" />
-                <FluentRadio Value="Dashboard.DefaultRowHeight" Label="Comfortable (120px)" />
-                <FluentRadio Value="160" Label="Spacious (160px)" />
+                <FluentRadio Value="90" Label="Compact" />
+                <FluentRadio Value="Dashboard.DefaultRowHeight" Label="Comfortable" />
+                <FluentRadio Value="160" Label="Spacious" />
             </FluentRadioGroup>
+            }
         </section>
 
         <section class="inspector-section">
@@ -149,6 +157,12 @@
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowUp())" OnClick="@(() => OnTidy.InvokeAsync())"
                           Title="Move every widget up as far as it will go, closing the gaps">
                 Tidy up gaps
+            </FluentButton>
+        </section>
+
+        <section class="inspector-section">
+            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Delete())" OnClick="@(() => OnDelete.InvokeAsync())">
+                Delete dashboard
             </FluentButton>
         </section>
     }
@@ -181,6 +195,19 @@
 
     [Parameter]
     public EventCallback OnTidy { get; set; }
+
+    [Parameter]
+    public EventCallback OnDelete { get; set; }
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    private static readonly (int Value, string Label, string? Icon)[] RowHeights =
+    [
+        (90, "Compact", null),
+        (Dashboard.DefaultRowHeight, "Comfortable", null),
+        (160, "Spacious", null)
+    ];
 
     private WidgetDescriptor? Descriptor => Widget is null ? null : DashboardWidgetCatalog.Get(Widget.Type);
 

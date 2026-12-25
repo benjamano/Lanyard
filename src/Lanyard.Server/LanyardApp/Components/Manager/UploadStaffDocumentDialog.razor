@@ -9,7 +9,7 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.ArrowUpload())" />
-            <FluentText As="@TextTag.H3">Upload Document</FluentText>
+            <FluentText As="@TextTag.H3">Upload document</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
@@ -17,13 +17,13 @@
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
             <FluentSelect TOption="StaffDocumentType" TValue="string" Items="@DocumentTypes" OptionText="@(x => x.Name)"
                           OptionValue="@(x => x.Id.ToString())" @bind-Value="selectedDocumentTypeId"
-                          Label="Document Type" Placeholder="Select a document type" Style="width: 100%;" />
+                          Label="Document type" Placeholder="Select a document type" Style="width: 100%;" />
 
             @if (selectedDocumentType?.RequiresExpiryDate == true)
             {
-                <FluentDatePicker TValue="DateTime?" @bind-Value="expiryDate" Label="Expiry Date"
+                <FluentDatePicker TValue="DateTime?" @bind-Value="expiryDate" Label="Expiry date"
                                   Culture="@UkCulture" Style="width: 100%;" />
-                <FluentDatePicker TValue="DateTime?" @bind-Value="reminderDate" Label="Reminder Date"
+                <FluentDatePicker TValue="DateTime?" @bind-Value="reminderDate" Label="Reminder date"
                                   Culture="@UkCulture" Style="width: 100%;" />
             }
 
@@ -34,15 +34,12 @@
                     <label for="staff-document-upload">Choose a file, or drag it here.</label>
                 </ChildContent>
             </FluentInputFile>
-
-            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6" Margin="@Margin.Top2">
-                <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelDialog" Disabled="@isUploading">
-                    Cancel
-                </FluentButton>
-            </FluentStack>
         </FluentStack>
         </div>
     </ChildContent>
+    <ActionTemplate>
+        <FluentButton OnClick="@CancelDialog" Disabled="@isUploading">Cancel</FluentButton>
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -89,7 +86,7 @@
 
         if (file.ErrorMessage is not null)
         {
-            ToastService.ShowError($"Error uploading {file.Name}: {file.ErrorMessage}");
+            ToastService.ShowError($"Couldn't upload {file.Name}: {file.ErrorMessage}");
             return;
         }
 
@@ -99,7 +96,7 @@
 
         if (!currentUserResult.IsSuccess || currentUserResult.Data is null)
         {
-            ToastService.ShowError("Could not determine the current user.");
+            ToastService.ShowError("Couldn't determine the current user.");
             isUploading = false;
             return;
         }
@@ -108,7 +105,7 @@
 
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
-            ToastService.ShowError(scopeResult.Error ?? "Could not work out your location.");
+            ToastService.ShowError(scopeResult.Error ?? "Couldn't work out your location.");
             isUploading = false;
             return;
         }
@@ -129,7 +126,7 @@
 
         if (!uploadResult.IsSuccess)
         {
-            ToastService.ShowError($"Failed to upload document: {uploadResult.Error}");
+            ToastService.ShowError($"Couldn't upload document: {uploadResult.Error}");
             return;
         }
 

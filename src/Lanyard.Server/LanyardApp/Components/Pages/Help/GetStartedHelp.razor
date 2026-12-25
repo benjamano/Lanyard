@@ -5,13 +5,19 @@
 @using Lanyard.App.Components.Help.GetStarted
 
 <HelpPage AreaKey="@HelpRegistry.GetStarted">
-    <FluentTab Id="help-phone" Header="Setting Up Your Phone" IconStart="@(new Icons.Regular.Size16.Phone())">
+    <LySection Id="help-phone" Label="Setting up your phone" Icon="@(new Icons.Regular.Size16.Phone())">
         <GetStartedPhoneHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-troubleshooting" Header="Notifications Not Arriving" IconStart="@(new Icons.Regular.Size16.AlertOff())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-troubleshooting" Label="Notifications not arriving" Icon="@(new Icons.Regular.Size16.AlertOff())" Deferred="true">
         <GetStartedTroubleshootingHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-team" Header="Setting Up Your Team" IconStart="@(new Icons.Regular.Size16.People())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-team" Label="Setting up your team" Icon="@(new Icons.Regular.Size16.People())" Deferred="true">
         <GetStartedTeamHelpTab />
-    </FluentTab>
+    </LySection>
+    <LySection Id="help-app" Label="Using the phone app" Icon="@(new Icons.Regular.Size16.PhoneCheckmark())" Deferred="true">
+        <GetStartedAppHelpTab />
+    </LySection>
+    <LySection Id="help-new-look" Label="The new look" Icon="@(new Icons.Regular.Size16.Sparkle())" Deferred="true">
+        <GetStartedNewLookHelpTab />
+    </LySection>
 </HelpPage>

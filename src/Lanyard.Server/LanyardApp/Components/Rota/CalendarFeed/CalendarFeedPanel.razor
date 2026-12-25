@@ -6,16 +6,18 @@
 @inject IJSRuntime JS
 
 @* Create, copy, regenerate and turn off the person's private calendar feed. Shown in the "Add to
-   calendar" dialog on My Shifts and on Account Management. Confirmations are inline rather than a
+   calendar" dialog on My shifts and on Account management. Confirmations are inline rather than a
    second dialog, since the panel itself usually sits in one. *@
 
 <div class="calendar-feed-panel">
     @if (status is null)
     {
-        <FluentStack HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
-            <FluentSpinner Size="SpinnerSize.Tiny" />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Lines" Count="2">
+            <FluentStack HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                <FluentSpinner Size="SpinnerSize.Tiny" />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else if (loadError is not null)
     {
@@ -28,7 +30,6 @@
             {
                 <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
                     This link is shown once. Anyone who has it can see your shifts, so keep it to yourself.
-                    You can turn it off or get a new one here at any time.
                 </FluentMessageBar>
 
                 <div class="calendar-feed-url" data-testid="calendar-feed-url">@feedUrl</div>
@@ -44,34 +45,28 @@
                         Open in Apple or Outlook
                     </FluentAnchorButton>
                 </div>
-
-                <FluentText Size="TextSize.Size200" Class="calendar-feed-hint">
-                    Or paste the link into your calendar app's "Subscribe" or "Add calendar from URL" option.
-                    Changes to the rota show up when your calendar next checks: usually within an hour,
-                    though Google Calendar can take up to a day.
-                </FluentText>
             }
             else if (!status.HasFeed)
             {
-                <FluentText>
-                    See your published shifts in Google, Apple or Outlook calendar. Your calendar stays up to date
-                    when the rota changes. Only shifts your manager has published are included.
-                </FluentText>
+                <FluentText>You don't have a calendar link yet.</FluentText>
 
-                <div>
-                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.CalendarAdd())"
-                                  Loading="busy" Disabled="busy" OnClick="CreateAsync">
-                        Create calendar link
-                    </FluentButton>
-                </div>
+                @* In the dialog this button is in the footer beside Close. *@
+                @if (!InDialog)
+                {
+                    <div>
+                        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.CalendarAdd())"
+                                      Loading="busy" Disabled="busy" OnClick="CreateAsync">
+                            Create calendar link
+                        </FluentButton>
+                    </div>
+                }
             }
             else
             {
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="4px">
                     <FluentText Weight="TextWeight.Semibold">Your calendar link is on</FluentText>
                     <FluentText Size="TextSize.Size200" Class="calendar-feed-hint">
-                        Link ending …@status.TokenHint · created @FormatDate(status.CreateDate)
-                        · @(status.LastAccessUtc is DateTime used ? $"last checked by your calendar {FormatDate(used)}" : "not used by a calendar yet")
+                        Link ending …@status.TokenHint, created @FormatDate(status.CreateDate), @(status.LastAccessUtc is DateTime used ? $"last checked by your calendar {FormatDate(used)}" : "not used by a calendar yet")
                     </FluentText>
                 </FluentStack>
 
@@ -91,16 +86,12 @@
                         Turn off your calendar link? Your shifts will stop updating in any calendar that uses it.
                     </FluentMessageBar>
                     <div class="calendar-feed-actions">
-                        <FluentButton Appearance="ButtonAppearance.Primary" Loading="busy" Disabled="busy" OnClick="RevokeAsync">Turn off</FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" Loading="busy" Disabled="busy" OnClick="RevokeAsync">Turn off</FluentButton>
                         <FluentButton Appearance="ButtonAppearance.Outline" Disabled="busy" OnClick="CancelConfirm">Cancel</FluentButton>
                     </div>
                 }
                 else
                 {
-                    <FluentText Size="TextSize.Size200" Class="calendar-feed-hint">
-                        The link itself was only shown when you created it. Lost it, or think someone else has it?
-                        Get a new one.
-                    </FluentText>
                     <div class="calendar-feed-actions">
                         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
                                       OnClick="@(() => confirming = PendingAction.Regenerate)">
@@ -119,6 +110,17 @@
 
 @code {
     private enum PendingAction { None, Regenerate, Revoke }
+
+    // Set by the "Add to calendar" dialog, whose footer holds the Create button.
+    [Parameter]
+    public bool InDialog { get; set; }
+
+    [Parameter]
+    public EventCallback StateChanged { get; set; }
+
+    public bool CanCreate => status is { HasFeed: false } && loadError is null && feedUrl is null;
+
+    public bool IsBusy => busy;
 
     private CalendarFeedStatus? status;
     private string? loadError;
@@ -152,6 +154,7 @@
         companyId = company;
 
         await LoadStatusAsync();
+        await StateChanged.InvokeAsync();
     }
 
     private async Task LoadStatusAsync()
@@ -169,7 +172,7 @@
         status = result.Data;
     }
 
-    private async Task CreateAsync()
+    public async Task CreateAsync()
     {
         busy = true;
 
@@ -190,6 +193,10 @@
         finally
         {
             busy = false;
+
+            // The dialog's footer button calls this directly, so nothing else would redraw the panel.
+            StateHasChanged();
+            await StateChanged.InvokeAsync();
         }
     }
 
@@ -215,6 +222,7 @@
         finally
         {
             busy = false;
+            await StateChanged.InvokeAsync();
         }
     }
 

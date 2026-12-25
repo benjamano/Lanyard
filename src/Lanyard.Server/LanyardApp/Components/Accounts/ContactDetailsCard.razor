@@ -5,9 +5,9 @@
     <DataAnnotationsValidator />
     <FluentStack Orientation="Orientation.Vertical">
         <FluentTextInput @bind-Value="model.Email"
-                            Label="Email Address"
+                            Label="Email address"
                             TextInputType="TextInputType.Email"
-                            Width="61%"
+                            Width="100%"
                             Message="@_editContext.GetValidationMessage(() => model.Email)"
                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
                             MessageState="MessageState.Error">
@@ -40,18 +40,39 @@
         }
     }
 
-    public async Task HandleSave()
+    // False when the email address isn't one; the message shows under the field.
+    public bool Validate() => _editContext.Validate();
+
+    // Null when the email address was saved (or hadn't changed), otherwise why it wasn't. Shows
+    // nothing itself: the page saves several cards and says once how it went.
+    public async Task<string?> HandleSave()
     {
         Result<UserProfile> getResult = await _securityService.GetCurrentUserProfileAsync();
 
-        if (getResult.IsSuccess && getResult.Data is not null)
+        if (!getResult.IsSuccess || getResult.Data is null)
         {
-            getResult.Data.Email = model.Email;
-
-            await _securityService.UpdateUserProfileAsync(getResult.Data);
-
-            ToastService.ShowSuccess("Details Saved!");
+            return getResult.Error ?? "Couldn't load your details. Reload the page and try again.";
         }
+
+        string? previousEmail = getResult.Data.Email;
+
+        if ((model.Email ?? string.Empty).Trim() == (previousEmail ?? string.Empty).Trim())
+        {
+            return null;
+        }
+
+        getResult.Data.Email = model.Email;
+
+        Result<bool> saveResult = await _securityService.UpdateUserProfileAsync(getResult.Data);
+
+        if (!saveResult.IsSuccess)
+        {
+            // The profile is a cached copy: put it back so the next read doesn't show the unsaved address.
+            getResult.Data.Email = previousEmail;
+            return saveResult.Error ?? "Couldn't save your email address.";
+        }
+
+        return null;
     }
 
     private class ContactDetailsModel

@@ -61,6 +61,7 @@ public sealed record HelpArea(
 // a page means adding its entry - see the help-pages skill.
 public static class HelpRegistry
 {
+    public const string Home = "home";
     public const string ManageTraining = "training";
     public const string MyTraining = "my-training";
     public const string Rota = "rota";
@@ -92,26 +93,39 @@ public static class HelpRegistry
     public static IReadOnlyList<HelpArea> Areas { get; } =
     [
         new(GetStarted,
-            "Getting Set Up",
-            "Putting the app on your phone, turning on notifications and Face ID or fingerprint sign-in.",
+            "Getting set up",
+            "Putting the app on your phone, turning on notifications, Face ID or fingerprint sign-in, and the new look.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.PhoneCheckmark(),
             [
-                new("phone", "Setting Up Your Phone"),
-                new("troubleshooting", "Notifications Not Arriving"),
-                new("team", "Setting Up Your Team")
+                new("phone", "Setting up your phone"),
+                new("troubleshooting", "Notifications not arriving"),
+                new("team", "Setting up your team"),
+                new("app", "Using the phone app"),
+                new("new-look", "The new look")
             ],
-            ["/get-started"]),
+            ["/get-started", "/welcome"]),
+
+        new(Home,
+            "Home",
+            "What Home shows when you sign in: your shift and what to do, or today at your location.",
+            HelpAudience.Everyone,
+            () => new Icons.Regular.Size20.Home(),
+            [
+                new("staff", "For staff"),
+                new("managers", "For managers")
+            ],
+            ["/"]),
 
         new(MyTraining,
-            "My Training",
+            "My training",
             "Taking the courses assigned to you, quizzes, retakes and certificates.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.BookOpen(),
             [
                 new("overview", "Overview"),
-                new("taking", "Taking a Course"),
-                new("results", "Results & Certificates")
+                new("taking", "Taking a course"),
+                new("results", "Results & certificates")
             ],
             ["/training"],
             Feature: CompanyFeature.Training),
@@ -122,22 +136,22 @@ public static class HelpRegistry
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.TaskListLtr(),
             [
-                new("overview", "Ticking Tasks")
+                new("overview", "Ticking tasks")
             ],
             ["/checklists"],
             Feature: CompanyFeature.Checklists),
 
         new(MyShifts,
-            "My Shifts",
+            "My shifts",
             "Your shifts, swapping and picking up shifts, time off, availability and clocking in.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.CalendarLtr(),
             [
                 new("overview", "Overview"),
-                new("changes", "Swaps & Open Shifts"),
-                new("time-off", "Time Off"),
+                new("changes", "Swaps & open shifts"),
+                new("time-off", "Time off"),
                 new("availability", "Availability"),
-                new("clocking", "Clocking In")
+                new("clocking", "Clocking in")
             ],
             ["/rota"],
             Feature: CompanyFeature.StaffScheduling),
@@ -149,25 +163,25 @@ public static class HelpRegistry
             () => new Icons.Regular.Size20.People(),
             [
                 new("overview", "Overview"),
-                new("building", "Building the Rota"),
-                new("requests", "Shift Requests"),
-                new("time-off", "Time Off"),
-                new("timesheets", "Timesheets & Payroll"),
-                new("setup", "Setting Up")
+                new("building", "Building the rota"),
+                new("requests", "Shift requests"),
+                new("time-off", "Time off"),
+                new("timesheets", "Timesheets & payroll"),
+                new("setup", "Setting up")
             ],
             ["/manage/rota"],
             Roles: "Admin,Manager",
             Feature: CompanyFeature.StaffScheduling),
 
         new(Account,
-            "Your Account",
+            "Your account",
             "Your details, notifications, password, Face ID or fingerprint sign-in and two-factor authentication.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.Person(),
             [
-                new("details", "Your Details"),
+                new("details", "Your details"),
                 new("notifications", "Notifications"),
-                new("sign-in", "Signing In Securely")
+                new("sign-in", "Signing in securely")
             ],
             ["/account"]),
 
@@ -179,7 +193,7 @@ public static class HelpRegistry
             [
                 new("conversations", "Conversations"),
                 new("messages", "Messages"),
-                new("safety", "Reporting & Blocking")
+                new("safety", "Reporting & blocking")
             ],
             ["/chat"],
             Feature: CompanyFeature.Chat),
@@ -191,14 +205,14 @@ public static class HelpRegistry
             () => new Icons.Regular.Size20.DataArea(),
             [
                 new("overview", "Overview"),
-                new("editing", "Editing a Dashboard"),
+                new("editing", "Editing a dashboard"),
                 new("devices", "Phones & TVs"),
                 new("widgets", "Widgets")
             ],
             ["/manage/dashboards"]),
 
         new(ChatModeration,
-            "Chat Channels & Reports",
+            "Chat channels & reports",
             "Looking after location channels, pinned posts, and dealing with reported messages.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.ChatWarning(),
@@ -223,7 +237,7 @@ public static class HelpRegistry
             Feature: CompanyFeature.Announcements),
 
         new(Files,
-            "Files",
+            "File manager",
             "Finding, previewing and downloading files, uploading and organising them, sharing folders with staff, and the Recycle bin.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.Folder(),
@@ -236,14 +250,14 @@ public static class HelpRegistry
             ["/files"]),
 
         new(Music,
-            "Music & Audio Clips",
+            "Music",
             "Playing music on a kiosk and setting its equaliser, the music schedule for each time of day, and audio clips over the music.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.MusicNote2(),
             [
                 new("player", "Music"),
-                new("schedule", "Music Schedule"),
-                new("clips", "Audio Clips"),
+                new("schedule", "Music schedule"),
+                new("clips", "Audio clips"),
                 new("announce", "Announce")
             ],
             ["/music", "/manage/music-schedule", "/manage/audio-clips", "/announce"],
@@ -256,7 +270,9 @@ public static class HelpRegistry
             () => new Icons.Regular.Size20.ProjectionScreenText(),
             [
                 new("programs", "Shows"),
-                new("control", "Projection Control")
+                new("schedules", "Schedules and offline"),
+                new("live-data", "Laser games and live data"),
+                new("control", "Projection control")
             ],
             ["/manage/shows", "/manage/projectionprograms", "/manage/projectioncontrol"],
             Roles: "Admin,Manager"),
@@ -267,20 +283,20 @@ public static class HelpRegistry
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.SettingsCogMultiple(),
             [
-                new("rules", "Rules & Triggers"),
-                new("conditions", "Conditions & Actions"),
-                new("log", "Execution Log")
+                new("rules", "Rules & triggers"),
+                new("conditions", "Conditions & actions"),
+                new("log", "Execution log")
             ],
             ["/automation"],
             Roles: "Admin"),
 
         new(Dmx,
-            "DMX Lighting",
+            "DMX control",
             "The DMX desk, setting up fixtures, and building and running lighting scenes.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Lightbulb(),
             [
-                new("desk", "The Desk"),
+                new("desk", "The desk"),
                 new("fixtures", "Fixtures"),
                 new("scenes", "Scenes")
             ],
@@ -293,10 +309,10 @@ public static class HelpRegistry
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Laptop(),
             [
-                new("overview", "Kiosks & Health"),
-                new("settings", "Kiosk Settings"),
-                new("recording", "Recording & Replay"),
-                new("updates", "Updates & Releases")
+                new("overview", "Kiosks & health"),
+                new("settings", "Kiosk settings"),
+                new("recording", "Recording & replay"),
+                new("updates", "Updates & releases")
             ],
             ["/manage/clients", "/manage/client-releases"],
             Roles: "Admin"),
@@ -308,7 +324,7 @@ public static class HelpRegistry
             () => new Icons.Regular.Size20.DataArea(),
             [
                 new("overview", "Figures"),
-                new("week", "Typical Week & Flags"),
+                new("week", "Typical week & flags"),
                 new("parties", "Parties")
             ],
             ["/manage/insights"],
@@ -316,14 +332,14 @@ public static class HelpRegistry
             Feature: CompanyFeature.Insights),
 
         new(WhatsOn,
-            "What's On",
-            "A day timeline and a week view of the parties booked at a location, with totals and who's on the rota.",
+            "What's on",
+            "The classic look's day timeline and week view of the parties at a location. In the new look they're part of Parties.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.CalendarAgenda(),
             [
-                new("day", "Day View"),
-                new("week", "Week View"),
-                new("staff", "Totals & Staff")
+                new("day", "Day view"),
+                new("week", "Week view"),
+                new("staff", "Totals & staff")
             ],
             ["/manage/whats-on"],
             Roles: "Admin,Manager",
@@ -331,84 +347,85 @@ public static class HelpRegistry
 
         new(Parties,
             "Parties",
-            "Booking parties, deposits and payments, printing the party documents, and the menus and printouts behind them.",
+            "The party diary, booking parties, deposits and payments, printing the party documents, and the menus and printouts behind them.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.Balloon(),
             [
-                new("bookings", "Booking a Party"),
-                new("payments", "Payments & Cancelling"),
+                new("diary", "The diary"),
+                new("bookings", "Booking a party"),
+                new("payments", "Payments & cancelling"),
                 new("printing", "Printing"),
-                new("settings", "Settings & Printouts")
+                new("settings", "Settings & printouts")
             ],
             ["/manage/parties"],
             Roles: "Admin,Manager",
             Feature: CompanyFeature.Parties),
 
         new(BookingImport,
-            "Booking Import",
+            "Booking import",
             "Bringing party bookings in automatically from Just Step Online, per location, and the record of each import run.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.CloudArrowDown(),
             [
-                new("setup", "Setting It Up"),
-                new("runs", "Import Runs & Alerts")
+                new("setup", "Setting it up"),
+                new("runs", "Import runs & alerts")
             ],
             ["/manage/booking-import"],
             Roles: "Admin",
             Feature: CompanyFeature.Parties),
 
         new(Feedback,
-            "Lanyard Feedback",
+            "Lanyard feedback",
             "Reading and replying to the thumbs and star ratings staff send about Lanyard.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.PersonFeedback(),
             [
-                new("inbox", "Feedback Inbox")
+                new("inbox", "Feedback inbox")
             ],
             ["/manage/feedback"],
             Roles: LanyardRoles.PlatformAdmin),
 
         new(Users,
-            "Users & Roles",
+            "People",
             "Adding staff, their profiles, roles and permissions, locations, company features, sign-in security and who has set up their phone.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.PeopleTeam(),
             [
                 new("overview", "Users"),
-                new("profile", "A Person's Profile"),
-                new("roles", "Roles & Permissions"),
-                new("locations", "Companies & Locations"),
-                new("security", "Sign-in & Security"),
-                new("staff-setup", "Staff Set-up")
+                new("profile", "A person's profile"),
+                new("roles", "Roles & permissions"),
+                new("locations", "Companies & locations"),
+                new("security", "Sign-in & security"),
+                new("staff-setup", "Staff set-up")
             ],
-            ["/manage/users", "/manage/roles", "/manage/companies-locations", "/manage/staff-setup"],
+            ["/manage/users", "/manage/people", "/manage/roles", "/manage/companies-locations", "/manage/staff-setup"],
             Roles: "Admin,Manager"),
 
         new(ManageChecklists,
-            "Checklists",
+            "Setting up checklists",
             "Setting up a location's opening, closing and other checklists, and when they're due.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.TaskListLtr(),
             [
                 new("overview", "Overview"),
-                new("setup", "Setting Up"),
-                new("today", "Today & History"),
-                new("readings", "Readings History")
+                new("setup", "Setting up"),
+                new("today", "Today & history"),
+                new("readings", "Readings history")
             ],
             ["/manage/checklists"],
             Roles: "Admin,Manager",
             Feature: CompanyFeature.Checklists),
 
         new(OperationsAlerts,
-            "Operations Alerts",
+            "Operations alerts",
             "One list of what needs attention: kiosks, automation rules, missed clock-ins, overdue training and expiring documents.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.Alert(),
             [
                 new("overview", "Overview"),
-                new("handling", "Acknowledge & Resolve"),
-                new("types", "Alert Types"),
-                new("widget", "On a Dashboard")
+                new("handling", "Acknowledge & resolve"),
+                new("types", "Alert types"),
+                new("widget", "On a dashboard")
             ],
             ["/manage/alerts"],
             Roles: "Admin,Manager",
@@ -426,13 +443,13 @@ public static class HelpRegistry
             Roles: "Admin,Manager"),
 
         new(Onboarding,
-            "Onboarding & Staff Documents",
+            "Onboarding & staff documents",
             "The welcome email for new starters, and keeping staff documents such as certificates up to date.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.DocumentBulletList(),
             [
-                new("welcome", "Welcome Email"),
-                new("documents", "Staff Documents")
+                new("welcome", "Welcome email"),
+                new("documents", "Staff documents")
             ],
             ["/manage/onboarding", "/manage/staff-documents"],
             Roles: "Admin,Manager",
@@ -445,10 +462,10 @@ public static class HelpRegistry
             () => new Icons.Regular.Size20.HatGraduation(),
             [
                 new("overview", "Overview"),
-                new("courses", "Creating Courses"),
-                new("assigning", "Assigning Training"),
-                new("reports", "Tracking Completion"),
-                new("locations", "Multi-Location Rules")
+                new("courses", "Creating courses"),
+                new("assigning", "Assigning training"),
+                new("reports", "Tracking completion"),
+                new("locations", "Multi-location rules")
             ],
             ["/manage/training"],
             Roles: "Admin,Manager",

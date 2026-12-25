@@ -1,6 +1,7 @@
 using Lanyard.Shared.Contracts;
 using Microsoft.Extensions.Logging;
 using Microsoft.Web.WebView2.Core;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -37,6 +38,17 @@ public partial class ProjectionWindow : Window
     /// </summary>
     public bool ClosedBecauseBrowserProcessFailed { get; private set; }
 
+    /// <summary>
+    /// True when this show takes over its whole screen. Such a show is kept in front of everything
+    /// else while nobody is using the PC (see ShowFrontKeeper).
+    /// </summary>
+    public bool IsFullScreen { get; private set; }
+
+    /// <summary>How long this window has been open.</summary>
+    public TimeSpan OpenFor => Stopwatch.GetElapsedTime(_openedAt);
+
+    private long _openedAt = Stopwatch.GetTimestamp();
+
     /// <summary>False until the browser has started, or once the window is closing. Dispatcher thread only.</summary>
     public bool CanCapture => !_isClosed && WebView.CoreWebView2 != null;
 
@@ -61,9 +73,16 @@ public partial class ProjectionWindow : Window
     {
         InitializeComponent();
 
+        Loaded += (_, _) =>
+        {
+            _openedAt = Stopwatch.GetTimestamp();
+            ShowFrontKeeper.Add(this);
+        };
+
         Closed += (_, _) =>
         {
             _isClosed = true;
+            ShowFrontKeeper.Remove(this);
             WebView.Dispose();
         };
     }
@@ -76,6 +95,11 @@ public partial class ProjectionWindow : Window
     {
         WindowStyle = isBorderless ? WindowStyle.None : WindowStyle.SingleBorderWindow;
         ResizeMode = isBorderless ? ResizeMode.NoResize : ResizeMode.CanResize;
+
+        // In front from the moment it opens, so it can't open behind the app's own log window.
+        // ShowFrontKeeper takes over from there.
+        IsFullScreen = isFullScreen;
+        Topmost = isFullScreen;
 
         Left = screen.Bounds.Left;
         Top = screen.Bounds.Top;

@@ -15,6 +15,55 @@
    sheet from the bottom. Managers see everything and can change it; other staff see folders shared
    with staff, read-only. Where it is lives in the address bar (see FilesLocation). *@
 <div class="files @(_details is not null ? "has-details" : "") @(SelectionCount > 0 ? "has-selection" : "")" @ref="_root">
+    @if (Look.IsNew)
+    {
+        <LyPageBar Name="@(CanManage ? "File manager" : "Shared files")" Filtered="@(Location.View is not (FilesView.Folder or FilesView.Search))" HelpArea="@HelpRegistry.Files"
+                   MainLabel="@(CanManage && Location.View == FilesView.Folder ? "Upload" : null)" MainIcon="upload" OnMain="@UploadAsync">
+            <Under>
+                <div class="ly-control">
+                    <LyIcon Name="search" Size="16" />
+                    <input class="ly-input" type="search" placeholder="@(CanManage ? "Search all files" : "Search shared files")" aria-label="Search files"
+                           autocomplete="off" value="@_searchText" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown" />
+                    @if (!string.IsNullOrEmpty(_searchText))
+                    {
+                        <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" Class="ly-bar-clear" AriaLabel="Clear search" Title="Clear search" OnClick="@ClearSearchAsync" />
+                    }
+                </div>
+            </Under>
+            <View>
+                <div class="ly-bar-narrow">
+                    <LySelect TItem="(string Url, string Label)" Label="Show" Items="@Places" OptionText="@(x => x.Label)" OptionValue="@(x => x.Url)"
+                              SelectedValue="@PlaceValue" SelectedValueChanged="@GoToPlace" />
+                </div>
+                @if (Location.View is not (FilesView.Recent or FilesView.Bin))
+                {
+                    <LySelect TItem="(string Value, string Label)" Label="Sort by" Items="@SortOptions" OptionValue="@(o => o.Value)" OptionText="@(o => o.Label)"
+                              SelectedValue="@SortValue" SelectedValueChanged="@ApplySortAsync" />
+                }
+                @if (Location.View != FilesView.Bin)
+                {
+                    <LySegmented TValue="bool" Options="@Layouts" Value="@_grid" ValueChanged="@SetGridAsync" AriaLabel="View" />
+                }
+            </View>
+            <More>
+                @if (CanManage && Location.View == FilesView.Folder)
+                {
+                    <LyBarItem Icon="folder" Label="New folder" NarrowOnly="true" OnClick="@NewFolderAsync" />
+                }
+                @if (CanManage && Location.View == FilesView.Bin && _bin?.Count > 0)
+                {
+                    <LyBarItem Icon="trash" Label="Empty bin" OnClick="@EmptyBinAsync" />
+                }
+            </More>
+            <Extra>
+                @if (CanManage && Location.View == FilesView.Folder)
+                {
+                    <LyButton Icon="folder" OnClick="@NewFolderAsync">New folder</LyButton>
+                }
+            </Extra>
+        </LyPageBar>
+    }
+
     <aside class="files-rail" aria-label="Files navigation">
         <nav class="files-quick" aria-label="Quick access">
             @QuickLink(FilesLocation.Home, CanManage ? "All files" : "Shared files", new Icons.Regular.Size20.Folder(), Location.View == FilesView.Folder && Location.FolderId is null)
@@ -29,6 +78,8 @@
             }
         </nav>
 
+        @if (CanManage || _tree is null || _tree.Count > 0)
+        {
         <div class="files-rail-tree">
             <div class="files-rail-heading">Folders</div>
             @if (_tree is null)
@@ -37,7 +88,7 @@
             }
             else if (_tree.Count == 0)
             {
-                <p class="files-rail-empty">@(CanManage ? "No folders yet." : "Nothing has been shared with staff yet.")</p>
+                <p class="files-rail-empty">No folders yet</p>
             }
             else
             {
@@ -46,6 +97,7 @@
                                 OnSelect="id => GoAsync(new FilesLocation(FilesView.Folder, id))" />
             }
         </div>
+        }
 
         @if (CanManage && _storage is not null)
         {
@@ -53,7 +105,7 @@
                 <div class="files-storage-text">
                     <strong>@FileTypeInfo.FormatSize(_storage.TotalBytes)</strong> in @FileBrowserFormat.Plural(_storage.FileCount, "file")
                 </div>
-                <div class="files-storage-bar" role="img" aria-label="@StorageTitle">
+                <div class="files-storage-bar" role="img" aria-label="@(string.IsNullOrEmpty(StorageTitle) ? "No files stored yet" : $"Storage by type: {StorageTitle}")">
                     @foreach ((FileTypeGroup group, long bytes) in _storage.BytesByGroup.Where(x => x.Value > 0))
                     {
                         <span class="files-storage-segment @FileBrowserFormat.TypeClass(group)" style="flex-grow:@bytes"></span>
@@ -64,6 +116,8 @@
     </aside>
 
     <section class="files-main" aria-label="@Heading">
+        @if (!Look.IsNew)
+        {
         <header class="files-toolbar">
             <div class="files-search">
                 <FluentIcon Value="@(new Icons.Regular.Size20.Search())" Color="Color.Default" />
@@ -104,7 +158,16 @@
                 @Chip(new FilesLocation(FilesView.Bin), BinLabel, Location.View == FilesView.Bin)
             }
         </nav>
+        }
 
+        @if (Look.IsNew && Location.View is not (FilesView.Folder or FilesView.Search))
+        {
+            <div class="ly-bar-chips files-place">
+                <button type="button" class="ly-bar-chip" @onclick="() => GoAsync(FilesLocation.Home)"><span class="ly-sr-only">Remove filter: </span>@Heading<LyIcon Name="x" Size="14" /></button>
+            </div>
+        }
+        else if (!Look.IsNew || (Location.View == FilesView.Folder && Location.FolderId is not null))
+        {
         <div class="files-heading-row">
             @if (Location.View == FilesView.Folder)
             {
@@ -156,7 +219,7 @@
                 <h1 class="files-heading">@Heading</h1>
             }
 
-            @if (Location.View != FilesView.Bin)
+            @if (Location.View != FilesView.Bin && !Look.IsNew)
             {
                 <div class="files-view-controls">
                     @if (Location.View != FilesView.Recent)
@@ -182,6 +245,8 @@
                 </div>
             }
         </div>
+
+        }
 
         @if (SelectionCount > 0)
         {
@@ -296,6 +361,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     /// <summary>Admin or CanManageFiles. Everyone else gets the read-only, shared-folders-only view.</summary>
     [Parameter] public bool CanManage { get; set; }
 
@@ -388,6 +456,40 @@
         ("type", "Type"),
     ];
 
+    private static readonly (bool Grid, string Label, string? Icon)[] Layouts = [(false, "List", null), (true, "Grid", null)];
+
+    // Quick access as one list, for the sheet on a phone. Whatever is open is listed, so the box can say so.
+    private List<(string Url, string Label)> Places
+    {
+        get
+        {
+            List<(string, string)> places =
+            [
+                (FilesLocation.Home.ToUrl(), CanManage ? "All files" : "Shared files"),
+                (new FilesLocation(FilesView.Recent).ToUrl(), "Recent"),
+                .. QuickGroups.Select(x => (new FilesLocation(FilesView.Type, Type: x).ToUrl(), FileBrowserFormat.GroupLabel(x)))
+            ];
+
+            if (CanManage)
+            {
+                places.Add((new FilesLocation(FilesView.Bin).ToUrl(), BinLabel));
+            }
+
+            return places;
+        }
+    }
+
+    // What was just chosen, until the address catches up: going back to the old one first leaves the box on it.
+    private string? _chosenPlace;
+
+    private void GoToPlace(string? url)
+    {
+        _chosenPlace = url;
+        _navigation.NavigateTo(url ?? FilesLocation.Home.ToUrl());
+    }
+
+    private string PlaceValue => _chosenPlace ?? (Location.View is FilesView.Folder or FilesView.Search ? FilesLocation.Home.ToUrl() : Location.ToUrl());
+
     private string SortValue => (_sort, _descending) switch
     {
         (FileSort.Name, true) => "name-desc",
@@ -421,8 +523,13 @@
         StateHasChanged();
     }
 
+    // The new look starts as a list, which fits more on a phone.
+    protected override void OnInitialized() => _grid = !Look.IsNew;
+
     protected override async Task OnParametersSetAsync()
     {
+        _chosenPlace = null;
+
         // Take the box's text from the address only when the change came from somewhere else
         // (Back, a link, Quick access). After the box's own search, the address holds trimmed
         // text, and copying it back would eat a space or letters typed meanwhile.
@@ -606,9 +713,11 @@
         return Location.View == FilesView.Search ? GoAsync(FilesLocation.Home) : Task.CompletedTask;
     }
 
-    private async Task OnSortChanged(ChangeEventArgs e)
+    private Task OnSortChanged(ChangeEventArgs e) => ApplySortAsync(e.Value?.ToString());
+
+    private async Task ApplySortAsync(string? value)
     {
-        (_sort, _descending) = (e.Value?.ToString()) switch
+        (_sort, _descending) = value switch
         {
             "name-desc" => (FileSort.Name, true),
             "uploaded-desc" => (FileSort.Uploaded, true),
@@ -637,7 +746,7 @@
             string? view = await _js.InvokeAsync<string?>("localStorage.getItem", "lanyard.files.view");
             string? sort = await _js.InvokeAsync<string?>("localStorage.getItem", "lanyard.files.sort");
 
-            _grid = view != "list";
+            _grid = Look.IsNew ? view == "grid" : view != "list";
 
             if (sort is not null)
                 await OnSortChangedSilently(sort);
@@ -817,7 +926,7 @@
             options.Width = "min(440px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(FileNameDialog.Label), "Folder name");
-            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Create");
+            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Save");
             options.Parameters.Add(nameof(FileNameDialog.Save), (Func<string, Task<string?>>)(async name =>
             {
                 Result<Folder> saved = await _fileService.CreateFolderAsync(name, parent, CancellationToken.None);
@@ -829,7 +938,7 @@
         if (result.Cancelled)
             return;
 
-        _toast.ShowSuccess($"Created \"{result.Value}\"");
+        _toast.ShowSuccess($"Created “{result.Value}”.");
         await RefreshAsync();
     }
 
@@ -1008,7 +1117,7 @@
             options.Parameters.Add(nameof(FileNameDialog.Label), "File name");
             options.Parameters.Add(nameof(FileNameDialog.InitialValue), file.FileName);
             options.Parameters.Add(nameof(FileNameDialog.KeepExtension), true);
-            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Rename");
+            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Save");
             options.Parameters.Add(nameof(FileNameDialog.Save), (Func<string, Task<string?>>)(async name =>
             {
                 if (name == file.FileName)
@@ -1032,7 +1141,7 @@
             options.Modal = true;
             options.Parameters.Add(nameof(FileNameDialog.Label), "Folder name");
             options.Parameters.Add(nameof(FileNameDialog.InitialValue), folder.Name);
-            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Rename");
+            options.Parameters.Add(nameof(FileNameDialog.ConfirmText), "Save");
             options.Parameters.Add(nameof(FileNameDialog.Save), (Func<string, Task<string?>>)(async name =>
             {
                 if (name == folder.Name)
@@ -1058,8 +1167,8 @@
         }
 
         _toast.ShowSuccess(shared
-            ? $"Every staff member can now see \"{folder.Name}\" and everything in it"
-            : $"\"{folder.Name}\" is for file managers only again");
+            ? $"Every staff member can now see “{folder.Name}” and everything in it."
+            : $"Only file managers can see “{folder.Name}” now.");
 
         await RefreshAsync();
 
@@ -1101,7 +1210,7 @@
 
         if (moved.IsSuccess && moved.Data is { Succeeded: > 0, Failures.Count: 0 })
         {
-            ShowUndo(count == 1 ? $"Moved to {destination}" : $"Moved {count} items to {destination}", async () =>
+            ShowUndo(count == 1 ? $"Moved to {destination}." : $"Moved {count} items to {destination}.", async () =>
             {
                 foreach (IGrouping<Guid?, KeyValuePair<Guid, Guid?>> group in fileOrigins.Concat(folderOrigins).GroupBy(x => x.Value))
                 {
@@ -1113,7 +1222,7 @@
         }
         else
         {
-            ReportBulk(moved, $"Moved to {destination}");
+            ReportBulk(moved, $"Moved to {destination}.");
         }
 
         ClearSelection();
@@ -1137,7 +1246,7 @@
             return;
 
         Result<BulkOperationResult> deleted = await _library.MoveToBinAsync(fileIds, folderIds, CancellationToken.None);
-        string done = names.Count == 1 ? $"\"{names[0]}\" is in the Recycle bin" : $"{names.Count} items are in the Recycle bin";
+        string done = names.Count == 1 ? $"“{names[0]}” is in the Recycle bin." : $"{names.Count} items are in the Recycle bin.";
 
         if (deleted.IsSuccess && deleted.Data is { Succeeded: > 0, Failures.Count: 0 })
             ShowUndo(done, () => _library.RestoreAsync(fileIds, folderIds, CancellationToken.None));
@@ -1163,7 +1272,7 @@
             ? await _library.RestoreAsync([], [item.Id], CancellationToken.None)
             : await _library.RestoreAsync([item.Id], [], CancellationToken.None);
 
-        ReportBulk(restored, $"Restored \"{item.Name}\"");
+        ReportBulk(restored, $"Restored “{item.Name}”.");
         await RefreshAsync();
     }
 
@@ -1171,12 +1280,13 @@
     {
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Delete for good";
+            options.Header.Title = "Delete permanently";
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Delete \"{item.Name}\"{(item.Kind == BinItemKind.Folder ? " and everything in it" : "")} for good? This can't be undone.");
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete for good");
+                $"Delete “{item.Name}”{(item.Kind == BinItemKind.Folder ? " and everything in it" : "")} permanently? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -1186,7 +1296,7 @@
             ? await _library.DeleteForeverAsync([], [item.Id], CancellationToken.None)
             : await _library.DeleteForeverAsync([item.Id], [], CancellationToken.None);
 
-        ReportBulk(deleted, $"Deleted \"{item.Name}\" for good");
+        ReportBulk(deleted, $"Deleted “{item.Name}” permanently.");
         await RefreshAsync();
     }
 
@@ -1198,14 +1308,15 @@
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Delete all {FileBrowserFormat.Plural(_bin?.Count ?? 0, "item")} in the Recycle bin for good? Anything still in use stays. This can't be undone.");
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Empty bin");
+                $"Delete all {FileBrowserFormat.Plural(_bin?.Count ?? 0, "item")} in the Recycle bin permanently? Anything still in use stays. This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Empty");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
             return;
 
-        ReportBulk(await _library.EmptyBinAsync(CancellationToken.None), "Emptied the Recycle bin");
+        ReportBulk(await _library.EmptyBinAsync(CancellationToken.None), "Emptied the Recycle bin.");
         await RefreshAsync();
     }
 
@@ -1384,7 +1495,7 @@
         _undo = null;
         _undoTimer?.Cancel();
         await undo.Undo();
-        _toast.ShowSuccess("Undone");
+        _toast.ShowSuccess("Undone.");
         await RefreshAsync();
     }
 
@@ -1402,7 +1513,7 @@
             if (error is not null)
                 _toast.ShowWarning(error);
             else
-                _toast.ShowInfo("Your download is starting");
+                _toast.ShowInfo("Your download is starting.");
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
         {
@@ -1464,9 +1575,9 @@
         if (done.Failures.Count == 0)
             _toast.ShowSuccess(success);
         else if (done.Succeeded == 0 && done.Failures.Count == 1)
-            _toast.ShowWarning($"\"{done.Failures[0].Name}\": {done.Failures[0].Reason}");
+            _toast.ShowWarning($"“{done.Failures[0].Name}”: {done.Failures[0].Reason}");
         else
-            _toast.ShowWarning($"{done.Succeeded} done. {done.Failures.Count} couldn't be: {string.Join(" ", done.Failures.Take(3).Select(x => $"\"{x.Name}\": {x.Reason}"))}");
+            _toast.ShowWarning($"{done.Succeeded} done. {done.Failures.Count} couldn't be: {string.Join(" ", done.Failures.Take(3).Select(x => $"“{x.Name}”: {x.Reason}"))}");
 
         foreach (string note in done.Notes)
             _toast.ShowInfo(note);
@@ -1516,9 +1627,13 @@
                     <span class="files-item-name">@folder.Name</span>
                     <span class="files-item-meta">
                         @FileBrowserFormat.FolderSummary(folder)
+                        @if (Look.IsNew && !_grid && CanManage && folder.IsSharedEffective)
+                        {
+                            <span>, shared with staff</span>
+                        }
                         @if (Location.View == FilesView.Search && folder.ParentFolderId is not null)
                         {
-                            <span class="files-item-path"> · in @(_tree?.FirstOrDefault(x => x.Id == folder.ParentFolderId)?.Name)</span>
+                            <span class="files-item-path">, in @(_tree?.FirstOrDefault(x => x.Id == folder.ParentFolderId)?.Name)</span>
                         }
                     </span>
                 </span>
@@ -1576,10 +1691,10 @@
                 <span class="files-item-text">
                     <span class="files-item-name">@file.FileName</span>
                     <span class="files-item-meta">
-                        @FileTypeInfo.FormatSize(file.FileSize) · @FileBrowserFormat.Ago(file.UploadedAt)
+                        @FileTypeInfo.FormatSize(file.FileSize), @FileBrowserFormat.Ago(file.UploadedAt)
                         @if (Location.View != FilesView.Folder && file.FolderPath.Length > 0)
                         {
-                            <span class="files-item-path"> · @file.FolderPath</span>
+                            <span class="files-item-path">, in @file.FolderPath</span>
                         }
                     </span>
                 </span>
@@ -1614,7 +1729,10 @@
                 case FilesView.Search:
                     <FluentIcon Value="@(new Icons.Regular.Size24.SearchInfo())" Color="Color.Default" />
                     <h2>Nothing matches “@Location.Search”</h2>
-                    <p>Search looks at file and folder names in every @(CanManage ? "" : "shared ")folder.</p>
+                    @if (!Look.IsNew)
+                    {
+                        <p>Search looks at file and folder names in every @(CanManage ? "" : "shared ")folder.</p>
+                    }
                     <FluentButton OnClick="ClearSearchAsync">Clear search</FluentButton>
                     break;
                 case FilesView.Recent:
@@ -1627,17 +1745,11 @@
                     {
                         <FluentIcon Value="@(new Icons.Regular.Size24.FolderOpen())" Color="Color.Default" />
                         <h2>@(Location.FolderId is null ? "No files yet" : "This folder is empty")</h2>
-                        <p>Upload posters, videos, music and documents here, or make folders to keep them tidy.</p>
-                        <FluentStack HorizontalGap="8" HorizontalAlignment="HorizontalAlignment.Center">
-                            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowUpload())" OnClick="UploadAsync">Upload</FluentButton>
-                            <FluentButton IconStart="@(new Icons.Regular.Size20.FolderAdd())" OnClick="NewFolderAsync">New folder</FluentButton>
-                        </FluentStack>
                     }
                     else
                     {
                         <FluentIcon Value="@(new Icons.Regular.Size24.FolderPeople())" Color="Color.Default" />
-                        <h2>@(Location.FolderId is null ? "Nothing shared yet" : "This folder is empty")</h2>
-                        <p>Your managers can share folders of menus, posters and guides with everyone. They'll show up here.</p>
+                        <h2>@(Location.FolderId is null ? "No shared files" : "This folder is empty")</h2>
                     }
                     break;
             }
@@ -1652,10 +1764,13 @@
             return;
         }
 
-        <p class="files-bin-intro">
-            <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Color="Color.Default" />
-            Deleted files and folders stay here for 30 days, then they're removed for good. Anything still in use is kept until nothing uses it.
-        </p>
+        if (!Look.IsNew)
+        {
+            <p class="files-bin-intro">
+                <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Color="Color.Default" />
+                Deleted files and folders stay here for 30 days, then they're removed permanently. Anything still in use is kept until nothing uses it.
+            </p>
+        }
 
         if (_bin.Count == 0)
         {
@@ -1676,17 +1791,15 @@
                     <span class="files-item-text">
                         <span class="files-item-name">@item.Name</span>
                         <span class="files-item-meta">
-                            @(item.Kind == BinItemKind.Folder ? $"{FileBrowserFormat.Plural(item.ItemCount, "item")} · " : "")@FileTypeInfo.FormatSize(item.Bytes)
-                            · from @(item.OriginalPath.Length > 0 ? item.OriginalPath : "Files")
+                            @(item.Kind == BinItemKind.Folder ? $"{FileBrowserFormat.Plural(item.ItemCount, "item")}, " : "")@FileTypeInfo.FormatSize(item.Bytes), from @(item.OriginalPath.Length > 0 ? item.OriginalPath : "Files")
                         </span>
                         <span class="files-item-meta">
-                            Deleted @FileBrowserFormat.Ago(item.DeletedAt)@(item.DeletedByName is string by ? $" by {by}" : "")
-                            · <span class="files-bin-purge">@FileBrowserFormat.PurgeIn(item.PurgeAfter)</span>
+                            Deleted @FileBrowserFormat.Ago(item.DeletedAt)@(item.DeletedByName is string by ? $" by {by}" : ""). <span class="files-bin-purge">@FileBrowserFormat.PurgeIn(item.PurgeAfter)</span>
                         </span>
                     </span>
                     <span class="files-bin-actions">
                         <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowUndo())" OnClick="() => RestoreAsync(item)">Restore</FluentButton>
-                        <button type="button" class="files-icon-button" aria-label="@($"Delete {item.Name} for good")" title="Delete for good" @onclick="() => DeleteForeverAsync(item)">
+                        <button type="button" class="files-icon-button" aria-label="@($"Delete {item.Name} permanently")" title="Delete permanently" @onclick="() => DeleteForeverAsync(item)">
                             <FluentIcon Value="@(new Icons.Regular.Size20.DeleteDismiss())" Color="Color.Default" />
                         </button>
                     </span>

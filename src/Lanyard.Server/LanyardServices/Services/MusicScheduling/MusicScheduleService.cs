@@ -34,6 +34,7 @@ public class MusicScheduleService(
 
             MusicSchedule? schedule = await ctx.MusicSchedules
                 .AsNoTracking()
+                .TagWith("A location's music schedule with its active dayparts and their playlists, for the editor")
                 .TagWithCallSite()
                 .Include(x => x.Dayparts.Where(d => d.IsActive))
                     .ThenInclude(d => d.Playlist)
@@ -62,6 +63,7 @@ public class MusicScheduleService(
 
             bool isTheirs = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Whether the location is an active location of the company, before showing its music schedule")
                 .TagWithCallSite()
                 .AnyAsync(x => x.Id == locationId && x.CompanyId == company && x.IsActive);
 
@@ -72,6 +74,7 @@ public class MusicScheduleService(
 
             MusicSchedule? schedule = await ctx.MusicSchedules
                 .AsNoTracking()
+                .TagWith("A location's music schedule with its active dayparts and their playlists, for a kiosk to follow")
                 .TagWithCallSite()
                 .Include(x => x.Dayparts.Where(d => d.IsActive))
                     .ThenInclude(d => d.Playlist)
@@ -137,7 +140,10 @@ public class MusicScheduleService(
 
             // Playlists are company-filtered, so this also stops another company's playlist.
             if (daypart.PlaylistId is Guid playlistId
-                && !await ctx.Playlists.AnyAsync(x => x.Id == playlistId && x.DeleteDate == null))
+                && !await ctx.Playlists
+                    .TagWith("Whether the playlist chosen for a daypart still exists")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Id == playlistId && x.DeleteDate == null))
             {
                 return Result<MusicDaypart>.Fail("That playlist no longer exists. Pick another one.");
             }
@@ -146,6 +152,7 @@ public class MusicScheduleService(
 
             List<MusicDaypart> others = await ctx.MusicDayparts
                 .AsNoTracking()
+                .TagWith("Other active dayparts of the schedule, to check the saved one doesn't overlap")
                 .TagWithCallSite()
                 .Where(x => x.MusicScheduleId == schedule.Id && x.IsActive && x.Id != daypart.Id)
                 .ToListAsync();
@@ -178,7 +185,10 @@ public class MusicScheduleService(
             }
             else
             {
-                row = await ctx.MusicDayparts.FirstOrDefaultAsync(x => x.Id == daypart.Id && x.MusicScheduleId == schedule.Id && x.IsActive);
+                row = await ctx.MusicDayparts
+                    .TagWith("The daypart being edited, to apply the changes")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == daypart.Id && x.MusicScheduleId == schedule.Id && x.IsActive);
 
                 if (row is null)
                 {
@@ -226,6 +236,8 @@ public class MusicScheduleService(
             }
 
             MusicDaypart? row = await ctx.MusicDayparts
+                .TagWith("The daypart being deleted")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == daypartId && x.MusicSchedule!.LocationId == locationId && x.IsActive);
 
             if (row is null)
@@ -264,6 +276,7 @@ public class MusicScheduleService(
 
             List<MusicScheduleKiosk> kiosks = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosks at a location, for the music schedule's kiosk list")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId)
                 .OrderBy(x => x.Name)
@@ -292,6 +305,8 @@ public class MusicScheduleService(
             }
 
             HashSet<Guid> kioskIds = [.. await ctx.Clients
+                .TagWith("Ids of the location's kiosks, to find automation rules that also control their music")
+                .TagWithCallSite()
                 .AsNoTracking()
                 .Where(x => x.LocationId == locationId)
                 .Select(x => x.Id)
@@ -304,6 +319,7 @@ public class MusicScheduleService(
 
             var musicActions = await ctx.AutomationRuleActions
                 .AsNoTracking()
+                .TagWith("Active enabled music control automation actions, to find rules that conflict with the schedule")
                 .TagWithCallSite()
                 .Where(x => x.IsActive
                     && x.ActionType == AutomationActionTypes.MusicControl
@@ -336,6 +352,7 @@ public class MusicScheduleService(
 
             Dictionary<Guid, int> counts = await ctx.PlaylistSongMembers
                 .AsNoTracking()
+                .TagWith("Number of active songs in each playlist, for the schedule's playlist picker")
                 .TagWithCallSite()
                 .Where(x => x.DeleteDate == null && x.Song!.IsActive && x.Playlist!.DeleteDate == null)
                 .GroupBy(x => x.PlaylistId)
@@ -367,6 +384,8 @@ public class MusicScheduleService(
         }
 
         bool isCompanyLocation = await ctx.Locations
+            .TagWith("Whether the location is an active location of the signed-in user's company")
+            .TagWithCallSite()
             .AsNoTracking()
             .AnyAsync(x => x.Id == locationId && x.CompanyId == companyId && x.IsActive);
 
@@ -375,7 +394,10 @@ public class MusicScheduleService(
 
     private static async Task<MusicSchedule> GetOrAddScheduleAsync(ApplicationDbContext ctx, int locationId)
     {
-        MusicSchedule? schedule = await ctx.MusicSchedules.FirstOrDefaultAsync(x => x.LocationId == locationId);
+        MusicSchedule? schedule = await ctx.MusicSchedules
+            .TagWith("The location's music schedule, creating it if it doesn't exist yet")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.LocationId == locationId);
 
         if (schedule is null)
         {

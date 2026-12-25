@@ -64,19 +64,18 @@ the saved shifts, Chat and Training; Google Play's 1024×500 feature graphic wit
 
 ## 4. App Review notes (Apple) / app access (Google)
 
-Reviewers use the public demo, so no account of yours is shared. Before submitting, check that
-`Demo__Enabled` is on in production and that the demo staff member has published shifts in the next week or
-two (the demo reseeds nightly). Then give:
+The app opens straight on the sign-in screen (it never shows the public homepage, where the demo starts), so
+reviewers need an account to sign in with. Set up a dedicated staff account for them that can only see
+harmless data, with a couple of published shifts in the next week or two and no two-factor sign-in, and put
+its username and password in App Store Connect > App Review Information > Sign-in required (Google: App
+access > *All or some functionality is restricted* > add the same credentials). Then give:
 
 > Lanyard is for staff of companies that use it; accounts are created by the employer, so there's no sign-up.
-> No login is needed for review: on the first screen, tap **Try the live demo**, scroll down and tap **Explore
-> as staff**. My Shifts shows the rota; turn on airplane mode and reopen the app to see the shifts saved for
-> offline use. Account Management > Delete Your Account sends a deletion request, which an administrator at the
-> employer confirms (the account holds employment records). Notifications are switched off for the shared demo
-> accounts.
-
-For Google's "App access", choose *All or some functionality is restricted* and give the same instructions with
-"no credentials needed".
+> Sign in with the account provided: choose the company, enter the username and password, pick any location and
+> tap Login. The first sign-in shows a few skippable set-up screens (notifications, Face ID). My Shifts shows the
+> rota; turn on airplane mode and reopen the app to see the shifts saved for offline use. Account Management >
+> Delete Your Account sends a deletion request, which an administrator at the employer confirms (the account
+> holds employment records).
 
 ## 5. Privacy answers (App Store Connect / Play Data safety)
 
@@ -96,3 +95,24 @@ deletion (Account Management).
 | Device ID / push token | Notifications |
 
 Not collected by the app: location, contacts, financial info, browsing history, advertising data.
+
+## 6. App touches (site 1.5.0): check on a real phone
+
+The tick under the finger, the number on the app's icon and the shortcuts when the icon is held down were
+built without a phone to hand. They need a new store build (the plugins are native code); with an older app
+the site does nothing. After installing the new build, with the preview look on:
+
+- Pull a page down, and swipe a time off request: one tick at the point where letting go will act. Remove a
+  holiday on Holidays: one buzz as Undo appears.
+- With notifications on, open the app with something unread, then go to the home screen: the icon shows the
+  menu's total. On iPhone no permission prompt should come from this. On Android the number shows on
+  Samsung and similar launchers; a Pixel shows nothing (its launcher only has notification dots).
+- Hold the icon down: Shifts, Training and Chat, each with its icon. Tap one with the app closed, and again
+  with it open. Use Menu > Change tabs and look again. Sign out: the shortcuts and the number are gone.
+- Android: open the app from a link in an email, then use a shortcut. It should open the shortcut's page,
+  not the email's.
+- Android: use a shortcut, swipe the app away, then open it again from the recent apps list. It should open
+  on Home, not on the shortcut's page again.
+- Read the last unread message and go straight to the home screen: the number should drop at once.
+
+No new store answers are needed: Android gains the ordinary vibrate permission, and nothing new is collected.

@@ -10,19 +10,17 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="new Icons.Regular.Size24.Wrench()" Margin="@Margin.End2" />
-            <FluentText Size="@TextSize.Size500">@(StartFrom == null ? "New Fixture Type" : "Copy Fixture Type")</FluentText>
+            <FluentText Size="@TextSize.Size500">@(StartFrom == null ? "New fixture type" : "Copy fixture type")</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         <div class="custom-fixture">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px">
-                <FluentText Size="TextSize.Size300">
-                    List the light's channels in the order its manual gives them, and say what each one does. Check the manual for the mode the light is set to.
-                </FluentText>
-
-                <div class="custom-fixture-names">
-                    <FluentTextInput Label="Manufacturer" Value="@manufacturer" ValueChanged="@(v => manufacturer = v ?? string.Empty)" Immediate="true" Class="custom-fixture-text" />
-                    <FluentTextInput Label="Model" Value="@model" ValueChanged="@(v => model = v ?? string.Empty)" Immediate="true" Class="custom-fixture-text" />
+                <div class="custom-fixture-names" @ref="namesRow" tabindex="-1">
+                    <FluentTextInput Label="Manufacturer" Value="@manufacturer" ValueChanged="@(v => { manufacturer = v ?? string.Empty; manufacturerError = null; })" Immediate="true" Class="custom-fixture-text"
+                                     Message="@manufacturerError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
+                    <FluentTextInput Label="Model" Value="@model" ValueChanged="@(v => { model = v ?? string.Empty; modelError = null; })" Immediate="true" Class="custom-fixture-text"
+                                     Message="@modelError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
                 </div>
 
                 @for (int modeIndex = 0; modeIndex < modes.Count; modeIndex++)
@@ -79,11 +77,7 @@
                                         @if (!channel.IsFine && channel.Role is DmxChannelRole.ColorWheel or DmxChannelRole.ColorMacro or DmxChannelRole.Strobe)
                                         {
                                             <div class="custom-fixture-ranges">
-                                                <span class="custom-fixture-muted">
-                                                    @(channel.Role == DmxChannelRole.Strobe
-                                                        ? "Optional: which values close the shutter (black) or open it (white), so the preview goes dark when it's shut."
-                                                        : "Which values show which colour, so the preview can show it.")
-                                                </span>
+                                                <span class="custom-fixture-muted">@(channel.Role == DmxChannelRole.Strobe ? "Shutter values" : "Colour values")</span>
                                                 @foreach (RangeDraft range in channel.Ranges)
                                                 {
                                                     <div class="custom-fixture-range" @key="range">
@@ -126,12 +120,8 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.Right">
-            <FluentButton Appearance="ButtonAppearance.Default" OnClick="CancelAsync" Disabled="@isSaving">Cancel</FluentButton>
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveAsync" Disabled="@(isSaving || string.IsNullOrWhiteSpace(manufacturer) || string.IsNullOrWhiteSpace(model))">
-                Save Fixture Type
-            </FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SaveAsync" Disabled="@isSaving">Save</FluentButton>
+        <FluentButton OnClick="CancelAsync" Disabled="@isSaving">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -147,6 +137,9 @@
     private string model = string.Empty;
     private List<ModeDraft> modes = [];
     private bool isSaving;
+    private string? manufacturerError;
+    private string? modelError;
+    private ElementReference namesRow;
 
     protected override void OnInitialized()
     {
@@ -228,6 +221,16 @@
 
     private async Task SaveAsync()
     {
+        manufacturerError = string.IsNullOrWhiteSpace(manufacturer) ? "Enter the manufacturer." : null;
+        modelError = string.IsNullOrWhiteSpace(model) ? "Enter the model." : null;
+
+        if (manufacturerError != null || modelError != null)
+        {
+            // The names are at the top of a long list of channels, so bring them back into view.
+            await namesRow.FocusAsync();
+            return;
+        }
+
         isSaving = true;
 
         try

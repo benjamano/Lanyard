@@ -1,0 +1,52 @@
+@typeparam TValue
+
+@* A small set of mutually exclusive choices shown side by side (a view switch, a period). With Fill
+   the choices share the width equally and are full size for a thumb: a page's own sections, three at
+   most so they always fit on a phone. More than three belong in a list, not in a row that scrolls.
+   Outlined is a view switch (list or calendar) that sits near a Fill one: on a phone it shows only
+   the icons, so every choice needs one. *@
+
+<div class="ly-segmented @(Fill ? "ly-segmented--fill" : null) @(Outlined ? "ly-segmented--outlined" : null) @Class" role="group" aria-label="@AriaLabel">
+    @foreach ((TValue value, string label, string? icon) in Options)
+    {
+        <button type="button" aria-pressed="@(EqualityComparer<TValue>.Default.Equals(value, Value) ? "true" : "false")"
+                @onclick="() => SelectAsync(value)">
+            @if (icon is not null)
+            {
+                <LyIcon Name="@icon" Size="@(Outlined ? 18 : 14)" />
+            }
+            @if (Outlined)
+            {
+                <span class="ly-segmented-label">@label</span>
+            }
+            else
+            {
+                @label
+            }
+            @if (CountFor?.Invoke(value) is int count and > 0)
+            {
+                <span class="ly-count" aria-hidden="true"><LyRoll Pop="true">@(count > 99 ? "99+" : count.ToString())</LyRoll></span>
+                <span class="ly-sr-only">, @count available</span>
+            }
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<(TValue Value, string Label, string? Icon)> Options { get; set; } = [];
+    [Parameter] public TValue? Value { get; set; }
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool Fill { get; set; }
+    [Parameter] public bool Outlined { get; set; }
+
+    // A number beside a choice (how many are waiting there). Nothing is drawn for 0.
+    [Parameter] public Func<TValue, int>? CountFor { get; set; }
+
+    private async Task SelectAsync(TValue value)
+    {
+        Value = value;
+        await ValueChanged.InvokeAsync(value);
+    }
+}

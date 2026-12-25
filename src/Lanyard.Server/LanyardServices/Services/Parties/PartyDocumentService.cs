@@ -121,7 +121,7 @@ public class PartyDocumentService(
 
             PartyDocumentModel model = new(
                 sample,
-                "Sam Okafor",
+                "Sam Wright",
                 [],
                 logo,
                 BrandConstants.ResolveAccentColor(branding.Data?.ThemeColorHex),

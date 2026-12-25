@@ -19,10 +19,18 @@
 
             @if (preview is null && errorMessage is null)
             {
-                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                    <FluentSpinner />
-                    <FluentText>Working out who could work each shift...</FluentText>
-                </FluentStack>
+                @if (Look.IsNew)
+                {
+                    <p class="auto-build-working">Working out who could work each shift...</p>
+                    <LySkeleton Shape="LySkeletonShape.Lines" Count="4" />
+                }
+                else
+                {
+                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                        <FluentSpinner />
+                        <FluentText>Working out who could work each shift...</FluentText>
+                    </FluentStack>
+                }
             }
             else if (preview is not null)
             {
@@ -44,17 +52,14 @@
                     <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@warning</FluentMessageBar>
                 }
 
-                @if (preview.TemplateCount == 0 && preview.PartyCount == 0 && !preview.HasChanges)
+                @if (NothingSetUp)
                 {
-                    <FluentText>
-                        Auto-build fills the rota from this location's shift templates and party staffing, and there's nothing set up yet.
-                        Add the shifts you need every week on <a href="@TemplatesLink">Shift Templates</a> first.
-                    </FluentText>
+                    <FluentText>This location has no shift templates or party staffing to build from.</FluentText>
                 }
                 else if (!preview.HasChanges)
                 {
                     <FluentText>
-                        Nothing to add: every template and party shift from today to the end of @RangeLabel is already on the rota.
+                        Every template and party shift from today to the end of @RangeLabel is already on the rota.
                     </FluentText>
                 }
                 else
@@ -62,12 +67,12 @@
                     @if (preview.RemovedLines.Count > 0)
                     {
                         <div class="auto-build-removed">
-                            <strong>@preview.RemovedLines.Count draft @(preview.RemovedLines.Count == 1 ? "shift" : "shifts") will be taken off</strong>
+                            <strong>@preview.RemovedLines.Count draft @(preview.RemovedLines.Count == 1 ? "shift" : "shifts") will be removed</strong>
                             because @(preview.RemovedLines.Count == 1 ? "its party was" : "their parties were") cancelled or changed:
                             <ul>
                                 @foreach (AutoBuildLine line in preview.RemovedLines)
                                 {
-                                    <li>@line.Day.DayLabel() @RotaFormat.TimeRange(line.StartUtc, line.EndUtc) · @line.PositionName · @(line.DisplayName ?? "Open shift")</li>
+                                    <li>@line.Day.DayLabel() @RotaFormat.TimeRange(line.StartUtc, line.EndUtc), @line.PositionName, @(line.DisplayName ?? "Open shift")</li>
                                 }
                             </ul>
                         </div>
@@ -99,10 +104,10 @@
                                 <ul>
                                     @foreach (AutoBuildLine line in day)
                                     {
-                                        <li class="auto-build-line @(line.IsOpen ? "auto-build-line-open" : "")">
+                                        <li class="auto-build-line">
                                             <div class="auto-build-line-what">
                                                 <span class="auto-build-time">@RotaFormat.TimeRange(line.StartUtc, line.EndUtc)</span>
-                                                <span>@line.Name · @line.PositionName</span>
+                                                <span>@line.Name, @line.PositionName</span>
                                             </div>
                                             <div class="auto-build-line-who">
                                                 @if (line.IsOpen)
@@ -130,21 +135,25 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8px">
-            @if (preview is { HasChanges: true })
-            {
-                <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@ApplyAsync">
-                    @(isBusy ? "Building..." : ApplyLabel(preview))
-                </FluentButton>
-            }
-            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">@(preview is { HasChanges: true } ? "Cancel" : "Close")</FluentButton>
-        </FluentStack>
+        @if (preview is { HasChanges: true })
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@ApplyAsync">
+                @(isBusy ? "Building..." : ApplyLabel(preview))
+            </FluentButton>
+        }
+        else if (NothingSetUp)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@OpenTemplatesAsync">Set up shift templates</FluentButton>
+        }
+        <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">@(preview is { HasChanges: true } ? "Cancel" : "Close")</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
 @code {
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     [Parameter, EditorRequired]
     public required int LocationId { get; set; }
@@ -164,15 +173,22 @@
     private LocationScope? scope;
 
     private static string Note(AutoBuildResult result) =>
-        "Shifts are added as drafts, so nobody sees them until you publish. Shifts already on the rota are kept"
-        + (result.AlreadyCovered > 0 ? $" ({result.AlreadyCovered} of the shifts needed are there already)" : string.Empty)
-        + ", and days already over are skipped.";
+        "Shifts are added as drafts, so nobody sees them until you publish."
+        + (result.AlreadyCovered > 0 ? $" {result.AlreadyCovered} of the shifts needed {(result.AlreadyCovered == 1 ? "is" : "are")} on the rota already." : string.Empty);
 
     private static string ApplyLabel(AutoBuildResult result) => result.Lines.Count > 0
         ? $"Add {result.Lines.Count} draft {(result.Lines.Count == 1 ? "shift" : "shifts")}"
-        : $"Take off {result.RemovedLines.Count} {(result.RemovedLines.Count == 1 ? "shift" : "shifts")}";
+        : $"Remove {result.RemovedLines.Count} {(result.RemovedLines.Count == 1 ? "shift" : "shifts")}";
 
     private string TemplatesLink => $"/manage/rota/templates?location={LocationId}";
+
+    private bool NothingSetUp => preview is { TemplateCount: 0, PartyCount: 0, HasChanges: false };
+
+    private async Task OpenTemplatesAsync()
+    {
+        await Dialog.CancelAsync();
+        _navigationManager.NavigateTo(TemplatesLink);
+    }
 
     protected override async Task OnInitializedAsync()
     {

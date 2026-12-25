@@ -2,6 +2,7 @@ using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Tests.Services.LaserGuns;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -42,7 +43,7 @@ public class LaserGameStatusIngestServiceTests
         _results.Setup(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
             .ReturnsAsync(Result<bool>.Ok(true));
 
-        _ingest = new LaserGameStatusIngestService(_statusStore, _engine.Object, _results.Object, _captureStore, NullLogger<LaserGameStatusIngestService>.Instance);
+        _ingest = new LaserGameStatusIngestService(_statusStore, _engine.Object, _results.Object, _captureStore, NoGunNames.Instance, NullLogger<LaserGameStatusIngestService>.Instance);
     }
 
     private static LaserGameStatusDTO Status(GameStatus status, bool replay = false) => new()
@@ -57,6 +58,19 @@ public class LaserGameStatusIngestServiceTests
     private Task Publish(GameStatus status, bool replay = false) => _ingest.IngestAsync(_clientId, Status(status, replay));
 
     private void AssertNoGameRecorded() => _results.Verify(r => r.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()), Times.Never);
+
+    [TestMethod]
+    public async Task Scores_GetTheirLocationsGunNames_WhateverTheKioskSent()
+    {
+        GunNameTestData data = await GunNameTestData.CreateAsync();
+        LaserGameStatusIngestService ingest = new(_statusStore, _engine.Object, _results.Object, _captureStore, data.Live(), NullLogger<LaserGameStatusIngestService>.Instance);
+        LaserGameStatusDTO status = Status(GameStatus.InGame);
+        status.PlayerScores = [new PlayerScoreDTO { GunId = 4, GunName = "Sent" }, new PlayerScoreDTO { GunId = 5, GunName = "Sent" }];
+
+        await ingest.IngestAsync(data.RiversideKiosk, status);
+
+        CollectionAssert.AreEqual(new[] { "Viper", null }, status.PlayerScores.Select(x => x.GunName).ToArray());
+    }
 
     [TestMethod]
     public async Task ARealGame_IsRecorded_AndDrivesAutomation()

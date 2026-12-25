@@ -59,7 +59,7 @@ public class TemplateLearningService(
     // Shared with the monthly suggestions, which have no signed-in user.
     internal async Task<TemplateLearningResult> LearnAsync(ApplicationDbContext ctx, int locationId, DateOnly from, DateOnly to, bool withCheck)
     {
-        Location location = await ctx.Locations.AsNoTracking().TagWithCallSite().SingleAsync(x => x.Id == locationId);
+        Location location = await ctx.Locations.AsNoTracking().TagWith("Location being analysed for shift template suggestions").TagWithCallSite().SingleAsync(x => x.Id == locationId);
 
         DateTime fromUtc = RotaTime.StartOfDayUtc(from);
         DateTime toUtc = RotaTime.StartOfDayUtc(to.AddDays(1));
@@ -72,6 +72,7 @@ public class TemplateLearningService(
 
         List<Shift> shifts = (await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Published ordinary-week shifts at the location, to learn shift templates")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.IsActive && x.PublishedDateUtc != null && x.StartUtc >= fromUtc && x.StartUtc < toUtc)
             .ToListAsync())
@@ -80,6 +81,7 @@ public class TemplateLearningService(
 
         List<PartyBooking> bookings = await ctx.PartyBookings
             .AsNoTracking()
+            .TagWith("Booked parties around the period, to learn party staffing rules")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.Status == PartyBookingStatus.Booked && x.StartUtc >= fromUtc.AddDays(-1) && x.StartUtc < toUtc.AddDays(1))
             .ToListAsync();
@@ -90,6 +92,7 @@ public class TemplateLearningService(
 
         Dictionary<string, string> names = (await ctx.Users
             .AsNoTracking()
+            .TagWith("User profiles of the people on those shifts, for template suggestion names")
             .TagWithCallSite()
             .Where(x => userIds.Contains(x.Id))
             .ToListAsync())
@@ -97,6 +100,7 @@ public class TemplateLearningService(
 
         Dictionary<Guid, StaffPosition> positions = await ctx.StaffPositions
             .AsNoTracking()
+            .TagWith("Staff positions in the company, for template suggestion names")
             .TagWithCallSite()
             .Where(x => x.CompanyId == location.CompanyId)
             .ToDictionaryAsync(x => x.Id);
@@ -109,6 +113,7 @@ public class TemplateLearningService(
         // Archived positions and people who've left aren't suggested.
         HashSet<string> members = (await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Current members of the location, so suggestions skip people who have left")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId)
             .Select(x => x.UserId)
@@ -350,6 +355,7 @@ public class TemplateLearningService(
 
             TemplateSuggestionRun? latest = await ctx.TemplateSuggestionRuns
                 .AsNoTracking()
+                .TagWith("Latest template suggestion run for the location")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId)
                 .OrderByDescending(x => x.RunUtc)
@@ -376,7 +382,7 @@ public class TemplateLearningService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             DateTime now = _time.GetUtcNow().UtcDateTime;
-            List<TemplateSuggestionRun> open = await ctx.TemplateSuggestionRuns
+            List<TemplateSuggestionRun> open = await ctx.TemplateSuggestionRuns.TagWith("Open template suggestion runs for the location, to dismiss them").TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.DismissedUtc == null)
                 .ToListAsync();
 
@@ -408,6 +414,7 @@ public class TemplateLearningService(
     {
         bool usesTemplates = await ctx.ShiftTemplates
             .AsNoTracking()
+            .TagWith("Whether the location already has active shift templates")
             .TagWithCallSite()
             .AnyAsync(x => x.LocationId == location.Id && x.IsActive);
 
@@ -422,6 +429,7 @@ public class TemplateLearningService(
 
             List<DateTime> starts = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Start times of published shifts in the look-back window, to count weeks with a rota")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == location.Id && x.IsActive && x.PublishedDateUtc != null && x.StartUtc >= fromUtc && x.StartUtc < toUtc)
                 .Select(x => x.StartUtc)

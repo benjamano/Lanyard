@@ -8,19 +8,19 @@
 <FluentDialogBody>
     <ChildContent>
         <div class="play-on-screen">
-            <KioskPicker Value="_clientId" ValueChanged="@(id => { _clientId = id; _display = null; })" Label="Kiosk" Required="true" />
+            <KioskPicker Value="_clientId" ValueChanged="@(id => { _clientId = id; _display = null; _error = null; })" Label="Kiosk" Required="true" />
             <ScreenPicker ClientId="_clientId" Value="_display" ValueChanged="@(d => _display = d)" />
 
-            <FluentSelect TOption="string" TValue="string" Label="Play" Value="@(_draft ? "draft" : "published")"
+            <FluentSelect TOption="string" TValue="string" Label="Version" Value="@(_draft ? "draft" : "published")"
                           ValueChanged="@((string? v) => _draft = v == "draft")">
                 <FluentOption Value="@("published")" Disabled="@(!HasPublished)">What's published@(HasPublished ? null : " (not published yet)")</FluentOption>
                 <FluentOption Value="@("draft")">The draft, with unpublished changes</FluentOption>
             </FluentSelect>
 
-            <FluentSelect TOption="string" TValue="string" Label="Plays" Value="@_repeat.ToString()"
+            <FluentSelect TOption="string" TValue="string" Label="How long" Value="@_repeat.ToString()"
                           ValueChanged="@((string? v) => _repeat = Enum.Parse<ShowTriggerRepeat>(v!))">
                 <FluentOption Value="@nameof(ShowTriggerRepeat.Once)">Once, then hand the screen back</FluentOption>
-                <FluentOption Value="@nameof(ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped (on Projection Control)</FluentOption>
+                <FluentOption Value="@nameof(ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped (on Projection control)</FluentOption>
             </FluentSelect>
 
             @if (_error is not null)
@@ -30,8 +30,8 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_clientId is null || _busy)" OnClick="PlayAsync">Play</FluentButton>
-        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Close</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@_busy" OnClick="PlayAsync">Play</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -60,10 +60,16 @@
 
     private async Task PlayAsync()
     {
+        if (_clientId is not Guid clientId)
+        {
+            _error = "Choose a kiosk.";
+            return;
+        }
+
         _busy = true;
         _error = null;
 
-        Result<bool> played = await _projectionService.TriggerProjectionProgramAsync(ShowId, _clientId!.Value, _display, _repeat, ShowTriggerPriority.Normal, _draft);
+        Result<bool> played = await _projectionService.TriggerProjectionProgramAsync(ShowId, clientId, _display, _repeat, ShowTriggerPriority.Normal, _draft);
 
         _busy = false;
 

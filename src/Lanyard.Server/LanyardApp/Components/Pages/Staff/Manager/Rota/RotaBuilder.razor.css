@@ -47,6 +47,8 @@
     color: var(--colorNeutralForeground3);
 }
 
+.rota-legend[hidden] { display: none; }
+
 .rota-legend > span {
     display: inline-flex;
     align-items: center;
@@ -96,3 +98,141 @@
     outline: 1px dashed var(--colorNeutralStroke1);
     outline-offset: -1px;
 }
+
+/* Preview look (Lanyard UI). */
+html[data-look="new"] .rota-builder {
+    gap: 16px;
+    padding: 0;
+}
+
+html[data-look="new"] .rota-toolbar {
+    gap: 14px;
+}
+
+html[data-look="new"] .rota-ly-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ly-text-md);
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .rota-legend {
+    gap: 8px 20px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+/* The key's sample chips match the preview's chips: no coloured edge. */
+html[data-look="new"] .legend-chip {
+    border-left: none;
+    border-radius: 3px;
+}
+
+/* Hatching drawn in the strong border colour, which shows on both light and dark surfaces. */
+html[data-look="new"] .legend-removed {
+    opacity: 1;
+    background: repeating-linear-gradient(135deg, transparent 0 3px, var(--ly-border-strong) 3px 5px);
+}
+
+html[data-look="new"] .legend-time-off {
+    background: repeating-linear-gradient(-45deg, var(--ly-border-strong) 0 2px, transparent 2px 5px);
+    outline: 1px solid var(--ly-border-strong);
+    outline-offset: -1px;
+}
+
+html[data-look="new"] .legend-time-off-asked {
+    background: transparent;
+    outline-style: dashed;
+}
+
+.rota-ly-suggestion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.rota-ly-suggestion > span { flex: 1 1 220px; }
+
+/* Just published: the λ in a company-colour tile turns into a tick, once. */
+html[data-look="new"] .rota-ly-status.is-just-published {
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .rota-ly-morph {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+html[data-look="new"] .rota-ly-morph ::deep svg {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+}
+
+html[data-look="new"] .rota-ly-morph ::deep .rota-ly-morph-mark {
+    animation: rota-mark-out 0.3s 0.2s cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+html[data-look="new"] .rota-ly-morph-tick {
+    opacity: 0;
+    animation: rota-tick-in 0.35s 0.4s cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+html[data-look="new"] .rota-ly-morph-tick path {
+    stroke-dasharray: 80;
+    stroke-dashoffset: 80;
+    animation: rota-tick-draw 0.4s 0.45s forwards;
+}
+
+@keyframes rota-mark-out {
+    to { opacity: 0; transform: scale(0.6) rotate(-20deg); }
+}
+
+@keyframes rota-tick-in {
+    from { opacity: 0; transform: scale(0.6); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes rota-tick-draw {
+    to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-look="new"] .rota-ly-morph ::deep .rota-ly-morph-mark { animation: none; opacity: 0; }
+    html[data-look="new"] .rota-ly-morph-tick,
+    html[data-look="new"] .rota-ly-morph-tick path { animation: none; opacity: 1; stroke-dashoffset: 0; }
+}
+
+/* In the bar's View sheet on a phone, and in the row (or its menu) from 1100px. */
+@media (min-width: 1100px) {
+    .rota-view-narrow { display: none; }
+}
+
+@media (max-width: 1099.98px) {
+    .rota-builder ::deep .rota-view-wide { display: none; }
+}
+
+/* The same 700px as viewportWatcher, for the moment before it answers. */
+@media (max-width: 699.98px) {
+    .rota-until-known-wide,
+    html[data-look="new"] .rota-legend { display: none; }
+
+    html[data-look="new"] .rota-builder,
+    html[data-look="new"] .rota-toolbar { gap: 8px; }
+}
+
+@media (min-width: 700px) {
+    .rota-until-known-narrow { display: none; }
+}
+
+/* The page's own gap is the space under the bar. */
+.rota-builder ::deep .ly-bar { margin-bottom: 0; }

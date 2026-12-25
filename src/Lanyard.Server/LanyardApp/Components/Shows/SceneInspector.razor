@@ -117,13 +117,6 @@
                              Value="@Seconds(Scene.DurationMilliseconds)"
                              ValueChanged="@((string? v) => SetDurationAsync(v))" />
         }
-        else if (Scene.AdvanceKind == SceneAdvanceKind.VideoEnds)
-        {
-            <div class="inspector-hint">
-                Plays its video once, then moves on: the background video, or else the first video in a slot.
-                If the video can't play, it moves on after a minute.
-            </div>
-        }
         else if (Scene.AdvanceKind == SceneAdvanceKind.GameEvent)
         {
             GameWaitFields wait = ReadWait();
@@ -147,15 +140,9 @@
                                  Value="@wait.SecondsLeft?.ToString()"
                                  ValueChanged="@((string? v) => Edit(() => WriteWait(wait with { SecondsLeft = int.TryParse(v, out int n) ? n : null }), false))" />
             }
-            <FluentTextInput Label="Give up after (minutes, blank to wait for ever)" TextInputType="TextInputType.Number"
+            <FluentTextInput Label="Give up after (minutes)" TextInputType="TextInputType.Number"
                              Value="@wait.GiveUpAfterMinutes?.ToString()"
                              ValueChanged="@((string? v) => Edit(() => WriteWait(wait with { GiveUpAfterMinutes = int.TryParse(v, out int n) && n > 0 ? n : null }), false))" />
-        }
-        else
-        {
-            <div class="inspector-hint">
-                Stays on screen until someone presses Next on Projection Control, a dashboard button, or an automation skips on.
-            </div>
         }
     </section>
 

@@ -16,8 +16,9 @@
                 <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
             }
 
-            <FluentTextInput @bind-Value="title" Label="Task" Placeholder="e.g. Unlock the fire exits" Required="true" Width="100%"
-                             Maxlength="@ChecklistRules.MaxTaskTitleLength" />
+            <FluentTextInput @bind-Value="title" Label="Task" Placeholder="e.g. Unlock the fire exits" Width="100%"
+                             Maxlength="@ChecklistRules.MaxTaskTitleLength" Message="@titleError"
+                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
 
             <FluentTextArea @bind-Value="detail" Label="Details (optional)" Rows="2" Width="100%"
                             Placeholder="Anything people need to know to do it"
@@ -30,45 +31,34 @@
             {
                 <FluentTextInput @bind-Value="unit" Label="Unit (optional)" Placeholder="e.g. °C" Width="100%"
                                  Maxlength="@ChecklistRules.MaxUnitLength" />
-                <div class="task-dialog-hint">People type the reading in when they tick it, such as the fridge temperature.</div>
 
                 <fieldset class="task-range">
                     <legend class="task-range-legend">Acceptable range (optional)</legend>
                     <div class="task-range-inputs">
                         <div class="task-range-field">
-                            <label for="task-min-reading">Lowest acceptable</label>
-                            <input id="task-min-reading" type="number" step="0.01" inputmode="decimal" class="task-range-input"
-                                   value="@minReading" @oninput="@(e => minReading = e.Value?.ToString())" />
+                            <FluentNumberInput TValue="decimal?" @bind-Value="minReading" Label="Lowest acceptable" Step="@(0.01m)" Width="100%" />
                         </div>
                         <div class="task-range-field">
-                            <label for="task-max-reading">Highest acceptable</label>
-                            <input id="task-max-reading" type="number" step="0.01" inputmode="decimal" class="task-range-input"
-                                   value="@maxReading" @oninput="@(e => maxReading = e.Value?.ToString())" />
+                            <FluentNumberInput TValue="decimal?" @bind-Value="maxReading" Label="Highest acceptable" Step="@(0.01m)" Width="100%" />
                         </div>
                     </div>
-                    <div class="task-dialog-hint">
-                        Leave one blank for an open end, such as only a highest for a fridge. A reading outside the range is flagged on the task.
-                    </div>
+                    @if (rangeError is not null)
+                    {
+                        <p class="task-range-error" role="alert">@rangeError</p>
+                    }
                 </fieldset>
 
                 @if (HasRange)
                 {
                     <FluentSelect TOption="AlertOption" TValue="string" Items="@alertOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
                                   @bind-Value="readingAlert" Label="When a reading is outside the range" Width="100%" />
-                    <div class="task-dialog-hint">Alerts show in Operations Alerts. Notifying sends a push to this location's Managers and the Admins.</div>
                 }
-            }
-            else if (response == nameof(ChecklistResponse.TickWithNote))
-            {
-                <div class="task-dialog-hint">People can add a short note when they tick it. The note is optional.</div>
             }
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8">
-            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
-            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Loading="@isBusy" OnClick="@SaveAsync">Save</FluentButton>
+        <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -103,10 +93,12 @@
     private string? detail;
     private string response = nameof(ChecklistResponse.Tick);
     private string? unit;
-    private string? minReading;
-    private string? maxReading;
+    private decimal? minReading;
+    private decimal? maxReading;
     private string readingAlert = nameof(ChecklistReadingAlert.AlertAndNotify);
     private string? errorMessage;
+    private string? titleError;
+    private string? rangeError;
     private bool isBusy;
 
     protected override void OnInitialized()
@@ -117,44 +109,34 @@
             detail = Existing.Detail;
             response = Existing.Response.ToString();
             unit = Existing.Unit;
-            minReading = Existing.MinReading?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-            maxReading = Existing.MaxReading?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            minReading = Existing.MinReading;
+            maxReading = Existing.MaxReading;
             readingAlert = Existing.ReadingAlert.ToString();
         }
     }
 
-    private bool HasRange => !string.IsNullOrWhiteSpace(minReading) || !string.IsNullOrWhiteSpace(maxReading);
-
-    // Blank is no limit; anything else must be a number. False when it isn't.
-    private static bool TryParseBound(string? text, out decimal? value)
-    {
-        value = null;
-
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return true;
-        }
-
-        if (decimal.TryParse(text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal parsed))
-        {
-            value = parsed;
-            return true;
-        }
-
-        return false;
-    }
+    private bool HasRange => minReading is not null || maxReading is not null;
 
     private async Task SaveAsync()
     {
         errorMessage = null;
+        titleError = null;
+        rangeError = null;
 
         ChecklistResponse chosen = Enum.TryParse(response, out ChecklistResponse parsed) ? parsed : ChecklistResponse.Tick;
-        decimal? min = null;
-        decimal? max = null;
 
-        if (chosen == ChecklistResponse.Number && (!TryParseBound(minReading, out min) || !TryParseBound(maxReading, out max)))
+        if (string.IsNullOrWhiteSpace(title))
         {
-            errorMessage = "Each end of the range must be a number, or left blank.";
+            titleError = "Say what the task is.";
+            return;
+        }
+
+        decimal? min = chosen == ChecklistResponse.Number ? minReading : null;
+        decimal? max = chosen == ChecklistResponse.Number ? maxReading : null;
+
+        if (min > max)
+        {
+            rangeError = "The lowest acceptable reading can't be above the highest.";
             return;
         }
 

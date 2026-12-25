@@ -3,7 +3,7 @@
 @inject IFileLibraryService _library
 
 @* Confirms sending files and folders to the Recycle bin, and warns about anything that uses them.
-   In the bin they keep working where they're used; they just can't be deleted for good until
+   In the bin they keep working where they're used; they just can't be deleted permanently until
    nothing uses them. Closes with true. *@
 <FluentDialogBody>
     <ChildContent>
@@ -59,16 +59,14 @@
                             <li>and @(_usages.Count - 8) more</li>
                         }
                     </ul>
-                    <p>@(FolderIds.Count > 0 ? "Files in the folder are still used elsewhere. They keep working" : "It keeps working") there while in the bin, but can't be deleted for good until nothing uses them.</p>
+                    <p>@(FolderIds.Count > 0 ? "Files in the folder are still used elsewhere. They keep working" : "It keeps working") there while in the bin, but can't be deleted permanently until nothing uses them.</p>
                 </div>
             }
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="4" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="() => Dialog.CloseAsync(true)">Delete</FluentButton>
-            <FluentButton OnClick="() => Dialog.CancelAsync()">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button" OnClick="() => Dialog.CloseAsync(true)">Delete</FluentButton>
+        <FluentButton OnClick="() => Dialog.CancelAsync()">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

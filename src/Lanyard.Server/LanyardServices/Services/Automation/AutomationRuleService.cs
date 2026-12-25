@@ -38,6 +38,7 @@ public class AutomationRuleService(
                 .OrderBy(r => r.CreateDate)
                 .ThenBy(r => r.Name)
                 .AsNoTracking()
+                .TagWith("All active automation rules with their actions and conditions, for the rules list")
                 .TagWithCallSite()
                 .ToListAsync();
             return Result<IEnumerable<AutomationRule>>.Ok(rules);
@@ -54,6 +55,8 @@ public class AutomationRuleService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
             AutomationRule? rule = await ctx.AutomationRules
+                .TagWith("One automation rule with its actions and conditions, for viewing or editing")
+                .TagWithCallSite()
                 .Include(r => r.Actions.Where(a => a.IsActive))
                 .Include(r => r.Conditions.Where(c => c.IsActive))
                 .AsNoTracking()
@@ -72,6 +75,8 @@ public class AutomationRuleService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
             IEnumerable<AutomationRule> rules = await ctx.AutomationRules
+                .TagWith("Enabled rules for a kiosk's game event, to run when the event fires")
+                .TagWithCallSite()
                 .Where(r => r.TriggerClientId == triggerClientId && r.TriggerEvent == triggerEvent && r.IsActive && r.IsEnabled)
                 .Include(r => r.Actions.Where(a => a.IsActive))
                 .Include(r => r.Conditions.Where(c => c.IsActive))
@@ -102,7 +107,6 @@ public class AutomationRuleService(
 
             rule.CreateDate = DateTime.UtcNow;
             rule.IsActive = true;
-            rule.IsEnabled = true;
             ctx.AutomationRules.Add(rule);
             await ctx.SaveChangesAsync();
             _engineService.InvalidateRuleCache();
@@ -124,9 +128,10 @@ public class AutomationRuleService(
     /// Deliberately not ctx.Update(rule) on the detached graph: that marks every child with a key
     /// set as Modified, so a row added while editing (its Guid is generated client-side) became an
     /// UPDATE of nothing and failed the save. It also overwrote IsEnabled with whatever the caller
-    /// sent, re-enabling a disabled rule on edit; IsEnabled is only changed by SetRuleEnabledAsync.
+    /// sent, re-enabling a disabled rule on edit; IsEnabled is only changed when asked for, by
+    /// isEnabled here or by SetRuleEnabledAsync.
     /// </remarks>
-    public async Task<Result<AutomationRule>> UpdateRuleAsync(AutomationRule rule)
+    public async Task<Result<AutomationRule>> UpdateRuleAsync(AutomationRule rule, bool? isEnabled = null)
     {
         try
         {
@@ -135,6 +140,7 @@ public class AutomationRuleService(
             AutomationRule? existing = await ctx.AutomationRules
                 .Include(r => r.Actions)
                 .Include(r => r.Conditions)
+                .TagWith("The rule being saved, with its actions and conditions, to apply the edit")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(r => r.Id == rule.Id && r.IsActive);
 
@@ -166,11 +172,20 @@ public class AutomationRuleService(
             existing.PartyRoom = rule.PartyRoom;
             existing.LastUpdateDate = DateTime.UtcNow;
 
+            bool switched = isEnabled is bool wanted && wanted != existing.IsEnabled;
+            existing.IsEnabled = isEnabled ?? existing.IsEnabled;
+
             SyncActions(ctx, existing, rule.Actions);
             SyncConditions(ctx, existing, rule.Conditions);
 
             await ctx.SaveChangesAsync();
             _engineService.InvalidateRuleCache();
+
+            if (switched)
+            {
+                _engineService.NotifyRuleEnabledChanged(existing.Id, existing.IsEnabled);
+            }
+
             await PrefetchClipsAsync(ctx, existing.Id);
             return Result<AutomationRule>.Ok(existing);
         }
@@ -257,7 +272,10 @@ public class AutomationRuleService(
         try
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-            AutomationRule? rule = await ctx.AutomationRules.FindAsync(id);
+            AutomationRule? rule = await ctx.AutomationRules
+                .TagWith("Load one automation rule to switch it off (soft delete)")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(r => r.Id == id);
             if (rule == null)
             {
                 return Result<bool>.Fail("Rule not found.");
@@ -279,7 +297,10 @@ public class AutomationRuleService(
         try
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-            AutomationRule? rule = await ctx.AutomationRules.FindAsync(id);
+            AutomationRule? rule = await ctx.AutomationRules
+                .TagWith("Load one automation rule to turn it on or off")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(r => r.Id == id);
             if (rule == null)
             {
                 return Result<AutomationRule>.Fail("Rule not found.");
@@ -315,6 +336,7 @@ public class AutomationRuleService(
                 .Include(r => r.Actions.Where(a => a.IsActive))
                 .Include(r => r.Conditions.Where(c => c.IsActive))
                 .AsNoTracking()
+                .TagWith("The rule being copied, with its actions and conditions")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync();
 
@@ -415,6 +437,7 @@ public class AutomationRuleService(
         {
             List<string> parameters = await ctx.AutomationRuleActions
                 .AsNoTracking()
+                .TagWith("Parameters of a rule's audio clip actions, to prefetch the clips on their kiosks")
                 .TagWithCallSite()
                 .Where(a => a.AutomationRuleId == ruleId && a.IsActive && a.ActionType == AutomationActionTypes.PlayAudioClip)
                 .Select(a => a.ParametersJson)
@@ -446,6 +469,7 @@ public class AutomationRuleService(
                 .Where(r => r.Id == ruleId && r.IsActive)
                 .Include(r => r.Actions.Where(a => a.IsActive))
                 .AsNoTracking()
+                .TagWith("One rule with its actions, to describe them for the rule summary")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync();
 
@@ -467,25 +491,25 @@ public class AutomationRuleService(
             List<Guid> clipIds = IdsOf(AutomationActionTargetKind.AudioClip);
 
             // Tenant-filtered, so another company's kiosk or content shows as deleted, never by name.
-            Dictionary<Guid, string> kiosks = await ctx.Clients.Where(c => kioskIds.Contains(c.Id)).AsNoTracking().TagWithCallSite().ToDictionaryAsync(c => c.Id, c => c.Name);
+            Dictionary<Guid, string> kiosks = await ctx.Clients.Where(c => kioskIds.Contains(c.Id)).AsNoTracking().TagWith("Names of the kiosks the rule's actions target, for the rule summary").TagWithCallSite().ToDictionaryAsync(c => c.Id, c => c.Name);
             Dictionary<(AutomationActionTargetKind, Guid), string> names = [];
 
-            foreach (var x in await ctx.Playlists.Where(x => playlistIds.Contains(x.Id)).Select(x => new { x.Id, x.Name }).AsNoTracking().TagWithCallSite().ToListAsync())
+            foreach (var x in await ctx.Playlists.Where(x => playlistIds.Contains(x.Id)).Select(x => new { x.Id, x.Name }).AsNoTracking().TagWith("Names of the playlists the rule's actions use, for the rule summary").TagWithCallSite().ToListAsync())
             {
                 names[(AutomationActionTargetKind.Playlist, x.Id)] = x.Name;
             }
 
-            foreach (var x in await ctx.ProjectionPrograms.Where(x => programIds.Contains(x.Id)).Select(x => new { x.Id, x.Name }).AsNoTracking().TagWithCallSite().ToListAsync())
+            foreach (var x in await ctx.ProjectionPrograms.Where(x => programIds.Contains(x.Id)).Select(x => new { x.Id, x.Name }).AsNoTracking().TagWith("Names of the projection programs the rule's actions use, for the rule summary").TagWithCallSite().ToListAsync())
             {
                 names[(AutomationActionTargetKind.ProjectionProgram, x.Id)] = x.Name;
             }
 
-            foreach (var x in await ctx.DmxScenes.Where(x => sceneIds.Contains(x.Id) && x.IsActive).Select(x => new { x.Id, x.Name }).AsNoTracking().TagWithCallSite().ToListAsync())
+            foreach (var x in await ctx.DmxScenes.Where(x => sceneIds.Contains(x.Id) && x.IsActive).Select(x => new { x.Id, x.Name }).AsNoTracking().TagWith("Names of the DMX scenes the rule's actions use, for the rule summary").TagWithCallSite().ToListAsync())
             {
                 names[(AutomationActionTargetKind.DmxScene, x.Id)] = x.Name;
             }
 
-            foreach (var x in await ctx.AudioClips.Where(x => clipIds.Contains(x.Id)).Select(x => new { x.Id, x.Name }).AsNoTracking().TagWithCallSite().ToListAsync())
+            foreach (var x in await ctx.AudioClips.Where(x => clipIds.Contains(x.Id)).Select(x => new { x.Id, x.Name }).AsNoTracking().TagWith("Names of the audio clips the rule's actions use, for the rule summary").TagWithCallSite().ToListAsync())
             {
                 names[(AutomationActionTargetKind.AudioClip, x.Id)] = x.Name;
             }
@@ -532,6 +556,7 @@ public class AutomationRuleService(
             // only ever handed the caller's own company.
             int? companyId = await ctx.AutomationRules
                 .AsNoTracking()
+                .TagWith("Company that owns the rule being test-run")
                 .TagWithCallSite()
                 .Where(r => r.Id == ruleId && r.IsActive)
                 .Select(r => (int?)r.CompanyId)
@@ -546,6 +571,7 @@ public class AutomationRuleService(
                 .Where(u => u.Id == userId.Data)
                 .Select(u => new { Name = (u.FirstName + " " + u.LastName).Trim(), u.UserName })
                 .AsNoTracking()
+                .TagWith("Name of the signed-in user who is test-running the rule")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync();
 
@@ -568,6 +594,7 @@ public class AutomationRuleService(
             .Where(r => r.IsActive && r.Name.StartsWith(baseName))
             .Select(r => r.Name)
             .AsNoTracking()
+            .TagWith("Names of the company's live rules, to pick a free 'Copy of' name")
             .TagWithCallSite()
             .ToListAsync())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -625,6 +652,7 @@ public class AutomationRuleService(
         bool triggerClientFound = await ctx.Clients
             .Where(c => c.Id == rule.TriggerClientId && (ruleCompanyId == null || c.CompanyId == ruleCompanyId))
             .AsNoTracking()
+            .TagWith("Whether the kiosk that fires the rule exists (validation on save)")
             .TagWithCallSite()
             .AnyAsync();
 
@@ -647,6 +675,7 @@ public class AutomationRuleService(
             int foundCount = await ctx.Clients
                 .Where(c => conditionClientIds.Contains(c.Id) && (ruleCompanyId == null || c.CompanyId == ruleCompanyId))
                 .AsNoTracking()
+                .TagWith("How many of the kiosks used by game status conditions exist (validation on save)")
                 .TagWithCallSite()
                 .CountAsync();
 
@@ -671,6 +700,7 @@ public class AutomationRuleService(
             int foundCount = await ctx.Locations
                 .Where(l => conditionLocationIds.Contains(l.Id) && l.IsActive && (companyId == null || l.CompanyId == companyId))
                 .AsNoTracking()
+                .TagWith("How many of the locations used by opening hours conditions exist (validation on save)")
                 .TagWithCallSite()
                 .CountAsync();
 
@@ -693,6 +723,7 @@ public class AutomationRuleService(
 
             int foundCount = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("How many of the locations used by party conditions exist (validation on save)")
                 .TagWithCallSite()
                 .Where(l => partyConditionLocationIds.Contains(l.Id) && l.IsActive && (companyId == null || l.CompanyId == companyId))
                 .CountAsync();
@@ -730,6 +761,7 @@ public class AutomationRuleService(
 
         int? locationCompanyId = await ctx.Locations
             .AsNoTracking()
+            .TagWith("Company of the location a party time rule uses (validation on save)")
             .TagWithCallSite()
             .Where(l => l.Id == locationId && l.IsActive && (companyId == null || l.CompanyId == companyId))
             .Select(l => (int?)l.CompanyId)
@@ -772,6 +804,7 @@ public class AutomationRuleService(
 
             bool clientFound = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Whether the kiosk an action targets exists (validation on save)")
                 .TagWithCallSite()
                 .AnyAsync(c => c.Id == target.ClientId && (ruleCompanyId == null || c.CompanyId == ruleCompanyId));
 
@@ -786,18 +819,22 @@ public class AutomationRuleService(
                 {
                     AutomationActionTargetKind.DmxScene => await ctx.DmxScenes
                         .AsNoTracking()
+                        .TagWith("Whether the DMX scene an action uses exists on that kiosk (validation on save)")
                         .TagWithCallSite()
                         .AnyAsync(x => x.Id == id && x.ClientId == target.ClientId && x.IsActive && (ruleCompanyId == null || x.CompanyId == ruleCompanyId)),
                     AutomationActionTargetKind.Playlist => await ctx.Playlists
                         .AsNoTracking()
+                        .TagWith("Whether the playlist an action uses exists (validation on save)")
                         .TagWithCallSite()
                         .AnyAsync(x => x.Id == id && (ruleCompanyId == null || x.CompanyId == ruleCompanyId)),
                     AutomationActionTargetKind.ProjectionProgram => await ctx.ProjectionPrograms
                         .AsNoTracking()
+                        .TagWith("Whether the projection program an action uses exists (validation on save)")
                         .TagWithCallSite()
                         .AnyAsync(x => x.Id == id && (ruleCompanyId == null || x.CompanyId == ruleCompanyId)),
                     AutomationActionTargetKind.AudioClip => await ctx.AudioClips
                         .AsNoTracking()
+                        .TagWith("Whether the audio clip an action uses exists (validation on save)")
                         .TagWithCallSite()
                         .AnyAsync(x => x.Id == id && (ruleCompanyId == null || x.CompanyId == ruleCompanyId)),
                     _ => false
@@ -816,7 +853,7 @@ public class AutomationRuleService(
     }
 
     /// <summary>
-    /// Public so AddEditAutomationRuleDialog can gate its conditions step against the same rule
+    /// Public so the rule editors (AutomationRuleForm) can check their conditions against the same rule
     /// CreateRuleAsync/UpdateRuleAsync will apply. Doesn't check that kiosks or locations exist -
     /// that needs the database.
     /// </summary>
@@ -836,7 +873,7 @@ public class AutomationRuleService(
     }
 
     /// <summary>
-    /// Public so AddEditAutomationRuleDialog can gate its wizard's "Next" step against the exact
+    /// Public so the rule editors (AutomationRuleForm) can check their trigger against the exact
     /// same rule CreateRuleAsync/UpdateRuleAsync will apply, instead of hand-mirroring it.
     /// </summary>
     public static string? ValidateTrigger(

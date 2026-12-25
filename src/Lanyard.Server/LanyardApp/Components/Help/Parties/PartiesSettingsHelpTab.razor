@@ -1,10 +1,12 @@
 <HelpTab>
-    <HelpSection Title="Party Settings">
+    <HelpSection Title="Party settings">
         <FluentText>
-            <a href="/manage/parties/settings">Party Settings</a> is per location. Admins pick the <strong>Location</strong>;
+            <a href="/manage/parties/settings">Party settings</a> is per location. Admins pick the <strong>Location</strong>;
             managers change the one they signed in to.
         </FluentText>
         <ul>
+            <li><strong>Rooms</strong> (new look): the rooms or tables you hold parties in, in the order the diary shows them. See
+                below.</li>
             <li><strong>Timings</strong>: how long a party lasts, and how many minutes after arrival the children eat and play
                 laser tag. These fill in the times when you book a party. Leave a time blank to leave that box empty. Press
                 <strong>Save timings</strong> when you're done.</li>
@@ -13,11 +15,32 @@
             <li><strong>Cold food menu</strong>: the <strong>Sandwiches</strong>, and the <strong>Other items in the box</strong>,
                 which only appear in the allergy panel.</li>
         </ul>
+        <FluentText>
+            The buttons beside a menu item move it up or down, edit it and remove it. In the new look a menu item
+            or a party staffing line you remove goes straight away, and <strong>Undo</strong> at the bottom of the page
+            brings it back for a few seconds.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Rooms">
+        <FluentText>
+            Rooms are in the new look. Press <strong>Add a room</strong> and type its name. The buttons beside a room move it up
+            or down, rename it and remove it, and each change saves straight away.
+        </FluentText>
+        <ul>
+            <li>Rooms you've typed on bookings before are under <strong>Used on bookings, not in the list</strong>. Press
+                <strong>Add</strong> to put one in the list.</li>
+            <li>Renaming a room also changes it on the location's bookings, on the kiosks set to that room, and in the
+                automation rules, dashboards and shows that use it. A show that's already playing uses the new name the next
+                time it starts.</li>
+            <li>Removing a room doesn't change any bookings. They keep the name, and the diary still shows a column for it on
+                those days. <strong>Undo</strong> brings the room back for a few seconds.</li>
+        </ul>
     </HelpSection>
 
     <HelpSection Title="Party staffing">
         <FluentText>
-            Under <strong>Party staffing</strong> on Party Settings, say how many extra staff each type of party needs.
+            Under <strong>Party staffing</strong> on Party settings, say how many extra staff each type of party needs.
             When you use <strong>Auto-build</strong> on the rota, it adds them to the shift each booked party falls in, on top
             of what that shift's template needs. They work the whole shift, for example 09:00 to 14:00 for a party at 10:00,
             and do the party as part of it. It needs Staff Scheduling to be switched on.
@@ -61,8 +84,8 @@
 
     <HelpSection Title="Venue screens">
         <FluentText>
-            Projection programs can show live party details on the screen in the party's room (see
-            <a href="/help/projection">Projection help</a>). Under <strong>Venue screens</strong>, an Admin can turn on
+            Shows can display live party details on the screen in the party's room (see
+            <a href="/help/projection">Projection help</a>). Under <strong>Venue screens</strong> (<strong>Names on screens</strong> in the new look), an Admin can turn on
             <strong>Show the birthday child's first name on screens</strong>. It's off to start with and applies to every location in
             your company. With it off, screens show fallback text instead of a name, while times such as "Laser tag at 14:30" still
             show. Managers can see the setting but not change it.
@@ -76,8 +99,8 @@
 
     <HelpSection Title="Announcements">
         <FluentText>
-            Typed announcements on <a href="/manage/audio-clips">Audio Clips</a> can say live party details, such as
-            "Ava's party, please come to the arena". Under <strong>Announcements</strong>, an Admin can turn on
+            Typed announcements on <a href="/manage/audio-clips">Audio clips</a> can say live party details, such as
+            "Ava's party, please come to the arena". Under <strong>Announcements</strong> (<strong>Names on screens</strong> in the new look), an Admin can turn on
             <strong>Speak the birthday child's first name in announcements</strong>. It's separate from screens, because speakers
             reach the whole venue: a name allowed on screens is never spoken unless this is on too. With it off, an announcement that
             includes the name says its fallback sentence instead. Nothing an announcement says is kept.
@@ -90,12 +113,15 @@
             return voucher and the feedback form. These apply at every location in your company. Without artwork, Lanyard prints its standard design with
             your logo and colour.
         </FluentText>
+        <FluentText>
+            In the new look the page shows all three. Press <strong>Edit</strong> to change one, or <strong>Preview</strong> to print a sample.
+        </FluentText>
         <ol>
             <li>Export your blank design, with the boxes left empty, as a PNG or JPEG, and upload it. <strong>Save</strong> is greyed
                 out while it uploads, with "Uploading the artwork" underneath, and comes back when the upload is done.</li>
             <li>Set the <strong>Printed size</strong> in millimetres and choose <strong>Handwritten</strong> or <strong>Standard</strong> lettering.</li>
             <li>Under <strong>Boxes</strong>, choose <strong>What goes here</strong> for each box and position it in millimetres from
-                the artwork's top-left corner. The drawing shows where every box goes; click a box on it to edit that one.
+                the artwork's top-left corner: <strong>Across</strong>, <strong>Down</strong>, <strong>Width</strong> and <strong>Height</strong>. The drawing shows where every box goes; click a box on it to edit that one.
                 <strong>Add a box</strong> and <strong>Reset to default size and positions</strong> are underneath.</li>
             <li>The reserved table card starts as A5 landscape with one box across the middle for the child's name in capitals.
                 You can add boxes for the arrival time, room, party date, age or host.</li>

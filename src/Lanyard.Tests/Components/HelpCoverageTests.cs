@@ -19,7 +19,6 @@ public class HelpCoverageTests
     // in belongs in a help area instead.
     private static readonly Dictionary<string, string> Exempt = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["/"] = "Home page - links out to everything else",
         ["/help"] = "The hub and the help pages themselves (EveryHelpPage_IsRegistered checks those)",
         ["/login"] = "Sign-in flow",
         ["/login/verify-2fa"] = "Sign-in flow",
@@ -29,7 +28,9 @@ public class HelpCoverageTests
         ["/set-password"] = "Reached from an invite email, explains itself",
         ["/privacy"] = "Legal text",
         ["/not-found"] = "Error page",
+        ["/no-access"] = "Error page",
         ["/whats-new"] = "Release notes",
+        ["/design"] = "Lanyard UI reference: the design system's tokens and components, for whoever builds pages",
         ["/kiosk"] = "Rendered on kiosk screens, not by people",
         ["/video-publisher"] = "Rendered on kiosk screens, not by people"
     };

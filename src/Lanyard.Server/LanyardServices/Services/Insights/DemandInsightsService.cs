@@ -38,22 +38,44 @@ public class DemandInsightsService(
 
     public async Task<Result<InsightsSummary>> GetSummaryAsync(LocationScope scope, InsightsQuery query, CancellationToken cancellationToken = default)
     {
+        Result<Loaded> loaded = await LoadAsync(scope, query, compare: false, cancellationToken);
+
+        return loaded.IsSuccess && loaded.Data is not null
+            ? Result<InsightsSummary>.Ok(loaded.Data.Summary)
+            : Result<InsightsSummary>.Fail(loaded.Error ?? "Failed to load insights.");
+    }
+
+    public async Task<Result<InsightsReport>> GetReportAsync(LocationScope scope, InsightsQuery query, CancellationToken cancellationToken = default)
+    {
+        Result<Loaded> loaded = await LoadAsync(scope, query, compare: true, cancellationToken);
+
+        return loaded.IsSuccess && loaded.Data is { Previous: not null, Comparison: not null } data
+            ? Result<InsightsReport>.Ok(new InsightsReport(data.Summary, data.Previous, data.Comparison))
+            : Result<InsightsReport>.Fail(loaded.Error ?? "Failed to load insights.");
+    }
+
+    private sealed record Loaded(InsightsSummary Summary, InsightsFigures? Previous = null, InsightsComparison? Comparison = null);
+
+    // With compare, the same queries reach back over the period before as well, and both periods are
+    // worked out from what they return.
+    private async Task<Result<Loaded>> LoadAsync(LocationScope scope, InsightsQuery query, bool compare, CancellationToken cancellationToken)
+    {
         try
         {
             if (_tenant.IsSystem)
             {
                 _logger.LogWarning("Refused demand insights for a signed-out (system) caller");
-                return Result<InsightsSummary>.Fail("Insights are only shown to a signed-in Admin or Manager.");
+                return Result<Loaded>.Fail("Insights are only shown to a signed-in Admin or Manager.");
             }
 
             if (!scope.IsAdmin && !scope.IsManager)
             {
-                return Result<InsightsSummary>.Fail("Only Admins and Managers can see insights.");
+                return Result<Loaded>.Fail("Only Admins and Managers can see insights.");
             }
 
             if (_tenant.CompanyId is not int companyId)
             {
-                return Result<InsightsSummary>.Fail("Your company couldn't be worked out. Please sign in again.");
+                return Result<Loaded>.Fail("Your company couldn't be worked out. Please sign in again.");
             }
 
             DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -61,17 +83,17 @@ public class DemandInsightsService(
 
             if (query.From > query.To)
             {
-                return Result<InsightsSummary>.Fail("The start date must be on or before the end date.");
+                return Result<Loaded>.Fail("The start date must be on or before the end date.");
             }
 
             if (query.Days > InsightsQuery.MaxRangeDays)
             {
-                return Result<InsightsSummary>.Fail($"Pick a range of at most {InsightsQuery.MaxRangeDays} days.");
+                return Result<Loaded>.Fail($"Pick a range of at most {InsightsQuery.MaxRangeDays} days.");
             }
 
             if (query.To > today)
             {
-                return Result<InsightsSummary>.Fail("The range can't end in the future.");
+                return Result<Loaded>.Fail("The range can't end in the future.");
             }
 
             // A Manager is pinned to the location they signed in to, whatever was asked for.
@@ -79,7 +101,7 @@ public class DemandInsightsService(
 
             if (!scope.IsAdmin && requestedLocationId is null)
             {
-                return Result<InsightsSummary>.Fail("No location is set for this session. Please sign in again.");
+                return Result<Loaded>.Fail("No location is set for this session. Please sign in again.");
             }
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
@@ -94,7 +116,7 @@ public class DemandInsightsService(
 
             if (!scope.IsAdmin && disabled.Contains(CompanyFeature.Insights))
             {
-                return Result<InsightsSummary>.Fail("Insights is switched off for your location.");
+                return Result<Loaded>.Fail("Insights is switched off for your location.");
             }
 
             // Party figures follow the switch for everyone, Admins included, the same way the rota
@@ -103,6 +125,7 @@ public class DemandInsightsService(
 
             List<Location> companyLocations = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active locations of the company with their company, to pick the insights location")
                 .TagWithCallSite()
                 .Include(x => x.Company)
                 .Where(x => x.CompanyId == companyId && x.IsActive)
@@ -118,15 +141,17 @@ public class DemandInsightsService(
             {
                 _logger.LogWarning("Demand insights asked for location {LocationId}, which isn't an active location of company {CompanyId}",
                     requestedLocationId, companyId);
-                return Result<InsightsSummary>.Fail(requestedLocationId is null ? "There are no locations to show." : "That location isn't available.");
+                return Result<Loaded>.Fail(requestedLocationId is null ? "There are no locations to show." : "That location isn't available.");
             }
 
-            DateTime rangeStartUtc = RotaTime.StartOfDayUtc(query.From);
+            DateOnly loadFrom = compare ? InsightsHeadlines.PreviousFrom(query.From, query.To) : query.From;
+            DateTime rangeStartUtc = RotaTime.StartOfDayUtc(loadFrom);
             DateTime rangeEndUtc = RotaTime.StartOfDayUtc(query.To.AddDays(1));
 
             // Games reach a location only through the kiosk they were played on.
             List<(Guid Id, int? LocationId)> clients = [.. (await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosk ids and locations for the company, to tie games to a location")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId)
                 .Select(x => new { x.Id, x.LocationId })
@@ -142,6 +167,7 @@ public class DemandInsightsService(
 
             List<GameFact> games = clientIds.Count == 0 ? [] : [.. (await ctx.GameResults
                 .AsNoTracking()
+                .TagWith("Laser games played on the location's kiosks in the range, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId
                     && clientIds.Contains(x.ClientId)
@@ -155,6 +181,7 @@ public class DemandInsightsService(
 
             List<WorkSpan> clocked = [.. (await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("Clock-in spans at the location overlapping the range, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == location.Id
                     && x.IsActive
@@ -172,6 +199,7 @@ public class DemandInsightsService(
             // because they're cover the manager planned for.
             List<WorkSpan> rota = [.. (await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Published shifts at the location overlapping the range, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == location.Id
                     && x.IsActive
@@ -185,12 +213,33 @@ public class DemandInsightsService(
 
             List<LocationOpeningHours> openingHours = await ctx.LocationOpeningHours
                 .AsNoTracking()
+                .TagWith("Active opening hours at the location, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == location.Id && x.IsActive)
                 .ToListAsync(cancellationToken);
 
+            // From the day before, because a late night can run on into the range.
+            DateOnly closedFrom = loadFrom.AddDays(-1);
+
+            var closures = await ctx.RotaHolidays
+                .AsNoTracking()
+                .TagWith("Days the location was marked closed in the range, for demand insights")
+                .TagWithCallSite()
+                .Where(x => x.LocationId == location.Id
+                    && x.IsActive
+                    && x.Kind == RotaHolidayKind.Closed
+                    && x.StartDate <= query.To
+                    && x.EndDate >= closedFrom)
+                .Select(x => new { x.StartDate, x.EndDate })
+                .ToListAsync(cancellationToken);
+
+            HashSet<DateOnly> closedDays = [.. Enumerable.Range(0, query.To.DayNumber - closedFrom.DayNumber + 1)
+                .Select(closedFrom.AddDays)
+                .Where(day => closures.Any(x => day >= x.StartDate && day <= x.EndDate))];
+
             List<MusicDaypart> dayparts = await ctx.MusicDayparts
                 .AsNoTracking()
+                .TagWith("Active music dayparts at the location, for demand insights")
                 .TagWithCallSite()
                 .Where(x => x.MusicSchedule!.LocationId == location.Id && x.IsActive)
                 .ToListAsync(cancellationToken);
@@ -205,6 +254,7 @@ public class DemandInsightsService(
                 // children are read - never the child, contact, allergy or price columns.
                 parties = await ctx.PartyBookings
                     .AsNoTracking()
+                    .TagWith("Booked parties at the location overlapping the range, for demand insights")
                     .TagWithCallSite()
                     .Where(x => x.CompanyId == companyId
                         && x.LocationId == location.Id
@@ -220,6 +270,7 @@ public class DemandInsightsService(
                 {
                     laserTagOffsetMinutes = await ctx.PartyLocationSettings
                         .AsNoTracking()
+                        .TagWith("The location's default laser tag time offset, for parties without a laser tag time")
                         .TagWithCallSite()
                         .Where(x => x.LocationId == location.Id)
                         .Select(x => x.LaserTagOffsetMinutes)
@@ -227,10 +278,10 @@ public class DemandInsightsService(
                 }
             }
 
-            InsightsFigures figures = InsightsRules.Calculate(query.From, query.To, games, clocked, rota, openingHours, dayparts,
-                parties, laserTagOffsetMinutes);
+            InsightsFigures Figures(DateOnly from, DateOnly to) => InsightsRules.Calculate(from, to, games, clocked, rota,
+                openingHours, dayparts, parties, laserTagOffsetMinutes, closedDays);
 
-            return Result<InsightsSummary>.Ok(new InsightsSummary(
+            InsightsSummary summary = new(
                 location.Id,
                 location.GetDisplayName(),
                 query.From,
@@ -239,13 +290,40 @@ public class DemandInsightsService(
                 unassignedKioskCount,
                 openingHours.Count > 0,
                 dayparts.Count > 0,
-                figures,
-                partiesEnabled));
+                Figures(query.From, query.To),
+                partiesEnabled);
+
+            if (!compare)
+            {
+                return Result<Loaded>.Ok(new Loaded(summary));
+            }
+
+            DateTime? firstGameUtc = clientIds.Count == 0 ? null : await ctx.GameResults
+                .AsNoTracking()
+                .TagWith("When the location's kiosks first recorded a game, to know if insights can compare with the period before")
+                .TagWithCallSite()
+                .Where(x => x.CompanyId == companyId && clientIds.Contains(x.ClientId))
+                .MinAsync(x => (DateTime?)x.PlayedAtUtc, cancellationToken);
+
+            DateTime? firstPartyUtc = !partiesEnabled ? null : await ctx.PartyBookings
+                .AsNoTracking()
+                .TagWith("The location's first booked party, to know if insights can compare with the period before")
+                .TagWithCallSite()
+                .Where(x => x.CompanyId == companyId && x.LocationId == location.Id && x.Status == PartyBookingStatus.Booked)
+                .MinAsync(x => (DateTime?)x.StartUtc, cancellationToken);
+
+            InsightsFigures previous = Figures(loadFrom, loadFrom.AddDays(query.Days - 1));
+            InsightsComparison comparison = InsightsHeadlines.Compare(query.From, query.To, summary.Figures, previous, closedDays,
+                firstGameUtc is DateTime game ? RotaTime.LocalDate(game) : null,
+                firstPartyUtc is DateTime party ? RotaTime.LocalDate(party) : null,
+                today, summary.HasOpeningHours);
+
+            return Result<Loaded>.Ok(new Loaded(summary, previous, comparison));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to load demand insights for location {LocationId}", query.LocationId);
-            return Result<InsightsSummary>.Fail($"Failed to load insights: {ex.Message}");
+            return Result<Loaded>.Fail($"Failed to load insights: {ex.Message}");
         }
     }
 

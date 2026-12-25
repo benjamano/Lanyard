@@ -104,12 +104,12 @@
 
     private string TagText => Patches.Count switch
     {
-        0 => "·",
-        1 => DmxChannelRoleText.Tag(Patches[0].Role) + (Patches[0].IsFine ? "·f" : string.Empty),
+        0 => string.Empty,
+        1 => DmxChannelRoleText.Tag(Patches[0].Role) + (Patches[0].IsFine ? " f" : string.Empty),
         _ => "2×",
     };
 
     private string TagTitle => Patches.Count == 0
         ? $"Channel {Address}: no fixture"
-        : $"Channel {Address}: " + string.Join("; ", Patches.Select(p => $"{p.FixtureName} · {p.Label}"));
+        : $"Channel {Address}: " + string.Join("; ", Patches.Select(p => $"{p.FixtureName}, {p.Label}"));
 }

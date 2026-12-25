@@ -26,6 +26,7 @@
         <a class="dmx-back" href="@BackLink">
             <FluentIcon Value="new Icons.Regular.Size20.ArrowLeft()" Color="Color.Default" /> DMX desk
         </a>
+        <HelpButton AreaKey="@HelpRegistry.Dmx" Topic="scenes" Compact="true" />
 
         @if (scene != null)
         {
@@ -76,17 +77,28 @@
                 <span class="dmx-toolbar-label">Delete</span>
             </FluentButton>
 
-            <HelpButton AreaKey="@HelpRegistry.Dmx" Topic="scenes" Compact="true" />
         }
     </div>
 
     @if (loadError != null)
     {
+        @if (Look.IsNew)
+        {
+            <LyEmptyState Icon="triangle-exclamation-point" Title="Scene not found">
+                <Description>@loadError</Description>
+                <Actions>
+                    <LyButton Href="/dmx">Back to the DMX desk</LyButton>
+                </Actions>
+            </LyEmptyState>
+        }
+        else
+        {
         <div class="dmx-empty">
             <FluentText Weight="TextWeight.Semibold">Scene not found</FluentText>
             <FluentText>@loadError</FluentText>
             <a href="/dmx">Back to the DMX desk</a>
         </div>
+        }
     }
     else if (scene == null)
     {
@@ -114,7 +126,7 @@
                 <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small"
                               IconStart="@(preview.IsPlaying ? new Icons.Regular.Size20.Pause() : new Icons.Regular.Size20.Play())"
                               OnClick="preview.TogglePlay" aria-label="@(preview.IsPlaying ? "Pause preview" : "Play preview")" />
-                <span><strong>Preview</strong> on screen only · step @(preview.StepIndex + 1) of @preview.Steps.Count</span>
+                <span><strong>Preview</strong> on screen only, step @(preview.StepIndex + 1) of @preview.Steps.Count</span>
                 <input type="range" class="dmx-preview-scrub" min="0" max="@(preview.Steps.Count - 1)" value="@preview.StepIndex"
                        aria-label="Preview step" @oninput="OnScrub" />
                 <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="preview.Stop">Stop preview</FluentButton>
@@ -151,7 +163,7 @@
                         <button type="button" class="dmx-step-button" aria-pressed="@(selected ? "true" : "false")" @onclick="() => SelectStepAsync(step)">
                             <span class="dmx-step-number">@(index + 1)</span>
                             <span class="dmx-step-name">@step.Name</span>
-                            <span class="dmx-step-time">@StepTime(step)@(step.FadeTime > TimeSpan.Zero ? $" · fade {step.FadeTime.TotalSeconds:0.##} s" : null)</span>
+                            <span class="dmx-step-time">@StepTime(step)@(step.FadeTime > TimeSpan.Zero ? $", fade {step.FadeTime.TotalSeconds:0.##} s" : null)</span>
                             <span class="dmx-step-swatches" aria-hidden="true">
                                 @foreach (string colour in SwatchesFor(step))
                                 {
@@ -171,10 +183,16 @@
 
             @if (steps.Count == 0)
             {
+                @if (Look.IsNew)
+                {
+                    <LyEmptyState Icon="layers" Title="No steps yet" />
+                }
+                else
+                {
                 <div class="dmx-empty">
                     <FluentText Weight="TextWeight.Semibold">No steps yet</FluentText>
-                    <FluentText>A step is one look: the levels the lights go to, and how long they hold. Press <strong>Add step</strong>, then set the lights below.</FluentText>
                 </div>
+                }
             }
             else if (state.EditingStep is DmxSceneStep selectedStep)
             {
@@ -231,7 +249,6 @@
 
                     @if (showChannels)
                     {
-                        <p class="dmx-hint">Dimmed faders aren't in this step: it leaves those channels as they are. Move one to add it, or press × to take a channel out.</p>
                         <DmxChannelsView State="@state" Version="@(state.Version + previewVersion)"
                                          OverrideValues="@(preview.IsActive ? preview.Values : null)"
                                          Disabled="@(state.IsLocked || preview.IsActive)" />
@@ -251,6 +268,9 @@
 </DmxSurface>
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public Guid SceneId { get; set; }
 
@@ -470,8 +490,9 @@
             options.Header.Title = "Delete step";
             options.Width = "min(450px, calc(100vw - 32px))";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete '{step.Name}'? This can't be undone.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete “{step.Name}”? This can't be undone.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled)
@@ -687,8 +708,8 @@
         IReadOnlyList<string> ruleNames = rules.Data ?? [];
 
         string message = ruleNames.Count == 0
-            ? $"Delete '{scene!.Name}'? This can't be undone."
-            : $"Delete '{scene!.Name}'? These automation rules run it and will stop working: {string.Join(", ", ruleNames)}.";
+            ? $"Delete “{scene!.Name}”? This can't be undone."
+            : $"Delete “{scene!.Name}”? These automation rules run it and will stop working: {string.Join(", ", ruleNames)}.";
 
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
@@ -696,7 +717,8 @@
             options.Width = "min(480px, calc(100vw - 32px))";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message), message);
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete scene");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled)
@@ -712,7 +734,7 @@
             return;
         }
 
-        _toastService.ShowSuccess($"Deleted '{scene.Name}'.");
+        _toastService.ShowSuccess($"Deleted “{scene.Name}”.");
         _navigationManager.NavigateTo(BackLink);
     }
 

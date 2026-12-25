@@ -2,7 +2,7 @@
 @using Lanyard.Infrastructure.Enum
 
 @* Time off on the rota, next to (or instead of) shifts. Hatched when approved; dashed and marked
-   "asked" while it's still waiting for a decision. Not clickable: decisions happen on the Time Off
+   "asked" while it's still waiting for a decision. Not clickable: decisions happen on the Time off
    Requests page, which has the balance and who-else-is-off beside it. *@
 <div class="time-off-chip @(IsPending ? "is-pending" : string.Empty) @(Compact ? "is-compact" : string.Empty)" title="@Tooltip">
     @if (Compact)

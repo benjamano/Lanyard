@@ -86,10 +86,14 @@ public class AutomationExecutionRetentionHostedService(
         // ExecuteDelete bypasses EF's cascade handling (the database FK cascades too, but this
         // keeps the behaviour identical on every provider).
         await ctx.AutomationRuleActionExecutions
+            .TagWith("Delete automation action executions older than the retention cutoff")
+            .TagWithCallSite()
             .Where(a => a.AutomationRuleExecution!.ExecutedAt < cutoff)
             .ExecuteDeleteAsync(cancellationToken);
 
         int deleted = await ctx.AutomationRuleExecutions
+            .TagWith("Delete automation rule executions older than the retention cutoff")
+            .TagWithCallSite()
             .Where(e => e.ExecutedAt < cutoff)
             .ExecuteDeleteAsync(cancellationToken);
 

@@ -12,7 +12,7 @@
         {
             <FluentStack Orientation="@Orientation.Vertical" HorizontalAlignment="@HorizontalAlignment.Center" Margin="@Margin.Top2">
                 <FluentSpinner />
-                <FluentText>Loading Zone Scoreboard Settings...</FluentText>
+                <FluentText>Loading laser tag settings...</FluentText>
             </FluentStack>
         }
         else
@@ -26,16 +26,16 @@
                     {
                         <FluentSelect Items="ClientNetworkInterfaces"
                                     @bind-Value="ZoneScoreboardSettings.PreferredDeviceMacAddress"
-                                    Label="Preferred Device MAC Address"
+                                    Label="Network card"
                                     Required="true"
                                     OptionValue="x=> x.MacAddress.ToString()"
                                     OptionText="x=> x.Name"
-                                    Placeholder="Select a network interface">
+                                    Placeholder="Choose a network card">
                         </FluentSelect>
                     }
                     else
                     {
-                        <FluentText>No network interfaces found for this client.</FluentText>
+                        <FluentText>This kiosk hasn't reported any network cards.</FluentText>
                     }
 
                     <div>
@@ -114,7 +114,7 @@
             }
             else
             {
-                _toastService.ShowError("Failed to load zone scoreboard settings: " + settingsResult.Error);
+                _toastService.ShowError("Couldn't load the laser tag settings: " + settingsResult.Error);
             }
 
             Result<List<ClientAvailableNetworkInterface>>? interfacesResult = await ZoneScoreboardService.GetClientAvailableNetworkInterfacesAsync(ClientId.Value);
@@ -124,7 +124,7 @@
             }
             else
             {
-                _toastService.ShowError("Failed to load client network interfaces: " + interfacesResult.Error);
+                _toastService.ShowError("Couldn't load client network interfaces: " + interfacesResult.Error);
             }
         }
     }
@@ -139,11 +139,11 @@
 
             if (result.IsSuccess)
             {
-                _toastService.ShowSuccess("Zone scoreboard settings saved successfully.");
+                _toastService.ShowSuccess("Laser tag settings saved.");
             }
             else
             {
-                _toastService.ShowError("Failed to save zone scoreboard settings: " + result.Error);
+                _toastService.ShowError("Couldn't save the laser tag settings: " + result.Error);
             }
 
             _isSaving = false;

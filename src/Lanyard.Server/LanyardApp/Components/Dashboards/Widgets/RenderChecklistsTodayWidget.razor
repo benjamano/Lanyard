@@ -11,7 +11,7 @@
 <FluentCard Height="100%">
     <div class="cl-widget-body">
         <div class="cl-widget-header">
-            <span class="cl-widget-title">@(Widget.Title ?? "Checklists Today")</span>
+            <span class="cl-widget-title">@(Widget.Title ?? "Checklists today")</span>
             @if (_day is not null)
             {
                 <span class="cl-widget-where">@_day.LocationName</span>
@@ -49,7 +49,7 @@
                         </div>
                         <div class="cl-widget-run-progress">
                             <progress max="@Math.Max(run.Total, 1)" value="@run.Done" aria-label="@($"{run.Name}: {run.Done} of {run.Total} done")"></progress>
-                            <span>@run.Done/@run.Total@(run.DueUtc is DateTime due ? $" · due {RotaTime.ToVenueLocal(due).ToString("HH:mm", RotaFormat.Uk)}" : "")</span>
+                            <span>@run.Done of @run.Total@(run.DueUtc is DateTime due ? $", due {RotaTime.ToVenueLocal(due).ToString("HH:mm", RotaFormat.Uk)}" : "")</span>
                         </div>
                     </li>
                 }
@@ -58,7 +58,7 @@
 
         @if (_day is not null)
         {
-            <a class="cl-widget-more" href="@MoreLink">@(_isManager ? "Open Checklists Today" : "Open Checklists")</a>
+            <a class="cl-widget-more" href="@MoreLink">@(_isManager ? "Open Checklists today" : "Open checklists")</a>
         }
     </div>
 </FluentCard>

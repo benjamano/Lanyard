@@ -10,6 +10,10 @@
 // cases, this walks up from the wizard's content pane to whichever ancestor
 // is actually the overflowing one.
 //
+// The new look's player (CoursePlayer.razor) puts its buttons after the text on a page that
+// scrolls, and marks where the text stops with [data-course-end]. There the section is read once
+// that mark has been on screen, whatever comes below it.
+//
 // Every report is tagged with the wizard step index it was measured for. When
 // the wizard swaps in a new (shorter) section, the browser clamps scrollTop
 // down to the new maximum and fires a scroll event that genuinely measures
@@ -37,8 +41,21 @@ export const trainingScrollGate = (() => {
     let observedContentEl = null;
     let warnedMissingContent = false;
 
+    // Taller content alone isn't enough: an element whose overflow is visible or hidden can never
+    // be scrolled to its bottom, so choosing one would keep Next locked for good. The document's
+    // own scroller is the exception, since it scrolls whatever its overflow says.
     function isScrollable(el) {
-        return !!el && (el.scrollHeight - el.clientHeight) > BOTTOM_THRESHOLD_PX;
+        if (!el || (el.scrollHeight - el.clientHeight) <= BOTTOM_THRESHOLD_PX) {
+            return false;
+        }
+
+        if (el === document.scrollingElement) {
+            return true;
+        }
+
+        const overflowY = getComputedStyle(el).overflowY;
+
+        return overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay';
     }
 
     function resolveContentPane() {
@@ -46,11 +63,11 @@ export const trainingScrollGate = (() => {
             return null;
         }
 
-        const inner = hostEl.querySelector('.fluent-wizard-content');
+        const inner = hostEl.querySelector('.fluent-wizard-content, .course-player-body');
 
         if (!inner && !warnedMissingContent) {
             warnedMissingContent = true;
-            console.warn('[trainingScrollGate] .fluent-wizard-content not found - scroll gating disabled');
+            console.warn('[trainingScrollGate] course content not found - scroll gating disabled');
         }
 
         return inner;
@@ -89,6 +106,13 @@ export const trainingScrollGate = (() => {
 
         if (!el) {
             return true;
+        }
+
+        const end = hostEl.querySelector('[data-course-end]');
+
+        if (end) {
+            const bottom = el === document.scrollingElement ? window.innerHeight : el.getBoundingClientRect().bottom;
+            return end.getBoundingClientRect().top <= bottom;
         }
 
         return el.scrollTop + el.clientHeight >= el.scrollHeight - BOTTOM_THRESHOLD_PX;

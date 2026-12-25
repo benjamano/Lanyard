@@ -73,3 +73,133 @@
     outline: 2px solid var(--colorStrokeFocus2, currentColor);
     outline-offset: 2px;
 }
+
+/* Preview look ------------------------------------------------------------------------------- */
+
+.au-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.au-engine {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.au-engine-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+
+.au-row { align-items: flex-start; }
+
+.au-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-3);
+}
+
+.au-icon.is-on { color: var(--ly-accent); }
+
+/* Rule names and triggers are the detail people read, so they wrap rather than cut off. */
+.au-wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.au-actions,
+.au-badges {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.au-actions ::deep .ly-switch { margin-right: 8px; }
+
+/* The "Failures only" switch sits level with the card's title. */
+.au-new ::deep .ly-card-header { align-items: center; }
+
+.au-badges { gap: 6px; }
+
+.au-result {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    color: var(--ly-text-3);
+}
+
+.au-result.is-ok { color: var(--ly-success); }
+.au-result.is-failed { color: var(--ly-danger); }
+
+/* The log's rule name opens what happened: a real button, styled as the row's title. */
+.au-log-name {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    font-weight: 540;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: var(--ly-border-strong, var(--ly-border));
+    text-underline-offset: 3px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.au-log-name:hover { text-decoration-color: currentColor; }
+
+.au-log-name:focus-visible {
+    outline: 2px solid var(--ly-accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+
+.au-none {
+    margin: 0;
+    padding: 16px 20px;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+/* Phone: a rule's switch and buttons drop under its name so the name gets the full width. */
+@media (max-width: 599.98px) {
+    .au-row:has(.au-actions) { flex-wrap: wrap; }
+    .au-row:has(.au-actions) .ly-list-main { flex-basis: calc(100% - 44px); }
+    .au-actions { margin-left: 44px; }
+}
+
+@media (max-width: 767.98px) {
+    .au-actions { gap: 8px; }
+    .au-actions ::deep .ly-switch { min-height: 44px; margin-right: 0; }
+
+    .au-actions ::deep .ly-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .automation-rules-controls { gap: 8px; }
+
+    .automation-rules-controls ::deep fluent-button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+.au-new ::deep .au-filter { white-space: nowrap; }

@@ -15,7 +15,6 @@
     font-weight: 600;
 }
 
-.staffing-intro,
 .staffing-empty {
     margin: 0;
     color: var(--colorNeutralForeground3);
@@ -59,13 +58,25 @@
     min-width: 0;
 }
 
-.staffing-when {
-    font-size: 0.85rem;
-    color: var(--colorNeutralForeground3);
-}
-
 .staffing-actions {
     display: flex;
     gap: 4px;
     flex-shrink: 0;
 }
+
+/* Preview look: the same card as the other Party settings sections. */
+html[data-look="new"] .staffing-card {
+    padding: 18px 20px 20px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .staffing-card h2 {
+    font-size: var(--ly-text-md);
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .staffing-type { font-size: var(--ly-text-sm); }

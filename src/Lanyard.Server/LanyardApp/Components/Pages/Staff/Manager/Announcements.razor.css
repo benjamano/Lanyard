@@ -1,0 +1,6 @@
+/* The classic grid keeps a workable width and scrolls sideways on a phone. */
+.ann-grid-scroll {
+    overflow-x: auto;
+}
+
+.ann-page ::deep .ann-pin { color: var(--ly-accent-text); }

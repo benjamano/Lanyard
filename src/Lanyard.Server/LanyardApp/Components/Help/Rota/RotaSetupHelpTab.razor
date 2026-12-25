@@ -1,4 +1,9 @@
 <HelpTab>
+    <FluentText>
+        These pages are on <a href="/manage/rota/set-up">Rota settings</a>: open <strong>Rota</strong> in the menu and
+        choose <strong>Settings</strong>. In the classic look they're in the <strong>Rota</strong> group itself.
+    </FluentText>
+
     <HelpSection Title="Positions">
         <FluentText>
             <a href="/manage/rota/positions">Positions</a> are the jobs people do, such as Marshal or Party Host.
@@ -6,16 +11,19 @@
             A position can also have:
         </FluentText>
         <ul>
-            <li><strong>Required training</strong>: courses staff must have completed before they can pick up its
-                open shifts. Expand a position on the Positions page to set it. If you put someone without the
-                training on a shift, the rota flags it.</li>
+            <li><strong>Required training</strong>: courses staff must have passed before they can pick up one of
+                its open shifts or take one in a swap. For a course that has to be renewed, the pass must still be
+                in date when the shift starts. Expand a position on the Positions page, tick the courses under
+                <strong>Training needed to work as</strong> the position, and press <strong>Save training</strong>.
+                Saving assigns each newly ticked course to everyone in the position who hasn't done it, and emails
+                them. You can still put someone without the training on a shift yourself, and the rota flags it.</li>
             <li>Contract requirements and time-off allowances that apply to everyone whose primary position it is.</li>
         </ul>
     </HelpSection>
 
     <HelpSection Title="Shift templates">
         <FluentText>
-            <a href="/manage/rota/templates">Shift Templates</a> are the shifts a location needs every week and who they
+            <a href="/manage/rota/templates">Shift templates</a> are the shifts a location needs every week and who they
             need, such as "Saturday AM, 09:00 to 14:00, 2 Duty Managers and 4 Hosts". Staff never see them.
         </FluentText>
         <ol>
@@ -48,7 +56,7 @@
         </FluentText>
         <ol>
             <li>Select <strong>Add holiday</strong>.</li>
-            <li>Choose what kind of day it is:
+            <li>Under <strong>Kind of day</strong>, choose one:
                 <ul>
                     <li><strong>School holiday</strong>: templates set to <strong>School holidays only</strong> run, and
                         <strong>Term time only</strong> ones don't. Templates set to <strong>Every week</strong> run as normal.</li>
@@ -57,13 +65,13 @@
                     <li><strong>Closed</strong>: Auto-build adds no shifts that day, and warns you if a party is booked on it.</li>
                 </ul>
             </li>
-            <li>Give it a <strong>Name</strong> and set the first and last day. For one day, use the same date for both.</li>
+            <li>Give it a <strong>Name</strong> and set the <strong>First day</strong>. For more than one day, set the <strong>Last day</strong> too.</li>
         </ol>
         <FluentText>
             <strong>Add bank holidays</strong> lists the England and Wales bank holidays for the rest of this year and next year
-            that aren't on the page yet, each staffed like a Sunday, and adds them if you confirm. Check them against gov.uk,
+            that aren't on the page yet, each staffed like a Sunday. Press <strong>Add holidays</strong> to add them. Check them against gov.uk,
             because one-off bank holidays aren't included, and change any you need to, for example to mark Christmas Day as
-            closed. Remove a holiday with its bin button; shifts already on the rota stay as they are.
+            closed. Remove a holiday with its bin button; shifts already on the rota stay as they are. In the new look it goes straight away, and <strong>Undo</strong> at the bottom of the page brings it back for a few seconds.
         </FluentText>
         <FluentText>
             Holidays show on the rota above each day. <strong>Learn from past rota</strong> leaves holidays, bank holidays and
@@ -74,8 +82,9 @@
     <HelpSection Title="Learning templates from your rota">
         <FluentText>
             If you've been building the rota by hand, Lanyard can work out the templates for you. On
-            <a href="/manage/rota/templates">Shift Templates</a>, select <strong>Learn from past rota</strong> and choose how far
-            back to look under <strong>Learn from</strong>.
+            <a href="/manage/rota/templates">Shift templates</a>, select <strong>Learn from past rota</strong> and choose how far
+            back to look under <strong>Learn from</strong>. In the new look it opens as its own page, with a card for each day:
+            select a day to open or close it, and use the box beside its name to choose everything on that day.
         </FluentText>
         <ul>
             <li>A shift you had on most weeks becomes a template, with how many people you usually had and who usually worked
@@ -86,48 +95,72 @@
         </ul>
         <FluentText>
             Lanyard also tries the templates out on those same weeks and tells you how much of the rota you actually worked
-            Auto-build would have made the same. <strong>Where it differs</strong> lists the shifts it would get wrong.
-            Each suggestion is marked <strong>New</strong>, <strong>Update</strong> (with what would change) or
-            <strong>Already set up</strong>; untick any you don't want, then save. Only published shifts are used.
+            Auto-build would have made the same. <strong>See where it differs</strong> lists the shifts it would get wrong.
+            Each suggestion is marked <strong>New</strong>, <strong>Changed</strong> (with what would change) or
+            <strong>Saved</strong>. Untick any you don't want, then save. In the new look, what you untick stays
+            unticked if you look back over a different number of weeks. Only published shifts are used.
         </FluentText>
         <FluentText>
             A location with no templates doesn't need to start from scratch: once you've published the rota by hand for four
-            weeks or more, the rota and Shift Templates show a message saying Lanyard has learned your templates and how closely
+            weeks or more, the rota and Shift templates show a message saying Lanyard has learned your templates and how closely
             Auto-build would match your rota. Select <strong>Set up Auto-build</strong> to review and save them. Nothing is set
             up until you do.
         </FluentText>
         <FluentText>
             Once a location has templates, Lanyard compares them with the rota you published every month. If the last eight
-            weeks suggest changes, Shift Templates and the rota show a message: select <strong>Review</strong> to see and save
+            weeks suggest changes, Shift templates and the rota show a message: select <strong>Review</strong> to see and save
             them, or <strong>Dismiss</strong> to leave the templates as they are until next month.
         </FluentText>
     </HelpSection>
 
     <HelpSection Title="Staff">
         <FluentText>
-            Only people who hold a position appear on the rota. Give one person positions on the
-            <strong>Rota</strong> tab of their profile under <a href="/manage/users">Users</a>. There you can also
+            Only people who hold a position appear on the rota. Give one person positions in the
+            <strong>Rota</strong> section of their profile under <a href="/manage/users">Users</a>. There you can also
             set their primary position, their own contract and allowances, whether they're under 18, their
             availability and their clock-in PIN.
         </FluentText>
         <FluentText>
+            Someone with more than one position has a <strong>Primary position</strong>: their contract requirements
+            and time-off allowances follow that one. <strong>Clock-in PIN</strong> sets the 4 to 6 digit PIN they type
+            on the clock-in terminal after tapping their name; only they and their managers should know it.
+            <strong>App and notifications</strong> shows whether they have the app and have notifications on. Someone
+            with notifications off still gets rota emails, and can turn notifications on for themselves under
+            <strong>Notifications</strong> on Account management.
+        </FluentText>
+        <FluentText>
+            Under <strong>Availability</strong> in that section, <strong>Add a time</strong> records a time they can't
+            work, or would rather work, each week, the same as they can for themselves on My shifts.
+            <strong>Suggest staff</strong> and <strong>Auto-build</strong> leave people out at times they can't work,
+            and <strong>Add shift</strong> warns you if you put them on one. <strong>How much they'd like to work</strong>
+            is optional: people who'd go past it come after everyone else but can still be picked, and their
+            contract maximum still applies.
+        </FluentText>
+        <FluentText>
             To change several people at once, use <a href="/manage/rota/staff">Staff</a>. Filter by location,
             position or name, tick people, then use <strong>Positions</strong>, <strong>Contract</strong> or
-            <strong>Allowances</strong>.
+            <strong>Allowances</strong>. Anything set there is a personal override, the same as setting it in
+            the person's <strong>Rota</strong> section, so it takes priority over the position and company defaults.
         </FluentText>
+        <ul>
+            <li><strong>Positions</strong>: <strong>Add</strong> keeps the positions they have, <strong>Remove</strong> takes off
+                the ones you tick, and <strong>Replace</strong> leaves them with only the ones you tick.</li>
+            <li><strong>Contract</strong> and <strong>Allowances</strong>: a row left as it is changes nothing for anyone.
+                <strong>Inherit</strong> clears the personal override, so the position or company value applies again.</li>
+        </ul>
     </HelpSection>
 
     <HelpSection Title="Staff under 18">
         <FluentText>
-            UK law limits how much staff under 18 can work. Mark them in the <strong>Under 18</strong> section of
-            their <strong>Rota</strong> tab: enter their <strong>Date of birth</strong> and press <strong>Save</strong>.
+            UK law limits how much staff under 18 can work. Mark them under <strong>Under 18</strong> in
+            their <strong>Rota</strong> section: enter their <strong>Date of birth</strong> and press <strong>Save</strong>.
             Lanyard works out when they turn 18 and shows it. Only Managers and Admins can see or change it, and
             nobody can change their own. The person only sees that young worker hours apply to them.
         </FluentText>
         <FluentText>
             The limits are 8 hours a day and 40 hours a week, a 30 minute break on any shift over 4.5 hours, 12 hours
-            off between working days, 48 hours off in a row each week, and no night work. Choose the night hours in
-            <strong>Rota Settings</strong>.
+            off between working days, 48 hours off in a row each week, and no night work. Choose the night hours in the
+            <a href="/manage/rota/settings">general rota settings</a>.
         </FluentText>
         <FluentText>
             Lanyard also works out when they're over school leaving age: in England, the last Friday in June of the
@@ -149,30 +182,51 @@
     <HelpSection Title="Contract requirements">
         <FluentText>
             Minimum and maximum hours per week, minimum shifts per week and minimum shift length. Set a company
-            default in Rota Settings, then override any single value for a position or a person. Leave a field
-            blank to inherit it. The rota warns when someone's week doesn't meet their contract.
+            default in the general rota settings, then override any single value for a position or a person. Leave a field
+            blank to inherit it: the line under a blank field says what it inherits and from where. The rota warns when someone's week doesn't meet their contract.
         </FluentText>
     </HelpSection>
 
-    <HelpSection Title="Rota settings">
+    <HelpSection Title="General rota settings">
+        <FluentText>
+            Open <a href="/manage/rota/settings">General</a> from <strong>Rota</strong>, <strong>Settings</strong>. In the
+            classic look it's <strong>Rota settings</strong> in the menu.
+        </FluentText>
         <ul>
-            <li><strong>Holiday year starts in</strong> and <strong>Day of the month</strong>: when allowances reset.</li>
+            <li><strong>Holiday year starts in</strong> and <strong>Day of the month</strong>: when allowances reset.
+                The UK tax year starts on 6 April.</li>
             <li><strong>Hours in a working day</strong>: used to turn days of time off into hours.</li>
-            <li><strong>Clock-in window (minutes)</strong>: how early before a shift staff can clock in.</li>
+            <li><strong>Clock-in window (minutes)</strong>: how early before a shift staff can clock in, and how long after it ends they still can.</li>
             <li><strong>Missed clock-in alert after (minutes)</strong>: how long after a published shift starts, with nobody
-                clocked in, before it shows on <a href="/manage/alerts">Operations Alerts</a> and managers are told. 15 to
+                clocked in, before it shows on <a href="/manage/alerts">Operations alerts</a> and managers are told. 15 to
                 start with; 0 turns these alerts off.</li>
-            <li><strong>Email staff a reminder before each shift</strong>, and how many hours before.</li>
+            <li><strong>Email staff a reminder before each shift</strong>, and how many hours before. A shift published
+                inside that time isn't reminded again, because the rota email has just told them.</li>
             <li><strong>Night hours they can't work</strong> (staff under 18): <strong>22:00 to 06:00</strong>, or
                 <strong>23:00 to 07:00</strong> if their contract says so. Midnight to 04:00 is never allowed.</li>
-            <li><strong>Payroll export</strong>: your pay period, and whether to take a break off long days in the export.</li>
+            <li><strong>Payroll export</strong>: your pay period, and whether to take a break off long days in the export.
+                For a monthly period, day 1 is a calendar month and day 26 runs from the 26th to the 25th; the latest
+                day is 28, so every month has it. For a weekly or fortnightly period, give the first day of any past or
+                future period and Lanyard counts from it. Clocked hours on the timesheet never change: the export
+                shows clocked and paid time side by side. The UK legal minimum is a 20 minute break when working
+                more than 6 hours.</li>
         </ul>
+        <FluentText>
+            Press <strong>Save settings</strong> when you're done. In the new look, the settings are grouped into
+            sections (<strong>Holiday year</strong>, <strong>Clocking in</strong>, <strong>Shift reminders</strong>,
+            <strong>Staff under 18</strong> and <strong>Payroll export</strong>), <strong>Starts in</strong> and
+            <strong>Lead time (hours)</strong> are the holiday year and reminder boxes, and a bar at the bottom says
+            <strong>You have unsaved changes</strong> as soon as you change something. It stays in view while you
+            scroll, with <strong>Save settings</strong> and <strong>Discard</strong>, and leaving the page before saving asks
+            <strong>Leave without saving?</strong> first. <strong>Default contract requirements</strong>
+            are above that bar, with their own <strong>Save requirements</strong> button.
+        </FluentText>
     </HelpSection>
 
     <HelpSection Title="Clock-in terminals">
         <ol>
-            <li>On the tablet that will stay at the venue, sign in and open <a href="/manage/rota/terminals">Clock-In Terminals</a>.</li>
-            <li>Select <strong>Pair this device as a terminal</strong>, give it a name such as "Front desk tablet" and
+            <li>On the tablet that will stay at the venue, sign in and open <a href="/manage/rota/terminals">Clock-in terminals</a>.</li>
+            <li>Select <strong>Pair this device as a terminal</strong>, give it a <strong>Terminal name</strong> such as "Front desk tablet" and
                 choose its location.</li>
             <li>Tick <strong>Sign me out on this device afterwards</strong> so staff can't use your account, then pair it.</li>
         </ol>

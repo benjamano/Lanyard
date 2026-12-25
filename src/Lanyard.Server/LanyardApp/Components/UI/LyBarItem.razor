@@ -1,0 +1,46 @@
+@* One action in a LyPageBar's "..." menu. Choosing it closes the menu (lySectionList.js), a switch too:
+   on a phone the message that says it was saved would otherwise lie over it. *@
+
+@if (Switch)
+{
+    <label class="ly-bar-item @Width" data-bar-close>
+        <LyIcon Name="@Icon" Size="18" />
+        <span class="ly-bar-item-label">@Label</span>
+        <span class="ly-check ly-switch"><input type="checkbox" disabled="@Disabled" @bind:get="On" @bind:set="OnChanged.InvokeAsync" /></span>
+    </label>
+}
+else if (Href is not null && !Disabled)
+{
+    <a class="ly-bar-item @Width" href="@Href" data-bar-close>
+        <LyIcon Name="@Icon" Size="18" />
+        <span class="ly-bar-item-label">@Label</span>
+    </a>
+}
+else
+{
+    <button type="button" class="ly-bar-item @Width" disabled="@Disabled" data-bar-close @onclick="OnClick">
+        <LyIcon Name="@Icon" Size="18" />
+        <span class="ly-bar-item-label">@Label</span>
+    </button>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Icon { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    /// <summary>Left out on a wide screen, where the bar has a button for it.</summary>
+    [Parameter] public bool NarrowOnly { get; set; }
+
+    /// <summary>Left out on a phone, where the bar's sheet has it.</summary>
+    [Parameter] public bool WideOnly { get; set; }
+
+    private string? Width => NarrowOnly ? "is-narrow-only" : WideOnly ? "is-wide-only" : null;
+
+    /// <summary>A setting that is on or off rather than something to do.</summary>
+    [Parameter] public bool Switch { get; set; }
+    [Parameter] public bool On { get; set; }
+    [Parameter] public EventCallback<bool> OnChanged { get; set; }
+}

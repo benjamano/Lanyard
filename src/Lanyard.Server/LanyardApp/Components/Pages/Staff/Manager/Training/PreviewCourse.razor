@@ -28,9 +28,28 @@
 }
 else if (isLoading || course is null)
 {
-    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-        <FluentSpinner />
-    </FluentStack>
+    <LyLoading Shape="LySkeletonShape.Lines" Count="6">
+        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+            <FluentSpinner />
+        </FluentStack>
+    </LyLoading>
+}
+else if (Look.IsNew)
+{
+    <div class="course-preview">
+        <LyPageHeader>
+            <Context>Course preview, last saved version</Context>
+            <Title>@course.Name</Title>
+            <Actions>
+                @* The same tour staff open from the course. *@
+                <LyButton Icon="circle-question-mark" OnClick="@(() => runnerRef?.StartWalkthrough())">How this works</LyButton>
+                <LyButton Icon="arrow-left" Href="@($"/manage/training/courses/{CourseId}")">Back to editor</LyButton>
+            </Actions>
+        </LyPageHeader>
+
+        <CoursePlayer @ref="runnerRef" Course="course" EnableScrollGate="false"
+                      GradeQuizAsync="GradeLocallyAsync" OnPassed="HandlePreviewPassedAsync" />
+    </div>
 }
 else
 {
@@ -44,7 +63,7 @@ else
                          VerticalAlignment="VerticalAlignment.Center" Wrap="true">
                 <FluentText As="TextTag.H4" Size="TextSize.Size500">@course.Name</FluentText>
                 <FluentStack Orientation="Orientation.Horizontal" Width="auto" HorizontalGap="8px" Wrap="true">
-                    @* Shows managers the same tour new staff get on their first course. *@
+                    @* The same tour staff open from the course. *@
                     <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.QuestionCircle())"
                                   OnClick="@(() => runnerRef?.StartWalkthrough())">
                         How this works
@@ -63,7 +82,9 @@ else
 }
 
 @code {
-    private CourseWizardRunner? runnerRef;
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private CourseRunnerBase? runnerRef;
 
     [Parameter]
     public Guid CourseId { get; set; }
@@ -91,7 +112,7 @@ else
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load course: {result.Error}");
+            _toastService.ShowError($"Couldn't load course: {result.Error}");
             isLoading = false;
             _navigationManager.NavigateTo("/manage/training/courses");
             return;

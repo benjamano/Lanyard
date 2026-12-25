@@ -14,7 +14,7 @@
 @inject NavigationManager _navigationManager
 @inject IJSRuntime JS
 
-<PageTitle>Edit Course</PageTitle>
+<PageTitle>Edit course</PageTitle>
 
 @if (scopeFailed)
 {
@@ -33,15 +33,36 @@
 }
 else if (isLoading || course is null)
 {
-    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-        <FluentSpinner />
-    </FluentStack>
+    <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+            <FluentSpinner />
+        </FluentStack>
+    </LyLoading>
 }
 else
 {
+    @if (Look.IsNew)
+    {
+        <LyPageHeader>
+            <Context><a class="course-back ly-back" href="/manage/training/courses"><LyIcon Name="arrow-left" Size="14" />Courses</a></Context>
+            <Title>@(savedDetails?.Name ?? course.Name)</Title>
+            <Actions>
+                <LyButton Icon="eye" OnClick="OpenPreview">Preview</LyButton>
+                <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
+            </Actions>
+        </LyPageHeader>
+
+        <LySectionNav Sections="@JumpSections" />
+
+        @* Covers the details and whichever section or question is open, since each has its own Save. *@
+        <LyLeaveGuard Dirty="@(IsDirty || QuestionDirty())" WhenAsync="@HasUnsavedWorkAsync" />
+    }
+    else
+    {
     <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.End" Class="mb-2">
         <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
     </FluentStack>
+    }
 
     @if (!canEditCourse)
     {
@@ -50,18 +71,23 @@ else
         </FluentMessageBar>
     }
 
+    <div id="course-details" class="course-jump-target">
+    @if (Look.IsNew)
+    {
+        <h2 class="course-section-title">Details</h2>
+    }
     <FluentCard Height="auto" Class="mb-3">
         <FluentGrid Class="w-100" Spacing="3">
             <FluentGridItem Xs="12" Sm="12" Md="6" Lg="4">
                 <div class="course-name-passmark-host">
                     <FluentStack HorizontalGap="6">
                         <div class="course-name-field">
-                            <FluentTextInput Width="100%" @bind-Value="course.Name" Label="Course Name"
+                            <FluentTextInput Width="100%" @bind-Value="course.Name" Label="Course name"
                                              Appearance="TextInputAppearance.Outline" Required="true" />
                         </div>
                         <div class="course-passmark-field">
                             <FluentNumberInput TValue="int" Width="100%" @bind-Value="course.PassMarkPercent"
-                                               Label="Pass Mark %" Min="1" Max="100" />
+                                               Label="Pass mark %" Min="1" Max="100" />
                         </div>
                     </FluentStack>
                 </div>
@@ -71,15 +97,15 @@ else
                 </div>
                 <div class="recurrence-field-host">
                     <FluentNumberInput TValue="int?" Width="100%" @bind-Value="course.RecurrenceMonths"
-                                       Label="Recurs every (months)" Min="1" Placeholder="Does not recur" />
+                                       Label="Recurs every (months)" Min="1" Placeholder="Never" />
                 </div>
                 @if (currentScope?.IsAdmin == true)
                 {
                     <div class="w-100">
                         <FluentSelect TOption="Location" TValue="int?" Items="@allLocations"
                                       OptionText="@(l => l?.GetDisplayName() ?? string.Empty)" OptionValue="@(l => l?.Id)"
-                                      @bind-Value="course.LocationId" Label="Location" Disabled="@(currentScope?.IsAdmin != true)"
-                                      Required="true" Style="width: 100%;" />
+                                      @bind-Value="course.LocationId" Label="Location" Placeholder="Select a location"
+                                      Required="true" Width="100%" />
                     </div>
                 }
                 <div class="w-100">
@@ -88,17 +114,37 @@ else
                 </div>
             </FluentGridItem>
         </FluentGrid>
+        @if (Look.IsNew)
+        {
+            @* Sections and questions have their own Save buttons; this bar is only for the details
+               above, so it follows the screen only once one of them has changed. *@
+            @if (canEditCourse)
+            {
+                <LySaveBar Dirty="@IsDirty" GuardLeaving="false" Saving="@isSavingCourse" OnSave="SaveCourseMetaAsync" OnDiscard="DiscardDetails"
+                           SaveLabel="Save details" DirtyText="Details not saved" Class="mt-2" />
+            }
+        }
+        else
+        {
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" Class="mt-2">
             <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
                           Loading="@isSavingCourse" Disabled="@(!canEditCourse)" OnClick="SaveCourseMetaAsync">
-                Save Course Details
+                Save course details
             </FluentButton>
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Eye())"
                           OnClick="OpenPreview">
                 Preview
             </FluentButton>
         </FluentStack>
+        }
     </FluentCard>
+    </div>
+
+    <div id="course-content" class="course-jump-target">
+    @if (Look.IsNew)
+    {
+        <h2 class="course-section-title">Sections and quiz</h2>
+    }
 
     @if (isNarrow)
     {
@@ -135,11 +181,115 @@ else
             </FluentMultiSplitter>
         </FluentCard>
     }
+    </div>
 }
 
 @code {
     [Parameter]
     public Guid CourseId { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private static readonly IReadOnlyList<(string Id, string Label)> JumpSections =
+    [
+        ("course-details", "Details"),
+        ("course-content", "Sections and quiz")
+    ];
+
+    // The course details (the top card) as last loaded or saved. The save bar compares the form with
+    // these, Discard puts them back, and a reload after a section or question save keeps any details
+    // that were changed but not saved yet.
+    private record CourseDetails(string Name, int PassMarkPercent, string? Description, int? RecurrenceMonths, int? LocationId, bool IsShared);
+
+    private CourseDetails? savedDetails;
+
+    private bool IsDirty => course is not null && savedDetails is not null && CaptureDetails(course) != savedDetails;
+
+    private static CourseDetails CaptureDetails(Course c) =>
+        new(c.Name, c.PassMarkPercent, c.Description, c.RecurrenceMonths, c.LocationId, c.IsShared);
+
+    private static void ApplyDetails(Course c, CourseDetails d)
+    {
+        c.Name = d.Name;
+        c.PassMarkPercent = d.PassMarkPercent;
+        c.Description = d.Description;
+        c.RecurrenceMonths = d.RecurrenceMonths;
+        c.LocationId = d.LocationId;
+        c.IsShared = d.IsShared;
+    }
+
+    // The open section's text as Quill gave it back straight after loading it, so a section nobody has
+    // touched doesn't count as changed just because Quill tidies its HTML.
+    private string? loadedSectionHtml;
+
+    // Set when the page sends itself back to Courses, so that move isn't questioned.
+    private bool leavingForced;
+
+    private async Task<bool> HasUnsavedWorkAsync()
+    {
+        if (leavingForced || course is null)
+        {
+            return false;
+        }
+
+        if (IsDirty || QuestionDirty())
+        {
+            return true;
+        }
+
+        if (selectedSection is null)
+        {
+            return false;
+        }
+
+        CourseSection? saved = course.Sections.FirstOrDefault(x => x.Id == selectedSection.Id);
+
+        if (selectedSection.Title != (saved?.Title ?? "New section"))
+        {
+            return true;
+        }
+
+        // Not loaded into the editor yet, so there's nothing typed to lose.
+        if (sectionEditor is null || loadedSectionHtml is null || loadedSectionEditorId != selectedSection.Id)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await sectionEditor.GetHTML() != loadedSectionHtml;
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
+    private bool QuestionDirty()
+    {
+        if (selectedQuestion is null || course is null)
+        {
+            return false;
+        }
+
+        CourseQuestion? saved = course.Questions.FirstOrDefault(x => x.Id == selectedQuestion.Id);
+
+        // A new question starts with the same text Add question fills in.
+        (string Text, bool Correct)[] baseline = saved is null
+            ? [("Correct answer", true), ("Wrong answer", false)]
+            : [.. saved.Options.OrderBy(o => o.SortOrder).Select(o => (o.OptionText, o.IsCorrect))];
+
+        return selectedQuestion.QuestionText != (saved?.QuestionText ?? "New question")
+            || !selectedQuestion.Options.Select(o => (o.OptionText, o.IsCorrect)).SequenceEqual(baseline);
+    }
+
+    private void DiscardDetails()
+    {
+        if (course is not null && savedDetails is not null)
+        {
+            ApplyDetails(course, savedDetails);
+        }
+    }
 
     private Course? course;
     private CourseSection? selectedSection;
@@ -157,6 +307,8 @@ else
     private LocationScope? currentScope;
     private List<Location> allLocations = [];
     private bool isNarrow;
+    private bool viewportKnown;
+    private bool openedFirstSection;
     private DotNetObjectReference<CourseEditor>? _viewportRef;
     private IJSObjectReference? _imageEditorModule;
 
@@ -175,7 +327,7 @@ else
     // master-detail layout, so the actual section/question list and editor markup exists once.
     private RenderFragment ListPane => @<text>
         <FluentStack Orientation="Orientation.Vertical" Class="h-100 overflow-y-auto" VerticalGap="18px">
-            <FluentText As="TextTag.H4" Size="TextSize.Size500">Sections</FluentText>
+            <FluentText As="TextTag.H3" Size="TextSize.Size300" Weight="TextWeight.Semibold">Sections</FluentText>
             @foreach (CourseSection courseSection in course!.Sections.OrderBy(x => x.SortOrder))
             {
                 <div class="reorder-item" draggable="@(canEditCourse ? "true" : "false")"
@@ -191,12 +343,12 @@ else
             }
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.FormNew())"
                           Disabled="@(!canEditCourse)" OnClick="StartNewSection">
-                Add Section
+                Add section
             </FluentButton>
 
             <FluentDivider Class="my-3" />
 
-            <FluentText As="TextTag.H4" Size="TextSize.Size500">Quiz Questions</FluentText>
+            <FluentText As="TextTag.H3" Size="TextSize.Size300" Weight="TextWeight.Semibold">Quiz questions</FluentText>
             @foreach (CourseQuestion question in course!.Questions.OrderBy(x => x.SortOrder))
             {
                 <div class="reorder-item" draggable="@(canEditCourse ? "true" : "false")"
@@ -212,7 +364,7 @@ else
             }
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.FormNew())"
                           Disabled="@(!canEditCourse)" OnClick="StartNewQuestion">
-                Add Question
+                Add question
             </FluentButton>
         </FluentStack>
     </text>;
@@ -221,7 +373,7 @@ else
         @if (selectedSection is not null)
         {
             <FluentStack Orientation="Orientation.Vertical" Class="h-100 overflow-y-auto" VerticalGap="18px">
-                <FluentTextInput Class="w-100" @bind-Value="selectedSection.Title" Label="Section Title"
+                <FluentTextInput Class="w-100" @bind-Value="selectedSection.Title" Label="Section title"
                                  Appearance="TextInputAppearance.Outline" Required="true" />
                 <QuillGate OnReady="OnSectionEditorReadyAsync">
                     <div class="quill-editor-host" @ref="quillEditorHostRef">
@@ -236,12 +388,12 @@ else
                                     </select>
                                 </span>
                                 <span class="ql-formats">
-                                    <button class="ql-bold"></button>
-                                    <button class="ql-italic"></button>
+                                    <button class="ql-bold" aria-label="Bold"></button>
+                                    <button class="ql-italic" aria-label="Italic"></button>
                                 </span>
                                 <span class="ql-formats">
-                                    <button class="ql-list" value="ordered"></button>
-                                    <button class="ql-list" value="bullet"></button>
+                                    <button class="ql-list" value="ordered" aria-label="Numbered list"></button>
+                                    <button class="ql-list" value="bullet" aria-label="Bulleted list"></button>
                                 </span>
                                 <span class="ql-formats">
                                     <button type="button" class="ql-image-insert" @onclick="OpenImagePickerAsync"
@@ -286,7 +438,8 @@ else
                                         <FluentTextInput Class="w-100" @bind-Value="option.OptionText"
                                                          Placeholder="Option text" />
                                         <FluentButton Appearance="ButtonAppearance.Outline"
-                                                      IconStart="@(new Icons.Regular.Size20.Dismiss())"
+                                                      IconStart="@(new Icons.Regular.Size20.Dismiss())" IconOnly="true"
+                                                      Title="Remove this option"
                                                       OnClick="@(() => RemoveOption(option))" />
                                     </FluentStack>
                                 </LabelTemplate>
@@ -300,7 +453,7 @@ else
                         <FluentButton Appearance="ButtonAppearance.Outline"
                                       IconStart="@(new Icons.Regular.Size20.FormNew())" Disabled="@(!canEditCourse)"
                                       OnClick="AddOption">
-                            Add Option
+                            Add option
                         </FluentButton>
                     </div>
 
@@ -348,17 +501,19 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadCourseAsync();
-
         // Fetched for everyone, not just admins: non-admins never see the Location dropdown
         // below, but they're exactly who sees the "belongs to another location" message bar,
         // which needs this list to name the owning location instead of a generic phrase.
+        // Before the course, so the dropdown has the course's location to show when it's first drawn.
         Result<List<Location>> locationsResult = await _companyLocationService.GetLocationsAsync();
 
         if (locationsResult.IsSuccess && locationsResult.Data is not null)
         {
             allLocations = locationsResult.Data;
         }
+
+        await LoadCourseAsync();
+        OpenFirstSection();
     }
 
     private async Task<LocationScope?> ResolveScopeAsync()
@@ -397,6 +552,7 @@ else
             {
                 await sectionEditor.LoadHTMLContent(selectedSection.BodyHtml);
                 loadedSectionEditorId = selectedSection.Id;
+                loadedSectionHtml = await sectionEditor.GetHTML();
             }
             catch (JSException)
             {
@@ -423,6 +579,14 @@ else
     [JSInvokable]
     public void OnViewportChanged(bool isNarrow)
     {
+        // The first report always comes, narrow or not.
+        viewportKnown = true;
+
+        if (!isNarrow && !this.isNarrow && OpenFirstSection())
+        {
+            InvokeAsync(StateHasChanged);
+        }
+
         if (this.isNarrow == isNarrow)
         {
             return;
@@ -470,17 +634,27 @@ else
             return;
         }
 
+        CourseDetails? unsaved = IsDirty ? CaptureDetails(course!) : null;
+
         Result<Course> result = await _courseService.GetCourseAsync(CourseId, scope);
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load course: {result.Error}");
+            _toastService.ShowError($"Couldn't load course: {result.Error}");
             isLoading = false;
+            leavingForced = true;
             _navigationManager.NavigateTo("/manage/training/courses");
             return;
         }
 
         course = result.Data;
+        savedDetails = CaptureDetails(course);
+
+        if (unsaved is not null)
+        {
+            ApplyDetails(course, unsaved);
+        }
+
         isLoading = false;
     }
 
@@ -493,7 +667,7 @@ else
     {
         DialogResult result = await _dialogService.ShowDialogAsync<ImagePickerDialog>(options =>
         {
-            options.Header.Title = "Insert Image";
+            options.Header.Title = "Insert image";
             options.Width = "min(900px, 95vw)";
             options.Modal = true;
         });
@@ -531,10 +705,17 @@ else
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to save course: {result.Error}");
+            _toastService.ShowError($"Couldn't save course: {result.Error}");
         }
         else
         {
+            // What the server stored (it trims the text, and a Manager's course stays at their location).
+            if (result.Data is not null)
+            {
+                ApplyDetails(course, CaptureDetails(result.Data));
+            }
+
+            savedDetails = CaptureDetails(course);
             _toastService.ShowSuccess("Course details saved.");
         }
 
@@ -579,7 +760,7 @@ currentScope!);
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to reorder sections: {result.Error}");
+            _toastService.ShowError($"Couldn't reorder sections: {result.Error}");
             await LoadCourseAsync();
         }
     }
@@ -622,7 +803,7 @@ currentScope!);
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to reorder questions: {result.Error}");
+            _toastService.ShowError($"Couldn't reorder questions: {result.Error}");
             await LoadCourseAsync();
         }
     }
@@ -631,6 +812,23 @@ currentScope!);
     {
         selectedQuestion = null;
         selectedSection = CloneSection(section);
+    }
+
+    // With the list and the editor side by side, the page opens on the first section instead of an
+    // empty panel. Only once: a phone keeps its list, and closing or deleting a section leaves the
+    // panel empty as before.
+    private bool OpenFirstSection()
+    {
+        if (!viewportKnown || isNarrow || openedFirstSection || course is null
+            || selectedSection is not null || selectedQuestion is not null
+            || course.Sections.OrderBy(x => x.SortOrder).FirstOrDefault() is not CourseSection first)
+        {
+            return false;
+        }
+
+        openedFirstSection = true;
+        SelectSection(first);
+        return true;
     }
 
     // Mirrors the loadedSectionEditorId reset already done by every other method that clears
@@ -652,7 +850,7 @@ currentScope!);
         {
             Id = Guid.Empty,
             CourseId = CourseId,
-            Title = "New Section",
+            Title = "New section",
             BodyHtml =
 string.Empty
         };
@@ -683,7 +881,7 @@ string.Empty
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to save section: {result.Error}");
+            _toastService.ShowError($"Couldn't save section: {result.Error}");
             isSavingSection = false;
             return;
         }
@@ -705,8 +903,8 @@ null;
 
         DialogResult confirmResult = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Are you sure?";
-            options.Width = "500px";
+            options.Header.Title = "Delete section";
+            options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.DisplayName), selectedSection.Title);
         });
@@ -727,7 +925,7 @@ null;
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to delete section: {result.Error}");
+            _toastService.ShowError($"Couldn't delete section: {result.Error}");
             return;
         }
 
@@ -805,7 +1003,7 @@ null;
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to save question: {result.Error}");
+            _toastService.ShowError($"Couldn't save question: {result.Error}");
             isSavingQuestion = false;
             return;
         }
@@ -826,8 +1024,8 @@ null;
 
         DialogResult confirmResult = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Are you sure?";
-            options.Width = "500px";
+            options.Header.Title = "Delete question";
+            options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.DisplayName), selectedQuestion.QuestionText);
         });
@@ -848,7 +1046,7 @@ null;
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to delete question: {result.Error}");
+            _toastService.ShowError($"Couldn't delete question: {result.Error}");
             return;
         }
 

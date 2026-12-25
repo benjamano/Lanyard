@@ -4,6 +4,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Lanyard.Application.Services.Demo;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -94,8 +95,34 @@ public class DemoLoginIntegrationTests
 
         string home = await client.GetStringAsync("/");
 
-        StringAssert.Contains(home, "<title>Staff Home</title>");
+        StringAssert.Contains(home, "<title>Staff home</title>");
         StringAssert.Contains(home, "exploring the Lanyard demo");
+    }
+
+    // None of this may wait for the page to go live, or it pops in a second after everything else.
+    [TestMethod]
+    public async Task FirstHtml_HasTheCompanyAndItsColourAndTheSeason()
+    {
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            ApplicationDbContext ctx = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            Company demo = ctx.Companies.Single(x => x.IsDemo);
+            demo.ThemeColorHex = "#6D28D9";
+            demo.SeasonalThemeSetting = SeasonalThemeSetting.NewYear;
+            await ctx.SaveChangesAsync();
+        }
+
+        HttpClient client = NoRedirects();
+        Assert.IsFalse((await client.GetStringAsync("/")).Contains("data-accent"), "The public homepage keeps Lanyard's own colour.");
+
+        Dictionary<string, string> fields = ReadHiddenFields(await client.GetStringAsync("/api/auth/demo-login?role=staff"));
+        await client.PostAsync("/api/auth/demo-login", new FormUrlEncodedContent(fields));
+        string home = await client.GetStringAsync("/");
+
+        StringAssert.Contains(home, "data-accent=\"#6D28D9\"");
+        StringAssert.Matches(home, new Regex("class=\"ly-brand-name\"[^>]*>Demo Co<"));
+        StringAssert.Matches(home, new Regex("class=\"ly-shell\"[^>]*data-season=\"newyear\""));
+        StringAssert.Contains(home, "js/seasonStart");
     }
 
     [TestMethod]

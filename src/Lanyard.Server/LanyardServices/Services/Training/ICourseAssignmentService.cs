@@ -26,6 +26,9 @@ public interface ICourseAssignmentService
     Task<Result<CourseAssignment>> ProcessRecurrenceCycleAsync(Guid previousAssignmentId);
     Task<Result<List<CourseAssignment>>> GetAssignmentsDueSoonAsync(int daysThreshold);
     Task<Result<bool>> MarkDueSoonReminderSentAsync(Guid assignmentId);
+    // The sections of an assignment its owner has opened so far, for picking a course back up
+    // where it was left (see CourseResume).
+    Task<Result<List<Guid>>> GetReachedSectionIdsAsync(Guid assignmentId, string requestingUserId);
     Task<Result<bool>> RecordSectionTransitionAsync(Guid assignmentId, string requestingUserId, Guid? departedSectionId, Guid? arrivedSectionId, DateTime transitionTimeUtc);
     Task<Result<CourseTimingSummary>> GetCourseTimingSummaryAsync(Guid courseId, LocationScope scope);
     Task<Result<List<AssignmentSectionTiming>>> GetSectionTimingsForAssignmentAsync(Guid assignmentId);

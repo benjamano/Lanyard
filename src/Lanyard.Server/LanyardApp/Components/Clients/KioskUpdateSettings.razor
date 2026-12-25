@@ -1,0 +1,129 @@
+@using Lanyard.App.Components.Clients
+@using Lanyard.Application.Services.ClientReleases
+@using Lanyard.Infrastructure.DTO.Clients
+@using Lanyard.Shared.Enum
+@using System.Globalization
+
+@inject IClientService _clientService
+
+@* The Updates section of a kiosk's page: what it runs, and which version it should. *@
+<LyCard Title="Updates">
+    <Actions>
+        <LyButton Size="LySize.Small" Icon="download" Loading="@_checking" Disabled="@(!IsConnected || Unsaved || View.UpdateTarget is null)"
+                  Title="@UpdateNowTitle" OnClick="UpdateNowAsync">Update now</LyButton>
+    </Actions>
+    <ChildContent>
+        @if (View.UpdateTarget is not ClientUpdateTargetDTO target)
+        {
+            <LyAlert Tone="LyTone.Danger" Title="Couldn't load the update settings">@View.UpdatesProblem</LyAlert>
+        }
+        else
+        {
+            <div class="kiosk-updates">
+                <dl class="kiosk-facts">
+                    <div>
+                        <dt>Running</dt>
+                        <dd>@VersionLabel(target.ReportedVersion)</dd>
+                        @if (View.VersionReportedAt is DateTime reported)
+                        {
+                            <dd class="kiosk-facts-aside">Reported @RotaTime.ToVenueLocal(reported).ToString("d MMM yyyy HH:mm", CultureInfo.GetCultureInfo("en-GB"))</dd>
+                        }
+                    </div>
+                    <div>
+                        <dt>Should be on</dt>
+                        <dd>@(target.TargetVersion is null ? "No change" : VersionLabel(target.TargetVersion))</dd>
+                        @if (target.IsOffTarget)
+                        {
+                            <dd class="kiosk-facts-aside">Moves on next restart</dd>
+                        }
+                    </div>
+                </dl>
+
+                @if (target.Problem is not null)
+                {
+                    <LyAlert Tone="LyTone.Warning">@target.Problem</LyAlert>
+                }
+
+                <FluentRadioGroup TValue="ClientUpdateRing" Orientation="Orientation.Vertical" Label="Which version this kiosk runs"
+                                  Value="@Values.UpdateRing" ValueChanged="@ChooseRingAsync">
+                    <FluentRadio Value="ClientUpdateRing.Stable" Label="Stable: the release approved for every kiosk" />
+                    <FluentRadio Value="ClientUpdateRing.Canary" Label="Canary: each new release first" />
+                    <FluentRadio Value="ClientUpdateRing.Pinned" Label="Pinned: one version until changed" />
+                </FluentRadioGroup>
+
+                @if (Values.UpdateRing == ClientUpdateRing.Pinned)
+                {
+                    <div class="ly-settings-fields">
+                        <LySelect TItem="ClientRelease" Items="@View.Releases" Label="Version" Placeholder="Choose a version"
+                                  OptionValue="@(x => x.Version)" OptionText="@ReleaseLabel"
+                                  SelectedValue="@PickedVersion" SelectedValueChanged="@(v => ValuesChanged.InvokeAsync(Values with { PinnedVersion = v }))"
+                                  Error="@PinnedVersionError" />
+                    </div>
+                }
+            </div>
+        }
+    </ChildContent>
+</LyCard>
+
+@code {
+    [Parameter, EditorRequired] public Guid ClientId { get; set; }
+    [Parameter, EditorRequired] public required KioskSettingsView View { get; set; }
+    [Parameter, EditorRequired] public required KioskSettingsValues Values { get; set; }
+    [Parameter] public EventCallback<KioskSettingsValues> ValuesChanged { get; set; }
+    [Parameter] public string? PinnedVersionError { get; set; }
+    [Parameter] public bool IsConnected { get; set; }
+
+    /// <summary>The version choice above hasn't been saved, so the kiosk would update to the old one.</summary>
+    [Parameter] public bool Unsaved { get; set; }
+
+    private bool _checking;
+
+    // Null for a version that isn't offered any more, so the box asks for one instead of showing the first.
+    private string? PickedVersion => View.Releases.Any(x => x.Version == Values.PinnedVersion) ? Values.PinnedVersion : null;
+
+    private string? UpdateNowTitle => !IsConnected ? "The kiosk is offline" : Unsaved ? "Save your change first" : null;
+
+    // Pinning starts from the version it runs now.
+    private Task ChooseRingAsync(ClientUpdateRing ring) => ValuesChanged.InvokeAsync(Values with
+    {
+        UpdateRing = ring,
+        PinnedVersion = ring != ClientUpdateRing.Pinned
+            ? null
+            : Values.PinnedVersion ?? View.Values.PinnedVersion ?? View.Releases.FirstOrDefault(x => x.Version == View.ReportedVersion)?.Version
+    });
+
+    private async Task UpdateNowAsync()
+    {
+        _checking = true;
+
+        try
+        {
+            Result<bool> result = await _clientService.RequestUpdateCheckAsync(ClientId);
+
+            if (!result.IsSuccess)
+            {
+                _toastService.ShowError(result.Error ?? "The update check failed.");
+            }
+            else if (result.Data)
+            {
+                _toastService.ShowSuccess("The kiosk is downloading the update. It restarts by itself when it's done.");
+            }
+            else
+            {
+                _toastService.ShowInfo("This kiosk is already on the version it should be on.");
+            }
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+
+    private static string ReleaseLabel(ClientRelease release)
+    {
+        string state = ClientTargetVersionResolver.IsStable(release) ? "stable" : "canary only";
+        return $"v{release.Version} ({state}, {RotaTime.ToVenueLocal(release.PublishedAt).ToString("d MMM yyyy", CultureInfo.GetCultureInfo("en-GB"))})";
+    }
+
+    private static string VersionLabel(string? version) => version is null ? "Unknown" : $"v{version}";
+}

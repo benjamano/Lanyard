@@ -6,50 +6,51 @@
         </FluentText>
         <ul>
             <li><strong>Time of day is between</strong> two times. An end before the start runs past midnight.</li>
-            <li><strong>Day of week is</strong> one of the days you tick.</li>
-            <li><strong>A kiosk is or isn't in a game</strong> right now.</li>
+            <li><strong>Day of week is</strong> one of the days you choose.</li>
+            <li><strong>A kiosk is or isn't in a game</strong> right now: choose the kiosk, then <strong>In a game</strong> or
+                <strong>Not in a game</strong>.</li>
             <li><strong>A location is open or closed</strong>, using its opening hours from Companies &amp; Locations.
                 A location with no hours set counts as closed.</li>
-            <li><strong>A party is or isn't on</strong> at a location: choose <strong>a party is on</strong> or
-                <strong>no party is on</strong>, and optionally type a <strong>Room</strong>. A party is on from its start time
+            <li><strong>A party is or isn't on</strong> at a location: choose <strong>Party on</strong> or
+                <strong>No party on</strong>, and optionally type a <strong>Room</strong>. A party is on from its start time
                 until its finish time on <a href="/manage/parties">Parties</a>. Cancelled parties, provisional bookings and
                 private hires don't count. Only offered when at least one of your locations has Parties switched on.</li>
         </ul>
         <HelpNote>
-            For example, a <strong>Game Status Change</strong> rule with <strong>no party is on</strong> can play the normal
-            game lights, while a second rule with <strong>a party is on</strong> plays the party version.
+            For example, a <strong>Game status change</strong> rule with <strong>No party on</strong> can play the normal
+            game lights, while a second rule with <strong>Party on</strong> plays the party version.
         </HelpNote>
     </HelpSection>
 
     <HelpSection Title="Actions">
-        <FluentText>Each action has a <strong>Target Client</strong>, the kiosk it acts on:</FluentText>
+        <FluentText>Each action has a <strong>Kiosk</strong>, the one it acts on:</FluentText>
         <ul>
-            <li><strong>Music Control</strong>: <strong>Play</strong> or <strong>Pause</strong> the music. Play can start a
+            <li><strong>Music control</strong>: <strong>Play</strong> or <strong>Pause</strong> the music. Play can start a
                 <strong>Playlist</strong>, and can set <strong>Shuffle</strong> (On or Off) and <strong>Repeat</strong>
                 (Off, Repeat playlist or Repeat song), or leave them as they are. With a playlist chosen, tick
                 <strong>If this playlist is already playing or paused, carry on where it left off</strong> so Play picks up
                 where the music paused instead of starting the playlist again from the top. If something else is loaded,
                 or the music was stopped, the playlist starts from the top as normal.</li>
-            <li><strong>Start Projection Program</strong> and <strong>Stop Projection Program</strong>: on a chosen screen,
-                or the client's default. Screens are listed as Screen 1, Screen 2 and so on; the # button beside
+            <li><strong>Start show</strong> and <strong>Stop show</strong>: on a chosen screen,
+                or the kiosk's default. Screens are listed as Screen 1, Screen 2 and so on; the # button beside
                 <strong>Screen</strong> shows each number on the kiosk's screens for 8 seconds, so you can check which is
                 which. For Start, <strong>Plays</strong> chooses <strong>Once, then hand back</strong> (the screen goes back
                 to what it was showing, from where it was), <strong>Until it's stopped</strong>, or <strong>As the screen is
                 set up</strong> (how rules made before this choice behave). <strong>Priority</strong> set to
                 <strong>High: nothing cuts in</strong> stops a Normal start replacing it, for something like a safety
                 message.</li>
-            <li><strong>Projection Program Control</strong>: Start, Stop, Pause, Resume, Skip to Next Step or Skip to
-                Previous Step (the next or previous scene) on what's already running.</li>
-            <li><strong>DMX Scene Control</strong>: Start Scene, Stop Scene or Stop All Scenes. <strong>Hold for (ms)</strong>
-                stops it after a while. Leave it blank to run until stopped.</li>
-            <li><strong>Play Audio Clip</strong>: play a clip over the music. A clip can be a typed announcement spoken by a
-                voice, so <strong>Time remaining drops below</strong> 120 seconds with Play Audio Clip makes a two minute warning.
+            <li><strong>Show control</strong>: Start, Stop, Pause, Resume, Skip to next step or Skip to
+                previous step (the next or previous scene) on what's already running.</li>
+            <li><strong>DMX scene control</strong>: Start scene, Stop scene or Stop all scenes. <strong>Hold for (seconds)</strong>
+                stops it after that long. Leave it blank to run until stopped.</li>
+            <li><strong>Play audio clip</strong>: play a clip over the music. A clip can be a typed announcement spoken by a
+                voice, so <strong>Time remaining drops below</strong> 120 seconds with Play audio clip makes a two minute warning.
                 The kiosk downloads the clip when the rule is saved, so it plays straight away. <strong>New announcement…</strong>
                 under the clip lets you type one there and then, without leaving the rule.</li>
         </ul>
         <HelpNote>
-            For example, to play music only while a game is on: one rule for when the game starts with Music Control,
-            Play, your playlist and carry on where it left off ticked, and one for when it ends with Music Control, Pause.
+            For example, to play music only while a game is on: one rule for when the game starts with Music control,
+            Play, your playlist and carry on where it left off ticked, and one for when it ends with Music control, Pause.
         </HelpNote>
     </HelpSection>
 </HelpTab>

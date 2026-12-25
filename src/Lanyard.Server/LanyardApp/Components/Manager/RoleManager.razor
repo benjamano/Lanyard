@@ -9,15 +9,58 @@
 @inject UserManager<UserProfile> _umApi
 @inject INotificationService ToastService
 
+@if (Look.IsNew)
+{
+    <LyCard Title="All roles">
+        <Actions>
+            @if (isPlatformAdmin)
+            {
+                <LyButton Icon="archive" OnClick="OpenDisabledRolesDialogAsync">Disabled roles</LyButton>
+            }
+        </Actions>
+        <ChildContent>
+            @if (roles is null)
+            {
+                <LySkeleton Shape="LySkeletonShape.Table" Count="4" />
+            }
+            else if (!roles.Any())
+            {
+                <p class="roles-list-empty">No roles yet</p>
+            }
+            else
+            {
+                <ul class="roles-list">
+                    @foreach (ApplicationRole role in roles.OrderBy(x => RoleDisplayNames.For(x.Name)))
+                    {
+                        string roleName = RoleDisplayNames.For(role.Name);
+
+                        <li @key="role.Id">
+                            <div class="roles-list-main">
+                                <span class="roles-list-name">@roleName</span>
+                                <span class="roles-list-meta">@CreatedText(role)</span>
+                            </div>
+                            <LyButton Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Delete the {roleName} role")" Title="Delete" OnClick="@(() => DeleteRole(role))" />
+                        </li>
+                    }
+                </ul>
+            }
+        </ChildContent>
+    </LyCard>
+}
+else
+{
 <FluentCard Height="auto" Class="mt-2">
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
         <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Role Manager</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">All roles</FluentText>
 
-            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArchiveArrowBack())"
-                          OnClick="OpenDisabledRolesDialogAsync">
-                Disabled Roles
-            </FluentButton>
+            @if (isPlatformAdmin)
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArchiveArrowBack())"
+                              OnClick="OpenDisabledRolesDialogAsync">
+                    Disabled roles
+                </FluentButton>
+            }
         </FluentStack>
 
         <FluentGrid Class="w-100">
@@ -28,32 +71,35 @@
                         if (roles.Count() == 0)
                         {
                             <FluentText Style="text-align: center; color: var(--neutral-foreground-hint);">
-                                No Roles Exist Yet
+                                No roles yet
                             </FluentText>
                         }
                         else
                         {
-                            <FluentDataGrid ShowHover="true" Items="@roles.OrderBy(x => x.Name).AsQueryable()" GridTemplateColumns="2fr 1fr 1fr 1fr" Style="width: 100%;" AutoItemsPerPage="true" ItemSize="46" Virtualize="true">
-                                <PropertyColumn Property="@(r => r.Name ?? string.Empty)" Title="Name" />
-                                <TemplateColumn Title="Created By">
+                            <FluentDataGrid ShowHover="true" Items="@roles.OrderBy(x => RoleDisplayNames.For(x.Name)).AsQueryable()" GridTemplateColumns="2fr 1fr 1fr 1fr" Style="width: 100%;" AutoItemsPerPage="true" ItemSize="46" Virtualize="true">
+                                <PropertyColumn Property="@(r => RoleDisplayNames.For(r.Name))" Title="Name" />
+                                <TemplateColumn Title="Created by">
                                     @{
                                         string? createdBy = context.CreatedByUser?.GetName() ?? "N/A";
                                     }
                                     @createdBy
                                 </TemplateColumn>
-                                <PropertyColumn Property="@(r => r.CreateDate)" Title="Created Date" Format="g" />
+                                <PropertyColumn Property="@(r => r.CreateDate)" Title="Created" Format="d MMM yyyy" />
                                 <TemplateColumn Title="Actions">
-                                    <FluentButton IconEnd="@(new Icons.Regular.Size20.Delete())" OnClick="@(() => DeleteRole(context.Id))"></FluentButton>
+                                    <FluentButton IconEnd="@(new Icons.Regular.Size20.Delete())" Title="Delete"
+                                                  aria-label="@($"Delete the {RoleDisplayNames.For(context.Name)} role")" OnClick="@(() => DeleteRole(context))"></FluentButton>
                                 </TemplateColumn>
                             </FluentDataGrid>
                         }
                     }
                     else
                     {
-                        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                            <FluentSpinner />
-                            <FluentText>Loading...</FluentText>
-                        </FluentStack>
+                        <LyLoading Shape="LySkeletonShape.Table" Count="4">
+                            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                                <FluentSpinner />
+                                <FluentText>Loading…</FluentText>
+                            </FluentStack>
+                        </LyLoading>
                     }
                 </FluentStack>
             </FluentGridItem>
@@ -63,14 +109,13 @@
                 <FluentGridItem Xs="12" Sm="3">
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
                         <FluentCard Appearance="CardAppearance.Subtle">
-                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400" Class="mb-2">Create a New Role</FluentText>
+                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400" Class="mb-2">New role</FluentText>
 
                             <EditForm EditContext="@_editContext" OnValidSubmit="HandleCreateNewRole">
                                 <DataAnnotationsValidator />
                                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
                                     <FluentTextInput @bind-Value="model.RoleName"
-                                                     Label="Role Name"
-                                                     Required="true"
+                                                     Label="Role name"
                                                      Style="width: 100%;"
                                                      Message="@_editContext.GetValidationMessage(() => model.RoleName)"
                                                      MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
@@ -90,8 +135,12 @@
         </FluentGrid>
     </FluentStack>
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public EventCallback<IEnumerable<ApplicationRole>> OnRolesChanged { get; set; }
 
@@ -107,8 +156,13 @@
         _editContext = new EditContext(model);
     }
 
+    // Restoring a role changes every company's list, so only a platform administrator may see the
+    // disabled ones (ApplicationRolesService refuses anyone else).
+    private bool isPlatformAdmin;
+
     protected override async Task OnInitializedAsync()
     {
+        isPlatformAdmin = await _securityService.IsCurrentUserInRoleAsync(LanyardRoles.PlatformAdmin);
         await LoadRoles();
         model.RoleName = "";
     }
@@ -123,7 +177,7 @@
         }
         else
         {
-            ToastService.ShowError($"Failed to load roles: {result.Error!}");
+            ToastService.ShowError($"Couldn't load the roles: {result.Error!}");
         }
 
         StateHasChanged();
@@ -155,13 +209,13 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Error while Creating Role: {result.Error!}");
+            ToastService.ShowError($"Couldn't create the role: {result.Error!}");
             return;
         }
 
         await LoadRoles();
 
-        ToastService.ShowSuccess("Role Created - Role Created Successfully!");
+        ToastService.ShowSuccess("Role created.");
 
         model.RoleName = "";
         isCreatingARole = false;
@@ -178,7 +232,7 @@
     {
         await _dialogService.ShowDialogAsync<DisabledRolesDialog>(options =>
         {
-            options.Header.Title = "Disabled Roles";
+            options.Header.Title = "Disabled roles";
             options.Width = "700px";
             options.Modal = true;
             options.Parameters.Add(nameof(DisabledRolesDialog.OnRoleRestored), EventCallback.Factory.Create(this, HandleRoleRestoredAsync));
@@ -195,13 +249,33 @@
         }
     }
 
-    private async Task DeleteRole(string roleId)
+    private static string CreatedText(ApplicationRole role) => role.CreatedByUser is null
+        ? $"Created {role.CreateDate:d MMM yyyy}"
+        : $"Created by {role.CreatedByUser.GetName()}, {role.CreateDate:d MMM yyyy}";
+
+    private async Task DeleteRole(ApplicationRole role)
     {
-        Result<List<string>> result = await _rApi.DeleteRoleAsync(roleId);
+        DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = "Delete role";
+            options.Width = "420px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message),
+                $"Delete “{RoleDisplayNames.For(role.Name)}”? Everyone who has it loses it.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
+        });
+
+        if (confirm.Cancelled || confirm.Value is not true)
+        {
+            return;
+        }
+
+        Result<List<string>> result = await _rApi.DeleteRoleAsync(role.Id);
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Error deleting Role: {result.Error!}");
+            ToastService.ShowError($"Couldn't delete the role: {result.Error!}");
             return;
         }
 
@@ -209,12 +283,12 @@
 
         if (result.Data is not null && getResult.Data is not null && result.Data.Contains(getResult.Data))
         {
-            ToastService.ShowWarning("Your roles have changed. Please log out and log back in for changes to take effect.");
+            ToastService.ShowWarning("Your roles have changed. Sign out and back in for the changes to take effect.");
         }
 
         await LoadRoles();
 
-        ToastService.ShowSuccess("Role Deleted - Role Deleted Successfully!");
+        ToastService.ShowSuccess("Role deleted.");
 
         if (roles is not null)
         {
@@ -224,7 +298,7 @@
 
     private class CreateNewRolesModel
     {
-        [Required(ErrorMessage = "The Role Name field is required.")]
+        [Required(ErrorMessage = "Enter a role name.")]
         public string RoleName { get; set; } = string.Empty;
     }
 }

@@ -1,25 +1,15 @@
 <FluentDialogBody>
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
-            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
-                <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Success" />
-                <FluentText As="TextTag.H4">Course completed!</FluentText>
-            </FluentStack>
-            <FluentText>
-                You've completed @CourseName. No further action is needed - you're all set.
-            </FluentText>
-            <FluentText>
-                Your certificate has been emailed to you, and you can download it below or from My Training at any time.
-            </FluentText>
+            <FluentText>You've completed @CourseName.</FluentText>
+            <FluentText>Your certificate has been emailed to you.</FluentText>
         </FluentStack>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="4" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="ButtonAppearance.Outline"
-                          IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
-                          OnClick="DownloadCertificate">Download Certificate</FluentButton>
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="GoHomeAsync">Back to Home</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Outline"
+                      IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
+                      OnClick="DownloadCertificate">Certificate</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="GoToMyTrainingAsync">Back to My training</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -43,7 +33,7 @@
         NavigationManager.NavigateTo($"api/training/assignments/{AssignmentId}/certificate", forceLoad: true);
     }
 
-    private async Task GoHomeAsync()
+    private async Task GoToMyTrainingAsync()
     {
         await Dialog.CloseAsync(true);
         NavigationManager.NavigateTo("/training");

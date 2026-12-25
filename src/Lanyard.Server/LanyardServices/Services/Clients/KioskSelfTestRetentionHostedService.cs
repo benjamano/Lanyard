@@ -80,10 +80,14 @@ public class KioskSelfTestRetentionHostedService(
 
         // Children first: ExecuteDelete bypasses EF's cascade handling.
         await ctx.ClientSelfTestChecks
+            .TagWith("Delete kiosk self-test checks older than the retention cutoff")
+            .TagWithCallSite()
             .Where(c => c.Run!.RequestedAtUtc < cutoff)
             .ExecuteDeleteAsync(cancellationToken);
 
         int deleted = await ctx.ClientSelfTestRuns
+            .TagWith("Delete kiosk self-test runs older than the retention cutoff")
+            .TagWithCallSite()
             .Where(r => r.RequestedAtUtc < cutoff)
             .ExecuteDeleteAsync(cancellationToken);
 

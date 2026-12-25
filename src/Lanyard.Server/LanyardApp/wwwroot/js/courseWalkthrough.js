@@ -25,20 +25,117 @@ export const courseWalkthrough = (() => {
     let targetSelector = null;
     let frameHandle = null;
     let lastKey = null;
+    let band = null;
+    let bandAge = 0;
+    let trapping = false;
+    let returnFocusTo = null;
 
     function findTarget() {
         if (!targetSelector) {
             return null;
         }
 
-        const el = document.querySelector(targetSelector);
+        // The first match on screen: a selector can name one thing for a phone and another for a
+        // wider screen (the button that opens the section list, and the list).
+        return [...document.querySelectorAll(targetSelector)].find(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+        }) ?? null;
+    }
 
-        if (!el) {
-            return null;
+    // The bars fixed to the top and bottom of the screen: the app's top bar, a phone's tab bar and
+    // the course's own Previous/Next bar. The spotlight is kept between them, so its outline is
+    // never drawn across one - unless what it points at is inside a bar, which is then left alone.
+    function fixedAncestor(el) {
+        for (let node = el; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+            const position = getComputedStyle(node).position;
+
+            if (position === 'fixed' || position === 'sticky') {
+                return node;
+            }
         }
 
-        const rect = el.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 ? el : null;
+        return null;
+    }
+
+    function barAt(x, y, target) {
+        for (const el of document.elementsFromPoint(x, y)) {
+            if (el === spotlightEl || el === calloutEl || calloutEl.contains(el) || el.classList.contains('cw-blocker')) {
+                continue;
+            }
+
+            const bar = fixedAncestor(el);
+            return bar && !bar.contains(target) ? bar : null;
+        }
+
+        return null;
+    }
+
+    function visibleBand(target) {
+        const x = window.innerWidth / 2;
+        const viewportHeight = window.innerHeight;
+        let top = 0;
+        let bottom = viewportHeight;
+
+        for (let i = 0; i < 4; i++) {
+            const bar = barAt(x, top + 1, target);
+            const rect = bar?.getBoundingClientRect();
+
+            // Something fixed that fills the screen is a page shell, not a bar.
+            if (!rect || rect.height > viewportHeight / 2 || rect.bottom <= top) {
+                break;
+            }
+
+            top = rect.bottom;
+        }
+
+        for (let i = 0; i < 4; i++) {
+            const bar = barAt(x, bottom - 1, target);
+            const rect = bar?.getBoundingClientRect();
+
+            if (!rect || rect.height > viewportHeight / 2 || rect.top >= bottom) {
+                break;
+            }
+
+            bottom = rect.top;
+        }
+
+        return bottom - top > 80 ? { top, bottom } : { top: 0, bottom: viewportHeight };
+    }
+
+    // Hit-testing every frame would be wasteful: the bars are found again a few times a second.
+    function currentBand(target) {
+        if (!band || bandAge++ > 20) {
+            band = visibleBand(target);
+            bandAge = 0;
+        }
+
+        return band;
+    }
+
+    // Tab stays inside the card: it is a modal dialog, and the page behind it is covered.
+    function onKeyDown(event) {
+        if (event.key !== 'Tab' || !calloutEl) {
+            return;
+        }
+
+        const items = [...calloutEl.querySelectorAll('fluent-button, button, a[href]')]
+            .filter(el => !el.hasAttribute('disabled') && el.getClientRects().length > 0);
+
+        event.preventDefault();
+
+        if (items.length === 0) {
+            calloutEl.focus({ preventScroll: true });
+            return;
+        }
+
+        const active = document.activeElement;
+        const at = items.findIndex(el => el === active || el.contains(active));
+        const next = at === -1
+            ? (event.shiftKey ? items.length - 1 : 0)
+            : (at + (event.shiftKey ? -1 : 1) + items.length) % items.length;
+
+        items[next].focus({ preventScroll: true });
     }
 
     function place() {
@@ -76,11 +173,12 @@ export const courseWalkthrough = (() => {
 
         const rect = target.getBoundingClientRect();
 
-        // Clamp to the viewport so a section body taller than the screen gets a
-        // spotlight edge you can actually see.
-        const top = Math.max(rect.top - PADDING_PX, EDGE_PX / 2);
+        // Clamp to what can be seen between the fixed bars, so a section body taller than the
+        // screen gets a spotlight edge you can actually see.
+        const visible = currentBand(target);
+        const top = Math.max(rect.top - PADDING_PX, visible.top + EDGE_PX / 2);
         const left = Math.max(rect.left - PADDING_PX, EDGE_PX / 2);
-        const bottom = Math.min(rect.bottom + PADDING_PX, viewportHeight - EDGE_PX / 2);
+        const bottom = Math.min(rect.bottom + PADDING_PX, visible.bottom - EDGE_PX / 2);
         const right = Math.min(rect.right + PADDING_PX, viewportWidth - EDGE_PX / 2);
 
         const key = `${top}|${left}|${bottom}|${right}|${viewportWidth}|${viewportHeight}|${cardWidth}|${cardHeight}`;
@@ -122,6 +220,13 @@ export const courseWalkthrough = (() => {
         calloutEl = callout;
         targetSelector = selector || null;
         lastKey = null;
+        band = null;
+
+        if (!trapping) {
+            trapping = true;
+            returnFocusTo = document.activeElement;
+            document.addEventListener('keydown', onKeyDown, true);
+        }
 
         const target = findTarget();
 
@@ -146,10 +251,23 @@ export const courseWalkthrough = (() => {
             frameHandle = null;
         }
 
+        if (trapping) {
+            trapping = false;
+            document.removeEventListener('keydown', onKeyDown, true);
+
+            // Back to the button that opened the tour.
+            if (returnFocusTo?.isConnected) {
+                returnFocusTo.focus({ preventScroll: true });
+            }
+
+            returnFocusTo = null;
+        }
+
         spotlightEl = null;
         calloutEl = null;
         targetSelector = null;
         lastKey = null;
+        band = null;
     }
 
     return { show, hide };

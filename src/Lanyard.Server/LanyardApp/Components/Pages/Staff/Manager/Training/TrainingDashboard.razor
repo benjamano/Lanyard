@@ -4,22 +4,59 @@
 
 @using Microsoft.AspNetCore.Authorization
 @using Lanyard.App.Components.Manager.Training
+@using Microsoft.AspNetCore.Components.Sections
 
-<PageTitle>Training Dashboard</PageTitle>
+<PageTitle>Training dashboard</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageBar Name="Training dashboard" HelpArea="@HelpRegistry.ManageTraining" HelpTopic="@HelpTopicForActiveTab"
+               MainLabel="@(activeTabId == "dash-by-course" ? "Bulk assign" : null)" MainShort="Assign" MainIcon="user-plus" OnMain="@BulkAssignAsync">
+        <Under>
+            <div class="ly-bar-picks">
+                <LySelect TItem="KeyValuePair<string, string>" Label="Report" Items="@Reports" OptionText="@(x => x.Value)" OptionValue="@(x => x.Key)"
+                          SelectedValue="@activeTabId" SelectedValueChanged="@OnTabChangedAsync" />
+                <SectionOutlet SectionId="@TrainingDashboardView.PickerSlot" />
+            </div>
+        </Under>
+    </LyPageBar>
+
+    <CascadingValue Value="@dashboard" IsFixed="true">
+        @switch (activeTabId)
+        {
+            case "dash-by-person":
+                <ByPersonTrainingTab />
+                break;
+            case "dash-auto-assign":
+                <LyCard><AutoAssignRulesTab /></LyCard>
+                break;
+            case "dash-timing":
+                <LyCard><TimingReportsTab /></LyCard>
+                break;
+            case "dash-analytics":
+                <AnalyticsReportsTab />
+                break;
+            default:
+                <ByCourseTrainingTab />
+                break;
+        }
+    </CascadingValue>
+}
+else
+{
 <FluentCard Height="auto">
     <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center"
                  Wrap="true">
-        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training Dashboard</FluentText>
+        <FluentText As="TextTag.H4" Size="TextSize.Size500">Training dashboard</FluentText>
         <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="@HelpTopicForActiveTab" />
     </FluentStack>
 
     <div class="training-tabs-host">
-        <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
-            <FluentTab Id="dash-by-course" Header="By Course" IconStart="@(new Icons.Regular.Size16.Board())">
+        <FluentTabs ActiveTabId="@activeTabId" ActiveTabIdChanged="@OnTabChangedAsync" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
+            <FluentTab Id="dash-by-course" Header="By course" IconStart="@(new Icons.Regular.Size16.Board())">
                 <ByCourseTrainingTab />
             </FluentTab>
-            <FluentTab Id="dash-by-person" Header="By Person" IconStart="@(new Icons.Regular.Size16.Person())" DeferredLoading="true">
+            <FluentTab Id="dash-by-person" Header="By person" IconStart="@(new Icons.Regular.Size16.Person())" DeferredLoading="true">
                 <ByPersonTrainingTab />
             </FluentTab>
             <FluentTab Id="dash-auto-assign" Header="Auto-assign rules" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" DeferredLoading="true">
@@ -34,8 +71,24 @@
         </FluentTabs>
     </div>
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private readonly TrainingDashboardView dashboard = new();
+
+    private static readonly KeyValuePair<string, string>[] Reports =
+    [
+        new("dash-by-course", "By course"),
+        new("dash-by-person", "By person"),
+        new("dash-auto-assign", "Auto-assign rules"),
+        new("dash-timing", "Timing"),
+        new("dash-analytics", "Analytics")
+    ];
+
+    private Task BulkAssignAsync() => dashboard.BulkAssign?.Invoke() ?? Task.CompletedTask;
+
     // Lets a link land on a tab, e.g. the compliance widget's overdue-training names.
     [SupplyParameterFromQuery(Name = "tab")]
     public string? Tab { get; set; }
@@ -44,7 +97,7 @@
 
     protected override void OnParametersSet()
     {
-        // Seeded once - after that, tab clicks own this via @bind-ActiveTabId.
+        // Seeded once - after that, tab clicks own this via OnTabChangedAsync.
         activeTabId ??= Tab switch
         {
             "by-person" => "dash-by-person",
@@ -53,6 +106,14 @@
             "analytics" => "dash-analytics",
             _ => "dash-by-course"
         };
+    }
+
+    // The other tabs read the same assignments as "By course", so one that is still waiting out its
+    // Undo toast is settled before they do. Changing tab isn't a navigation, which would settle it.
+    private async Task OnTabChangedAsync(string? id)
+    {
+        await _undoService.FlushAsync();
+        activeTabId = id;
     }
 
     // Maps each dashboard tab to the Training Help topic that documents it.

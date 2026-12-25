@@ -8,14 +8,71 @@
 
 <PageTitle>Checklists</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageBar Name="Checklists" Place="@BarPlace" Filtered="@showArchived" HelpArea="@HelpRegistry.ManageChecklists" HelpTopic="setup"
+               MainLabel="New checklist" MainShort="New" MainIcon="plus" MainDisabled="@(checklists is null)" OnMain="@NewChecklist">
+        <View>
+            @if (locationOptions.Count > 1)
+            {
+                <LySelect TItem="LocationOption" Label="Location" Items="@locationOptions" OptionText="@(x => x.Name)"
+                          OptionValue="@(x => x.Id.ToString())" SelectedValue="@locationId?.ToString()" SelectedValueChanged="@OnLocationChanged" />
+            }
+            <LyCheckbox Switch="true" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" Label="Show archived" />
+        </View>
+    </LyPageBar>
+
+    <div class="ck-new">
+        @if (loadError is not null)
+        {
+            <LyLoadError Message="@loadError" CanRetry="@(locationId is not null)" OnRetry="@LoadAsync" />
+        }
+        else if (checklists is null)
+        {
+            <LyLoading Shape="LySkeletonShape.Table" Count="4" Card="true" />
+        }
+        else if (checklists.Count == 0)
+        {
+            <LyCard>
+                <LyEmptyState Icon="list-checks" Title="No checklists yet" />
+            </LyCard>
+        }
+        else
+        {
+            <ul class="ly-rows" aria-label="Checklists">
+                @foreach (Checklist checklist in checklists)
+                {
+                    <LyRow @key="checklist.Id" Title="@checklist.Name" Detail="@Summary(checklist)" Href="@($"/manage/checklists/{checklist.Id}")">
+                        <Lead><LyIcon Name="list-checks" Size="18" /></Lead>
+                        <Badge>
+                            @if (!checklist.IsActive)
+                            {
+                                <LyBadge>Archived</LyBadge>
+                            }
+                        </Badge>
+                        <Actions>
+                            @if (checklist.IsActive)
+                            {
+                                <LyButton Variant="LyVariant.Ghost" Icon="archive" Title="@($"Archive {checklist.Name}")" AriaLabel="@($"Archive {checklist.Name}")"
+                                          Disabled="@isBusy" OnClick="@(() => SetArchivedAsync(checklist, true))" />
+                            }
+                            else
+                            {
+                                <LyButton AriaLabel="@($"Restore {checklist.Name}")" Disabled="@isBusy" OnClick="@(() => SetArchivedAsync(checklist, false))">Restore</LyButton>
+                            }
+                        </Actions>
+                    </LyRow>
+                }
+            </ul>
+        }
+    </div>
+}
+else
+{
 <div class="checklists-page">
     <div class="checklists-header">
         <div class="checklists-heading">
             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Checklists</FluentText>
-            <FluentText Class="checklists-intro">
-                Routines this location runs, such as Opening and Closing. Staff on shift tick the tasks off on their phone or the
-                clock-in terminal, and Lanyard records who did each one and when.
-            </FluentText>
         </div>
         <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="setup" />
     </div>
@@ -50,10 +107,6 @@
         <FluentCard Height="auto">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
                 <FluentText Weight="TextWeight.Semibold">No checklists yet</FluentText>
-                <FluentText>
-                    Add one for each routine, for example "Opening" due 15 minutes after opening, or "Closing" due at closing time.
-                    Then add its tasks in the order they're done.
-                </FluentText>
             </FluentStack>
         </FluentCard>
     }
@@ -73,9 +126,7 @@
                         </div>
                         <div class="checklist-meta">
                             <span>@ChecklistRules.DaysLabel(checklist.Days)</span>
-                            <span aria-hidden="true">·</span>
                             <span>@ChecklistRules.DueLabel(checklist)</span>
-                            <span aria-hidden="true">·</span>
                             <span>@TaskCount(checklist)</span>
                         </div>
                         @if (checklist.StaffPosition is StaffPosition position)
@@ -104,8 +155,11 @@
         </ul>
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private record LocationOption(int Id, string Name);
 
     [SupplyParameterFromQuery(Name = "location")]
@@ -168,7 +222,14 @@
             return;
         }
 
-        Result<List<Checklist>> result = await _checklistService.GetChecklistsAsync(scope, location, showArchived);
+        bool archived = showArchived;
+        Result<List<Checklist>> result = await _checklistService.GetChecklistsAsync(scope, location, archived);
+
+        // Another location or list was asked for meanwhile.
+        if (location != locationId || archived != showArchived)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {
@@ -217,7 +278,7 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -236,6 +297,18 @@
             : $"{checklist.Name} restored.");
 
         await LoadAsync();
+    }
+
+    // The location under the title on a phone, for someone who can change it.
+    private string? BarPlace => locationOptions.Count > 1 ? locationOptions.FirstOrDefault(x => x.Id == locationId)?.Name : null;
+
+    // "Every day, by 14:00, 5 tasks. Only Bar, Managers and Admins can tick it"
+    private static string Summary(Checklist checklist)
+    {
+        string due = ChecklistRules.DueLabel(checklist);
+        string facts = $"{ChecklistRules.DaysLabel(checklist.Days)}, {char.ToLowerInvariant(due[0])}{due[1..]}, {TaskCount(checklist)}";
+
+        return checklist.StaffPosition is StaffPosition position ? $"{facts}. Only {position.Name}, Managers and Admins can tick it" : facts;
     }
 
     private static string TaskCount(Checklist checklist) =>

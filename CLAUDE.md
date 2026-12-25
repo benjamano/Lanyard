@@ -37,9 +37,23 @@ See `src/Lanyard.Server/LanyardServices/Services/Playlists/PlaylistService.cs` f
 
 Chain on every query whose results won't be updated within the same `DbContext` scope (the default for all reads) — skips EF Core's change-tracking snapshot, which is pure overhead for read-only queries.
 
-### `.TagWithCallSite()`
+### `.TagWith("...")` and `.TagWithCallSite()`
 
-Chain alongside `.AsNoTracking()` on any meaningful read query. Embeds the calling file/line as a SQL comment, so a slow query in `pg_stat_statements` or server logs traces straight back to the code that issued it.
+Every EF query — reads, counts, `ExecuteUpdateAsync`/`ExecuteDeleteAsync` — carries `.TagWith("...")` with one short line saying what the query does (and what for, when that isn't obvious), followed by `.TagWithCallSite()`. Both become SQL comments: the tag explains a slow query in `pg_stat_statements`, server logs or traces, and the call site points at the file/line that issued it.
+
+```csharp
+await ctx.Shifts
+    .AsNoTracking()
+    .TagWith("Published shifts for one location in a date range, for the rota grid")
+    .TagWithCallSite()
+    .Where(...)
+    .ToListAsync(ct);
+```
+
+- The tag is a constant string literal: no interpolation, ids or personal data.
+- A query built in a local (`var q = ctx.X.TagWith(...)...; q = q.Where(...)`) is tagged where the local is first assigned; a helper returning `IQueryable` is tagged inside the helper.
+- `DbSet.Find`/`FindAsync` can't be tagged — use `.TagWith(...).FirstOrDefaultAsync(x => x.Id == id)`.
+- `QueryTagCoverageTests` (Roslyn scan of the server projects and `.razor` `@code` blocks) fails for any untagged query.
 
 ### `IDbContextFactory<ApplicationDbContext>`
 
@@ -114,6 +128,11 @@ Inline-only screenshots are not enough. An image attached in chat lives solely i
 
 If the PR adds or changes UI, it also needs a **narrated walkthrough video**: a recording with a voice-over and subtitles that explains the feature and goes through the steps to use it. Make it with the `walkthrough-video` skill and publish it through the same manifest as the screenshots.
 
+### Virtual kiosk — add or update a scenario whenever a kiosk change isn't covered
+CI's "Virtual kiosk" check runs the real kiosk app on a Windows PC against the branch's own server and judges it by what its screen shows and what its speakers play. When a change alters what a kiosk shows, plays or does (the kiosk app in `src/Lanyard.Client`, its Watchdog, pairing, shows, music, offline mode, restarts, or the server code that drives a kiosk) and no scenario already checks it, add one under `src/Lanyard.Tests/VirtualKiosk/` or extend the closest one, in the same piece of work. Don't wait to be asked. See it fail once with your change taken out, so you know it checks something.
+
+The scenarios skip themselves anywhere but a Windows PC set up for them, so a passing `dotnet test` doesn't mean they ran. The proof is the "Virtual kiosk" check on the PR and the comment with pictures it leaves there. It isn't a required check, so a red one doesn't block merging: wait for it, read the comment, and fix what's red before calling the work done. Write "not tried on a real kiosk" in a PR only for what the virtual kiosk can't see. That list, and how to write a scenario, are in the `virtual-kiosk` skill.
+
 ### Merge authority -- dev yes, main never
 The installed Claude GitHub App (triggered by an `@claude` mention on a PR/issue comment) is allowed to merge a pull request into `dev` on its own, but ONLY once the required CI checks (`build-and-test`, `docker-build`) are passing -- that's enforced by a separate ruleset ("Dev Requires CI To Pass") the App has no bypass on, so it cannot merge a red PR regardless of what it believes about the change.
 
@@ -128,4 +147,4 @@ Every `@page` needs `@attribute [Authorize]`/`[Authorize(Roles = "...")]` or `@a
 
 ## Deep-Dive Skills
 
-Topic deep-dives (DMX, automation, dashboards, routes, charts, Fluent UI, testing, client release, help pages) live in `.claude/skills/` and load on demand — check the skill list before touching those areas.
+Topic deep-dives (DMX, automation, dashboards, routes, charts, Fluent UI, testing, the virtual kiosk, client release, help pages) live in `.claude/skills/` and load on demand — check the skill list before touching those areas.

@@ -49,8 +49,20 @@
     stroke-width: 0.4;
 }
 
+/* With no artwork the paper is blank, so it doesn't need the height. */
+.tpl-drawing-blank { position: relative; }
+
+.tpl-drawing-blank .tpl-svg { max-height: 320px; }
+
+/* The paper is white in both themes, so the text is a fixed grey that reads on it. */
 .tpl-placeholder {
-    fill: #8a8a8a;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 13px;
+    white-space: nowrap;
+    color: #5f5f5f;
 }
 
 .tpl-box {
@@ -186,7 +198,7 @@
         grid-template-columns: 1fr;
     }
 
-    .tpl-drawing {
+    .tpl-drawing:not(.tpl-drawing-blank) {
         position: static;
     }
 
@@ -194,7 +206,57 @@
         max-height: 420px;
     }
 
+    .tpl-drawing-blank .tpl-svg {
+        max-height: 240px;
+    }
+
     .tpl-quad {
         grid-template-columns: 1fr 1fr;
     }
+}
+
+/* Preview look: Lanyard surfaces, one title style, and boxes in the company colour
+   in place of Fluent blue. The selected box keeps a solid outline so it never relies on colour. */
+.tpl-new {
+    padding: 20px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+.tpl-new .tpl-heading h2 {
+    margin: 0;
+    font-size: var(--ly-text-md);
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+.tpl-new .tpl-drawing {
+    background: var(--ly-surface-sunken);
+    border-radius: var(--ly-r-md);
+}
+
+.tpl-new .tpl-paper {
+    stroke: var(--ly-border-strong);
+}
+
+/* The paper is white in both themes, so the boxes use the accent as it reads on a light surface. */
+.tpl-new {
+    --tpl-ink: var(--ly-accent-on-light, color-mix(in oklab, var(--ly-accent) 92%, black));
+}
+
+.tpl-new .tpl-box rect {
+    fill: color-mix(in oklab, var(--tpl-ink) 14%, transparent);
+    stroke: var(--tpl-ink);
+}
+
+.tpl-new .tpl-box text {
+    fill: var(--tpl-ink);
+}
+
+.tpl-new .tpl-box-selected rect {
+    fill: color-mix(in oklab, var(--tpl-ink) 30%, transparent);
+    stroke: var(--tpl-ink);
+    stroke-width: 0.9;
 }

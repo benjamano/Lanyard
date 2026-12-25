@@ -93,6 +93,7 @@ public class ComplianceAlertSweepHostedService(
 
         List<int> companies = await ctx.Companies
             .AsNoTracking()
+            .TagWith("Active non-demo companies, for the compliance alert sweep")
             .TagWithCallSite()
             .Where(x => x.IsActive && !x.IsDemo)
             .Select(x => x.Id)
@@ -158,6 +159,7 @@ public class ComplianceAlertSweepHostedService(
                 orderby membership.CreateDate, membership.Id
                 select new { membership.UserId, location.CompanyId, membership.LocationId })
             .AsNoTracking()
+            .TagWith("Active-location memberships, earliest first, to pick each person's home location")
             .TagWithCallSite()
             .ToListAsync(cancellationToken);
 
@@ -181,6 +183,7 @@ public class ComplianceAlertSweepHostedService(
 
         var overdue = await ctx.CourseAssignments
             .AsNoTracking()
+            .TagWith("Overdue training assignments in the given companies, for training overdue alerts")
             .TagWithCallSite()
             .Where(x => x.IsActive
                 && x.CompletedDate == null
@@ -225,6 +228,7 @@ public class ComplianceAlertSweepHostedService(
 
         var due = await ctx.StaffDocuments
             .AsNoTracking()
+            .TagWith("Staff documents with an expiry date in the given companies, for expiry alerts")
             .TagWithCallSite()
             .Where(x => x.IsActive
                 && x.ExpiryDate != null
@@ -264,6 +268,7 @@ public class ComplianceAlertSweepHostedService(
     {
         List<OperationsAlert> open = await ctx.OperationsAlerts
             .AsNoTracking()
+            .TagWith("Unresolved training and staff document alerts, to reconcile with this sweep")
             .TagWithCallSite()
             .Where(x => x.Status != OperationsAlertStatus.Resolved
                 && (x.Type == OperationsAlertType.TrainingOverdue
@@ -311,7 +316,7 @@ public class ComplianceAlertSweepHostedService(
             }
 
             string? locationName = group.Key.LocationId is int locationId
-                ? await ctx.Locations.AsNoTracking().TagWithCallSite().Where(x => x.Id == locationId).Select(x => x.Name).FirstOrDefaultAsync(cancellationToken)
+                ? await ctx.Locations.AsNoTracking().TagWith("Name of the location an alert group is for, for the notification text").TagWithCallSite().Where(x => x.Id == locationId).Select(x => x.Name).FirstOrDefaultAsync(cancellationToken)
                 : null;
 
             List<Wanted> alerts = [.. group];
@@ -326,7 +331,7 @@ public class ComplianceAlertSweepHostedService(
             {
                 title = first.Title;
                 detail = first.Detail;
-                subjectName = (await ctx.Users.AsNoTracking().TagWithCallSite().FirstOrDefaultAsync(x => x.Id == first.UserId, cancellationToken))?.GetName().Trim();
+                subjectName = (await ctx.Users.AsNoTracking().TagWith("Name of the person a single alert is about, for the notification text").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == first.UserId, cancellationToken))?.GetName().Trim();
             }
             else
             {

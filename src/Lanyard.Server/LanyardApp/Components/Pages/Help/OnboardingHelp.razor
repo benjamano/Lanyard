@@ -6,10 +6,10 @@
 @using Lanyard.App.Components.Help.Onboarding
 
 <HelpPage AreaKey="@HelpRegistry.Onboarding">
-    <FluentTab Id="help-welcome" Header="Welcome Email" IconStart="@(new Icons.Regular.Size16.Mail())">
+    <LySection Id="help-welcome" Label="Welcome email" Icon="@(new Icons.Regular.Size16.Mail())">
         <WelcomeEmailHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-documents" Header="Staff Documents" IconStart="@(new Icons.Regular.Size16.DocumentBulletList())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-documents" Label="Staff documents" Icon="@(new Icons.Regular.Size16.DocumentBulletList())" Deferred="true">
         <StaffDocumentsHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

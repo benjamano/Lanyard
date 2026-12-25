@@ -10,7 +10,7 @@
         <FluentDataGrid Items="@_sortedAttempts.AsQueryable()"
                         GridTemplateColumns="1fr 1fr 1fr 1fr" RowSize="@DataGridRowSize.Small">
             <ChildContent>
-                <PropertyColumn Property="@(x => x.AttemptNumber)" Title="Attempt #" />
+                <PropertyColumn Property="@(x => x.AttemptNumber)" Title="Attempt" />
                 <PropertyColumn Property="@(x => x.SubmittedDate.ToString("d MMM yyyy HH:mm"))" Title="Submitted" />
                 <PropertyColumn Property="@(x => $"{x.ScorePercent}%")" Title="Score" />
                 <TemplateColumn Title="Result">

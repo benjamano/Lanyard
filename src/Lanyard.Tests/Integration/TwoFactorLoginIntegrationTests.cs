@@ -135,4 +135,155 @@ public class TwoFactorLoginIntegrationTests
         HttpResponseMessage pageResponse = await client.GetAsync("/manage/dashboards");
         Assert.AreEqual(HttpStatusCode.OK, pageResponse.StatusCode);
     }
+
+    // The phone app draws its own version of the step, under the company's band. It must post the same
+    // fields to the same endpoint as the browser's page, which the sign-in test above covers.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task VerifyPage_InTheApp_IsUnderTheCompanysBand_AndPostsTheSameFields(bool inApp)
+    {
+        await EnableEmailTwoFactorForSeedAdminAsync();
+
+        HttpClient client = _factory.CreateClient();
+
+        if (inApp)
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148 LanyardApp");
+        }
+
+        HttpResponseMessage response = await client.PostAsync("/api/auth/login-form", new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["username"] = "admin",
+                ["password"] = CustomWebApplicationFactory.SeedAdminPassword,
+                ["locationId"] = ApplicationDbContext.SeedIpswichLocationId.ToString(),
+                ["company"] = "1"
+            }));
+
+        string html = await response.Content.ReadAsStringAsync();
+
+        StringAssert.Contains(html, "Verify your identity");
+        StringAssert.Contains(html, "action=\"/api/auth/verify-2fa-form\"");
+        StringAssert.Contains(html, "name=\"provider\"");
+        StringAssert.Contains(html, "name=\"code\"");
+        StringAssert.Contains(html, "name=\"rememberMachine\"");
+        Assert.AreEqual(inApp, html.Contains("Back to sign in", StringComparison.Ordinal));
+        Assert.AreEqual(inApp, html.Contains("app-band-name", StringComparison.Ordinal));
+    }
+    private const string AppUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148 LanyardApp";
+
+    // Signed in as far as the code, on an account with both an authenticator app and emailed codes.
+    private async Task<HttpClient> CreateClientAtTheCodeStepAsync(bool inApp)
+    {
+        UserProfile admin = await EnableEmailTwoFactorForSeedAdminAsync();
+
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            UserManager<UserProfile> userManager = scope.ServiceProvider.GetRequiredService<UserManager<UserProfile>>();
+            await userManager.ResetAuthenticatorKeyAsync((await userManager.FindByIdAsync(admin.Id))!);
+        }
+
+        HttpClient client = _factory.CreateClient();
+
+        if (inApp)
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", AppUserAgent);
+        }
+
+        await client.PostAsync("/api/auth/login-form", new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["username"] = "admin",
+                ["password"] = CustomWebApplicationFactory.SeedAdminPassword,
+                ["locationId"] = ApplicationDbContext.SeedIpswichLocationId.ToString(),
+                ["company"] = "1"
+            }));
+
+        return client;
+    }
+
+    private static string CodeFormProvider(string html) =>
+        System.Text.RegularExpressions.Regex.Match(html, "name=\"provider\" value=\"([^\"]*)\"").Groups[1].Value;
+
+    // Otherwise the page came back on the authenticator app, and the right emailed code typed next
+    // was checked as an authenticator code and refused.
+    [TestMethod]
+    [DataRow("Authenticator", true)]
+    [DataRow("Email", true)]
+    [DataRow("RecoveryCode", true)]
+    [DataRow("Authenticator", false)]
+    [DataRow("Email", false)]
+    [DataRow("RecoveryCode", false)]
+    public async Task WrongCode_ComesBackToTheSameKindOfCode_WithTheSameMessage(string provider, bool inApp)
+    {
+        HttpClient client = await CreateClientAtTheCodeStepAsync(inApp);
+
+        HttpResponseMessage response = await client.PostAsync("/api/auth/verify-2fa-form", new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["code"] = "000000",
+                ["provider"] = provider,
+                ["locationId"] = ApplicationDbContext.SeedIpswichLocationId.ToString(),
+                ["company"] = "1"
+            }));
+
+        string html = await response.Content.ReadAsStringAsync();
+
+        Assert.AreEqual(provider, CodeFormProvider(html));
+        StringAssert.Contains(html, "Invalid or expired code.");
+    }
+
+    [TestMethod]
+    public async Task VerifyPage_WithAKindOfCodeItDoesNotKnow_IgnoresIt()
+    {
+        HttpClient client = await CreateClientAtTheCodeStepAsync(inApp: true);
+
+        string html = await client.GetStringAsync("/login/verify-2fa?locationId=1&company=1&way=zz-made-up");
+
+        Assert.AreEqual("Authenticator", CodeFormProvider(html));
+        Assert.IsFalse(html.Contains("zz-made-up", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow("", true)]
+    [DataRow("&way=RecoveryCode", false)]
+    [DataRow("&way=Authenticator", false)]
+    public async Task VerifyPage_SaysTheCodeWasSent_OnlyWhereItIsTyped(string way, bool shown)
+    {
+        foreach (bool inApp in new[] { true, false })
+        {
+            HttpClient client = await CreateClientAtTheCodeStepAsync(inApp);
+
+            string html = await client.GetStringAsync($"/login/verify-2fa?locationId=1&company=1&sent=true{way}");
+
+            Assert.AreEqual(shown, html.Contains("A code has been sent to your email.", StringComparison.Ordinal), $"In the app: {inApp}");
+        }
+    }
+
+    // The sign-in page reads the request to know it's in the app, so going back has to be a request:
+    // target="_top" is what keeps Blazor's router from handling the link in the page.
+    [TestMethod]
+    public async Task VerifyPage_InTheApp_GoesBackWithAFullPageLoad()
+    {
+        HttpClient client = await CreateClientAtTheCodeStepAsync(inApp: true);
+
+        string html = await client.GetStringAsync("/login/verify-2fa?locationId=1&company=1");
+
+        StringAssert.Matches(html, new System.Text.RegularExpressions.Regex("<a [^>]*class=\"app-back\"[^>]*target=\"_top\""));
+    }
+
+    [TestMethod]
+    public async Task VerifyPage_InTheApp_IsInTheChosenLocationsBranding()
+    {
+        HttpClient client = await CreateClientAtTheCodeStepAsync(inApp: true);
+
+        string withCompany = await client.GetStringAsync($"/login/verify-2fa?locationId={ApplicationDbContext.SeedIpswichLocationId}&company=1");
+        string withoutCompany = await client.GetStringAsync($"/login/verify-2fa?locationId={ApplicationDbContext.SeedIpswichLocationId}");
+
+        static string Band(string html) => System.Text.RegularExpressions.Regex.Match(html, "app-band-name[^>]*>([^<]*)<").Groups[1].Value;
+
+        Assert.AreNotEqual("Sign in", Band(withCompany));
+        Assert.AreEqual(Band(withCompany), Band(withoutCompany));
+    }
 }

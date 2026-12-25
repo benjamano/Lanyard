@@ -12,6 +12,79 @@
 
 <PageTitle>Holidays</PageTitle>
 
+@if (Look.IsNew)
+{
+<div class="rh-new">
+    <LyPageHeader>
+        <Title>Holidays</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" />
+            <LyButton Icon="calendar-check" Disabled="@(holidays is null || isBusy)" OnClick="@AddBankHolidaysAsync">Add bank holidays</LyButton>
+            <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@(holidays is null)" OnClick="@(() => OpenDialogAsync(null))">Add holiday</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <div class="rh-filterbar">
+        @if (locationOptions.Count > 1)
+        {
+            <div class="location-select">
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              AriaLabel="Location" Title="Location" Width="100%" />
+            </div>
+        }
+        <FluentCheckbox Label="Show past" Value="@showPast" ValueChanged="@OnShowPastChanged" />
+    </div>
+
+    @if (loadError is not null)
+    {
+        <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+    }
+    else if (holidays is null)
+    {
+        <LySkeleton Card="true" />
+    }
+    else if (holidays.Count == 0)
+    {
+        <LyCard>
+            <LyEmptyState Icon="calendar-range" Title="@($"No holidays {(showPast ? "yet" : "coming up")}")">
+                <Actions>
+                    <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@(() => OpenDialogAsync(null))">Add holiday</LyButton>
+                </Actions>
+            </LyEmptyState>
+        </LyCard>
+    }
+    else
+    {
+        <LyCard Flush="true">
+            <ul class="ly-list" aria-label="Holidays" data-ly-flow>
+                @foreach (RotaHoliday holiday in holidays)
+                {
+                    RotaHoliday current = holiday;
+                    <li @key="current.Id" class="ly-list-row rh-row @(current.EndDate < today ? "is-past" : null)">
+                        <span class="ly-list-main">
+                            <span class="rh-title">
+                                <span class="rh-name">@current.Name</span>
+                                <LyBadge Tone="@BadgeFor(current.Kind).ToLyTone()" Dot="true">@current.Kind.Label()</LyBadge>
+                            </span>
+                            <span class="rh-dates">@DatesLabel(current)</span>
+                            <span class="ly-list-meta rh-wrap">@RotaHolidayRules.Effect(current)</span>
+                        </span>
+                        <span class="rh-actions">
+                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {current.Name}")" Title="Edit"
+                                      Disabled="@isBusy" OnClick="@(() => OpenDialogAsync(current))" />
+                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Remove {current.Name}")" Title="Remove"
+                                      Disabled="@isBusy" OnClick="@(() => RemoveAsync(current))" />
+                        </span>
+                    </li>
+                }
+            </ul>
+        </LyCard>
+    }
+</div>
+}
+else
+{
 <div class="rota-holidays">
     <div class="holidays-header">
         <div class="holidays-heading">
@@ -61,7 +134,7 @@
                 <FluentText Weight="TextWeight.Semibold">No holidays @(showPast ? "yet" : "coming up")</FluentText>
                 <FluentText>
                     Add your school's term breaks as school holidays, then set any shift templates that only run in the
-                    holidays (or only in term time) on Shift Templates. <strong>Add bank holidays</strong> fills in England and
+                    holidays (or only in term time) on Shift templates. <strong>Add bank holidays</strong> fills in England and
                     Wales bank holidays for you to check.
                 </FluentText>
             </FluentStack>
@@ -93,8 +166,11 @@
         </div>
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private record LocationOption(int Id, string Name);
 
     [SupplyParameterFromQuery(Name = "location")]
@@ -174,7 +250,9 @@
         }
 
         loadError = null;
-        holidays = result.Data;
+
+        // A holiday waiting out its Undo toast is as good as removed.
+        holidays = result.Data.Where(x => !_undoService.IsHeld(UndoKey.For<RotaHoliday>(x.Id))).ToList();
     }
 
     private async Task OnLocationChanged(string? value)
@@ -201,6 +279,9 @@
             return;
         }
 
+        // A holiday that's on its way out would still count as there for the one about to be saved.
+        await _undoService.FlushAsync();
+
         DialogResult result = await _dialogService.ShowDialogAsync<AddEditRotaHolidayDialog>(options =>
         {
             options.Width = "480px";
@@ -224,6 +305,8 @@
             return;
         }
 
+        await _undoService.FlushAsync();
+
         DateOnly until = new(today.Year + 1, 12, 31);
 
         Result<List<RotaHoliday>> missing = await _holidayService.GetMissingBankHolidaysAsync(scope, location, today, until);
@@ -240,7 +323,8 @@
             return;
         }
 
-        string list = string.Join(", ", missing.Data.Select(x => $"{x.StartDate.ToString("d MMM yyyy", RotaFormat.Uk)} ({x.Name})"));
+        // One date per line: ConfirmationDialog keeps the line breaks in its message.
+        string list = string.Join("\n", missing.Data.Select(x => $"{x.StartDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)}, {x.Name}"));
 
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
@@ -248,10 +332,8 @@
             options.Width = "520px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Add {missing.Data.Count} England and Wales bank {(missing.Data.Count == 1 ? "holiday" : "holidays")}, each staffed like a Sunday? {list}. "
-                + "Check them against gov.uk: extra one-off bank holidays aren't included. You can change any of them afterwards, "
-                + "for example to mark Christmas Day as closed.");
-            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Add them");
+                $"Add {missing.Data.Count} England and Wales bank {(missing.Data.Count == 1 ? "holiday" : "holidays")}, staffed like a Sunday?\n\n{list}");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Add holidays");
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -263,7 +345,7 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -288,14 +370,21 @@
             return;
         }
 
+        if (_undoService.IsAvailable)
+        {
+            await RemoveWithUndoAsync(scope, holiday);
+            return;
+        }
+
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Remove holiday";
             options.Width = "460px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Remove {holiday.Name}? Auto-build will treat {(holiday.Days == 1 ? "that day" : "those days")} as ordinary days. Shifts already on the rota stay as they are.");
+                $"Remove “{holiday.Name}”? Auto-build will treat {(holiday.Days == 1 ? "that day" : "those days")} as ordinary days. Shifts already on the rota stay as they are.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Remove");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Cancelled || confirm.Value is not true)
@@ -307,7 +396,7 @@
 
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
-            _toastService.ShowError("Couldn't confirm who you are - try reloading the page.");
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
             return;
         }
 
@@ -317,17 +406,44 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError(result.Error ?? $"Couldn't remove {holiday.Name}.");
+            _toastService.ShowError(result.Error ?? $"Couldn't remove “{holiday.Name}”.");
             return;
         }
 
-        _toastService.ShowSuccess($"{holiday.Name} removed.");
+        _toastService.ShowSuccess($"Removed “{holiday.Name}”.");
         await LoadAsync();
+    }
+
+    // The preview look doesn't ask first: the holiday leaves the list at once, and is removed when
+    // the Undo toast goes. Auto-build counts it until then.
+    private async Task RemoveWithUndoAsync(LocationScope removeScope, RotaHoliday holiday)
+    {
+        Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+        if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
+        {
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
+            return;
+        }
+
+        string removedBy = actingUser.Data;
+
+        if (!_undoService.Hold(
+            $"Removed “{holiday.Name}”",
+            UndoKey.For<RotaHoliday>(holiday.Id),
+            () => _holidayService.RemoveHolidayAsync(removeScope, holiday.Id, removedBy),
+            $"Couldn't remove “{holiday.Name}”",
+            EventCallback.Factory.Create(this, LoadAsync)))
+        {
+            return;
+        }
+
+        holidays?.Remove(holiday);
     }
 
     private static string DatesLabel(RotaHoliday holiday) => holiday.StartDate == holiday.EndDate
         ? holiday.StartDate.ToString("dddd d MMMM yyyy", RotaFormat.Uk)
-        : $"{holiday.StartDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)} to {holiday.EndDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)} · {holiday.Days} days";
+        : $"{holiday.StartDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)} to {holiday.EndDate.ToString("ddd d MMM yyyy", RotaFormat.Uk)}, {holiday.Days} days";
 
     private static string KindClass(RotaHolidayKind kind) => kind switch
     {

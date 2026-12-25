@@ -64,3 +64,27 @@
         display: none;
     }
 }
+
+/* Preview look (Lanyard UI): one rounded panel, the inbox on a quieter surface beside it. */
+html[data-look="new"] .chat-page {
+    grid-template-columns: minmax(280px, 340px) 1fr;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .chat-inbox {
+    border-right-color: var(--ly-border);
+}
+
+html[data-look="new"] .chat-placeholder {
+    background: var(--ly-surface-2);
+}
+
+@media (max-width: 767.98px) {
+    html[data-look="new"] .chat-page {
+        grid-template-columns: minmax(0, 1fr);
+        border: 0;
+        border-radius: 0;
+    }
+}

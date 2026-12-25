@@ -4,10 +4,141 @@
 
 @inject ISchedulingSettingsService _schedulingSettingsService
 
+@if (Look.IsNew)
+{
+    @if (settings is null)
+    {
+        <LySkeleton Shape="LySkeletonShape.Fields" Count="5" Card="true" />
+    }
+    else if (loadFailed)
+    {
+        <LyAlert Tone="LyTone.Danger" Title="Couldn't load the rota settings">
+            Nothing has been changed. Try again in a moment.
+            <div class="ly-settings-alert-actions">
+                <LyButton Size="LySize.Small" Icon="refresh-cw" OnClick="@LoadAsync">Reload</LyButton>
+            </div>
+        </LyAlert>
+    }
+    else
+    {
+        <LySettingsSection Title="Holiday year">
+            <ChildContent>
+                <div class="ly-settings-fields">
+                    <div class="ly-settings-field">
+                        <FluentSelect TOption="MonthOption" TValue="string" Items="@months" OptionText="@(x => x.Name)"
+                                      OptionValue="@(x => x.Number.ToString())" @bind-Value="financialYearStartMonth"
+                                      Label="Starts in" Width="100%" />
+                    </div>
+                    <div class="ly-settings-field">
+                        <FluentNumberInput TValue="int" Label="Day of the month" @bind-Value="financialYearStartDay" Width="100%" />
+                    </div>
+                    <div class="ly-settings-field">
+                        <FluentNumberInput TValue="double" Label="Hours in a working day" @bind-Value="hoursPerDay" Width="100%" />
+                    </div>
+                </div>
+            </ChildContent>
+        </LySettingsSection>
+
+        <LySettingsSection Title="Clocking in">
+            <ChildContent>
+                <div class="ly-settings-fields">
+                    <div class="ly-settings-field">
+                        <FluentNumberInput TValue="int" Label="Clock-in window (minutes)" @bind-Value="clockInWindowMinutes" Width="100%" />
+                    </div>
+                    <div class="ly-settings-field">
+                        <FluentNumberInput TValue="int" Label="Missed clock-in alert after (minutes)" @bind-Value="missedClockInAlertMinutes" Width="100%" />
+                    </div>
+                </div>
+            </ChildContent>
+        </LySettingsSection>
+
+        <LySettingsSection Title="Shift reminders">
+            <ChildContent>
+                <div class="ly-settings-fields">
+                    <div class="ly-settings-field ly-settings-wide">
+                        <FluentSwitch @bind-Value="sendShiftReminders" Label="Email staff a reminder before each shift" />
+                    </div>
+                    <div class="ly-settings-field">
+                        <FluentNumberInput TValue="int" Label="Lead time (hours)" @bind-Value="shiftReminderLeadHours" Width="100%"
+                                           Disabled="@(!sendShiftReminders)" />
+                    </div>
+                </div>
+            </ChildContent>
+        </LySettingsSection>
+
+        <LySettingsSection Title="Staff under 18">
+            <ChildContent>
+                <div class="ly-settings-fields">
+                    <div class="ly-settings-field">
+                        <FluentSelect TOption="ChoiceOption<YoungWorkerNightWindow>" TValue="string" Items="@nightWindowOptions" OptionText="@(x => x.Name)"
+                                      OptionValue="@(x => ((int)x.Value).ToString())" @bind-Value="nightWindow"
+                                      Label="Night hours they can't work" Width="100%" />
+                    </div>
+                </div>
+            </ChildContent>
+        </LySettingsSection>
+
+        <LySettingsSection Title="Payroll export">
+            <ChildContent>
+                <div class="ly-settings-fields">
+                    <div class="ly-settings-field">
+                        <FluentSelect TOption="ChoiceOption<PayPeriodFrequency>" TValue="string" Items="@payPeriodOptions" OptionText="@(x => x.Name)"
+                                      OptionValue="@(x => ((int)x.Value).ToString())" @bind-Value="payPeriod"
+                                      Label="Pay period" Width="100%" />
+                    </div>
+
+                    @if (SelectedPayPeriod == PayPeriodFrequency.Monthly)
+                    {
+                        <div class="ly-settings-field">
+                            <FluentNumberInput TValue="int" Label="Period starts on day" @bind-Value="payPeriodStartDay" Width="100%" />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="ly-settings-field">
+                            <FluentDatePicker TValue="DateTime?" @bind-Value="payPeriodAnchor" Label="First day of any pay period" Culture="@RotaFormat.Uk" Width="100%" />
+                        </div>
+                    }
+
+                    <div class="ly-settings-field">
+                        <FluentSelect TOption="ChoiceOption<BreakDeductionRule>" TValue="string" Items="@breakRuleOptions" OptionText="@(x => x.Name)"
+                                      OptionValue="@(x => ((int)x.Value).ToString())" @bind-Value="breakRule"
+                                      Label="Breaks in the payroll export" Width="100%" />
+                    </div>
+
+                    @if (SelectedBreakRule == BreakDeductionRule.FixedOverThreshold)
+                    {
+                        <div class="ly-settings-field">
+                            <FluentNumberInput TValue="int" Label="Minutes to take off" @bind-Value="breakMinutes" Width="100%" />
+                        </div>
+                        <div class="ly-settings-field">
+                            <FluentNumberInput TValue="double" Label="On any day over (hours)" @bind-Value="breakAfterHours" Width="100%" />
+                        </div>
+                    }
+                </div>
+
+                @if (PeriodExample is string newExample)
+                {
+                    <p class="ly-settings-note">@newExample</p>
+                }
+            </ChildContent>
+        </LySettingsSection>
+
+        <LySettingsSection Title="Default contract requirements">
+            <ChildContent>
+                <ContractRequirementEditor CompanyId="@CompanyId" />
+            </ChildContent>
+        </LySettingsSection>
+
+        <LySaveBar Dirty="@IsDirty" Saving="@isSaving" OnSave="@SaveAsync" OnDiscard="@Discard" SaveLabel="Save settings" />
+    }
+}
+else
+{
 <div class="scheduling-settings">
     <FluentCard Height="auto" Class="mt-2">
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Rota Settings</FluentText>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Rota settings</FluentText>
 
             @if (settings is null)
             {
@@ -23,28 +154,23 @@
                         <FluentSelect TOption="MonthOption" TValue="string" Items="@months" OptionText="@(x => x.Name)"
                                       OptionValue="@(x => x.Number.ToString())" @bind-Value="financialYearStartMonth"
                                       Label="Holiday year starts in" Width="100%" />
-                        <div class="settings-hint">Time-off allowances reset on this date. The UK tax year starts on 6 April.</div>
                     </div>
                     <div class="settings-field">
                         <FluentNumberInput TValue="int" Label="Day of the month" @bind-Value="financialYearStartDay" Width="100%" />
                     </div>
                     <div class="settings-field">
                         <FluentNumberInput TValue="double" Label="Hours in a working day" @bind-Value="hoursPerDay" Width="100%" />
-                        <div class="settings-hint">Used to show holiday allowances in days as well as hours.</div>
                     </div>
                     <div class="settings-field">
                         <FluentNumberInput TValue="int" Label="Clock-in window (minutes)" @bind-Value="clockInWindowMinutes" Width="100%" />
-                        <div class="settings-hint">How long before a shift starts, and after it ends, staff can clock in for it on a terminal.</div>
                     </div>
                     <div class="settings-field">
                         <FluentNumberInput TValue="int" Label="Missed clock-in alert after (minutes)" @bind-Value="missedClockInAlertMinutes" Width="100%" />
-                        <div class="settings-hint">How long after a published shift starts, with nobody clocked in, before it shows on Operations Alerts and managers are told. 0 turns these alerts off.</div>
                     </div>
                     <div class="settings-field">
                         <FluentSwitch @bind-Value="sendShiftReminders" Label="Email staff a reminder before each shift" />
                         <FluentNumberInput TValue="int" Label="Shift reminder lead time (hours)" @bind-Value="shiftReminderLeadHours" Width="100%"
                                            Disabled="@(!sendShiftReminders)" />
-                        <div class="settings-hint">How far ahead of a shift the reminder goes out. A shift published inside that time isn't reminded again, since the rota email has just told them.</div>
                     </div>
                 </div>
 
@@ -52,7 +178,6 @@
 
                 <div class="settings-section">
                     <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Staff under 18</FluentText>
-                    <div class="settings-hint">Young workers can't work at night. Mark who is under 18 on each person's Rota tab under Manage &gt; Users.</div>
                 </div>
 
                 <div class="settings-fields">
@@ -60,14 +185,12 @@
                         <FluentSelect TOption="ChoiceOption<YoungWorkerNightWindow>" TValue="string" Items="@nightWindowOptions" OptionText="@(x => x.Name)"
                                       OptionValue="@(x => ((int)x.Value).ToString())" @bind-Value="nightWindow"
                                       Label="Night hours they can't work" Width="100%" />
-                        <div class="settings-hint">The law says 22:00 to 06:00 unless their contract says 23:00 to 07:00. Midnight to 04:00 is never allowed.</div>
                     </div>
                 </div>
                 <FluentDivider Class="my-3" />
 
                 <div class="settings-section">
                     <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Payroll export</FluentText>
-                    <div class="settings-hint">Used by Export on the Timesheets page: the one-click pay period dates, and whether breaks are taken off paid time.</div>
                 </div>
 
                 <div class="settings-fields">
@@ -81,14 +204,12 @@
                     {
                         <div class="settings-field">
                             <FluentNumberInput TValue="int" Label="Period starts on day" @bind-Value="payPeriodStartDay" Width="100%" />
-                            <div class="settings-hint">1 is a calendar month. 26 runs from the 26th to the 25th. Up to 28, so every month has it.</div>
                         </div>
                     }
                     else
                     {
                         <div class="settings-field">
                             <FluentDatePicker TValue="DateTime?" @bind-Value="payPeriodAnchor" Label="First day of any pay period" Culture="@RotaFormat.Uk" Width="100%" />
-                            <div class="settings-hint">Any past or future period works - Lanyard counts the periods from it.</div>
                         </div>
                     }
 
@@ -96,7 +217,6 @@
                         <FluentSelect TOption="ChoiceOption<BreakDeductionRule>" TValue="string" Items="@breakRuleOptions" OptionText="@(x => x.Name)"
                                       OptionValue="@(x => ((int)x.Value).ToString())" @bind-Value="breakRule"
                                       Label="Breaks in the payroll export" Width="100%" />
-                        <div class="settings-hint">Clocked hours on the timesheet never change. The export shows clocked and paid time side by side.</div>
                     </div>
 
                     @if (SelectedBreakRule == BreakDeductionRule.FixedOverThreshold)
@@ -106,7 +226,6 @@
                         </div>
                         <div class="settings-field">
                             <FluentNumberInput TValue="double" Label="On any day over (hours)" @bind-Value="breakAfterHours" Width="100%" />
-                            <div class="settings-hint">The UK legal minimum is a 20 minute break when working more than 6 hours.</div>
                         </div>
                     }
                 </div>
@@ -118,7 +237,7 @@
 
                 <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
                               Disabled="@isSaving" OnClick="@SaveAsync">
-                    @(isSaving ? "Saving..." : "Save Settings")
+                    @(isSaving ? "Saving..." : "Save settings")
                 </FluentButton>
             }
         </FluentStack>
@@ -128,10 +247,22 @@
         <ContractRequirementEditor CompanyId="@CompanyId" Title="Default contract requirements" />
     </FluentCard>
 </div>
+}
 
 @code {
     [Parameter, EditorRequired]
     public required int CompanyId { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // The preview look won't show the form over defaults it couldn't load: saving them would
+    // overwrite the company's real settings while the bar said everything was saved.
+    private bool loadFailed;
+
+    // What the form held when it was last loaded or saved, to tell whether anything has changed.
+    private string? savedSnapshot;
+
+    private bool IsDirty => settings is not null && savedSnapshot is not null && Snapshot() != savedSnapshot;
 
     private record MonthOption(int Number, string Name);
 
@@ -222,16 +353,36 @@
 
         Result<CompanySchedulingSettings> result = await _schedulingSettingsService.GetSettingsAsync(CompanyId);
 
-        if (!result.IsSuccess || result.Data is null)
+        loadFailed = !result.IsSuccess || result.Data is null;
+
+        if (loadFailed)
         {
-            _toastService.ShowError($"Failed to load rota settings: {result.Error}");
+            _toastService.ShowError($"Couldn't load rota settings: {result.Error}");
             settings = new CompanySchedulingSettings { CompanyId = CompanyId };
         }
         else
         {
-            settings = result.Data;
+            settings = result.Data!;
         }
 
+        Apply(settings);
+    }
+
+    private void Discard()
+    {
+        if (settings is not null)
+        {
+            Apply(settings);
+        }
+    }
+
+    private string Snapshot() => string.Join("|",
+        financialYearStartMonth, financialYearStartDay, hoursPerDay, shiftReminderLeadHours, sendShiftReminders,
+        clockInWindowMinutes, missedClockInAlertMinutes, payPeriod, payPeriodStartDay, payPeriodAnchor?.ToString("yyyy-MM-dd"),
+        breakRule, breakMinutes, breakAfterHours, nightWindow);
+
+    private void Apply(CompanySchedulingSettings settings)
+    {
         financialYearStartMonth = settings.FinancialYearStartMonth.ToString();
         financialYearStartDay = settings.FinancialYearStartDay;
         hoursPerDay = (double)settings.HoursPerDay;
@@ -246,6 +397,7 @@
         breakMinutes = settings.BreakDeductionMinutes;
         breakAfterHours = (double)settings.BreakDeductionAfterHours;
         nightWindow = ((int)settings.YoungWorkerNightWindow).ToString();
+        savedSnapshot = Snapshot();
     }
 
     private async Task SaveAsync()
@@ -257,7 +409,7 @@
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
             isSaving = false;
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
             return;
         }
 
@@ -286,7 +438,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to save rota settings: {result.Error}");
+            _toastService.ShowError($"Couldn't save rota settings: {result.Error}");
             return;
         }
 

@@ -497,6 +497,31 @@ public class AutomationRuleStatusWidget : DashboardWidget
     public Guid? AutomationRuleId { get; set; }
 }
 
+// The public screen in the arena: the live game, the winner when it ends, and the Hall of Fame until
+// the next one. Made to fill a TV on its own, though it fits a smaller space too.
+public class LaserArenaScreenWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public LaserArenaScreenWidget()
+    {
+        Type = WidgetType.LaserArenaScreen;
+
+        GridW = 12;
+        GridH = 6;
+
+        Period = HallOfFamePeriod.ThisWeek;
+        ShowParties = true;
+    }
+
+    public Guid? ClientId { get; set; }
+
+    // Which scores the Hall of Fame shows between games.
+    public HallOfFamePeriod Period { get; set; } = HallOfFamePeriod.ThisWeek;
+
+    // Today's parties still to come, by type, time and room.
+    public bool ShowParties { get; set; } = true;
+}
+
 // Leaderboard of the best results recorded by GameResultService over a rolling period. Unlike the
 // live scoreboard widget next door, this reads persisted history rather than the in-memory store,
 // so it survives a restart and can look further back than the current game.

@@ -1,0 +1,365 @@
+/* Company picker ---------------------------------------------------------------------------- */
+
+.company-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.company-picker-button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--ly-fast) var(--ly-ease), background-color var(--ly-fast) var(--ly-ease), transform var(--ly-fast) var(--ly-ease);
+}
+
+.company-picker-button:hover {
+    border-color: var(--ly-border-strong);
+    background: var(--ly-surface-2);
+}
+
+.company-picker-button:focus-visible {
+    outline: 2px solid var(--ly-accent);
+    outline-offset: 2px;
+}
+
+.company-picker-button:active {
+    transform: translateY(0.5px);
+}
+
+.company-picker-logo {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 4px;
+    border-radius: var(--ly-r-md);
+    border: 1px solid var(--ly-border);
+    background: #fff;
+}
+
+/* A company without a logo gets its initials on its own colour, the same tile the phone app shows. */
+.company-picker-initials {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--ly-r-md);
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    /* Gives a white (or, in dark mode, a black) company colour an edge */
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
+}
+
+.company-picker-logo img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.company-picker-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-weight: 560;
+}
+
+.company-picker ::deep .company-picker-chevron {
+    color: var(--ly-text-3);
+    transition: transform var(--ly-base) var(--ly-ease-out), color var(--ly-fast) var(--ly-ease);
+}
+
+.company-picker-button:hover ::deep .company-picker-chevron {
+    color: var(--ly-text);
+    transform: translateX(2px);
+}
+
+/* Sign-in form ---------------------------------------------------------------------------------- */
+
+.login-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    margin-bottom: 20px;
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    color: var(--ly-text-3);
+    text-decoration: none;
+}
+
+.login-back-link:hover {
+    color: var(--ly-text);
+}
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+::deep .login-alert {
+    margin-bottom: 20px;
+}
+
+.login-skeleton {
+    height: 56px;
+    border-radius: var(--ly-r-lg);
+}
+
+.login-form ::deep .login-submit {
+    margin-top: 6px;
+}
+
+.login-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.login-divider::before,
+.login-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--ly-border);
+}
+
+/* The tick is drawn in the colour meant for text on the company's, and the box has an edge, so a
+   white, pale or near-black company colour still shows a ticked box. */
+.login-form ::deep .ly-check input:checked {
+    display: grid;
+    place-items: center;
+    border-color: color-mix(in oklab, var(--ly-on-accent) 25%, var(--ly-accent));
+    background-image: none;
+}
+
+.login-form ::deep .ly-check input:checked::after {
+    content: '';
+    width: 12px;
+    height: 12px;
+    background: var(--ly-on-accent);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* A thumb's height for everything on the form, on a phone and in the app. 16px text stops an iPhone
+   zooming in on the field. */
+@media (max-width: 767.98px), (pointer: coarse) {
+    .login-form ::deep :is(.ly-input, .ly-select) {
+        height: 46px;
+        font-size: 16px;
+    }
+
+    .login-form ::deep .ly-check {
+        min-height: 44px;
+        margin-block: -8px;
+    }
+
+    .login-back-link {
+        min-height: 44px;
+        margin-block: -12px 8px;
+    }
+}
+
+/* The phone app's first run ------------------------------------------------------------------ */
+/* Only inside the iPhone and Android app (see IsApp): the companies, then sign-in in the company's
+   colour (--app-co, set inline so it's right before the theme applies). */
+
+.app-fr {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+.app-fr section {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    animation: app-in 280ms var(--ly-ease-out) both;
+}
+
+@keyframes app-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Choose your company */
+.app-picker {
+    padding: max(env(safe-area-inset-top), 20px) 20px max(env(safe-area-inset-bottom), 28px);
+}
+
+.app-wordmark {
+    margin-bottom: 28px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.2;
+}
+
+.app-title {
+    margin: 0 0 18px;
+    font-size: 28px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+}
+
+.app-sub {
+    margin: 0 0 18px;
+    color: var(--ly-text-2);
+}
+
+.app-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    margin-bottom: 14px;
+    padding: 0 12px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-3);
+}
+
+.app-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    font-size: 16px;
+}
+
+.app-companies {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.app-company {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.app-company:active {
+    background: var(--ly-surface-2);
+}
+
+.app-company:disabled {
+    cursor: default;
+}
+
+.app-co-logo {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    /* Gives a white (or, in dark mode, a black) company colour an edge */
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
+}
+
+.app-co-logo.has-image {
+    box-shadow: none;
+    padding: 6px;
+    border: 1px solid var(--ly-border);
+    background: #fff;
+}
+
+.app-co-logo img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.app-co-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.app-companies ::deep .app-co-chevron {
+    color: var(--ly-text-3);
+}
+
+/* The colour flood: a circle the size of the logo, placed over it and scaled up until it covers
+   the screen. Placed in its row, so it starts from the logo however far the list has scrolled. */
+.app-flood {
+    position: absolute;
+    top: calc(50% - 23px);
+    left: 12px;
+    z-index: 60;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    pointer-events: none;
+    transform: scale(0);
+}
+
+.app-company.is-flooding .app-flood {
+    transform: scale(40);
+    transition: transform 520ms cubic-bezier(0.6, 0, 0.2, 1);
+}
+
+/* Sign in, under the company's band (AppSignInBand) */
+.app-signin-body {
+    flex: 1;
+    padding: 24px 20px max(env(safe-area-inset-bottom), 28px);
+}
+
+/* The edge is the colour moved a little towards the text on it: it hardly shows on an ordinary
+   colour, and outlines a white or near-black one that would melt into the page. */
+.app-signin-body ::deep .login-submit {
+    background: var(--app-co);
+    border-color: color-mix(in oklab, var(--app-on-co, #fff) 18%, var(--app-co));
+    color: var(--app-on-co, #fff);
+}
+
+.app-fineprint {
+    margin: 18px 0 0;
+    color: var(--ly-text-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-fr section { animation: none; }
+    .app-company.is-flooding .app-flood { transition: none; transform: scale(40); }
+}
+
+/* A tablet: the same column, centred. */
+.app-picker, .app-signin-body { padding-inline: max(20px, calc((100% - 440px) / 2)); }

@@ -25,6 +25,8 @@
 @inject IHttpContextAccessor _httpContextAccessor
 @inject IDataProtectionProvider _dataProtectionProvider
 @inject PersistentComponentState _applicationState
+@inject IThemeService ThemeService
+@inject IJSRuntime JSRuntime
 
 <PageTitle>Clock in</PageTitle>
 
@@ -69,12 +71,15 @@
                             @foreach (TerminalRosterEntry person in roster)
                             {
                                 <button type="button" class="roster-button @(person.IsClockedIn ? "is-in" : string.Empty)" @onclick="@(() => SelectPerson(person))">
+                                    @* The hook and initials only show in the preview look, where each name is a badge. *@
+                                    <span class="roster-hook" aria-hidden="true"></span>
+                                    <span class="roster-photo" aria-hidden="true">@InitialsOf(person.DisplayName)</span>
                                     <span class="roster-name">@person.DisplayName</span>
                                     <span class="roster-meta">
-                                        <span class="roster-status">@(person.IsClockedIn ? "Clocked in" : "Not clocked in")</span>
+                                        <span class="roster-status">@(person.IsClockedIn ? "Clocked in" : "Not clocked in")@if (person.ShiftSummary is not null){<span class="roster-sep">,</span>}</span>
                                         @if (person.ShiftSummary is not null)
                                         {
-                                            <span> · @person.ShiftSummary</span>
+                                            <span class="roster-shift">@person.ShiftSummary</span>
                                         }
                                     </span>
                                 </button>
@@ -92,7 +97,7 @@
                     <div class="qr-countdown" aria-hidden="true">
                         <div class="qr-countdown-fill" style="@($"width: {QrProgressPercent}%;")"></div>
                     </div>
-                    <p class="terminal-muted">Opens Lanyard on your phone - sign in if it asks. The code changes every @((int)TerminalEphemeralTokenService.QrRotationInterval.TotalSeconds) seconds.</p>
+                    <p class="terminal-muted">Scan to open Lanyard on your phone</p>
                 </aside>
             </main>
 
@@ -116,6 +121,17 @@
             {
                 <div class="terminal-banner-overlay" @onclick="DismissBanner">
                     <div class="terminal-banner @(banner.IsSuccess ? "is-success" : "is-error")" role="status" aria-live="assertive">
+                        @if (banner.BadgeInitials is not null)
+                        {
+                            @* Preview look only: the person's badge swings once on its cord as they clock in. *@
+                            <div class="banner-hang" aria-hidden="true">
+                                <span class="banner-cord"></span>
+                                <span class="banner-badge">
+                                    <span class="roster-hook"></span>
+                                    <span class="roster-photo">@banner.BadgeInitials</span>
+                                </span>
+                            </div>
+                        }
                         <div class="banner-title">@banner.Title</div>
                         @if (!string.IsNullOrEmpty(banner.Detail))
                         {
@@ -151,8 +167,8 @@
         default:
             <div class="terminal-message">
                 <h1>@(mode == TerminalMode.Unpaired ? "This tablet has been unpaired" : "This tablet isn't a clock-in terminal yet")</h1>
-                <p>A manager can pair it by signing in on this tablet and going to Rota &gt; Clock-In Terminals.</p>
-                <a class="terminal-button" href="/manage/rota/terminals">Go to Clock-In Terminals</a>
+                <p>A manager can pair it by signing in on this tablet and opening the Clock-in terminals page.</p>
+                <a class="terminal-button" href="/manage/rota/terminals">Go to Clock-in terminals</a>
             </div>
             break;
     }
@@ -181,7 +197,7 @@
     [SupplyParameterFromQuery(Name = "reloaded")]
     public string? Reloaded { get; set; }
 
-    private record Banner(bool IsSuccess, string Title, string? Detail, DateTime ExpiresUtc);
+    private record Banner(bool IsSuccess, string Title, string? Detail, DateTime ExpiresUtc, string? BadgeInitials = null);
 
     private TerminalMode mode = TerminalMode.Loading;
     private TerminalSession? session;
@@ -312,11 +328,30 @@
             }
 
             _live = true;
+            await ApplyCompanyColourAsync(session.CompanyId);
             _eventBus.OnClock += HandleClockEvent;
             IssueQrCode();
             await LoadRosterAsync();
             _ticker = new System.Threading.Timer(_ => InvokeAsync(TickAsync), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
             StateHasChanged();
+        }
+    }
+
+    // Nobody signs in here, so nothing else sets the company's colour on this screen: without this
+    // the tablet keeps whatever colour was last used in its browser, or Lanyard's own.
+    private async Task ApplyCompanyColourAsync(int companyId)
+    {
+        try
+        {
+            Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
+            string accent = BrandConstants.ResolveAccentColor(branding.IsSuccess ? branding.Data?.ThemeColorHex : null);
+
+            await Lanyard.App.Components.Layout.Staff.ThemeAccent.ApplyAsync(ThemeService, JSRuntime, accent);
+            await JSRuntime.InvokeVoidAsync("lanyardSetStatusBarColor", accent);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // The colour is cosmetic; the terminal works without it.
         }
     }
 
@@ -458,8 +493,8 @@
             // A wrong PIN keeps the pad open for another go; anything else closes it.
             if (error.Contains("PIN isn't right", StringComparison.Ordinal))
             {
-                pinPad?.Reset();
-                ShowBanner(false, "That PIN isn't right", "Try again.");
+                banner = null;
+                pinPad?.ShowWrongPin();
             }
             else
             {
@@ -483,6 +518,11 @@
         {
             ShowBanner(true, $"Hi {result.GreetingName}, you're clocked in at {time}",
                 result.ShiftSummary is null ? null : $"Your shift: {result.ShiftSummary}");
+
+            // The roster shows "First L.", and the greeting is the first name; match on that to put
+            // the right initials on the swinging badge (cosmetic only, so a shared first name is fine).
+            string? displayName = roster?.FirstOrDefault(x => x.DisplayName.StartsWith(result.GreetingName + " ", StringComparison.OrdinalIgnoreCase))?.DisplayName;
+            banner = banner! with { BadgeInitials = InitialsOf(displayName ?? result.GreetingName) };
         }
         else
         {
@@ -511,6 +551,9 @@
         banner = new Banner(success, title, detail, DateTime.UtcNow.Add(success ? SuccessBannerTime : ErrorBannerTime));
 
     private void DismissBanner() => banner = null;
+
+    private static string InitialsOf(string name) => string.Concat(name
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
 
     private void ReloadDirectly() =>
         _navigationManager.NavigateTo("/rota/terminal?reloaded=1", forceLoad: true);

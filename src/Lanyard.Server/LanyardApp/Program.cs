@@ -24,6 +24,7 @@ using Lanyard.Application.Services.Insights;
 using Lanyard.Application.Services.Onboarding;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Application.Services.Parties;
+using Lanyard.Application.Services.Home;
 using Lanyard.Application.Services.WhatsOn;
 using Lanyard.Application.Services.BookingImport;
 using Lanyard.Application.Services.Scheduling;
@@ -32,6 +33,8 @@ using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Application.Services.Tenancy;
 using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.Time;
+using Lanyard.Application.Services.LaserGuns;
+using Lanyard.Application.Services.LaserArena;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Application.Services.Projection.Shows;
@@ -51,7 +54,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Reflection;
 using System.Security.Claims;
+using Lanyard.App.Components.Clients;
 using Lanyard.App.Services;
+using Lanyard.App.Services.Undo;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
@@ -189,8 +194,12 @@ builder.Services.AddScoped<IDisplayIdentifyService, DisplayIdentifyService>();
 builder.Services.AddScoped<IPacketCaptureService, PacketCaptureService>();
 builder.Services.AddScoped<IPacketRecordingUploadService, PacketRecordingUploadService>();
 builder.Services.AddScoped<ILaserGameStatusIngestService, LaserGameStatusIngestService>();
+builder.Services.AddSingleton<ILiveGunNames, LiveGunNames>();
+builder.Services.AddScoped<IGunNameService, GunNameService>();
 builder.Services.AddScoped<IKioskHealthService, KioskHealthService>();
 builder.Services.AddScoped<IKioskClientListService, KioskClientListService>();
+builder.Services.AddScoped<IKioskSettingsService, KioskSettingsService>();
+builder.Services.AddScoped<IKioskActions, KioskActions>();
 builder.Services.AddScoped<IKioskOfflineManifestService, KioskOfflineManifestService>();
 builder.Services.Configure<KioskHealthOptions>(builder.Configuration.GetSection(KioskHealthOptions.SectionName));
 builder.Services.AddScoped<IProjectionProgramService, ProjectionProgramService>();
@@ -236,11 +245,14 @@ builder.Services.AddScoped<IRotaHolidayService, RotaHolidayService>();
 builder.Services.AddScoped<ITemplateLearningService, TemplateLearningService>();
 builder.Services.AddScoped<IPartyBookingService, PartyBookingService>();
 builder.Services.AddScoped<IPartySettingsService, PartySettingsService>();
+builder.Services.AddScoped<IPartyRoomService, PartyRoomService>();
 builder.Services.AddScoped<IPartyStaffingService, PartyStaffingService>();
 builder.Services.AddScoped<IPartyTemplateService, PartyTemplateService>();
 builder.Services.AddScoped<IPartyDocumentService, PartyDocumentService>();
 builder.Services.AddScoped<IWhatsOnSource, PartyWhatsOnSource>();
 builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
+builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
+builder.Services.AddScoped<IHomeDayService, HomeDayService>();
 
 // Just Step Online booking import. The client drives the login + report by hand, so its HTTP
 // handler keeps cookies and redirects off; the service and the two background jobs do the rest.
@@ -286,6 +298,15 @@ builder.Services.AddHostedService<ChatRetentionHostedService>();
 builder.Services.AddHostedService<TemplateSuggestionHostedService>();
 builder.Services.AddHostedService<YoungWorkerCleanupHostedService>();
 builder.Services.AddScoped<ChatUnreadTracker>();
+builder.Services.AddSingleton<Lanyard.App.Services.IPrerenderHandoff, Lanyard.App.Services.PrerenderHandoff>();
+// What the staff app shell (sidebar, top bar, search, tab bar) shows - one per circuit.
+builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.Shell.ShellNavState>();
+// "Deleted. Undo" in place of "Are you sure?" (see IUndoService) - one per circuit. What's held back
+// for Undo is carried out when its circuit closes or the app stops, not dropped.
+builder.Services.AddScoped<IUndoService, UndoService>();
+builder.Services.AddScoped<CircuitHandler, UndoCircuitHandler>();
+builder.Services.AddSingleton<UndoShutdownFlush>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<UndoShutdownFlush>());
 builder.Services.AddScoped<IClockInTerminalService, ClockInTerminalService>();
 builder.Services.AddScoped<ICalendarFeedService, CalendarFeedService>();
 builder.Services.AddScoped<ITimeEntryService, TimeEntryService>();
@@ -459,6 +480,7 @@ builder.Services.AddSingleton<IDemoDirectory, DemoDirectory>();
 builder.Services.AddScoped<IDemoGuard, DemoGuard>();
 builder.Services.AddScoped<Lanyard.App.Components.Demo.DemoBrandingState>();
 builder.Services.AddScoped<Lanyard.App.Components.Notifications.CornerPromptCoordinator>();
+builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.FeedbackPanelState>();
 builder.Services.AddScoped<IWebsiteBrandingService, WebsiteBrandingService>();
 // Fetches websites demo visitors paste in: public internet only (PublicAddressGuard), briefly.
 builder.Services.AddHttpClient(WebsiteBrandingService.HttpClientName, client =>
@@ -573,7 +595,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
     options.LoginPath = "/HandleLogin";
     options.LogoutPath = "/HandleLogout";
-    options.AccessDeniedPath = "/HandleLogin";
+    // Signed in, but the role doesn't allow the page: say so, rather than asking them to sign in again.
+    options.AccessDeniedPath = "/no-access";
 
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
@@ -754,6 +777,21 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// The store app opens on the sign-in page, never the public homepage that sells Lanyard to venues.
+// This covers full page loads; MainLayout covers navigating to "/" inside an open app.
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsGet(context.Request.Method)
+        && Lanyard.Application.Services.MobileApp.LanyardAppWelcome.ShouldSkipPublicHome(context.Request.Path.Value ?? string.Empty,
+            context.User.Identity?.IsAuthenticated == true, context.Request.Headers.UserAgent.ToString()))
+    {
+        context.Response.Redirect("/login");
+        return;
+    }
+
+    await next();
+});
+
 app.UseAntiforgery();
 
 // The kiosk control hub. Only kiosks the server knows get in (see KioskAuthenticationHandler);
@@ -766,6 +804,9 @@ app.MapHub<SignalRControlHub>("/websocket")
 // controllers: kiosks and staff behind one venue NAT share an IP, and a thumbnail grid or a
 // kiosk warming its song cache burns through 25 requests in seconds.
 app.MapControllers();
+
+// The training help's old address, kept so bookmarks and links in emails still work.
+app.MapGet("/manage/training/help", () => Results.Redirect("/help/training")).AllowAnonymous();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

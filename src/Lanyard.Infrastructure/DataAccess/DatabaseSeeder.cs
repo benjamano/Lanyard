@@ -47,7 +47,7 @@ public static class DatabaseSeeder
 
     private static async Task SeedAdminUserAsync(ApplicationDbContext context, UserManager<UserProfile> userManager, IConfiguration configuration, IHostEnvironment environment, ILogger logger)
     {
-        bool adminExists = await context.Users.AnyAsync(u => u.Id == ApplicationDbContext.SeedAdminUserId);
+        bool adminExists = await context.Users.TagWith("Whether the fixed seed admin user already exists, to decide if it needs creating").TagWithCallSite().AnyAsync(u => u.Id == ApplicationDbContext.SeedAdminUserId);
 
         // Creating the admin user, backfilling standard roles, and assigning those roles to the
         // admin are a genuine circular dependency, not just an ordering nicety: AspNetRoles.
@@ -121,7 +121,7 @@ public static class DatabaseSeeder
         // Unconditional, like ResetIdentitySequencesAsync below - a role added to StandardRoles
         // after go-live must still backfill even if the fixed-ID seed admin account has since
         // been deleted (a normal thing to do once real admins exist).
-        bool platformAdminRoleIsNew = !await context.Roles.AnyAsync(r => r.Id == ApplicationDbContext.SeedPlatformAdminRoleId);
+        bool platformAdminRoleIsNew = !await context.Roles.TagWith("Whether the PlatformAdmin role row is missing, so it is new and needs granting").TagWithCallSite().AnyAsync(r => r.Id == ApplicationDbContext.SeedPlatformAdminRoleId);
 
         await EnsureStandardRolesExistAsync(context);
 
@@ -130,7 +130,7 @@ public static class DatabaseSeeder
         // this must still run and be idempotent, since a pre-existing admin (recreated after
         // deletion, or one whose roles previously failed to save) can no longer be assumed to
         // have its role assignments already made.
-        if (!await context.UserRoles.AnyAsync(ur => ur.UserId == ApplicationDbContext.SeedAdminUserId))
+        if (!await context.UserRoles.TagWith("Whether the seed admin already has any role assignments").TagWithCallSite().AnyAsync(ur => ur.UserId == ApplicationDbContext.SeedAdminUserId))
         {
             await context.UserRoles.AddRangeAsync(
                 new IdentityUserRole<string> { UserId = ApplicationDbContext.SeedAdminUserId, RoleId = ApplicationDbContext.SeedAdminRoleId },
@@ -162,7 +162,7 @@ public static class DatabaseSeeder
     // excluded from SecurityService.GetActiveUsersAsync so it can never be used or shown as a real user.
     private static async Task SeedGdprPlaceholderUserAsync(ApplicationDbContext context, UserManager<UserProfile> userManager)
     {
-        if (await context.Users.AnyAsync(u => u.Id == ApplicationDbContext.SystemDeletedUserPlaceholderId))
+        if (await context.Users.TagWith("Whether the GDPR placeholder user already exists").TagWithCallSite().AnyAsync(u => u.Id == ApplicationDbContext.SystemDeletedUserPlaceholderId))
         {
             return;
         }
@@ -200,6 +200,8 @@ public static class DatabaseSeeder
     private static async Task GrantInitialPlatformAdminsAsync(ApplicationDbContext context)
     {
         List<string> play2DayAdminIds = await context.UserRoles
+            .TagWith("Seed-time: ids of Admins at the Play2Day company, to grant PlatformAdmin")
+            .TagWithCallSite()
             .Where(ur => ur.RoleId == ApplicationDbContext.SeedAdminRoleId)
             .Where(ur => ur.UserId == ApplicationDbContext.SeedAdminUserId
                 || context.UserLocationMemberships.Any(m => m.UserId == ur.UserId
@@ -230,6 +232,7 @@ public static class DatabaseSeeder
         // a primary-key violation on every startup from then on).
         var existing = await context.Roles
             .AsNoTracking()
+            .TagWith("Seed-time: ids and normalised names of existing roles, to add missing standard roles")
             .TagWithCallSite()
             .Select(r => new { r.Id, r.NormalizedName })
             .ToListAsync();
@@ -273,7 +276,7 @@ public static class DatabaseSeeder
 
     private static async Task SeedCompanyAndLocationsAsync(ApplicationDbContext context)
     {
-        if (await context.Companies.AnyAsync(c => c.Id == ApplicationDbContext.SeedPlay2DayCompanyId))
+        if (await context.Companies.TagWith("Whether the Play2Day seed company already exists").TagWithCallSite().AnyAsync(c => c.Id == ApplicationDbContext.SeedPlay2DayCompanyId))
         {
             return;
         }

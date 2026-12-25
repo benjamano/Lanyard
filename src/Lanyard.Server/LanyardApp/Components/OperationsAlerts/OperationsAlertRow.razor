@@ -1,0 +1,75 @@
+@using Lanyard.Application.Services.Notifications
+@using Lanyard.Infrastructure.DTO.OperationsAlerts
+
+@* One alert as a line that unfolds for the rest, on the Operations alerts page in the new look. The
+   dashboard widget and the classic look have OperationsAlertCard. *@
+
+<LyRow Title="@Alert.Title" Detail="@Detail">
+    <Lead>
+        <span class="alert-icon alert-icon--@Alert.Severity.ToString().ToLowerInvariant()"><LyIcon Name="@OperationsAlertFormat.Icon(Alert.Type)" Size="18" /></span>
+    </Lead>
+    <Badge>
+        <span class="ly-only-wide">@Severity</span>
+        <span class="ly-only-phone ly-sr-only">@OperationsAlertNotices.SeverityLabel(Alert.Severity)</span>
+    </Badge>
+    <Actions>
+        @if (Alert.Status == OperationsAlertStatus.Open)
+        {
+            <LyButton Class="ly-only-wide" Disabled="@Busy" AriaLabel="@($"Acknowledge {Alert.Title}")" OnClick="@(() => OnAcknowledge.InvokeAsync(Alert))">Acknowledge</LyButton>
+        }
+        @if (Alert.Status != OperationsAlertStatus.Resolved)
+        {
+            <LyButton Disabled="@Busy" AriaLabel="@($"Resolve {Alert.Title}")" OnClick="@(() => OnResolve.InvokeAsync(Alert))">Resolve</LyButton>
+        }
+    </Actions>
+    <ChildContent>
+        <div class="ly-only-phone">@Severity</div>
+        @if (!string.IsNullOrWhiteSpace(Alert.Detail))
+        {
+            <p>@Alert.Detail</p>
+        }
+        <p>@OperationsAlertFormat.TypeLabel(Alert.Type). @OperationsAlertFormat.Raised(Alert, NowUtc)</p>
+        @if (OperationsAlertFormat.Handled(Alert, NowUtc) is string handled)
+        {
+            <p>@handled</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Alert.ResolutionNote))
+        {
+            <p>Note: @Alert.ResolutionNote</p>
+        }
+        <div class="ly-row-buttons">
+            @if (Alert.Status == OperationsAlertStatus.Open)
+            {
+                <LyButton Class="ly-only-phone" Disabled="@Busy" OnClick="@(() => OnAcknowledge.InvokeAsync(Alert))">Acknowledge</LyButton>
+            }
+            @if (!string.IsNullOrWhiteSpace(Alert.LinkUrl) && OperationsAlertFormat.CanOpenLink(Alert.Type, IsAdmin))
+            {
+                <LyButton Href="@Alert.LinkUrl" Icon="arrow-right">@OperationsAlertFormat.LinkLabel(Alert.Type)</LyButton>
+            }
+        </div>
+    </ChildContent>
+</LyRow>
+
+@code {
+    [Parameter, EditorRequired] public required OperationsAlertView Alert { get; set; }
+    [Parameter] public DateTime NowUtc { get; set; }
+
+    /// <summary>Admins see which location, and can open every linked page.</summary>
+    [Parameter] public bool IsAdmin { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<OperationsAlertView> OnAcknowledge { get; set; }
+    [Parameter] public EventCallback<OperationsAlertView> OnResolve { get; set; }
+
+    // On the line on a wide screen; on a phone, where the icon's colour says it, in what the line unfolds.
+    private RenderFragment Severity =>
+        @<LyBadge Tone="@OperationsAlertFormat.Tone(Alert.Severity)">@OperationsAlertNotices.SeverityLabel(Alert.Severity)</LyBadge>;
+
+    // "Arena 2 screen, Riverside, 12 minutes ago, acknowledged"
+    private string Detail => string.Join(", ", new[]
+    {
+        Alert.SubjectName,
+        IsAdmin ? Alert.LocationName ?? "Whole company" : null,
+        OperationsAlertFormat.Ago(Alert.RaisedAtUtc, NowUtc),
+        Alert.Status == OperationsAlertStatus.Acknowledged ? "acknowledged" : null
+    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+}

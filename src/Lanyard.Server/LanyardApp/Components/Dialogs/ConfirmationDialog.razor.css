@@ -1,0 +1,5 @@
+/* A message can list things, one to a line. */
+.confirmation-message {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}

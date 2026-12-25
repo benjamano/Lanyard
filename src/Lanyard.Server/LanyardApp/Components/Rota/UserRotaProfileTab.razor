@@ -12,10 +12,12 @@
 <div class="rota-profile">
     @if (isLoading)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else if (CompanyId is null)
     {
@@ -32,7 +34,7 @@
             @if (companyPositions.Count == 0)
             {
                 <FluentText Style="color: var(--colorNeutralForeground3);">
-                    No positions have been set up for this company yet. Add some under Rota &gt; Positions.
+                    No positions have been set up for this company yet. Add some on the Positions page.
                 </FluentText>
             }
             else
@@ -50,15 +52,25 @@
                     <FluentSelect TOption="StaffPosition" TValue="string" Items="@SelectedPositions" OptionText="@(x => x.Name)"
                                   OptionValue="@(x => x.Id.ToString())" @bind-Value="primaryPositionId"
                                   Label="Primary position" Width="100%" />
-                    <FluentText Style="color: var(--colorNeutralForeground3);">
-                        Contract requirements and time-off allowances follow the primary position.
-                    </FluentText>
+                    @if (!Look.IsNew)
+                    {
+                        <FluentText Style="color: var(--colorNeutralForeground3);">
+                            Contract requirements and time-off allowances follow the primary position.
+                        </FluentText>
+                    }
                 }
 
-                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
-                              Disabled="@isSavingPositions" OnClick="@SavePositionsAsync">
-                    @(isSavingPositions ? "Saving..." : "Save Positions")
-                </FluentButton>
+                @if (Look.IsNew)
+                {
+                    <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@isSavingPositions" OnClick="@SavePositionsAsync">Save positions</LyButton>
+                }
+                else
+                {
+                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())"
+                                  Disabled="@isSavingPositions" OnClick="@SavePositionsAsync">
+                        @(isSavingPositions ? "Saving..." : "Save positions")
+                    </FluentButton>
+                }
             }
         </section>
 
@@ -114,7 +126,7 @@
                         @(reach.PushDevices switch { 0 => "Notifications off", 1 => "Notifications on for 1 device", int n => $"Notifications on for {n} devices" })
                     </FluentBadge>
                 </FluentStack>
-                @if (reach.PushDevices == 0)
+                @if (reach.PushDevices == 0 && !Look.IsNew)
                 {
                     <FluentText Style="color: var(--colorNeutralForeground3);">They'll still get rota emails. They can switch notifications on under Account › Notifications.</FluentText>
                 }
@@ -131,6 +143,10 @@
 </div>
 
 @code {
+    // The new look leaves out the sentences that explain a section: they are in Rota help, under Staff.
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required string UserId { get; set; }
 
@@ -227,7 +243,7 @@
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
             isSavingPositions = false;
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
             return;
         }
 
@@ -238,7 +254,7 @@
         if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
         {
             isSavingPositions = false;
-            _toastService.ShowError($"Failed to identify you: {actingUser.Error}");
+            _toastService.ShowError($"Couldn't identify you: {actingUser.Error}");
             return;
         }
 
@@ -249,7 +265,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to save positions: {result.Error}");
+            _toastService.ShowError($"Couldn't save positions: {result.Error}");
             return;
         }
 

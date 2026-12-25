@@ -6,10 +6,10 @@
 @using Lanyard.App.Components.Help.BookingImport
 
 <HelpPage AreaKey="@HelpRegistry.BookingImport">
-    <FluentTab Id="help-setup" Header="Setting It Up" IconStart="@(new Icons.Regular.Size16.Key())">
+    <LySection Id="help-setup" Label="Setting it up" Icon="@(new Icons.Regular.Size16.Key())">
         <BookingImportSetupHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-runs" Header="Import Runs &amp; Alerts" IconStart="@(new Icons.Regular.Size16.History())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-runs" Label="Import runs &amp; alerts" Icon="@(new Icons.Regular.Size16.History())" Deferred="true">
         <BookingImportRunsHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

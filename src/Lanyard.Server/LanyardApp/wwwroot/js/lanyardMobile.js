@@ -199,7 +199,7 @@ window.lanyardMobile = (() => {
         }
     }
 
-    // ---- rendering (shared with the app's offline.html). Mirrors MyShiftsList.razor and its CSS,
+    // ---- rendering (shared with the app's offline.html). Mirrors MyShiftsList.razor, MyShiftRow.razor and their CSS,
     // with Fluent's colours written out, since nothing of the app's stylesheet is available offline.
 
     const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -329,7 +329,7 @@ window.lanyardMobile = (() => {
         const updated = snapshot?.fetchedLabel ? ` Last updated ${escape(snapshot.fetchedLabel)}.` : '';
         return `<style>${STYLE}</style>
             <div class="lsm-page" role="main">
-                <h1 class="lsm-title" tabindex="-1" autofocus>My Shifts</h1>
+                <h1 class="lsm-title" tabindex="-1" autofocus>My shifts</h1>
                 <div class="lsm-note" role="status">
                     ${CLOUD_OFF}
                     <div class="lsm-note-body">
@@ -357,6 +357,14 @@ window.lanyardMobile = (() => {
         } catch {
             // An app build without the plugin keeps the system's choice.
         }
+    }
+
+    // Both looks' phone headers are the brand colour, so the clock over them is white - or dark, in
+    // the new look, when the brand is pale enough that it puts dark text on it (--ly-on-accent).
+    function statusBarForPage() {
+        const newLook = document.documentElement.dataset.look === 'new';
+        const onAccent = getComputedStyle(document.documentElement).getPropertyValue('--ly-on-accent').trim().toLowerCase();
+        statusBarText(!newLook || onAccent === '' || onAccent === '#ffffff');
     }
 
     function applyLook(container, look) {
@@ -412,7 +420,7 @@ window.lanyardMobile = (() => {
         }
         const dialog = document.createElement('dialog');
         dialog.id = OVERLAY_ID;
-        dialog.setAttribute('aria-label', 'My Shifts (saved on this phone)');
+        dialog.setAttribute('aria-label', 'My shifts (saved on this phone)');
         dialog.addEventListener('cancel', event => event.preventDefault()); // Back/Esc can't reveal a dead page.
         document.body.appendChild(dialog);
         await renderSaved(dialog, async setStatus => {
@@ -429,7 +437,7 @@ window.lanyardMobile = (() => {
     }
 
     function hideOffline() {
-        statusBarText(true);
+        statusBarForPage();
         const dialog = overlay();
         if (dialog) {
             dialog.close();
@@ -479,21 +487,53 @@ window.lanyardMobile = (() => {
         }
     }
 
-    // White text once the page is showing: until bootCloak.js reveals it, the light theme's
-    // white splash screen (#app-splash) covers the top of the screen.
-    function whiteClockOnceShowing() {
-        const root = document.documentElement;
-        if (!root.hasAttribute('data-app-booting')) {
-            statusBarText(true);
+    // ---- The shortcuts under the app's icon (hold the icon down). The site sets them from the
+    // person's tabs (lanyardShell.js, AppTouches.cs), each with its page's address as its id. A tap
+    // on one arrives here, whichever page the app happens to be on, and the phone keeps it until
+    // this is listening, so one that started the app isn't lost. Only an address inside Lanyard is
+    // followed.
+    const sitePath = /^\/(?!\/)[A-Za-z0-9/_-]{0,119}$/;
+
+    function followShortcuts() {
+        try {
+            capacitor()?.Plugins?.AppShortcuts?.addListener?.('click', event => {
+                const id = event?.shortcutId;
+                if (typeof id === 'string' && sitePath.test(id)) {
+                    openLink(location.origin + id);
+                }
+            });
+        } catch {
+            // An app from before shortcuts: nothing to follow.
+        }
+    }
+
+    // The number on the app's icon (lanyardShell.js) is the signed-in person's. Signing out takes it
+    // off, but a session can also end with the app closed, or from somewhere else; either way the
+    // app next opens on the sign-in page, with nobody to count for.
+    function clearCountWhenSignedOut() {
+        if (location.pathname !== '/login' && !location.pathname.startsWith('/login/')) {
             return;
         }
-        const watch = new MutationObserver(() => {
-            if (!root.hasAttribute('data-app-booting')) {
-                watch.disconnect();
-                statusBarText(!overlay());
+        try {
+            capacitor()?.Plugins?.Badge?.clear?.()?.catch?.(() => { });
+        } catch {
+            // An app from before the count: nothing to clear.
+        }
+    }
+
+    // Follows the page's theme from when bootCloak.js reveals it, and again whenever it's switched.
+    // The offline screen sets its own while it's up.
+    function keepClockReadable() {
+        const root = document.documentElement;
+        const update = () => {
+            if (!root.hasAttribute('data-app-booting') && !overlay()) {
+                statusBarForPage();
             }
-        });
+        };
+        const watch = new MutationObserver(update);
         watch.observe(root, { attributes: true, attributeFilter: ['data-app-booting'] });
+        watch.observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
+        update();
     }
 
     function start() {
@@ -503,7 +543,9 @@ window.lanyardMobile = (() => {
         }
 
         followLaunchLink();
-        whiteClockOnceShowing();
+        followShortcuts();
+        clearCountWhenSignedOut();
+        keepClockReadable();
         refresh();
         window.addEventListener('load', () => setTimeout(saveLook, 2000));
 

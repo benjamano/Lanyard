@@ -6,13 +6,13 @@
 @using Lanyard.App.Components.Help.Insights
 
 <HelpPage AreaKey="@HelpRegistry.Insights">
-    <FluentTab Id="help-overview" Header="Figures" IconStart="@(new Icons.Regular.Size16.DataBarVertical())">
+    <LySection Id="help-overview" Label="Figures" Icon="@(new Icons.Regular.Size16.DataBarVertical())">
         <InsightsOverviewHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-week" Header="Typical Week &amp; Flags" IconStart="@(new Icons.Regular.Size16.CalendarLtr())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-week" Label="Typical week &amp; flags" Icon="@(new Icons.Regular.Size16.CalendarLtr())" Deferred="true">
         <InsightsWeekHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-parties" Header="Parties" IconStart="@(new Icons.Regular.Size16.Balloon())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-parties" Label="Parties" Icon="@(new Icons.Regular.Size16.Balloon())" Deferred="true">
         <InsightsPartiesHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

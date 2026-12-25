@@ -5,10 +5,16 @@
 @using Lanyard.App.Components.Help.Projection
 
 <HelpPage AreaKey="@HelpRegistry.Projection">
-    <FluentTab Id="help-programs" Header="Shows" IconStart="@(new Icons.Regular.Size16.ProjectionScreenText())">
+    <LySection Id="help-programs" Label="Shows" Icon="@(new Icons.Regular.Size16.ProjectionScreenText())">
         <ProjectionProgramsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-control" Header="Projection Control" IconStart="@(new Icons.Regular.Size16.Play())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-schedules" Label="Schedules and offline" Icon="@(new Icons.Regular.Size16.Calendar())" Deferred="true">
+        <ProjectionSchedulesHelpTab />
+    </LySection>
+    <LySection Id="help-live-data" Label="Laser games and live data" Icon="@(new Icons.Regular.Size16.TextBulletList())" Deferred="true">
+        <ProjectionLiveDataHelpTab />
+    </LySection>
+    <LySection Id="help-control" Label="Projection control" Icon="@(new Icons.Regular.Size16.Play())" Deferred="true">
         <ProjectionControlHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

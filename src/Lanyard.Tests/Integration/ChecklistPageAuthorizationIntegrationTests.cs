@@ -16,7 +16,7 @@ namespace Lanyard.Tests.Integration;
 public class ChecklistPageAuthorizationIntegrationTests
 {
     private const string Password = "Checklist-Pw1!";
-    private const string PageText = "Routines this location runs";
+    private const string PageText = "class=\"ck-new\"";
 
     private CustomWebApplicationFactory _factory = null!;
 
@@ -99,13 +99,30 @@ public class ChecklistPageAuthorizationIntegrationTests
     }
 
     [TestMethod]
+    public async Task StaffWithoutTheManagerRole_AreToldTheyHaveNoAccess_NotAskedToSignInAgain()
+    {
+        string html = await GetPageAsAsync("checkliststaff", "/manage/checklists");
+
+        StringAssert.Contains(html, "have access to this page");
+        Assert.IsFalse(html.Contains("Choose your company"), "A signed-in member of staff was sent back to the sign-in page.");
+    }
+
+    [TestMethod]
     public async Task StaffWithoutTheManagerRole_CantSeeTheManagersBoard_ButGetTheirOwnPage()
     {
         string board = await GetPageAsAsync("checkliststaff", "/manage/checklists/today");
         string own = await GetPageAsAsync("checkliststaff", "/checklists");
 
-        Assert.IsFalse(board.Contains("What has been ticked, by whom"), "The manager's board rendered for a plain staff member.");
+        Assert.IsFalse(board.Contains("ly-bar--period"), "The manager's board rendered for a plain staff member.");
         StringAssert.Contains(own, "class=\"my-checklists\"");
+    }
+
+    [TestMethod]
+    public async Task Manager_SeesTheBoard()
+    {
+        string html = await GetPageAsAsync("checklistmanager", "/manage/checklists/today");
+
+        StringAssert.Contains(html, "ly-bar--period");
     }
 
     [TestMethod]

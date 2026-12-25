@@ -79,6 +79,7 @@ public sealed class DemoResetService(
                 // short-lived user->company entries can't point anywhere wrong; they just expire.
                 List<int> locationIds = await ctx.Locations
                     .AsNoTracking()
+                    .TagWith("Location ids of the demo company, to clear their cached branding after a reset")
                     .TagWithCallSite()
                     .Where(x => x.CompanyId == companyId)
                     .Select(x => x.Id)
@@ -111,6 +112,7 @@ public sealed class DemoResetService(
 
         string? value = await ctx.AppSettings
             .AsNoTracking()
+            .TagWith("When the demo company was last reset")
             .TagWithCallSite()
             .Where(x => x.Key == LastResetKey && ctx.Companies.Any(c => c.Id == x.CompanyId && c.IsDemo))
             .OrderByDescending(x => x.CreateDate)

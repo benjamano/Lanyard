@@ -145,3 +145,65 @@
     font-size: var(--fontSizeBase200);
     color: var(--colorNeutralForeground2);
 }
+
+/* Preview look. Each section's count is a big number in the display face: plain when it's zero,
+   the warning colour for documents expiring soon, the danger colour for anything overdue or expired. */
+.compliance-new {
+    padding: 0;
+    gap: 0;
+}
+
+.compliance-new .compliance-section {
+    padding: 18px 20px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+.compliance-new .compliance-section.is-focused {
+    border-color: var(--ly-accent);
+    box-shadow: 0 0 0 1px var(--ly-accent);
+}
+
+.compliance-new .compliance-section-title {
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-lg);
+    letter-spacing: -0.005em;
+}
+
+.compliance-count {
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-2xl);
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--ly-danger);
+}
+
+.compliance-count.is-clear {
+    color: var(--ly-text-3);
+}
+
+.compliance-new .compliance-meta,
+.compliance-new .compliance-none,
+.compliance-new .compliance-row-detail,
+.compliance-new .compliance-row-date {
+    color: var(--ly-text-2);
+}
+
+.compliance-new .compliance-rows li + li {
+    border-top-color: var(--ly-border-subtle);
+}
+
+.compliance-new .compliance-row:hover {
+    background-color: var(--ly-hover);
+}
+
+.compliance-new .compliance-row:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: var(--ly-focus);
+}
+
+.compliance-count.is-soon {
+    color: var(--ly-warning);
+}

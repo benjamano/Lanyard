@@ -81,3 +81,19 @@
     margin-top: 0;
     margin-bottom: 0;
 }
+
+/* New look ----------------------------------------------------------------------------------- */
+
+.ps-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 640px;
+    padding: 18px 20px 20px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+.ps-section h2 { margin: 0; font-size: 16px; font-weight: 620; }
+.ps-example { margin: 0; color: var(--ly-text-2); }

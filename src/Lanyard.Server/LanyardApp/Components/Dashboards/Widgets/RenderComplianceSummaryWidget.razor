@@ -12,7 +12,7 @@
 <FluentCard Height="100%">
     <div class="sw-body">
         <div class="sw-header">
-            <span class="sw-title">@(Widget.Title ?? "Compliance at a glance")</span>
+            <span class="sw-title">@(Widget.Title ?? "Compliance summary")</span>
             @if (_state == State.Ready && _summary is not null)
             {
                 <span class="sw-count">@_summary.LocationName</span>

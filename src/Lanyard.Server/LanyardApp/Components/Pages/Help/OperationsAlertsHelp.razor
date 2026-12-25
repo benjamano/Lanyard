@@ -6,16 +6,16 @@
 @using Lanyard.App.Components.Help.OperationsAlerts
 
 <HelpPage AreaKey="@HelpRegistry.OperationsAlerts">
-    <FluentTab Id="help-overview" Header="Overview" IconStart="@(new Icons.Regular.Size16.Alert())">
+    <LySection Id="help-overview" Label="Overview" Icon="@(new Icons.Regular.Size16.Alert())">
         <OperationsAlertsOverviewHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-handling" Header="Acknowledge &amp; Resolve" IconStart="@(new Icons.Regular.Size16.CheckmarkCircle())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-handling" Label="Acknowledge &amp; resolve" Icon="@(new Icons.Regular.Size16.CheckmarkCircle())" Deferred="true">
         <OperationsAlertsHandlingHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-types" Header="Alert Types" IconStart="@(new Icons.Regular.Size16.List())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-types" Label="Alert types" Icon="@(new Icons.Regular.Size16.List())" Deferred="true">
         <OperationsAlertsTypesHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-widget" Header="On a Dashboard" IconStart="@(new Icons.Regular.Size16.Board())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-widget" Label="On a dashboard" Icon="@(new Icons.Regular.Size16.Board())" Deferred="true">
         <OperationsAlertsWidgetHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

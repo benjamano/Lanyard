@@ -40,3 +40,22 @@
 .users-deletion-requests {
     margin-bottom: 12px;
 }
+
+/* New look. */
+.people-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.people-page ::deep .ly-bar { margin-bottom: 0; }
+
+.people-skeleton {
+    height: 40px;
+    margin-bottom: 10px;
+}
+
+.people-more {
+    display: flex;
+    justify-content: center;
+}

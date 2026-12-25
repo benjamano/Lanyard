@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
@@ -36,6 +37,7 @@ public class GameResultService(
             // Play2Day. The game belongs to whichever company owns the kiosk that played it.
             int? companyId = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Company that owns the kiosk which played a game, to record the result under it")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .Select(x => (int?)x.CompanyId)
@@ -109,6 +111,7 @@ public class GameResultService(
 
             IQueryable<GameResult> query = ctx.GameResults
                 .AsNoTracking()
+                .TagWith("Past games on a kiosk with player scores, for the Recent games widget")
                 .TagWithCallSite()
                 .Include(x => x.PlayerScores)
                 .Where(x => x.ClientId == clientId);
@@ -125,6 +128,12 @@ public class GameResultService(
                 .ToListAsync();
 
             List<RecentGameDTO> recentGames = [.. games.Select(ToRecentGame)];
+            GunNameLookup names = await GunNameLookup.LoadAsync(ctx, [clientId]);
+
+            foreach (RecentGameDTO game in recentGames)
+            {
+                game.WinningGunName = game.WinningGunId is int gunId ? names.NameOf(clientId, gunId) : null;
+            }
 
             return Result<IReadOnlyList<RecentGameDTO>>.Ok(recentGames);
         }
@@ -253,19 +262,33 @@ public class GameResultService(
                 ? query.OrderByDescending(x => x.Accuracy).ThenByDescending(x => x.Score)
                 : query.OrderByDescending(x => x.Score).ThenByDescending(x => x.Accuracy);
 
-            List<HallOfFameEntryDTO> entries = await orderedQuery
+            var rows = await orderedQuery
                 .ThenByDescending(x => x.GameResult!.PlayedAtUtc)
                 .Take(take)
-                .Select(x => new HallOfFameEntryDTO
+                .Select(x => new
                 {
-                    GunId = x.GunId,
-                    PlayerName = x.PlayerName,
-                    Score = x.Score,
-                    Accuracy = x.Accuracy,
-                    Team = x.Team,
-                    PlayedAtUtc = x.GameResult!.PlayedAtUtc
+                    x.GameResult!.ClientId,
+                    Entry = new HallOfFameEntryDTO
+                    {
+                        GunId = x.GunId,
+                        PlayerName = x.PlayerName,
+                        Score = x.Score,
+                        Accuracy = x.Accuracy,
+                        Team = x.Team,
+                        PlayedAtUtc = x.GameResult.PlayedAtUtc
+                    }
                 })
                 .ToListAsync();
+
+            // By today's names, so a correction shows on old scores too.
+            GunNameLookup names = await GunNameLookup.LoadAsync(ctx, rows.Select(x => x.ClientId));
+
+            foreach (var row in rows)
+            {
+                row.Entry.PlayerName ??= names.NameOf(row.ClientId, row.Entry.GunId);
+            }
+
+            List<HallOfFameEntryDTO> entries = [.. rows.Select(x => x.Entry)];
 
             return Result<IReadOnlyList<HallOfFameEntryDTO>>.Ok(entries);
         }
@@ -283,6 +306,7 @@ public class GameResultService(
 
         IQueryable<GameResultPlayerScore> query = ctx.GameResultPlayerScores
             .AsNoTracking()
+            .TagWith("Hall of Fame player scores with their game, for the chosen period and scope")
             .TagWithCallSite()
             .Include(x => x.GameResult);
 

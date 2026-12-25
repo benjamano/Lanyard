@@ -7,152 +7,211 @@
 
 @inject IPartySettingsService _partySettingsService
 
-<PageTitle>Party Settings</PageTitle>
+<PageTitle>Party settings</PageTitle>
 
-<div class="party-settings">
-    <div class="party-settings-header">
-        <h1>Party settings</h1>
+@if (Look.IsNew)
+{
+    <div class="ly-container">
+        <LyPageBar Name="Party settings" HelpArea="@HelpRegistry.Parties" HelpTopic="settings" Place="@LocationName" View="@(locationOptions.Count > 1 ? LocationPicker : null)" />
 
-        <div class="party-settings-tools">
-            @if (locationOptions.Count > 1)
-            {
-                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                              Label="Location" Width="260px" />
-            }
-
-            <HelpButton AreaKey="@HelpRegistry.Parties" Topic="settings" />
-        </div>
+        @if (loadError is not null)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else if (settings is null || scope is null || locationId is not int location)
+        {
+            <LySkeleton Shape="LySkeletonShape.Fields" Count="4" />
+        }
+        else
+        {
+            <LySections AriaLabel="Party settings">
+                <LySection Id="rooms" Label="Rooms">
+                    <div class="ps-section"><PartyRoomsSection Scope="@scope" LocationId="@location" /></div>
+                </LySection>
+                <LySection Id="timings" Label="Timings">
+                    <div class="ps-section">
+                        <h2>Timings</h2>
+                        <LyTextField Label="Party length (minutes)" Type="number" min="15" max="1440" step="15" Value="@settings.DefaultLengthMinutes.ToString()"
+                                     ValueChanged="@(v => settings.DefaultLengthMinutes = Minutes(v) ?? 0)" />
+                        <LyTextField Label="Eating time (minutes after arrival)" Type="number" min="0" max="1440" step="15" Value="@settings.EatTimeOffsetMinutes?.ToString()"
+                                     ValueChanged="@(v => settings.EatTimeOffsetMinutes = Minutes(v))" />
+                        <LyTextField Label="Laser tag (minutes after arrival)" Type="number" min="0" max="1440" step="15" Value="@settings.LaserTagOffsetMinutes?.ToString()"
+                                     ValueChanged="@(v => settings.LaserTagOffsetMinutes = Minutes(v))" />
+                        <p class="ps-example">@Example</p>
+                        <div><LyButton Variant="LyVariant.Primary" Loading="@isBusy" OnClick="@SaveTimingsAsync">Save timings</LyButton></div>
+                    </div>
+                </LySection>
+                <LySection Id="staffing" Label="Party staffing">
+                    <PartyStaffingSection Scope="@scope" LocationId="@location" CompanyId="@locationOptions.First(l => l.Id == location).CompanyId" />
+                </LySection>
+                <LySection Id="hot-food" Label="Hot food menu">
+                    <div class="ps-section">
+                        <h2>Hot food menu</h2>
+                        <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.HotMain" Title="Meals"
+                                          AddLabel="Add a meal" NamePlaceholder="e.g. Chicken nuggets" ShowDescription="true"
+                                          Items="@ItemsOf(PartyMenuItemKind.HotMain)" OnChanged="@LoadMenuAsync" />
+                        <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.HotSide" Title="Sides"
+                                          AddLabel="Add a side" NamePlaceholder="e.g. Peas"
+                                          ShowAllergens="false" Items="@ItemsOf(PartyMenuItemKind.HotSide)" OnChanged="@LoadMenuAsync" />
+                    </div>
+                </LySection>
+                <LySection Id="cold-food" Label="Cold food menu">
+                    <div class="ps-section">
+                        <h2>Cold food menu</h2>
+                        <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.Sandwich" Title="Sandwiches"
+                                          AddLabel="Add a sandwich" NamePlaceholder="e.g. Ham"
+                                          Items="@ItemsOf(PartyMenuItemKind.Sandwich)" OnChanged="@LoadMenuAsync" />
+                        <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.ColdExtra" Title="Other items in the box"
+                                          AddLabel="Add an item" NamePlaceholder="e.g. Crisps"
+                                          Items="@ItemsOf(PartyMenuItemKind.ColdExtra)" OnChanged="@LoadMenuAsync" />
+                    </div>
+                </LySection>
+                <LySection Id="names" Label="Names on screens">
+                    <div class="ps-section">
+                        <h2>Names on screens</h2>
+                        @if (showNamesOnScreens is bool show)
+                        {
+                            <LyCheckbox Switch="true" Value="@show" ValueChanged="@SetShowNamesAsync" disabled="@(!scope.IsAdmin || isSavingScreens)"
+                                        Label="Show the birthday child's first name on screens" />
+                        }
+                        @if (speakNamesAloud is bool speak)
+                        {
+                            <LyCheckbox Switch="true" Value="@speak" ValueChanged="@SetSpeakNamesAsync" disabled="@(!scope.IsAdmin || isSavingSpeech)"
+                                        Label="Speak the birthday child's first name in announcements" />
+                        }
+                        @if (!scope.IsAdmin)
+                        {
+                            <p class="settings-intro">Only an Admin can change this.</p>
+                        }
+                    </div>
+                </LySection>
+            </LySections>
+        }
     </div>
+}
+else
+{
+    <div class="party-settings">
+        <div class="party-settings-header">
+            <h1>Party settings</h1>
 
-    @if (loadError is not null)
-    {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
-    }
-    else if (settings is null || scope is null || locationId is not int location)
-    {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
-    }
-    else
-    {
-        <div class="party-settings-grid">
-            <section class="settings-card">
-                <h2>Timings</h2>
-                <p class="settings-intro">
-                    When you book a party, Lanyard fills these in from the arrival time. You can still change them on
-                    any party. Leave a time blank and that box is left empty.
-                </p>
-
-                <FluentNumberInput TValue="int" @bind-Value="settings.DefaultLengthMinutes" Label="Party length (minutes)"
-                                   Min="15" Max="1440" Step="15" Width="100%" />
-                <FluentNumberInput TValue="int?" @bind-Value="settings.EatTimeOffsetMinutes" Label="Eating time (minutes after arrival)"
-                                   Min="0" Max="1440" Step="15" Width="100%" />
-                <FluentNumberInput TValue="int?" @bind-Value="settings.LaserTagOffsetMinutes" Label="Laser tag (minutes after arrival)"
-                                   Min="0" Max="1440" Step="15" Width="100%" />
-
-                <div class="settings-example">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.Info())" />
-                    <span>@Example</span>
-                </div>
-
-                <div>
-                    <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" Loading="@isBusy" OnClick="@SaveTimingsAsync">
-                        Save timings
-                    </FluentButton>
-                </div>
-            </section>
-
-            <PartyStaffingSection Scope="@scope" LocationId="@location" CompanyId="@locationOptions.First(l => l.Id == location).CompanyId" />
-
-            <section class="settings-card">
-                <h2>Hot food menu</h2>
-                <p class="settings-intro">Printed on the hot food sheet: each meal with its allergens, and a row per side to tally.</p>
-
-                <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.HotMain" Title="Meals"
-                                  AddLabel="Add a meal" NamePlaceholder="e.g. Chicken nuggets" ShowDescription="true"
-                                  Items="@ItemsOf(PartyMenuItemKind.HotMain)" OnChanged="@LoadMenuAsync" />
-
-                <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.HotSide" Title="Sides"
-                                  Hint="Offered with every meal." AddLabel="Add a side" NamePlaceholder="e.g. Peas"
-                                  ShowAllergens="false" Items="@ItemsOf(PartyMenuItemKind.HotSide)" OnChanged="@LoadMenuAsync" />
-            </section>
-
-            <section class="settings-card">
-                <h2>Cold food menu</h2>
-                <p class="settings-intro">Printed on the cold food sheet, with an allergy panel listing everything below.</p>
-
-                <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.Sandwich" Title="Sandwiches"
-                                  AddLabel="Add a sandwich" NamePlaceholder="e.g. Ham"
-                                  Items="@ItemsOf(PartyMenuItemKind.Sandwich)" OnChanged="@LoadMenuAsync" />
-
-                <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.ColdExtra" Title="Other items in the box"
-                                  Hint="Only shown in the allergy panel." AddLabel="Add an item" NamePlaceholder="e.g. Crisps"
-                                  Items="@ItemsOf(PartyMenuItemKind.ColdExtra)" OnChanged="@LoadMenuAsync" />
-            </section>
-
-            <section class="settings-card">
-                <h2>Venue screens</h2>
-                <p class="settings-intro">
-                    Projection programs can show live party details, such as "Happy 7th birthday, Ava!", on the screen in the
-                    party's room. This applies to every location in your company.
-                </p>
-
-                @if (showNamesOnScreens is bool show)
+            <div class="party-settings-tools">
+                @if (locationOptions.Count > 1)
                 {
-                    <FluentSwitch Value="@show" ValueChanged="@SetShowNamesAsync" Disabled="@(!scope.IsAdmin || isSavingScreens)"
-                                  Label="Show the birthday child's first name on screens" />
-                    <p class="settings-intro">
-                        @if (show)
-                        {
-                            <span>Screens show the first name only, never a surname, from 15 minutes before the party until it ends.</span>
-                        }
-                        else
-                        {
-                            <span>Off: screens show your fallback text instead of a name. Party times such as "Laser tag at 14:30" still show.</span>
-                        }
-                        @if (!scope.IsAdmin)
-                        {
-                            <span> Only an Admin can change this.</span>
-                        }
-                    </p>
+                    <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                                  Label="Location" Width="260px" />
                 }
-            </section>
 
-            <section class="settings-card">
-                <h2>Announcements</h2>
-                <p class="settings-intro">
-                    Typed announcements on Audio Clips can include live party details, such as "Ava's party, please come to the
-                    arena." Speakers reach the whole venue, so this has its own switch. It applies to every location in your company.
-                </p>
-
-                @if (speakNamesAloud is bool speak)
-                {
-                    <FluentSwitch Value="@speak" ValueChanged="@SetSpeakNamesAsync" Disabled="@(!scope.IsAdmin || isSavingSpeech)"
-                                  Label="Speak the birthday child's first name in announcements" />
-                    <p class="settings-intro">
-                        @if (speak)
-                        {
-                            <span>Announcements say the first name only, never a surname. Nothing they say is kept.</span>
-                        }
-                        else
-                        {
-                            <span>Off: an announcement with the child's name says its fallback sentence instead. Party times are still said.</span>
-                        }
-                        @if (!scope.IsAdmin)
-                        {
-                            <span> Only an Admin can change this.</span>
-                        }
-                    </p>
-                }
-            </section>
+                <HelpButton AreaKey="@HelpRegistry.Parties" Topic="settings" />
+            </div>
         </div>
-    }
-</div>
+
+        @if (loadError is not null)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+        }
+        else if (settings is null || scope is null || locationId is not int location)
+        {
+            <LyLoading Shape="LySkeletonShape.Fields" Count="4">
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
+                    <FluentSpinner />
+                    <FluentText>Loading...</FluentText>
+                </FluentStack>
+            </LyLoading>
+        }
+        else
+        {
+            <div class="party-settings-grid">
+                <section class="settings-card">
+                    <h2>Timings</h2>
+                    <FluentNumberInput TValue="int" @bind-Value="settings.DefaultLengthMinutes" Label="Party length (minutes)"
+                                       Min="15" Max="1440" Step="15" Width="100%" />
+                    <FluentNumberInput TValue="int?" @bind-Value="settings.EatTimeOffsetMinutes" Label="Eating time (minutes after arrival)"
+                                       Min="0" Max="1440" Step="15" Width="100%" />
+                    <FluentNumberInput TValue="int?" @bind-Value="settings.LaserTagOffsetMinutes" Label="Laser tag (minutes after arrival)"
+                                       Min="0" Max="1440" Step="15" Width="100%" />
+
+                    <div class="settings-example">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Info())" />
+                        <span>@Example</span>
+                    </div>
+
+                    <div>
+                        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" Loading="@isBusy" OnClick="@SaveTimingsAsync">
+                            Save timings
+                        </FluentButton>
+                    </div>
+                </section>
+
+                <PartyStaffingSection Scope="@scope" LocationId="@location" CompanyId="@locationOptions.First(l => l.Id == location).CompanyId" />
+
+                <section class="settings-card">
+                    <h2>Hot food menu</h2>
+                    <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.HotMain" Title="Meals"
+                                      AddLabel="Add a meal" NamePlaceholder="e.g. Chicken nuggets" ShowDescription="true"
+                                      Items="@ItemsOf(PartyMenuItemKind.HotMain)" OnChanged="@LoadMenuAsync" />
+
+                    <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.HotSide" Title="Sides"
+                                      AddLabel="Add a side" NamePlaceholder="e.g. Peas"
+                                      ShowAllergens="false" Items="@ItemsOf(PartyMenuItemKind.HotSide)" OnChanged="@LoadMenuAsync" />
+                </section>
+
+                <section class="settings-card">
+                    <h2>Cold food menu</h2>
+                    <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.Sandwich" Title="Sandwiches"
+                                      AddLabel="Add a sandwich" NamePlaceholder="e.g. Ham"
+                                      Items="@ItemsOf(PartyMenuItemKind.Sandwich)" OnChanged="@LoadMenuAsync" />
+
+                    <PartyMenuSection Scope="@scope" LocationId="@location" Kind="PartyMenuItemKind.ColdExtra" Title="Other items in the box"
+                                      AddLabel="Add an item" NamePlaceholder="e.g. Crisps"
+                                      Items="@ItemsOf(PartyMenuItemKind.ColdExtra)" OnChanged="@LoadMenuAsync" />
+                </section>
+
+                <section class="settings-card">
+                    <h2>Venue screens</h2>
+                    @if (showNamesOnScreens is bool show)
+                    {
+                        <FluentSwitch Value="@show" ValueChanged="@SetShowNamesAsync" Disabled="@(!scope.IsAdmin || isSavingScreens)"
+                                      Label="Show the birthday child's first name on screens" />
+                        @if (!scope.IsAdmin)
+                        {
+                            <p class="settings-intro">Only an Admin can change this.</p>
+                        }
+                    }
+                </section>
+
+                <section class="settings-card">
+                    <h2>Announcements</h2>
+                    @if (speakNamesAloud is bool speak)
+                    {
+                        <FluentSwitch Value="@speak" ValueChanged="@SetSpeakNamesAsync" Disabled="@(!scope.IsAdmin || isSavingSpeech)"
+                                      Label="Speak the birthday child's first name in announcements" />
+                        @if (!scope.IsAdmin)
+                        {
+                            <p class="settings-intro">Only an Admin can change this.</p>
+                        }
+                    }
+                </section>
+            </div>
+        }
+    </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private RenderFragment LocationPicker => __builder =>
+    {
+        <LySelect TItem="LocationOption" Label="Location" Items="@locationOptions" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                  SelectedValue="@locationId?.ToString()" SelectedValueChanged="@OnLocationChanged" />
+    };
+
+    private string? LocationName => locationOptions.FirstOrDefault(x => x.Id == locationId)?.Name;
+
+    private static int? Minutes(string? value) => double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out double minutes)
+        ? (int)Math.Round(Math.Clamp(minutes, -1, 10_000)) : null;
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 

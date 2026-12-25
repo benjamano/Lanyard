@@ -5,18 +5,23 @@
 
 @* Managers and Admins only (the user editor's Rota tab). Staff never see their date of birth here. *@
 <div class="young-worker-editor">
-    <FluentText Style="color: var(--colorNeutralForeground3);">
-        For staff under 18. Lanyard keeps their rota within the UK young worker limits: 8 hours a day, 40 a week,
-        a 30 minute break on shifts over 4.5 hours, 12 hours off between days, 48 hours off a week, and no night work.
-        Only managers see the date of birth, and it's deleted on their 18th birthday.
-    </FluentText>
+    @if (!Look.IsNew)
+    {
+        <FluentText Style="color: var(--colorNeutralForeground3);">
+            For staff under 18. Lanyard keeps their rota within the UK young worker limits: 8 hours a day, 40 a week,
+            a 30 minute break on shifts over 4.5 hours, 12 hours off between days, 48 hours off a week, and no night work.
+            Only managers see the date of birth, and it's deleted on their 18th birthday.
+        </FluentText>
+    }
 
     @if (!isLoaded)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="2">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else if (loadError is not null)
     {
@@ -65,6 +70,11 @@
 </div>
 
 @code {
+    // The new look has no paragraph of explanation above the field: the limits, and who can see the
+    // date of birth, are in Rota help under Staff under 18.
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public required string UserId { get; set; }
 
@@ -115,7 +125,7 @@
 
         if (!scopeResult.IsSuccess || scopeResult.Data is null || !currentUser.IsSuccess || string.IsNullOrEmpty(currentUser.Data))
         {
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error ?? currentUser.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error ?? currentUser.Error}");
             return (null, null);
         }
 
@@ -170,7 +180,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to save: {result.Error}");
+            _toastService.ShowError($"Couldn't save: {result.Error}");
             return;
         }
 

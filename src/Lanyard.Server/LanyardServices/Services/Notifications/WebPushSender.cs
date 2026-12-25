@@ -76,6 +76,7 @@ public class WebPushSender(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             List<UserPushSubscription> subscriptions = await ctx.PushSubscriptions
+                .TagWith("A user's saved push subscriptions, to send a notification to")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId && (onlyEndpoint == null || x.Endpoint == onlyEndpoint))
                 .ToListAsync(cancellationToken);

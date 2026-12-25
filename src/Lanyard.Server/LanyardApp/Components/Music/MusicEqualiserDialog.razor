@@ -12,7 +12,7 @@
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
-        <p class="eq-dialog-kiosk">@KioskName · music only, audio clips aren't affected</p>
+        <p class="eq-dialog-kiosk">@KioskName</p>
 
         @if (_state is null)
         {
@@ -56,11 +56,8 @@
         }
     </ChildContent>
     <ActionTemplate>
-        <FluentButton Appearance="ButtonAppearance.Subtle" Disabled="@(_state is null || _settings.IsFlat)" OnClick="ResetAsync"
-                      IconStart="@(new Icons.Regular.Size20.ArrowReset())">
-            Reset to flat
-        </FluentButton>
         <FluentButton Appearance="ButtonAppearance.Primary" OnClick="DoneAsync">Done</FluentButton>
+        <FluentButton Disabled="@(_state is null || _settings.IsFlat)" OnClick="ResetAsync">Reset to flat</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

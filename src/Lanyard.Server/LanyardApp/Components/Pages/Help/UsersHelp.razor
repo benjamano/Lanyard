@@ -5,22 +5,22 @@
 @using Lanyard.App.Components.Help.Users
 
 <HelpPage AreaKey="@HelpRegistry.Users">
-    <FluentTab Id="help-overview" Header="Users" IconStart="@(new Icons.Regular.Size16.People())">
+    <LySection Id="help-overview" Label="Users" Icon="@(new Icons.Regular.Size16.People())">
         <UsersOverviewHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-profile" Header="A Person's Profile" IconStart="@(new Icons.Regular.Size16.Person())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-profile" Label="A person's profile" Icon="@(new Icons.Regular.Size16.Person())" Deferred="true">
         <UserProfileHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-roles" Header="Roles &amp; Permissions" IconStart="@(new Icons.Regular.Size16.Key())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-roles" Label="Roles &amp; permissions" Icon="@(new Icons.Regular.Size16.Key())" Deferred="true">
         <RolesHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-locations" Header="Companies &amp; Locations" IconStart="@(new Icons.Regular.Size16.Location())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-locations" Label="Companies &amp; locations" Icon="@(new Icons.Regular.Size16.Location())" Deferred="true">
         <LocationsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-security" Header="Sign-in &amp; Security" IconStart="@(new Icons.Regular.Size16.ShieldLock())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-security" Label="Sign-in &amp; security" Icon="@(new Icons.Regular.Size16.ShieldLock())" Deferred="true">
         <SecurityHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-staff-setup" Header="Staff Set-up" IconStart="@(new Icons.Regular.Size16.PhoneCheckmark())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-staff-setup" Label="Staff set-up" Icon="@(new Icons.Regular.Size16.PhoneCheckmark())" Deferred="true">
         <StaffSetupHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

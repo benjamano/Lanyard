@@ -9,23 +9,28 @@
         <FluentText Weight="TextWeight.Semibold" Size="@TitleSize">@Title</FluentText>
     }
 
-    <FluentText Class="allowance-intro">
-        @if (Tier == ContractTier.Company)
-        {
-            <text>How much of each type everyone gets per holiday year, unless their position or they personally have something different.</text>
-        }
-        else
-        {
-            <text>Leave a type on "Inherit" to use the allowance from the tier below.</text>
-        }
-    </FluentText>
+    @if (!Look.IsNew)
+    {
+        <FluentText Class="allowance-intro">
+            @if (Tier == ContractTier.Company)
+            {
+                <text>How much of each type everyone gets per holiday year, unless their position or they personally have something different.</text>
+            }
+            else
+            {
+                <text>Leave a type on "Inherit" to use the allowance from the tier below.</text>
+            }
+        </FluentText>
+    }
 
     @if (rows is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
+        <LyLoading Shape="LySkeletonShape.Fields" Count="3">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                <FluentSpinner />
+                <FluentText>Loading...</FluentText>
+            </FluentStack>
+        </LyLoading>
     }
     else if (rows.Count == 0)
     {
@@ -33,33 +38,55 @@
     }
     else
     {
+        @if (Look.IsNew)
+        {
+            <LySegmented TValue="bool" Options="@UnitOptions" Value="@inDays" ValueChanged="@SetUnit" AriaLabel="Show amounts in" />
+        }
+        else
+        {
         <div class="allowance-units" role="group" aria-label="Show amounts in">
             <FluentButton Appearance="@(inDays ? ButtonAppearance.Primary : ButtonAppearance.Outline)" OnClick="@(() => SetUnit(true))">Days</FluentButton>
             <FluentButton Appearance="@(!inDays ? ButtonAppearance.Primary : ButtonAppearance.Outline)" OnClick="@(() => SetUnit(false))">Hours</FluentButton>
-            <FluentText Class="allowance-intro">A day is @RotaFormat.Hours(hoursPerDay).</FluentText>
         </div>
+        }
 
         <div class="allowance-rows">
             @foreach (AllowanceRow row in rows)
             {
                 <div class="allowance-row">
                     <div class="allowance-type">@row.Type.Name</div>
-                    <FluentSelect TOption="string" TValue="string" Items="@ModeOptions" OptionText="@ModeLabel" OptionValue="@(x => x)"
-                                  @bind-Value="row.Mode" Width="170px" aria-label="@($"{row.Type.Name} allowance")" />
+                    <div class="allowance-mode">
+                        <FluentSelect TOption="string" TValue="string" Items="@ModeOptions" OptionText="@ModeLabel" OptionValue="@(x => x)"
+                                      @bind-Value="row.Mode" Width="100%" aria-label="@($"{row.Type.Name} allowance")" />
+                    </div>
                     @if (row.Mode == AmountMode)
                     {
                         <FluentNumberInput TValue="double?" @bind-Value="row.Amount" Width="110px" aria-label="@($"{row.Type.Name} amount in {(inDays ? "days" : "hours")}")" />
                         <span class="allowance-unit">@(inDays ? "days" : "hours")</span>
                     }
-                    <div class="allowance-hint">@HintFor(row)</div>
+                    @if (row.Error is not null)
+                    {
+                        <div class="allowance-error" role="alert">@row.Error</div>
+                    }
+                    else if (HintFor(row) is { Length: > 0 } hint)
+                    {
+                        <div class="allowance-hint">@hint</div>
+                    }
                 </div>
             }
         </div>
 
         <div>
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())" Disabled="@isSaving" OnClick="@SaveAsync">
-                @(isSaving ? "Saving..." : "Save Allowances")
-            </FluentButton>
+            @if (Look.IsNew)
+            {
+                <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@isSaving" OnClick="@SaveAsync">Save allowances</LyButton>
+            }
+            else
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Save())" Disabled="@isSaving" OnClick="@SaveAsync">
+                    @(isSaving ? "Saving..." : "Save allowances")
+                </FluentButton>
+            }
         </div>
     }
 </div>
@@ -68,6 +95,11 @@
     private const string InheritMode = "inherit";
     private const string UnlimitedMode = "unlimited";
     private const string AmountMode = "amount";
+
+    // The new look has no paragraph of explanation above the fields: each type says where its
+    // allowance comes from, and the rest is in Rota help.
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
 
     [Parameter, EditorRequired]
     public required int CompanyId { get; set; }
@@ -94,6 +126,8 @@
     public TextSize TitleSize { get; set; } = TextSize.Size400;
 
     private ContractTier Tier => UserId is not null ? ContractTier.User : PositionId is not null ? ContractTier.Position : ContractTier.Company;
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> UnitOptions = [(true, "Days", null), (false, "Hours", null)];
 
     private List<string> ModeOptions => [InheritMode, UnlimitedMode, AmountMode];
 
@@ -135,7 +169,7 @@
 
         if (!types.IsSuccess || !tier.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load allowances: {types.Error ?? tier.Error}");
+            _toastService.ShowError($"Couldn't load allowances: {types.Error ?? tier.Error}");
             rows = [];
             return;
         }
@@ -232,9 +266,13 @@
             return;
         }
 
-        if (rows.Any(r => r.Mode == AmountMode && (r.Amount is null || r.Amount < 0)))
+        foreach (AllowanceRow row in rows)
         {
-            _toastService.ShowError("Enter an amount of 0 or more for each type set to an amount.");
+            row.Error = row.Mode == AmountMode && (row.Amount is null || row.Amount < 0) ? "Enter an amount of 0 or more." : null;
+        }
+
+        if (rows.Any(r => r.Error is not null))
+        {
             return;
         }
 
@@ -267,7 +305,7 @@
                     UpdatedByUserId = me.IsSuccess ? me.Data : null
                 });
 
-                outcome = saved.IsSuccess ? Result<bool>.Ok(true) : Result<bool>.Fail(saved.Error ?? "Failed to save.");
+                outcome = saved.IsSuccess ? Result<bool>.Ok(true) : Result<bool>.Fail(saved.Error ?? "Couldn't save.");
             }
 
             if (!outcome.IsSuccess)
@@ -297,5 +335,6 @@
         public TimeOffAllowance? Saved { get; init; }
         public string Mode { get; set; } = InheritMode;
         public double? Amount { get; set; }
+        public string? Error { get; set; }
     }
 }

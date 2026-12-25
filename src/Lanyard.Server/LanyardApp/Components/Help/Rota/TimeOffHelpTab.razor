@@ -1,8 +1,9 @@
 <HelpTab>
     <HelpSection Title="Deciding requests">
         <FluentText>
-            <a href="/manage/rota/time-off">Time Off Requests</a> shows requests for the location. Filter with
-            <strong>Waiting</strong>, <strong>Upcoming</strong> or <strong>All recent</strong>. Each request shows
+            <a href="/manage/rota/time-off">Time off requests</a> shows requests for the location. Filter with
+            <strong>Waiting</strong>, <strong>Upcoming</strong> or <strong>Recent</strong> (<strong>All recent</strong> in the classic look), which is the last 90 days and
+            anything coming up. Each request shows
             the person's remaining allowance, who else is off at the same time, and any warnings, such as
             shifts they're already on.
         </FluentText>
@@ -16,23 +17,28 @@
 
     <HelpSection Title="Recording time off for someone">
         <FluentText>
-            Use <strong>Record time off</strong>, for example when someone calls in sick. Choose the
-            <strong>Staff member</strong>, <strong>Type</strong>, dates and hours. It's saved as approved
+            Use <strong>Record time off</strong> (<strong>Add</strong> on a phone), for example when someone calls in sick. Choose the
+            <strong>Staff member</strong>, <strong>Type</strong>, dates and hours, then press <strong>Save</strong>. It's saved as approved
             straight away.
         </FluentText>
     </HelpSection>
 
     <HelpSection Title="Types and allowances">
         <FluentText>
-            <a href="/manage/rota/time-off/types">Time Off Types</a> lists the kinds of time off staff can choose,
+            <a href="/manage/rota/time-off/types">Time off types</a> lists the kinds of time off staff can choose,
             such as holiday or sickness. Each type has a <strong>Name</strong>, an optional description shown to
             staff, and whether it's <strong>Paid</strong> and <strong>Counts against an allowance</strong>.
-            Archive types you no longer use. You can restore them later.
+            A type that counts comes off the person's allowance; one that doesn't, such as sickness, is only
+            recorded. Archive types you no longer use. You can restore them later.
         </FluentText>
         <FluentText>
-            Allowances are set per position, and can be changed for individuals on the Rota tab of their
-            profile or in bulk on the <a href="/manage/rota/staff">Staff</a> page. The holiday year and the
-            hours in a working day are in <a href="/manage/rota/settings">Rota Settings</a>.
+            An allowance is how much of a type someone gets each holiday year. <strong>Company default
+            allowances</strong> on Time off types is what everyone gets. A position can have its own (expand it on
+            <a href="/manage/rota/positions">Positions</a>), and so can one person, in the Rota section of their
+            profile or in bulk on the <a href="/manage/rota/staff">Staff</a> page. For a position or a person, each
+            type is <strong>Inherit</strong> (use the position's allowance, or else the company's),
+            <strong>Unlimited</strong> or <strong>Set amount</strong>, in days or hours. The holiday year and the
+            hours in a working day are in the <a href="/manage/rota/settings">general rota settings</a>.
         </FluentText>
     </HelpSection>
 </HelpTab>

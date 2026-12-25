@@ -1,0 +1,22 @@
+.prs h2 { margin: 0 0 8px; font-size: 16px; font-weight: 620; }
+.prs h3 { margin: 26px 0 4px; font-size: var(--ly-text-md); font-weight: 600; }
+.prs ul { margin: 0 0 12px; padding: 0; list-style: none; }
+
+.prs li {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 52px;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.prs li:first-child { border-top: 0; }
+.prs b { flex: 1; min-width: 0; font-weight: 560; overflow-wrap: anywhere; }
+.prs span { margin-right: 10px; color: var(--ly-text-3); }
+
+.prs-form { display: flex; flex: 1; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 10px 0; }
+.prs-form ::deep .ly-field { flex: 1 1 220px; }
+
+@media (max-width: 767.98px) {
+    .prs li ::deep .ly-btn { min-width: 44px; min-height: 44px; }
+}

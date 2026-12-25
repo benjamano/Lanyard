@@ -1,6 +1,6 @@
-@* Songs have no cover art, so each gets a gradient picked from its id: the same song always looks
+@* Songs have no cover art, so each gets a flat colour picked from its id: the same song always looks
    the same, and neighbours in a list look different. *@
-<div class="music-artwork is-@Size.ToString().ToLowerInvariant()" style="--art-hue: @Hue; --art-hue-2: @((Hue + 40) % 360);" aria-hidden="true">
+<div class="music-artwork is-@Size.ToString().ToLowerInvariant()" style="--art-hue: @Hue;" aria-hidden="true">
     @if (IsPlaying)
     {
         <span class="music-equaliser"><i></i><i></i><i></i><i></i></span>

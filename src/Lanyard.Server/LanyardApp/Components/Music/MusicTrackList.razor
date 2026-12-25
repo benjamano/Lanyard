@@ -9,7 +9,6 @@
                       IsPlaying="@(Playlist is not null && Playlist.Id == PlayingPlaylistId && IsPlaying)"
                       Size="MusicArtwork.ArtworkSize.Large" />
         <div class="music-tracks-heading">
-            <div class="music-section-label">@(Playlist is null ? "Library" : "Playlist")</div>
             <h2 class="music-tracks-title">@(Playlist?.Name ?? "All songs")</h2>
             @if (!string.IsNullOrWhiteSpace(Playlist?.Description))
             {
@@ -40,11 +39,6 @@
         <input type="search" placeholder="@(Playlist is null ? "Search the library" : "Search this playlist")"
                aria-label="Search songs" value="@_search" @oninput="OnSearchInput" />
     </div>
-
-    @if (ReorderEnabled && _rows.Count > 1)
-    {
-        <p class="music-tracks-hint">Drag <FluentIcon Value="@(new Icons.Regular.Size16.ReOrderDotsVertical())" Color="Color.Default" /> to reorder, or use a song's <strong>⋯</strong> menu.</p>
-    }
 
     <div class="music-track-list @(ReorderEnabled ? "can-reorder" : "")" role="list" @ref="_list">
         @if (Playlist is null)
@@ -184,7 +178,7 @@
                 var t => $"{Math.Max(t.Minutes, Playlist.SongCount > 0 ? 1 : 0)} min"
             };
 
-            return Playlist.SongCount == 0 ? "No songs yet" : $"{MusicPlaylistPicker.SongCount(Playlist.SongCount)} · {length}";
+            return Playlist.SongCount == 0 ? "No songs yet" : $"{MusicPlaylistPicker.SongCount(Playlist.SongCount)}, {length}";
         }
     }
 
@@ -320,7 +314,7 @@
                 </span>
                 <span class="music-track-text">
                     <span class="music-track-name">@row.Name</span>
-                    <span class="music-track-album">@row.AlbumName<span class="music-track-inline-length"> · @MusicProgress.FormatTime(row.DurationSeconds)</span></span>
+                    <span class="music-track-album">@row.AlbumName<span class="music-track-inline-length">, @MusicProgress.FormatTime(row.DurationSeconds)</span></span>
                 </span>
                 <span class="music-track-added">@row.AddedUtc.ToLocalTime().ToString("d MMM yyyy")</span>
                 <span class="music-track-length">@MusicProgress.FormatTime(row.DurationSeconds)</span>

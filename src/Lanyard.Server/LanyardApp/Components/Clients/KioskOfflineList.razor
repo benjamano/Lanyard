@@ -1,0 +1,154 @@
+@using Lanyard.Shared.Contracts
+@using Lanyard.Shared.DTO
+@using Lanyard.Shared.Kiosk
+
+@inject IKioskOfflineManifestService _manifestService
+
+@* What each of a kiosk's screens plays while it can't reach the server, going by what's saved. *@
+<div class="offline-list">
+    @if (!Enabled)
+    {
+        <p>Nothing. If this kiosk loses the server, its screens show a connection error until it's back.</p>
+    }
+    else if (_manifest is null)
+    {
+        <p>@(_error ?? "Loading…")</p>
+    }
+    else if (_manifest.Displays.Count == 0)
+    {
+        <p>No shows are set to play on this kiosk.</p>
+    }
+    else
+    {
+        @foreach (KioskOfflineDisplayDTO display in _manifest.Displays)
+        {
+            <div>
+                <strong>Screen @(display.DisplayIndex + 1): @display.ProgramName</strong>
+                <p>@Describe(display)</p>
+                @if (Skipped(display) is > 0 and int skipped && Playing(display) > 0)
+                {
+                    <p>Skipped while offline: @SceneCount(skipped).</p>
+                }
+            </div>
+        }
+
+        @if (_mediaBytes > (long)CacheLimitMb * 1024 * 1024)
+        {
+            <p class="offline-list-warning">
+                These videos and pictures need @FormatMb(_mediaBytes), more than the @CacheLimitMb MB cache limit, so some won't play offline.
+            </p>
+        }
+
+        @if (IsOlderKiosk)
+        {
+            <p>
+                This kiosk runs @ReportedVersion, which plays only the text and videos offline, one at a time. Version
+                @KioskOfflineFormats.MinimumClientVersion or later plays whole scenes. Restart it to update.
+            </p>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid ClientId { get; set; }
+    [Parameter] public bool Enabled { get; set; }
+    [Parameter] public int CacheLimitMb { get; set; }
+    [Parameter] public string? ReportedVersion { get; set; }
+
+    private KioskOfflineManifestDTO? _manifest;
+    private string? _error;
+    private long _mediaBytes;
+
+    private bool IsOlderKiosk => ReportedVersion is string version && ClientVersionFormat.Compare(version, KioskOfflineFormats.MinimumClientVersion) < 0;
+
+    // Runs again when what's saved changes, or its version does.
+    protected override async Task OnParametersSetAsync()
+    {
+        Result<KioskOfflineManifestDTO> manifest = await _manifestService.BuildManifestAsync(ClientId);
+
+        if (!manifest.IsSuccess)
+        {
+            _manifest = null;
+            _error = $"Couldn't work out what plays offline: {manifest.Error}";
+            return;
+        }
+
+        _manifest = manifest.Data!;
+        _error = null;
+
+        // A file used by several scenes or screens is only downloaded once. An older kiosk only
+        // keeps the videos its steps play.
+        _mediaBytes = IsOlderKiosk
+            ? OfflineCachePlanner.MediaFiles(new KioskOfflineManifestDTO { Displays = _manifest.Displays }).Sum(x => x.SizeBytes)
+            : OfflineCachePlanner.MediaFiles(_manifest).Sum(x => x.SizeBytes);
+    }
+
+    private int Playing(KioskOfflineDisplayDTO display) => IsOlderKiosk ? display.Steps.Count : display.Scenes.Count;
+
+    // Every scene of the show, less the ones that play offline.
+    private int Skipped(KioskOfflineDisplayDTO display) =>
+        IsOlderKiosk ? display.SkippedStepCount : display.SkippedStepCount + display.Steps.Count - display.Scenes.Count;
+
+    private string Describe(KioskOfflineDisplayDTO display) => IsOlderKiosk ? DescribeSteps(display) : DescribeScenes(display);
+
+    // What a kiosk before 1.0.52 plays: one text or video at a time.
+    private static string DescribeSteps(KioskOfflineDisplayDTO display)
+    {
+        if (display.Steps.Count == 0)
+        {
+            return "Nothing on this screen can play offline on this kiosk's version, so it shows a \"back shortly\" screen instead.";
+        }
+
+        List<KioskOfflineStepDTO> videos = [.. display.Steps.Where(x => x.VideoFileId != null).DistinctBy(x => x.VideoFileId)];
+        string scenes = SceneCount(display.Steps.Count);
+
+        return videos.Count == 0
+            ? $"{scenes} play offline, as text."
+            : $"{scenes} play offline, as text or video, with {videos.Count} {(videos.Count == 1 ? "video" : "videos")} ({FormatMb(videos.Sum(x => x.VideoSizeBytes ?? 0))}).";
+    }
+
+    private string DescribeScenes(KioskOfflineDisplayDTO display)
+    {
+        if (display.Scenes.Count == 0)
+        {
+            return "Nothing on this screen can play offline (dashboards and live cameras need the server), so it shows a \"back shortly\" screen instead.";
+        }
+
+        HashSet<Guid> used = [.. display.Scenes.SelectMany(FileIds)];
+        List<KioskOfflineMediaDTO> files = [.. _manifest!.Media.Where(m => used.Contains(m.FileId))];
+
+        if (files.Count == 0)
+        {
+            return $"{SceneCount(display.Scenes.Count)} play offline.";
+        }
+
+        int videos = files.Count(f => f.FileName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase));
+        int pictures = files.Count - videos;
+
+        List<string> parts = [];
+
+        if (videos > 0)
+        {
+            parts.Add(videos == 1 ? "1 video" : $"{videos} videos");
+        }
+
+        if (pictures > 0)
+        {
+            parts.Add(pictures == 1 ? "1 picture" : $"{pictures} pictures");
+        }
+
+        return $"{SceneCount(display.Scenes.Count)} play offline, with {string.Join(" and ", parts)} ({FormatMb(files.Sum(f => f.SizeBytes))}).";
+    }
+
+    private static IEnumerable<Guid> FileIds(KioskOfflineSceneDTO scene) =>
+        new[] { scene.BackgroundVideoId, scene.BackgroundImageId }.OfType<Guid>().Concat(scene.Layers.SelectMany(l => l.FileIds));
+
+    private static string SceneCount(int count) => count == 1 ? "1 scene" : $"{count} scenes";
+
+    private static string FormatMb(long bytes)
+    {
+        double mb = bytes / 1024d / 1024d;
+
+        return mb < 10 ? $"{mb:0.#} MB" : $"{mb:0} MB";
+    }
+}

@@ -201,3 +201,150 @@
     font-size: 0.875rem;
     color: var(--colorBrandForegroundLink, var(--colorBrandForeground1));
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+html[data-look="new"] .run-card {
+    padding: 18px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .run-name {
+    font-size: var(--ly-text-lg);
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .run-due,
+html[data-look="new"] .run-description,
+html[data-look="new"] .run-count {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The native bar, drawn as the preview's thin rounded track. */
+html[data-look="new"] .run-progress progress {
+    height: 6px;
+    border: 0;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-border);
+    appearance: none;
+    overflow: hidden;
+}
+
+html[data-look="new"] .run-progress progress::-webkit-progress-bar {
+    background: var(--ly-border);
+    border-radius: var(--ly-r-full);
+}
+
+html[data-look="new"] .run-progress progress::-webkit-progress-value {
+    background: var(--ly-accent);
+    border-radius: var(--ly-r-full);
+}
+
+html[data-look="new"] .run-progress progress::-moz-progress-bar {
+    background: var(--ly-accent);
+    border-radius: var(--ly-r-full);
+}
+
+html[data-look="new"] .run-items {
+    border-top-color: var(--ly-border-subtle);
+}
+
+html[data-look="new"] .run-item {
+    border-bottom-color: var(--ly-border-subtle);
+}
+
+/* Drawn here rather than by the browser, whose empty box is a solid grey square in dark mode and
+   looks ticked at a glance. Empty is an outline; only a ticked box is filled. */
+html[data-look="new"] .run-check {
+    appearance: none;
+    border: 1.5px solid var(--ly-text-3);
+    border-radius: var(--ly-r-sm);
+    background: transparent center / 20px no-repeat;
+}
+
+html[data-look="new"] .run-check:checked {
+    border-color: var(--ly-accent);
+    background-color: var(--ly-accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+html[data-look="new"] .run-check:disabled { opacity: 0.55; }
+
+html[data-look="new"] .run-check:focus-visible {
+    outline: none;
+    box-shadow: var(--ly-focus);
+}
+
+html[data-look="new"] .run-item-title {
+    font-weight: 560;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .is-ticked .run-item-title {
+    color: var(--ly-text-3);
+    text-decoration: line-through;
+    text-decoration-color: var(--ly-border-strong);
+}
+
+html[data-look="new"] .run-item-detail {
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .run-item-status {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+html[data-look="new"] .is-ticked .run-item-status {
+    color: var(--ly-success);
+}
+
+html[data-look="new"] .run-input {
+    border-radius: var(--ly-r-md);
+    border-color: var(--ly-border);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+/* A checklist whose heading folds it (Checklists today). */
+.run-card--fold.run-card--fold.run-card--fold {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.run-fold { margin: 0; font: inherit; }
+
+.run-fold-button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 54px;
+    padding: 8px 12px;
+    border: 0;
+    background: var(--ly-surface-2);
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.run-fold-button:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; }
+.run-fold-text { flex: 1; min-width: 0; }
+.run-fold-text > span { display: block; }
+.run-fold-button ::deep .run-fold-chevron { flex: none; color: var(--ly-text-3); }
+.run-fold-button[aria-expanded="true"] ::deep .run-fold-chevron { transform: rotate(180deg); }
+
+html[data-look="new"] .run-fold-button .run-name { font-size: var(--ly-text-md); font-weight: 600; letter-spacing: 0; }
+html[data-look="new"] .run-fold-button .run-due { color: var(--ly-text-2); }
+
+.run-fold-body { display: flex; flex-direction: column; gap: 10px; padding: 0 12px; border-top: 1px solid var(--ly-border-subtle); }
+.run-fold-body > .run-description { padding-top: 10px; }
+.run-fold-body .run-items { border-top: 0; }

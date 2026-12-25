@@ -1,0 +1,636 @@
+@page "/manage/clients/{ClientId:guid}"
+@attribute [Authorize(Roles = "Admin")]
+
+@using Lanyard.App.Components.Clients
+@using Lanyard.App.Components.Manager
+@using Lanyard.App.Components.Music
+@using Lanyard.Application.Services.Clients
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Application.Services.Tenancy
+@using Lanyard.Infrastructure.DTO.Clients
+@using Lanyard.Shared.Audio
+@using Lanyard.Shared.Contracts
+@using Lanyard.Shared.Enum
+@using Lanyard.Shared.LaserGame
+@using Microsoft.AspNetCore.Authorization
+
+@implements IDisposable
+
+@inject IKioskSettingsService _kioskSettings
+@inject IKioskClientListService _kioskClientList
+@inject IKioskHealthService _kioskHealth
+@inject IKioskFleetEventBus _fleetEvents
+@inject IPartyBookingService _partyBookings
+@inject ITenantContext _tenantContext
+@inject IKioskActions _kioskActions
+
+@* One kiosk's settings. The classic look keeps them in a window on the Kiosks page. *@
+<PageTitle>@(_view?.Values.Name ?? "Kiosk")</PageTitle>
+
+@if (!Look.IsNew)
+{
+    return;
+}
+
+@if (_view is null || _values is null || _saved is null)
+{
+    <LyPageHeader>
+        <Context><a class="kiosk-back ly-back" href="/manage/clients"><LyIcon Name="arrow-left" Size="14" />Kiosks</a></Context>
+        <Title>Kiosk</Title>
+    </LyPageHeader>
+
+    @if (_loadError is null)
+    {
+        <LyLoading Shape="LySkeletonShape.Fields" Count="5"><FluentSpinner /></LyLoading>
+    }
+    else
+    {
+        <LyAlert Tone="LyTone.Danger" Title="Couldn't load this kiosk">@_loadError</LyAlert>
+    }
+
+    return;
+}
+
+<div class="kiosk-page">
+    <LyPageHeader>
+        <Context><a class="kiosk-back ly-back" href="/manage/clients"><LyIcon Name="arrow-left" Size="14" />Kiosks</a></Context>
+        <Title>@_saved.Name</Title>
+        <TitleAside>
+            @if (_kiosk is not null)
+            {
+                <LyBadge Tone="@StatusTone" Dot="true">@StatusLabel</LyBadge>
+            }
+        </TitleAside>
+        <Actions>
+            @if (_kiosk is not null)
+            {
+                <LyButton Icon="refresh-cw" Disabled="@(!IsConnected)" Title="@(IsConnected ? null : "The kiosk is offline")"
+                          OnClick="RestartAsync">Restart</LyButton>
+                <KioskMoreMenu Kiosk="@_kiosk" Appearance="ButtonAppearance.Outline" />
+            }
+            <HelpButton AreaKey="@HelpRegistry.Kiosks" Topic="settings" />
+        </Actions>
+    </LyPageHeader>
+
+    <LySections @bind-Value="_section" AriaLabel="Kiosk settings">
+        <LySection Id="@General" Label="General" Icon="@(new Icons.Regular.Size16.Settings())" Deferred="true">
+            <div class="kiosk-stack">
+                <LyCard Title="Details">
+                    <div class="ly-settings-fields">
+                        <LyTextField Label="Kiosk name" maxlength="100" Value="@_values.Name" Error="@ErrorFor(nameof(KioskSettingsValues.Name))"
+                                     ValueChanged="@(v => Set(_values with { Name = v?.Trim() ?? string.Empty }))" />
+                        <LySelect TItem="KioskSettingsOption" Label="Location" Items="@LocationOptions" OptionValue="@(x => x.Id)" OptionText="@(x => x.Name)"
+                                  SelectedValue="@(_values.LocationId?.ToString() ?? NoChoice)" SelectedValueChanged="ChooseLocationAsync" />
+                        <LyTextField Label="Party room (optional)" maxlength="100" Placeholder="Whole location" list="kiosk-party-rooms" Autocomplete="off"
+                                     Value="@_values.PartyRoom"
+                                     ValueChanged="@(v => Set(_values with { PartyRoom = string.IsNullOrWhiteSpace(v) ? null : v.Trim() }))" />
+                    </div>
+                    <datalist id="kiosk-party-rooms">
+                        @foreach (string room in _rooms)
+                        {
+                            <option value="@room"></option>
+                        }
+                    </datalist>
+                </LyCard>
+                <LyCard Title="Restart on a schedule">
+                    <LyCheckbox Switch="true" Label="Restart the PC on a schedule" Value="@_values.AutoRestart"
+                                ValueChanged="@(v => Set(_values with { AutoRestart = v }))" />
+                    @if (_values.AutoRestart)
+                    {
+                        <div class="ly-settings-fields kiosk-after-switch">
+                            <div class="kiosk-pair">
+                                @if (_values.RestartUnit != RestartIntervalUnit.Month)
+                                {
+                                    <LyTextField Label="Every" Type="number" min="1" inputmode="numeric" Value="@_values.RestartEvery"
+                                                 Error="@ErrorFor(nameof(KioskSettingsValues.RestartEvery))"
+                                                 ValueChanged="@(v => Set(_values with { RestartEvery = v ?? string.Empty }))" />
+                                }
+                                <LySelect TItem="RestartIntervalUnit" Label="@(_values.RestartUnit == RestartIntervalUnit.Month ? "Every" : "Unit")"
+                                          Items="@(Enum.GetValues<RestartIntervalUnit>())" OptionValue="@(x => x.ToString())" OptionText="@UnitLabel"
+                                          SelectedValue="@_values.RestartUnit.ToString()"
+                                          SelectedValueChanged="@(v => Set(_values with { RestartUnit = Enum.Parse<RestartIntervalUnit>(v!) }))" />
+                            </div>
+                            <LyTextField Label="Time" Type="time" Value="@(_values.RestartTime?.ToString("HH:mm"))"
+                                         Error="@ErrorFor(nameof(KioskSettingsValues.RestartTime))"
+                                         ValueChanged="@(v => Set(_values with { RestartTime = TimeOnly.TryParse(v, out TimeOnly time) ? time : null }))" />
+                        </div>
+                    }
+                </LyCard>
+            </div>
+        </LySection>
+
+        <LySection Id="@Health" Label="Health" Icon="@(new Icons.Regular.Size16.Heart())" Deferred="true">
+            <LyCard Title="Health">
+                <ClientHealthDetails ClientId="@ClientId" />
+            </LyCard>
+        </LySection>
+
+        <LySection Id="@Screens" Label="Screens" Icon="@(new Icons.Regular.Size16.Desktop())" Deferred="true">
+            <div class="kiosk-stack">
+                <ClientProjectionCapabilities ClientId="@ClientId" ClientName="@_saved.Name" IsConnected="@IsConnected" Changed="@(() => _offlineVersion++)" />
+                <LyCard Title="When the server can't be reached">
+                    <LyCheckbox Switch="true" Label="Keep screens playing" Value="@_values.OfflineEnabled"
+                                ValueChanged="@(v => Set(_values with { OfflineEnabled = v }))" />
+                    @if (_values.OfflineEnabled)
+                    {
+                        <div class="ly-settings-fields kiosk-after-switch">
+                            <LyTextField Label="Switch to offline after (seconds)" Type="number" inputmode="numeric"
+                                         min="@KioskOfflineLimits.MinOfflineAfterSeconds" max="@KioskOfflineLimits.MaxOfflineAfterSeconds"
+                                         Value="@_values.OfflineAfterSeconds" Error="@ErrorFor(nameof(KioskSettingsValues.OfflineAfterSeconds))"
+                                         ValueChanged="@(v => Set(_values with { OfflineAfterSeconds = v ?? string.Empty }))" />
+                            <LyTextField Label="Cache limit (MB)" Type="number" inputmode="numeric" min="@KioskOfflineLimits.MinCacheLimitMb"
+                                         Value="@_values.OfflineCacheMb" Error="@ErrorFor(nameof(KioskSettingsValues.OfflineCacheMb))"
+                                         ValueChanged="@(v => Set(_values with { OfflineCacheMb = v ?? string.Empty }))" />
+                        </div>
+                    }
+                    <h3 class="kiosk-subhead">What plays offline</h3>
+                    <KioskOfflineList @key="_offlineVersion" ClientId="@ClientId" Enabled="@_values.OfflineEnabled"
+                                      CacheLimitMb="@(int.TryParse(_saved.OfflineCacheMb, out int cacheMb) ? cacheMb : 0)"
+                                      ReportedVersion="@_view.ReportedVersion" />
+                </LyCard>
+            </div>
+        </LySection>
+
+        <LySection Id="@Music" Label="Music" Icon="@(new Icons.Regular.Size16.MusicNote2())" Deferred="true">
+            <div class="kiosk-stack">
+                <LyCard Title="Music">
+                    @if (_view.AudioProblem is not null)
+                    {
+                        <LyAlert Tone="LyTone.Danger" Title="Couldn't load the audio devices" Class="kiosk-alert">@_view.AudioProblem</LyAlert>
+                    }
+                    <div class="ly-settings-fields">
+                        <LySelect TItem="KioskSettingsOption" Label="Default audio output" Items="@AudioOptions" OptionValue="@(x => x.Id)"
+                                  OptionText="@(x => x.IsMissing ? $"{x.Name} (not connected)" : x.Name)"
+                                  SelectedValue="@(_values.AudioDeviceId ?? NoChoice)"
+                                  SelectedValueChanged="@(v => Set(_values with { AudioDeviceId = v == NoChoice ? null : v }))" />
+                        <LyTextField Label="Music cache limit (MB)" Type="number" inputmode="numeric" min="@KioskSettingsService.MinMusicCacheMb"
+                                     Value="@_values.MusicCacheMb" Error="@ErrorFor(nameof(KioskSettingsValues.MusicCacheMb))"
+                                     ValueChanged="@(v => Set(_values with { MusicCacheMb = v ?? string.Empty }))" />
+                    </div>
+                </LyCard>
+                <LyCard Title="Equaliser">
+                    @if (!MusicEqualiserSettings.IsSupportedBy(_view.ReportedVersion))
+                    {
+                        <LyAlert Tone="LyTone.Warning" Class="kiosk-alert">Needs kiosk version @MusicEqualiserSettings.MinimumClientVersion or later. It applies once the kiosk updates.</LyAlert>
+                    }
+                    <MusicEqualiserControls Value="@_values.Equaliser" ValueChanged="@(v => Set(_values with { Equaliser = v }))" />
+                </LyCard>
+                <KioskCachedSongs ClientId="@ClientId" IsConnected="@IsConnected" />
+            </div>
+        </LySection>
+
+        <LySection Id="@Lighting" Label="Lighting" Icon="@(new Icons.Regular.Size16.Lightbulb())" Deferred="true">
+            <LyCard Title="Lighting">
+                @if (_view.LightingProblem is not null)
+                {
+                    <LyAlert Tone="LyTone.Danger" Title="Couldn't load the DMX devices">@_view.LightingProblem</LyAlert>
+                }
+                else
+                {
+                    <div class="ly-settings-fields">
+                        <LySelect TItem="KioskSettingsOption" Label="DMX device" Items="@DmxOptions" OptionValue="@(x => x.Id)"
+                                  OptionText="@(x => x.IsMissing ? $"{x.Name} (not connected)" : x.Name)"
+                                  SelectedValue="@(_values.DmxDeviceId?.ToString() ?? NoChoice)"
+                                  SelectedValueChanged="@(v => Set(_values with { DmxDeviceId = Guid.TryParse(v, out Guid device) ? device : null }))"
+                                  Hint="@(_view.DmxDevices.Count == 0 ? "This kiosk hasn't found any DMX devices." : null)" />
+                    </div>
+                }
+            </LyCard>
+        </LySection>
+
+        <LySection Id="@Laser" Label="Laser tag" Icon="@(new Icons.Regular.Size16.Flash())" Deferred="true">
+            <div class="kiosk-stack">
+                <GunNamesCard Value="@_values.GunNames" OnChange="@((Func<GunNameSheet, GunNameSheet> change) => Set(_values! with { GunNames = change(_values!.GunNames) }))" Problem="@_view.GunNamesProblem"
+                              Moving="@(_values.LocationId != _saved.LocationId)" ShowErrors="@_showGunErrors" OnChooseLocation="@(() => _section = General)" />
+                <LyCard Title="Connection">
+                    @if (_view.LaserProblem is not null)
+                    {
+                        <LyAlert Tone="LyTone.Danger" Title="Couldn't load the laser tag settings">@_view.LaserProblem</LyAlert>
+                    }
+                    else
+                    {
+                        <div class="ly-settings-fields">
+                            <LyTextField Label="Source IP" Placeholder="192.168.0.10" inputmode="decimal" Value="@_values.LaserSourceIp" Error="@ErrorFor(nameof(KioskSettingsValues.LaserSourceIp))"
+                                         ValueChanged="@(v => Set(_values with { LaserSourceIp = v?.Trim() ?? string.Empty }))" />
+                            <LyTextField Label="Destination IP" Placeholder="192.168.0.255" inputmode="decimal" Value="@_values.LaserDestinationIp" Error="@ErrorFor(nameof(KioskSettingsValues.LaserDestinationIp))"
+                                         ValueChanged="@(v => Set(_values with { LaserDestinationIp = v?.Trim() ?? string.Empty }))" />
+                            <LySelect TItem="KioskSettingsOption" Label="Network card" Items="@_view.NetworkCards" Placeholder="Choose a network card"
+                                      OptionValue="@(x => x.Id)" OptionText="@(x => x.IsMissing ? $"{x.Name} (not found)" : x.Name)"
+                                      SelectedValue="@_values.LaserNetworkCard"
+                                      SelectedValueChanged="@(v => Set(_values with { LaserNetworkCard = v }))"
+                                      Hint="@(_view.NetworkCards.Count == 0 ? "This kiosk hasn't reported any network cards." : null)" />
+                        </div>
+                        <div class="kiosk-switches">
+                            <LyCheckbox Switch="true" Label="Only read laser game traffic (capture filter)" Value="@_values.LaserCaptureFilter"
+                                        ValueChanged="@(v => Set(_values with { LaserCaptureFilter = v }))" />
+                            @if (_values.LaserCaptureFilter)
+                            {
+                                string? filter = CaptureFilterBuilder.Build([_values.LaserSourceIp], _values.LaserDestinationIp);
+
+                                @if (filter is null)
+                                {
+                                    <LyAlert Tone="LyTone.Warning">The source or destination IP isn't a valid address, so the kiosk reads all traffic.</LyAlert>
+                                }
+                                else
+                                {
+                                    <code class="kiosk-filter">@filter</code>
+                                }
+                            }
+                            <LyCheckbox Switch="true" Label="Read traffic sent to other machines (promiscuous mode)" Value="@_values.LaserPromiscuous"
+                                        ValueChanged="@(v => Set(_values with { LaserPromiscuous = v }))" />
+                        </div>
+                    }
+                </LyCard>
+            </div>
+        </LySection>
+
+        <LySection Id="@Updates" Label="Updates" Icon="@(new Icons.Regular.Size16.ArrowDownload())" Deferred="true">
+            <KioskUpdateSettings ClientId="@ClientId" View="@_view" Values="@_values" ValuesChanged="@(v => Set(v))" IsConnected="@IsConnected"
+                                 PinnedVersionError="@ErrorFor(nameof(KioskSettingsValues.PinnedVersion))"
+                                 Unsaved="@((_values.UpdateRing, _values.PinnedVersion) != (_saved.UpdateRing, _saved.PinnedVersion))" />
+        </LySection>
+
+        <LySection Id="@Security" Label="Security" Icon="@(new Icons.Regular.Size16.Shield())" Deferred="true">
+            <LyCard Title="Security">
+                <ClientSecuritySettings ClientId="@ClientId" ClientName="@_saved.Name" />
+            </LyCard>
+        </LySection>
+    </LySections>
+
+    @* Health and Security have nothing to save, but the bar stays if something in another section does. *@
+    @if (IsDirty || _section is not (Health or Security))
+    {
+        <LySaveBar Class="kiosk-savebar" Dirty="@IsDirty" GuardWhen="@(() => IsDirty)" Saving="@_saving" OnSave="SaveAsync" OnDiscard="Discard" />
+    }
+</div>
+
+@code {
+    private const string General = "general";
+    private const string Health = "health";
+    private const string Screens = "screens";
+    private const string Music = "music";
+    private const string Lighting = "lighting";
+    private const string Laser = "laser-tag";
+    private const string Updates = "updates";
+    private const string Security = "security";
+
+    private const string NoChoice = "none";
+    private const int EventCoalesceMs = 750;
+
+    // Where to look when something isn't right. Anything else is in General.
+    private static readonly Dictionary<string, string> SectionOf = new()
+    {
+        [nameof(KioskSettingsValues.OfflineAfterSeconds)] = Screens,
+        [nameof(KioskSettingsValues.OfflineCacheMb)] = Screens,
+        [nameof(KioskSettingsValues.MusicCacheMb)] = Music,
+        [nameof(KioskSettingsValues.LaserSourceIp)] = Laser,
+        [nameof(KioskSettingsValues.LaserDestinationIp)] = Laser,
+        [nameof(KioskSettingsValues.GunNames)] = Laser,
+        [nameof(KioskSettingsValues.PinnedVersion)] = Updates
+    };
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    [Parameter] public Guid ClientId { get; set; }
+
+    /// <summary>The section to open on.</summary>
+    [SupplyParameterFromQuery(Name = "section")] private string? OpenOn { get; set; }
+
+    private KioskSettingsView? _view;
+    private KioskSettingsValues? _saved;
+    private KioskSettingsValues? _values;
+    private IReadOnlyDictionary<string, string> _errors = new Dictionary<string, string>();
+    private string? _loadError;
+    private string? _section = General;
+    private bool _saving;
+    private int _saves;
+
+    // From a save that found something wrong until one that doesn't, so fixing one gun shows straight away.
+    private bool _showGunErrors;
+
+    // Whether it's connected and has a camera, kept up to date while the page is open.
+    private ClientConnectedWithCapabilitiesDTO? _kiosk;
+    private KioskHealthView? _health;
+    private List<string> _rooms = [];
+
+    // Draws what plays offline again after the screens or the saved settings change.
+    private int _offlineVersion;
+
+    private int? _companyId;
+    private Guid? _loadedFor;
+    private RenderCoalescer? _eventRefresh;
+
+    // A kiosk going quiet has no event, so look now and then, as the Kiosks page does.
+    private static readonly TimeSpan QuietCheckInterval = TimeSpan.FromSeconds(30);
+    private Timer? _quietCheck;
+
+    private bool IsDirty => _values != _saved;
+    private bool IsConnected => _kiosk?.IsCurrentlyConnected == true;
+
+    // A connected kiosk that has stopped reporting isn't online: the Kiosks page says the same.
+    private bool IsUp => IsConnected && KioskHealthDisplay.IsUp(_health, true);
+    private string StatusLabel => IsUp ? "Online" : IsConnected ? KioskHealthDisplay.Label(_health!.Status) : "Offline";
+    private LyTone StatusTone => IsUp ? LyTone.Success
+        : !IsConnected ? LyTone.Neutral
+        : _health!.Status == KioskHealthStatus.Unresponsive ? LyTone.Warning : LyTone.Danger;
+
+    private IEnumerable<KioskSettingsOption> LocationOptions => _view!.Locations.Prepend(new(NoChoice, "Not set"));
+    private IEnumerable<KioskSettingsOption> AudioOptions => _view!.AudioDevices.Prepend(new(NoChoice, "Windows default"));
+
+    // With none chosen, the kiosk uses the first one it has.
+    private IEnumerable<KioskSettingsOption> DmxOptions => _view!.DmxDevices.Prepend(new(NoChoice, _view.DmxDevices.Count == 0 ? "None" : "Automatic"));
+
+    protected override void OnInitialized() => _companyId = _tenantContext.CompanyId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Look.IsNew)
+        {
+            _navigationManager.NavigateTo("/manage/clients", replace: true);
+            return;
+        }
+
+        if (_loadedFor == ClientId)
+        {
+            return;
+        }
+
+        _loadedFor = ClientId;
+        _kiosk = null;
+        _health = null;
+        _view = null;
+        _saved = _values = null;
+        _errors = new Dictionary<string, string>();
+        _loadError = null;
+        _section = OpenOn ?? General;
+
+        await LoadKioskAsync();
+        await LoadSettingsAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && Look.IsNew)
+        {
+            _eventRefresh = new RenderCoalescer(RefreshKioskAsync, EventCoalesceMs);
+            _fleetEvents.OnChanged += OnFleetChanged;
+            _quietCheck = new Timer(_ => _ = RefreshKioskAsync(), null, QuietCheckInterval, QuietCheckInterval);
+        }
+    }
+
+    private void OnFleetChanged(int companyId)
+    {
+        if (companyId == _companyId)
+        {
+            _eventRefresh?.Request();
+        }
+    }
+
+    // The badge and buttons at the top, and what the kiosk has reported: a new one has no devices to
+    // choose from until it connects, and its version changes when it updates.
+    private async Task RefreshKioskAsync()
+    {
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                await LoadKioskAsync();
+                await RereadAsync();
+                StateHasChanged();
+            });
+        }
+        catch (ObjectDisposedException)
+        {
+            // The page closed in the meantime.
+        }
+    }
+
+    // A failed read keeps the last one.
+    private async Task LoadKioskAsync()
+    {
+        Guid clientId = ClientId;
+        Result<IReadOnlyList<ClientConnectedWithCapabilitiesDTO>> kiosks = await _kioskClientList.GetClientsAsync();
+
+        if (kiosks.IsSuccess && clientId == ClientId)
+        {
+            _kiosk = kiosks.Data!.FirstOrDefault(x => x.Id == clientId);
+        }
+
+        if (_kiosk is null)
+        {
+            return;
+        }
+
+        Result<Dictionary<Guid, KioskHealthView>> health = await _kioskHealth.GetHealthAsync(
+            [new KioskHealthClient(_kiosk.Id, _kiosk.IsCurrentlyConnected, _kiosk.LastDisconnectDate)]);
+
+        if (health.IsSuccess && clientId == ClientId)
+        {
+            _health = health.Data!.GetValueOrDefault(clientId);
+        }
+    }
+
+    // The choices, version and boxes again, except boxes with something unsaved in them. Dropped if
+    // they saved in the meantime, as it was read before that.
+    private async Task RereadAsync()
+    {
+        if (_view is null || _saving)
+        {
+            return;
+        }
+
+        Guid clientId = ClientId;
+        int saves = _saves;
+        Result<KioskSettingsView> result = await _kioskSettings.GetAsync(clientId);
+
+        if (!result.IsSuccess || clientId != ClientId || saves != _saves || _view is null)
+        {
+            return;
+        }
+
+        KioskSettingsView read = result.Data!;
+
+        // Part of it couldn't be read, so those boxes are blank: keep the last one.
+        if ((read.AudioProblem ?? read.LightingProblem ?? read.LaserProblem ?? read.GunNamesProblem) is not null)
+        {
+            return;
+        }
+
+        _values = _values!.Over(_saved!, read.Values);
+        _saved = read.Values;
+        _view = read with
+        {
+            AudioDevices = WithChosen(read.AudioDevices, _view.AudioDevices, _values.AudioDeviceId),
+            DmxDevices = WithChosen(read.DmxDevices, _view.DmxDevices, _values.DmxDeviceId?.ToString()),
+            NetworkCards = WithChosen(read.NetworkCards, _view.NetworkCards, _values.LaserNetworkCard)
+        };
+    }
+
+    // One that has gone but is still chosen stays in the list, so the box shows what would be saved.
+    private static IReadOnlyList<KioskSettingsOption> WithChosen(IReadOnlyList<KioskSettingsOption> now, IReadOnlyList<KioskSettingsOption> before, string? chosen) =>
+        before.FirstOrDefault(x => x.Id == chosen) is KioskSettingsOption option && !now.Any(x => x.Id == chosen)
+            ? [.. now, option with { IsMissing = true }]
+            : now;
+
+    private async Task LoadSettingsAsync()
+    {
+        Guid clientId = ClientId;
+        Result<KioskSettingsView> result = await _kioskSettings.GetAsync(clientId);
+
+        if (clientId != ClientId)
+        {
+            return;
+        }
+
+        if (!result.IsSuccess)
+        {
+            _loadError = result.Error;
+            return;
+        }
+
+        _loadError = null;
+        _view = result.Data!;
+        _saved = _values = _view.Values;
+        _errors = new Dictionary<string, string>();
+        _showGunErrors = false;
+
+        await LoadRoomsAsync();
+    }
+
+    // Rooms already on the location's bookings, so the spelling matches.
+    private async Task LoadRoomsAsync()
+    {
+        _rooms = [];
+
+        if (_values?.LocationId is not int locationId)
+        {
+            return;
+        }
+
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+
+        if (scope.IsSuccess && scope.Data is not null)
+        {
+            Result<List<string>> rooms = await _partyBookings.GetRoomSuggestionsAsync(scope.Data, locationId);
+            _rooms = rooms.Data ?? [];
+        }
+    }
+
+    private async Task ChooseLocationAsync(string? id)
+    {
+        Set(_values! with { LocationId = int.TryParse(id, out int location) ? location : null });
+        await LoadRoomsAsync();
+    }
+
+    // A box that was wrong stops saying so once it's changed.
+    private void Set(KioskSettingsValues values)
+    {
+        _values = values;
+
+        if (_errors.Count > 0)
+        {
+            _errors = _errors.Where(x => Equals(ValueOf(_checked!, x.Key), ValueOf(values, x.Key))).ToDictionary(x => x.Key, x => x.Value);
+        }
+    }
+
+    // What was on the page when it was last checked.
+    private KioskSettingsValues? _checked;
+
+    private static object? ValueOf(KioskSettingsValues values, string field) => typeof(KioskSettingsValues).GetProperty(field)!.GetValue(values);
+
+    private string? ErrorFor(string field) => _errors.GetValueOrDefault(field);
+
+    private void Discard()
+    {
+        _values = _saved;
+        _errors = new Dictionary<string, string>();
+        _showGunErrors = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!IsDirty)
+        {
+            return;
+        }
+
+        _saving = true;
+        _saves++;
+        int? locationId = _saved!.LocationId;
+
+        try
+        {
+            _checked = _values;
+            KioskSettingsSaveResult result = await _kioskSettings.SaveAsync(ClientId, _view!, _saved!, _values!);
+
+            _errors = result.FieldErrors;
+            _showGunErrors = _errors.ContainsKey(nameof(KioskSettingsValues.GunNames));
+
+            if (_errors.Count > 0)
+            {
+                IEnumerable<string> sections = _errors.Keys.Select(x => SectionOf.GetValueOrDefault(x, General));
+
+                if (!sections.Contains(_section))
+                {
+                    _section = sections.First();
+                }
+
+                return;
+            }
+
+            // Nothing typed since, so the boxes show what was saved, hidden ones included.
+            if (result.Problems.Count == 0 && _values == _checked)
+            {
+                // Guns added but not named yet aren't saved, so they stay as they are here.
+                _values = result.Saved with { GunNames = _values!.GunNames };
+            }
+
+            _saved = result.Saved;
+            _view = _view! with { UpdateTarget = result.UpdateTarget };
+            _offlineVersion++;
+
+            string notes = string.Concat(result.Notes.Select(x => $" {x}"));
+
+            if (result.Problems.Count == 0)
+            {
+                _toastService.ShowSuccess($"Kiosk settings saved.{notes}");
+            }
+            else
+            {
+                _toastService.ShowError($"Some settings couldn't be saved. {string.Join(" ", result.Problems)}{notes}");
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+
+        // Its guns are the new location's now.
+        if (_saved.LocationId != locationId)
+        {
+            await RereadAsync();
+        }
+    }
+
+    private async Task RestartAsync()
+    {
+        if (_kiosk is not null && await _kioskActions.RestartAsync(_kiosk))
+        {
+            await LoadKioskAsync();
+        }
+    }
+
+    private static string UnitLabel(RestartIntervalUnit unit) => unit switch
+    {
+        RestartIntervalUnit.Day => "Days",
+        RestartIntervalUnit.Week => "Weeks",
+        _ => "Month"
+    };
+
+    public void Dispose()
+    {
+        _fleetEvents.OnChanged -= OnFleetChanged;
+        _quietCheck?.Dispose();
+        _eventRefresh?.Dispose();
+    }
+}

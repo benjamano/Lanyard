@@ -114,3 +114,65 @@
     gap: 4px;
     flex-shrink: 0;
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.rh-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.rh-new ::deep .ly-page-header { margin-bottom: 4px; }
+
+.rh-filterbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+}
+
+.rh-filterbar ::deep fluent-field { margin: 0; }
+
+.rh-row { align-items: flex-start; }
+
+.rh-row.is-past .ly-list-main { opacity: 0.6; }
+
+.rh-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+}
+
+.rh-name {
+    font-weight: 560;
+    color: var(--ly-text);
+    overflow-wrap: anywhere;
+}
+
+.rh-dates {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.rh-wrap { white-space: normal; }
+
+.rh-actions {
+    display: flex;
+    flex: none;
+    gap: 2px;
+}
+
+/* The location list fills the row on a phone, where a fixed width wrapped long names. */
+.location-select {
+    display: grid;
+    flex: 0 1 280px;
+    min-width: 0;
+}
+
+@media (max-width: 767.98px) {
+    .location-select { flex-basis: 100%; }
+}

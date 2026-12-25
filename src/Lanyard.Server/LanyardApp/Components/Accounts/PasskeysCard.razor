@@ -5,7 +5,7 @@
 @inject IJSRuntime JSRuntime
 
 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
-    <FluentText>
+    <FluentText Class="account-intro">
         Sign in with your phone's Face ID, Touch ID or fingerprint instead of typing your password.
         Your fingerprint and face never leave your device - Lanyard only stores a key that your device unlocks.
     </FluentText>
@@ -69,7 +69,7 @@
                               IconStart="@(new Icons.Regular.Size20.Add())"
                               Loading="@busy" Disabled="@busy"
                               OnClick="AddPasskey">
-                    @(passkeys.Count == 0 ? AddLabel : "Add Another Device")
+                    @(passkeys.Count == 0 ? AddLabel : "Add another device")
                 </FluentButton>
             </FluentStack>
         }
@@ -85,8 +85,11 @@
 @code {
     private static readonly CultureInfo UkCulture = CultureInfo.GetCultureInfo("en-GB");
 
-    // Tells a host page (Get Started) how many passkeys there are after each load.
+    // Tells a host page (Get started) how many passkeys there are after each load.
     [Parameter] public EventCallback<int> OnCountChanged { get; set; }
+
+    // Raised once the first load has finished, whether or not it worked.
+    [Parameter] public EventCallback OnLoaded { get; set; }
 
     private List<PasskeySummaryDto>? passkeys;
     private bool supportChecked;
@@ -97,11 +100,12 @@
 
     // Worded for the device in hand: a laptop without Touch ID/Windows Hello can still make a
     // passkey (via a phone or security key), it just won't be a face or fingerprint on this device.
-    private string AddLabel => hasBiometrics ? "Set Up on This Device" : "Add a Passkey";
+    private string AddLabel => hasBiometrics ? "Set up on this device" : "Add a passkey";
 
     protected override async Task OnInitializedAsync()
     {
         await LoadPasskeys();
+        await OnLoaded.InvokeAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -125,7 +129,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load your passkeys: {result.Error}");
+            _toastService.ShowError($"Couldn't load your passkeys: {result.Error}");
             passkeys = [];
             return;
         }
@@ -164,7 +168,7 @@
     {
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Remove Passkey";
+            options.Header.Title = "Remove passkey";
             options.Width = "420px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
@@ -185,7 +189,7 @@
 
             if (!result.IsSuccess)
             {
-                _toastService.ShowError($"Failed to remove the passkey: {result.Error}");
+                _toastService.ShowError($"Couldn't remove the passkey: {result.Error}");
                 return;
             }
 

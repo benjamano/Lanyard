@@ -54,6 +54,7 @@ public class ShiftSuggestionService(
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("The shift location if still active, to find its company for suggestions")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == shift.LocationId && x.IsActive);
 
@@ -70,6 +71,7 @@ public class ShiftSuggestionService(
             {
                 StaffPosition? position = await ctx.StaffPositions
                     .AsNoTracking()
+                    .TagWith("The shift position within the company, to name it in suggestion reasons")
                     .TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.Id == positionId && x.CompanyId == companyId);
 
@@ -96,6 +98,7 @@ public class ShiftSuggestionService(
                 ? []
                 : (await ctx.ShiftClaims
                     .AsNoTracking()
+                    .TagWith("Open pickup claims on a shift, to rank people who already asked for it")
                     .TagWithCallSite()
                     .Open()
                     .Where(x => x.ShiftId == shift.Id && x.Kind == ShiftClaimKind.Pickup)
@@ -163,6 +166,7 @@ internal sealed record SuggestionPool(
     {
         List<string> memberIds = await ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Staff at a location, for the suggestion pool")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
             .Select(x => x.UserId)
@@ -171,6 +175,7 @@ internal sealed record SuggestionPool(
 
         List<UserProfile> users = await ctx.Users
             .AsNoTracking()
+            .TagWith("User profiles of the location staff, for the suggestion pool")
             .TagWithCallSite()
             .Where(x => memberIds.Contains(x.Id))
             .ToListAsync();
@@ -191,6 +196,7 @@ internal sealed record SuggestionPool(
 
         List<int> companyLocationIds = await ctx.Locations
             .AsNoTracking()
+            .TagWith("Locations in the company, so shifts at all of them count for rest checks")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId)
             .Select(x => x.Id)
@@ -198,6 +204,7 @@ internal sealed record SuggestionPool(
 
         ILookup<string, Shift> shiftsByUser = (await ctx.Shifts
             .AsNoTracking()
+            .TagWith("Active shifts of the pool across the company in the week window, for hours and rest checks")
             .TagWithCallSite()
             .Where(x => x.IsActive && x.UserId != null && userIds.Contains(x.UserId)
                 && companyLocationIds.Contains(x.LocationId)
@@ -226,6 +233,7 @@ internal sealed record SuggestionPool(
 
         Dictionary<string, StaffPosition> primaryPositions = (await ctx.UserPositions
             .AsNoTracking()
+            .TagWith("Primary positions of the pool users, for ranking suggestions")
             .TagWithCallSite()
             .Include(x => x.StaffPosition)
             .Where(x => userIds.Contains(x.UserId) && x.IsPrimary && x.StaffPosition!.IsActive && x.StaffPosition.CompanyId == companyId)

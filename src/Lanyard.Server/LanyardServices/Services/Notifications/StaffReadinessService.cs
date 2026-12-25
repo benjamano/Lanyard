@@ -42,6 +42,7 @@ public class StaffReadinessService(
             // locked accounts, who can't sign in to set anything up (as ChecklistRunService does).
             var people = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Non-locked staff at a location, for the staff readiness check")
                 .TagWithCallSite()
                 .Where(m => m.LocationId == locationId && m.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
                 .Where(m => scope.CompanyId == null || m.Location!.CompanyId == scope.CompanyId)
@@ -54,6 +55,7 @@ public class StaffReadinessService(
 
             var installs = await ctx.AppInstallations
                 .AsNoTracking()
+                .TagWith("Phone and tablet app installs per user, for the staff readiness check")
                 .TagWithCallSite()
                 .Where(x => ids.Contains(x.UserId) && PhonesAndTablets.Contains(x.Platform))
                 .GroupBy(x => x.UserId)
@@ -64,6 +66,7 @@ public class StaffReadinessService(
             // removed after a few more failures, but shouldn't count as "on" meanwhile.
             Dictionary<string, int> push = await ctx.PushSubscriptions
                 .AsNoTracking()
+                .TagWith("Working push subscriptions per user, for the staff readiness check")
                 .TagWithCallSite()
                 .Where(x => ids.Contains(x.UserId) && x.ConsecutiveFailures == 0)
                 .GroupBy(x => x.UserId)
@@ -105,6 +108,7 @@ public class StaffReadinessService(
 
         List<string> users = await ctx.Set<IdentityUserPasskey<string>>()
             .AsNoTracking()
+            .TagWith("Users who have a passkey registered, for the staff readiness check")
             .TagWithCallSite()
             .Where(x => ids.Contains(x.UserId))
             .Select(x => x.UserId)

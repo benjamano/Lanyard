@@ -12,10 +12,315 @@
     overflow: hidden;
 }
 
-/* Christmas: the falling snow is drawn on this canvas by js/seasonalThemes.js. */
-#lanyard-season canvas {
+/* --- Christmas ---------------------------------------------------------------------------------- */
+
+/* The falling snow, drawn by js/seasonalThemes.js. The classic look has it over the page, in
+   #lanyard-season; the new look has it behind, in .season-back. */
+.season-snow {
     position: absolute;
     inset: 0;
+}
+
+/* The new look only, from here to Halloween: what SeasonPage and SeasonScene put on the page.
+   They start hidden inline, so nothing shows before this file has loaded, hence the !important. */
+
+/* Snow behind the page. The page keeps its own background colour, but on this layer, underneath
+   everything, so cards, the top bar and the menu cover the snow. A z-index on .ly-main would do it
+   too, but then nothing in a page could ever open over the menu or the phone tab bar. */
+body:has(.season-back),
+.ly-shell:has(.season-back),
+.ly-main:has(> .season-back) {
+    background: transparent;
+}
+
+.season-back {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--ly-surface);
+    pointer-events: none;
+}
+
+/* The scene, a winter forest or a town, in shades of the company's colour moved away from the text on it: darker under
+   white text, paler under dark. */
+.season-scene {
+    --season-away: #000;
+    --season-deep: color-mix(in oklab, var(--ly-accent) 84%, var(--season-away));
+    --season-deeper: color-mix(in oklab, var(--ly-accent) 70%, var(--season-away));
+    --season-deepest: color-mix(in oklab, var(--ly-accent) 56%, var(--season-away));
+    --season-lit: color-mix(in oklab, #ffd98a 78%, var(--ly-accent));
+    --season-spark: color-mix(in oklab, var(--ly-on-accent) 62%, var(--ly-accent));
+    --season-gold: color-mix(in oklab, #ffcf5c 80%, var(--ly-accent));
+    display: block !important;
+    container-type: inline-size;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+@supports (color: rgb(from white calc(255 - r) g b)) {
+    .season-scene {
+        --season-away: rgb(from var(--ly-on-accent) calc(255 - r) calc(255 - g) calc(255 - b));
+    }
+}
+
+.season-scene > * {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+}
+
+.season-hill {
+    width: 100%;
+    height: 90px;
+}
+
+/* The New Year street is one flat colour behind the hours on Home's day board, which are the same
+   size however wide it is, so nothing in the town is ever behind them. */
+.season-street {
+    width: 100%;
+    height: 38px;
+}
+
+.season-trees {
+    width: 460px;
+    height: 190px;
+    overflow: visible;
+}
+
+.season-flakes {
+    top: 0;
+    width: 460px;
+    height: 100px;
+}
+
+.season-fall {
+    top: 0;
+    width: 460px;
+    overflow: hidden;
+}
+
+.season-fall svg {
+    display: block;
+    width: 460px;
+    height: 600px;
+    animation: season-fall 22s linear infinite;
+}
+
+@keyframes season-fall {
+    from { transform: translateY(-200px); }
+    to { transform: none; }
+}
+
+/* A narrower band has the trees along the bottom (the Home components make room for them), and one
+   snowflake up in the corner. */
+@container (max-width: 1039.98px) {
+    .season-hill { height: 54px; }
+    .season-street { height: 16px; }
+
+    .season-trees {
+        width: 196px;
+        height: 81px;
+    }
+
+    .season-fall { display: none; }
+
+    .season-flakes {
+        width: 276px;
+        height: 60px;
+        clip-path: inset(0 0 0 76%);
+    }
+}
+
+.season-scene .season-menu-trees {
+    width: 130px;
+    height: 60px;
+    overflow: visible;
+}
+
+/* Holly and the robin. They scroll with the page, above its cards but below anything that opens or
+   sticks. js/seasonalThemes.js finds them a spot with no text or buttons under it, or none. */
+.season-over {
+    display: block !important;
+    position: relative;
+    z-index: 1;
+    height: 0;
+    pointer-events: none;
+}
+
+.season-over > * {
+    position: absolute;
+    top: 0;
+    left: 0;
+    visibility: hidden;
+}
+
+.season-over > .is-placed {
+    visibility: visible;
+}
+
+/* Not on top of the cover while the app starts (js/bootCloak.js). */
+html[data-app-booting] .season-over > .is-placed { visibility: hidden; }
+
+.season-over svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+}
+
+.season-holly {
+    width: 46px;
+    rotate: -20deg;
+}
+
+.season-popper { width: 40px; }
+
+.season-robin { width: 34px; }
+
+/* These do something when they're clicked, but only on the drawing itself: the space around it can be
+   over the edge of a card that's a link. Not with reduced motion, as all they do is move. */
+@media (prefers-reduced-motion: no-preference) {
+    .season-over > .is-placed:not(.is-flying) :is(path, circle) {
+        pointer-events: auto;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+}
+
+/* Each part turns about where it joins the body, in the drawing's own units. */
+.season-robin :is(.robin-tail, .robin-wing, .robin-eye) { transform-box: view-box; }
+.season-robin .robin-tail { transform-origin: 14px 30px; }
+.season-robin .robin-wing { transform-origin: 31px 27px; }
+.season-robin .robin-eye { transform-origin: 46px 15.5px; }
+
+/* The forest at the end of the page, edge to edge. The script sets data-fit once it knows there's
+   room, the size that fits, and the margins that cancel the page's padding. */
+.season-ground {
+    --season-far: color-mix(in oklab, var(--ly-accent) 10%, var(--ly-surface));
+    --season-mid: color-mix(in oklab, var(--ly-accent) 19%, var(--ly-surface));
+    --season-near: color-mix(in oklab, var(--ly-accent) 32%, var(--ly-surface));
+    --season-cap: #fff;
+    height: 150px;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.season-ground[data-fit] { display: block !important; }
+
+body[data-theme="dark"] .season-ground { --season-cap: #cfd3dc; }
+
+.season-ground svg {
+    display: block;
+    width: 100%;
+    height: 150px;
+}
+
+.season-ground[data-size="small"] { height: 96px; }
+
+.season-ground[data-size="small"] svg {
+    width: 156.25%;
+    transform: scale(0.64);
+    transform-origin: 0 0;
+}
+
+@media (max-width: 767.98px) {
+    .season-robin { width: 28px; }
+}
+
+/* New Year. */
+/* The day board on a tablet has the small town and the hours, so the street keeps its height and the
+   town stands on it. */
+@container (min-width: 640px) and (max-width: 1039.98px) {
+    .hb-band:not(.hb-band--solo) .season-street { height: 38px; }
+    .hb-band:not(.hb-band--solo) .season-scene--town .season-trees { bottom: 22px; }
+}
+
+.season-lit { fill: var(--season-lit); }
+.is-behind { visibility: hidden; }
+
+.season-ground--town {
+    --season-lit: color-mix(in oklab, var(--ly-accent) 7%, var(--ly-surface));
+    --season-spark: var(--season-near);
+    --season-gold: color-mix(in oklab, #e0a526 45%, var(--ly-surface));
+    position: relative;
+}
+
+body[data-theme="dark"] .season-ground--town { --season-lit: color-mix(in oklab, #ffd98a 50%, var(--ly-surface)); }
+
+/* Fireworks go up here, behind the roofs. js/seasonalThemes.js draws them. */
+.season-sky {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    color: var(--season-spark);
+}
+
+/* In front of the sky, which is positioned. */
+.season-ground--town > svg { position: relative; }
+
+.season-firework,
+.season-rocket { position: absolute; }
+
+.season-firework--gold { color: var(--season-gold); }
+
+.season-ground .season-firework svg,
+.season-firework svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform: none;
+    fill: currentColor;
+}
+
+.season-rocket {
+    width: 3px;
+    height: 3px;
+    margin: -1.5px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+/* Snow from a ticked box: drawn by the script, gone in under a second. */
+.season-puff {
+    position: absolute;
+    width: 0;
+    height: 0;
+    color: #7f9fc8;
+}
+
+body[data-theme="dark"] .season-puff { color: #dfe6f2; }
+
+.season-puff > * {
+    position: absolute;
+    border-radius: 50%;
+}
+
+.season-puff .season-berry { background: #c8262b; }
+
+.season-puff .season-paper { border-radius: 1px; }
+.season-paper--0 { background: #c8262b; }
+.season-paper--1 { background: #e0a526; }
+.season-paper--2 { background: #1f7a4d; }
+.season-paper--3 { background: #2f6fb2; }
+
+.season-puff svg {
+    display: block;
+    width: 100%;
+    fill: currentColor;
+}
+
+@media print {
+    #lanyard-season,
+    .season-back,
+    .season-scene,
+    .season-over,
+    .season-ground,
+    .season-ground[data-fit] {
+        display: none !important;
+    }
 }
 
 /* --- Halloween ---------------------------------------------------------------------------------- */
@@ -149,6 +454,7 @@ body[data-season="halloween"] .fluent-layout-item[area="content"] .fluent-card .
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .season-fall svg,
     .season-pumpkin-face,
     .season-bat,
     .season-bat svg {

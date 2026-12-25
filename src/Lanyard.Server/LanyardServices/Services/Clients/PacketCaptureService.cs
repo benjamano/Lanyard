@@ -123,13 +123,14 @@ public class PacketCaptureService(
 
             PacketRecording? recording = await ctx.PacketRecordings
                 .AsNoTracking()
+                .TagWith("One saved packet recording with its file, to open it")
                 .TagWithCallSite()
                 .Include(x => x.File)
                 .FirstOrDefaultAsync(x => x.Id == recordingId && x.DeleteDate == null);
 
             if (recording?.File is not { IsActive: true })
             {
-                return Result<PacketCaptureStateDTO>.Fail("That recording isn't available any more. Its file may have been deleted from File Manager.");
+                return Result<PacketCaptureStateDTO>.Fail("That recording isn't available any more. Its file may have been deleted from File manager.");
             }
 
             StartPacketReplayRequestDTO request = new()
@@ -208,6 +209,7 @@ public class PacketCaptureService(
 
             List<PacketRecording> recordings = await ctx.PacketRecordings
                 .AsNoTracking()
+                .TagWith("Latest 200 saved packet recordings with their kiosk and file, for the recordings list")
                 .TagWithCallSite()
                 .Include(x => x.Client)
                 .Include(x => x.File)
@@ -222,6 +224,7 @@ public class PacketCaptureService(
                 ? []
                 : (await ctx.Users
                     .AsNoTracking()
+                    .TagWith("Names of the users who made the listed recordings")
                     .TagWithCallSite()
                     .Where(u => userIds.Contains(u.Id))
                     .Select(u => new { u.Id, Name = (u.FirstName + " " + u.LastName).Trim(), u.UserName })
@@ -263,7 +266,10 @@ public class PacketCaptureService(
 
             await using ApplicationDbContext ctx = await contextFactory.CreateDbContextAsync();
 
-            PacketRecording? recording = await ctx.PacketRecordings.FirstOrDefaultAsync(x => x.Id == recordingId && x.DeleteDate == null);
+            PacketRecording? recording = await ctx.PacketRecordings
+                .TagWith("The packet recording being deleted")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == recordingId && x.DeleteDate == null);
 
             if (recording == null)
             {
@@ -445,6 +451,7 @@ public class PacketCaptureService(
             .Where(u => u.Id == userId)
             .Select(u => new { Name = (u.FirstName + " " + u.LastName).Trim(), u.UserName })
             .AsNoTracking()
+            .TagWith("Name of the signed-in user, for labelling a packet recording")
             .TagWithCallSite()
             .FirstOrDefaultAsync();
 
@@ -460,6 +467,6 @@ public class PacketCaptureService(
             ? "an older Lanyard Client"
             : $"Lanyard Client {reportedVersion}";
 
-        return $"This kiosk runs {runs}, which can't record or replay games (that needs {PacketCaptureRules.MinimumClientVersion} or later). Use Restart, then Restart Lanyard Client, to update it and try again.";
+        return $"This kiosk runs {runs}, which can't record or replay games (that needs {PacketCaptureRules.MinimumClientVersion} or later). Use Restart, then Restart Lanyard client, to update it and try again.";
     }
 }

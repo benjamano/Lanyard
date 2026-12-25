@@ -11,110 +11,124 @@
 
 <PageTitle>What's on</PageTitle>
 
-<div class="wo-page">
-    <div class="wo-toolbar">
-        @if (locationOptions.Count > 1)
-        {
-            <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                          Label="Location" Width="240px" />
-        }
-
-        <div class="wo-view-toggle" role="group" aria-label="Day or week">
-            <FluentButton Appearance="@(week ? ButtonAppearance.Outline : ButtonAppearance.Primary)" OnClick="@(() => Go(date, false))">Day</FluentButton>
-            <FluentButton Appearance="@(week ? ButtonAppearance.Primary : ButtonAppearance.Outline)" OnClick="@(() => Go(date, true))">Week</FluentButton>
-        </div>
-
-        <div class="wo-nav">
-            <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronLeft())" Title="@(week ? "Previous week" : "Previous day")"
-                          OnClick="@(() => Go(date.AddDays(week ? -7 : -1), week))" />
-            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => Go(today, week))">Today</FluentButton>
-            <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronRight())" Title="@(week ? "Next week" : "Next day")"
-                          OnClick="@(() => Go(date.AddDays(week ? 7 : 1), week))" />
-        </div>
-
-        <FluentDatePicker TValue="DateTime?" Value="@date.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnDatePicked"
-                          Label="Go to date" Culture="@RotaFormat.Uk" Width="160px" />
-
-        <FluentCheckbox Label="Show cancelled" Value="@includeCancelled" ValueChanged="@OnIncludeCancelledChanged" />
-
-    </div>
-
-    <div class="wo-heading">
-        <h1 class="wo-range-label">
-            @RangeLabel
-            @if (!week && date == today)
+@* In the new look this is part of Parties: old links and bookmarks go to the same day there. *@
+@if (!Look.IsNew)
+{
+    <div class="wo-page">
+        <div class="wo-toolbar">
+            @if (locationOptions.Count > 1)
             {
-                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Today</FluentBadge>
+                <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                              Label="Location" Width="240px" />
             }
-        </h1>
 
-        <div class="wo-actions">
-            <HelpButton AreaKey="@HelpRegistry.WhatsOn" Topic="@(week ? "week" : "day")" />
-            <FluentAnchorButton Href="@NewPartyHref" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Add())">
-                Book a party
-            </FluentAnchorButton>
-        </div>
-    </div>
-
-    @if (loadError is not null)
-    {
-        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
-    }
-    else if (range is null)
-    {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
-            <FluentSpinner />
-            <FluentText>Loading...</FluentText>
-        </FluentStack>
-    }
-    else
-    {
-        @foreach (string warning in range.Warnings)
-        {
-            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@warning</FluentMessageBar>
-        }
-
-        @if (week)
-        {
-            <WhatsOnTotalsStrip Totals="@range.Totals" AriaLabel="Totals for the week" />
-            <WhatsOnWeek Days="@range.Days" Today="@today" DayHref="@(d => Href(d, false))" />
-        }
-        else if (range.Day(date) is WhatsOnDay day)
-        {
-            <WhatsOnTotalsStrip Totals="@day.Totals" StaffCount="@day.Staff.Select(x => x.UserId).Distinct().Count()" AriaLabel="Totals for the day" />
-
-            <div class="wo-day">
-                <div class="wo-day-main">
-                    @if (day.Items.Count == 0)
-                    {
-                        <FluentCard Height="auto" Class="wo-empty">
-                            <FluentText>Nothing booked on @date.ToString("dddd d MMMM", RotaFormat.Uk).</FluentText>
-                        </FluentCard>
-                    }
-                    else
-                    {
-                        <div class="wo-day-timeline">
-                            <WhatsOnTimeline Day="@date" Items="@day.Items" />
-                        </div>
-                        <div class="wo-day-list">
-                            @foreach (WhatsOnItem item in day.Items)
-                            {
-                                <WhatsOnItemCard Item="@item" />
-                            }
-                        </div>
-                    }
-                </div>
-
-                <aside class="wo-day-side">
-                    <WhatsOnStaffList Staff="@day.Staff" />
-                </aside>
+            <div class="wo-view-toggle" role="group" aria-label="Day or week">
+                <FluentButton Appearance="@(week ? ButtonAppearance.Outline : ButtonAppearance.Primary)" OnClick="@(() => Go(date, false))">Day</FluentButton>
+                <FluentButton Appearance="@(week ? ButtonAppearance.Primary : ButtonAppearance.Outline)" OnClick="@(() => Go(date, true))">Week</FluentButton>
             </div>
+
+            <div class="wo-nav">
+                <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronLeft())" Title="@(week ? "Previous week" : "Previous day")"
+                              OnClick="@(() => Go(date.AddDays(week ? -7 : -1), week))" />
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => Go(today, week))">Today</FluentButton>
+                <FluentButton IconStart="@(new Icons.Regular.Size20.ChevronRight())" Title="@(week ? "Next week" : "Next day")"
+                              OnClick="@(() => Go(date.AddDays(week ? 7 : 1), week))" />
+            </div>
+
+            <FluentDatePicker TValue="DateTime?" Value="@date.ToDateTime(TimeOnly.MinValue)" ValueChanged="@OnDatePicked"
+                              Label="Go to date" Culture="@RotaFormat.Uk" Width="160px" />
+
+            <FluentCheckbox Label="Show cancelled" Value="@includeCancelled" ValueChanged="@OnIncludeCancelledChanged" />
+
+        </div>
+
+        <div class="wo-heading">
+            <h1 class="wo-range-label">
+                @RangeLabel
+                @if (!week && date == today)
+                {
+                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Today</FluentBadge>
+                }
+            </h1>
+
+            <div class="wo-actions">
+                <HelpButton AreaKey="@HelpRegistry.WhatsOn" Topic="@(week ? "week" : "day")" />
+                <FluentAnchorButton Href="@NewPartyHref" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Add())">
+                    Book a party
+                </FluentAnchorButton>
+            </div>
+        </div>
+
+        @if (loadError is not null)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
         }
-    }
-</div>
+        else if (range is null)
+        {
+            <LyLoading Card="true" Count="5">
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
+                    <FluentSpinner />
+                    <FluentText>Loading...</FluentText>
+                </FluentStack>
+            </LyLoading>
+        }
+        else
+        {
+            @foreach (string warning in range.Warnings)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@warning</FluentMessageBar>
+            }
+
+            @if (week)
+            {
+                @if (range.Totals.Items > 0)
+                {
+                    <WhatsOnTotalsStrip Totals="@range.Totals" AriaLabel="Totals for the week" />
+                }
+                <WhatsOnWeek Days="@range.Days" Today="@today" DayHref="@(d => Href(d, false))" />
+            }
+            else if (range.Day(date) is WhatsOnDay day)
+            {
+                @if (day.Totals.Items > 0)
+                {
+                    <WhatsOnTotalsStrip Totals="@day.Totals" StaffCount="@day.Staff.Select(x => x.UserId).Distinct().Count()" AriaLabel="Totals for the day" />
+                }
+
+                <div class="wo-day">
+                    <div class="wo-day-main">
+                        @if (day.Items.Count == 0)
+                        {
+                            <FluentCard Height="auto" Class="wo-empty">
+                                <FluentText>Nothing booked on @date.ToString("dddd d MMMM", RotaFormat.Uk).</FluentText>
+                            </FluentCard>
+                        }
+                        else
+                        {
+                            <div class="wo-day-timeline">
+                                <WhatsOnTimeline Day="@date" Items="@day.Items" />
+                            </div>
+                            <div class="wo-day-list">
+                                @foreach (WhatsOnItem item in day.Items)
+                                {
+                                    <WhatsOnItemCard Item="@item" />
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <aside class="wo-day-side">
+                        <WhatsOnStaffList Staff="@day.Staff" />
+                    </aside>
+                </div>
+            }
+        }
+    </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 
@@ -147,6 +161,17 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (Look.IsNew)
+        {
+            _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameters("/manage/parties", new Dictionary<string, object?>
+            {
+                ["date"] = DateQuery,
+                ["view"] = ViewQuery,
+                ["location"] = LocationQuery
+            }), replace: true);
+            return;
+        }
+
         today = RotaTime.Today(DateTime.UtcNow);
 
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();

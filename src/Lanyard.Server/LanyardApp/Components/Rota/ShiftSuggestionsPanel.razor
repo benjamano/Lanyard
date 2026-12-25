@@ -9,15 +9,10 @@
     }
     else if (Suggestions.Ranked.Count == 0)
     {
-        <FluentText Class="suggestions-empty">Nobody here can work this shift. See why below.</FluentText>
+        <FluentText Class="suggestions-empty">Nobody here can work this shift.</FluentText>
     }
     else
     {
-        <FluentText Class="suggestions-intro">
-            Best first: who needs the hours for their contract, who'd rather work then, who asked for it, who usually does this job, then who has the fewest hours this week.
-            Nothing changes until you press Save.
-        </FluentText>
-
         <ol class="suggestions-list">
             @foreach (ShiftSuggestion person in Visible)
             {

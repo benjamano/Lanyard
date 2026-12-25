@@ -12,7 +12,7 @@
     @if (Widget.ClientId == null || Widget.ClientId == Guid.Empty)
     {
         <FluentStack Orientation="@Orientation.Horizontal" VerticalAlignment="@VerticalAlignment.Center" HorizontalAlignment="@HorizontalAlignment.Center" Height="100%">
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a Client to observe</FluentBadge>
+            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">No kiosk chosen</FluentBadge>
         </FluentStack>
     }
     else if (Widget.ShowGameHistory)
@@ -51,7 +51,7 @@
                                     else if (game.WinningGunId is int gunId)
                                     {
                                         <FluentIcon Value="@(new Icons.Regular.Size16.Trophy())" />
-                                        <span>Gun @gunId won</span>
+                                        <span>@GunLabel.For(gunId, game.WinningGunName) won</span>
                                     }
                                     else
                                     {
@@ -411,9 +411,9 @@
 
     private string GetStatusText() => _gameStatus!.Status switch
     {
-        GameStatus.NotStarted => "Not Started",
-        GameStatus.GetReady => "Get Ready!",
-        GameStatus.InGame => "In Game",
+        GameStatus.NotStarted => "Not started",
+        GameStatus.GetReady => "Get ready",
+        GameStatus.InGame => "In game",
         _ => "Unknown"
     };
 

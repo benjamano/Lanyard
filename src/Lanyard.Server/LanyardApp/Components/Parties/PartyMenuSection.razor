@@ -5,29 +5,28 @@
 @* One kind of menu item (hot meals, sides, sandwiches, other box items) as an editable list.
    Edits save straight away; OnChanged tells the page to reload the menu. *@
 <div class="menu-section">
-    <div class="menu-section-heading">
-        <h3>@Title</h3>
-        <span class="menu-section-hint">@Hint</span>
-    </div>
+    <h3 class="menu-section-heading">@Title</h3>
 
-    @if (Items.Count == 0 && editing is null)
-    {
-        <div class="menu-empty">Nothing added yet.</div>
+    @{
+        List<PartyMenuItem> shown = Shown();
     }
 
-    <ul class="menu-items">
-        @for (int i = 0; i < Items.Count; i++)
+    @* One <li> for each item whether it is being edited or not, so the row keeps its place (and
+       its @key) when the form opens in it. *@
+    <ul class="menu-items" data-ly-flow aria-label="@Title">
+        @for (int i = 0; i < shown.Count; i++)
         {
-            PartyMenuItem item = Items[i];
+            PartyMenuItem item = shown[i];
             int index = i;
+            bool isEditing = editing is not null && editing.Id == item.Id;
 
-            @if (editing is not null && editing.Id == item.Id)
-            {
-                <li class="menu-item menu-item-editing">@EditForm()</li>
-            }
-            else
-            {
-                <li class="menu-item">
+            <li @key="item.Id" class="menu-item @(isEditing ? "menu-item-editing" : null)">
+                @if (isEditing)
+                {
+                    @EditForm()
+                }
+                else
+                {
                     <div class="menu-item-text">
                         <div class="menu-item-name">
                             @item.Name
@@ -49,19 +48,19 @@
                         <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.ArrowUp())" Title="Move up"
                                       Disabled="@(isBusy || index == 0)" OnClick="@(() => MoveAsync(item, -1))" />
                         <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.ArrowDown())" Title="Move down"
-                                      Disabled="@(isBusy || index == Items.Count - 1)" OnClick="@(() => MoveAsync(item, 1))" />
+                                      Disabled="@(isBusy || index == shown.Count - 1)" OnClick="@(() => MoveAsync(item, 1))" />
                         <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Edit())" Title="@($"Edit {item.Name}")"
                                       Disabled="@isBusy" OnClick="@(() => StartEdit(item))" />
                         <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Delete())" Title="@($"Remove {item.Name}")"
                                       Disabled="@isBusy" OnClick="@(() => RemoveAsync(item))" />
                     </div>
-                </li>
-            }
+                }
+            </li>
         }
 
         @if (editing is not null && editing.Id == Guid.Empty)
         {
-            <li class="menu-item menu-item-editing">@EditForm()</li>
+            <li @key="Guid.Empty" class="menu-item menu-item-editing">@EditForm()</li>
         }
     </ul>
 
@@ -86,9 +85,6 @@
     public string Title { get; set; } = string.Empty;
 
     [Parameter]
-    public string? Hint { get; set; }
-
-    [Parameter]
     public string AddLabel { get; set; } = "Add";
 
     [Parameter]
@@ -109,12 +105,21 @@
     public EventCallback OnChanged { get; set; }
 
     private PartyMenuItem? editing;
+    private string? nameError;
     private bool isBusy;
+
+    // Items taken off with Undo on offer. The page only loads the menu again when something is
+    // saved, so its list still has them after they've really gone.
+    private readonly HashSet<Guid> removed = [];
+
+    private List<PartyMenuItem> Shown() =>
+        [.. Items.Where(x => !removed.Contains(x.Id) && !_undoService.IsHeld(UndoKey.For<PartyMenuItem>(x.Id)))];
 
     private RenderFragment EditForm() => __builder =>
     {
         <div class="menu-edit">
-            <FluentTextInput @bind-Value="editing!.Name" Label="Name" Placeholder="@NamePlaceholder" Required="true" Maxlength="100" Class="menu-full" />
+            <FluentTextInput @bind-Value="editing!.Name" Label="Name" Placeholder="@NamePlaceholder" Maxlength="100" Class="menu-full"
+                             Message="@nameError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
             @if (ShowDescription)
             {
                 <FluentTextInput @bind-Value="editing!.Description" Label="Served with (optional)" Placeholder="e.g. with chips" Maxlength="100" Class="menu-full" />
@@ -125,22 +130,32 @@
             }
             <div class="menu-edit-actions">
                 <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">Save</FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isBusy" OnClick="@(() => editing = null)">Cancel</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isBusy" OnClick="@CancelEdit">Cancel</FluentButton>
             </div>
         </div>
     };
 
-    private void StartAdd() => editing = new PartyMenuItem { LocationId = LocationId, Kind = Kind };
-
-    private void StartEdit(PartyMenuItem item) => editing = new PartyMenuItem
+    private void StartAdd()
     {
-        Id = item.Id,
-        LocationId = item.LocationId,
-        Kind = item.Kind,
-        Name = item.Name,
-        Description = item.Description,
-        AllergenText = item.AllergenText
-    };
+        nameError = null;
+        editing = new PartyMenuItem { LocationId = LocationId, Kind = Kind };
+    }
+
+    private void StartEdit(PartyMenuItem item)
+    {
+        nameError = null;
+        editing = new PartyMenuItem
+        {
+            Id = item.Id,
+            LocationId = item.LocationId,
+            Kind = item.Kind,
+            Name = item.Name,
+            Description = item.Description,
+            AllergenText = item.AllergenText
+        };
+    }
+
+    private void CancelEdit() => editing = null;
 
     private async Task SaveAsync()
     {
@@ -149,17 +164,62 @@
             return;
         }
 
+        nameError = string.IsNullOrWhiteSpace(editing.Name) ? "Enter a name." : null;
+
+        if (nameError is not null)
+        {
+            return;
+        }
+
         await RunAsync(userId => _partySettingsService.SaveMenuItemAsync(Scope, editing, userId), "Couldn't save the menu item.", () => editing = null);
     }
 
-    private Task RemoveAsync(PartyMenuItem item) =>
-        RunAsync(userId => _partySettingsService.RemoveMenuItemAsync(Scope, item.Id, userId), "Couldn't remove the menu item.");
+    // The preview look takes it off the list at once and offers Undo; it leaves the menu when the
+    // toast goes. The classic look removes it straight away, as it always has.
+    private async Task RemoveAsync(PartyMenuItem item)
+    {
+        if (!_undoService.IsAvailable)
+        {
+            await RunAsync(userId => _partySettingsService.RemoveMenuItemAsync(Scope, item.Id, userId), "Couldn't remove the menu item.");
+            return;
+        }
+
+        Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+        if (!actingUser.IsSuccess || actingUser.Data is null)
+        {
+            _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
+            return;
+        }
+
+        LocationScope removeScope = Scope;
+        string removedBy = actingUser.Data;
+
+        if (!_undoService.Hold(
+            $"Removed “{item.Name}”",
+            UndoKey.For<PartyMenuItem>(item.Id),
+            () => _partySettingsService.RemoveMenuItemAsync(removeScope, item.Id, removedBy),
+            $"Couldn't remove “{item.Name}”",
+            EventCallback.Factory.Create(this, async () =>
+            {
+                removed.Remove(item.Id);
+                await OnChanged.InvokeAsync();
+            })))
+        {
+            return;
+        }
+
+        removed.Add(item.Id);
+    }
 
     private Task MoveAsync(PartyMenuItem item, int direction) =>
         RunAsync(_ => _partySettingsService.MoveMenuItemAsync(Scope, item.Id, direction), "Couldn't move the menu item.");
 
     private async Task RunAsync<T>(Func<string, Task<Result<T>>> action, string failure, Action? onSuccess = null)
     {
+        // The order is counted along the saved menu, so an item on its way out goes first.
+        await _undoService.FlushAsync();
+
         Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
 
         if (!actingUser.IsSuccess || actingUser.Data is null)

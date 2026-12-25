@@ -63,7 +63,7 @@ public sealed class LiveAnnouncementService(
 
             if (SpeechTemplate.HasParts(text))
             {
-                return Result<List<AudioClipKioskOutcome>>.Fail("Live parts like {party.child-name} only work in saved announcements on Audio Clips.");
+                return Result<List<AudioClipKioskOutcome>>.Fail("Live parts like {party.child-name} only work in saved announcements on Audio clips.");
             }
 
             // Claimed here, before anything is awaited, so two taps at once can't both get through.
@@ -97,7 +97,10 @@ public sealed class LiveAnnouncementService(
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync(ct);
 
             // An Admin can speak on any kiosk in the company; anyone else only at their location.
-            IQueryable<Client> kiosks = ctx.Clients.Where(x => x.LocationId != null);
+            IQueryable<Client> kiosks = ctx.Clients
+                .TagWith("Kiosks at a location that the user may announce on (all in the company for an Admin)")
+                .TagWithCallSite()
+                .Where(x => x.LocationId != null);
             if (!scope.IsAdmin)
             {
                 kiosks = kiosks.Where(x => x.LocationId == scope.LocationId);
@@ -119,6 +122,7 @@ public sealed class LiveAnnouncementService(
             {
                 VoicePreset? preset = await ctx.VoicePresets
                     .AsNoTracking()
+                    .TagWith("The voice preset chosen for a live announcement")
                     .TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.Id == presetId && x.DeleteDate == null
                         && (scope.IsAdmin || x.LocationId == null || x.LocationId == scope.LocationId), ct);

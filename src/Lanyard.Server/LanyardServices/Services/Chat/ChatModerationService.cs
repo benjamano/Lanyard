@@ -38,6 +38,7 @@ public class ChatModerationService(
 
             ChatMessage? message = await ctx.ChatMessages
                 .AsNoTracking()
+                .TagWith("Reported chat message with its conversation, to check it can be reported")
                 .TagWithCallSite()
                 .Include(x => x.Conversation)
                 .FirstOrDefaultAsync(x => x.Id == messageId);
@@ -45,6 +46,8 @@ public class ChatModerationService(
             // Only someone in the conversation can report from it: the same answer for a message
             // that doesn't exist, so a guessed id reveals nothing.
             bool isMember = message is not null && await ctx.ChatMembers.AsNoTracking()
+                .TagWith("Whether the reporter is a member of the conversation at the time the message was sent")
+                .TagWithCallSite()
                 .AnyAsync(x => x.ConversationId == message.ConversationId && x.UserId == reporterUserId && x.LeftUtc == null
                     && x.JoinedUtc <= message.CreateUtc);
 
@@ -63,7 +66,10 @@ public class ChatModerationService(
                 return Result<ChatReport>.Fail("That message has already been removed.");
             }
 
-            if (await ctx.ChatReports.AnyAsync(x => x.MessageId == messageId && x.ReporterUserId == reporterUserId && x.Status == ChatReportStatus.Open))
+            if (await ctx.ChatReports
+                .TagWith("Whether the reporter already has an open report on this message")
+                .TagWithCallSite()
+                .AnyAsync(x => x.MessageId == messageId && x.ReporterUserId == reporterUserId && x.Status == ChatReportStatus.Open))
             {
                 return Result<ChatReport>.Fail("You've already reported this message. A manager will look at it.");
             }
@@ -71,6 +77,7 @@ public class ChatModerationService(
             // Reviewed by the managers of the reporter's own location in this company.
             int? locationId = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Location the reporter belongs to in the message's company, to route the report")
                 .TagWithCallSite()
                 .Where(x => x.UserId == reporterUserId && x.Location!.CompanyId == message.Conversation!.CompanyId && x.Location.IsActive)
                 .OrderBy(x => x.LocationId)
@@ -103,7 +110,10 @@ public class ChatModerationService(
             bool blocked = false;
 
             if (alsoBlock && message.Conversation!.Kind == ChatConversationKind.Direct
-                && !await ctx.ChatBlocks.AnyAsync(x => x.BlockerUserId == reporterUserId && x.BlockedUserId == message.AuthorUserId))
+                && !await ctx.ChatBlocks
+                    .TagWith("Whether the reporter has already blocked the message author")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.BlockerUserId == reporterUserId && x.BlockedUserId == message.AuthorUserId))
             {
                 ctx.ChatBlocks.Add(new ChatBlock { Id = Guid.NewGuid(), BlockerUserId = reporterUserId, BlockedUserId = message.AuthorUserId, CreatedUtc = now });
                 blocked = true;
@@ -151,6 +161,7 @@ public class ChatModerationService(
 
             IQueryable<ChatReport> query = ctx.ChatReports
                 .AsNoTracking()
+                .TagWith("Chat reports for a location with reporter, reported user and message, for review")
                 .TagWithCallSite()
                 .Include(x => x.Reporter)
                 .Include(x => x.Reported)
@@ -206,6 +217,8 @@ public class ChatModerationService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ChatReport? report = await ctx.ChatReports
+                .TagWith("Chat report being resolved, with its message and location")
+                .TagWithCallSite()
                 .Include(x => x.Message)
                 .Include(x => x.Location)
                 .FirstOrDefaultAsync(x => x.Id == reportId);
@@ -259,6 +272,8 @@ public class ChatModerationService(
 
             // Anyone else who reported the same message has had it dealt with too.
             List<ChatReport> sameMessage = await ctx.ChatReports
+                .TagWith("Other open reports on the same message, resolved together")
+                .TagWithCallSite()
                 .Where(x => x.MessageId == report.MessageId && x.Id != report.Id && x.Status == ChatReportStatus.Open && x.LocationId == report.LocationId)
                 .ToListAsync();
 
@@ -282,7 +297,7 @@ public class ChatModerationService(
 
             if (removeMessage && report.Message is not null)
             {
-                List<string> members = await ctx.ChatMembers.AsNoTracking().TagWithCallSite()
+                List<string> members = await ctx.ChatMembers.AsNoTracking().TagWith("Active members of the channel, to tell them the message was removed").TagWithCallSite()
                     .Where(x => x.ConversationId == report.Message.ConversationId && x.LeftUtc == null)
                     .Select(x => x.UserId)
                     .ToListAsync();
@@ -313,6 +328,7 @@ public class ChatModerationService(
 
             List<ChatSuspension> suspensions = await ctx.ChatSuspensions
                 .AsNoTracking()
+                .TagWith("Active chat suspensions in the company with the suspended user")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Where(x => x.CompanyId == companyId && x.LiftedUtc == null && (x.UntilUtc == null || x.UntilUtc > now))
@@ -320,7 +336,7 @@ public class ChatModerationService(
                 .ToListAsync();
 
             List<string> imposers = suspensions.Select(x => x.ImposedByUserId).Distinct().ToList();
-            Dictionary<string, string> names = await ctx.Users.AsNoTracking().TagWithCallSite()
+            Dictionary<string, string> names = await ctx.Users.AsNoTracking().TagWith("Names of the managers who imposed the suspensions").TagWithCallSite()
                 .Where(x => imposers.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => RotaNames.For(x));
 
@@ -341,7 +357,10 @@ public class ChatModerationService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ChatSuspension? suspension = await ctx.ChatSuspensions.FirstOrDefaultAsync(x => x.Id == suspensionId);
+            ChatSuspension? suspension = await ctx.ChatSuspensions
+                .TagWith("Chat suspension by id, tracked so it can be lifted")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == suspensionId);
 
             if (suspension is null || !SchedulingAccess.CanManageCompany(scope, suspension.CompanyId))
             {
@@ -381,6 +400,7 @@ public class ChatModerationService(
 
             IQueryable<ChatReport> open = ctx.ChatReports
                 .AsNoTracking()
+                .TagWith("Open chat reports at a location, counted for the review badge")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.Status == ChatReportStatus.Open);
 
@@ -414,6 +434,7 @@ public class ChatModerationService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             List<Location> locations = await ChatChannels.TenantLocations(ctx)
+                .TagWith("Active locations with their companies, to list the chat channels")
                 .TagWithCallSite()
                 .Include(x => x.Company)
                 .Where(x => x.IsActive && (scope.IsAdmin || x.Id == scope.LocationId))
@@ -445,13 +466,13 @@ public class ChatModerationService(
 
             List<Guid> ids = channels.Select(x => x.Id).ToList();
 
-            Dictionary<Guid, int> members = await ctx.ChatMembers.AsNoTracking().TagWithCallSite()
+            Dictionary<Guid, int> members = await ctx.ChatMembers.AsNoTracking().TagWith("Active member count per channel").TagWithCallSite()
                 .Where(x => ids.Contains(x.ConversationId) && x.LeftUtc == null)
                 .GroupBy(x => x.ConversationId)
                 .Select(g => new { g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.Key, x => x.Count);
 
-            Dictionary<Guid, int> pinned = await ctx.ChatMessages.AsNoTracking().TagWithCallSite()
+            Dictionary<Guid, int> pinned = await ctx.ChatMessages.AsNoTracking().TagWith("Pinned message count per channel").TagWithCallSite()
                 .Where(x => ids.Contains(x.ConversationId) && x.IsPinned && x.DeletedUtc == null)
                 .GroupBy(x => x.ConversationId)
                 .Select(g => new { g.Key, Count = g.Count() })
@@ -474,7 +495,10 @@ public class ChatModerationService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ChatConversation? channel = await ctx.ChatConversations.FirstOrDefaultAsync(x => x.Id == channelId);
+            ChatConversation? channel = await ctx.ChatConversations
+                .TagWith("Chat channel by id, tracked so its posting rule can change")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == channelId);
 
             if (channel is null || !ChatChannels.CanModerate(scope, channel))
             {
@@ -486,7 +510,7 @@ public class ChatModerationService(
 
             _logger.LogInformation("{UserId} set StaffCanPost={Value} on channel {ChannelId}", userId, staffCanPost, channelId);
 
-            List<string> members = await ctx.ChatMembers.AsNoTracking().TagWithCallSite()
+            List<string> members = await ctx.ChatMembers.AsNoTracking().TagWith("Active members of the channel, to tell them its settings changed").TagWithCallSite()
                 .Where(x => x.ConversationId == channelId && x.LeftUtc == null)
                 .Select(x => x.UserId)
                 .ToListAsync();
@@ -520,7 +544,10 @@ public class ChatModerationService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            ChatConversation? channel = await ctx.ChatConversations.FirstOrDefaultAsync(x => x.Id == channelId);
+            ChatConversation? channel = await ctx.ChatConversations
+                .TagWith("Chat channel by id, to post a pinned message in it")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == channelId);
 
             if (channel is null || !ChatChannels.CanModerate(scope, channel))
             {
@@ -583,6 +610,7 @@ public class ChatModerationService(
 
             var removed = await ctx.ChatMessages
                 .AsNoTracking()
+                .TagWith("Messages removed by someone other than their author in the last 30 days")
                 .TagWithCallSite()
                 .Where(x => x.DeletedUtc > since && x.DeletedByUserId != null && x.DeletedByUserId != x.AuthorUserId
                     && ((scope.IsAdmin && (x.Conversation!.Kind == ChatConversationKind.LocationChannel || x.Conversation.Kind == ChatConversationKind.CompanyChannel))
@@ -593,7 +621,7 @@ public class ChatModerationService(
                 .ToListAsync();
 
             List<string> people = removed.SelectMany(x => new[] { x.AuthorUserId, x.DeletedByUserId! }).Distinct().ToList();
-            Dictionary<string, string> names = await ctx.Users.AsNoTracking().TagWithCallSite()
+            Dictionary<string, string> names = await ctx.Users.AsNoTracking().TagWith("Names of the authors and the people who removed their messages").TagWithCallSite()
                 .Where(x => people.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => RotaNames.For(x));
 

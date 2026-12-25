@@ -10,119 +10,249 @@
 @inject INotificationService ToastService
 @inject ICompanyFeatureService _companyFeatureService
 
-<PageTitle>Account Management</PageTitle>
+<PageTitle>Account management</PageTitle>
 
-<div class="account-manage-page">
-    <FluentStack Orientation="Orientation.Vertical" VerticalGap="20px">
-        <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
-            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size800" Color="Color.Default">Account Management</FluentText>
-            <HelpButton AreaKey="@HelpRegistry.Account" />
-        </FluentStack>
+@if (Look.IsNew)
+{
+    <div class="ly-container account-new">
+        <LyPageHeader>
+            <Title>Account management</Title>
+            <Actions>
+                <HelpButton AreaKey="@HelpRegistry.Account" />
+            </Actions>
+        </LyPageHeader>
 
-        <FluentCard Width="100%">
-            <div class="account-manage-section">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Your Details</FluentText>
-                <YourDetailsCard @ref="yourDetailsCard" />
+        <LySectionNav Sections="@JumpSections" />
+
+        <div class="ly-settings">
+            <div id="details">
+                <LySettingsSection Title="Your details">
+                    <div class="account-stack">
+                        <YourDetailsCard @ref="yourDetailsCard" />
+                        <ContactDetailsCard @ref="contactDetailsCard" />
+                    </div>
+                </LySettingsSection>
             </div>
-        </FluentCard>
 
-        <FluentCard Width="100%">
-            <div class="account-manage-section">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Contact Details</FluentText>
-                <ContactDetailsCard @ref="contactDetailsCard" />
+            <div id="home-screen">
+                <LySettingsSection Title="Home screen">
+                    <ChildContent>
+                        <HomeScreenCard @ref="homeScreenCard" />
+                    </ChildContent>
+                    <Footer>
+                        <LyButton Variant="LyVariant.Primary" Icon="check" Loading="@_saving" OnClick="@SaveDetails">Save changes</LyButton>
+                    </Footer>
+                </LySettingsSection>
             </div>
-        </FluentCard>
 
-        <FluentCard Width="100%">
-            <div class="account-manage-section">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Home Screen</FluentText>
-                <HomeScreenCard @ref="homeScreenCard" />
+            <div id="look">
+                <LySettingsSection Title="Appearance">
+                    <div class="account-stack">
+                        <LookCard />
+                        <SeasonalThemesCard />
+                    </div>
+                </LySettingsSection>
             </div>
-        </FluentCard>
 
-        <FluentCard Width="100%">
-            <div class="account-manage-section">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Seasonal Themes</FluentText>
-                <SeasonalThemesCard />
+            <div id="notifications">
+                <LySettingsSection Title="Notifications">
+                    <Actions>
+                        <LyButton Href="/get-started" Size="LySize.Small" Icon="monitor-smartphone">Set up this device</LyButton>
+                    </Actions>
+                    <ChildContent>
+                        <NotificationsCard />
+                    </ChildContent>
+                </LySettingsSection>
             </div>
-        </FluentCard>
 
-        <FluentCard Width="100%">
-            <div class="account-manage-section" id="notifications">
-                <div class="account-manage-section-header">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Notifications</FluentText>
-                    <FluentAnchorButton Href="/get-started" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.PhoneCheckmark())">
-                        Set up this device
-                    </FluentAnchorButton>
+            <div id="security">
+                <LySettingsSection Title="Sign-in and security">
+                    <div class="account-rows">
+                        <div class="account-row">
+                            <h3 class="account-row-title">Password</h3>
+                            <div class="account-row-body">
+                                <LyButton Icon="key-round" OnClick="@OpenChangePasswordDialog">Change password</LyButton>
+                            </div>
+                        </div>
+                        <div class="account-row" id="passkeys">
+                            <h3 class="account-row-title">Face ID and fingerprint</h3>
+                            <div class="account-row-body">
+                                <PasskeysCard OnLoaded="() => _passkeysLoaded = true" />
+                            </div>
+                        </div>
+                        <div class="account-row">
+                            <h3 class="account-row-title">Two-factor authentication</h3>
+                            <div class="account-row-body">
+                                @* Both read through the same Identity database context, which can't run two queries at once. *@
+                                @if (_passkeysLoaded)
+                                {
+                                    <TwoFactorCard />
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </LySettingsSection>
+            </div>
+
+            @if (_showClockInPin)
+            {
+                <div id="clock-in-pin">
+                    <LySettingsSection Title="Clock-in PIN">
+                        <ClockInPinCard />
+                    </LySettingsSection>
                 </div>
-                <NotificationsCard />
-            </div>
-        </FluentCard>
 
-        <FluentCard Width="100%">
-            <div class="account-manage-section">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Security</FluentText>
-                <FluentButton Appearance="ButtonAppearance.Outline"
-                            IconStart="@(new Icons.Regular.Size20.Key())"
-                            OnClick="OpenChangePasswordDialog">
-                    Change Password
-                </FluentButton>
-            </div>
-        </FluentCard>
+                <div id="calendar">
+                    <LySettingsSection Title="Shift calendar">
+                        <CalendarFeedPanel />
+                    </LySettingsSection>
+                </div>
+            }
 
-        <FluentCard Width="100%">
-            <div class="account-manage-section" id="passkeys">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Face ID &amp; Fingerprint Sign-in</FluentText>
-                <PasskeysCard />
+            <div id="delete-account">
+                <LySettingsSection Title="Delete your account">
+                    <DeleteAccountCard />
+                </LySettingsSection>
             </div>
-        </FluentCard>
+        </div>
+    </div>
+}
+else
+{
+    <div class="account-manage-page">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="20px">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size800" Color="Color.Default">Account management</FluentText>
+                <HelpButton AreaKey="@HelpRegistry.Account" />
+            </FluentStack>
 
-        <FluentCard Width="100%">
-            <div class="account-manage-section">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Two-Factor Authentication</FluentText>
-                <TwoFactorCard />
-            </div>
-        </FluentCard>
-
-        @if (_showClockInPin)
-        {
             <FluentCard Width="100%">
                 <div class="account-manage-section">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Clock-in PIN</FluentText>
-                    <ClockInPinCard />
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Your details</FluentText>
+                    <YourDetailsCard @ref="yourDetailsCard" />
                 </div>
             </FluentCard>
 
             <FluentCard Width="100%">
-                <div class="account-manage-section" id="calendar">
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Shift Calendar</FluentText>
-                    <CalendarFeedPanel />
+                <div class="account-manage-section">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Contact details</FluentText>
+                    <ContactDetailsCard @ref="contactDetailsCard" />
                 </div>
             </FluentCard>
-        }
 
-        <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8px">
-            <FluentButton Appearance="ButtonAppearance.Primary"
-                        IconStart="@(new Icons.Regular.Size20.Save())"
-                        OnClick="SaveDetails">
-                Save Changes
-            </FluentButton>
+            <FluentCard Width="100%">
+                <div class="account-manage-section">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Home screen</FluentText>
+                    <HomeScreenCard @ref="homeScreenCard" />
+                </div>
+            </FluentCard>
+
+            <FluentCard Width="100%">
+                <div class="account-manage-section">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Seasonal themes</FluentText>
+                    <SeasonalThemesCard />
+                </div>
+            </FluentCard>
+
+            <FluentCard Width="100%">
+                <div class="account-manage-section" id="look">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Classic look</FluentText>
+                    <LookCard />
+                </div>
+            </FluentCard>
+
+            <FluentCard Width="100%">
+                <div class="account-manage-section" id="notifications">
+                    <div class="account-manage-section-header">
+                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Notifications</FluentText>
+                        <FluentAnchorButton Href="/get-started" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.PhoneCheckmark())">
+                            Set up this device
+                        </FluentAnchorButton>
+                    </div>
+                    <NotificationsCard />
+                </div>
+            </FluentCard>
+
+            <FluentCard Width="100%">
+                <div class="account-manage-section">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Security</FluentText>
+                    <FluentButton Appearance="ButtonAppearance.Outline"
+                                IconStart="@(new Icons.Regular.Size20.Key())"
+                                OnClick="OpenChangePasswordDialog">
+                        Change password
+                    </FluentButton>
+                </div>
+            </FluentCard>
+
+            <FluentCard Width="100%">
+                <div class="account-manage-section" id="passkeys">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Face ID &amp; Fingerprint Sign-in</FluentText>
+                    <PasskeysCard OnLoaded="() => _passkeysLoaded = true" />
+                </div>
+            </FluentCard>
+
+            <FluentCard Width="100%">
+                <div class="account-manage-section">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Two-factor authentication</FluentText>
+                    @* Both read through the same Identity database context, which can't run two queries at once. *@
+                    @if (_passkeysLoaded)
+                    {
+                        <TwoFactorCard />
+                    }
+                </div>
+            </FluentCard>
+
+            @if (_showClockInPin)
+            {
+                <FluentCard Width="100%">
+                    <div class="account-manage-section">
+                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Clock-in PIN</FluentText>
+                        <ClockInPinCard />
+                    </div>
+                </FluentCard>
+
+                <FluentCard Width="100%">
+                    <div class="account-manage-section" id="calendar">
+                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Shift calendar</FluentText>
+                        <CalendarFeedPanel />
+                    </div>
+                </FluentCard>
+            }
+
+            <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8px">
+                <FluentButton Appearance="ButtonAppearance.Primary"
+                            IconStart="@(new Icons.Regular.Size20.Save())"
+                            OnClick="SaveDetails">
+                    Save changes
+                </FluentButton>
+            </FluentStack>
+
+            <FluentCard Width="100%">
+                <div class="account-manage-section" id="delete-account">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Delete your account</FluentText>
+                    <DeleteAccountCard />
+                </div>
+            </FluentCard>
         </FluentStack>
-
-        <FluentCard Width="100%">
-            <div class="account-manage-section" id="delete-account">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Delete Your Account</FluentText>
-                <DeleteAccountCard />
-            </div>
-        </FluentCard>
-    </FluentStack>
-</div>
+    </div>
+}
 
 @code{
     private YourDetailsCard? yourDetailsCard;
 
     // Clock-in PINs and the shift calendar only mean anything to a company with shift management.
     private bool _showClockInPin;
+
+    private bool _passkeysLoaded;
+    private bool _saving;
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private IReadOnlyList<(string Id, string Label)> JumpSections => _showClockInPin
+        ? [("details", "Details"), ("home-screen", "Home screen"), ("look", "Appearance"), ("notifications", "Notifications"),
+           ("security", "Security"), ("clock-in-pin", "PIN"), ("calendar", "Calendar"), ("delete-account", "Delete")]
+        : [("details", "Details"), ("home-screen", "Home screen"), ("look", "Appearance"), ("notifications", "Notifications"),
+           ("security", "Security"), ("delete-account", "Delete")];
 
     protected override async Task OnInitializedAsync()
     {
@@ -134,19 +264,78 @@
 
     private async Task SaveDetails()
     {
-        if (yourDetailsCard is not null)
+        _saving = true;
+
+        try
         {
-            await yourDetailsCard.HandleSave();
+            await SaveCardsAsync();
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task SaveCardsAsync()
+    {
+        // Check both forms before saving either, so a blank name or a mistyped email saves nothing.
+        bool detailsValid = yourDetailsCard?.Validate() ?? true;
+        bool contactValid = contactDetailsCard?.Validate() ?? true;
+
+        if (!detailsValid || !contactValid)
+        {
+            ToastService.ShowError("Check your name and email address, then save again.");
+            return;
         }
 
-        if (contactDetailsCard is not null)
+        // Every card is saved even when one is refused, so a name that can't be changed (the demo's
+        // shared accounts) doesn't stop the home screen being saved.
+        List<string> errors = [];
+        bool reload = false;
+
+        if (yourDetailsCard is not null)
         {
-            await contactDetailsCard.HandleSave();
+            YourDetailsCard.SaveResult details = await yourDetailsCard.HandleSave();
+
+            if (details.Error is not null)
+            {
+                errors.Add(details.Error);
+            }
+
+            reload = details.NeedsReload;
+        }
+
+        if (contactDetailsCard is not null && await contactDetailsCard.HandleSave() is string contactError && !errors.Contains(contactError))
+        {
+            errors.Add(contactError);
         }
 
         if (homeScreenCard is not null)
         {
             await homeScreenCard.HandleSave();
+        }
+
+        if (errors.Count > 0)
+        {
+            foreach (string error in errors)
+            {
+                ToastService.ShowError(error);
+            }
+
+            // No reload: it would take the reason off the screen. A changed clock format shows from
+            // the next page load.
+            return;
+        }
+
+        if (yourDetailsCard is not null || contactDetailsCard is not null)
+        {
+            ToastService.ShowSuccess("Details saved.");
+        }
+
+        if (reload)
+        {
+            // The clock format changed: reload last, once everything else is saved.
+            _navigationManager.NavigateTo(_navigationManager.Uri, forceLoad: true);
         }
     }
 
@@ -162,7 +351,7 @@
 
         await _dialogService.ShowDialogAsync<ChangePasswordDialog>(options =>
         {
-            options.Header.Title = "Change Password";
+            options.Header.Title = "Change password";
             options.Width = "500px";
             options.Modal = true;
             options.Parameters.Add(nameof(ChangePasswordDialog.Content), getResult.Data);

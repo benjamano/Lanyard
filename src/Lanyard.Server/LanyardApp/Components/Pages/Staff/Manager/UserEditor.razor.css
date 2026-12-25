@@ -104,3 +104,19 @@
     gap: 8px;
     margin-top: 2px;
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.user-editor-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.user-editor-back:hover { color: var(--ly-text); }
+
+/* The list of sections already leaves a gap above the open one. */
+html[data-look="new"] .user-editor-page ::deep .user-editor-tab-content,
+html[data-look="new"] :is(.documents-tab-content, .rota-tab-content) { padding-top: 0; }

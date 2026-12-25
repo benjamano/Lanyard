@@ -66,3 +66,9 @@
     color: var(--colorNeutralForeground3);
     font-size: 0.8rem;
 }
+
+html[data-look="new"] .wo-staff {
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}

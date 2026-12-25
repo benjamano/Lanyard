@@ -4,19 +4,10 @@
 
 @inject ICompanyFeatureService CompanyFeatureService
 
-<div class="cfm">
-    <FluentCard Height="auto">
-        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
-            <FluentStack Orientation="Orientation.Vertical" VerticalGap="4">
-                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Features for @CompanyName</FluentText>
-                <FluentText Class="cfm-hint">
-                    Each location only gets the features switched on for it here, and a new location starts
-                    with everything off. Turning a feature off hides it from that location's menu, home screen
-                    and dashboards, and blocks its pages. Nothing is deleted, so switching it back on brings
-                    everything back. Admins always see every feature.
-                </FluentText>
-            </FluentStack>
-
+@if (Look.IsNew)
+{
+    <div class="cfm cfm-new">
+        <LySettingsSection Title="Features">
             @if (_grid is null)
             {
                 <FluentProgressBar />
@@ -52,7 +43,6 @@
                         <div class="cfm-row" role="row" @key="feature.Feature">
                             <div class="cfm-feature" role="rowheader">
                                 <FluentText Weight="TextWeight.Semibold">@feature.Name</FluentText>
-                                <FluentText Class="cfm-hint">@feature.Description</FluentText>
                             </div>
                             @foreach (FeatureLocation location in _grid.Locations)
                             {
@@ -68,11 +58,82 @@
                     }
                 </div>
             }
-        </FluentStack>
-    </FluentCard>
-</div>
+        </LySettingsSection>
+    </div>
+}
+else
+{
+    <div class="cfm">
+        <FluentCard Height="auto">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="4">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Features for @CompanyName</FluentText>
+                    <FluentText Class="cfm-hint">
+                        Each location only gets the features switched on for it here, and a new location starts
+                        with everything off. Turning a feature off hides it from that location's menu, home screen
+                        and dashboards, and blocks its pages. Nothing is deleted, so switching it back on brings
+                        everything back. Admins always see every feature.
+                    </FluentText>
+                </FluentStack>
+
+                @if (_grid is null)
+                {
+                    <FluentProgressBar />
+                }
+                else if (_grid.Locations.Count == 0)
+                {
+                    <FluentText Class="cfm-hint">Add a location above to choose its features.</FluentText>
+                }
+                else
+                {
+                    <div class="cfm-grid" role="table" aria-label="@($"Features for {CompanyName}")"
+                         style="@($"--cfm-locations: {_grid.Locations.Count}")">
+                        <div class="cfm-row cfm-head" role="row">
+                            <div class="cfm-feature" role="columnheader">Feature</div>
+                            @foreach (FeatureLocation location in _grid.Locations)
+                            {
+                                <div class="cfm-cell cfm-location-head" role="columnheader" @key="location.LocationId">
+                                    <FluentText Weight="TextWeight.Semibold">@location.Name</FluentText>
+                                    @if (!AllOn(location))
+                                    {
+                                        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small"
+                                                      Disabled="@(_saving is not null || _savingAll is not null)"
+                                                      OnClick="@(() => SwitchAllOnAsync(location))">
+                                            All on
+                                        </FluentButton>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        @foreach (CompanyFeatureInfo feature in _grid.Features)
+                        {
+                            <div class="cfm-row" role="row" @key="feature.Feature">
+                                <div class="cfm-feature" role="rowheader">
+                                    <FluentText Weight="TextWeight.Semibold">@feature.Name</FluentText>
+                                </div>
+                                @foreach (FeatureLocation location in _grid.Locations)
+                                {
+                                    <div class="cfm-cell" role="cell" @key="location.LocationId">
+                                        <span class="cfm-cell-label">@location.Name</span>
+                                        <FluentSwitch Value="@_grid.IsEnabled(location.LocationId, feature.Feature)"
+                                                      ValueChanged="@(value => SetEnabledAsync(location, feature, value))"
+                                                      Disabled="@(_saving == (location.LocationId, feature.Feature) || _savingAll == location.LocationId)"
+                                                      aria-label="@($"{feature.Name} at {location.Name}")" />
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </FluentStack>
+        </FluentCard>
+    </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired]
     public int CompanyId { get; set; }
 
@@ -102,7 +163,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load features: {result.Error}");
+            _toastService.ShowError($"Couldn't load the features: {result.Error}");
             _grid = new CompanyFeatureGrid([], [], []);
             return;
         }
@@ -152,7 +213,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to update {feature.Name} at {location.Name}: {result.Error}");
+            _toastService.ShowError($"Couldn't update {feature.Name} at {location.Name}: {result.Error}");
             return;
         }
 
@@ -175,7 +236,7 @@
             if (!result.IsSuccess)
             {
                 _savingAll = null;
-                _toastService.ShowError($"Failed to turn on {feature.Name} at {location.Name}: {result.Error}");
+                _toastService.ShowError($"Couldn't turn on {feature.Name} at {location.Name}: {result.Error}");
                 return;
             }
         }

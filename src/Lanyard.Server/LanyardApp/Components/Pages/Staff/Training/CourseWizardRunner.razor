@@ -1,88 +1,111 @@
 @using Lanyard.Infrastructure.DTO.Training
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+@inherits CourseRunnerBase
 
-<div class="take-course-wizard-host" @ref="wizardHostRef">
-    <FluentWizard @ref="wizardRef" @bind-Value="currentWizardStepIndex" StepperPosition="@stepperPosition"
-                  Height="@wizardHeight" OnFinish="HandleFinishAsync">
+@* The course player in the classic look: Fluent's wizard. The new look's is CoursePlayer. *@
+
+<div class="take-course-wizard-host" @ref="hostRef">
+    <FluentWizard @ref="wizardRef" @bind-Value="currentStepIndex" StepperPosition="@stepperPosition"
+                  Height="@wizardHeight" OnFinish="SubmitQuizAsync">
         <Steps>
-            @foreach (CourseSection courseSection in Course.Sections)
+            @for (int sectionIndex = 0; sectionIndex < Course.Sections.Count; sectionIndex++)
             {
+                CourseSection courseSection = Course.Sections[sectionIndex];
+                int sectionNumber = sectionIndex + 1;
                 <FluentWizardStep Label="@courseSection.Title">
-                    <div class="take-course-section-body ql-editor">
-                        @((MarkupString)SafeBody(courseSection))
+                    @* Phone only (the stylesheet hides it on a wider screen): there the stepper is a row
+                       of dots with no names, so the section says which one it is. *@
+                    <div class="take-course-section-head">
+                        <span class="take-course-section-count">Section @sectionNumber of @Course.Sections.Count</span>
+                        <h2 class="take-course-section-title">@courseSection.Title</h2>
                     </div>
+                    <CourseSectionBody Section="courseSection" />
                 </FluentWizardStep>
             }
             <FluentWizardStep Label="Quiz" IconPrevious="@(new Icons.Filled.Size20.QuestionCircle())"
                               IconCurrent="@(new Icons.Filled.Size20.QuestionCircle())"
                               IconNext="@(new Icons.Regular.Size20.QuestionCircle())">
-                @if (Course.Questions.Count == 0)
+                @if (CompletedContent is not null)
+                {
+                    @CompletedContent
+                }
+                else if (Course.Questions.Count == 0)
                 {
                     <FluentText>This course doesn't have a quiz yet.</FluentText>
                 }
                 else
                 {
-                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="24px">
+                    @* Always in the page and never hidden, so a screen reader hears the result when it
+                       arrives. It sits outside the stack so that, while empty, it takes no gap. *@
+                    <div class="quiz-result-host @(quizSubmitted && lastGradeResult is not null ? "has-result" : null)" role="status">
                         @if (quizSubmitted && lastGradeResult is not null)
                         {
                             @if (lastGradeResult.Passed)
                             {
-                                <FluentMessageBar Intent="MessageBarIntent.Success">
+                                <FluentMessageBar Intent="MessageBarIntent.Success" AllowDismiss="false">
                                     You passed with a score of @lastGradeResult.ScorePercent%.
                                 </FluentMessageBar>
                             }
                             else
                             {
-                                <FluentMessageBar Intent="MessageBarIntent.Warning">
-                                    You scored @lastGradeResult.ScorePercent% - you need @Course.PassMarkPercent% to
-                                    pass. Review the marked questions below and try again.
+                                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                                    You scored @lastGradeResult.ScorePercent%. The pass mark is @Course.PassMarkPercent%.
                                 </FluentMessageBar>
+                                @* The only way on from a failed attempt: the answers are locked until it is
+                                   pressed, so the same ones can't be sent in again as another attempt. *@
+                                <div class="quiz-try-again">
+                                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RetryQuiz">Try again</FluentButton>
+                                </div>
                             }
                         }
+                    </div>
 
-                        <div class="quiz-progress-host">
-                            <FluentText Weight="TextWeight.Semibold">
-                                Question @(currentQuestionIndex + 1) of @Course.Questions.Count
-                            </FluentText>
-                            <FluentProgressBar Min="0" Max="@Course.Questions.Count"
-                                               Value="@(currentQuestionIndex + 1)" />
-                        </div>
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="24px">
+                        <FluentText Weight="TextWeight.Semibold">
+                            Question @(currentQuestionIndex + 1) of @Course.Questions.Count
+                        </FluentText>
 
                         @{
                             CourseQuestion question = Course.Questions[currentQuestionIndex];
+                            Guid chosenOptionId = GetSelectedOptionId(question.Id);
+                            bool answerWasWrong = quizSubmitted && !WasQuestionCorrect(question.Id);
                         }
 
                         <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
-                            <FluentStack Orientation="Orientation.Horizontal"
-                                         VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
-                                <FluentText Weight="TextWeight.Semibold">@question.QuestionText</FluentText>
+                            <div class="quiz-question-head">
+                                <span class="quiz-question-text" id="@QuestionElementId(question.Id)">@question.QuestionText</span>
                                 @if (quizSubmitted)
                                 {
-                                    <FluentIcon
-                                    Value="@(WasQuestionCorrect(question.Id) ? (Icon)new Icons.Filled.Size20.CheckmarkCircle() : new Icons.Filled.Size20.DismissCircle())"
-                                    Color="@(WasQuestionCorrect(question.Id) ? Color.Success : Color.Error)" />
+                                    bool wasCorrect = WasQuestionCorrect(question.Id);
+                                    @* The word carries it: the tick and cross differ only by colour and shape. *@
+                                    <span class="quiz-question-mark @(wasCorrect ? "is-correct" : "is-incorrect")">
+                                        <FluentIcon
+                                        Value="@(wasCorrect ? (Icon)new Icons.Filled.Size20.CheckmarkCircle() : new Icons.Filled.Size20.DismissCircle())"
+                                        Color="@(wasCorrect ? Color.Success : Color.Error)" />
+                                        @(wasCorrect ? "Correct" : "Incorrect")
+                                    </span>
                                 }
-                            </FluentStack>
-                            <div class="quiz-option-radio-host">
-                                <FluentRadioGroup TValue="Guid" Orientation="Orientation.Vertical"
-                                                  Value="@GetSelectedOptionId(question.Id)"
-                                                  ValueChanged="@((Guid v) => SetSelectedOptionId(question.Id, v))"
-                                                  Disabled="@(quizSubmitted && lastGradeResult!.Passed)">
-                                    @foreach (CourseQuestionOption option in GetDisplayOptions(question))
-                                    {
-                                        <FluentRadio Value="@option.Id" Label="@option.OptionText" />
-                                    }
-                                </FluentRadioGroup>
+                            </div>
+                            @* Native radios, one full-width row each, so the whole row is the tap target.
+                               Keyed by question, so one question's ticked option never shows on the next. *@
+                            <div class="quiz-options" role="radiogroup" aria-labelledby="@QuestionElementId(question.Id)" @key="question.Id">
+                                @foreach (CourseQuestionOption option in GetDisplayOptions(question))
+                                {
+                                    Guid optionId = option.Id;
+                                    bool isChosen = optionId == chosenOptionId;
+                                    bool isWrongChoice = isChosen && answerWasWrong;
+                                    <label class="quiz-option @(isChosen ? "is-chosen" : null) @(isWrongChoice ? "is-wrong" : null)">
+                                        <input type="radio" name="@QuestionElementId(question.Id)" value="@optionId" checked="@isChosen"
+                                               disabled="@quizSubmitted"
+                                               @onchange="@(() => SetSelectedOptionId(question.Id, optionId))" />
+                                        <span class="quiz-option-text">@option.OptionText</span>
+                                        @if (isWrongChoice)
+                                        {
+                                            <span class="quiz-option-mark">Your answer</span>
+                                        }
+                                    </label>
+                                }
                             </div>
                         </FluentStack>
-
-                        @if (quizSubmitted && lastGradeResult is not null && !lastGradeResult.Passed)
-                        {
-                            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RetryQuiz">
-                                Retry
-                            </FluentButton>
-                        }
                     </FluentStack>
                 }
             </FluentWizardStep>
@@ -93,7 +116,7 @@
                 bool isQuizStep = stepIndex == Course.Sections.Count;
                 bool hasQuestions = Course.Questions.Count > 0;
                 bool onLastQuestion = !hasQuestions || currentQuestionIndex == Course.Questions.Count - 1;
-                bool showPrevious = isQuizStep ? (currentQuestionIndex > 0 || stepIndex > 0) : stepIndex > 0;
+                bool showPrevious = stepIndex > 0 || PreviousIsAQuestion(stepIndex);
             }
             <div id="take-course-previous-slot">
                 @* While the walkthrough runs on the first section there's no Previous yet, so it shows a
@@ -105,10 +128,23 @@
                 }
             </div>
             <FluentSpacer />
+            @if (IsLocked(stepIndex))
+            {
+                @* Why Next is off. In words on the bar: a tooltip never shows on a phone. *@
+                <span id="take-course-next-reason">Scroll to the end of the section to continue.</span>
+            }
             <div id="take-course-next-slot">
-                @if (isQuizStep && !onLastQuestion)
+                @if (isQuizStep && CompletedContent is not null)
                 {
-                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="GoToNextQuestion">Next</FluentButton>
+                    @* A finished course ends on its result: nothing to submit, nowhere further to go. *@
+                }
+                else if (isQuizStep && !onLastQuestion)
+                {
+                    <FluentButton Appearance="@(quizSubmitted ? ButtonAppearance.Default : ButtonAppearance.Primary)" OnClick="GoToNextQuestion">Next</FluentButton>
+                }
+                else if (isQuizStep && quizSubmitted)
+                {
+                    @* Marked: a pass has nothing left to send, and a fail goes on through Try again. *@
                 }
                 else if (isQuizStep)
                 {
@@ -119,108 +155,29 @@
                 {
                     <FluentButton Id="take-course-next-button"
                                   Appearance="ButtonAppearance.Primary"
-                                  DisabledFocusable="@(EnableScrollGate && !readSections.Contains(stepIndex))"
+                                  DisabledFocusable="@(IsLocked(stepIndex))"
+                                  aria-describedby="@(IsLocked(stepIndex) ? "take-course-next-reason" : null)"
                                   OnClick="@(() => HandleContentNextAsync(stepIndex))">Next</FluentButton>
-                    @if (EnableScrollGate && !readSections.Contains(stepIndex))
-                    {
-                        <FluentTooltip Anchor="take-course-next-button" UseTooltipService="false">
-                            Scroll to the bottom of this section to continue.
-                        </FluentTooltip>
-                    }
                 }
             </div>
         </ButtonTemplate>
     </FluentWizard>
 </div>
 
-<CourseWalkthrough @ref="walkthroughRef" HasQuiz="@(Course.Questions.Count > 0)"
-                   PassMarkPercent="Course.PassMarkPercent" OnFinished="HandleWalkthroughFinishedAsync" />
+<CourseWalkthrough @ref="walkthroughRef" HasQuiz="@(Course.Questions.Count > 0)" ScrollGate="EnableScrollGate"
+                   IsNarrow="@(stepperPosition == StepperPosition.Top)"
+                   PassMarkPercent="Course.PassMarkPercent" OnFinished="@(() => StateHasChanged())" />
 
 @code {
-    // Sections are cleaned when they're saved; this also covers ones saved before that, and is
-    // cached per section so stepping through the wizard doesn't re-sanitise on every render.
-    private readonly Dictionary<(Guid Id, string Html), string> safeBodies = [];
-
-    private string SafeBody(CourseSection section)
-    {
-        if (!safeBodies.TryGetValue((section.Id, section.BodyHtml), out string? safe))
-        {
-            safe = Lanyard.Application.Services.Training.CourseHtml.Clean(section.BodyHtml);
-            safeBodies[(section.Id, section.BodyHtml)] = safe;
-        }
-
-        return safe;
-    }
-
-    [Parameter, EditorRequired]
-    public Course Course { get; set; } = null!;
-
-    [Parameter]
-    public bool EnableScrollGate { get; set; } = true;
-
-    [Parameter, EditorRequired]
-    public Func<Dictionary<Guid, Guid>, Task<QuizGradeResult?>> GradeQuizAsync { get; set; } = null!;
-
-    [Parameter]
-    public EventCallback<QuizGradeResult> OnPassed { get; set; }
-
-    // (departedSectionId, arrivedSectionId, transitionTimeUtc). Null when the caller doesn't
-    // care about timing (e.g. PreviewCourse.razor never sets this) - no separate "is preview"
-    // flag is needed anywhere, the hook simply never fires. The timestamp is captured here, at
-    // the moment the transition is detected, rather than later inside whatever DB write the
-    // caller queues it behind - otherwise queued/serialized writes would record when the write
-    // finally ran, not when the learner actually moved to the next section.
-    [Parameter]
-    public Action<Guid?, Guid?, DateTime>? OnSectionTransition { get; set; }
-
-    // Starts the walkthrough by itself once the player has rendered. The page decides this, from
-    // whether the user has been through it before.
-    [Parameter]
-    public bool ShowWalkthrough { get; set; }
-
-    [Parameter]
-    public EventCallback OnWalkthroughFinished { get; set; }
-
-    private CourseWalkthrough? walkthroughRef;
-    private bool walkthroughAutoStarted;
-
-    public void StartWalkthrough()
-    {
-        walkthroughRef?.Start();
-        StateHasChanged();
-    }
-
-    private async Task HandleWalkthroughFinishedAsync()
-    {
-        StateHasChanged();
-        await OnWalkthroughFinished.InvokeAsync();
-    }
-
-    protected StepperPosition stepperPosition = StepperPosition.Left;
+    private StepperPosition stepperPosition = StepperPosition.Left;
+    private FluentWizard? wizardRef;
+    private DotNetObjectReference<CourseWizardRunner>? _viewportRef;
 
     // On mobile the stepper moves to the Top and the page itself scrolls, so there's no "side"
     // stepper affordance to keep a constant height for - a fixed calc(100vh - ...) height there
-    // just clips content taller than the viewport instead of letting the card grow with it.
+    // just clips content taller than the viewport instead of letting the card grow with it. The
+    // 180px is what sits above and below the player on a desktop (top bar, page title, padding).
     private string wizardHeight => stepperPosition == StepperPosition.Top ? "auto" : "calc(100vh - 180px)";
-
-    private readonly Dictionary<Guid, Guid> selectedAnswers = [];
-    private bool quizSubmitted;
-    private QuizGradeResult? lastGradeResult;
-    private int currentQuestionIndex;
-    private FluentWizard? wizardRef;
-    private readonly Dictionary<Guid, List<CourseQuestionOption>> shuffledOptionsByQuestionId = [];
-    private readonly Random optionShuffleRandom = new();
-
-    private DotNetObjectReference<CourseWizardRunner>? _viewportRef;
-
-    private ElementReference wizardHostRef;
-    private int currentWizardStepIndex;
-    private int lastCheckedStepIndex = -1;
-    private bool scrollGateAttached;
-    private readonly HashSet<int> readSections = [];
-    private DotNetObjectReference<CourseWizardRunner>? _scrollGateRef;
-    private IJSObjectReference? _scrollGateModule;
-    private int lastTrackedStepIndexForTiming = -1;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -230,44 +187,7 @@
             await JS.InvokeVoidAsync("viewportWatcher.init", _viewportRef, 768);
         }
 
-        if (ShowWalkthrough && !walkthroughAutoStarted)
-        {
-            walkthroughAutoStarted = true;
-            StartWalkthrough();
-        }
-
-        if (currentWizardStepIndex != lastTrackedStepIndexForTiming)
-        {
-            Guid? departedSectionId = SectionIdForStep(lastTrackedStepIndexForTiming);
-            Guid? arrivedSectionId = SectionIdForStep(currentWizardStepIndex);
-            lastTrackedStepIndexForTiming = currentWizardStepIndex;
-
-            if (departedSectionId.HasValue || arrivedSectionId.HasValue)
-            {
-                OnSectionTransition?.Invoke(departedSectionId, arrivedSectionId, DateTime.UtcNow);
-            }
-        }
-
-        if (!EnableScrollGate)
-        {
-            return;
-        }
-
-        if (!scrollGateAttached && Course is not null)
-        {
-            scrollGateAttached = true;
-            _scrollGateRef = DotNetObjectReference.Create(this);
-            _scrollGateModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/trainingScrollGate.js");
-            await _scrollGateModule.InvokeVoidAsync("trainingScrollGate.attach", wizardHostRef, _scrollGateRef, currentWizardStepIndex);
-            lastCheckedStepIndex = currentWizardStepIndex;
-            return;
-        }
-
-        if (scrollGateAttached && _scrollGateModule is not null && currentWizardStepIndex != lastCheckedStepIndex)
-        {
-            lastCheckedStepIndex = currentWizardStepIndex;
-            await _scrollGateModule.InvokeVoidAsync("trainingScrollGate.resetForStep", currentWizardStepIndex);
-        }
+        await base.OnAfterRenderAsync(firstRender);
     }
 
     [JSInvokable]
@@ -277,28 +197,7 @@
         InvokeAsync(StateHasChanged);
     }
 
-    // stepIndex is the step the JS module measured for. When the wizard swaps in a
-    // shorter section the browser clamps scrollTop and fires a scroll event that
-    // genuinely reads "at bottom" - but for the section the user is leaving, not the
-    // one arriving. Discarding any report that doesn't match the step this component
-    // currently believes is active stops that clamp from unlocking an unread section.
-    [JSInvokable]
-    public void OnScrollGateChanged(int stepIndex, bool isAtBottom)
-    {
-        if (stepIndex != currentWizardStepIndex || !isAtBottom)
-        {
-            return;
-        }
-
-        bool isContentStep = currentWizardStepIndex < Course.Sections.Count;
-
-        if (isContentStep && readSections.Add(currentWizardStepIndex))
-        {
-            InvokeAsync(StateHasChanged);
-        }
-    }
-
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         try
         {
@@ -307,52 +206,18 @@
         catch (Microsoft.JSInterop.JSDisconnectedException) { }
         catch (InvalidOperationException) { }
 
-        if (_scrollGateModule is not null)
-        {
-            try
-            {
-                await _scrollGateModule.InvokeVoidAsync("trainingScrollGate.dispose");
-                await _scrollGateModule.DisposeAsync();
-            }
-            catch (Microsoft.JSInterop.JSDisconnectedException) { }
-            catch (InvalidOperationException) { }
-        }
-
+        await base.DisposeAsync();
         _viewportRef?.Dispose();
-        _scrollGateRef?.Dispose();
     }
 
-    private async Task HandleFinishAsync()
-    {
-        QuizGradeResult? result = await GradeQuizAsync(selectedAnswers);
-
-        if (result is null)
-        {
-            return;
-        }
-
-        lastGradeResult = result;
-        quizSubmitted = true;
-
-        if (lastGradeResult.Passed)
-        {
-            await OnPassed.InvokeAsync(lastGradeResult);
-        }
-    }
-
-    private void RetryQuiz()
-    {
-        selectedAnswers.Clear();
-        quizSubmitted = false;
-        lastGradeResult = null;
-        currentQuestionIndex = 0;
-    }
+    // Whether Previous goes back a question rather than a section. Not once the course is finished:
+    // the result is on show in place of the questions, so there's none to go back to.
+    private bool PreviousIsAQuestion(int stepIndex) =>
+        stepIndex == Course.Sections.Count && CompletedContent is null && currentQuestionIndex > 0;
 
     private async Task HandleWizardPreviousAsync(int stepIndex)
     {
-        bool isQuizStep = stepIndex == Course.Sections.Count;
-
-        if (isQuizStep && currentQuestionIndex > 0)
+        if (PreviousIsAQuestion(stepIndex))
         {
             currentQuestionIndex--;
             return;
@@ -366,7 +231,7 @@
 
     private async Task HandleContentNextAsync(int stepIndex)
     {
-        if ((EnableScrollGate && !readSections.Contains(stepIndex)) || wizardRef is null)
+        if (IsLocked(stepIndex) || wizardRef is null)
         {
             return;
         }
@@ -381,36 +246,4 @@
             currentQuestionIndex++;
         }
     }
-
-    private List<CourseQuestionOption> GetDisplayOptions(CourseQuestion question)
-    {
-        if (!shuffledOptionsByQuestionId.TryGetValue(question.Id, out List<CourseQuestionOption>? options))
-        {
-            options = [.. question.Options];
-
-            for (int i = options.Count - 1; i > 0; i--)
-            {
-                int j = optionShuffleRandom.Next(i + 1);
-                (options[i], options[j]) = (options[j], options[i]);
-            }
-
-            shuffledOptionsByQuestionId[question.Id] = options;
-        }
-
-        return options;
-    }
-
-    private Guid GetSelectedOptionId(Guid questionId) =>
-        selectedAnswers.TryGetValue(questionId, out Guid optionId) ? optionId : Guid.Empty;
-
-    private void SetSelectedOptionId(Guid questionId, Guid optionId)
-    {
-        selectedAnswers[questionId] = optionId;
-    }
-
-    private bool WasQuestionCorrect(Guid questionId) =>
-        lastGradeResult?.QuestionResults.FirstOrDefault(x => x.QuestionId == questionId)?.WasCorrect ?? false;
-
-    private Guid? SectionIdForStep(int stepIndex) =>
-        stepIndex >= 0 && stepIndex < Course.Sections.Count ? Course.Sections[stepIndex].Id : null;
 }

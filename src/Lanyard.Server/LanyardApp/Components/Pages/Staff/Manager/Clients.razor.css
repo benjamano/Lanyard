@@ -129,3 +129,99 @@
     gap: 12px;
     flex-wrap: wrap;
 }
+
+/* Preview look ------------------------------------------------------------------------------- */
+
+.cl-new {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* What the kiosks run and how they sign in, under the card's heading. */
+.cl-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 20px 12px;
+}
+
+.cl-row { align-items: flex-start; }
+
+.cl-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-3);
+}
+
+.cl-icon.is-online { color: var(--ly-success); }
+
+.cl-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+}
+
+.cl-name {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Details wrap onto a second line rather than being cut off. */
+.cl-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 14px;
+    margin-top: 4px;
+    white-space: normal;
+}
+
+.cl-version {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.cl-version ::deep fluent-badge { flex-shrink: 0; }
+
+.cl-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+/* Phone and small tablet: the buttons drop under the kiosk's details, lined up with its name. */
+@media (max-width: 899.98px) {
+    .cl-row { flex-wrap: wrap; }
+    .cl-row .ly-list-main { flex-basis: calc(100% - 48px); }
+    .cl-actions { margin-left: 46px; }
+}
+
+@media (max-width: 767.98px) {
+    .cl-summary { padding-inline: 16px; }
+
+    .cl-actions ::deep .ly-btn,
+    .cl-actions ::deep fluent-button,
+    .clients-phone-actions ::deep fluent-button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    /* Eight 44px buttons don't fit beside a name: they go underneath and wrap. */
+    .clients-phone-item { flex-direction: column; }
+
+    .clients-phone-actions {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}

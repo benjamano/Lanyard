@@ -9,6 +9,7 @@
 @using Microsoft.EntityFrameworkCore
 @using System.Text.Json
 @using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Automation
 @using Lanyard.App.Components.Manager
 
 @inject IAutomationRuleService _ruleService
@@ -22,6 +23,139 @@
 
 <PageTitle>Automation</PageTitle>
 
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Title>Automation</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Automation" />
+            <LyButton Variant="LyVariant.Primary" Icon="plus" Href="/automation/new">New rule</LyButton>
+        </Actions>
+    </LyPageHeader>
+
+    <div class="au-new">
+        <LyCard>
+            <div class="au-engine">
+                <div class="au-engine-title">
+                    <span>Automation engine</span>
+                </div>
+                <LyCheckbox Switch="true" Value="@_engineEnabled" ValueChanged="@SetEngineEnabledAsync"
+                            aria-label="Automation engine on" />
+            </div>
+        </LyCard>
+
+        <LyCard Title="Rules" Flush="true">
+            @if (!_rules.Any())
+            {
+                <LyEmptyState Icon="workflow" Title="No rules yet">
+                    <Actions>
+                        <LyButton Variant="LyVariant.Primary" Icon="plus" Href="/automation/new">New rule</LyButton>
+                    </Actions>
+                </LyEmptyState>
+            }
+            else
+            {
+                <ul class="ly-list">
+                    @foreach (AutomationRule rule in _rules)
+                    {
+                        <li class="ly-list-row au-row" @key="rule.Id">
+                            <span class="au-icon @(rule.IsEnabled ? "is-on" : null)" aria-hidden="true">
+                                <LyIcon Name="workflow" Size="18" />
+                            </span>
+                            <div class="ly-list-main">
+                                <span class="ly-list-title au-wrap">@rule.Name</span>
+                                <span class="ly-list-meta au-wrap">@GetClientName(rule.TriggerClientId), @DescribeTriggerInline(rule)</span>
+                            </div>
+                            <div class="au-actions">
+                                <LyCheckbox Switch="true" Value="@rule.IsEnabled"
+                                            ValueChanged="@((bool isEnabled) => OnRuleEnabledToggleChangedAsync(rule, isEnabled))"
+                                            title="@(rule.IsEnabled ? "Switch this rule off" : "Switch this rule on")"
+                                            aria-label="@($"{rule.Name} on")" />
+                                <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="play"
+                                          Title="@(rule.IsEnabled ? "Run now (test)" : "Switch the rule on to test it")"
+                                          AriaLabel="@($"Test {rule.Name} now")"
+                                          Loading="@(_testingRuleId == rule.Id)"
+                                          Disabled="@(!rule.IsEnabled || _testingRuleId != null)"
+                                          OnClick="@(() => TestRuleAsync(rule))" />
+                                <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="pencil"
+                                          Title="Edit rule" AriaLabel="@($"Edit {rule.Name}")"
+                                          Href="@($"/automation/{rule.Id}")" />
+                                <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="copy"
+                                          Title="Duplicate rule" AriaLabel="@($"Duplicate {rule.Name}")"
+                                          Disabled="@(_duplicatingRuleId != null)"
+                                          OnClick="@(() => DuplicateRuleAsync(rule))" />
+                                <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="trash"
+                                          Title="Delete rule" AriaLabel="@($"Delete {rule.Name}")"
+                                          OnClick="@(() => ConfirmDeleteRuleAsync(rule))" />
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </LyCard>
+
+        <LyCard Title="Execution log" Flush="true">
+            <Actions>
+                <LyCheckbox Switch="true" @bind-Value="_showFailuresOnly" Label="Failures only" Class="au-filter" />
+            </Actions>
+            <ChildContent>
+                @if (!FilteredExecutions.Any())
+                {
+                    <p class="au-none">@(_showFailuresOnly ? "Nothing has failed." : "No rule has run yet.")</p>
+                }
+                else
+                {
+                    <ul class="ly-list">
+                        @foreach (AutomationRuleExecution execution in FilteredExecutions)
+                        {
+                            <li class="ly-list-row au-row" @key="execution.Id">
+                                @if (execution.SkipReason != null)
+                                {
+                                    <span class="au-result" aria-hidden="true"><LyIcon Name="circle-dot" Size="18" /></span>
+                                }
+                                else if (execution.OverallSuccess)
+                                {
+                                    <span class="au-result is-ok" title="Worked" aria-label="Worked" role="img"><LyIcon Name="circle-check" Size="18" /></span>
+                                }
+                                else
+                                {
+                                    <span class="au-result is-failed" aria-hidden="true"><LyIcon Name="circle-x" Size="18" /></span>
+                                }
+                                <div class="ly-list-main">
+                                    <button type="button" class="au-log-name"
+                                            title="Show what happened"
+                                            aria-label="@($"Show what happened when {execution.RuleName} ran")"
+                                            @onclick="@(() => OpenExecutionDetailDialogAsync(execution))">
+                                        @execution.RuleName
+                                    </button>
+                                    <span class="ly-list-meta au-wrap">
+                                        @execution.TriggerEvent, @GetClientName(execution.TriggerClientId), @RotaTime.ToVenueLocal(execution.ExecutedAt).ToString("d MMM yyyy HH:mm")
+                                    </span>
+                                </div>
+                                <div class="au-badges">
+                                    @if (execution.IsTestRun)
+                                    {
+                                        <LyBadge Tone="LyTone.Accent" title="Run by hand with Run now (test)">Test</LyBadge>
+                                    }
+                                    @if (execution.SkipReason != null)
+                                    {
+                                        <LyBadge Tone="LyTone.Info" title="@execution.SkipReason">Skipped</LyBadge>
+                                    }
+                                    else if (!execution.OverallSuccess)
+                                    {
+                                        <LyBadge Tone="LyTone.Danger">Failed</LyBadge>
+                                    }
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </ChildContent>
+        </LyCard>
+    </div>
+}
+else
+{
 <FluentCard Height="auto">
     <FluentStack Orientation="Orientation.Horizontal" class="w-100" id="toolbar-automation">
         <FluentStack VerticalAlignment="VerticalAlignment.Center" Orientation="Orientation.Horizontal">
@@ -33,7 +167,7 @@
             <FluentButton Appearance="ButtonAppearance.Outline"
                           IconEnd="new Icons.Regular.Size20.Add()"
                           OnClick="OpenAddRuleDialogAsync">
-                New Rule
+                New rule
             </FluentButton>
             <HelpButton AreaKey="@HelpRegistry.Automation" />
         </div>
@@ -53,7 +187,7 @@
                 <div class="automation-rules-item" @key="rule.Id">
                     <div class="automation-rules-info">
                         <div class="automation-rules-name">@rule.Name</div>
-                        <div class="automation-rules-meta">@GetClientName(rule.TriggerClientId) &middot; @DescribeTrigger(rule)</div>
+                        <div class="automation-rules-meta">@GetClientName(rule.TriggerClientId), @DescribeTriggerInline(rule)</div>
                     </div>
                     <div class="automation-rules-controls">
                         <FluentSwitch Value="@rule.IsEnabled"
@@ -91,7 +225,7 @@
 
 <FluentCard Height="auto">
     <FluentStack Orientation="Orientation.Horizontal" class="w-100" id="toolbar-log">
-        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Execution Log</FluentText>
+        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Execution log</FluentText>
         <FluentStack VerticalAlignment="VerticalAlignment.Center" Orientation="Orientation.Horizontal">
             <FluentSwitch @bind-Value="_showFailuresOnly" @bind-Value:after="StateHasChanged">
                 Failures only
@@ -119,7 +253,7 @@
                             @execution.RuleName
                         </button>
                         <div class="automation-rules-meta">
-                            @execution.TriggerEvent &middot; @GetClientName(execution.TriggerClientId) &middot; @RotaTime.ToVenueLocal(execution.ExecutedAt).ToString("d MMM yyyy HH:mm")
+                            @execution.TriggerEvent, @GetClientName(execution.TriggerClientId), @RotaTime.ToVenueLocal(execution.ExecutedAt).ToString("d MMM yyyy HH:mm")
                         </div>
                     </div>
                     <div class="automation-rules-controls">
@@ -145,8 +279,17 @@
         </div>
     }
 </FluentCard>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private async Task SetEngineEnabledAsync(bool enabled)
+    {
+        _engineEnabled = enabled;
+        await OnEngineToggleChangedAsync();
+    }
+
 #nullable enable
 
     private IEnumerable<AutomationRule> _rules = [];
@@ -168,6 +311,8 @@
         await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
         AppSetting? engineSetting = await ctx.AppSettings
             .AsNoTracking()
+            .TagWith("Whether the automation engine is switched on, for the page's toggle")
+            .TagWithCallSite()
             .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled");
         _engineEnabled = engineSetting?.Value == "true";
 
@@ -194,7 +339,7 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load rules: {result.Error}");
+            _toastService.ShowError($"Couldn't load the rules: {result.Error}");
         }
     }
 
@@ -216,13 +361,25 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load execution log: {result.Error}");
+            _toastService.ShowError($"Couldn't load the execution log: {result.Error}");
         }
     }
 
     private string GetClientName(Guid clientId)
     {
         return _clients.FirstOrDefault(c => c.Id == clientId)?.Name ?? clientId.ToString();
+    }
+
+    // After the kiosk's name and a comma, so it carries on in lower case ("Bar PC, idle for 30 min").
+    // Day names, team names and "A ..." read as they are.
+    private string DescribeTriggerInline(AutomationRule rule)
+    {
+        string text = DescribeTrigger(rule);
+
+        return rule.TriggerType is AutomationTriggerType.Scheduled && !text.StartsWith("Daily", StringComparison.Ordinal)
+            || rule.TriggerType is AutomationTriggerType.ScoreThreshold && rule.TriggerScoreScope == AutomationScoreScope.Team && rule.TriggerTeam is not null
+            ? text
+            : $"{char.ToLowerInvariant(text[0])}{text[1..]}";
     }
 
     private string DescribeTrigger(AutomationRule rule)
@@ -251,7 +408,7 @@
                     return $"Daily at {time}";
                 }
 
-                string dayList = string.Join(", ", days.OrderBy(d => (int)d).Select(d => d.ToString()[..3]));
+                string dayList = string.Join(", ", days.OrderBy(d => ((int)d + 6) % 7).Select(d => d.ToString()[..3]));
                 return $"{dayList} at {time}";
 
             case AutomationTriggerType.TimeRemainingBelow:
@@ -276,7 +433,12 @@
                 return $"{PartyTriggerRules.Describe(milestone, rule.PartyLeadMinutes ?? 0)} ({where}{room})";
 
             default:
-                return $"Game status: {rule.TriggerEvent}";
+                return rule.TriggerEvent switch
+                {
+                    GameStatus.InGame => "When a game starts",
+                    GameStatus.NotStarted => "When a game ends",
+                    _ => $"Game status: {rule.TriggerEvent}"
+                };
         }
     }
 
@@ -286,6 +448,8 @@
 
         await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
         AppSetting? setting = await ctx.AppSettings
+            .TagWith("Load the automation engine on/off setting to save the toggle")
+            .TagWithCallSite()
             .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled");
         if (setting is null)
         {
@@ -317,10 +481,11 @@
         }
         else
         {
-            _toastService.ShowError(result.Error ?? "Failed to update rule.");
+            _toastService.ShowError(result.Error ?? "Couldn't update the rule.");
         }
     }
 
+    // The classic look's window; the new look has a page for a rule (AutomationRuleEditor).
     private async Task OpenAddRuleDialogAsync()
     {
         DialogResult result = await _dialogService.ShowDialogAsync<AddEditAutomationRuleDialog>(options =>
@@ -369,10 +534,15 @@
                 return;
             }
 
-            await LoadRulesAsync();
-            _toastService.ShowSuccess($"Copied as \"{copy.Name}\". It's switched off until you turn it on.");
-
             // Straight into the copy, so it can be renamed and changed before it's switched on.
+            if (Look.IsNew)
+            {
+                _navigationManager.NavigateTo($"/automation/{copy.Id}");
+                return;
+            }
+
+            await LoadRulesAsync();
+
             AutomationRule? reloaded = _rules.FirstOrDefault(r => r.Id == copy.Id);
 
             if (reloaded != null)
@@ -393,67 +563,25 @@
             return;
         }
 
-        Result<List<AutomationActionDescription>> described = await _ruleService.DescribeActionsAsync(rule.Id);
-
-        if (!described.IsSuccess || described.Data is not List<AutomationActionDescription> descriptions)
-        {
-            _toastService.ShowError(described.Error ?? "Couldn't read the rule's actions.");
-            return;
-        }
-
-        DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmAutomationTestRunDialog>(options =>
-        {
-            options.Width = "560px";
-            options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmAutomationTestRunDialog.Rule), rule);
-            options.Parameters.Add(nameof(ConfirmAutomationTestRunDialog.KioskName), GetClientName(rule.TriggerClientId));
-            options.Parameters.Add(nameof(ConfirmAutomationTestRunDialog.EngineEnabled), _engineEnabled);
-            options.Parameters.Add(nameof(ConfirmAutomationTestRunDialog.Actions), descriptions);
-        });
-
-        if (confirm.Cancelled || confirm.Value is not bool checkConditions)
-        {
-            return;
-        }
-
-        _testingRuleId = rule.Id;
-        StateHasChanged();
-
-        try
-        {
-            Result<AutomationTestRunResult> result = await _ruleService.TestRunRuleAsync(rule.Id, checkConditions);
-
-            await LoadExecutionsAsync();
-
-            if (!result.IsSuccess || result.Data is not AutomationTestRunResult run)
+        await AutomationTestRun.RunAsync(rule, GetClientName(rule.TriggerClientId), _engineEnabled,
+            _ruleService, _dialogService, _toastService, async running =>
             {
-                _toastService.ShowError(result.Error ?? "The test couldn't run.");
-                return;
-            }
+                _testingRuleId = running ? rule.Id : null;
 
-            _testingRuleId = null;
-            StateHasChanged();
+                if (!running)
+                {
+                    await LoadExecutionsAsync();
+                }
 
-            await _dialogService.ShowDialogAsync<AutomationTestRunResultDialog>(options =>
-            {
-                options.Width = "560px";
-                options.Modal = true;
-                options.Parameters.Add(nameof(AutomationTestRunResultDialog.RuleName), rule.Name);
-                options.Parameters.Add(nameof(AutomationTestRunResultDialog.Result), run);
-                options.Parameters.Add(nameof(AutomationTestRunResultDialog.Descriptions), descriptions);
+                StateHasChanged();
             });
-        }
-        finally
-        {
-            _testingRuleId = null;
-        }
     }
 
     private async Task ConfirmDeleteRuleAsync(AutomationRule rule)
     {
         DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Are you sure?";
+            options.Header.Title = "Delete automation rule";
             options.Width = "500px";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.DisplayName), rule.Name);
@@ -469,7 +597,7 @@
             }
             else
             {
-                _toastService.ShowError(deleteResult.Error ?? "Delete failed.");
+                _toastService.ShowError(deleteResult.Error ?? "Couldn't delete the rule.");
             }
         }
     }
@@ -478,7 +606,7 @@
     {
         await _dialogService.ShowDialogAsync<ExecutionLogDetailDialog>(options =>
         {
-            options.Header.Title = $"Execution: {execution.RuleName}";
+            options.Header.Title = "Execution detail";
             options.Width = "600px";
             options.Modal = true;
             options.Parameters.Add(nameof(ExecutionLogDetailDialog.Content), execution);

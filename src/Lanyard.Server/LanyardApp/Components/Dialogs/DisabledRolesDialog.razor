@@ -3,21 +3,30 @@
 
 @inject ApplicationRolesService _rApi
 @inject INotificationService ToastService
+@inject ILogger<DisabledRolesDialog> _logger
 
 <FluentDialogBody>
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.ArchiveArrowBack())" />
-            <FluentText As="@TextTag.H4">Disabled Roles</FluentText>
+            <FluentText As="@TextTag.H4">Disabled roles</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
-        @if (_roles is null)
+        @if (_loadError is not null)
         {
-            <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                <FluentSpinner />
-                <FluentText>Loading...</FluentText>
-            </FluentStack>
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false" role="alert">
+                @_loadError
+            </FluentMessageBar>
+        }
+        else if (_roles is null)
+        {
+            <LyLoading Count="3">
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                    <FluentSpinner />
+                    <FluentText>Loading...</FluentText>
+                </FluentStack>
+            </LyLoading>
         }
         else if (!_roles.Any())
         {
@@ -30,13 +39,13 @@
             <FluentDataGrid Items="@_roles.OrderBy(x => x.Name).AsQueryable()" GridTemplateColumns="2fr 1fr 1fr 1fr"
                             Style="width: 100%;" AutoItemsPerPage="true" ItemSize="46" RowSize="@DataGridRowSize.Medium">
                 <PropertyColumn Property="@(r => r.Name ?? string.Empty)" Title="Name" />
-                <TemplateColumn Title="Created By">
+                <TemplateColumn Title="Created by">
                     @{
                         string createdBy = context.CreatedByUser?.GetName() ?? "N/A";
                     }
                     @createdBy
                 </TemplateColumn>
-                <PropertyColumn Property="@(r => r.CreateDate)" Title="Created Date" Format="g" />
+                <PropertyColumn Property="@(r => r.CreateDate)" Title="Created date" Format="g" />
                 <TemplateColumn Title="Actions">
                     <FluentButton IconEnd="@(new Icons.Regular.Size20.ArrowUndo())"
                                   OnClick="@(() => RestoreRoleAsync(context.Id))">
@@ -62,6 +71,9 @@
 
     private IEnumerable<ApplicationRole>? _roles;
 
+    // Shown in place of the list. Without it a refused or failed load left the loading rows up for good.
+    private string? _loadError;
+
     protected override async Task OnInitializedAsync()
     {
         await LoadDisabledRolesAsync();
@@ -74,10 +86,12 @@
         if (result.IsSuccess)
         {
             _roles = result.Data!;
+            _loadError = null;
         }
         else
         {
-            ToastService.ShowError($"Failed to load disabled roles: {result.Error!}");
+            _logger.LogWarning("Could not load disabled roles: {Error}", result.Error);
+            _loadError = "Couldn't load disabled roles.";
         }
 
         StateHasChanged();
@@ -89,11 +103,11 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to restore role: {result.Error!}");
+            ToastService.ShowError($"Couldn't restore role: {result.Error!}");
             return;
         }
 
-        ToastService.ShowSuccess("Role Restored - The role is active and assignable again.");
+        ToastService.ShowSuccess("Role restored.");
 
         await LoadDisabledRolesAsync();
         await OnRoleRestored.InvokeAsync();

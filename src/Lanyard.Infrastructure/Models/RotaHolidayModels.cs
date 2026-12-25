@@ -82,7 +82,7 @@ namespace Lanyard.Infrastructure.Models
         // "Staffed like a Sunday", "No shifts", "Holiday templates run".
         public static string Effect(RotaHoliday holiday) => holiday.Kind switch
         {
-            RotaHolidayKind.Closed => "Closed: no shifts",
+            RotaHolidayKind.Closed => "Closed, no shifts",
             RotaHolidayKind.BankHoliday => $"Staffed like a {DayName(holiday.StaffedLike)}",
             _ => "School holiday templates run"
         };
@@ -91,7 +91,7 @@ namespace Lanyard.Infrastructure.Models
         public static string ShortLabel(RotaHolidayDay day) => day switch
         {
             { Closed: not null } => "Closed",
-            { BankHoliday: RotaHoliday bank } => $"Bank hol · like {DayName(bank.StaffedLike)[..3]}",
+            { BankHoliday: RotaHoliday bank } => $"Bank hol, like {DayName(bank.StaffedLike)[..3]}",
             { SchoolHoliday: not null } => "School hols",
             _ => string.Empty
         };

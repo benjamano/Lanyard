@@ -163,3 +163,8 @@
 .day-list-holiday.is-closed {
     background: color-mix(in srgb, var(--colorStatusDangerBackground3) 14%, var(--colorNeutralBackground1));
 }
+
+/* Preview look (Lanyard UI): no coloured edge on the open-shifts block. */
+html[data-look="new"] .day-list-open {
+    box-shadow: none;
+}

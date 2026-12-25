@@ -1,3 +1,4 @@
+@using Microsoft.AspNetCore.Components.Sections
 @using Lanyard.Application.Services.Training
 @using Lanyard.Infrastructure.Enum
 
@@ -19,21 +20,41 @@
     }
     else
     {
+    @if (Dashboard is not null)
+    {
+        <SectionContent SectionId="@TrainingDashboardView.PickerSlot">
+            <LySelect TItem="UserProfile" Label="Person" Placeholder="Select a person" Items="@users.OrderBy(x => x.GetName())" OptionText="@(x => x.GetName())"
+                      OptionValue="@(x => x.Id)" SelectedValue="@(selectedUserId.Length == 0 ? null : selectedUserId)" SelectedValueChanged="@OnPersonSelectedAsync" />
+        </SectionContent>
+    }
+    else
+    {
     <div class="person-picker-host">
         <FluentSelect TOption="UserProfile" TValue="string" Items="@users.OrderBy(x => x.GetName())"
                       OptionText="@(i => i?.GetName() ?? string.Empty)" OptionValue="@(i => i?.Id)"
-                      Placeholder="Select a person..." Label="Person" @bind-Value="selectedUserId"
+                      Placeholder="Select a person" Label="Person" @bind-Value="selectedUserId"
                       @bind-Value:after="LoadAssignmentsAsync" Width="100%">
         </FluentSelect>
     </div>
+    }
 
     @if (!string.IsNullOrEmpty(selectedUserId))
     {
         @if (isLoading)
         {
-            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-                <FluentSpinner />
-            </FluentStack>
+            <LyLoading Shape="LySkeletonShape.Table" Count="6" Card="true">
+                <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+                    <FluentSpinner />
+                </FluentStack>
+            </LyLoading>
+        }
+        else if (Dashboard is not null)
+        {
+            <TrainingAssignmentList Groups="@groupedAssignments" EmptyText="@(currentScope?.IsAdmin == true ? "No training assigned" : "No training assigned at your location")">
+                <Buttons Context="assignment">
+                    <LyButton Icon="timer" OnClick="@(() => OpenTimingDialogAsync(assignment))">Timing</LyButton>
+                </Buttons>
+            </TrainingAssignmentList>
         }
         else
         {
@@ -50,10 +71,10 @@
                         <FluentBadge Content="@context.Primary.GetStatusLabel()" Color="@context.Primary.GetStatusColor()"
                                      Appearance="BadgeAppearance.Filled" />
                     </TemplateColumn>
-                    <TemplateColumn Title="Latest Score">
+                    <TemplateColumn Title="Latest score">
                         @GetLatestScore(context.Primary)
                     </TemplateColumn>
-                    <TemplateColumn Title="Due Date">
+                    <TemplateColumn Title="Due date">
                         @(context.Primary.DueDate?.ToString("d MMM yyyy") ?? "-")
                     </TemplateColumn>
                     <TemplateColumn Title="">
@@ -91,6 +112,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private TrainingDashboardView? Dashboard { get; set; }
+
     private IEnumerable<UserProfile> users = [];
     private List<CourseAssignment> assignments = [];
     private List<TrainingAssignmentGroup> groupedAssignments = [];
@@ -101,10 +124,22 @@
 
     private void RebuildGroupedAssignments()
     {
-        groupedAssignments = TrainingAssignmentGroup.BuildGroups(assignments, a => a.CourseId, g => g.First().Course?.Name ?? "Unknown Course");
+        groupedAssignments = TrainingAssignmentGroup.BuildGroups(assignments, a => a.CourseId, g => g.First().Course?.Name ?? "Unknown course");
     }
 
     protected override Task OnInitializedAsync() => LoadUsersAsync();
+
+    private async Task OnPersonSelectedAsync(string? id)
+    {
+        selectedUserId = id ?? string.Empty;
+
+        if (Dashboard is not null)
+        {
+            Dashboard.PersonId = selectedUserId;
+        }
+
+        await LoadAssignmentsAsync();
+    }
 
     private async Task LoadUsersAsync()
     {
@@ -118,6 +153,13 @@
         }
 
         users = await LoadSelectablePeopleAsync(scope);
+
+        if (Dashboard is not null && selectedUserId.Length == 0)
+        {
+            selectedUserId = users.Any(u => u.Id == Dashboard.PersonId)
+                ? Dashboard.PersonId
+                : users.OrderBy(u => u.GetName()).FirstOrDefault()?.Id ?? string.Empty;
+        }
 
         // The selected person may not survive a reload - the scope can have changed, or this may
         // be a retry after a failure that emptied the grid but left them selected. Either drop
@@ -189,11 +231,18 @@
             return;
         }
 
-        Result<List<CourseAssignment>> result = await _courseAssignmentService.GetAssignmentsForUserAsync(selectedUserId, scope);
+        string asked = selectedUserId;
+        Result<List<CourseAssignment>> result = await _courseAssignmentService.GetAssignmentsForUserAsync(asked, scope);
+
+        // Another person was chosen meanwhile.
+        if (asked != selectedUserId)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load training record: {result.Error}");
+            _toastService.ShowError($"Couldn't load training record: {result.Error}");
             assignments = [];
         }
         else
@@ -212,7 +261,7 @@
 
         await _dialogService.ShowDialogAsync<AssignmentTimingDialog>(options =>
         {
-            options.Header.Title = "Training Timing";
+            options.Header.Title = "Training timing";
             options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(AssignmentTimingDialog.AssignmentId), assignment.Id);

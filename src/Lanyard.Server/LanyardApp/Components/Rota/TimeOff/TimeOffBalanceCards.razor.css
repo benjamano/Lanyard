@@ -1,52 +1,39 @@
-.balance-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 12px;
+.balance-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
-.balance-card {
+.balance-row {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 14px 16px;
-    border: 1px solid var(--colorNeutralStroke2);
-    border-radius: 8px;
-    background: var(--colorNeutralBackground1);
-}
-
-.balance-card.is-over {
-    border-color: var(--colorPaletteRedBorder2, #d13438);
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
 }
 
 .balance-type {
+    flex: 0 0 160px;
     font-weight: 600;
 }
 
-.balance-main {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 6px;
+.balance-text {
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
 }
 
-.balance-figure {
-    font-size: 1.6rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
-
-.balance-muted,
-.balance-of,
-.balance-detail {
-    color: var(--colorNeutralForeground3);
-}
-
-.balance-detail {
-    font-size: 0.85rem;
+.balance-row.is-over .balance-text {
+    color: var(--colorPaletteRedForeground1);
 }
 
 .balance-year {
     margin: 8px 0 0;
     font-size: 0.85rem;
     color: var(--colorNeutralForeground3);
+}
+
+@media (max-width: 767.98px) {
+    .balance-type {
+        flex-basis: 100%;
+    }
 }
