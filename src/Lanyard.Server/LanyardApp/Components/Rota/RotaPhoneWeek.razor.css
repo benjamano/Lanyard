@@ -90,7 +90,7 @@
 .rpw-name b.is-stacked > span { flex: 0 0 100%; }
 .rpw-name b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rpw-name small { font-size: 11px; color: var(--ly-text-3); }
-.rpw-name ::deep .rota-mark { flex: none; color: var(--rpw-warn); }
+.rpw-name ::deep .rota-mark { display: inline-flex; flex: none; color: var(--rpw-warn); }
 .rpw-name ::deep .young-worker-chip { margin-left: 0; padding: 0 2px; font-size: 9px; line-height: 13px; }
 .is-open .rpw-name b { color: var(--rpw-warn); }
 

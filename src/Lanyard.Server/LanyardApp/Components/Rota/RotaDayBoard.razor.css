@@ -68,7 +68,7 @@
 
 .rdb-name.is-stacked { flex-wrap: wrap; gap: 0 4px; }
 .rdb-name.is-stacked b { flex: 0 0 100%; }
-.rdb-name ::deep .rota-mark { flex: none; color: var(--rdb-warn); }
+.rdb-name ::deep .rota-mark { display: inline-flex; flex: none; color: var(--rdb-warn); }
 .rdb-name ::deep .young-worker-chip { margin-left: 0; padding: 0 3px; }
 .is-open .rdb-name b { color: var(--rdb-warn); }
 
@@ -172,3 +172,39 @@
     color: var(--ly-text-2);
     font-size: 12px;
 }
+
+/* On a computer: full names with the week's hours, and shorter lines. */
+.rdb.is-wide { --rdb-name: 232px; --rdb-pad: 16px; }
+.is-wide .rdb-line { min-height: 36px; }
+.is-wide .rdb-track { height: calc(var(--lines, 1) * 36px); }
+.is-wide .rdb-ruler,
+.is-wide .rdb-ruler .rdb-track { height: 34px; min-height: 34px; }
+.is-wide .rdb-ruler .rdb-track span { top: 9px; }
+.rdb-ruler small { font-size: inherit; }
+.is-wide .rdb-on { padding-left: 16px; font-size: 13px; font-weight: 600; }
+.is-wide .rdb-name { padding: 0 12px 0 16px; }
+.is-wide .rdb-name.is-stacked { flex-wrap: nowrap; }
+.is-wide .rdb-name.is-stacked b { flex: 0 1 auto; }
+.is-wide .rdb-name ::deep small { flex: none; margin-left: auto; font-size: 12px; color: var(--ly-text-3); }
+.is-wide .rdb-group { padding: 10px 16px 2px; }
+.is-wide .rdb-bar { top: calc(var(--line, 0) * 36px + 4px); height: 28px; font-size: 12.5px; }
+.is-wide .rdb-bar:not(:disabled):hover { filter: brightness(0.97); }
+.rdb-bar em { margin-left: 6px; color: var(--rdb-warn); }
+.is-wide .rdb-more { padding: 0 16px; }
+.is-wide .rdb-rest { justify-content: flex-start; }
+.is-wide .rdb-rest span { line-height: 28px; }
+.is-wide .rdb-rest button { height: 32px; }
+.is-wide .rdb-rest button:hover { background: var(--ly-hover); color: var(--ly-text); }
+
+/* The content area's padding at the top is 24px from here. */
+@media (min-width: 1200px) {
+    .rdb-ruler { top: -24px; }
+}
+
+@media (max-width: 999.98px) {
+    .rdb.is-wide { --rdb-name: 190px; }
+    .is-wide .rdb-ruler small { display: none; }
+}
+
+.is-wide ::deep .rwn summary { padding: 0 16px; }
+.is-wide ::deep .rwn ul { padding: 0 16px 12px; }

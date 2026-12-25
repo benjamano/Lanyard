@@ -47,6 +47,8 @@
     color: var(--colorNeutralForeground3);
 }
 
+.rota-legend[hidden] { display: none; }
+
 .rota-legend > span {
     display: inline-flex;
     align-items: center;

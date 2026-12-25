@@ -54,32 +54,32 @@ public static class RotaViewExtensions
 
     // Everything a manager should know before publishing: the week's contract and under-18 warnings,
     // then missing training and clashes on the days shown.
-    public static List<(string Who, string What)> WarningsFor(this RotaRangeView view, DateOnly week, IReadOnlyList<DateOnly> days)
+    public static List<(string Who, string What)> WarningsFor(this RotaRangeView view, DateOnly week, IReadOnlyList<DateOnly> days) =>
+        [.. view.Rows.SelectMany(row => row.Warnings.Where(x => x.WeekStart == week).Select(x => (row.DisplayName, x.Message))),
+            .. view.Rows.SelectMany(row => view.TrainingAndClashes(row, days).Select(what => (row.DisplayName, what)))];
+
+    public static List<string> WarningsFor(this RotaRangeView view, RotaStaffRow row, DateOnly week, IReadOnlyList<DateOnly> days) =>
+        [.. row.Warnings.Where(x => x.WeekStart == week).Select(x => x.Message), .. view.TrainingAndClashes(row, days)];
+
+    private static IEnumerable<string> TrainingAndClashes(this RotaRangeView view, RotaStaffRow row, IReadOnlyList<DateOnly> days)
     {
-        List<(string, string)> warnings = [.. view.Rows.SelectMany(row => row.Warnings.Where(x => x.WeekStart == week).Select(x => (row.DisplayName, x.Message)))];
-
-        foreach (RotaStaffRow row in view.Rows)
+        foreach (TrainingGap gap in row.Shifts.Where(x => days.Contains(x.LocalDate())).SelectMany(view.TrainingGapsFor).DistinctBy(x => x.CourseName))
         {
-            warnings.AddRange(row.Shifts.Where(x => days.Contains(x.LocalDate())).SelectMany(view.TrainingGapsFor).DistinctBy(x => x.CourseName)
-                .Select(x => (row.DisplayName, $"Missing training: {x.CourseName}.")));
-
-            foreach (DateOnly day in days.Where(row.HasClashOn))
-            {
-                string on = days.Count > 1 ? $" on {day.DayLabel()}" : string.Empty;
-
-                if (row.AskedOffOn(day))
-                {
-                    warnings.Add((row.DisplayName, days.Count > 1 ? $"Has asked for {day.DayLabel()} off." : "Has asked for this day off."));
-                }
-
-                if (row.CannotWorkShiftsOn(day) is { Count: > 0 } cannot)
-                {
-                    warnings.Add((row.DisplayName, $"Has said they can't work {cannot.Times()}{on}."));
-                }
-            }
+            yield return $"Missing training: {gap.CourseName}.";
         }
 
-        return warnings;
+        foreach (DateOnly day in days.Where(row.HasClashOn))
+        {
+            if (row.AskedOffOn(day))
+            {
+                yield return days.Count > 1 ? $"Has asked for {day.DayLabel()} off." : "Has asked for this day off.";
+            }
+
+            if (row.CannotWorkShiftsOn(day) is { Count: > 0 } cannot)
+            {
+                yield return $"Has said they can't work {cannot.Times()}{(days.Count > 1 ? $" on {day.DayLabel()}" : string.Empty)}.";
+            }
+        }
     }
 
     // How many marks RotaNameMarks draws. More than one needs a line of its own under the name.
@@ -89,6 +89,10 @@ public static class RotaViewExtensions
     public static string Times(this IEnumerable<StaffAvailability> windows) => string.Join(", ", windows.Select(x => x.IsAllDay
         ? "all day"
         : $"{x.StartTime.ToString("HH:mm", RotaDisplayExtensions.Uk)}–{x.EndTime.ToString("HH:mm", RotaDisplayExtensions.Uk)}"));
+
+    // In full, with anything they wrote, for hovering over.
+    public static string Reason(this IEnumerable<StaffAvailability> windows) => "Has said they can't work " + string.Join("; ", windows.Select(x =>
+        StaffAvailabilityRules.Describe(x) + (string.IsNullOrWhiteSpace(x.Notes) ? string.Empty : $" ({x.Notes})")));
 
     // "Bethany Sinclair" doesn't fit beside a day of shifts; "Bethany S" does, or as much of the
     // surname as tells two Bethanys apart.

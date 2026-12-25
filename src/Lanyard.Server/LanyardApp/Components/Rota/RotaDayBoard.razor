@@ -2,25 +2,25 @@
 @using Lanyard.Infrastructure.DTO.Scheduling
 @using Lanyard.Infrastructure.Enum
 
-@* One day of the rota on a phone: a line per person under their position, against the hours. Shifts
+@* One day of the rota: a line per person under their position, against the hours. Shifts
    nobody is on come first, and everyone who isn't working is folded away at the bottom. *@
 
-<div class="rdb">
+<div class="rdb @(Wide ? "is-wide" : null)">
     @if (Working.Count > 0 || View.OpenOn(Day) > 0)
     {
         <div class="rdb-line rdb-ruler" aria-hidden="true">
-            <span></span>
+            <span class="rdb-on">@(Wide ? $"{View.PeopleOn(Day)} on" : null)</span>
             <div class="rdb-track">
-                @foreach (int hour in Scale.Ticks)
+                @foreach (int hour in Hours)
                 {
-                    <span style="@($"left: {RotaDayScale.Percent(Scale.Left(hour))}")">@RotaDayScale.TickLabel(hour)</span>
+                    <span style="@($"left: {RotaDayScale.Percent(Scale.Left(hour))}")">@RotaDayScale.TickLabel(hour)@if (Wide) {<small>:00</small>}</span>
                 }
             </div>
         </div>
 
         <div class="rdb-rows">
             <div class="rdb-grid" aria-hidden="true">
-                @foreach (int hour in Scale.Ticks)
+                @foreach (int hour in Hours)
                 {
                     <i style="@($"left: {RotaDayScale.Percent(Scale.Left(hour))}")"></i>
                 }
@@ -32,12 +32,12 @@
                 string position = shift.StaffPosition?.Name ?? "No position";
 
                 <div class="rdb-line is-open" @key="shift.Id">
-                    <div class="rdb-name"><b>@(asked > 0 ? $"Open, {asked} asked" : "Open")</b></div>
+                    <div class="rdb-name"><b>@(asked > 0 && !Wide ? $"Open, {asked} asked" : "Open")</b></div>
                     <div class="rdb-track">
-                        <button type="button" class="rdb-bar rdb-bar--open @(shift.GetState() is ShiftState.Published ? null : "is-dashed")" style="@Place(shift, 0)"
+                        <button type="button" class="rdb-bar rdb-bar--open @(shift.GetState() is ShiftState.Published ? null : "is-dashed")" style="@Place(shift, 0)" title="@(Wide ? shift.Tooltip([]) : null)"
                                 aria-label="@($"Open shift, {shift.TimeRange()} {position}. {shift.GetState().StateLabel()}{(asked > 0 ? $". {asked} asked for it" : string.Empty)}")"
                                 @onclick="@(() => OnEdit.InvokeAsync(shift))">
-                            <span>@position</span>
+                            <span>@(Wide ? $"{shift.TimeRange()} {position}{(asked > 0 ? $", {asked} asked" : string.Empty)}" : position)</span>
                         </button>
                     </div>
                 </div>
@@ -62,15 +62,22 @@
 
                     <div class="rdb-line" style="@($"--lines: {working.Lines.Max(x => x.Line) + 1}")" @key="row.User.Id">
                         <div class="rdb-name @(marks > 1 ? "is-stacked" : null)" title="@row.DisplayName">
-                            <b>@row.FitName(names[row.User.Id], marks == 1 ? 9 : 12)</b>
-                            <RotaNameMarks Row="@row" Week="@Week" Clash="@clash" Training="@training" />
+                            <b>@NameOf(row, marks)</b>
+                            <RotaNameMarks Row="@row" Week="@Week" Clash="@clash" Training="@training" Why="@WhyOf(row)" />
+                            @HoursOf(row)
                         </div>
                         <div class="rdb-track">
                             @foreach ((Shift shift, int line) in working.Lines)
                             {
                                 <button type="button" class="rdb-bar theme-colour @StateClass(shift)" style="@($"{PositionColours.CssVariables(shift.StaffPosition?.ColorIndex)} {Place(shift, line)}")"
-                                        aria-label="@Describe(row, shift)" disabled="@(!shift.IsActive)" @onclick="@(() => OnEdit.InvokeAsync(shift))">
-                                    <span>@BarText(shift)</span>
+                                        title="@(Wide ? shift.Tooltip(View.TrainingGapsFor(shift)) : null)" aria-label="@Describe(row, shift)" disabled="@(!shift.IsActive)" @onclick="@(() => OnEdit.InvokeAsync(shift))">
+                                    <span>
+                                        @BarText(shift)
+                                        @if (Wide && View.TrainingGapsFor(shift) is { Count: > 0 } gaps)
+                                        {
+                                            <em>Needs @string.Join(", ", gaps.Select(x => x.CourseName))</em>
+                                        }
+                                    </span>
                                 </button>
                             }
                         </div>
@@ -97,8 +104,9 @@
 
                 <div class="rdb-line" @key="row.User.Id">
                     <div class="rdb-name @(marks > 1 ? "is-stacked" : null)" title="@row.DisplayName">
-                        <b>@row.FitName(names[row.User.Id], marks == 1 ? 9 : 12)</b>
-                        <RotaNameMarks Row="@row" Week="@Week" />
+                        <b>@NameOf(row, marks)</b>
+                        <RotaNameMarks Row="@row" Week="@Week" Why="@WhyOf(row)" />
+                        @HoursOf(row)
                     </div>
                     <div class="rdb-rest">
                         @if (timeOff is not null)
@@ -107,7 +115,7 @@
                         }
                         else if (cannot.Count > 0)
                         {
-                            <span>Can't work @cannot.Times()</span>
+                            <span title="@cannot.Reason()">Can't work @cannot.Times()</span>
                         }
                         @if (row.IsLocationMember && timeOff is null)
                         {
@@ -128,6 +136,7 @@
     [Parameter, EditorRequired] public required RotaRangeView View { get; set; }
     [Parameter] public DateOnly Day { get; set; }
     [Parameter] public bool Folded { get; set; }
+    [Parameter] public bool Wide { get; set; }
     [Parameter] public EventCallback<RotaCellRef> OnAdd { get; set; }
     [Parameter] public EventCallback<Shift> OnEdit { get; set; }
 
@@ -146,8 +155,9 @@
     private Dictionary<string, HomeShortName> names = [];
     private bool? showRest;
 
-    // Open from the start on a day with nobody on, where adding someone is all there is to do.
-    private bool ShowRest => showRest ?? (!Folded && !Working.Any(x => x.Any(y => y.IsOn)));
+    // Open from the start on a computer, which has the room, and on a day with nobody on, where
+    // adding someone is all there is to do.
+    private bool ShowRest => showRest ?? (!Folded && (Wide || !Working.Any(x => x.Any(y => y.IsOn))));
 
     protected override void OnParametersSet()
     {
@@ -188,12 +198,24 @@
         Warnings = View.WarningsFor(Week, [Day]);
     }
 
+    private IEnumerable<int> Hours => Wide ? Scale.Hourly : Scale.Ticks;
+
+    private string NameOf(RotaStaffRow row, int marks) => Wide ? row.DisplayName : row.FitName(names[row.User.Id], marks == 1 ? 9 : 12);
+
+    private string? WhyOf(RotaStaffRow row) => View.WarningsFor(row, Week, [Day]) is { Count: > 0 } why ? string.Join("\n", why) : null;
+
+    private RenderFragment? HoursOf(RotaStaffRow row) => Wide
+        ? @<small title="Paid hours this week, across every location">@RotaDisplayExtensions.FormatHours(row.HoursByWeek.GetValueOrDefault(Week))</small>
+        : null;
+
     private string Place(Shift shift, int line) =>
         $"left: {RotaDayScale.Percent(Scale.Left(RotaDayScale.Hours(shift).Start))}; width: {RotaDayScale.Percent(Scale.Width(shift))}; --line: {line}";
 
     // About 270px of a phone is the day; "16:00–20:00" needs 78 of them.
     private string BarText(Shift shift) => Scale.Width(shift) switch
     {
+        >= 16 when Wide => shift.TimeRange(),
+        >= 7 when Wide => shift.CompactTimeRange(),
         >= 29 => shift.TimeRange(),
         >= 15 => shift.CompactTimeRange(),
         _ => string.Empty
