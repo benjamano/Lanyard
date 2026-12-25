@@ -3,7 +3,7 @@
 @inject NavigationManager NavigationManager
 
 <!DOCTYPE html>
-<html lang="en" class="@(IsIosApp ? "lanyard-ios-app" : null)" data-look="@(UsesNewLook ? UiPreference.NewValue : null)">
+<html lang="en" class="@(IsIosApp ? "lanyard-ios-app" : null)" data-look="@(UsesNewLook ? UiPreference.NewValue : null)" data-accent="@_accentColor">
 
 <head>
     <meta charset="utf-8" />
@@ -72,6 +72,7 @@
         <script src="@Assets["js/errorStrip.js"]" defer></script>
         <script src="@Assets["js/loadingVoice.js"]" defer></script>
         <script src="@Assets["js/saveBarPlace.js"]" defer></script>
+        <script src="@Assets["js/seasonStart.js"]" defer></script>
     }
     @* Quill's content styles (lists, alignment, indents) for saved rich text shown read-only in .ql-editor
        (dashboard text widgets, course sections, chat). The editor itself and its toolbar theme load on
@@ -160,6 +161,21 @@
         .app-splash-mark {
         animation: none;
         }
+        }
+    </style>
+
+    <style>
+        /* FluentProviders adds a full-screen "please wait" overlay to every page. Its script hides the
+        spinner inside a moment after it is added, not at once, so when the page went live the spinner
+        was painted at the top of the page and pushed everything down. Hidden and out of the way
+        until the overlay's own window (its "dialog" part) is there to show it. */
+        #global-overlay {
+        position: absolute;
+        visibility: hidden;
+        }
+
+        #global-overlay::part(dialog) {
+        visibility: visible;
         }
     </style>
 
@@ -452,6 +468,10 @@
 
     private AppInstallLinks _installLinks = AppInstallLinks.Default;
 
+    // The signed-in company's colour, for a browser that hasn't got it stored yet (statusBarColor.js).
+    // Not for a signed-out visitor: the public homepage is always Lanyard's own colour.
+    private string? _accentColor;
+
     protected override async Task OnInitializedAsync()
     {
         KeepClassicLookChoice();
@@ -501,9 +521,17 @@
             branding = await _companyLocationService.GetCompanyBrandingAsync(cookieCompanyId);
         }
 
-        return branding is { IsSuccess: true, Data: CompanyBrandingInfo info }
-            ? AppInstallLinks.For(info)
-            : AppInstallLinks.Default;
+        if (branding is not { IsSuccess: true, Data: CompanyBrandingInfo info })
+        {
+            return AppInstallLinks.Default;
+        }
+
+        if (HttpContext.User.Identity?.IsAuthenticated == true)
+        {
+            _accentColor = BrandConstants.ResolveAccentColor(info.ThemeColorHex);
+        }
+
+        return AppInstallLinks.For(info);
     }
 
     // The per-user culture is applied by the request-localization middleware from the culture

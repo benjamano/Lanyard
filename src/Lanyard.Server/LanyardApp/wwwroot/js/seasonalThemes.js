@@ -1,7 +1,7 @@
 // Seasonal decorations for the staff app (Christmas snow and greenery, New Year fireworks, Halloween
 // pumpkins).
-// MainLayout imports this module and calls apply(season) whenever the resolved season changes;
-// "none" tears everything down. Nothing here takes clicks except the holly, the robin and the party
+// seasonStart.js calls start(season) as the page arrives, and MainLayout calls apply(season) once the
+// page is live and whenever the resolved season changes; "none" tears everything down. Nothing here takes clicks except the holly, the robin and the party
 // popper, and nothing is announced to screen readers (aria-hidden). The stylesheet is only fetched the first time a
 // season is actually shown, so the rest of the year costs one tiny module and nothing else.
 
@@ -15,13 +15,26 @@ let teardown = null;
 // (a tab whose connection was dropped and resumed), and the decorations then need building again.
 let builtOn = null;
 
+// Whether MainLayout has taken over: until then this is the page as the server sent it.
+let isLive = false;
+let whenLive = null;
+
+const isCovered = () => document.documentElement.hasAttribute("data-app-booting");
+
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 reducedMotion.addEventListener?.("change", () => {
     // Re-run the current season so animation starts or stops with the OS setting.
     const season = current;
     current = "none";
-    apply(season);
+    draw(season);
+});
+
+// Blazor draws the whole page again when it goes live. The decorations are put on the new one in the
+// same step, before the browser shows it, so they don't go away and come back.
+const swaps = new MutationObserver(() => {
+    const over = document.querySelector(".season-over");
+    if (over && over !== builtOn) draw(current);
 });
 
 function ensureStylesheet() {
@@ -44,7 +57,18 @@ function createRoot() {
     return root;
 }
 
+export function start(season) {
+    if (!isLive) draw(season);
+}
+
 export function apply(season) {
+    isLive = true;
+    draw(season);
+    whenLive?.();
+    whenLive = null;
+}
+
+function draw(season) {
     season = (season || "none").toLowerCase();
 
     const over = document.querySelector(".season-over");
@@ -57,6 +81,8 @@ export function apply(season) {
 
     teardown?.();
     teardown = null;
+    whenLive = null;
+    swaps.disconnect();
     document.getElementById(ROOT_ID)?.remove();
     current = season;
 
@@ -73,6 +99,10 @@ export function apply(season) {
 
     if (builder) {
         teardown = builder(root, !reducedMotion.matches) ?? null;
+    }
+
+    if (over) {
+        swaps.observe(over.closest(".ly-shell").parentNode, { childList: true });
     }
 }
 
@@ -158,6 +188,7 @@ function keepPlaced(root, animate) {
     let frame = 0;
     let timer = 0;
     let lastRun = 0;
+    const settledBy = performance.now() + 1500;
     let perch = null;
     let perchPath = "";
     let flight = null;
@@ -168,7 +199,7 @@ function keepPlaced(root, animate) {
         return [...area.querySelectorAll(CARDS)].filter((card) => {
             if (card.parentElement.closest(CARDS) || card.closest(`${PROMPTS}, dialog, fluent-dialog, [popover]`)) return false;
             const rect = card.getBoundingClientRect();
-            return rect.width >= 120 && rect.height >= 48 && rect.top < limit && getComputedStyle(card).visibility !== "hidden";
+            return rect.width >= 120 && rect.height >= 48 && rect.top < limit && (isCovered() || getComputedStyle(card).visibility !== "hidden");
         });
     }
 
@@ -309,8 +340,19 @@ function keepPlaced(root, animate) {
             : !target.closest?.(".season-back, .season-sky"))) later();
     });
 
+    // The hills' falling snow keeps time with the page, so a redrawn one carries on where it was.
+    function keepFalling() {
+        for (const fall of document.querySelectorAll(".season-fall svg")) {
+            for (const animation of fall.getAnimations()) {
+                if (animation.startTime !== 0) animation.startTime = 0;
+            }
+        }
+    }
+
     function place() {
         frame = 0;
+
+        keepFalling();
         dimBehindText();
         lastRun = performance.now();
 
@@ -341,11 +383,13 @@ function keepPlaced(root, animate) {
     }
 
     // Before the next paint, so nothing is seen out of place, but no more than ten times a second
-    // on a page that never stops changing.
+    // on a page that never stops changing. One that has just been drawn is still filling in, and
+    // waits for nothing.
     function later() {
         if (frame || timer) return;
 
-        const wait = 100 - (performance.now() - lastRun);
+        const now = performance.now();
+        const wait = now < settledBy ? 0 : 100 - (now - lastRun);
 
         if (wait > 0) {
             timer = window.setTimeout(() => {
@@ -433,6 +477,16 @@ function keepPlaced(root, animate) {
         if (current === "christmas") restless = window.setTimeout(fidget, 1500);
     }
 
+    // Placed while the page is still covered, so it isn't kept waiting, and checked once it's shown.
+    const uncovered = new MutationObserver(() => {
+        if (!isCovered()) {
+            uncovered.disconnect();
+            later();
+        }
+    });
+
+    if (isCovered()) uncovered.observe(document.documentElement, { attributes: true, attributeFilter: ["data-app-booting"] });
+
     changes.observe(document.querySelector(".ly-shell"), { childList: true, characterData: true, subtree: true });
     place();
 
@@ -443,6 +497,7 @@ function keepPlaced(root, animate) {
         window.clearTimeout(timer);
         resizes.disconnect();
         changes.disconnect();
+        uncovered.disconnect();
 
         document.querySelectorAll(".season-over > *").forEach((element) => takeAway(element));
         document.querySelectorAll(".season-ground").forEach((element) => delete element.dataset.fit);
@@ -619,6 +674,9 @@ function burstFromTicks(root, makePiece) {
     return () => document.removeEventListener("change", onChange);
 }
 
+// Kept when the page is drawn again, so the snow carries on falling instead of starting afresh.
+let fallen = [];
+
 function buildSnow(root) {
     const canvas = document.createElement("canvas");
     canvas.className = "season-snow";
@@ -627,7 +685,7 @@ function buildSnow(root) {
     const ctx = canvas.getContext("2d");
     let width = 0;
     let height = 0;
-    let flakes = [];
+    let flakes = fallen;
     let frame = 0;
     let last = 0;
 
@@ -715,6 +773,7 @@ function buildSnow(root) {
 
     return () => {
         stop();
+        fallen = flakes;
         resizes.disconnect();
         document.removeEventListener("visibilitychange", onVisibility);
         canvas.remove();
@@ -960,7 +1019,10 @@ function setOffFireworks() {
 
     document.addEventListener("click", onClick);
     document.addEventListener("visibilitychange", onVisibility);
-    schedule(1200);
+
+    // Not before the page is live: one that had just gone up would be lost when it's drawn again.
+    if (isLive) schedule(1200);
+    else whenLive = () => schedule(1200);
 
     return () => {
         strike = null;
