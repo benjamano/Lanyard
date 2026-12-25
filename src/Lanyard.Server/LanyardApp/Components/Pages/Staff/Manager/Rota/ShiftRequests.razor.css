@@ -124,21 +124,16 @@
 
 /* Preview look ------------------------------------------------------------------------------ */
 
-.requests-filterbar {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px 24px;
-    flex-wrap: wrap;
-}
-
-.requests-filterbar ::deep fluent-field {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
 html[data-look="new"] .requests-page {
     gap: 18px;
     padding: 0;
+}
+
+/* The page's own gap is the space under the bar. */
+html[data-look="new"] .requests-page ::deep .ly-bar { margin-bottom: 0; }
+
+@media (max-width: 1099.98px) {
+    html[data-look="new"] .requests-page ::deep .ly-bar { margin-bottom: -8px; }
 }
 
 html[data-look="new"] .request-card {
@@ -177,15 +172,4 @@ html[data-look="new"] .request-note {
 
 html[data-look="new"] .request-people li + li {
     border-top-color: var(--ly-border-subtle);
-}
-
-/* The location list fills the row on a phone, where a fixed width wrapped long names. */
-.location-select {
-    display: grid;
-    flex: 0 1 280px;
-    min-width: 0;
-}
-
-@media (max-width: 767.98px) {
-    .location-select { flex-basis: 100%; }
 }

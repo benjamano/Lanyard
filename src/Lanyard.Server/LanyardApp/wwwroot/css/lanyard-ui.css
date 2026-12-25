@@ -3869,3 +3869,305 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-sections--across .ly-section-sheet { flex-flow: row wrap; }
     .ly-sections--across .ly-section-item { width: auto; }
 }
+
+/* Page bar (LyPageBar) ------------------------------------------------------------------------- */
+
+.ly-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 6px;
+    margin-bottom: 8px;
+}
+
+.ly-bar .ly-btn { height: 44px; min-width: 40px; }
+.ly-bar .ly-btn--icon { width: 40px; padding: 0; }
+
+.ly-bar-title {
+    display: flex;
+    flex: 1 1 0;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ly-bar-title > .ly-page-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 22px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The dates fill the space between the arrows; a hidden overflow would cut off the focus ring. */
+.ly-bar--period .ly-bar-title > .ly-page-title { flex: 1; overflow: visible; }
+
+.ly-bar-count {
+    font-family: var(--ly-font-display);
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.15;
+    color: var(--ly-text-3);
+}
+
+/* The title over the location, in the height of the buttons beside them. */
+.ly-bar-title--place { display: grid; grid-template-columns: minmax(0, auto) 1fr; gap: 0 8px; }
+
+.ly-bar-place {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.25;
+    color: var(--ly-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-bar-period {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 44px;
+    padding: 0 8px 0 10px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    letter-spacing: 0;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ly-bar-period .ly-icon { flex: none; }
+.ly-bar-period-text { min-width: 0; }
+
+.ly-bar-period-dates,
+.ly-bar-period-place {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-bar-period-dates { font-size: 16px; font-weight: 600; line-height: 1.2; }
+
+.ly-bar-period-place {
+    font-family: var(--ly-font);
+    font-size: 12px;
+    font-weight: 450;
+    line-height: 1.25;
+    color: var(--ly-text-2);
+}
+
+.ly-bar-period-long,
+.ly-bar-extra,
+.ly-bar-main-long { display: none; }
+
+.ly-bar-filter { position: relative; }
+
+.ly-bar-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-accent-text);
+}
+
+.ly-bar-actions { display: flex; align-items: center; gap: 6px; }
+
+/* On its own row, under everything else in the bar. */
+.ly-bar-under { order: 1; flex: 1 0 100%; min-width: 0; }
+.ly-bar-under .ly-segmented { display: flex; width: 100%; }
+.ly-bar-under .ly-segmented button { flex: 1; justify-content: center; height: 38px; }
+.ly-bar-under .ly-control .ly-input { height: 44px; }
+
+/* Closed, the browser hides a popover; open, it covers the page with the sheet at the bottom of it. */
+.ly-bar-pop {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ly-overlay);
+    color: inherit;
+    overflow: hidden;
+}
+
+.ly-bar-sheet {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 520px;
+    max-height: 88dvh;
+    margin: 0 auto;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    border: 1px solid var(--ly-border);
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-size: var(--ly-text-md);
+    overflow-y: auto;
+}
+
+.ly-bar-pop:popover-open > .ly-bar-sheet { animation: ly-sheet-up 260ms var(--ly-ease-out) backwards; }
+
+.ly-bar-sheet-title { margin: 0; font-family: var(--ly-font-display); font-size: 20px; font-weight: 600; }
+
+.ly-bar-menu > .ly-bar-sheet { gap: 0; padding-block: 8px calc(8px + env(safe-area-inset-bottom)); }
+
+.ly-bar-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 50px;
+    margin: 0;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.ly-bar-item:hover { background: var(--ly-hover); color: var(--ly-text); }
+.ly-bar-item:disabled { background: none; color: var(--ly-text-disabled); cursor: default; }
+.ly-bar-item > .ly-icon { flex: none; }
+.ly-bar-item-label { flex: 1; min-width: 0; }
+
+:is(.ly-bar-period, .ly-bar-item):focus-visible {
+    outline: 2px solid var(--ly-accent-text);
+    outline-offset: -2px;
+}
+
+@media (min-width: 1100px) {
+    .ly-bar { flex-wrap: nowrap; gap: 8px; margin-bottom: 16px; }
+    .ly-bar .ly-btn { height: 36px; min-width: 0; }
+    .ly-bar .ly-btn--icon { width: 36px; }
+
+    /* Both arrows before the dates, so they stay put when the dates change length. */
+    .ly-bar-previous { order: -2; }
+    .ly-bar-next { order: -1; }
+
+    .ly-bar-title,
+    .ly-bar--period .ly-bar-title > .ly-page-title { flex: none; }
+    .ly-bar-title { max-width: 40%; margin-right: 8px; }
+    .ly-bar-title > .ly-page-title,
+    .ly-bar-count { font-size: var(--ly-text-2xl); }
+
+    .ly-bar-period,
+    .ly-bar-place,
+    .ly-bar-filter,
+    .ly-bar-main-short,
+    .ly-bar-sheet-title,
+    .ly-bar-item.is-narrow-only { display: none; }
+
+    .ly-bar .ly-bar-done { display: none; }
+
+    .ly-bar-period-long,
+    .ly-bar-main-long { display: inline; }
+    .ly-bar-extra { display: flex; gap: 8px; }
+
+    .ly-bar-under { order: 0; flex: 0 1 auto; }
+    .ly-bar-under .ly-segmented { display: inline-flex; width: auto; }
+    .ly-bar-under .ly-segmented button { height: 30px; }
+    .ly-bar-under .ly-control { width: 260px; }
+    .ly-bar-under .ly-control .ly-input { height: 36px; }
+
+    .ly-bar-actions { gap: 8px; margin-left: auto; }
+
+    /* The filters are part of the row. Their labels are still read out. */
+    .ly-bar-view { display: block; position: static; width: auto; height: auto; min-width: 0; background: none; overflow: visible; }
+
+    .ly-bar-view > .ly-bar-sheet {
+        position: static;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        overflow: visible;
+    }
+
+    .ly-bar-view .ly-field { margin: 0; }
+    .ly-bar-view .ly-select { height: 36px; min-width: 130px; max-width: 220px; }
+
+    .ly-bar-view .ly-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    /* The menu hangs from its button (lySectionList.js). */
+    .ly-bar-menu { background: none; }
+
+    .ly-bar-menu > .ly-bar-sheet {
+        inset: var(--ly-bar-menu-top, 120px) var(--ly-bar-menu-right, 24px) auto auto;
+        width: max-content;
+        min-width: 220px;
+        max-width: 380px;
+        padding: 6px;
+        border-width: 1px;
+        border-radius: var(--ly-r-lg);
+        box-shadow: var(--ly-shadow-md);
+        animation: none;
+    }
+
+    .ly-bar-item { min-height: 38px; gap: 12px; font-size: var(--ly-text-md); }
+}
+
+/* A browser too old for popovers shows the filters and the menu in place. Left as they are, the closed
+   sheets would lie over the page and take every tap. */
+@supports not selector(:popover-open) {
+    .ly-bar { flex-wrap: wrap; }
+
+    .ly-bar .ly-bar-filter,
+    .ly-bar .ly-bar-more,
+    .ly-bar .ly-bar-done,
+    .ly-bar-period,
+    .ly-bar-sheet-title { display: none; }
+
+    .ly-bar-period-long { display: inline; }
+    .ly-bar-pop { position: static; width: auto; height: auto; background: none; overflow: visible; }
+    .ly-bar-view { order: 2; flex: 1 0 100%; }
+    .ly-bar-actions { order: 3; flex: 1 0 100%; flex-wrap: wrap; }
+
+    .ly-bar-pop > .ly-bar-sheet,
+    .ly-bar-menu > .ly-bar-sheet {
+        position: static;
+        width: auto;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        box-shadow: none;
+        overflow: visible;
+    }
+}
