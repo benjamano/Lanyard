@@ -1,0 +1,227 @@
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.Enum
+
+@* One day of the rota on a phone: a line per person under their position, against the hours. Shifts
+   nobody is on come first, and everyone who isn't working is folded away at the bottom. *@
+
+<div class="rdb">
+    <div class="rdb-line rdb-ruler" aria-hidden="true">
+        <span></span>
+        <div class="rdb-track">
+            @foreach (int hour in Scale.Ticks)
+            {
+                <span style="@($"left: {RotaDayScale.Percent(Scale.Left(hour))}")">@RotaDayScale.TickLabel(hour)</span>
+            }
+        </div>
+    </div>
+
+    <div class="rdb-rows">
+        <div class="rdb-grid" aria-hidden="true">
+            @foreach (int hour in Scale.Ticks)
+            {
+                <i style="@($"left: {RotaDayScale.Percent(Scale.Left(hour))}")"></i>
+            }
+        </div>
+
+        @foreach (Shift shift in View.OpenShifts.Where(x => x.LocalDate() == Day))
+        {
+            int asked = View.OpenShiftRequests.GetValueOrDefault(shift.Id);
+            string position = shift.StaffPosition?.Name ?? "No position";
+
+            <div class="rdb-line is-open" @key="shift.Id">
+                <div class="rdb-name"><b>@(asked > 0 ? $"Open, {asked} asked" : "Open")</b></div>
+                <div class="rdb-track">
+                    <button type="button" class="rdb-bar rdb-bar--open @(shift.GetState() is ShiftState.Published ? null : "is-dashed")" style="@Place(shift, 0)"
+                            aria-label="@($"Open shift, {shift.TimeRange()} {position}. {shift.GetState().StateLabel()}{(asked > 0 ? $". {asked} asked for it" : string.Empty)}")"
+                            @onclick="@(() => OnEdit.InvokeAsync(shift))">
+                        <span>@position</span>
+                    </button>
+                </div>
+            </div>
+        }
+
+        @foreach (IGrouping<Guid?, WorkingRow> group in Working)
+        {
+            StaffPosition? position = group.First().Position;
+
+            <div class="rdb-group">
+                <i class="theme-colour" style="@PositionColours.CssVariables(position?.ColorIndex)"></i>
+                <span>@(position?.Name ?? "No position")</span>
+                <em>@group.Count(x => x.IsOn)</em>
+            </div>
+
+            @foreach (WorkingRow working in group)
+            {
+                RotaStaffRow row = working.Row;
+
+                <div class="rdb-line" style="@($"--lines: {working.Lines.Max(x => x.Line) + 1}")" @key="row.User.Id">
+                    <div class="rdb-name" title="@row.DisplayName">
+                        <b>@row.FitName(HasMark(row, working) ? 9 : 12)</b>
+                        <RotaNameMarks Row="@row" Week="@Week" Training="@working.Lines.Any(x => View.TrainingGapsFor(x.Shift).Count > 0)" />
+                    </div>
+                    <div class="rdb-track">
+                        @foreach ((Shift shift, int line) in working.Lines)
+                        {
+                            <button type="button" class="rdb-bar theme-colour @StateClass(shift)" style="@($"{PositionColours.CssVariables(shift.StaffPosition?.ColorIndex)} {Place(shift, line)}")"
+                                    aria-label="@Describe(row, shift)" disabled="@(!shift.IsActive)" @onclick="@(() => OnEdit.InvokeAsync(shift))">
+                                <span>@BarText(shift)</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    </div>
+
+    @if (NotWorking.Count > 0)
+    {
+        <button type="button" class="rdb-more" aria-expanded="@(ShowRest ? "true" : "false")" @onclick="@(() => showRest = !ShowRest)">
+            @NotWorking.Count not working
+            <LyIcon Name="@(ShowRest ? "chevron-up" : "chevron-down")" Size="15" />
+        </button>
+
+        @if (ShowRest)
+        {
+            @foreach (RotaStaffRow row in NotWorking)
+            {
+                TimeOffRequest? timeOff = row.TimeOffOn(Day);
+                List<StaffAvailability> cannot = row.UnavailableOn(Day);
+
+                <div class="rdb-line" @key="row.User.Id">
+                    <div class="rdb-name" title="@row.DisplayName">
+                        <b>@row.FitName(12)</b>
+                        <RotaNameMarks Row="@row" Week="@Week" />
+                    </div>
+                    <div class="rdb-rest">
+                        @if (timeOff is not null)
+                        {
+                            <span>@(timeOff.TimeOffType?.Name ?? "Time off")@(timeOff.Status == TimeOffStatus.Pending ? ", asked for" : string.Empty)</span>
+                        }
+                        else if (cannot.Count > 0)
+                        {
+                            <span>Can't work @Times(cannot)</span>
+                        }
+                        @if (row.IsLocationMember && timeOff is null)
+                        {
+                            <button type="button" aria-label="@($"Add a shift for {row.DisplayName}")" @onclick="@(() => OnAdd.InvokeAsync(new RotaCellRef(row.User.Id, Day)))">
+                                <LyIcon Name="plus" Size="14" />Add
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    }
+
+    @if (Warnings.Count > 0)
+    {
+        <details class="rdb-warnings">
+            <summary>
+                <LyIcon Name="triangle-exclamation-point" Size="15" />
+                @Warnings.Count rota @(Warnings.Count == 1 ? "warning" : "warnings")
+                <LyIcon Name="chevron-down" Size="15" Class="rdb-warnings-chevron" />
+            </summary>
+            <ul>
+                @foreach ((string who, string what) in Warnings)
+                {
+                    <li><b>@who</b> @what</li>
+                }
+            </ul>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required RotaRangeView View { get; set; }
+    [Parameter] public DateOnly Day { get; set; }
+    [Parameter] public EventCallback<RotaCellRef> OnAdd { get; set; }
+    [Parameter] public EventCallback<Shift> OnEdit { get; set; }
+
+    private sealed record WorkingRow(RotaStaffRow Row, StaffPosition? Position, IReadOnlyList<(Shift Shift, int Line)> Lines)
+    {
+        // A removed shift stays on show until the person is told, but they aren't on.
+        public bool IsOn => Lines.Any(x => x.Shift.IsActive);
+    }
+
+    private RotaDayScale Scale { get; set; }
+    private DateOnly Week { get; set; }
+    private List<IGrouping<Guid?, WorkingRow>> Working { get; set; } = [];
+    private List<RotaStaffRow> NotWorking { get; set; } = [];
+    private List<(string Who, string What)> Warnings { get; set; } = [];
+
+    private bool? showRest;
+
+    // Open from the start on a day with nobody on, where adding someone is all there is to do.
+    private bool ShowRest => showRest ?? Working.Count == 0;
+
+    protected override void OnParametersSet()
+    {
+        Week = RotaTime.GetWeekStart(Day);
+        Scale = RotaDayScale.For(View.Rows.SelectMany(x => x.Shifts).Concat(View.OpenShifts)
+            .Where(x => x.LocalDate() >= Week && x.LocalDate() < Week.AddDays(7)));
+
+        List<WorkingRow> working = [];
+        NotWorking = [];
+
+        foreach (RotaStaffRow row in View.Rows)
+        {
+            List<Shift> shifts = row.ShiftsOn(Day);
+
+            if (shifts.Count == 0)
+            {
+                NotWorking.Add(row);
+                continue;
+            }
+
+            Shift first = shifts.OrderByDescending(x => x.IsActive).ThenBy(x => x.StartUtc).First();
+            working.Add(new WorkingRow(row, first.StaffPosition, RotaDayScale.Lines(shifts)));
+        }
+
+        Working = [.. working
+            .OrderBy(x => View.PositionOrder(x.Position))
+            .ThenBy(x => x.Position?.Name)
+            .ThenBy(x => x.Lines[0].Shift.StartUtc)
+            .ThenBy(x => x.Row.DisplayName)
+            .GroupBy(x => x.Position?.Id)];
+
+        Warnings = [.. View.Rows.SelectMany(row => row.Warnings.Where(x => x.WeekStart == Week).Select(x => (row.DisplayName, x.Message)))
+            .Concat(working.SelectMany(x => x.Lines.SelectMany(line => View.TrainingGapsFor(line.Shift)).DistinctBy(gap => gap.CourseName)
+                .Select(gap => (x.Row.DisplayName, $"Missing training: {gap.CourseName}."))))
+            .Concat(working.Where(x => x.IsOn && x.Row.UnavailableOn(Day).Count > 0)
+                .Select(x => (x.Row.DisplayName, $"Has said they can't work {Times(x.Row.UnavailableOn(Day))}.")))];
+    }
+
+    private bool HasMark(RotaStaffRow row, WorkingRow working) =>
+        row.IsYoungWorker || row.Warnings.Any(x => x.WeekStart == Week) || working.Lines.Any(x => View.TrainingGapsFor(x.Shift).Count > 0);
+
+    private string Place(Shift shift, int line) =>
+        $"left: {RotaDayScale.Percent(Scale.Left(RotaDayScale.Hours(shift).Start))}; width: {RotaDayScale.Percent(Scale.Width(shift))}; --line: {line}";
+
+    // About 270px of a phone is the day; "16:00–20:00" needs 78 of them.
+    private string BarText(Shift shift) => Scale.Width(shift) switch
+    {
+        >= 29 => shift.TimeRange(),
+        >= 15 => shift.CompactTimeRange(),
+        _ => string.Empty
+    };
+
+    private static string StateClass(Shift shift) => shift.GetState() switch
+    {
+        ShiftState.Draft => "is-draft",
+        ShiftState.Changed => "is-changed",
+        ShiftState.RemovedPendingNotice => "is-removed",
+        _ => string.Empty
+    };
+
+    private string Describe(RotaStaffRow row, Shift shift)
+    {
+        IReadOnlyList<TrainingGap> gaps = View.TrainingGapsFor(shift);
+        string training = gaps.Count > 0 ? $". Missing training: {string.Join(", ", gaps.Select(x => x.CourseName))}" : string.Empty;
+
+        return $"{row.DisplayName}, {shift.TimeRange()} {shift.StaffPosition?.Name ?? "No position"}. {shift.GetState().StateLabel()}{training}";
+    }
+
+    private static string Times(List<StaffAvailability> windows) => string.Join(", ", windows.Select(x => x.IsAllDay
+        ? "all day"
+        : $"{x.StartTime.ToString("HH:mm", RotaDisplayExtensions.Uk)}–{x.EndTime.ToString("HH:mm", RotaDisplayExtensions.Uk)}"));
+}

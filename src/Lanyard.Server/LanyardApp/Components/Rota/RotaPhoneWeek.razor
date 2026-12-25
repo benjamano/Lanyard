@@ -1,0 +1,129 @@
+@using Lanyard.Application.Services.Home
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.Enum
+
+@* The whole week on a phone: seven narrow days, start over end. A day's heading opens that day, a
+   shift opens it for changes, and an empty square adds one there. *@
+
+<div class="rpw" role="grid" aria-label="@($"Rota for the week of {View.From.DayLabel()}")">
+    <div class="rpw-row rpw-head" role="row">
+        <span role="columnheader"><span class="ly-sr-only">Staff</span></span>
+        @foreach (DateOnly day in View.Days())
+        {
+            DateOnly thisDay = day;
+            RotaHolidayDay holiday = View.HolidayOn(day);
+
+            <span role="columnheader">
+                <button type="button" class="@(day == Today ? "is-today" : null)" @onclick="@(() => OnDay.InvokeAsync(thisDay))"
+                        aria-label="@($"{day.ToString("dddd d MMMM", RotaDisplayExtensions.Uk)}{(holiday.IsOrdinary ? string.Empty : $", {RotaHolidayRules.ShortLabel(holiday)}")}")">
+                    <small>@day.ToString("ddd", RotaDisplayExtensions.Uk)[..1]</small>
+                    <b>@day.Day</b>
+                    @if (!holiday.IsOrdinary)
+                    {
+                        <i class="@(holiday.IsClosed ? "is-closed" : null)"></i>
+                    }
+                </button>
+            </span>
+        }
+    </div>
+
+    @if (View.Days().Any(x => View.OpenOn(x) > 0))
+    {
+        <div class="rpw-row is-open" role="row">
+            <span class="rpw-name" role="rowheader"><b>Open</b></span>
+            @foreach (DateOnly day in View.Days())
+            {
+                <span role="gridcell">
+                    @foreach (Shift shift in View.OpenShifts.Where(x => x.LocalDate() == day))
+                    {
+                        <button type="button" class="rpw-shift rpw-shift--open @(shift.GetState() is ShiftState.Published ? null : "is-dashed")"
+                                aria-label="@($"Open shift, {day.DayLabel()}, {shift.TimeRange()} {shift.StaffPosition?.Name}")" @onclick="@(() => OnEdit.InvokeAsync(shift))">
+                            @Clock(shift.StartUtc)<br />@Clock(shift.EndUtc)
+                        </button>
+                    }
+                </span>
+            }
+        </div>
+    }
+
+    @foreach (IGrouping<Guid?, RotaStaffRow> group in View.Rows
+        .OrderBy(x => View.PositionOrder(x.PrimaryPosition?.StaffPosition))
+        .GroupBy(x => x.PrimaryPosition?.StaffPosition?.Id))
+    {
+        StaffPosition? position = group.First().PrimaryPosition?.StaffPosition;
+
+        <div class="rpw-group" role="row">
+            <span role="rowheader">
+                <i class="theme-colour" style="@PositionColours.CssVariables(position?.ColorIndex)"></i>
+                @(position?.Name ?? "No position")
+                <em>@group.Count()</em>
+            </span>
+        </div>
+
+        @foreach (RotaStaffRow row in group)
+        {
+            <div class="rpw-row" role="row" @key="row.User.Id">
+                <span class="rpw-name" role="rowheader" title="@row.DisplayName">
+                    <b><span>@names[row.User.Id]</span><RotaNameMarks Row="@row" Week="@View.From" Training="@row.Shifts.Any(x => View.TrainingGapsFor(x).Count > 0)" /></b>
+                    <small>@RotaDisplayExtensions.FormatHours(row.HoursByWeek.GetValueOrDefault(View.From))</small>
+                </span>
+                @foreach (DateOnly day in View.Days())
+                {
+                    DateOnly thisDay = day;
+                    List<Shift> shifts = row.ShiftsOn(day);
+
+                    <span role="gridcell">
+                        @foreach (Shift shift in shifts)
+                        {
+                            <button type="button" class="rpw-shift theme-colour @StateClass(shift)" style="@PositionColours.CssVariables(shift.StaffPosition?.ColorIndex)"
+                                    aria-label="@($"{row.DisplayName}, {day.DayLabel()}, {shift.TimeRange()} {shift.StaffPosition?.Name}. {shift.GetState().StateLabel()}")"
+                                    disabled="@(!shift.IsActive)" @onclick="@(() => OnEdit.InvokeAsync(shift))">
+                                @Clock(shift.StartUtc)<br />@Clock(shift.EndUtc)
+                            </button>
+                        }
+                        @if (row.TimeOffOn(day) is TimeOffRequest timeOff)
+                        {
+                            <i class="rpw-away">@(timeOff.Status == TimeOffStatus.Pending ? "Asked" : "Off")</i>
+                        }
+                        else if (shifts.Count == 0 && row.IsLocationMember)
+                        {
+                            <button type="button" class="rpw-add" aria-label="@($"Add a shift for {row.DisplayName} on {day.DayLabel()}")"
+                                    @onclick="@(() => OnAdd.InvokeAsync(new RotaCellRef(row.User.Id, thisDay)))">@(row.UnavailableOn(day).Count > 0 ? "Can't" : string.Empty)</button>
+                        }
+                    </span>
+                }
+            </div>
+        }
+    }
+
+    <div class="rpw-row rpw-foot" role="row">
+        <span class="rpw-name" role="rowheader"><b>On</b></span>
+        @foreach (DateOnly day in View.Days())
+        {
+            <span role="gridcell">@View.PeopleOn(day)</span>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required RotaRangeView View { get; set; }
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public EventCallback<DateOnly> OnDay { get; set; }
+    [Parameter] public EventCallback<RotaCellRef> OnAdd { get; set; }
+    [Parameter] public EventCallback<Shift> OnEdit { get; set; }
+
+    private Dictionary<string, HomeShortName> names = [];
+
+    protected override void OnParametersSet() =>
+        names = HomeDayRules.ShortNames(View.Rows.Select(x => (x.User.Id, x.User.FirstName ?? string.Empty, x.User.LastName ?? string.Empty, x.DisplayName)));
+
+    private static string Clock(DateTime utc) => RotaFormat.LocalTime(utc);
+
+    private static string StateClass(Shift shift) => shift.GetState() switch
+    {
+        ShiftState.Draft => "is-draft",
+        ShiftState.Changed => "is-changed",
+        ShiftState.RemovedPendingNotice => "is-removed",
+        _ => string.Empty
+    };
+}

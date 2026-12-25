@@ -1,0 +1,62 @@
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.Enum
+
+@* The month on a phone: how many are on each day and how many shifts nobody is on. A day opens it. *@
+
+<div class="rpm">
+    <div class="rpm-head" aria-hidden="true">
+        @foreach (string name in new[] { "M", "T", "W", "T", "F", "S", "S" })
+        {
+            <span>@name</span>
+        }
+    </div>
+    <div class="rpm-days">
+        @for (DateOnly day = RotaTime.GetWeekStart(View.From); day <= RotaTime.GetWeekStart(View.To).AddDays(6); day = day.AddDays(1))
+        {
+            DateOnly thisDay = day;
+
+            @if (day < View.From || day > View.To)
+            {
+                <span class="is-out"></span>
+                continue;
+            }
+
+            int on = View.PeopleOn(day);
+            int open = View.OpenOn(day);
+            bool draft = HasUnpublished(day);
+            RotaHolidayDay holiday = View.HolidayOn(day);
+
+            <button type="button" class="@(day == Today ? "is-today" : null) @(holiday.IsClosed ? "is-closed" : null)" @onclick="@(() => OnDay.InvokeAsync(thisDay))"
+                    aria-label="@Describe(day, on, open, draft, holiday)">
+                <b>@day.Day</b>
+                @if (on > 0)
+                {
+                    <span class="@(draft ? "is-draft" : null)">@on</span>
+                }
+                @if (open > 0)
+                {
+                    <em>@open open</em>
+                }
+                @if (!holiday.IsOrdinary)
+                {
+                    <small>@(holiday.IsClosed ? "Closed" : holiday.BankHoliday is not null ? "Bank hol" : "Hols")</small>
+                }
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required RotaRangeView View { get; set; }
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public EventCallback<DateOnly> OnDay { get; set; }
+
+    private bool HasUnpublished(DateOnly day) => View.Rows.SelectMany(x => x.Shifts).Concat(View.OpenShifts)
+        .Any(x => x.LocalDate() == day && x.GetState() is not ShiftState.Published);
+
+    private static string Describe(DateOnly day, int on, int open, bool draft, RotaHolidayDay holiday) =>
+        $"{day.ToString("dddd d MMMM", RotaDisplayExtensions.Uk)}, {on} on"
+        + (open > 0 ? $", {open} open {(open == 1 ? "shift" : "shifts")}" : string.Empty)
+        + (draft ? ", unpublished changes" : string.Empty)
+        + (holiday.IsOrdinary ? string.Empty : $", {RotaHolidayRules.ShortLabel(holiday)}");
+}
