@@ -26,7 +26,7 @@
 
 @if (_day is not null)
 {
-    <HomeDayBoard Day="_day" NowUtc="NowUtc" DateText="@DateText" ViewerId="@UserId" Game="RunningGame" IsChristmas="IsChristmas"
+    <HomeDayBoard Day="_day" NowUtc="NowUtc" DateText="@DateText" ViewerId="@UserId" Game="RunningGame" Season="Season"
                   LocationPicker="@(_locations.Count > 1 ? Picker : null)" />
 }
 else if (_noLocations)
@@ -150,7 +150,7 @@ else
     [Parameter, EditorRequired] public string UserId { get; set; } = string.Empty;
     [Parameter, EditorRequired] public DateTime NowUtc { get; set; }
     [Parameter, EditorRequired] public string DateText { get; set; } = string.Empty;
-    [Parameter] public bool IsChristmas { get; set; }
+    [Parameter] public SeasonalTheme Season { get; set; }
 
     // Bookings, rota changes and ticked checklists have no event to listen for, so the day is read
     // again this often. Clock-ins, shift requests and alerts arrive straight away.
@@ -309,10 +309,13 @@ else
 
     protected override void OnParametersSet()
     {
-        if (!_loading && NowUtc - _loadedUtc >= _refreshEvery)
+        // Straight away at midnight, or the board would stay on yesterday until the next refresh.
+        bool isNewDay = RotaTime.Today(NowUtc) != RotaTime.Today(_loadedUtc);
+
+        if (!_loading && (isNewDay || NowUtc - _loadedUtc >= _refreshEvery))
         {
             _loadedUtc = NowUtc;
-            QueueReload(TimeSpan.Zero, fresh: false);
+            QueueReload(TimeSpan.Zero, fresh: isNewDay);
         }
     }
 
