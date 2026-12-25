@@ -48,7 +48,7 @@
                 <Extra>
                     @if (justPublished)
                     {
-                        @JustPublished
+                        @JustPublished("Published")
                     }
                     else
                     {
@@ -247,7 +247,7 @@
     {
         <LyPendingBar ActionLabel="@(justPublished ? null : "Publish")" ActionIcon="send" Disabled="@isBusy" OnAction="@PublishAsync"
                       Text="@($"{view!.UnpublishedChangeCount} unpublished {(view.UnpublishedChangeCount == 1 ? "change" : "changes")}")"
-                      ChildContent="@(justPublished ? JustPublished : null)" />
+                      ChildContent="@(justPublished ? JustPublished("Published. Everyone's been told.") : null)" />
     }
 
     @* The month still has the older chips; a day and a week say what each shift is when hovered over. *@
@@ -352,13 +352,13 @@
         </LyAlert>;
 
     // A few seconds after publishing: the λ turns into a tick.
-    private readonly RenderFragment JustPublished =
+    private static RenderFragment JustPublished(string text) =>
         @<span class="rota-ly-status is-just-published" role="status">
             <span class="rota-ly-morph" aria-hidden="true">
                 <LyMark Class="rota-ly-morph-mark" />
                 <svg class="rota-ly-morph-tick" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path d="M22 52L42 72L78 30" /></svg>
             </span>
-            Published. Everyone's been told.
+            @text
         </span>;
 
     [SupplyParameterFromQuery(Name = "location")]
