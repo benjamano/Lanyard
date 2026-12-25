@@ -19,6 +19,7 @@ public class LaserGameStatusIngestServiceTests
     private static readonly AutomationRunTag Tag = new("admin-1", "Sam Admin");
 
     private Guid _clientId;
+    private Guid _gameId;
     private LaserGameStatusStore _statusStore = null!;
     private PacketCaptureStore _captureStore = null!;
     private Mock<IAutomationEngineService> _engine = null!;
@@ -31,6 +32,7 @@ public class LaserGameStatusIngestServiceTests
     public void SetUp()
     {
         _clientId = Guid.NewGuid();
+        _gameId = Guid.NewGuid();
         _statusStore = new LaserGameStatusStore();
         _captureStore = new PacketCaptureStore(TimeProvider.System);
         _engine = new Mock<IAutomationEngineService>();
@@ -41,8 +43,8 @@ public class LaserGameStatusIngestServiceTests
             .Callback((Guid _, GameStatus status, LaserGameStatusDTO? _, AutomationRunTag? tag) => _transitions.Add((status, tag)));
 
         _results.Setup(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
-        _results.Setup(r => r.UpdateLateScoresAsync(_clientId, It.IsAny<LaserGameStatusDTO>()))
+            .ReturnsAsync(Result<Guid?>.Ok(_gameId));
+        _results.Setup(r => r.UpdateLateScoresAsync(_gameId, It.IsAny<LaserGameStatusDTO>()))
             .ReturnsAsync(Result<bool>.Ok(true));
 
         _ingest = new LaserGameStatusIngestService(_statusStore, _engine.Object, _results.Object, _captureStore, NoGunNames.Instance, NullLogger<LaserGameStatusIngestService>.Instance);
@@ -105,7 +107,7 @@ public class LaserGameStatusIngestServiceTests
         await PublishScore(GameStatus.NotStarted, 30);
         await PublishScore(GameStatus.NotStarted, 45);
 
-        _results.Verify(r => r.UpdateLateScoresAsync(_clientId, It.Is<LaserGameStatusDTO>(x => x.PlayerScores[0].Score == 45)), Times.Once);
+        _results.Verify(r => r.UpdateLateScoresAsync(_gameId, It.Is<LaserGameStatusDTO>(x => x.PlayerScores[0].Score == 45)), Times.Once);
         _results.Verify(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()), Times.Once);
         Assert.AreEqual(2, told);
     }
@@ -130,11 +132,55 @@ public class LaserGameStatusIngestServiceTests
     }
 
     [TestMethod]
+    public async Task ScoresAfterAGameThatWasntSaved_DontGoToTheOneBefore()
+    {
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+
+        _results.Setup(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(null));
+        await PublishScore(GameStatus.InGame, 0);
+        await PublishScore(GameStatus.NotStarted, 0);
+        await PublishScore(GameStatus.NotStarted, 20);
+
+        AssertLateScores(Times.Never());
+    }
+
+    [TestMethod]
+    public async Task ALateScoreThatComesWithAReconnect_IsStillSaved()
+    {
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+        _statusStore.RemoveStatus(_clientId);
+        await PublishScore(GameStatus.NotStarted, 45);
+
+        AssertLateScores(Times.Once());
+    }
+
+    [TestMethod]
+    public async Task ALateScoreThatCouldntBeSaved_IsTriedAgain_ThenLeftAlone()
+    {
+        _results.SetupSequence(r => r.UpdateLateScoresAsync(_gameId, It.IsAny<LaserGameStatusDTO>()))
+            .ReturnsAsync(Result<bool>.Fail("Timed out"))
+            .ReturnsAsync(Result<bool>.Ok(true));
+
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+        await PublishScore(GameStatus.NotStarted, 45);
+        await PublishScore(GameStatus.NotStarted, 45);
+        await PublishScore(GameStatus.NotStarted, 45);
+
+        AssertLateScores(Times.Exactly(2));
+    }
+
+    [TestMethod]
     [DataRow(true, true)]
     [DataRow(true, false)]
     [DataRow(false, true)]
     public async Task AReplaysScores_NeverCorrectASavedGame(bool replayBefore, bool replayNow)
     {
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
         await PublishScore(GameStatus.NotStarted, 30, replayBefore);
         await PublishScore(GameStatus.NotStarted, 45, replayNow);
 

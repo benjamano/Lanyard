@@ -240,7 +240,7 @@ public class GameResultServiceRecentGamesTests
             PlayerScores = [new PlayerScoreDTO { GunId = 1, Score = 100, Accuracy = 20, Team = Team.Red }]
         };
 
-        Result<bool> result = await GetService(options).RecordCompletedGameAsync(clientId, status, started);
+        Result<Guid?> result = await GetService(options).RecordCompletedGameAsync(clientId, status, started);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         await using ApplicationDbContext verify = new(options);
@@ -268,7 +268,7 @@ public class GameResultServiceRecentGamesTests
             PlayerScores = [new PlayerScoreDTO { GunId = 1, Score = 100, Accuracy = 20, Team = Team.Red }]
         };
 
-        Result<bool> result = await GetService(options).RecordCompletedGameAsync(clientId, status, null);
+        Result<Guid?> result = await GetService(options).RecordCompletedGameAsync(clientId, status, null);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         await using ApplicationDbContext verify = new(options);

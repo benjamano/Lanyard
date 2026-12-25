@@ -18,7 +18,6 @@ namespace Lanyard.Tests.Services.GameResults;
 [TestClass]
 public class GameResultServiceLateScoresTests
 {
-    private readonly Guid _kiosk = Guid.NewGuid();
     private DbContextOptions<ApplicationDbContext> _options = null!;
     private GameResultService _service = null!;
 
@@ -33,7 +32,7 @@ public class GameResultServiceLateScoresTests
         _service = new GameResultService(factory.Object, NullLogger<GameResultService>.Instance);
     }
 
-    private async Task<Guid> SaveGameAsync(TimeSpan ago, Guid? kiosk = null)
+    private async Task<Guid> SaveGameAsync(TimeSpan ago, int scoreOfGunSix = 310)
     {
         await using ApplicationDbContext ctx = new(_options);
 
@@ -41,13 +40,13 @@ public class GameResultServiceLateScoresTests
         {
             Id = Guid.NewGuid(),
             CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId,
-            ClientId = kiosk ?? _kiosk,
+            ClientId = Guid.NewGuid(),
             PlayedAtUtc = DateTime.UtcNow - ago,
             DurationSeconds = 600,
             PlayerScores =
             [
                 new GameResultPlayerScore { Id = Guid.NewGuid(), GunId = 5, Score = 300, Accuracy = 20, Team = Team.Red },
-                new GameResultPlayerScore { Id = Guid.NewGuid(), GunId = 6, Score = 310, Accuracy = 25, Team = Team.Green }
+                new GameResultPlayerScore { Id = Guid.NewGuid(), GunId = 6, Score = scoreOfGunSix, Accuracy = 25, Team = Team.Green }
             ]
         };
 
@@ -57,7 +56,7 @@ public class GameResultServiceLateScoresTests
         return game.Id;
     }
 
-    private Task<Result<bool>> LateAsync(params (int Gun, int Score)[] scores) => _service.UpdateLateScoresAsync(_kiosk, new LaserGameStatusDTO
+    private Task<Result<bool>> LateAsync(Guid game, params (int Gun, int Score)[] scores) => _service.UpdateLateScoresAsync(game, new LaserGameStatusDTO
     {
         Status = GameStatus.NotStarted,
         PlayerScores = [.. scores.Select(x => new PlayerScoreDTO { GunId = x.Gun, Score = x.Score, Accuracy = 40, Team = Team.Red })]
@@ -75,7 +74,7 @@ public class GameResultServiceLateScoresTests
     {
         Guid game = await SaveGameAsync(TimeSpan.FromSeconds(1));
 
-        Result<bool> result = await LateAsync((5, 350), (6, 310), (7, 90));
+        Result<bool> result = await LateAsync(game, (5, 350), (6, 310), (7, 90));
 
         Assert.IsTrue(result.IsSuccess);
         Assert.IsTrue(result.Data);
@@ -87,17 +86,26 @@ public class GameResultServiceLateScoresTests
     }
 
     [TestMethod]
-    public async Task OnlyTheLatestGameIsCorrected_AndOnlyOnThatKiosk()
+    public async Task OnlyThatGameIsCorrected()
     {
-        Guid older = await SaveGameAsync(TimeSpan.FromSeconds(20));
-        Guid elsewhere = await SaveGameAsync(TimeSpan.Zero, Guid.NewGuid());
-        Guid latest = await SaveGameAsync(TimeSpan.FromSeconds(2));
+        Guid game = await SaveGameAsync(TimeSpan.FromSeconds(20));
+        Guid newer = await SaveGameAsync(TimeSpan.FromSeconds(2));
 
-        await LateAsync((5, 350));
+        await LateAsync(game, (5, 350));
 
-        Assert.AreEqual(350, (await ScoresAsync(latest))[5]);
-        Assert.AreEqual(300, (await ScoresAsync(older))[5]);
-        Assert.AreEqual(300, (await ScoresAsync(elsewhere))[5]);
+        Assert.AreEqual(350, (await ScoresAsync(game))[5]);
+        Assert.AreEqual(300, (await ScoresAsync(newer))[5]);
+    }
+
+    [TestMethod]
+    public async Task AGunSavedWithNoScore_KeepsItsAccuracy_WhenTheBoxClearsItself()
+    {
+        Guid game = await SaveGameAsync(TimeSpan.FromSeconds(1), scoreOfGunSix: 0);
+
+        await LateAsync(game, (6, 0));
+
+        await using ApplicationDbContext ctx = new(_options);
+        Assert.AreEqual(25, (await ctx.GameResultPlayerScores.SingleAsync(x => x.GameResultId == game && x.GunId == 6)).Accuracy);
     }
 
     [TestMethod]
@@ -105,7 +113,7 @@ public class GameResultServiceLateScoresTests
     {
         Guid game = await SaveGameAsync(TimeSpan.FromMinutes(1));
 
-        Result<bool> result = await LateAsync((5, 350));
+        Result<bool> result = await LateAsync(game, (5, 350));
 
         Assert.IsTrue(result.IsSuccess);
         Assert.IsFalse(result.Data);
@@ -117,7 +125,7 @@ public class GameResultServiceLateScoresTests
     {
         Guid game = await SaveGameAsync(TimeSpan.FromSeconds(1));
 
-        Result<bool> result = await LateAsync((5, 0), (6, 310), (7, 0));
+        Result<bool> result = await LateAsync(game, (5, 0), (6, 310), (7, 0));
 
         Assert.IsTrue(result.IsSuccess);
         Dictionary<int, int> scores = await ScoresAsync(game);

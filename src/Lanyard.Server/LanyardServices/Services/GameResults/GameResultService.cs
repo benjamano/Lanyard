@@ -18,7 +18,7 @@ public class GameResultService(
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly ILogger<GameResultService> _logger = logger;
 
-    public async Task<Result<bool>> RecordCompletedGameAsync(Guid clientId, LaserGameStatusDTO status, DateTime? startedAtUtc = null)
+    public async Task<Result<Guid?>> RecordCompletedGameAsync(Guid clientId, LaserGameStatusDTO status, DateTime? startedAtUtc = null)
     {
         try
         {
@@ -28,7 +28,7 @@ public class GameResultService(
                 // Recording those would fill the leaderboard with empty games.
                 _logger.LogInformation("Skipped recording a completed game for client {ClientId} - no player scores", clientId);
 
-                return Result<bool>.Ok(false);
+                return Result<Guid?>.Ok(null);
             }
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
@@ -47,7 +47,7 @@ public class GameResultService(
             {
                 _logger.LogWarning("Dropped a completed game for client {ClientId} - client not found", clientId);
 
-                return Result<bool>.Fail("Cannot record the completed game: the client was not found.");
+                return Result<Guid?>.Fail("Cannot record the completed game: the client was not found.");
             }
 
             DateTime playedAtUtc = DateTime.UtcNow;
@@ -86,13 +86,13 @@ public class GameResultService(
 
             _logger.LogInformation("Recorded completed game {GameResultId} for client {ClientId} in company {CompanyId} with {PlayerCount} player(s)", gameResult.Id, clientId, gameResult.CompanyId, gameResult.PlayerScores.Count);
 
-            return Result<bool>.Ok(true);
+            return Result<Guid?>.Ok(gameResult.Id);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to record completed game for client {ClientId}", clientId);
 
-            return Result<bool>.Fail($"Failed to record the completed game: {ex.Message}");
+            return Result<Guid?>.Fail($"Failed to record the completed game: {ex.Message}");
         }
     }
 
@@ -100,7 +100,7 @@ public class GameResultService(
     // Arena screen (ArenaScreenDirector), which goes on taking scores until it leaves the game.
     private static readonly TimeSpan LateScoreWindow = TimeSpan.FromSeconds(30);
 
-    public async Task<Result<bool>> UpdateLateScoresAsync(Guid clientId, LaserGameStatusDTO status)
+    public async Task<Result<bool>> UpdateLateScoresAsync(Guid gameResultId, LaserGameStatusDTO status)
     {
         try
         {
@@ -112,23 +112,16 @@ public class GameResultService(
                 .TagWith("The game a kiosk has just finished, to correct with scores that arrived late")
                 .TagWithCallSite()
                 .Include(x => x.PlayerScores)
-                .Where(x => x.ClientId == clientId && x.PlayedAtUtc >= endedSinceUtc)
-                .OrderByDescending(x => x.PlayedAtUtc)
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(x => x.Id == gameResultId && x.PlayedAtUtc >= endedSinceUtc);
 
             if (game is null)
             {
                 return Result<bool>.Ok(false);
             }
 
-            foreach (PlayerScoreDTO late in status.PlayerScores)
+            foreach (PlayerScoreDTO late in status.PlayerScores.Where(x => x.Score != 0))
             {
                 GameResultPlayerScore? saved = game.PlayerScores.FirstOrDefault(x => x.GunId == late.GunId);
-
-                if (late.Score == 0 && saved?.Score != 0)
-                {
-                    continue;
-                }
 
                 if (saved is null)
                 {
@@ -156,14 +149,14 @@ public class GameResultService(
 
             if (changed > 0)
             {
-                _logger.LogInformation("Corrected {ScoreCount} score(s) that arrived after game {GameResultId} ended on client {ClientId}", changed, game.Id, clientId);
+                _logger.LogInformation("Corrected {ScoreCount} score(s) that arrived after game {GameResultId} ended", changed, game.Id);
             }
 
             return Result<bool>.Ok(changed > 0);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to save late scores for client {ClientId}", clientId);
+            _logger.LogError(ex, "Failed to save late scores for game {GameResultId}", gameResultId);
 
             return Result<bool>.Fail($"Failed to save the late scores: {ex.Message}");
         }
