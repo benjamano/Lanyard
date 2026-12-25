@@ -17,14 +17,26 @@ public sealed record NavItem(
 {
     public bool IsGroup => Children is { Count: > 0 };
 
+    // The pages behind a Settings link: not in the menu itself, but still found by search, the phone's
+    // tabs and the breadcrumb, which all read AllLinks.
+    public IReadOnlyList<NavItem>? Contents { get; init; }
+
+    // For places without the group's heading above them: "Rota settings", where the menu says "Settings".
+    public string? FullName { get; init; }
+
+    public string NameOnItsOwn => FullName ?? Label;
+
+    // The icon in a Settings page's list. Icon is the one the phone's tabs and shortcuts use.
+    public string? ListIcon { get; init; }
+
     // A group's own Href is only a key; its children are the real links.
     public int TotalCount => IsGroup ? Children!.Sum(x => x.Count) : Count;
 }
 
 public sealed record NavSection(string? Title, IReadOnlyList<NavItem> Items);
 
-// Where the current URL sits in the navigation.
-public sealed record NavLocation(NavSection Section, NavItem? Group, NavItem Item);
+// Where the current URL sits in the navigation. SetUp is the Settings link the page is behind, if any.
+public sealed record NavLocation(NavSection Section, NavItem? Group, NavItem Item, NavItem? SetUp = null);
 
 // Per-circuit holder for what the shell shows. The sidebar works out the navigation (it owns the
 // role checks and live counts), MainLayout fills in the branding, and the other shell parts read
@@ -78,6 +90,7 @@ public sealed class ShellNavState
         Changed?.Invoke();
     }
 
+    // Every page this person can open from here, the ones behind a Settings link included.
     public IEnumerable<(NavSection Section, NavItem? Group, NavItem Item)> AllLinks()
     {
         foreach (NavSection section in Sections)
@@ -89,6 +102,11 @@ public sealed class ShellNavState
                     foreach (NavItem child in item.Children!)
                     {
                         yield return (section, item, child);
+
+                        foreach (NavItem page in child.Contents ?? [])
+                        {
+                            yield return (section, item, page);
+                        }
                     }
                 }
                 else
@@ -145,8 +163,12 @@ public sealed class ShellNavState
             }
         }
 
-        return best;
+        return best is null ? null : best with { SetUp = SetUpFor(best.Item) };
     }
+
+    // The Settings link a page is behind, or null for a page with its own place in the menu.
+    public NavItem? SetUpFor(NavItem item) =>
+        AllLinks().Select(x => x.Item).FirstOrDefault(x => x.Contents?.Any(page => page.Href == item.Href) == true);
 
     public static string Normalise(string path)
     {

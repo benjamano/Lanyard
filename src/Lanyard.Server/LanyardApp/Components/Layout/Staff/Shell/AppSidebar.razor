@@ -428,28 +428,21 @@
 
             if (Has(CompanyFeature.StaffScheduling))
             {
-                // Day-to-day pages first, then the set-up pages.
+                // Day-to-day pages; the ones set up once are behind Settings (SetUpPages).
                 List<NavItem> rota =
                 [
                     new("Rota builder", "/manage/rota", "calendar", NavLinkMatch.All, Keywords: "schedule shifts"),
                     new("Shift requests", "/manage/rota/requests", "calendar", NavLinkMatch.All, Count: _pendingShiftRequests, CountLabel: ShiftRequestsTooltip, Keywords: "swaps pick-ups"),
                     new("Time off requests", "/manage/rota/time-off", "calendar", NavLinkMatch.All, Count: _pendingTimeOff, CountLabel: PendingTooltip, Keywords: "holiday approve"),
-                    new("Timesheets", "/manage/rota/timesheets", "calendar", Keywords: "hours payroll"),
-                    new("Staff", "/manage/rota/staff", "calendar"),
-                    new("Positions", "/manage/rota/positions", "calendar"),
-                    new("Shift templates", "/manage/rota/templates", "calendar")
+                    new("Timesheets", "/manage/rota/timesheets", "calendar", Keywords: "hours payroll")
                 ];
 
                 if (Has(CompanyFeature.Checklists))
                 {
                     rota.Add(new("Checklists today", "/manage/checklists/today", "calendar"));
-                    rota.Add(new("Checklists", "/manage/checklists", "calendar", NavLinkMatch.All));
                 }
 
-                rota.Add(new("Holidays", "/manage/rota/holidays", "calendar", Keywords: "bank holidays closed"));
-                rota.Add(new("Time off types", "/manage/rota/time-off/types", "calendar"));
-                rota.Add(new("Clock-in terminals", "/manage/rota/terminals", "calendar"));
-                rota.Add(new("Rota settings", "/manage/rota/settings", "calendar"));
+                rota.Add(SetUpPages.Rota(_hiddenFeatures));
 
                 management.Add(new("Rota", "group:rota", "calendar-clock", Children: rota, CountLabel: RotaTooltip));
             }
@@ -475,21 +468,15 @@
 
             List<NavItem> people =
             [
-                new("Users", "/manage/users", "users", Keywords: "accounts staff"),
-                new("Roles", "/manage/roles", "users", Keywords: "permissions"),
-                new("Staff set-up", "/manage/staff-setup", "users")
+                new("Users", "/manage/users", "users", Keywords: "accounts staff")
             ];
-
-            if (Has(CompanyFeature.Onboarding))
-            {
-                people.Add(new("Onboarding", "/manage/onboarding", "users"));
-                people.Add(new("Staff document types", "/manage/staff-documents/types", "users"));
-            }
 
             if (Has(CompanyFeature.Training) || Has(CompanyFeature.Onboarding))
             {
                 people.Add(new("Compliance", "/manage/compliance", "users"));
             }
+
+            people.Add(SetUpPages.People(_hiddenFeatures));
 
             management.Add(new("People", "group:people", "users", Children: people));
 
@@ -575,7 +562,8 @@
     private RenderFragment Link(NavItem item, bool icon) => __builder =>
     {
         bool active = IsActive(item);
-        <a href="@item.Href" @onclick="OnClose" class="ly-nav-link @(active ? "active" : null)" aria-current="@(active ? "page" : null)" title="@item.CountLabel">
+        bool behind = !active && Shell.Locate(CurrentPath)?.SetUp?.Href == item.Href;
+        <a href="@item.Href" @onclick="OnClose" class="ly-nav-link @(active || behind ? "active" : null)" aria-current="@(active ? "page" : behind ? "true" : null)" title="@item.CountLabel">
             @if (icon)
             {
                 <LyIcon Name="@item.Icon" Size="16" />

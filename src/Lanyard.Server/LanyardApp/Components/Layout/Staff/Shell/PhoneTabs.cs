@@ -65,7 +65,7 @@ public static class PhoneTabs
             }
             else if (Find(links, href) is NavItem link)
             {
-                tabs.Add(link with { Label = ShortLabel(link.Label) });
+                tabs.Add(link with { Label = ShortLabel(link.NameOnItsOwn) });
             }
         }
 
@@ -101,8 +101,9 @@ public static class PhoneTabs
     // off requests, not the Rota builder at /manage/rota, so a Rota tab stays unlit there. A page
     // the menu has no link for goes by its address: an exact match, or the longest tab address it
     // sits under. Time off is the one exception: it has its own link, but it is a section of My
-    // shifts, so that tab is lit when Time off has none of its own.
-    public static NavItem? Current(IReadOnlyList<NavItem> tabs, string path, string? menuHref = null)
+    // shifts, so that tab is lit when Time off has none of its own. A page behind a Settings link lights
+    // that link's tab (setUpHref) in the same way.
+    public static NavItem? Current(IReadOnlyList<NavItem> tabs, string path, string? menuHref = null, string? setUpHref = null)
     {
         path = ShellNavState.Normalise(path);
 
@@ -111,7 +112,8 @@ public static class PhoneTabs
             string current = ShellNavState.Normalise(menuHref);
 
             return Find(tabs, current)
-                ?? (string.Equals(current, TimeOffHref, StringComparison.OrdinalIgnoreCase) ? Find(tabs, ShiftsHref) : null);
+                ?? (string.Equals(current, TimeOffHref, StringComparison.OrdinalIgnoreCase) ? Find(tabs, ShiftsHref) : null)
+                ?? (setUpHref is null ? null : Find(tabs, ShellNavState.Normalise(setUpHref)));
         }
 
         return tabs
