@@ -66,6 +66,8 @@
     white-space: nowrap;
 }
 
+.rdb-name.is-stacked { flex-wrap: wrap; gap: 0 4px; }
+.rdb-name.is-stacked b { flex: 0 0 100%; }
 .rdb-name ::deep .rota-mark { flex: none; color: var(--rdb-warn); }
 .rdb-name ::deep .young-worker-chip { margin-left: 0; padding: 0 3px; }
 .is-open .rdb-name b { color: var(--rdb-warn); }
@@ -122,8 +124,7 @@
 
 .rdb-bar--open.is-dashed { border-style: dashed; }
 
-.rdb-more,
-.rdb-warnings summary {
+.rdb-more {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -141,14 +142,7 @@
     cursor: pointer;
 }
 
-.rdb-warnings summary::-webkit-details-marker { display: none; }
-.rdb-warnings summary:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; }
-.rdb-warnings summary ::deep .ly-icon:first-child { color: var(--rdb-warn); }
-.rdb-warnings[open] summary ::deep .rdb-warnings-chevron { transform: rotate(180deg); }
-
-.rdb-warnings ul { margin: 0; padding: 0 10px 10px; list-style: none; font-size: 13px; }
-.rdb-warnings li { padding: 6px 0; color: var(--ly-text-2); }
-.rdb-warnings b { font-weight: 600; color: var(--ly-text); }
+.rdb-more:first-child { border-top: 0; }
 
 .rdb-rest { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 

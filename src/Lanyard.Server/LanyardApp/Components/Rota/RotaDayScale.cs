@@ -29,7 +29,8 @@ public readonly record struct RotaDayScale(int From, int To)
 
         if (to - from < ShortestSpan)
         {
-            to = Math.Min(24, from + ShortestSpan);
+            // Widened up to midnight, but never back over a shift that ends after it.
+            to = Math.Max(to, Math.Min(24, from + ShortestSpan));
             from = Math.Min(from, to - ShortestSpan);
         }
 

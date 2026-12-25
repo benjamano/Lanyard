@@ -29,7 +29,8 @@
             <button type="button" class="@(day == Today ? "is-today" : null) @(holiday.IsClosed ? "is-closed" : null)" @onclick="@(() => OnDay.InvokeAsync(thisDay))"
                     aria-label="@Describe(day, on, open, draft, holiday)">
                 <b>@day.Day</b>
-                @if (on > 0)
+                @* A nought when the only thing to publish is a removed or open shift. *@
+                @if (on > 0 || draft)
                 {
                     <span class="@(draft ? "is-draft" : null)">@on</span>
                 }

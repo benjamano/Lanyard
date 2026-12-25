@@ -43,6 +43,12 @@ public class RotaDayScaleTests
     }
 
     [TestMethod]
+    public void For_OneShortShiftPastMidnight_StillReachesItsEnd()
+    {
+        Assert.AreEqual(new RotaDayScale(17, 25), RotaDayScale.For([At(20, 25)]));
+    }
+
+    [TestMethod]
     public void Hours_PastMidnight_CountOnFromTheShiftsOwnDay()
     {
         Shift late = At(18, 25.5);

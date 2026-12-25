@@ -1,0 +1,22 @@
+@* What the warning marks on the phone rota mean, folded under the day or the week. *@
+
+@if (Warnings.Count > 0)
+{
+    <details class="rwn">
+        <summary>
+            <LyIcon Name="triangle-exclamation-point" Size="15" />
+            @Warnings.Count rota @(Warnings.Count == 1 ? "warning" : "warnings")
+            <LyIcon Name="chevron-down" Size="15" Class="rwn-chevron" />
+        </summary>
+        <ul>
+            @foreach ((string who, string what) in Warnings)
+            {
+                <li><b>@who</b> @what</li>
+            }
+        </ul>
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public required IReadOnlyList<(string Who, string What)> Warnings { get; set; }
+}

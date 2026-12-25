@@ -86,6 +86,8 @@
     white-space: nowrap;
 }
 
+.rpw-name b.is-stacked { flex-wrap: wrap; }
+.rpw-name b.is-stacked > span { flex: 0 0 100%; }
 .rpw-name b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rpw-name small { font-size: 11px; color: var(--ly-text-3); }
 .rpw-name ::deep .rota-mark { flex: none; color: var(--rpw-warn); }

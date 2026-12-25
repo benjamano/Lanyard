@@ -127,13 +127,11 @@
             {
                 @if (Look.IsNew)
                 {
-                    <LyAlert Tone="LyTone.Neutral" Icon="wand-sparkles">
-                        <div class="rota-ly-suggestion">
-                            <span>@SuggestionText(suggestionRun)</span>
-                            <LyButton Size="LySize.Small" Href="@TemplatesLink">@(suggestionRun.FirstSetup ? "Set up Auto-build" : "Review")</LyButton>
-                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Disabled="@isBusy" OnClick="@DismissSuggestionsAsync">Dismiss</LyButton>
-                        </div>
-                    </LyAlert>
+                    @* Under the rota on a phone, where it would push the first shifts down the screen. *@
+                    @if (isNarrow == false)
+                    {
+                        @Suggestion(suggestionRun)
+                    }
                 }
                 else
                 {
@@ -224,9 +222,9 @@
             {
                 <RotaPhoneWeek View="@view" Today="@today" OnDay="@OpenDay" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />
             }
-            else if (!NothingThisWeek)
+            else
             {
-                <RotaDayBoard @key="anchor" View="@view" Day="@anchor" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />
+                <RotaDayBoard @key="anchor" View="@view" Day="@anchor" Folded="@NothingThisWeek" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />
             }
         }
     }
@@ -237,6 +235,11 @@
     else
     {
         @WideGrid
+    }
+
+    @if (Look.IsNew && isNarrow == true && IsLoaded && templateSuggestions is TemplateSuggestionRun phoneSuggestion)
+    {
+        @Suggestion(phoneSuggestion)
     }
 
     @if (Look.IsNew && IsLoaded && loadError is null && (justPublished || view!.UnpublishedChangeCount > 0))
@@ -292,8 +295,17 @@
     private string? LocationName => IsLoaded ? view!.LocationName : locationOptions.FirstOrDefault(x => x.Id == locationId)?.Name;
 
     private RenderFragment WideGrid => monthView
-        ? @<RotaMonthGrid View="@view!" Today="@today" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />
-        : @<RotaWeekGrid View="@view!" WeekStart="@view!.From" Today="@today" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />;
+        ? @<RotaMonthGrid View="@(view!)" Today="@today" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />
+        : @<RotaWeekGrid View="@(view!)" WeekStart="@(view!.From)" Today="@today" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />;
+
+    private RenderFragment Suggestion(TemplateSuggestionRun run) =>
+        @<LyAlert Tone="LyTone.Neutral" Icon="wand-sparkles">
+            <div class="rota-ly-suggestion">
+                <span>@SuggestionText(run)</span>
+                <LyButton Size="LySize.Small" Href="@TemplatesLink">@(run.FirstSetup ? "Set up Auto-build" : "Review")</LyButton>
+                <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Disabled="@isBusy" OnClick="@DismissSuggestionsAsync">Dismiss</LyButton>
+            </div>
+        </LyAlert>;
 
     // A few seconds after publishing: the λ turns into a tick.
     private readonly RenderFragment JustPublished =
@@ -443,7 +455,7 @@
         if (pendingAutoBuildDay is DateOnly day && view is not null && !isBusy)
         {
             pendingAutoBuildDay = null;
-            Navigate(locationId, monthView ? RotaViewKind.Month : ShownView, day, replace: true);
+            Navigate(locationId, monthView ? RotaViewKind.Month : RotaViewKind.Day, day, replace: true);
             await AutoBuildAsync(day, day, day.ToString("dddd d MMMM", RotaDisplayExtensions.Uk));
 
             // Not an event handler, so Blazor won't re-render by itself after the reload: without
@@ -489,7 +501,11 @@
         view = result.Data;
 
         Result<TemplateSuggestionRun?> suggestions = await _learningService.GetOpenSuggestionsAsync(scope, location);
-        templateSuggestions = suggestions.Data;
+
+        if (key == loadedKey)
+        {
+            templateSuggestions = suggestions.Data;
+        }
     }
 
     private string TemplatesLink => $"/manage/rota/templates?location={locationId}";
