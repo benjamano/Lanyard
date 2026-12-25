@@ -1679,7 +1679,8 @@
       "An AI agent such as Claude Code can look up, add, change and cancel parties and record what has been paid. It can only do what your own account can do.",
       "It can also look after your own shifts, time off and availability. For managers it can build and publish the rota, answer requests, approve timesheets, and look after staff, their roles and their documents. For Admins it can change company details, locations and opening hours.",
       "Make a key for it under AI agents on your account page. A key can be read only or able to make changes, works at one location, and expires after 30 days, 90 days or a year. Remove it and the agent stops straight away.",
-      "Admins can use AI agents. For anyone else, give them the new Can use AI agents role."
+      "Admins can use AI agents. For anyone else, give them the new Can use AI agents role.",
+      "Fixed: deleting someone failed if they had their own contract hours set."
     ]
   }
 ]

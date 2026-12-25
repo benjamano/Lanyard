@@ -48,8 +48,11 @@ public static class ScheduleRetention
 
         public List<ChecklistAuditFields> ChecklistAudit { get; init; } = [];
 
+        // Removed rather than detached, so the whole row is kept to put back.
+        public List<ContractRequirement> PersonalContracts { get; init; } = [];
+
         public int Count => Shifts.Count + TimeEntries.Count + Terminals.Count + Claims.Count + Chat.Count
-            + ChecklistCompletions.Count + ChecklistAudit.Count;
+            + ChecklistCompletions.Count + ChecklistAudit.Count + PersonalContracts.Count;
     }
 
     private const string Placeholder = ApplicationDbContext.SystemDeletedUserPlaceholderId;
@@ -131,6 +134,17 @@ public static class ScheduleRetention
             .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
             .ToListAsync();
 
+        // Contract hours set for this person alone mean nothing without them, and the FK would block
+        // the delete. Every company's, for the same reason as the ticks above.
+        List<ContractRequirement> personalContracts = await ctx.ContractRequirements
+            .TagWith("The user's personal contract hours in every company, to remove with the account")
+            .TagWithCallSite()
+            .IgnoreQueryFilters()
+            .Where(x => x.UserId == userId)
+            .ToListAsync();
+
+        ctx.ContractRequirements.RemoveRange(personalContracts);
+
         Snapshot snapshot = new(
             shifts.Select(x => new ShiftFields(x.Id, x.UserId, x.IsActive, x.RemovalPending, x.CreateByUserId, x.UpdateByUserId, x.PublishedByUserId)).ToList(),
             entries.Select(x => new TimeEntryFields(x.Id, x.UserId, x.ClockOutUtc, x.ClockOutMethod, x.NeedsReview, x.ReviewReason, x.CreateByUserId, x.UpdateByUserId, x.ApprovedByUserId)).ToList(),
@@ -143,7 +157,8 @@ public static class ScheduleRetention
             [
                 .. checklists.Select(x => new ChecklistAuditFields(x.Id, false, x.CreateByUserId, x.UpdateByUserId)),
                 .. checklistTasks.Select(x => new ChecklistAuditFields(x.Id, true, x.CreateByUserId, x.UpdateByUserId))
-            ]
+            ],
+            PersonalContracts = personalContracts.Select(CopyContract).ToList()
         };
 
         // An erasure also empties the notes typed when ticking (readings stay: a fridge temperature
@@ -305,6 +320,8 @@ public static class ScheduleRetention
 
         await ChatRetention.RestoreAsync(ctx, snapshot.Chat);
 
+        ctx.ContractRequirements.AddRange(snapshot.PersonalContracts.Select(CopyContract));
+
         List<Guid> shiftIds = snapshot.Shifts.Select(x => x.Id).ToList();
         Dictionary<Guid, Shift> shifts = await ctx.Shifts
             .TagWith("Shifts saved in a delete snapshot, to restore their user fields")
@@ -424,5 +441,23 @@ public static class ScheduleRetention
                 task.UpdateByUserId = original.UpdateByUserId;
             }
         }
+    }
+
+    // Without navigations, so putting the row back never tries to add the user or company again.
+    private static ContractRequirement CopyContract(ContractRequirement x)
+    {
+        return new ContractRequirement
+        {
+            Id = x.Id,
+            CompanyId = x.CompanyId,
+            StaffPositionId = x.StaffPositionId,
+            UserId = x.UserId,
+            MinShiftsPerWeek = x.MinShiftsPerWeek,
+            MinShiftLengthHours = x.MinShiftLengthHours,
+            MinHoursPerWeek = x.MinHoursPerWeek,
+            MaxHoursPerWeek = x.MaxHoursPerWeek,
+            UpdateDate = x.UpdateDate,
+            UpdatedByUserId = x.UpdatedByUserId
+        };
     }
 }

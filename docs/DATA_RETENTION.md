@@ -52,6 +52,7 @@ deleted or erased, because of the 6-year payroll retention above. Both delete pa
   records no longer identify them;
 - cancels any shifts they had in the future, and closes any time entry they were still clocked
   in on (flagged for review);
+- deletes any contract hours set for them personally;
 - scrubs their user id from "created / updated / published / approved by" attribution fields;
 - on a **GDPR erasure** only, also clears the free-text notes on their time entries (the hours
   themselves stay, anonymised, for payroll).
