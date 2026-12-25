@@ -1665,7 +1665,7 @@
       "Insights says more or fewer only when the change is at least 10% and too big to be chance, and says so when there isn't enough history to compare. A venue with no laser tag is compared on its parties.",
       "In Insights, days marked closed on the rota no longer count towards the averages, so a typical week isn't pulled down by a day you were shut.",
       "In Insights and the Demand and staffing widget, hours with games but nobody clocked in are now listed as No clock-ins. They used to count as busy for the staff on, when the cause may only have been a missed clock-in.",
-      "Opening a page no longer flashes a loading spinner across the top, and your company's name and colour, the menu and the seasonal decorations are there from the start."
+      "Opening a page no longer flashes a loading spinner across the top, and your company's name and colour, the menu, the seasonal decorations and everything on Home are there from the start."
     ]
   }
 ]

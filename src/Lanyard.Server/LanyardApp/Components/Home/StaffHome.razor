@@ -13,6 +13,8 @@
 @inject IDashboardService _dashboardService
 @inject ILogger<StaffHome> _logger
 @inject ShellNavState _shell
+@inject AuthenticationStateProvider _authentication
+@inject Lanyard.App.Services.IPrerenderHandoff _handoff
 
 <PageTitle>Staff home</PageTitle>
 
@@ -74,9 +76,10 @@ else
     // This page prerenders, then initialises again on the interactive circuit. Everything the
     // prerender pass resolved that is cheap to serialise is carried across so the interactive pass
     // skips the home-screen-selection lookup. The Dashboard itself is not persisted - its widgets
-    // hold a back-reference to it, so the graph is cyclic - only its id is, and that one query is
-    // repeated. Initialized is only set once the lookup succeeded, so a failed prerender-time
-    // lookup is retried on the interactive pass rather than persisted.
+    // hold a back-reference to it, so the graph is cyclic - only its id is. It is handed over in the
+    // server's memory instead (Drawn), and only looked up again when that has gone. Initialized is
+    // only set once the lookup succeeded, so a failed prerender-time lookup is retried on the
+    // interactive pass rather than persisted.
     // SkipLastSnapshot: after a circuit pause/resume the page re-resolves everything fresh.
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool Initialized { get; set; }
@@ -89,6 +92,12 @@ else
 
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public bool HomeScreenIsOrganisationDefault { get; set; }
+
+    // What the first HTML was drawn from, so Home doesn't go blank as the page goes live.
+    private sealed record Drawn(Dashboard? Dashboard, string UserName, string UserId, LocationScope? Scope);
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? DrawnKey { get; set; }
 
     private LocationScope? _scope;
     private string _userId = string.Empty;
@@ -120,6 +129,23 @@ else
     {
         _shell.Changed += OnShellChanged;
 
+        ClaimsPrincipal user = (await _authentication.GetAuthenticationStateAsync()).User;
+
+        if (_handoff.Take<Drawn>(user, DrawnKey) is Drawn drawn)
+        {
+            if (drawn.Dashboard is not null)
+            {
+                Show(drawn.Dashboard);
+                return;
+            }
+
+            _userName = drawn.UserName;
+            _userId = drawn.UserId;
+            _scope = drawn.Scope;
+            StartClock();
+            return;
+        }
+
         if (Initialized)
         {
             await LoadHomeScreenDashboardWidgetsAsync();
@@ -133,6 +159,11 @@ else
         {
             await LoadPersonAsync();
             StartClock();
+        }
+
+        if (!RendererInfo.IsInteractive && Initialized && !_failed)
+        {
+            DrawnKey = _handoff.Leave(user, new Drawn(_homeScreenDashboard, _userName, _userId, _scope));
         }
     }
 
@@ -266,6 +297,11 @@ else
             return;
         }
 
+        Show(dashboard);
+    }
+
+    private void Show(Dashboard dashboard)
+    {
         // GetDashboardAsync already excludes soft-deleted widgets; the filter is kept as a guard.
         _homeScreenWidgets = dashboard.Widgets.Where(x => x.IsActive).ToList();
         _homeScreenDashboard = dashboard;

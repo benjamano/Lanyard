@@ -21,6 +21,8 @@
 @inject ITerminalEventBus _terminalEvents
 @inject ShellNavState _shell
 @inject ILogger<HomeStaff> _logger
+@inject AuthenticationStateProvider _authentication
+@inject Lanyard.App.Services.IPrerenderHandoff _handoff
 
 <div class="hs">
     <section class="home-badge-wrap" aria-label="Your badge">
@@ -245,10 +247,20 @@
     private DateTime _from;
     private DateTime _to;
     private DateTime _loadedUtc;
+    // Whether anything in the last load failed, and so is worth trying again when the page goes live.
+    private bool _anyFailed;
     private bool _allToDo;
     private bool _allPeople;
     private bool _refreshing;
     private bool _disposed;
+
+    // What the first HTML was drawn from, so the box doesn't go blank as the page goes live.
+    private sealed record Drawn(bool ShowsShifts, bool ShowsTraining, bool ShowsChecklists, List<PublishedShift> Shifts,
+        List<CourseAssignment> Training, List<ChecklistRunView> Checklists, ClockState? Clock, int OpenShifts,
+        Guid? ColleaguesFor, List<HomeColleague> Colleagues, DateTime LoadedUtc);
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? DrawnKey { get; set; }
 
     private DateOnly Today => RotaTime.Today(NowUtc);
 
@@ -368,12 +380,42 @@
     protected override async Task OnInitializedAsync()
     {
         _terminalEvents.OnClock += OnClock;
+
+        ClaimsPrincipal user = (await _authentication.GetAuthenticationStateAsync()).User;
+
+        if (_handoff.Take<Drawn>(user, DrawnKey) is Drawn drawn)
+        {
+            _showsShifts = drawn.ShowsShifts;
+            _showsTraining = drawn.ShowsTraining;
+            _showsChecklists = drawn.ShowsChecklists;
+            _shifts = drawn.Shifts;
+            _training = drawn.Training;
+            _checklists = drawn.Checklists;
+            _clock = drawn.Clock;
+            _openShifts = drawn.OpenShifts;
+            _colleaguesFor = drawn.ColleaguesFor;
+            _allColleagues = drawn.Colleagues;
+            _loadedUtc = drawn.LoadedUtc;
+            await UpdateHeadlineAsync();
+            _loading = false;
+
+            // They may have clocked in or out before this was listening.
+            await CheckClockAsync();
+            return;
+        }
+
         _showsShifts = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.StaffScheduling);
         _showsTraining = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.Training);
         _showsChecklists = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.Checklists);
 
         await LoadAsync();
         _loading = false;
+
+        if (!RendererInfo.IsInteractive && !_anyFailed)
+        {
+            DrawnKey = _handoff.Leave(user, new Drawn(_showsShifts, _showsTraining, _showsChecklists, _shifts, _training, _checklists,
+                _clock, _openShifts, _colleaguesFor, _allColleagues, _loadedUtc));
+        }
     }
 
     protected override async Task OnParametersSetAsync()
@@ -396,6 +438,7 @@
     private async Task LoadAsync()
     {
         _loadedUtc = NowUtc;
+        _anyFailed = false;
 
         if (_showsShifts)
         {
@@ -440,6 +483,7 @@
     {
         if (!result.IsSuccess)
         {
+            _anyFailed = true;
             _logger.LogWarning("Failed to load {What} for Home: {Error}", what, result.Error);
         }
 
@@ -508,22 +552,24 @@
             return;
         }
 
-        _ = InvokeAsync(async () =>
+        _ = InvokeAsync(CheckClockAsync);
+    }
+
+    private async Task CheckClockAsync()
+    {
+        if (_disposed || _loading || !_showsShifts)
         {
-            if (_disposed || _loading || !_showsShifts)
-            {
-                return;
-            }
+            return;
+        }
 
-            bool? before = _clock?.IsClockedIn;
-            _clock = Loaded(await _timeEntryService.GetClockStateAsync(UserId), "clock-in state") ?? _clock;
+        bool? before = _clock?.IsClockedIn;
+        _clock = Loaded(await _timeEntryService.GetClockStateAsync(UserId), "clock-in state") ?? _clock;
 
-            if (_clock?.IsClockedIn != before)
-            {
-                await RefreshAsync();
-                StateHasChanged();
-            }
-        });
+        if (_clock?.IsClockedIn != before)
+        {
+            await RefreshAsync();
+            StateHasChanged();
+        }
     }
 
     // Two people can share a full name, so the times are part of what tells rows apart.

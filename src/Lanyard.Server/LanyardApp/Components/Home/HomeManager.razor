@@ -23,6 +23,8 @@
 @inject IOperationsAlertEventBus _alertEvents
 @inject ShellNavState _shell
 @inject ILogger<HomeManager> _logger
+@inject AuthenticationStateProvider _authentication
+@inject Lanyard.App.Services.IPrerenderHandoff _handoff
 
 @if (_day is not null)
 {
@@ -170,10 +172,19 @@ else
     private bool _loading = true;
     private bool _noLocations;
     private bool _showsAlerts;
+    // Whether anything failed to load, and so is worth trying again when the page goes live.
+    private bool _anyFailed;
     private DateTime _loadedUtc;
     private int _load;
     private CancellationTokenSource? _pending;
     private bool _disposed;
+
+    // What the first HTML was drawn from, so the board doesn't go blank as the page goes live.
+    private sealed record Drawn(HomeDay? Day, List<HomeLocation> Locations, bool NoLocations, List<OperationsAlertView> Alerts,
+        List<CourseAssignment> Training, int? LocationId, bool ShowsAlerts, DateTime LoadedUtc);
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? DrawnKey { get; set; }
 
     private bool HasMain => SetupSteps.Count > 0 || Waiting.Count > 0;
 
@@ -293,11 +304,32 @@ else
         _terminalEvents.OnClock += OnClock;
         _alertEvents.OnChanged += OnAlertChanged;
 
+        ClaimsPrincipal user = (await _authentication.GetAuthenticationStateAsync()).User;
+
+        if (_handoff.Take<Drawn>(user, DrawnKey) is Drawn drawn)
+        {
+            _day = drawn.Day;
+            _locations = drawn.Locations;
+            _noLocations = drawn.NoLocations;
+            _alerts = drawn.Alerts;
+            _training = drawn.Training;
+            _locationId = drawn.LocationId;
+            _showsAlerts = drawn.ShowsAlerts;
+            _loadedUtc = drawn.LoadedUtc;
+            _loading = false;
+            return;
+        }
+
         _showsAlerts = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.OperationsAlerts);
         _locationId = Scope.LocationId;
 
         await RetryAsync();
         await LoadTrainingAsync();
+
+        if (!RendererInfo.IsInteractive && !_anyFailed)
+        {
+            DrawnKey = _handoff.Leave(user, new Drawn(_day, _locations, _noLocations, _alerts, _training, _locationId, _showsAlerts, _loadedUtc));
+        }
     }
 
     private async Task RetryAsync()
@@ -345,6 +377,7 @@ else
             }
             else
             {
+                _anyFailed = true;
                 _logger.LogWarning("Failed to load open alerts for Home at location {LocationId}: {Error}", locationId, open.Error);
             }
         }
@@ -362,6 +395,7 @@ else
         {
             // A failed refresh leaves the last good board up; another location's must not stay.
             _day = _day?.LocationId == locationId ? _day : null;
+            _anyFailed = true;
             _logger.LogWarning("Failed to load the day for Home at location {LocationId}: {Error}", locationId, day.Error);
         }
 
@@ -385,6 +419,7 @@ else
         }
         else
         {
+            _anyFailed = true;
             _logger.LogWarning("Failed to load the locations for Home: {Error}", locations.Error);
         }
     }
@@ -395,6 +430,7 @@ else
         {
             Result<List<CourseAssignment>> assignments = await _courseAssignmentService.GetAssignmentsForUserAsync(UserId);
             _training = assignments.IsSuccess && assignments.Data is not null ? HomeStaff.ToDo(assignments.Data) : [];
+            _anyFailed |= !assignments.IsSuccess;
         }
     }
 
