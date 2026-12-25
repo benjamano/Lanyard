@@ -82,16 +82,23 @@
         }
     }
 
+    // The diary beside the form fills some of it in too.
+    protected override void OnParametersSet() => Recheck();
+
     private async Task ChangedAsync()
     {
-        // A message goes as soon as what it's about is put right; new ones wait for Next.
+        Recheck();
+        await OnChanged.InvokeAsync();
+    }
+
+    // A message goes as soon as what it's about is put right; new ones wait for Next.
+    private void Recheck()
+    {
         if (_errors.Count > 0)
         {
             Dictionary<string, string> now = Draft.Check(Steps[_step].Parts);
             _errors = _errors.Keys.Where(now.ContainsKey).ToDictionary(x => x, x => now[x]);
         }
-
-        await OnChanged.InvokeAsync();
     }
 
     private void Go(int step)

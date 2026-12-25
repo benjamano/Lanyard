@@ -26,7 +26,7 @@
             }
             else
             {
-                <LyButton Class="pd-today" Disabled="@(_date == _today)" OnClick="@(() => ShowAsync(_today))">Today</LyButton>
+                <LyButton Class="pd-today" Disabled="@((_draft is null ? _date : _draft.Date) == _today)" OnClick="@(() => ShowAsync(_today))">Today</LyButton>
                 <LyTextField Label="Date" Type="date" Value="@(_typedDate ?? _date.ToString("yyyy-MM-dd"))" ValueChanged="@OnDatePicked" />
             }
             @if (_locations.Count > 1 && !Booking)

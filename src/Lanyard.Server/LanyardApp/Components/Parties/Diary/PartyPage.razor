@@ -13,7 +13,7 @@
         <a class="ly-back py-back" href="/manage/parties"><LyIcon Name="arrow-left" Size="14" />Parties</a>
         <LyAlert Tone="LyTone.Danger" Title="Couldn't load the party">
             <p class="py-error">@_loadError</p>
-            <LyButton Size="LySize.Small" OnClick="@LoadAsync">Try again</LyButton>
+            <LyButton Size="LySize.Small" OnClick="@RetryAsync">Try again</LyButton>
         </LyAlert>
     }
     else if (_party is null || _scope is null)
@@ -190,7 +190,7 @@
         {
             <PartyPanel Title="@EditTitle(part)" Subtitle="@_party.DisplayName" OnClose="@CloseEditAsync" Full="true">
                 <ChildContent>
-                    <PartyForm Scope="@_scope" Draft="@_draft" Parts="@Parts(part)" Locations="@_locations" Saved="@_party" Errors="@_errors" OnChanged="@Changed" />
+                    <PartyForm @key="_draft" Scope="@_scope" Draft="@_draft" Parts="@_parts" Locations="@_locations" Saved="@_party" Errors="@_errors" OnChanged="@Changed" />
                     <LyLeaveGuard Dirty="@_draft.IsDirty" When="@(() => _draft?.IsDirty == true)" />
                 </ChildContent>
                 <Footer>
@@ -222,6 +222,9 @@
 
     private Edit? _editing;
     private PartyDraft? _draft;
+
+    // What the panel shows: the card's own part, and anything else that has to be put right to save.
+    private PartyPart _parts;
     private Dictionary<string, string> _errors = [];
     private bool _busy;
 
@@ -272,7 +275,9 @@
         <button type="button" class="py-edit" aria-label="@EditTitle(part)" @onclick="@(() => StartEditAsync(part))">Edit</button>
     };
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => LoadScopeAsync();
+
+    private async Task LoadScopeAsync()
     {
         Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
 
@@ -300,6 +305,17 @@
             StopEditing();
             await LoadAsync();
         }
+    }
+
+    private async Task RetryAsync()
+    {
+        if (_scope is null)
+        {
+            await LoadScopeAsync();
+        }
+
+        _loaded = BookingId;
+        await LoadAsync();
     }
 
     private async Task LoadAsync()
@@ -338,14 +354,51 @@
 
     private async Task StartEditAsync(Edit part)
     {
-        if (_editing == part || _party is null || !await MayDiscardAsync())
+        if (_editing == part || _party is null || !await MayDiscardAsync() || !await RefreshAsync())
         {
             return;
         }
 
         _errors = [];
         _draft = PartyDraft.From(_party);
+        _parts = Parts(part);
         _editing = part;
+    }
+
+    // The party as it is now: it may have been moved in the diary, or by an import, since the page opened.
+    private async Task<bool> RefreshAsync()
+    {
+        if (_busy || _scope is null)
+        {
+            return false;
+        }
+
+        _busy = true;
+
+        try
+        {
+            Guid id = BookingId;
+            Result<PartyBooking> latest = await _partyBookingService.GetBookingAsync(_scope, id);
+
+            if (id != BookingId)
+            {
+                return false;
+            }
+
+            if (!latest.IsSuccess || latest.Data is null)
+            {
+                _toastService.ShowError(latest.Error ?? "Couldn't load the party.");
+                return false;
+            }
+
+            _party = latest.Data;
+
+            return true;
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private void StopEditing()
@@ -369,29 +422,41 @@
     private void Changed()
     {
         // A message goes as soon as what it's about is put right; new ones wait for Save.
-        if (_errors.Count > 0 && _editing is Edit part && _draft is not null)
+        if (_errors.Count > 0 && _draft is not null)
         {
-            Dictionary<string, string> now = _draft.Check(Parts(part));
+            Dictionary<string, string> now = _draft.Check(_parts);
             _errors = _errors.Keys.Where(now.ContainsKey).ToDictionary(x => x, x => now[x]);
         }
     }
 
     private async Task SaveAsync()
     {
-        if (_editing is not Edit part || _draft is null || _scope is null)
+        if (_draft is not PartyDraft draft || _scope is null)
         {
             return;
         }
 
-        _errors = _draft.Check(Parts(part));
+        _errors = draft.Check(_parts);
 
-        if (_errors.Count > 0)
+        if (_errors.Count > 0 || !await RefreshAsync() || _draft != draft)
         {
+            return;
+        }
+
+        PartyDraft whole = draft.Onto(_party!, _parts);
+
+        // An imported party can come without a phone number, say. It can't be saved until that's
+        // filled in, so the boxes for it join the ones already open.
+        if (whole.PartsToFix() is not PartyPart.None and PartyPart missing)
+        {
+            _parts |= missing;
+            _draft = whole;
+            _errors = whole.Check(_parts);
             return;
         }
 
         LocationScope scope = _scope;
-        PartyBooking changed = _draft.ToBooking();
+        PartyBooking changed = whole.ToBooking();
 
         if (await RunAsync(userId => _partyBookingService.SaveBookingAsync(scope, changed, userId), "Changes saved."))
         {

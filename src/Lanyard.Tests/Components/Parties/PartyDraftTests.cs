@@ -137,4 +137,88 @@ public class PartyDraftTests
         draft.SetEnd(draft.Start);
         Assert.IsNull(draft.ToItem());
     }
+
+    [TestMethod]
+    public void Onto_ChangesOnlyTheEditedPart_AndKeepsWhatSomeoneElseChanged()
+    {
+        PartyBooking opened = Saved();
+        PartyDraft draft = PartyDraft.From(opened);
+        draft.Notes = "Bringing a cake";
+
+        PartyBooking latest = Saved();
+        latest.Room = "Party room 2";
+        latest.StartUtc = opened.StartUtc.AddMinutes(30);
+
+        PartyBooking saved = draft.Onto(latest, PartyPart.Allergies | PartyPart.Notes).ToBooking();
+
+        Assert.AreEqual("Bringing a cake", saved.Notes);
+        Assert.AreEqual("Party room 2", saved.Room);
+        Assert.AreEqual(latest.StartUtc, saved.StartUtc);
+        Assert.AreEqual(latest.Id, saved.Id);
+    }
+
+    [TestMethod]
+    public void Onto_EveryPart_CarriesTheWholeForm()
+    {
+        PartyBooking latest = Saved();
+        PartyDraft draft = PartyDraft.From(Saved());
+        draft.LocationId = 2;
+        draft.Date = Day.AddDays(1);
+        draft.SetStart(new TimeOnly(13, 0));
+        draft.SetEnd(new TimeOnly(15, 30));
+        draft.SetEat(new TimeOnly(14, 15));
+        draft.SetLaser(new TimeOnly(13, 30));
+        draft.Room = "Party room 1";
+        draft.PartyType = "Laser + Play";
+        draft.Menu = PartyMenuType.Cold;
+        draft.HostUserId = "host";
+        draft.ChildName = "Isla";
+        draft.Turning = 8;
+        draft.Children = 18;
+        draft.Adults = 12;
+        draft.ContactName = "Rachel Osei";
+        draft.ContactPhone = "07700 900171";
+        draft.ContactEmail = "rachel@example.com";
+        draft.Allergies = "Gluten";
+        draft.Notes = "Own cake";
+        draft.Price = 252;
+        draft.Deposit = 50;
+        draft.PaymentNotes = "By card";
+
+        PartyBooking expected = draft.ToBooking();
+        PartyBooking actual = draft.Onto(latest, PartyPart.All).ToBooking();
+        expected.Id = actual.Id;
+
+        foreach (System.Reflection.PropertyInfo property in typeof(PartyBooking).GetProperties().Where(x => x.CanWrite && (x.PropertyType.IsValueType || x.PropertyType == typeof(string))))
+        {
+            Assert.AreEqual(property.GetValue(expected), property.GetValue(actual), property.Name);
+        }
+    }
+
+    [TestMethod]
+    public void PartsToFix_NamesEveryPartAnImportLeftBlank()
+    {
+        PartyBooking imported = Saved();
+        imported.ContactPhone = string.Empty;
+        imported.ExpectedChildren = 0;
+
+        Assert.AreEqual(PartyPart.Contact | PartyPart.Guests, PartyDraft.From(imported).PartsToFix());
+        Assert.AreEqual(PartyPart.None, PartyDraft.From(Saved()).PartsToFix());
+    }
+
+    [TestMethod]
+    public void AClearedTime_HasToBeFilledInAgain()
+    {
+        PartyDraft draft = PartyDraft.From(Saved());
+
+        draft.ClearEnd();
+
+        Assert.IsTrue(draft.IsDirty);
+        Assert.AreEqual("Choose a time.", draft.Check(PartyPart.When)[nameof(PartyDraft.End)]);
+
+        draft.SetEnd(new TimeOnly(14, 0));
+
+        Assert.IsFalse(draft.IsDirty);
+        Assert.AreEqual(0, draft.Check(PartyPart.When).Count);
+    }
 }

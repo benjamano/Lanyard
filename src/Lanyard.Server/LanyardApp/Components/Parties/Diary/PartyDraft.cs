@@ -30,7 +30,8 @@ public enum PartyPart
     Allergies = 512,
     Host = 1024,
     Price = 2048,
-    Notes = 4096
+    Notes = 4096,
+    All = 8191
 }
 
 // A booking while it's being filled in, in venue-local dates and times. Holds the rules the form
@@ -59,6 +60,11 @@ public sealed class PartyDraft
     public TimeOnly Start { get; private set; } = DefaultStart;
     public TimeOnly End { get; private set; } = DefaultStart.AddMinutes(120);
     public TimeOnly? Eat { get; private set; }
+
+    /// <summary>The box was emptied. The old time stays for drawing the party, but can't be saved.</summary>
+    public bool StartCleared { get; private set; }
+    public bool EndCleared { get; private set; }
+
     public TimeOnly? Laser { get; private set; }
 
     public string? Room { get; set; }
@@ -170,6 +176,7 @@ public sealed class PartyDraft
     {
         TimeSpan moved = start.ToTimeSpan() - Start.ToTimeSpan();
         Start = start;
+        StartCleared = false;
 
         if (IsNew)
         {
@@ -182,7 +189,11 @@ public sealed class PartyDraft
         Follow();
     }
 
-    public void SetEnd(TimeOnly end) => (End, _endSet) = (end, true);
+    public void SetEnd(TimeOnly end) => (End, _endSet, EndCleared) = (end, true, false);
+
+    public void ClearStart() => StartCleared = true;
+
+    public void ClearEnd() => EndCleared = true;
 
     public void SetEat(TimeOnly? eat) => (Eat, _eatSet) = (eat, true);
 
@@ -210,6 +221,8 @@ public sealed class PartyDraft
         if (parts.HasFlag(PartyPart.When))
         {
             When(Date is null, nameof(Date), "Choose a date.");
+            When(StartCleared, nameof(Start), "Choose a time.");
+            When(EndCleared, nameof(End), "Choose a time.");
             When(End <= Start, nameof(End), "Choose a time after the arrival.");
         }
 
@@ -246,6 +259,46 @@ public sealed class PartyDraft
         }
 
         return errors;
+    }
+
+    // The parts of the form with something to put right.
+    public PartyPart PartsToFix() => Enum.GetValues<PartyPart>()
+        .Where(x => x is not (PartyPart.None or PartyPart.All) && Check(x).Count > 0)
+        .Aggregate(PartyPart.None, (all, x) => all | x);
+
+    // What was changed in these parts, on top of the party as it is now, so saving one card can't put
+    // back what someone else has changed on another since the page was opened.
+    public PartyDraft Onto(PartyBooking latest, PartyPart parts)
+    {
+        PartyDraft draft = From(latest);
+
+        void Take(PartyPart part, Action copy)
+        {
+            if (parts.HasFlag(part))
+            {
+                copy();
+            }
+        }
+
+        Take(PartyPart.Kind, () => draft.HireKind = HireKind);
+        Take(PartyPart.When, () =>
+        {
+            (draft.LocationId, draft.Date, draft.Start, draft.End) = (LocationId, Date, Start, End);
+            (draft.StartCleared, draft.EndCleared) = (StartCleared, EndCleared);
+        });
+        Take(PartyPart.Room, () => draft.Room = Room);
+        Take(PartyPart.Type, () => draft.PartyType = PartyType);
+        Take(PartyPart.Child, () => (draft.ChildName, draft.Turning) = (ChildName, Turning));
+        Take(PartyPart.Guests, () => (draft.Children, draft.Adults) = (Children, Adults));
+        Take(PartyPart.Contact, () => (draft.ContactName, draft.ContactPhone, draft.ContactEmail) = (ContactName, ContactPhone, ContactEmail));
+        Take(PartyPart.Times, () => (draft.Laser, draft.Eat) = (Laser, Eat));
+        Take(PartyPart.Food, () => draft.Menu = Menu);
+        Take(PartyPart.Allergies, () => draft.Allergies = Allergies);
+        Take(PartyPart.Host, () => draft.HostUserId = HostUserId);
+        Take(PartyPart.Price, () => (draft.Price, draft.Deposit, draft.PaymentNotes) = (Price, Deposit, PaymentNotes));
+        Take(PartyPart.Notes, () => draft.Notes = Notes);
+
+        return draft;
     }
 
     // Only when Check has nothing to say about When: without a date there is nowhere to put it.
@@ -341,6 +394,6 @@ public sealed class PartyDraft
 
     private static TimeOnly Shift(TimeOnly time, TimeSpan by) => time.Add(by);
 
-    private string Snapshot() => string.Join('\u001f', LocationId, HireKind, Date, Start, End, Eat, Laser, PartyRooms.Normalise(Room), PartyType, Menu,
+    private string Snapshot() => string.Join('\u001f', LocationId, HireKind, Date, Start, End, StartCleared, EndCleared, Eat, Laser, PartyRooms.Normalise(Room), PartyType, Menu,
         HostUserId, ChildName, Turning, Children, Adults, ContactName, ContactPhone, ContactEmail, Allergies, Notes, Price, Deposit, PaymentNotes, DepositPaid);
 }

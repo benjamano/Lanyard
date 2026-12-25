@@ -177,6 +177,20 @@ public class PartyBookingServiceTests
         StringAssert.Contains(rejected.Error, "party host");
         Assert.IsTrue(accepted.IsSuccess, accepted.Error);
         Assert.AreEqual(localHost.Id, accepted.Data!.PartyHostUserId);
+
+        // Leaving the location doesn't stop the rest of a party they already host being changed.
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.UserLocationMemberships.RemoveRange(ctx.UserLocationMemberships.Where(x => x.UserId == localHost.Id));
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyBooking edited = NewBooking(location, x => (x.Id, x.PartyHostUserId, x.Notes) = (accepted.Data.Id, localHost.Id, "Own cake"));
+        Result<PartyBooking> kept = await service.SaveBookingAsync(SchedulingTestHelpers.AdminScope, edited, ActingUser);
+        Result<PartyBooking> another = await service.SaveBookingAsync(SchedulingTestHelpers.AdminScope, NewBooking(location, x => x.PartyHostUserId = localHost.Id), ActingUser);
+
+        Assert.IsTrue(kept.IsSuccess, kept.Error);
+        Assert.IsFalse(another.IsSuccess);
     }
 
     [TestMethod]

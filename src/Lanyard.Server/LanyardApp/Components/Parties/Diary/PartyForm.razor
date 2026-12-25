@@ -51,7 +51,7 @@
         }
         <div class="pf-pair">
             <LyTextField Label="Date" Type="date" Value="@(Draft.Date?.ToString("yyyy-MM-dd") ?? _typedDate)" ValueChanged="@SetDateAsync" Error="@Error(nameof(Draft.Date))" />
-            <LyTextField Label="Arrival" Type="time" Value="@PartyDraft.TimeText(Draft.Start)" ValueChanged="@(v => SetTimeAsync(v, Draft.SetStart))" />
+            <LyTextField Label="Arrival" Type="time" Value="@(Draft.StartCleared ? null : PartyDraft.TimeText(Draft.Start))" ValueChanged="@(v => SetTimeAsync(v, Draft.SetStart, Draft.ClearStart))" Error="@Error(nameof(Draft.Start))" />
         </div>
         <div class="pf-group" role="group" aria-label="Finish">
             <span class="ly-label" aria-hidden="true">Finish</span>
@@ -64,7 +64,7 @@
             </div>
             @if (OtherEnd)
             {
-                <LyTextField Label="Finish time" Type="time" Value="@PartyDraft.TimeText(Draft.End)" ValueChanged="@(v => SetTimeAsync(v, Draft.SetEnd))" Error="@Error(nameof(Draft.End))" />
+                <LyTextField Label="Finish time" Type="time" Value="@(Draft.EndCleared ? null : PartyDraft.TimeText(Draft.End))" ValueChanged="@(v => SetTimeAsync(v, Draft.SetEnd, Draft.ClearEnd))" Error="@Error(nameof(Draft.End))" />
             }
         </div>
     }
@@ -87,9 +87,21 @@
         {
             <div class="pf-group">
                 <span class="ly-label" aria-hidden="true">Room or table</span>
-                <PartyRoomPicker Rooms="@AllRooms" Items="@_items" StartUtc="@StartUtc" EndUtc="@EndUtc" Except="@Except" ShowAvailability="@(Draft.Date is not null && Draft.End > Draft.Start)"
+                <PartyRoomPicker Rooms="@AllRooms" Items="@_items" StartUtc="@StartUtc" EndUtc="@EndUtc" Except="@Except" ShowAvailability="@(_dayReady && Draft.End > Draft.Start)"
                                  Value="@Draft.Room" ValueChanged="@(room => SetAsync(() => Draft.Room = room))" AllowOther="true" />
             </div>
+        }
+
+        @if (_dayFailed)
+        {
+            <div class="pf-warning" role="alert">
+                <span>Couldn't check which rooms are free</span>
+                <LyButton Size="LySize.Small" OnClick="@RetryDayAsync">Try again</LyButton>
+            </div>
+        }
+        else if (VenueClash is string clash)
+        {
+            <div class="pf-warning" role="status"><LyIcon Name="triangle-exclamation-point" Size="16" /><span>@clash</span></div>
         }
     }
 
@@ -196,6 +208,10 @@
     // A date still being typed, or one that isn't a date yet.
     private string? _typedDate;
 
+    // Whether _items is that day's parties, rather than none because they aren't here yet.
+    private bool _dayReady;
+    private bool _dayFailed;
+
     private bool _typingEnd;
     private bool _typingType;
 
@@ -207,9 +223,31 @@
 
     private DateTime EndUtc => Draft.Date is DateOnly day ? RotaTime.ToUtc(day, Draft.End) : default;
 
-    private bool OtherEnd => _typingEnd || !Draft.EndChoices.Contains(Draft.End);
+    private bool OtherEnd => _typingEnd || Draft.EndCleared || !Draft.EndChoices.Contains(Draft.End);
 
     private bool OtherType => _typingType || (Draft.PartyType.Length > 0 && !_types.Contains(Draft.PartyType));
+
+    // Hiring the whole venue has no room button to say what it lands on, and nor does a party with no
+    // room yet on a day someone else has it all.
+    private string? VenueClash
+    {
+        get
+        {
+            if (!_dayReady || Draft.ToItem() is not WhatsOnItem draft)
+            {
+                return null;
+            }
+
+            List<WhatsOnItem> on = [.. _items.Where(x => x.Id != Except && !x.IsCancelled && x.StartUtc < draft.EndUtc && x.EndUtc > draft.StartUtc)];
+
+            if (draft.TakesWholeVenue)
+            {
+                return on.Count switch { 0 => null, 1 => "Another booking is on at this time", int count => $"{count} other bookings are on at this time" };
+            }
+
+            return PartyRooms.Normalise(Draft.Room) is null && on.Any(x => x.TakesWholeVenue) ? "The whole venue is hired at this time" : null;
+        }
+    }
 
     private bool Shows(PartyPart part) => Parts.HasFlag(part);
 
@@ -300,7 +338,7 @@
         _loadedDay = (location, date);
 
         // Another day's parties would say the wrong rooms are free while this one loads.
-        _items = [];
+        (_items, _dayReady, _dayFailed) = ([], false, false);
 
         if (date is not DateOnly day)
         {
@@ -312,7 +350,16 @@
         if (_loadedDay == (location, date))
         {
             _items = [.. (parties.Data ?? []).Select(PartyWhatsOnSource.ToItem)];
+            _dayReady = parties.IsSuccess;
+            _dayFailed = !parties.IsSuccess;
         }
+    }
+
+    private Task RetryDayAsync()
+    {
+        _loadedDay = default;
+
+        return LoadDayAsync();
     }
 
     private async Task SetAsync(Action change)
@@ -346,14 +393,9 @@
         await LoadDayAsync();
     }
 
-    // An emptied time box keeps the time it had: a party always has an arrival and a finish.
-    private async Task SetTimeAsync(string? value, Action<TimeOnly> set)
-    {
-        if (PartyDraft.ParseTime(value) is TimeOnly time)
-        {
-            await SetAsync(() => set(time));
-        }
-    }
+    // A party always has an arrival and a finish, so an emptied box has to be filled in again.
+    private Task SetTimeAsync(string? value, Action<TimeOnly> set, Action clear) =>
+        SetAsync(PartyDraft.ParseTime(value) is TimeOnly time ? () => set(time) : clear);
 
     private Task ChooseEndAsync(TimeOnly end)
     {

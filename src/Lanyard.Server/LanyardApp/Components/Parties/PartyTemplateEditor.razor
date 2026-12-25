@@ -18,6 +18,11 @@
         </div>
     }
 
+    @if (Look.IsNew)
+    {
+        <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" />
+    }
+
     @if (loadError is not null)
     {
         <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
@@ -247,6 +252,13 @@
     private bool isUploading;
     private string? loadError;
 
+    private string saved = string.Empty;
+
+    private bool IsDirty => template is not null && (isUploading || Snapshot() != saved);
+
+    private string Snapshot() => template is null ? string.Empty : string.Join('|', template.ArtworkFileId, Mm(template.WidthMm), Mm(template.HeightMm),
+        template.Font, template.VoucherValidityMonths, PartyTemplateFields.Serialize(fields));
+
     private string ViewBox => template is null ? "0 0 1 1" : $"0 0 {Mm(template.WidthMm)} {Mm(template.HeightMm)}";
 
     private string PreviewHref => $"/api/parties/printouts/{Document switch
@@ -300,6 +312,7 @@
 
         template = result.Data;
         fields = PartyTemplateFields.Parse(template.FieldsJson);
+        saved = Snapshot();
         selected = -1;
     }
 
@@ -381,6 +394,7 @@
 
             template = result.Data;
             fields = PartyTemplateFields.Parse(template.FieldsJson);
+            saved = Snapshot();
             _toastService.ShowSuccess($"{Title} saved.");
         }
         finally
