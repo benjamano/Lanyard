@@ -14,11 +14,9 @@
 
 @inject IAutomationRuleService _ruleService
 @inject IAutomationLogService _logService
-@inject IAutomationEngineService _engineService
 @inject IClientService _clientService
 @inject INotificationService _toastService
 @inject IDialogService _dialogService
-@inject IDbContextFactory<ApplicationDbContext> _dbContextFactory
 @inject Lanyard.Application.Services.Tenancy.ITenantContext _tenant
 
 <PageTitle>Automation</PageTitle>
@@ -308,13 +306,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
-        AppSetting? engineSetting = await ctx.AppSettings
-            .AsNoTracking()
-            .TagWith("Whether the automation engine is switched on, for the page's toggle")
-            .TagWithCallSite()
-            .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled");
-        _engineEnabled = engineSetting?.Value == "true";
+        _engineEnabled = (await _ruleService.GetEngineEnabledAsync()).Data;
 
         // Independent reads (each opens its own DbContext) - overlap them rather than paying
         // three round-trips back to back.
@@ -444,28 +436,14 @@ else
 
     private async Task OnEngineToggleChangedAsync()
     {
-        _engineService.SetEnabled(_engineEnabled);
+        Result<bool> result = await _ruleService.SetEngineEnabledAsync(_engineEnabled);
 
-        await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
-        AppSetting? setting = await ctx.AppSettings
-            .TagWith("Load the automation engine on/off setting to save the toggle")
-            .TagWithCallSite()
-            .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled");
-        if (setting is null)
+        if (!result.IsSuccess)
         {
-            ctx.AppSettings.Add(new AppSetting
-            {
-                Id = Guid.NewGuid(),
-                Key = "AutomationEngine.Enabled",
-                Value = _engineEnabled ? "true" : "false",
-                CreateDate = DateTime.UtcNow
-            });
+            _engineEnabled = !_engineEnabled;
+            _toastService.ShowError(result.Error ?? "Couldn't switch automation on or off.");
+            return;
         }
-        else
-        {
-            setting.Value = _engineEnabled ? "true" : "false";
-        }
-        await ctx.SaveChangesAsync();
 
         string message = _engineEnabled ? "Automation engine enabled" : "Automation engine disabled";
         _toastService.ShowSuccess(message);

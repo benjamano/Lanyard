@@ -1,7 +1,7 @@
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 
-namespace Lanyard.App.Components.Conditions;
+namespace Lanyard.Application.Services;
 
 // One "only if" condition as the editor holds it: every type's fields at once, so switching type
 // in the dropdown doesn't lose what was typed. Shared by automation rules and dashboard widgets.

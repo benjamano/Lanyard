@@ -1,11 +1,9 @@
 using System.Text.Json;
-using Lanyard.App.Components.Conditions;
-using Lanyard.Application.Services;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Enum;
 
-namespace Lanyard.App.Components.Automation;
+namespace Lanyard.Application.Services;
 
 // A rule while it's being edited: every trigger type's fields at once, plus its conditions and
 // actions. Holds no services, so the rule page and the classic rule window share it and it can be

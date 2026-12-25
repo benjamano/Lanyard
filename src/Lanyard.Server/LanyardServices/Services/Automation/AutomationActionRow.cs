@@ -1,10 +1,9 @@
 using System.Text.Json;
-using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DTO.Dmx;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Projection.Shows;
 
-namespace Lanyard.App.Components.Automation;
+namespace Lanyard.Application.Services;
 
 // One action as the rule editors hold it: every type's fields at once, so switching type doesn't
 // lose what was chosen. Used by the rule page and the classic rule window.
