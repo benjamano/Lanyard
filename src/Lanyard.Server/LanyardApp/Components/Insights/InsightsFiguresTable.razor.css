@@ -1,0 +1,48 @@
+.figures {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+    color: var(--ly-text);
+}
+
+.figures th,
+.figures td {
+    padding: 9px 0 9px 12px;
+    border-top: 1px solid var(--ly-border-subtle);
+    text-align: right;
+    font-weight: 400;
+}
+
+.figures tr > :first-child {
+    padding-left: 0;
+    text-align: left;
+}
+
+.figures thead th {
+    border-top: 0;
+    padding-top: 0;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+    white-space: nowrap;
+}
+
+.figures td {
+    color: var(--ly-text-2);
+    white-space: nowrap;
+}
+
+.figures td.is-now {
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+.figures .is-part > th {
+    padding-left: 14px;
+    color: var(--ly-text-2);
+}
+
+@media (max-width: 767px) {
+    .figures .is-before {
+        display: none;
+    }
+}
