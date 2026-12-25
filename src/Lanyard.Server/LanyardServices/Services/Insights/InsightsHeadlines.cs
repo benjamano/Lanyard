@@ -28,9 +28,10 @@ public static class InsightsHeadlines
 
     // today is left out when the period runs up to it, because it isn't over.
     // closedDays are the days marked Closed on the rota in either period. firstGame and firstParty are
-    // the first days the location ever recorded one; null if it never has.
+    // the first days the location ever recorded one; null if it never has. Without opening hours a day
+    // only counts as open once something happened on it, so OpenHours can't show that a day was missed.
     public static InsightsComparison Compare(DateOnly from, DateOnly to, InsightsFigures now, InsightsFigures before,
-        IReadOnlySet<DateOnly> closedDays, DateOnly? firstGame, DateOnly? firstParty, DateOnly? today = null)
+        IReadOnlySet<DateOnly> closedDays, DateOnly? firstGame, DateOnly? firstParty, DateOnly? today = null, bool hasOpeningHours = true)
     {
         DateOnly previousFrom = PreviousFrom(from, to);
         DateOnly previousTo = previousFrom.AddDays(to.DayNumber - from.DayNumber);
@@ -43,7 +44,8 @@ public static class InsightsHeadlines
 
         // Recording has to cover the whole period before, or a new kiosk would look like a rush.
         DateOnly? first = measure == InsightsMeasure.Games ? firstGame : firstParty;
-        DateOnly firstOpen = before.Days.FirstOrDefault(x => x.OpenHours > 0 && !closedDays.Contains(x.Date))?.Date ?? previousFrom;
+        bool MayHaveBeenOpen(InsightsDay day) => (day.OpenHours > 0 || !hasOpeningHours) && !closedDays.Contains(day.Date);
+        DateOnly firstOpen = before.Days.FirstOrDefault(MayHaveBeenOpen)?.Date ?? previousFrom;
 
         if (first is null || first > firstOpen)
         {
@@ -60,6 +62,7 @@ public static class InsightsHeadlines
         {
             List<(InsightsDay Now, InsightsDay Before)> pairs = [.. now.Days.Zip(before.Days).Skip(start).Take(7)];
             int nowTotal = 0, beforeTotal = 0;
+            bool anyCompared = false;
 
             foreach ((InsightsDay a, InsightsDay b) in pairs)
             {
@@ -75,7 +78,7 @@ public static class InsightsHeadlines
                 if (measure == InsightsMeasure.Games && (a.Games == 0) != (b.Games == 0))
                 {
                     unrecorded.AddRange(new[] { a, b }
-                        .Where(x => x.OpenHours > 0 && x.Games == 0 && !closedDays.Contains(x.Date))
+                        .Where(x => x.Games == 0 && MayHaveBeenOpen(x))
                         .Select(x => x.Date));
                 }
 
@@ -84,11 +87,15 @@ public static class InsightsHeadlines
                     continue;
                 }
 
+                anyCompared = true;
                 nowTotal += Count(a);
                 beforeTotal += Count(b);
             }
 
-            weeks.Add(new InsightsComparisonWeek(pairs[0].Now.Date, pairs[^1].Now.Date, nowTotal, beforeTotal));
+            if (anyCompared)
+            {
+                weeks.Add(new InsightsComparisonWeek(pairs[0].Now.Date, pairs[^1].Now.Date, nowTotal, beforeTotal));
+            }
         }
 
         int nowCount = weeks.Sum(x => x.Now);
@@ -139,7 +146,7 @@ public static class InsightsHeadlines
                 run[0].Flag,
                 run.Average(RateAverageGames),
                 run.Average(x => x.RateAverageStaff),
-                run.Average(x => x.AverageRotaStaff),
+                run.Average(x => x.RateAverageRotaStaff),
                 UsualStaff(run, figures.MedianGamesPerStaffHour)))
             .OrderByDescending(x => x.Gap * x.Hours)
             .ThenBy(x => ((int)x.Day + 6) % 7)

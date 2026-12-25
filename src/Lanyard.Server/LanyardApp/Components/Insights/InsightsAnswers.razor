@@ -37,7 +37,11 @@ else
             <p class="answers-sub">
                 @if (Comparison.Verdict == InsightsVerdict.NoHistory)
                 {
-                    @(Comparison.RecordedSince is DateOnly since && since > Report.Summary.From ? $"Recorded since {InsightsDisplay.ShortDate(since)}. " : null)@(AvailableFrom is DateOnly date ? $"Can be compared from {InsightsDisplay.ShortDate(date)}." : "Nothing recorded before to compare with.")
+                    @(Comparison.RecordedSince is DateOnly since && since > Report.Summary.From ? $"Recorded since {InsightsDisplay.ShortDate(since)}. " : null)@(AvailableFrom is DateOnly date ? $"Can be compared from {InsightsDisplay.ShortDate(date)}." : IsPartlyRecorded ? $"Recording only started on {InsightsDisplay.ShortDate(Comparison.RecordedSince!.Value)}, so there's too little to compare with." : "Nothing recorded before to compare with.")
+                }
+                else if (Comparison.Weeks.Count == 0)
+                {
+                    <span>No days to compare</span>
                 }
                 else
                 {
@@ -188,8 +192,11 @@ else
         InsightsVerdict.More => $"More {Things(2)} than before",
         InsightsVerdict.Fewer => $"Fewer {Things(2)} than before",
         InsightsVerdict.Same => $"About as many {Things(2)} as before",
-        _ => $"{Number(Comparison.Now)} {Things(Comparison.Now)}"
+        _ => $"{Number(Total)} {Things(Total)}"
     };
+
+    // Everything in the period, including the days left out of the comparison.
+    private int Total => IsParties ? Figures.Totals.Parties : Figures.Totals.Games;
 
     private string Change => Comparison.Verdict switch
     {
@@ -204,10 +211,8 @@ else
     {
         get
         {
-            int now = IsParties ? Figures.Totals.Parties : Figures.Totals.Games;
-
             return Comparison.RecordedSince is DateOnly since
-                ? $"{Number(now)} {Things(now)} in this period, first recorded {InsightsDisplay.ShortDate(since)}"
+                ? $"{Number(Total)} {Things(Total)} in this period, first recorded {InsightsDisplay.ShortDate(since)}"
                 : "No laser games recorded yet";
         }
     }
@@ -219,6 +224,9 @@ else
     // Only worth promising a date for a period that ends now; an older one can never be compared.
     private DateOnly? AvailableFrom => Comparison.AvailableFrom is DateOnly date && date > Report.Summary.To.AddDays(1)
         && Report.Summary.To >= RotaTime.Today(DateTime.UtcNow).AddDays(-1) ? date : null;
+
+    // Recording started during the period before, so some of it is there but not enough.
+    private bool IsPartlyRecorded => Comparison.RecordedSince is DateOnly since && since < Report.Summary.From;
 
     private IEnumerable<string> LeftOut
     {

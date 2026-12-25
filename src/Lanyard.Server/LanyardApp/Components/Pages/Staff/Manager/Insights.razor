@@ -14,6 +14,7 @@
 @inject IDemandInsightsService _insightsService
 @inject ICompanyFeatureService _companyFeatureService
 @inject IJSRuntime JS
+@implements IDisposable
 
 <PageTitle>Insights</PageTitle>
 
@@ -24,8 +25,8 @@
                    Place="@_locationOptions.FirstOrDefault(x => x.Id == _locationId)?.Name" HelpArea="@HelpRegistry.Insights">
             <View>
                 <LySegmented TValue="int" AriaLabel="Period" Options="@_presetOptions" Value="@PresetWeeks.FirstOrDefault(IsPreset)" ValueChanged="@OnPresetChanged" />
-                <LyTextField Type="date" Label="From" Value="@($"{_from:yyyy-MM-dd}")" ValueChanged="@(x => OnFromChanged(ParseDate(x)))" max="@($"{Today:yyyy-MM-dd}")" />
-                <LyTextField Type="date" Label="To" Value="@($"{_to:yyyy-MM-dd}")" ValueChanged="@(x => OnToChanged(ParseDate(x)))" max="@($"{Today:yyyy-MM-dd}")" />
+                <LyTextField Type="date" Label="From" Value="@($"{_from:yyyy-MM-dd}")" ValueChanged="@(x => OnDateTypedAsync(x, isFrom: true))" max="@($"{Today:yyyy-MM-dd}")" />
+                <LyTextField Type="date" Label="To" Value="@($"{_to:yyyy-MM-dd}")" ValueChanged="@(x => OnDateTypedAsync(x, isFrom: false))" max="@($"{Today:yyyy-MM-dd}")" />
                 @if (_locationOptions.Count > 1)
                 {
                     <LySelect TItem="TerminalLocationOption" Label="Location" Items="@_locationOptions" OptionText="@(x => x.Name)"
@@ -297,7 +298,7 @@
                 {
                     <FluentText>Flags appear once there's enough to compare. @figures.FlagsUnavailableReason</FluentText>
                 }
-                else if (figures.FlaggedCells().Take(MaxFlags).ToList() is { Count: > 0 } flagged)
+                else if (figures.FlaggedCells(MaxFlags) is { Count: > 0 } flagged)
                 {
                     <ul class="insights-flag-list">
                         @foreach (InsightsCell cell in flagged)
@@ -428,6 +429,12 @@
     private bool _isExporting;
     private InsightsMetric _metric = InsightsMetric.Games;
 
+    // Dates typed in the new look's bar and not acted on yet.
+    private static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(800);
+    private DateOnly? _typedFrom;
+    private DateOnly? _typedTo;
+    private CancellationTokenSource? _typing;
+
     private static DateOnly Today => RotaTime.Today(DateTime.UtcNow);
 
     // Ranges end yesterday by default, so every weekday in a four-week range counts four times.
@@ -556,8 +563,11 @@
         await LoadAsync();
     }
 
-    private void Navigate(int? location, DateOnly from, DateOnly to) =>
+    private void Navigate(int? location, DateOnly from, DateOnly to)
+    {
+        ForgetTyping();
         _navigationManager.NavigateTo(InsightsDisplay.PageUrl(location, from, to));
+    }
 
     private void OnLocationChanged(string? value)
     {
@@ -569,9 +579,48 @@
 
     private void OnPresetChanged(int weeks) => Navigate(_locationId, Yesterday.AddDays(1 - weeks * 7), Yesterday);
 
-    // A year being typed passes through 0002 and 0020 on its way, so those aren't taken as an answer.
-    private static DateTime? ParseDate(string? value) =>
-        DateOnly.TryParseExact(value, "yyyy-MM-dd", out DateOnly date) && date.Year >= 2000 ? date.ToDateTime(TimeOnly.MinValue) : null;
+    // A date box reports every date it passes through while one is typed: "15" is the 1st first, and a
+    // year goes through 0002 and 0020. So this waits for the typing to stop before acting on it.
+    private async Task OnDateTypedAsync(string? value, bool isFrom)
+    {
+        DateOnly? typed = DateOnly.TryParseExact(value, "yyyy-MM-dd", out DateOnly date) && date.Year >= 2000 ? date : null;
+        DateOnly? typedFrom = isFrom ? typed : _typedFrom;
+        DateOnly? typedTo = isFrom ? _typedTo : typed;
+
+        ForgetTyping();
+        (_typedFrom, _typedTo) = (typedFrom, typedTo);
+
+        if (typedFrom is null && typedTo is null)
+        {
+            return;
+        }
+
+        CancellationTokenSource typing = _typing = new();
+
+        try
+        {
+            await Task.Delay(TypingPause, typing.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        DateOnly from = typedFrom ?? _from, to = typedTo ?? _to;
+
+        // Moving one end past the other drags the other end with it, as below.
+        Navigate(_locationId, !isFrom && to < from ? to : from, isFrom && from > to ? from : to);
+    }
+
+    private void ForgetTyping()
+    {
+        _typing?.Cancel();
+        _typing?.Dispose();
+        _typing = null;
+        (_typedFrom, _typedTo) = (null, null);
+    }
+
+    public void Dispose() => ForgetTyping();
 
     // Moving one end past the other drags the other end with it, rather than refusing.
     private void OnFromChanged(DateTime? value)

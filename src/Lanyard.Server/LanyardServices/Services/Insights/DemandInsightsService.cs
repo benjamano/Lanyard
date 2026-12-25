@@ -316,7 +316,7 @@ public class DemandInsightsService(
             InsightsComparison comparison = InsightsHeadlines.Compare(query.From, query.To, summary.Figures, previous, closedDays,
                 firstGameUtc is DateTime game ? RotaTime.LocalDate(game) : null,
                 firstPartyUtc is DateTime party ? RotaTime.LocalDate(party) : null,
-                today);
+                today, summary.HasOpeningHours);
 
             return Result<Loaded>.Ok(new Loaded(summary, previous, comparison));
         }

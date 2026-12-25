@@ -50,7 +50,7 @@ public class InsightsRulesTests
     // A cell with no party hours: its rate basis is the whole cell.
     private static InsightsCell Cell(int samples, int games, decimal clocked, int partySamples = 0) =>
         new(DayOfWeek.Saturday, 14, samples, games, games * 6, clocked, clocked, StaffingFlag.None,
-            0, partySamples, 0, samples - partySamples, games, clocked);
+            0, partySamples, 0, samples - partySamples, games, clocked, clocked);
 
     // ---- Splitting time into hours ----
 

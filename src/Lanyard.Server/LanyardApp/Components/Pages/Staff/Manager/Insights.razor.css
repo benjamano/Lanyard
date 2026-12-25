@@ -226,6 +226,16 @@
     min-width: 0;
 }
 
+/* The bar already names the new choice while the old figures are still here. */
+.insights-body {
+    transition: opacity 0.15s;
+}
+
+.insights-body[aria-busy="true"] {
+    opacity: 0.45;
+    transition-delay: 0.2s;
+}
+
 .insights-pair {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

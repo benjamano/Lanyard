@@ -475,7 +475,8 @@ public static class InsightsRules
                 g.Sum(x => x.ExpectedChildren),
                 g.Count(x => !x.HasParty),
                 g.Where(x => !x.HasParty).Sum(x => x.Games),
-                g.Where(x => !x.HasParty).Sum(x => x.ClockedHours)))
+                g.Where(x => !x.HasParty).Sum(x => x.ClockedHours),
+                g.Where(x => !x.HasParty).Sum(x => x.RotaHours)))
             .OrderBy(x => ((int)x.Day + 6) % 7)
             .ThenBy(x => x.Hour)];
 

@@ -8,7 +8,7 @@ public enum StaffingFlag
     // Too few weeks of that hour in the range (or too little data overall) to judge it.
     InsufficientData = 1,
 
-    // Busier per person on shift than usual, or games played with nobody clocked in.
+    // Busier per person on shift than usual.
     Understaffed = 2,
 
     // Quieter per person on shift than usual, with more than one person on to spare.
@@ -99,7 +99,8 @@ public record InsightsCell(
     int ExpectedChildren,
     int RateSamples,
     int RateGames,
-    decimal RateClockedHours)
+    decimal RateClockedHours,
+    decimal RateRotaHours)
 {
     public decimal AverageGames => Samples == 0 ? 0 : (decimal)Games / Samples;
     public decimal AveragePlayers => Samples == 0 ? 0 : (decimal)Players / Samples;
@@ -112,6 +113,7 @@ public record InsightsCell(
 
     // The same, over the party-free occurrences only.
     public decimal RateAverageStaff => RateSamples == 0 ? 0 : RateClockedHours / RateSamples;
+    public decimal RateAverageRotaStaff => RateSamples == 0 ? 0 : RateRotaHours / RateSamples;
 
     public decimal? GamesPerStaffHour => RateAverageStaff >= InsightsLimits.MinAverageStaffForRate ? RateGames / RateClockedHours : null;
 }
@@ -182,6 +184,22 @@ public record InsightsFigures(
         })
         .ThenBy(x => ((int)x.Day + 6) % 7)
         .ThenBy(x => x.Hour);
+
+    // For a short list: the first few, with the last place kept for the busiest hour with no clock-ins
+    // when there is one, so a long run of busy and quiet hours can't hide them.
+    public List<InsightsCell> FlaggedCells(int most)
+    {
+        List<InsightsCell> all = [.. FlaggedCells()];
+        List<InsightsCell> shown = [.. all.Take(most)];
+
+        if (shown.Count > 0 && shown.All(x => x.Flag != StaffingFlag.NoClockIns)
+            && all.FirstOrDefault(x => x.Flag == StaffingFlag.NoClockIns) is InsightsCell unclocked)
+        {
+            shown[^1] = unclocked;
+        }
+
+        return shown;
+    }
 }
 
 // Neighbouring hours of one weekday with the same flag, e.g. "Saturday 14:00 to 17:00". ToHour is
@@ -209,7 +227,8 @@ public record InsightsComparisonWeek(DateOnly From, DateOnly To, int Now, int Be
 // The period against the one before it, which is the same number of days a whole number of weeks
 // earlier. Now and Before leave out any day the venue was shut, or open with no games recorded,
 // or not over yet, together with the day it would have been set against, so both sides hold the same
-// weekdays. The lists name those days, without their partners.
+// weekdays. The lists name those days, without their partners. A week with every day left out isn't in
+// Weeks, so no Weeks at all means there was nothing to compare.
 public record InsightsComparison(
     InsightsMeasure Measure,
     InsightsVerdict Verdict,

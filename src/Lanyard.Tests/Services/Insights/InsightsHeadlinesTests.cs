@@ -22,7 +22,7 @@ public class InsightsHeadlinesTests
     })];
 
     // The given number of games or parties on each day, all in the middle of the day.
-    private static InsightsFigures Figures(DateOnly from, DateOnly to, Func<DateOnly, int> games, HashSet<DateOnly>? closed = null, Func<DateOnly, int>? parties = null)
+    private static InsightsFigures Figures(DateOnly from, DateOnly to, Func<DateOnly, int> games, HashSet<DateOnly>? closed = null, Func<DateOnly, int>? parties = null, bool openingHours = true)
     {
         List<GameFact> facts = [];
         List<PartyFact> booked = [];
@@ -34,18 +34,20 @@ public class InsightsHeadlinesTests
             booked.AddRange(Enumerable.Range(0, parties?.Invoke(day) ?? 0).Select(_ => new PartyFact(noon, noon.AddHours(2), null, null, 10)));
         }
 
-        return InsightsRules.Calculate(from, to, facts, [], [], Hours, [], booked, null, closed);
+        return InsightsRules.Calculate(from, to, facts, [], [], openingHours ? Hours : [], [], booked, null, closed);
     }
 
     private static InsightsComparison Compare(Func<DateOnly, int> now, Func<DateOnly, int> before, DateOnly? from = null, DateOnly? to = null,
-        HashSet<DateOnly>? closed = null, DateOnly? firstGame = null, Func<DateOnly, int>? parties = null, DateOnly? firstParty = null, DateOnly? today = null)
+        HashSet<DateOnly>? closed = null, DateOnly? firstGame = null, Func<DateOnly, int>? parties = null, DateOnly? firstParty = null, DateOnly? today = null,
+        bool openingHours = true)
     {
         DateOnly start = from ?? From, end = to ?? To;
         DateOnly previous = InsightsHeadlines.PreviousFrom(start, end);
         DateOnly previousEnd = previous.AddDays(end.DayNumber - start.DayNumber);
 
-        return InsightsHeadlines.Compare(start, end, Figures(start, end, now, closed, parties), Figures(previous, previousEnd, before, closed, parties),
-            closed ?? NeverClosed, firstGame ?? LongAgo, firstParty, today);
+        return InsightsHeadlines.Compare(start, end, Figures(start, end, now, closed, parties, openingHours),
+            Figures(previous, previousEnd, before, closed, parties, openingHours),
+            closed ?? NeverClosed, firstGame ?? LongAgo, firstParty, today, openingHours);
     }
 
     // ---- The period before ----
@@ -180,7 +182,47 @@ public class InsightsHeadlinesTests
         Assert.AreEqual(0, result.UnrecordedDays.Count);
     }
 
+    [TestMethod]
+    public void Compare_WithNoOpeningHours_LeavesOutDaysWithNoGames()
+    {
+        // Nothing says those five days were open or shut, so they can't be set against days with games.
+        InsightsComparison result = Compare(d => d >= From.AddDays(7) && d < From.AddDays(12) ? 0 : 20, _ => 20, openingHours: false);
+
+        Assert.AreEqual(23 * 20, result.Now);
+        Assert.AreEqual(23 * 20, result.Before);
+        Assert.AreEqual(InsightsVerdict.Same, result.Verdict);
+        Assert.AreEqual(5, result.UnrecordedDays.Count);
+    }
+
+    [TestMethod]
+    public void Compare_HasNoWeeks_WhenEveryDayIsLeftOut()
+    {
+        InsightsComparison result = Compare(_ => 40, _ => 40, from: To, to: To, today: To);
+
+        Assert.AreEqual(InsightsVerdict.TooFew, result.Verdict);
+        Assert.AreEqual(0, result.Weeks.Count);
+    }
+
+    [TestMethod]
+    public void Compare_LeavesOutAWeekWithNothingToCompare()
+    {
+        InsightsComparison result = Compare(_ => 20, d => d < From.AddDays(-21) ? 0 : 20);
+
+        Assert.AreEqual(3, result.Weeks.Count);
+        Assert.AreEqual(From.AddDays(7), result.Weeks[0].From);
+    }
+
     // ---- History ----
+
+    [TestMethod]
+    public void Compare_WithNoOpeningHours_StillNeedsRecordingToCoverThePeriodBefore()
+    {
+        DateOnly firstGame = From.AddDays(-10);
+        InsightsComparison result = Compare(_ => 20, d => d >= firstGame ? 20 : 0, firstGame: firstGame, openingHours: false);
+
+        Assert.AreEqual(InsightsVerdict.NoHistory, result.Verdict);
+        Assert.AreEqual(firstGame, result.RecordedSince);
+    }
 
     [TestMethod]
     public void Compare_NeedsRecordingToCoverThePeriodBefore()
@@ -245,7 +287,7 @@ public class InsightsHeadlinesTests
     // ---- Hours to look at ----
 
     private static InsightsCell Cell(int hour, StaffingFlag flag, int games, decimal clocked, DayOfWeek day = DayOfWeek.Saturday, decimal rota = 0m) =>
-        new(day, hour, 4, games, games * 6, clocked, rota, flag, 0, 0, 0, 4, games, clocked);
+        new(day, hour, 4, games, games * 6, clocked, rota, flag, 0, 0, 0, 4, games, clocked, rota);
 
     private static List<InsightsBlock> Blocks(params InsightsCell[] cells) =>
         InsightsHeadlines.Blocks(new InsightsFigures(new InsightsTotals(0, 0, 0, 0, 0), [], [.. cells], [], [], 2m, true, null));
@@ -306,5 +348,25 @@ public class InsightsHeadlinesTests
         Assert.AreEqual(StaffingFlag.NoClockIns, block.Flag);
         Assert.AreEqual(2m, block.AverageGames);
         Assert.AreEqual(2m, block.AverageRotaStaff);
+    }
+
+    [TestMethod]
+    public void Blocks_LeavePartyStaffOutOfWhatTheRotaHad()
+    {
+        // Six people on the rota for the one Saturday with a party, and nobody for the other three.
+        InsightsCell cell = Cell(18, StaffingFlag.NoClockIns, 9, 0m) with { RotaHours = 6m, PartySamples = 1, RateSamples = 3, RateRotaHours = 0m };
+
+        Assert.AreEqual(0m, Blocks(cell).Single().AverageRotaStaff);
+    }
+
+    [TestMethod]
+    public void FlaggedCells_KeepAPlaceForHoursWithNoClockIns()
+    {
+        InsightsCell[] cells = [Cell(10, StaffingFlag.Understaffed, 32, 8m), Cell(12, StaffingFlag.Understaffed, 30, 8m),
+            Cell(14, StaffingFlag.Understaffed, 28, 8m), Cell(20, StaffingFlag.NoClockIns, 8, 0m)];
+        InsightsFigures figures = new(new InsightsTotals(0, 0, 0, 0, 0), [], [.. cells], [], [], 2m, true, null);
+
+        CollectionAssert.AreEqual(new[] { 10, 12, 20 }, figures.FlaggedCells(3).Select(x => x.Hour).ToArray());
+        CollectionAssert.AreEqual(new[] { 10, 12, 14, 20 }, figures.FlaggedCells(8).Select(x => x.Hour).ToArray());
     }
 }

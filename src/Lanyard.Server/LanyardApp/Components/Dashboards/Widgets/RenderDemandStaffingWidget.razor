@@ -64,7 +64,7 @@
                     {
                         <span class="ds-note">@figures.FlagsUnavailableReason</span>
                     }
-                    else if (figures.FlaggedCells().Take(MaxFlags).ToList() is { Count: > 0 } flagged)
+                    else if (figures.FlaggedCells(MaxFlags) is { Count: > 0 } flagged)
                     {
                         @foreach (InsightsCell cell in flagged)
                         {

@@ -41,7 +41,12 @@
             <li><strong>Clocked hours</strong>: time staff were clocked in, breaks included.</li>
             <li><strong>Rota hours</strong>: published shifts, with breaks taken off.</li>
             <li><strong>@(Look.IsNew ? "Staff hours per game" : "Labour hours per game")</strong>: all clocked time, including setting up, divided by games.</li>
-            <li><strong>Games per staff hour</strong>: the other way round. Higher means busier for the staff on.</li>
+            <li><strong>Games per staff hour</strong>: the other way round. Higher means busier for the staff on.
+                @if (!Look.IsNew)
+                {
+                    <span>The <em>Typical hour</em> under it leaves out hours with a party on.</span>
+                }
+            </li>
         </ul>
         @if (Look.IsNew)
         {
