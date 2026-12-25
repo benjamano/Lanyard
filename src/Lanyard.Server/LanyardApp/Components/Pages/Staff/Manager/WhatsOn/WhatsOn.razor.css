@@ -82,32 +82,3 @@
         font-size: 1.1rem;
     }
 }
-
-/* Preview look ------------------------------------------------------------------------------ */
-
-.wo-filterbar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.wo-filterbar ::deep fluent-field {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
-.wo-stepper {
-    display: flex;
-    gap: 6px;
-}
-
-.wo-page ::deep .wo-today-badge {
-    margin-left: 8px;
-    vertical-align: 6px;
-}
-
-html[data-look="new"] .wo-page {
-    gap: 18px;
-    padding: 0;
-}

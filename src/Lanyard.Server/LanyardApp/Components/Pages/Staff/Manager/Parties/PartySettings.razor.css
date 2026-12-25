@@ -82,55 +82,18 @@
     margin-bottom: 0;
 }
 
-/* Preview look ------------------------------------------------------------------------------ */
+/* New look ----------------------------------------------------------------------------------- */
 
-html[data-look="new"] .party-settings {
-    padding: 0;
-    gap: 20px;
-}
-
-html[data-look="new"] .party-settings ::deep .ly-page-header { margin-bottom: 4px; }
-
-.party-settings-filterbar { display: flex; }
-
-.party-settings-filterbar ::deep fluent-field { margin: 0; }
-
-html[data-look="new"] .settings-card {
+.ps-section {
+    display: flex;
+    flex-direction: column;
     gap: 16px;
+    max-width: 640px;
     padding: 18px 20px 20px;
-    border-color: var(--ly-border);
+    border: 1px solid var(--ly-border);
     border-radius: var(--ly-r-lg);
     background: var(--ly-surface);
 }
 
-html[data-look="new"] .settings-card h2 {
-    font-size: var(--ly-text-md);
-    line-height: 1.45;
-    letter-spacing: -0.01em;
-    color: var(--ly-text);
-}
-
-html[data-look="new"] .settings-intro {
-    font-size: var(--ly-text-sm);
-    color: var(--ly-text-3);
-}
-
-html[data-look="new"] .settings-example {
-    align-items: center;
-    padding: 10px 12px;
-    border-radius: var(--ly-r-md);
-    background: var(--ly-surface-sunken);
-    font-size: var(--ly-text-sm);
-    color: var(--ly-text-2);
-}
-
-/* The location picker keeps its width on a wide screen and fills the row on a phone. */
-.location-select {
-    display: grid;
-    flex: 0 1 280px;
-    min-width: 0;
-}
-
-@media (max-width: 767.98px) {
-    .location-select { flex-basis: 100%; }
-}
+.ps-section h2 { margin: 0; font-size: 16px; font-weight: 620; }
+.ps-example { margin: 0; color: var(--ly-text-2); }

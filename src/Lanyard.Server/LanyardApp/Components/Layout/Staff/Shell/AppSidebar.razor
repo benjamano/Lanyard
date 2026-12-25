@@ -410,11 +410,6 @@
         {
             List<NavItem> management = [];
 
-            if (Has(CompanyFeature.Parties))
-            {
-                management.Add(new("What's on", "/manage/whats-on", "calendar-days", Keywords: "today bookings"));
-            }
-
             if (Has(CompanyFeature.OperationsAlerts))
             {
                 management.Add(new("Operations alerts", "/manage/alerts", "bell", NavLinkMatch.All, Count: _openAlerts,
@@ -456,7 +451,7 @@
             {
                 List<NavItem> parties =
                 [
-                    new("Parties", "/manage/parties", "party-popper", NavLinkMatch.All, Keywords: "bookings"),
+                    new("Parties", "/manage/parties", "party-popper", NavLinkMatch.All, Keywords: "bookings what's on today diary"),
                     new("Book a party", "/manage/parties/new", "party-popper"),
                     new("Printouts", "/manage/parties/printouts", "party-popper", Keywords: "print cards")
                 ];

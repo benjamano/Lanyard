@@ -1,0 +1,107 @@
+@* The week: rooms down, days across. On a phone, a list of the seven days. Both are drawn from the
+   same range, and the CSS shows one. *@
+
+<table class="pw">
+    <thead>
+        <tr>
+            <td></td>
+            @foreach (WhatsOnDay day in Days)
+            {
+                <th scope="col" class="@(day.Date == Today ? "is-today" : null)">
+                    <a href="@DayHref(day.Date)"><b>@day.Date.Day</b> @day.Date.ToString("ddd", RotaFormat.Uk)</a>
+                    <span>@Count(day)</span>
+                </th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @foreach ((string name, bool loose, Func<WhatsOnItem, bool> belongs) in Rows)
+        {
+            <tr class="@(loose ? "is-loose" : null)">
+                <th scope="row">@name</th>
+                @foreach (WhatsOnDay day in Days)
+                {
+                    <td>
+                        @foreach (WhatsOnItem item in day.Items.Where(belongs))
+                        {
+                            @Entry(item)
+                        }
+                    </td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>
+
+<div class="pw-phone">
+    @foreach (WhatsOnDay day in Days)
+    {
+        <section>
+            <a class="pw-day @(day.Date == Today ? "is-today" : null)" href="@DayHref(day.Date)" aria-label="@day.Date.ToString("dddd d MMMM", RotaFormat.Uk)">
+                <b>@day.Date.Day</b><span>@day.Date.ToString("ddd", RotaFormat.Uk)</span>
+            </a>
+            <div>
+                <p>@(day.Totals.Items == 0 ? "No parties" : $"{Count(day)}, {WhatsOnFormat.Plural(day.Totals.Children, "guest", "guests")}")</p>
+                <div class="pw-items">
+                    @foreach (WhatsOnItem item in day.Items)
+                    {
+                        @Entry(item)
+                    }
+                </div>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<WhatsOnDay> Days { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<string> Rooms { get; set; } = [];
+    [Parameter, EditorRequired] public DateOnly Today { get; set; }
+    [Parameter, EditorRequired] public Func<DateOnly, string> DayHref { get; set; } = default!;
+
+    private IEnumerable<(string Name, bool Loose, Func<WhatsOnItem, bool> Belongs)> Rows
+    {
+        get
+        {
+            List<WhatsOnItem> all = [.. Days.SelectMany(x => x.Items)];
+            List<string> named = PartyDiaryLayout.AllRooms(Rooms, all);
+
+            if (named.Count == 0 || all.Any(IsUnplaced))
+            {
+                yield return (named.Count == 0 ? "Parties" : "No room", named.Count > 0, IsUnplaced);
+            }
+
+            foreach (string room in named)
+            {
+                yield return (room, false, x => PartyDiaryLayout.IsIn(room, x));
+            }
+
+            if (all.Any(IsRoomlessHire))
+            {
+                yield return ("Private hire", false, IsRoomlessHire);
+            }
+        }
+    }
+
+    private static bool IsUnplaced(WhatsOnItem item) => PartyRooms.Normalise(item.Room) is null && !item.CountsGuests;
+
+    private static bool IsRoomlessHire(WhatsOnItem item) => PartyRooms.Normalise(item.Room) is null && item.CountsGuests;
+
+    private static string Count(WhatsOnDay day) => day.Totals.Items == 0 ? "No parties" : WhatsOnFormat.Plural(day.Totals.Items, "party", "parties");
+
+    private RenderFragment Entry(WhatsOnItem item) => __builder =>
+    {
+        <a class="pw-item @(item.IsProvisional ? "is-provisional" : null) @(item.IsCancelled ? "is-cancelled" : null)" href="@item.Href" @key="item.Id">
+            <time>@RotaFormat.LocalTime(item.StartUtc)</time> <span>@(item.ShortTitle ?? item.Title)</span>
+            @if (item.IsProvisional || item.IsCancelled)
+            {
+                <span class="ly-sr-only">, @(item.IsCancelled ? "cancelled" : "provisional")</span>
+            }
+            @if (item.AllergyNotes is not null)
+            {
+                <LyIcon Name="triangle-exclamation-point" Size="12" Class="pw-warning" />
+                <span class="ly-sr-only">, allergies</span>
+            }
+        </a>
+    };
+}

@@ -178,6 +178,27 @@ namespace Lanyard.Infrastructure.Models
         public string? UpdatedByUserId { get; set; }
     }
 
+    // One room (or set of tables) parties are held in at a location, in the order the diary shows them
+    // as columns. PartyBooking.Room stays free text and is matched to Name through PartyRooms, so a
+    // party can still be somewhere that isn't on the list.
+    public class PartyRoom
+    {
+        public Guid Id { get; set; }
+
+        public required int LocationId { get; set; }
+        public Location? Location { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public int SortOrder { get; set; }
+
+        public bool IsActive { get; set; } = true;
+
+        public DateTime CreateDate { get; set; }
+        public DateTime? UpdateDate { get; set; }
+        public string? UpdateByUserId { get; set; }
+    }
+
     // One line of a location's party menu. The food sheets are printed from these, so changing an
     // allergen here changes the next sheet printed - nothing is copied onto bookings.
     public class PartyMenuItem

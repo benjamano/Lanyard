@@ -1,0 +1,57 @@
+@* The location's rooms as buttons, each saying whether it's free at the party's time. A room that's
+   taken can still be chosen: two parties do sometimes share one. *@
+
+<div class="pr" role="group" aria-label="Room">
+    @foreach (string room in Shown)
+    {
+        PartyDiaryLayout.Availability state = PartyDiaryLayout.ForRoom(room, StartUtc, EndUtc, Items, Except);
+        bool chosen = !_typing && Value is not null && PartyRooms.Matches(room, Value);
+
+        <button type="button" aria-pressed="@(chosen ? "true" : "false")" disabled="@Disabled" class="@(state.IsFree ? null : "is-taken")"
+                @onclick="@(() => ChooseAsync(room))">
+            <b>@room</b>
+            <span>@state.Text</span>
+        </button>
+    }
+    <button type="button" aria-pressed="@(!_typing && PartyRooms.Normalise(Value) is null ? "true" : "false")" disabled="@Disabled"
+            @onclick="@(() => ChooseAsync(null))"><b>@NoneLabel</b></button>
+    @if (AllowOther)
+    {
+        <button type="button" aria-pressed="@(_typing ? "true" : "false")" disabled="@Disabled" @onclick="@(() => _typing = true)"><b>Other</b></button>
+    }
+</div>
+
+@if (_typing)
+{
+    <div class="pr-other">
+        <LyTextField Label="Room or table" Value="@Value" ValueChanged="@(v => ValueChanged.InvokeAsync(PartyRooms.Normalise(v)))" maxlength="@PartyRooms.MaxLength" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> Rooms { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<WhatsOnItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public DateTime StartUtc { get; set; }
+    [Parameter, EditorRequired] public DateTime EndUtc { get; set; }
+    [Parameter] public Guid? Except { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string NoneLabel { get; set; } = "No room yet";
+
+    /// <summary>Offer typing a room that isn't on the list.</summary>
+    [Parameter] public bool AllowOther { get; set; }
+
+    private bool _typing;
+
+    // A room typed on this booking keeps its button until another is chosen.
+    private IEnumerable<string> Shown => PartyRooms.Normalise(Value) is string own && !_typing && !Rooms.Any(x => PartyRooms.Matches(x, own))
+        ? Rooms.Append(own)
+        : Rooms;
+
+    private async Task ChooseAsync(string? room)
+    {
+        _typing = false;
+        await ValueChanged.InvokeAsync(room);
+    }
+}

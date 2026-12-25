@@ -1,0 +1,14 @@
+.ps { margin: 0; padding: 0; list-style: none; }
+
+.ps li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 48px;
+    padding: 8px 0;
+}
+
+.ps li + li { border-top: 1px solid var(--ly-border-subtle); }
+.ps b { display: block; font-weight: 580; }
+.ps-main span { color: var(--ly-text-3); }

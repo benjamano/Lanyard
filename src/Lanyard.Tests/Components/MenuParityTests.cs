@@ -42,6 +42,9 @@ public partial class MenuParityTests
         // The Set-up pages themselves: lists of pages the classic menu shows one by one.
         current.ExceptWith(["/manage/rota/set-up", "/manage/people/set-up"]);
 
+        // Part of Parties in the new look, where its address goes to the same day in the diary.
+        classic.Remove("/manage/whats-on");
+
         Assert.IsTrue(classic.Count > 40, "The classic menu's links weren't found; has NavMenu.razor changed shape?");
         CollectionAssert.AreEquivalent(classic.Order().ToList(), current.Order().ToList(),
             $"Only in the classic menu: {string.Join(", ", classic.Except(current))}. Only in the new one: {string.Join(", ", current.Except(classic))}.");

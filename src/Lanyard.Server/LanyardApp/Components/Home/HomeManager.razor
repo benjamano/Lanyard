@@ -280,7 +280,7 @@ else
 
             return [.. new (string Href, string Icon)[]
             {
-                ("/manage/rota", "calendar"), ("/manage/parties/new", "party-popper"), ("/manage/whats-on", "calendar-days"),
+                ("/manage/rota", "calendar"), ("/manage/parties/new", "party-popper"), ("/manage/parties", "calendar-days"),
                 ("/manage/rota/timesheets", "clock"), ("/manage/checklists/today", "list-checks"), ("/manage/users", "users"),
                 ("/manage/training", "graduation-cap"), ("/manage/announcements", "megaphone")
             }.Where(x => menu.ContainsKey(x.Href)).Take(6).Select(x => new HomeShortcuts.Shortcut(menu[x.Href], x.Href, x.Icon))];

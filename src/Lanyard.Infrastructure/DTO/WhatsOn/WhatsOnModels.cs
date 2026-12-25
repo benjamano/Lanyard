@@ -22,6 +22,9 @@ public record WhatsOnItem
     // "Ava, turning 7" / "Private hire · Sam Jones".
     public required string Title { get; init; }
 
+    // "Ava, 7" / "Sam Jones", where there isn't room for the title.
+    public string? ShortTitle { get; init; }
+
     // "Play + Laser" / "Laser tag + Play".
     public string? Subtitle { get; init; }
 
@@ -38,6 +41,10 @@ public record WhatsOnItem
 
     // True for a private hire, where Children counts guests of any age.
     public bool CountsGuests { get; init; }
+
+    // The play area and the laser tag are both hired out and no one room was given, so nothing else
+    // can be booked alongside it.
+    public bool TakesWholeVenue { get; init; }
 
     public string? Room { get; init; }
     public string? HostName { get; init; }
