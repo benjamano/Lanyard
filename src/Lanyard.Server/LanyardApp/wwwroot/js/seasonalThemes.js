@@ -867,12 +867,13 @@ function setOffFireworks() {
         const wide = rect.width >= WIDE;
         const from = host && wide ? rect.width * 0.5 : 0;
         const highest = radius * 0.8;
+        const street = sky.parentElement.querySelector(".season-street")?.getBoundingClientRect().height ?? 0;
         const shifts = host ? [...host.querySelectorAll(".hs-bar")].map((bar) => bar.getBoundingClientRect()) : [];
 
         for (let i = 0; i < 20; i++) {
             const x = from + radius + Math.random() * (rect.width - from - radius * 2);
             const isOverTown = !host || x > rect.width - (wide ? 470 : 205) - radius;
-            const clearance = !host ? rect.height * 0.6 : isOverTown ? (wide ? 118 : 62) : (wide ? 80 : 39);
+            const clearance = !host ? rect.height * 0.6 : street + (isOverTown ? (wide ? 80 : 46) : radius + 4);
             const lowest = Math.max(highest, rect.height - clearance);
             // Every other try as low as it can go: on a phone that strip is often all that's clear.
             const y = i % 2 ? lowest : highest + Math.random() * (lowest - highest);

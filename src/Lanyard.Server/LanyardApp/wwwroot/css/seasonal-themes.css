@@ -228,10 +228,11 @@ body[data-theme="dark"] .season-ground { --season-cap: #cfd3dc; }
 }
 
 /* New Year. */
-/* A tablet has the small town and the hours, so the street keeps its height and the town stands on it. */
+/* The day board on a tablet has the small town and the hours, so the street keeps its height and the
+   town stands on it. */
 @container (min-width: 640px) and (max-width: 1039.98px) {
-    .season-scene--town .season-street { height: 38px; }
-    .season-scene--town .season-trees { bottom: 22px; }
+    .hb-band:not(.hb-band--solo) .season-street { height: 38px; }
+    .hb-band:not(.hb-band--solo) .season-scene--town .season-trees { bottom: 22px; }
 }
 
 .season-lit { fill: var(--season-lit); }
