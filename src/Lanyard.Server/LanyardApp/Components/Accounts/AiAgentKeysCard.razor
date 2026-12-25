@@ -1,0 +1,140 @@
+@using System.Globalization
+@using Lanyard.App.Components.Dialogs
+@using Lanyard.Application.Services.Agents
+
+@inject IAgentAccessKeyService _agentAccessKeyService
+
+@* The person's own AI agent keys. The "Add a key" button is the page's, beside the section's name. *@
+
+@if (keys is null)
+{
+    <div class="agent-keys-empty">
+        <LyLoading Shape="LySkeletonShape.Rows" Count="2">
+            <FluentSpinner />
+        </LyLoading>
+    </div>
+}
+else if (loadError is not null)
+{
+    <div class="agent-keys-empty" role="alert">@loadError</div>
+}
+else if (keys.Count == 0)
+{
+    <div class="agent-keys-empty">No keys yet</div>
+}
+else
+{
+    <ul class="agent-keys" data-ly-flow>
+        @foreach (AgentAccessKeySummary key in keys)
+        {
+            <li @key="key.Id" class="agent-key">
+                <div class="agent-key-main">
+                    <div class="agent-key-title">
+                        <span class="agent-key-name">@key.Name</span>
+                        @if (Look.IsNew)
+                        {
+                            <LyBadge Tone="@(key.IsReadOnly ? LyTone.Neutral : LyTone.Warning)">@AccessLabel(key.IsReadOnly)</LyBadge>
+                        }
+                        else
+                        {
+                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(key.IsReadOnly ? BadgeColor.Subtle : BadgeColor.Warning)">@AccessLabel(key.IsReadOnly)</FluentBadge>
+                        }
+                    </div>
+                    <div class="agent-key-meta">
+                        <span>@key.LocationName</span> · <span>@LastUsed(key.LastUsedUtc)</span> · <span>Expires @Day(key.ExpiresUtc)</span>
+                    </div>
+                </div>
+                @if (Look.IsNew)
+                {
+                    <LyButton Size="LySize.Small" Disabled="@busy" AriaLabel="@($"Remove {key.Name}")" OnClick="@(() => RemoveAsync(key))">Remove</LyButton>
+                }
+                else
+                {
+                    <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@busy" aria-label="@($"Remove {key.Name}")" OnClick="@(() => RemoveAsync(key))">Remove</FluentButton>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private static readonly CultureInfo Uk = CultureInfo.GetCultureInfo("en-GB");
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private List<AgentAccessKeySummary>? keys;
+    private string? loadError;
+    private bool busy;
+
+    public static string AccessLabel(bool isReadOnly) => isReadOnly ? "Read only" : "Can make changes";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    public async Task AddAsync()
+    {
+        await _dialogService.ShowDialogAsync<AddAgentKeyDialog>(options =>
+        {
+            options.Header.Title = "Add a key";
+            options.Width = "480px";
+            options.Modal = true;
+        });
+
+        // Whichever way it was closed: the key exists as soon as the dialog shows it.
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        Result<List<AgentAccessKeySummary>> result = await _agentAccessKeyService.GetMyKeysAsync();
+
+        loadError = result.IsSuccess ? null : "Couldn't load your keys. Try reloading the page.";
+        keys = result.Data ?? [];
+    }
+
+    private async Task RemoveAsync(AgentAccessKeySummary key)
+    {
+        DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = "Remove key";
+            options.Width = "420px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Remove {key.Name}? Anything using this key stops working straight away.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Remove");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
+        });
+
+        if (confirm.Cancelled || confirm.Value is not true)
+        {
+            return;
+        }
+
+        busy = true;
+
+        try
+        {
+            Result<bool> result = await _agentAccessKeyService.RevokeMyKeyAsync(key.Id);
+
+            if (result.IsSuccess)
+            {
+                _toastService.ShowSuccess($"Removed {key.Name}.");
+            }
+            else
+            {
+                _toastService.ShowError($"Couldn't remove the key: {result.Error}");
+            }
+
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string Day(DateTime utc) => RotaTime.ToVenueLocal(utc).ToString("d MMM yyyy", Uk);
+
+    private static string LastUsed(DateTime? utc) => utc is not DateTime used
+        ? "Never used"
+        : RotaTime.LocalDate(used) == RotaTime.LocalDate(DateTime.UtcNow) ? "Last used today" : $"Last used {Day(used)}";
+}
