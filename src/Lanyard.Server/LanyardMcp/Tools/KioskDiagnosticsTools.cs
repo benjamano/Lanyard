@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Lanyard.Application.Services.Authentication;
+using System.Security.Claims;
 using Lanyard.Application.Services.Clients;
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.Enum;
@@ -24,19 +24,19 @@ public record SelfTestRun(Guid Id, string StartedAt, string? RunBy, string Statu
 [McpServerToolType]
 [Authorize(Roles = "Admin")]
 public class KioskDiagnosticsTools(
-    IClientDiagnosticsService diagnostics, IKioskSelfTestService selfTest, ISecurityService security, AgentKiosks kiosks)
+    IClientDiagnosticsService diagnostics, IKioskSelfTestService selfTest, AgentKiosks kiosks)
 {
     [McpServerTool(Name = "lanyard_kiosks_log", Title = "Read a kiosk's log", Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("The latest lines of a kiosk's log, oldest first. It must be connected, unless you only want the copy fetched last.")]
     public async Task<KioskLog> LogAsync(
-        Guid kioskId,
+        Guid kioskId, ClaimsPrincipal user,
         [Description("Give the copy someone fetched a short while ago instead of asking the kiosk again.")] bool lastFetched = false)
     {
         await kiosks.RequireAsync(kioskId);
 
         ClientLogTailCapture capture = lastFetched
             ? AgentCaller.Unwrap(await diagnostics.GetLatestLogTailAsync(kioskId)) ?? throw new McpException("Nobody has fetched the log lately.")
-            : AgentCaller.Unwrap(await diagnostics.RequestLogTailAsync(kioskId, await RequestedByAsync()));
+            : AgentCaller.Unwrap(await diagnostics.RequestLogTailAsync(kioskId, RequestedBy(user)));
 
         return new KioskLog(kioskId, AgentKiosks.Local(capture.ReceivedAtUtc), capture.RequestedBy, capture.LogTail.ClientVersion, capture.LogTail.Truncated,
             [.. capture.LogTail.Lines.Select(x => new KioskLogLine(RotaTime.ToVenueLocal(x.TimestampUtc).ToString("yyyy-MM-dd HH:mm:ss"), x.Level, x.Category, x.Message))]);
@@ -45,14 +45,14 @@ public class KioskDiagnosticsTools(
     [McpServerTool(Name = "lanyard_kiosks_screenshots", Title = "See a kiosk's screens", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Pictures of what a kiosk's screens show right now. It must be connected, unless you only want the pictures taken last.")]
     public async Task<IEnumerable<ContentBlock>> ScreenshotsAsync(
-        Guid kioskId,
+        Guid kioskId, ClaimsPrincipal user,
         [Description("Give the pictures someone took a short while ago instead of asking the kiosk again.")] bool lastTaken = false)
     {
         await kiosks.RequireAsync(kioskId);
 
         ClientScreenshotCapture capture = lastTaken
             ? AgentCaller.Unwrap(await diagnostics.GetLatestScreenshotsAsync(kioskId)) ?? throw new McpException("Nobody has taken any pictures lately.")
-            : AgentCaller.Unwrap(await diagnostics.RequestScreenshotsAsync(kioskId, await RequestedByAsync()));
+            : AgentCaller.Unwrap(await diagnostics.RequestScreenshotsAsync(kioskId, RequestedBy(user)));
 
         List<ContentBlock> content = [new TextContentBlock { Text = $"Taken {AgentKiosks.Local(capture.ReceivedAtUtc)} for {capture.RequestedBy}. {capture.Screens.Count} on screen." }];
 
@@ -92,7 +92,7 @@ public class KioskDiagnosticsTools(
         return [.. AgentCaller.Unwrap(await selfTest.GetHistoryAsync(kioskId, Math.Clamp(take, 1, 50))).Select(Describe)];
     }
 
-    private async Task<string> RequestedByAsync() => await security.GetCurrentUserName() ?? "An Admin";
+    private static string RequestedBy(ClaimsPrincipal user) => user.Identity?.Name ?? "An Admin";
 
     private static SelfTestRun Describe(KioskSelfTestRunView x) => new(
         x.Id, AgentKiosks.Local(x.RequestedAtUtc), x.RequestedByName, x.Status.ToString(), x.Error, x.ClientVersion, x.FlashRequested,

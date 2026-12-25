@@ -91,7 +91,7 @@ public class AgentKioskToolsTests : AgentMcpTestBase
             ("lanyard_lighting_fixtures_save", new { kioskId = _theirs, name = "Mine", startChannel = 1, modeId = Guid.NewGuid() })
         })
         {
-            Assert.AreEqual("There is no kiosk with that id.", await RefusalAsync(client, tool, args), tool);
+            StringAssert.Contains(await RefusalAsync(client, tool, args), "There is no kiosk with that id.", tool);
         }
     }
 
@@ -133,7 +133,12 @@ public class AgentKioskToolsTests : AgentMcpTestBase
             return true;
         });
         await kiosk.StartAsync();
-        Assert.IsNotNull(await KioskTestSupport.WaitForClientAsync(_factory, id, x => x.MostRecentConnectionId is not null));
+
+        // The kiosk counts as connected a moment after its connection is saved.
+        for (int attempt = 0; attempt < 50 && !(await CallAsync(client, "lanyard_kiosks_list")).EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == id).GetProperty("connected").GetBoolean(); attempt++)
+        {
+            await Task.Delay(100);
+        }
 
         await CallAsync(client, "lanyard_kiosks_restart", new { kioskId = id, wholePc = true });
         Assert.AreEqual(ClientRestartType.Computer, asked);

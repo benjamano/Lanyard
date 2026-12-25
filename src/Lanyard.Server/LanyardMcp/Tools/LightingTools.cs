@@ -132,7 +132,16 @@ public class LightingTools(IDmxDeskService desk, IDmxSceneService scenes, IDmxFi
 
         AgentCaller.Unwrap(sceneId is Guid id ? await desk.StopSceneAsync(kioskId, id) : await desk.StopAllScenesAsync(kioskId));
 
-        return await GetAsync(kioskId);
+        LightingDesk now = await GetAsync(kioskId);
+
+        // A scene finishes a moment after it's told to stop, so give it one before saying what's running.
+        for (int attempt = 0; attempt < 20 && now.Scenes.Any(x => x.Running && (sceneId is null || x.Id == sceneId)); attempt++)
+        {
+            await Task.Delay(50);
+            now = await GetAsync(kioskId);
+        }
+
+        return now;
     }
 
     [McpServerTool(Name = "lanyard_lighting_scenes_get", Title = "Get a lighting scene", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]

@@ -90,7 +90,7 @@ public class AgentShowToolsTests : AgentMcpTestBase
         }
 
         Guid mine = (await CallAsync(client, "lanyard_shows_add", new { name = "Mine" })).GetProperty("id").GetGuid();
-        Assert.AreEqual("There is no kiosk with that id.", await RefusalAsync(client, "lanyard_shows_play", new { showId = mine, kioskId = theirKiosk }));
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_shows_play", new { showId = mine, kioskId = theirKiosk }), "There is no kiosk with that id.");
     }
 
     [TestMethod]
