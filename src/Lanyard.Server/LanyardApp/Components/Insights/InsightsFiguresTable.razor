@@ -1,0 +1,107 @@
+@using Lanyard.Infrastructure.DTO.Insights
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@* Every total for the period beside the one before. A row nobody at this venue can use is left out:
+   no laser rows without laser games, no party rows without Parties, no staff rows without the rota. *@
+
+<LyCard Title="Figures">
+    <table class="figures">
+        <thead>
+            <tr>
+                <th scope="col"><span class="ly-sr-only">Figure</span></th>
+                <th scope="col">@InsightsDisplay.Period(Report.Summary.From, Report.Summary.To)</th>
+                @if (HasPrevious)
+                {
+                    <th scope="col" class="is-before">@InsightsDisplay.Period(Report.Comparison.PreviousFrom, Report.Comparison.PreviousTo)</th>
+                    <th scope="col">Change</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (Row row in Rows)
+            {
+                <tr class="@(row.IsPart ? "is-part" : null)">
+                    <th scope="row">@row.Label</th>
+                    <td class="is-now">@Text(row.Now, row.IsRate)</td>
+                    @if (HasPrevious)
+                    {
+                        <td class="is-before">@Text(row.Before, row.IsRate)</td>
+                        <td>@ChangeText(row)</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</LyCard>
+
+@code {
+    private sealed record Row(string Label, decimal? Now, decimal? Before, bool IsPart = false, bool IsRate = false);
+
+    [Parameter, EditorRequired]
+    public InsightsReport Report { get; set; } = default!;
+
+    [Parameter]
+    public bool StaffingEnabled { get; set; } = true;
+
+    private bool HasPrevious => Report.Comparison.Verdict != InsightsVerdict.NoHistory;
+
+    private IEnumerable<Row> Rows
+    {
+        get
+        {
+            InsightsTotals now = Report.Summary.Figures.Totals, before = Report.Previous.Totals;
+            bool hasGames = Report.Comparison.Measure == InsightsMeasure.Games;
+
+            if (hasGames)
+            {
+                yield return new("Laser games", now.Games, before.Games);
+
+                if (Report.Summary.HasPartyData)
+                {
+                    yield return new("Walk-in", now.WalkInGames, before.WalkInGames, IsPart: true);
+                    yield return new("Party", now.PartyGames, before.PartyGames, IsPart: true);
+                }
+
+                yield return new("Players", now.Players, before.Players);
+            }
+
+            if (Report.Summary.HasPartyData)
+            {
+                yield return new("Parties", now.Parties, before.Parties);
+                yield return new("Party children, as booked", now.ExpectedChildren, before.ExpectedChildren);
+            }
+
+            if (StaffingEnabled)
+            {
+                yield return new("Clocked hours, breaks included", now.ClockedHours, before.ClockedHours);
+                yield return new("Rota hours, breaks taken off", now.RotaHours, before.RotaHours);
+
+                if (hasGames)
+                {
+                    yield return new("Games per staff hour", now.GamesPerStaffHour, before.GamesPerStaffHour, IsRate: true);
+                    yield return new("Staff hours per game", now.LabourHoursPerGame, before.LabourHoursPerGame, IsRate: true);
+                }
+            }
+
+            yield return new("Days open", OpenDays(Report.Summary.Figures), OpenDays(Report.Previous));
+        }
+    }
+
+    private static int OpenDays(InsightsFigures figures) => figures.Days.Count(x => x.OpenHours > 0);
+
+    private static decimal Rounded(decimal value, bool isRate) => Math.Round(value, isRate ? 1 : 0);
+
+    private static string Text(decimal? value, bool isRate) => value is decimal v ? Rounded(v, isRate).ToString(isRate ? "0.0" : "#,0", RotaFormat.Uk) : "–";
+
+    // Worked out from the rounded figures, so the row adds up as shown.
+    private static string ChangeText(Row row)
+    {
+        if (row.Now is not decimal now || row.Before is not decimal before)
+        {
+            return "–";
+        }
+
+        decimal change = Rounded(now, row.IsRate) - Rounded(before, row.IsRate);
+        return change == 0 ? "Same" : $"{(change > 0 ? "+" : "−")}{Text(Math.Abs(change), row.IsRate)}";
+    }
+}

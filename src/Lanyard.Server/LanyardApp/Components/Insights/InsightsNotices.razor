@@ -1,0 +1,74 @@
+@using Lanyard.Infrastructure.DTO.Insights
+
+@* Things missing from the set-up that change what the figures can show, each with how to fix it. *@
+
+@if (Notices.ToList() is { Count: > 0 } notices)
+{
+    <div class="insights-notices">
+        @foreach ((bool isWarning, RenderFragment text) in notices)
+        {
+            @if (Look.IsNew)
+            {
+                <LyAlert Tone="@(isWarning ? LyTone.Warning : LyTone.Info)">@text</LyAlert>
+            }
+            else
+            {
+                <FluentMessageBar Intent="@(isWarning ? MessageBarIntent.Warning : MessageBarIntent.Info)" AllowDismiss="false">@text</FluentMessageBar>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public InsightsSummary Summary { get; set; } = default!;
+
+    [Parameter]
+    public bool StaffingEnabled { get; set; } = true;
+
+    // Off where the page already says why there are no staffing flags.
+    [Parameter]
+    public bool ShowFlagsReason { get; set; }
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    private IEnumerable<(bool IsWarning, RenderFragment Text)> Notices
+    {
+        get
+        {
+            InsightsFigures figures = Summary.Figures;
+            int spare = Summary.UnassignedKioskCount;
+
+            if (Summary.KioskCount == 0)
+            {
+                yield return (true, @<text>No kiosks are assigned to @Summary.LocationName, so no games can be counted here.@(spare > 0 ? $" {KioskText(spare)} not assigned to any location yet. An Admin can set each kiosk's location in its settings." : null)</text>);
+            }
+            else if (spare > 0)
+            {
+                yield return (false, @<text>@KioskText(spare) not assigned to a location, so games played on @(spare == 1 ? "it" : "them") aren't counted anywhere.</text>);
+            }
+
+            if (!Summary.HasOpeningHours)
+            {
+                yield return (false, @<text>@Summary.LocationName has no opening hours set, so only hours with games or staff count as open. Set them on Admin &gt; Companies &amp; locations.</text>);
+            }
+
+            if (!StaffingEnabled)
+            {
+                yield return (false, @<text>Shift management is switched off for this location, so there are no rota or clocked hours to compare against.</text>);
+            }
+            else if (ShowFlagsReason && !figures.FlagsAvailable && figures.FlagsUnavailableReason is string reason)
+            {
+                yield return (false, @<text>@reason</text>);
+            }
+
+            if (Summary.HasPartyData && figures.Totals.PartiesWithoutLaserTime is int missing and > 0 && (figures.Totals.Games > 0 || ShowFlagsReason))
+            {
+                yield return (false, @<text>@(missing == 1 ? "1 party had" : $"{missing} parties had") no laser tag time, so @(missing == 1 ? "its games count" : "their games count") as walk-ins. Set a laser tag time on each party, or a default in <a href="/manage/parties/settings">Party settings</a> (Laser tag, minutes after arrival).</text>);
+            }
+        }
+    }
+
+    private static string KioskText(int count) => count == 1 ? "1 kiosk is" : $"{count} kiosks are";
+}

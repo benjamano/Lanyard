@@ -1,0 +1,210 @@
+/* --rdb-name is the column of names; every line, the ruler and the hour lines share it. */
+.rdb {
+    --rdb-name: 104px;
+    --rdb-pad: 8px;
+    --rdb-warn: color-mix(in oklab, var(--ly-warning) 85%, var(--ly-text));
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    /* Not hidden: that would make this a scroller, and the hours couldn't stick. */
+    overflow: clip;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.rdb i,
+.rdb em { font-style: normal; }
+
+.rdb button { font-family: inherit; cursor: pointer; }
+.rdb button:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; }
+
+.rdb-line {
+    display: grid;
+    grid-template-columns: var(--rdb-name) minmax(0, 1fr);
+    align-items: center;
+    min-height: 40px;
+    padding-right: var(--rdb-pad);
+}
+
+.rdb-track { position: relative; height: calc(var(--lines, 1) * 40px); }
+
+/* Sticks under the top bar: the content area has 16px of padding at the top. */
+.rdb-ruler {
+    position: sticky;
+    top: -16px;
+    z-index: 3;
+    min-height: 26px;
+    border-bottom: 1px solid var(--ly-border);
+    background: var(--ly-surface);
+}
+
+.rdb-ruler .rdb-track { height: 26px; }
+
+.rdb-ruler .rdb-track span {
+    position: absolute;
+    top: 5px;
+    transform: translateX(-50%);
+    font-size: 12px;
+    font-weight: 560;
+    line-height: 16px;
+    color: var(--ly-text-2);
+}
+
+.rdb-rows { position: relative; isolation: isolate; padding-bottom: 6px; }
+
+.rdb-grid { position: absolute; z-index: -1; inset: 0 var(--rdb-pad) 0 var(--rdb-name); }
+.rdb-grid i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ly-border-subtle); }
+
+.rdb-name { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px 0 10px; }
+
+.rdb-name b {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rdb-name.is-stacked { flex-wrap: wrap; gap: 0 4px; }
+.rdb-name.is-stacked b { flex: 0 0 100%; }
+.rdb-name ::deep .rota-mark { display: inline-flex; flex: none; color: var(--rdb-warn); }
+.rdb-name ::deep .young-worker-chip { margin-left: 0; padding: 0 3px; }
+.is-open .rdb-name b { color: var(--rdb-warn); }
+
+.rdb-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 10px 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ly-text-2);
+}
+
+.rdb-group i { width: 9px; height: 9px; border-radius: 3px; background: var(--theme-colour); }
+.rdb-group em { font-weight: 500; color: var(--ly-text-3); }
+
+.rdb-bar {
+    position: absolute;
+    top: calc(var(--line, 0) * 40px + 3px);
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 34px;
+    overflow: hidden;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--theme-colour) 22%, var(--ly-surface));
+    color: var(--ly-text);
+    font-size: 11.5px;
+    font-weight: 560;
+    letter-spacing: -0.01em;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.rdb-bar span { overflow: hidden; text-overflow: ellipsis; }
+
+.rdb-bar.is-draft { border: 1.5px dashed var(--theme-colour); background: var(--ly-surface); }
+.rdb-bar.is-changed { border: 1.5px dashed var(--theme-colour); }
+
+.rdb-bar.is-removed {
+    background: repeating-linear-gradient(135deg, var(--ly-surface) 0 4px, var(--ly-border) 4px 6px);
+    color: var(--ly-text-2);
+    text-decoration: line-through;
+    cursor: default;
+}
+
+.rdb-bar--open {
+    border: 1.5px solid var(--ly-warning);
+    background: color-mix(in oklab, var(--ly-warning) 14%, var(--ly-surface));
+}
+
+.rdb-bar--open.is-dashed { border-style: dashed; }
+
+.rdb-more {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 44px;
+    padding: 0 10px;
+    border: 0;
+    border-top: 1px solid var(--ly-border);
+    background: none;
+    color: var(--ly-text-2);
+    font-size: 13px;
+    font-weight: 560;
+    list-style: none;
+    cursor: pointer;
+}
+
+.rdb-more:first-child { border-top: 0; }
+
+.rdb-rest { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+
+.rdb-rest span {
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 10px;
+    border-radius: 6px;
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-2);
+    font-size: 12px;
+    line-height: 32px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rdb-rest button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ly-text-2);
+    font-size: 12px;
+}
+
+/* On a computer: full names with the week's hours, and shorter lines. */
+.rdb.is-wide { --rdb-name: 232px; --rdb-pad: 16px; }
+.is-wide .rdb-line { min-height: 36px; }
+.is-wide .rdb-track { height: calc(var(--lines, 1) * 36px); }
+.is-wide .rdb-ruler,
+.is-wide .rdb-ruler .rdb-track { height: 34px; min-height: 34px; }
+.is-wide .rdb-ruler .rdb-track span { top: 9px; }
+.rdb-ruler small { font-size: inherit; }
+.is-wide .rdb-on { padding-left: 16px; font-size: 13px; font-weight: 600; }
+.is-wide .rdb-name { padding: 0 12px 0 16px; }
+.is-wide .rdb-name.is-stacked { flex-wrap: nowrap; }
+.is-wide .rdb-name.is-stacked b { flex: 0 1 auto; }
+.is-wide .rdb-name ::deep small { flex: none; margin-left: auto; font-size: 12px; color: var(--ly-text-3); }
+.is-wide .rdb-group { padding: 10px 16px 2px; }
+.is-wide .rdb-bar { top: calc(var(--line, 0) * 36px + 4px); height: 28px; font-size: 12.5px; }
+.is-wide .rdb-bar:not(:disabled):hover { filter: brightness(0.97); }
+.rdb-bar em { margin-left: 6px; color: var(--rdb-warn); }
+.is-wide .rdb-more { padding: 0 16px; }
+.is-wide .rdb-rest { justify-content: flex-start; }
+.is-wide .rdb-rest span { line-height: 28px; }
+.is-wide .rdb-rest button { height: 32px; }
+.is-wide .rdb-rest button:hover { background: var(--ly-hover); color: var(--ly-text); }
+
+/* The content area's padding at the top is 24px from here. */
+@media (min-width: 1200px) {
+    .rdb-ruler { top: -24px; }
+}
+
+@media (max-width: 999.98px) {
+    .rdb.is-wide { --rdb-name: 190px; }
+    .is-wide .rdb-ruler small { display: none; }
+}
+
+.is-wide ::deep .rwn summary { padding: 0 16px; }
+.is-wide ::deep .rwn ul { padding: 0 16px 12px; }

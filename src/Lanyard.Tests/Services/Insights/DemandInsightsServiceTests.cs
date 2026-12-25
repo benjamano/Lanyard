@@ -574,4 +574,133 @@ public class DemandInsightsServiceTests
         string csv = Encoding.UTF8.GetString(result.Data!.Content).TrimStart('\uFEFF');
         Assert.AreEqual(string.Join(',', InsightsExportBuilder.Header), csv.Split("\r\n")[0]);
     }
+
+    // ---- Closed days, and the period before ----
+
+    private static async Task CloseAsync(Fixture f, Location location, DateOnly from, DateOnly to,
+        RotaHolidayKind kind = RotaHolidayKind.Closed, bool isActive = true)
+    {
+        await using ApplicationDbContext ctx = new(f.Options);
+        ctx.RotaHolidays.Add(new RotaHoliday
+        {
+            Id = Guid.NewGuid(), CompanyId = location.CompanyId, LocationId = location.Id, Name = "Refit",
+            Kind = kind, StartDate = from, EndDate = to, IsActive = isActive
+        });
+        await ctx.SaveChangesAsync();
+    }
+
+    private static async Task OpenEveryDayAsync(Fixture f, Location location)
+    {
+        await using ApplicationDbContext ctx = new(f.Options);
+        ctx.LocationOpeningHours.AddRange(Enum.GetValues<DayOfWeek>().Select(d => new LocationOpeningHours
+        {
+            LocationId = location.Id, DayOfWeek = d, OpensAt = new TimeOnly(10, 0), ClosesAt = new TimeOnly(18, 0), IsActive = true
+        }));
+        await ctx.SaveChangesAsync();
+    }
+
+    [TestMethod]
+    public async Task GetSummary_LeavesThisLocationsClosedDaysOutOfItsHours()
+    {
+        Fixture f = await SeedAsync();
+        await OpenEveryDayAsync(f, f.Ipswich);
+        await CloseAsync(f, f.Ipswich, Monday.AddDays(1), Monday.AddDays(2));
+        await CloseAsync(f, f.Ipswich, Monday.AddDays(3), Monday.AddDays(3), RotaHolidayKind.BankHoliday);
+        await CloseAsync(f, f.Ipswich, Monday.AddDays(4), Monday.AddDays(4), isActive: false);
+        await CloseAsync(f, f.Wisbech, Monday, Monday);
+
+        Result<InsightsSummary> result = await ServiceFor(f).GetSummaryAsync(AdminScope(f), Week);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        CollectionAssert.AreEqual(new[] { 8, 0, 0, 8, 8, 8, 8 }, result.Data!.Figures.Days.Select(x => x.OpenHours).ToArray());
+    }
+
+    [TestMethod]
+    public async Task GetReport_ComparesWithTheSameDaysBefore_AndMatchesTheSummary()
+    {
+        Fixture f = await SeedAsync();
+        await OpenEveryDayAsync(f, f.Ipswich);
+        await AddGameAsync(f, f.IpswichKiosk, Local(Monday.AddDays(-20), 13));
+
+        for (int day = -7; day < 7; day++)
+        {
+            for (int game = 0; game < (day < 0 ? 6 : 12); game++)
+            {
+                await AddGameAsync(f, f.IpswichKiosk, Local(Monday.AddDays(day), 13, 10 + game));
+            }
+        }
+
+        // Closed on the Wednesday of the week before, so neither Wednesday counts.
+        await CloseAsync(f, f.Ipswich, Monday.AddDays(-5), Monday.AddDays(-5));
+
+        Result<InsightsReport> result = await ServiceFor(f).GetReportAsync(AdminScope(f), Week);
+        InsightsSummary summary = (await ServiceFor(f).GetSummaryAsync(AdminScope(f), Week)).Data!;
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        InsightsComparison comparison = result.Data!.Comparison;
+        Assert.AreEqual(InsightsVerdict.More, comparison.Verdict);
+        Assert.AreEqual(72, comparison.Now);
+        Assert.AreEqual(36, comparison.Before);
+        Assert.AreEqual(Monday.AddDays(-7), comparison.PreviousFrom);
+        CollectionAssert.AreEqual(new[] { Monday.AddDays(-5) }, comparison.ClosedDays);
+        Assert.AreEqual(summary.Figures.Totals, result.Data.Summary.Figures.Totals);
+        Assert.AreEqual(84, summary.Figures.Totals.Games);
+        Assert.AreEqual(42, result.Data.Previous.Totals.Games);
+    }
+
+    [TestMethod]
+    public async Task GetReport_HasNoHistory_WhenTheKioskStartedAfterThePeriodBefore()
+    {
+        Fixture f = await SeedAsync();
+        await OpenEveryDayAsync(f, f.Ipswich);
+        await AddGameAsync(f, f.IpswichKiosk, Local(Monday.AddDays(-3), 13));
+        // Neither another location's games nor another company's say anything about this one.
+        await AddGameAsync(f, f.WisbechKiosk, Local(Monday.AddDays(-60), 13));
+        await AddGameAsync(f, f.OtherCompanyKiosk, Local(Monday.AddDays(-60), 13), companyId: f.OtherCompany.Id);
+
+        InsightsReport report = (await ServiceFor(f).GetReportAsync(AdminScope(f), Week)).Data!;
+
+        Assert.AreEqual(InsightsVerdict.NoHistory, report.Comparison.Verdict);
+        Assert.AreEqual(Monday.AddDays(-3), report.Comparison.RecordedSince);
+    }
+
+    [TestMethod]
+    public async Task GetReport_ComparesParties_WhereThereIsNoLaserTag()
+    {
+        Fixture f = await SeedAsync();
+        await AddPartyAsync(f, f.Ipswich, Local(Monday.AddDays(-30), 12), Local(Monday.AddDays(-30), 14));
+        await AddPartyAsync(f, f.Ipswich, Local(Monday.AddDays(-6), 12), Local(Monday.AddDays(-6), 14));
+        await AddPartyAsync(f, f.Ipswich, Local(Monday, 12), Local(Monday, 14));
+        await AddPartyAsync(f, f.Ipswich, Local(Monday, 15), Local(Monday, 17));
+
+        InsightsReport report = (await ServiceFor(f).GetReportAsync(AdminScope(f), Week)).Data!;
+
+        Assert.AreEqual(InsightsMeasure.Parties, report.Comparison.Measure);
+        Assert.AreEqual(InsightsVerdict.TooFew, report.Comparison.Verdict);
+        Assert.AreEqual((2, 1), (report.Comparison.Now, report.Comparison.Before));
+    }
+
+    [TestMethod]
+    public async Task GetReport_LeavesTodayOut()
+    {
+        Fixture f = await SeedAsync();
+        await OpenEveryDayAsync(f, f.Ipswich);
+        await AddGameAsync(f, f.IpswichKiosk, Local(Monday.AddDays(-60), 13));
+        DateOnly today = Monday.AddDays(11);
+
+        InsightsReport report = (await ServiceFor(f).GetReportAsync(AdminScope(f), new InsightsQuery(null, today.AddDays(-6), today))).Data!;
+
+        Assert.AreEqual(today, report.Comparison.UnfinishedDay);
+    }
+
+    [TestMethod]
+    public async Task GetReport_RefusesWhoeverTheSummaryRefuses()
+    {
+        Fixture f = await SeedAsync();
+
+        Result<InsightsReport> result = await ServiceFor(f, new TestTenant(null, isSystem: true)).GetReportAsync(AdminScope(f), Week);
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.IsNull(result.Data);
+    }
 }

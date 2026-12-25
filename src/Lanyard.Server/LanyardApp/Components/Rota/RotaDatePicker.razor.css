@@ -1,0 +1,25 @@
+.rdp { color: var(--ly-text); font-variant-numeric: tabular-nums; }
+
+.rdp-head { display: flex; align-items: center; gap: 4px; }
+.rdp-head b { padding: 0 4px; font-size: 15px; font-weight: 600; }
+.rdp-today { margin-left: auto; }
+
+.rdp-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 6px; text-align: center; }
+.rdp-days small { font-size: 12px; color: var(--ly-text-3); }
+
+.rdp-days button {
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.rdp-days .is-out { color: var(--ly-text-3); }
+.rdp-days .is-shown { background: var(--ly-accent-soft); }
+.rdp-days .is-today { font-weight: 700; color: var(--ly-accent-text); }
+.rdp-days .is-chosen { border-radius: var(--ly-r-md); background: var(--ly-accent); color: var(--ly-on-accent); }
+.rdp-days button:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; }

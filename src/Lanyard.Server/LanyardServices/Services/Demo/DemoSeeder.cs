@@ -336,7 +336,8 @@ public sealed partial class DemoSeeder(DbContextOptions<ApplicationDbContext> op
 
         List<(Shift Shift, bool Worked)> worked = [];
 
-        const int historyDays = 28;
+        // Nine weeks, so Insights always has four whole weeks and the four before them to compare.
+        const int historyDays = 63;
 
         for (int day = -historyDays; day < 21; day++)
         {
@@ -885,14 +886,14 @@ public sealed partial class DemoSeeder(DbContextOptions<ApplicationDbContext> op
         ctx.AutomationRules.Add(rule);
     }
 
-    // A month of laser tag games in the arena during opening hours, for the Hall of Fame widget and
+    // Two months of laser tag games in the arena during opening hours, for the Hall of Fame widget and
     // the Insights page: quiet weekday mornings, busier after school, and busiest on weekend
     // afternoons, with Saturday afternoon deliberately busier than the rota allows for.
     private void SeedGameResults(ApplicationDbContext ctx, Client arena, Random random)
     {
         DateOnly today = RotaTime.Today(Now);
 
-        for (int day = 0; day < 30; day++)
+        for (int day = 0; day <= 58; day++)
         {
             DateOnly date = today.AddDays(-day);
             bool weekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
@@ -916,6 +917,13 @@ public sealed partial class DemoSeeder(DbContextOptions<ApplicationDbContext> op
                     (false, < 20) => 4,
                     _ => 1
                 };
+
+                // Weekday afternoons and evenings have picked up since, for Insights to show.
+                if (day > 28 && !weekend && hour >= 12)
+                {
+                    busy--;
+                }
+
                 int games = Math.Max(0, busy + random.Next(-1, 2));
 
                 for (int g = 0; g < games; g++)
