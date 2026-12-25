@@ -1,7 +1,8 @@
-// Seasonal decorations for the staff app (Christmas snow and greenery, Halloween pumpkins).
+// Seasonal decorations for the staff app (Christmas snow and greenery, New Year fireworks, Halloween
+// pumpkins).
 // MainLayout imports this module and calls apply(season) whenever the resolved season changes;
-// "none" tears everything down. Nothing here takes clicks except the holly and the robin, and nothing is
-// announced to screen readers (aria-hidden). The stylesheet is only fetched the first time a
+// "none" tears everything down. Nothing here takes clicks except the holly, the robin and the party
+// popper, and nothing is announced to screen readers (aria-hidden). The stylesheet is only fetched the first time a
 // season is actually shown, so the rest of the year costs one tiny module and nothing else.
 
 const STYLESHEET_ID = "lanyard-season-css";
@@ -10,7 +11,7 @@ const ROOT_ID = "lanyard-season";
 let current = "none";
 let teardown = null;
 
-// The new look's snow layer this was built on. Blazor draws it, so it can be swapped for a new one
+// The new look's layer of small things this was built on. Blazor draws it, so it can be swapped for a new one
 // (a tab whose connection was dropped and resumed), and the decorations then need building again.
 let builtOn = null;
 
@@ -46,13 +47,13 @@ function createRoot() {
 export function apply(season) {
     season = (season || "none").toLowerCase();
 
-    const back = document.querySelector(".season-back");
+    const over = document.querySelector(".season-over");
 
-    if (season === current && back === builtOn) {
+    if (season === current && over === builtOn) {
         return;
     }
 
-    builtOn = back;
+    builtOn = over;
 
     teardown?.();
     teardown = null;
@@ -78,8 +79,8 @@ export function apply(season) {
 // --- Christmas ---------------------------------------------------------------------------------
 
 // The classic look has falling snow over the page and nothing else, so reduced motion leaves it
-// plain. The new look has decorations drawn by the page itself (ChristmasPage.razor and
-// ChristmasScene.razor), and the snow falls behind them.
+// plain. The new look has decorations drawn by the page itself (SeasonPage.razor and
+// SeasonScene.razor), and the snow falls behind them.
 function buildChristmas(root, animate) {
     const back = document.querySelector(".season-back");
 
@@ -91,7 +92,7 @@ function buildChristmas(root, animate) {
         const stops = [keepPlaced(root, animate)];
 
         if (animate) {
-            stops.push(buildSnow(back), snowFromTicks(root));
+            stops.push(buildSnow(back), burstFromTicks(root, snowPiece));
         }
 
         return () => stops.forEach((stop) => stop());
@@ -117,17 +118,42 @@ function whenStyled(build) {
     };
 }
 
-// Finds the holly, the robin and the forest their places, and finds them again whenever the page
+const CARDS = ".ly-card, .run-card, .fluent-card, .home-badge";
+const CONTROLS = "a, button, input, select, textarea, label, img, svg, canvas, video, iframe, [role='button'], "
+    // Their real controls are out of sight in shadow DOM.
+    + "fluent-button, fluent-text-input, fluent-textarea, fluent-number-input, fluent-dropdown, fluent-combobox, fluent-switch, fluent-checkbox, fluent-radio, fluent-slider";
+
+const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+// Text or a control under this spot? Only looks inside elements that reach it, so it stays cheap on
+// a page with thousands of them.
+function isTaken(element, spot) {
+    for (const node of element.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) {
+            if (node.data.trim()) {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                if ([...range.getClientRects()].some((rect) => overlaps(rect, spot))) return true;
+            }
+        } else if (node.nodeType === Node.ELEMENT_NODE && !node.matches(".season-over, .season-ground, .season-scene, link, script, style")) {
+            const rect = node.getBoundingClientRect();
+            const empty = rect.width === 0 && rect.height === 0;
+
+            if (!empty && !overlaps(rect, spot)) continue;
+            if (!empty && node.matches(CONTROLS) && !node.matches(CARDS)) return true;
+            if (isTaken(node, spot)) return true;
+        }
+    }
+
+    return false;
+}
+
+// Finds the holly or the popper, the robin and the forest or the town their places, and finds them again whenever the page
 // changes. Nothing is ever put over text or a control: if there's no clear spot, it isn't shown.
 function keepPlaced(root, animate) {
     const GAP = 40;
-    const CARDS = ".ly-card, .run-card, .fluent-card, .home-badge";
     // Asks that come and go above the page, and aren't part of it.
     const PROMPTS = ".feedback-prompt, .install-prompt";
-    const CONTROLS = "a, button, input, select, textarea, label, img, svg, canvas, video, iframe, [role='button'], "
-        // Their real controls are out of sight in shadow DOM.
-        + "fluent-button, fluent-text-input, fluent-textarea, fluent-number-input, fluent-dropdown, fluent-combobox, fluent-switch, fluent-checkbox, fluent-radio, fluent-slider";
-
     let area = null;
     let frame = 0;
     let timer = 0;
@@ -135,31 +161,6 @@ function keepPlaced(root, animate) {
     let perch = null;
     let perchPath = "";
     let flight = null;
-
-    const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-
-    // Text or a control under this spot? Only looks inside elements that reach it, so it stays
-    // cheap on a page with thousands of them.
-    function isTaken(element, spot) {
-        for (const node of element.childNodes) {
-            if (node.nodeType === Node.TEXT_NODE) {
-                if (node.data.trim()) {
-                    const range = document.createRange();
-                    range.selectNodeContents(node);
-                    if ([...range.getClientRects()].some((rect) => overlaps(rect, spot))) return true;
-                }
-            } else if (node.nodeType === Node.ELEMENT_NODE && !node.matches(".season-over, .season-ground, .season-scene, link, script, style")) {
-                const rect = node.getBoundingClientRect();
-                const empty = rect.width === 0 && rect.height === 0;
-
-                if (!empty && !overlaps(rect, spot)) continue;
-                if (!empty && node.matches(CONTROLS) && !node.matches(CARDS)) return true;
-                if (isTaken(node, spot)) return true;
-            }
-        }
-
-        return false;
-    }
 
     function cards() {
         const limit = area.getBoundingClientRect().top - area.scrollTop + area.clientHeight * 1.5;
@@ -302,11 +303,15 @@ function keepPlaced(root, animate) {
 
     const resizes = new ResizeObserver(later);
     const changes = new MutationObserver((records) => {
-        if (records.some((record) => !record.target.closest?.(".season-back"))) later();
+        // Words that change where they are only matter over Home's picture.
+        if (records.some(({ type, target }) => type === "characterData"
+            ? target.parentElement?.closest(".has-scene")
+            : !target.closest?.(".season-back, .season-sky"))) later();
     });
 
     function place() {
         frame = 0;
+        dimBehindText();
         lastRun = performance.now();
 
         const current = document.querySelector(".ly-shell:not(.ly-shell--bare) .ly-content");
@@ -330,8 +335,9 @@ function keepPlaced(root, animate) {
 
         const origin = over.getBoundingClientRect();
         const found = cards();
-        const hollyCard = placeHolly(over.querySelector(".season-holly"), origin, found);
-        placeRobin(over.querySelector(".season-robin"), origin, found, hollyCard);
+        const hollyCard = placeHolly(over.querySelector(".season-holly, .season-popper"), origin, found);
+        const robin = over.querySelector(".season-robin");
+        if (robin) placeRobin(robin, origin, found, hollyCard);
     }
 
     // Before the next paint, so nothing is seen out of place, but no more than ten times a second
@@ -396,9 +402,11 @@ function keepPlaced(root, animate) {
     function onClick(event) {
         const robin = event.target.closest?.(".season-robin");
         const holly = event.target.closest?.(".season-holly");
+        const popper = event.target.closest?.(".season-popper");
 
         if (robin) flyAway(robin);
         if (holly) shakeHolly(holly, root);
+        if (popper) pop(popper, root);
     }
 
     // Every few seconds the robin does one small thing. Set off from here rather than looped in the
@@ -422,10 +430,10 @@ function keepPlaced(root, animate) {
 
     if (animate) {
         document.addEventListener("click", onClick);
-        restless = window.setTimeout(fidget, 1500);
+        if (current === "christmas") restless = window.setTimeout(fidget, 1500);
     }
 
-    changes.observe(document.querySelector(".ly-shell"), { childList: true, subtree: true });
+    changes.observe(document.querySelector(".ly-shell"), { childList: true, characterData: true, subtree: true });
     place();
 
     return () => {
@@ -545,14 +553,29 @@ function createPiece(puff, size) {
     return piece;
 }
 
-// Ticking a job off a checklist knocks a little snow off the box.
-function snowFromTicks(root) {
-    // The snowflake is six of Lanyard's own marks, as in SeasonalArt.cs.
-    const arm = '<path d="M22 8H40L84 94H66Z"/><path d="M46 56L55 74L44 94H26Z"/>';
-    const flake = `<svg viewBox="-100 -100 200 200" focusable="false">${[0, 60, 120, 180, 240, 300]
-        .map((turn) => `<g transform="rotate(${turn}) translate(0 10) rotate(15.6) scale(.92) translate(-31 -8)">${arm}</g>`)
-        .join("")}</svg>`;
+// What comes off a ticked box: six snowflakes and a little snow at Christmas, paper at New Year. The
+// snowflake is six of Lanyard's own marks, as in SeasonalArt.cs.
+const ARM = '<path d="M22 8H40L84 94H66Z"/><path d="M46 56L55 74L44 94H26Z"/>';
+const FLAKE_SVG = `<svg viewBox="-100 -100 200 200" focusable="false">${[0, 60, 120, 180, 240, 300]
+    .map((turn) => `<g transform="rotate(${turn}) translate(0 10) rotate(15.6) scale(.92) translate(-31 -8)">${ARM}</g>`)
+    .join("")}</svg>`;
 
+function snowPiece(puff, i) {
+    const piece = createPiece(puff, i < 6 ? 13 : 3 + Math.random() * 2.5);
+    if (i < 6) piece.innerHTML = FLAKE_SVG;
+    else piece.style.background = "currentColor";
+    return piece;
+}
+
+function paperPiece(puff, i) {
+    const piece = createPiece(puff, 5);
+    piece.className = `season-paper season-paper--${i % 4}`;
+    if (i % 3 === 0) piece.style.height = "11px";
+    return piece;
+}
+
+// Ticking a job off a checklist knocks a little of the season off the box.
+function burstFromTicks(root, makePiece) {
     function onChange(event) {
         const box = event.target;
 
@@ -565,18 +588,15 @@ function snowFromTicks(root) {
         const flying = [];
 
         for (let i = 0; i < 18; i++) {
-            const isFlake = i < 6;
-            const angle = (isFlake ? i * 60 - 82 : Math.random() * 360) * Math.PI / 180;
-            const distance = isFlake ? 46 : 26 + Math.random() * 34;
-            const size = isFlake ? 13 : 3 + Math.random() * 2.5;
-            const drop = isFlake ? 30 : 44;
+            const isEven = i < 6;
+            const angle = (isEven ? i * 60 - 82 : Math.random() * 360) * Math.PI / 180;
+            const distance = isEven ? 46 : 26 + Math.random() * 34;
+            const drop = isEven ? 30 : 44;
             const spin = Math.random() * 90 - 45;
             const x = Math.cos(angle) * distance;
             const y = Math.sin(angle) * distance;
 
-            const piece = createPiece(puff, size);
-            if (isFlake) piece.innerHTML = flake;
-            else piece.style.background = "currentColor";
+            const piece = makePiece(puff, i);
 
             // Out fast, then falling: the same curve all the way, sampled.
             const steps = [0, 0.1, 0.2, 0.35, 0.55, 0.75, 1].map((t) => {
@@ -701,6 +721,256 @@ function buildSnow(root) {
     };
 }
 
+// --- New Year ----------------------------------------------------------------------------------
+
+// The new look only: the classic one is left as it is.
+function buildNewYear(root, animate) {
+    if (!document.querySelector(".season-over")) {
+        return null;
+    }
+
+    return whenStyled(() => {
+        const stops = [keepPlaced(root, animate), keepClocks()];
+
+        if (animate) {
+            stops.push(burstFromTicks(root, paperPiece), setOffFireworks());
+        }
+
+        return () => stops.forEach((stop) => stop());
+    });
+}
+
+// Clicked, the popper kicks back and throws paper up and away from the card it's on.
+function pop(popper, root) {
+    if (popper.getAnimations().length) return;
+
+    popper.animate({ rotate: ["0deg", "-14deg", "4deg", "0deg"], scale: ["1", "0.94", "1.04", "1"] }, { duration: 460, easing: "ease-out" });
+
+    const rect = popper.getBoundingClientRect();
+    const puff = createPuff(root, rect.left + rect.width * 0.55, rect.top + rect.height * 0.35);
+    const flying = [];
+
+    for (let i = 0; i < 24; i++) {
+        const piece = paperPiece(puff, i);
+        const angle = (-100 + Math.random() * 85) * Math.PI / 180;
+        const distance = 60 + Math.random() * 100;
+        const spin = Math.random() * 720 - 360;
+
+        const steps = Array.from({ length: 13 }, (_, k) => {
+            const t = k / 12;
+            const out = 1 - Math.pow(1 - t, 3);
+            const flutter = Math.sin(t * 7 + i) * 5 * t;
+            return {
+                offset: t,
+                transform: `translate(${Math.cos(angle) * distance * out + flutter}px, ${Math.sin(angle) * distance * out + 130 * t * t}px) rotate(${spin * t}deg)`,
+                opacity: t > 0.7 ? (1 - t) / 0.3 : 1,
+            };
+        });
+
+        flying.push(piece.animate(steps, { duration: 1500 + Math.random() * 500, fill: "both" }).finished);
+    }
+
+    Promise.allSettled(flying).then(() => puff.remove());
+}
+
+// A lit window or the clock's face behind text would make it harder to read, so it goes dark.
+function dimBehindText() {
+    for (const scene of document.querySelectorAll(".season-scene")) {
+        for (const light of scene.querySelectorAll(".season-lit")) {
+            const rect = light.getBoundingClientRect();
+            const near = { left: rect.left - 2, right: rect.right + 2, top: rect.top - 2, bottom: rect.bottom + 2 };
+            (light.closest(".season-clock") ?? light).classList.toggle("is-behind", rect.width > 0 && isTaken(scene.parentElement, near));
+        }
+    }
+}
+
+// The church clocks tell the time at the venue. Set each minute, and again when one is drawn.
+function keepClocks() {
+    const format = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "numeric", minute: "numeric", hourCycle: "h23" });
+    let timer = 0;
+
+    function set() {
+        const parts = Object.fromEntries(format.formatToParts(new Date()).map((part) => [part.type, Number(part.value)]));
+        const turn = (hand, degrees) => document.querySelectorAll(hand).forEach((element) => {
+            const value = `rotate(${degrees} 0 -85)`;
+            if (element.getAttribute("transform") !== value) element.setAttribute("transform", value);
+        });
+
+        turn(".season-hour", (parts.hour % 12) * 30 + parts.minute / 2);
+        turn(".season-minute", parts.minute * 6);
+    }
+
+    function tick() {
+        window.clearTimeout(timer);
+        if (document.hidden) return;
+        set();
+        timer = window.setTimeout(tick, 60000 - Date.now() % 60000 + 50);
+    }
+
+    const changes = new MutationObserver((records) => {
+        if (records.some((record) => [...record.addedNodes].some((node) => node.querySelector?.(".season-clock")))) set();
+    });
+
+    changes.observe(document.querySelector(".ly-shell"), { childList: true, subtree: true });
+    document.addEventListener("visibilitychange", tick);
+    tick();
+
+    return () => {
+        window.clearTimeout(timer);
+        changes.disconnect();
+        document.removeEventListener("visibilitychange", tick);
+    };
+}
+
+// Sixteen rays, long and short in turn, with a spark at the tip of each long one.
+const FIREWORK_SVG = `<svg viewBox="-100 -100 200 200" focusable="false">${Array.from({ length: 16 }, (_, i) => {
+    const long = i % 2 === 0;
+    return `<g transform="rotate(${i * 22.5})"><path d="M0 -28L3.7 ${long ? -76 : -53}A3.7 3.7 0 0 1 -3.7 ${long ? -76 : -53}Z"/>${long ? '<circle cy="-94" r="4.3"/>' : ""}</g>`;
+}).join("")}</svg>`;
+
+let strike = null;
+
+// Called by MainLayout as the new year starts: a few in a row, still one after the other.
+export function strikeMidnight() {
+    strike?.();
+}
+
+// Fireworks behind the town on Home and at the end of a page. For people with photosensitive
+// epilepsy each one is small, opens over most of a second, fades slowly and never flashes, and no
+// more than one goes up a second however fast someone clicks. Only a piece's transform and opacity
+// change, so the phone's graphics chip does the work, and nothing runs while the tab is hidden or
+// the town is out of sight.
+function setOffFireworks() {
+    const SHORTEST_GAP = 1000;
+    // Where seasonal-themes.css swaps the small town for the full one.
+    const WIDE = 1040;
+    const timers = new Set();
+    let next = 0;
+    let last = -SHORTEST_GAP;
+    let count = 0;
+    let turn = 0;
+
+    function wait(action, delay) {
+        const timer = window.setTimeout(() => {
+            timers.delete(timer);
+            action();
+        }, delay);
+        timers.add(timer);
+        return timer;
+    }
+
+    // Clear sky: above the roofs, or lower down beside them, with nothing written there and no one's
+    // shift drawn across it. The town's sizes are as in seasonal-themes.css.
+    function findSpot(sky, radius) {
+        const rect = sky.getBoundingClientRect();
+        const host = sky.closest(".season-scene")?.parentElement;
+        const wide = rect.width >= WIDE;
+        const from = host && wide ? rect.width * 0.5 : 0;
+        const highest = radius * 0.8;
+        const street = sky.parentElement.querySelector(".season-street")?.getBoundingClientRect().height ?? 0;
+        const shifts = host ? [...host.querySelectorAll(".hs-bar")].map((bar) => bar.getBoundingClientRect()) : [];
+
+        for (let i = 0; i < 20; i++) {
+            const x = from + radius + Math.random() * (rect.width - from - radius * 2);
+            const isOverTown = !host || x > rect.width - (wide ? 470 : 205) - radius;
+            const clearance = !host ? rect.height * 0.6 : street + (isOverTown ? (wide ? 80 : 46) : radius + 4);
+            const lowest = Math.max(highest, rect.height - clearance);
+            // Every other try as low as it can go: on a phone that strip is often all that's clear.
+            const y = i % 2 ? lowest : highest + Math.random() * (lowest - highest);
+            const spot = { left: rect.left + x - radius, right: rect.left + x + radius, top: rect.top + y - radius, bottom: rect.top + y + radius };
+
+            if (!host || (!shifts.some((shift) => overlaps(shift, spot)) && !isTaken(host, spot))) return { x, y };
+        }
+
+        return null;
+    }
+
+    // Whether one went up: not if the sky is out of sight or full, or the last was a moment ago.
+    function launch(sky) {
+        const now = performance.now();
+        const rect = sky.getBoundingClientRect();
+        const view = sky.closest(".ly-content")?.getBoundingClientRect();
+
+        if (document.hidden || now - last < SHORTEST_GAP || !rect.width || !view || rect.bottom < view.top || rect.top > view.bottom) return false;
+
+        const radius = sky.closest(".season-ground") ? 30 : rect.width >= WIDE ? 36 : 23;
+        const spot = findSpot(sky, radius);
+
+        if (!spot) return false;
+
+        last = now;
+
+        const rocket = document.createElement("span");
+        rocket.className = "season-rocket";
+        rocket.style.left = `${spot.x}px`;
+        rocket.style.top = `${spot.y}px`;
+        sky.appendChild(rocket);
+
+        const burst = document.createElement("span");
+        burst.className = `season-firework${++count % 3 === 0 ? " season-firework--gold" : ""}`;
+        burst.style.cssText = `left:${spot.x - radius}px;top:${spot.y - radius}px;width:${radius * 2}px;height:${radius * 2}px`;
+        burst.innerHTML = FIREWORK_SVG;
+        sky.appendChild(burst);
+
+        const rise = 1000;
+        const climb = rocket.animate(
+            [{ transform: `translateY(${rect.height - spot.y}px)`, opacity: 0.9 }, { transform: "none", opacity: 0.5 }],
+            { duration: rise, easing: "cubic-bezier(.2,.6,.4,1)", fill: "both" });
+        const opening = burst.animate(
+            [
+                { transform: "scale(0.08)", opacity: 0, easing: "cubic-bezier(.1,.7,.3,1)" },
+                { transform: "scale(0.82)", opacity: 0.9, offset: 0.24 },
+                { transform: "scale(0.94)", opacity: 0.85, offset: 0.55 },
+                { transform: "scale(1)", opacity: 0 },
+            ],
+            { duration: 3600, delay: rise, fill: "both" });
+
+        climb.finished.then(() => rocket.remove(), () => rocket.remove());
+        opening.finished.then(() => burst.remove(), () => burst.remove());
+        return true;
+    }
+
+    // The greeting and the end of the page take turns. If one can't have it, the other does.
+    function launchNext() {
+        const all = [...document.querySelectorAll(".season-sky")];
+        turn++;
+        all.some((_, i) => launch(all[(turn + i) % all.length]));
+    }
+
+    function schedule(delay) {
+        window.clearTimeout(next);
+        timers.delete(next);
+        next = document.hidden ? 0 : wait(() => {
+            launchNext();
+            schedule(7000 + Math.random() * 4000);
+        }, delay);
+    }
+
+    // The picture on Home sends one up when it's clicked anywhere there's nothing to press.
+    function onClick(event) {
+        const host = event.target.closest?.(".has-scene");
+        if (host && !event.target.closest(CONTROLS)) launch(host.querySelector(".season-sky"));
+    }
+
+    const onVisibility = () => schedule(2000);
+
+    strike = () => {
+        for (let i = 0; i < 6; i++) wait(launchNext, i * 1500);
+    };
+
+    document.addEventListener("click", onClick);
+    document.addEventListener("visibilitychange", onVisibility);
+    schedule(1200);
+
+    return () => {
+        strike = null;
+        timers.forEach((timer) => window.clearTimeout(timer));
+        document.removeEventListener("click", onClick);
+        document.removeEventListener("visibilitychange", onVisibility);
+        document.querySelectorAll(".season-sky").forEach((sky) => sky.replaceChildren());
+    };
+}
+
 // --- Halloween ---------------------------------------------------------------------------------
 
 // Original artwork: a squat pumpkin with a carved face. The face is a separate group so CSS can
@@ -765,5 +1035,6 @@ function buildHalloween(root, animate) {
 
 const builders = {
     christmas: buildChristmas,
+    newyear: buildNewYear,
     halloween: buildHalloween,
 };

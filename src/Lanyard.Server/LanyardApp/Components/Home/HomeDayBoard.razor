@@ -10,10 +10,10 @@
 
 @if (IsUpcoming || Board.IsEmpty)
 {
-    <section class="hb-band hb-band--solo @(IsChristmas ? "has-scene" : null)">
-        @if (IsChristmas)
+    <section class="hb-band hb-band--solo @(HasScene ? "has-scene" : null)">
+        @if (HasScene)
         {
-            <Lanyard.App.Components.Seasonal.ChristmasScene />
+            <Lanyard.App.Components.Seasonal.SeasonScene Season="Season" />
         }
         @Head(showTime: true)
     </section>
@@ -27,12 +27,12 @@
     }
 
     <section class="hb @(IsUpcoming ? "is-upcoming" : null)" aria-label="@(IsUpcoming ? UpcomingTitle : "Today")">
-        <div class="hb-band @(IsChristmas && !IsUpcoming ? "has-scene" : null)">
+        <div class="hb-band @(HasScene && !IsUpcoming ? "has-scene" : null)">
             @if (!IsUpcoming)
             {
-                @if (IsChristmas)
+                @if (HasScene)
                 {
-                    <Lanyard.App.Components.Seasonal.ChristmasScene />
+                    <Lanyard.App.Components.Seasonal.SeasonScene Season="Season" />
                 }
                 @Head(showTime: !ShowsNow)
             }
@@ -427,7 +427,9 @@
     [Parameter, EditorRequired] public string DateText { get; set; } = string.Empty;
     [Parameter] public string? ViewerId { get; set; }
     [Parameter] public HomeRunningGame? Game { get; set; }
-    [Parameter] public bool IsChristmas { get; set; }
+    [Parameter] public SeasonalTheme Season { get; set; }
+
+    private bool HasScene => Lanyard.App.Components.Seasonal.SeasonPage.IsDrawnFor(Season);
 
     // Stands in for the location's name, where it can be changed.
     [Parameter] public RenderFragment? LocationPicker { get; set; }

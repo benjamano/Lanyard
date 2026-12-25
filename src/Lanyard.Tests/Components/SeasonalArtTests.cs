@@ -4,7 +4,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.Components;
 
-// The Christmas drawings are put together from strings, so nothing else would notice a broken one.
+// The Christmas and New Year drawings are put together from strings, so nothing else would notice a broken one.
 [TestClass]
 public class SeasonalArtTests
 {
@@ -20,7 +20,13 @@ public class SeasonalArtTests
             (nameof(SeasonalArt.MenuTreesBare), SeasonalArt.MenuTreesBare.Value),
             (nameof(SeasonalArt.Forest), SeasonalArt.Forest.Value),
             (nameof(SeasonalArt.Robin), SeasonalArt.Robin.Value),
-            (nameof(SeasonalArt.Holly), SeasonalArt.Holly.Value)
+            (nameof(SeasonalArt.Holly), SeasonalArt.Holly.Value),
+            (nameof(NewYearArt.HeroTown), NewYearArt.HeroTown.Value),
+            (nameof(NewYearArt.Street), NewYearArt.Street.Value),
+            (nameof(NewYearArt.MenuTown), NewYearArt.MenuTown.Value),
+            (nameof(NewYearArt.MenuTownDark), NewYearArt.MenuTownDark.Value),
+            (nameof(NewYearArt.Town), NewYearArt.Town.Value),
+            (nameof(NewYearArt.Popper), NewYearArt.Popper.Value)
         ];
 
         foreach ((string name, string svg) in drawings)
@@ -40,6 +46,26 @@ public class SeasonalArtTests
 
         Assert.IsTrue(SeasonalArt.MenuTrees.Value.Contains(snowOnATree, StringComparison.Ordinal));
         Assert.IsFalse(SeasonalArt.MenuTreesBare.Value.Contains(snowOnATree, StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void MenuTownDark_HasNothingLit()
+    {
+        Assert.IsTrue(NewYearArt.MenuTown.Value.Contains("season-lit", StringComparison.Ordinal));
+        Assert.IsFalse(NewYearArt.MenuTownDark.Value.Contains("season-lit", StringComparison.Ordinal));
+    }
+
+    // The hours are written along the bottom of the day board, over the lowest 38 of its 190 units.
+    [TestMethod]
+    public void HeroTown_HasNoWindowBehindTheHours()
+    {
+        double[] windows = XElement.Parse($"<svg>{NewYearArt.HeroTown.Value}</svg>").Descendants("rect")
+            .Select(x => double.Parse(x.Attribute("y")!.Value, System.Globalization.CultureInfo.InvariantCulture)
+                + double.Parse(x.Attribute("height")!.Value, System.Globalization.CultureInfo.InvariantCulture))
+            .ToArray();
+
+        Assert.AreNotEqual(0, windows.Length);
+        Assert.IsTrue(windows.All(bottom => bottom < 190 - 38), "A window reaches down behind the hours.");
     }
 
     // js/seasonalThemes.js finds these by class to move them, and fails without them.

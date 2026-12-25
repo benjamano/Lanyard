@@ -53,7 +53,7 @@
 }
 else
 {
-    @if (IsChristmas)
+    @if (HasScene)
     {
         @* The same stylesheet js/seasonalThemes.js loads, under the same id. Here so the decorations
            arrive drawn with the page. *@
@@ -66,9 +66,9 @@ else
         <div class="ly-sidebar-scrim" @onclick="CloseDrawerAsync" aria-hidden="true"></div>
 
         <div class="ly-main" inert="@_drawerOpen">
-            @if (IsChristmas)
+            @if (HasScene)
             {
-                <ChristmasPage Place="ChristmasPage.Where.Back" />
+                <SeasonPage Season="_season" Place="SeasonPage.Where.Back" />
             }
             <AppTopbar OnMenu="ToggleMenuAsync" OnSearch="OpenPaletteAsync" OnThemeChanged="SyncThemeAsync" ShowFeedback="!_isDemoSession" ShowFeedbackButton="@(IsLanyardApp == false)" />
 
@@ -92,9 +92,9 @@ else
             }
 
             <main class="ly-content" id="main-content" tabindex="-1">
-                @if (IsChristmas)
+                @if (HasScene)
                 {
-                    <ChristmasPage Place="ChristmasPage.Where.Over" />
+                    <SeasonPage Season="_season" Place="SeasonPage.Where.Over" />
                 }
                 <AutoLogoutManager />
                 <DeviceSync />
@@ -110,9 +110,9 @@ else
                     }
                 }
                 @PageBody
-                @if (IsChristmas)
+                @if (HasScene)
                 {
-                    <ChristmasPage Place="ChristmasPage.Where.End" />
+                    <SeasonPage Season="_season" Place="SeasonPage.Where.End" />
                 }
             </main>
 
@@ -442,7 +442,7 @@ else
         Shell.Changed += OnShellChanged;
     }
 
-    // Christmas is drawn by the page itself (ChristmasPage, ChristmasScene), so the season has to be
+    // Christmas and New Year are drawn by the page itself (SeasonPage, SeasonScene), so the season has to be
     // known while it's being put together rather than once it's on screen.
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public SeasonalTheme? SeasonAtLoad { get; set; }
@@ -472,7 +472,7 @@ else
 
     private Task OnSeasonalThemeChanged() => InvokeAsync(ApplyBrandingAsync);
 
-    // The season itself only changes on sign-in or a settings save, but leaving the staff app for
+    // The season itself only changes on sign-in, a settings save or at midnight, but leaving the staff app for
     // the login page or the public homepage has to take the decorations away with it.
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
     {
@@ -569,6 +569,7 @@ else
         }
 
         await ApplyBrandingAsync();
+        _ = WatchMidnightAsync(_midnight.Token);
     }
 
     private async Task ApplyBrandingAsync()
@@ -659,7 +660,7 @@ else
 
         SetSeason(await ResolveSeasonAsync(companySeasonSetting));
 
-        // Rendered first: the season's script fills in what ChristmasPage has put on the page.
+        // Rendered first: the season's script fills in what SeasonPage has put on the page.
         StateHasChanged();
         await ApplySeasonAsync();
     }
@@ -668,7 +669,7 @@ else
 
     private SeasonalTheme _season = SeasonalTheme.None;
 
-    private bool IsChristmas => _season == SeasonalTheme.Christmas;
+    private bool HasScene => SeasonPage.IsDrawnFor(_season);
 
     private void SetSeason(SeasonalTheme season)
     {
@@ -705,8 +706,8 @@ else
     {
         // Login and 2FA (both under /login) stay plain. The public homepage is signed-out only, and a
         // signed-out visitor always resolves to None; kiosk/terminal pages never use this layout.
-        // The phone app's welcome screens have no shell for Christmas to be drawn in.
-        SeasonalTheme season = IsLoginPage || (IsWelcomePage && IsChristmas) ? SeasonalTheme.None : _season;
+        // The phone app's welcome screens have no shell for a season to be drawn in.
+        SeasonalTheme season = IsLoginPage || (IsWelcomePage && HasScene) ? SeasonalTheme.None : _season;
 
         string name = season.ToString().ToLowerInvariant();
 
@@ -731,10 +732,55 @@ else
         catch { }
     }
 
+    private readonly CancellationTokenSource _midnight = new();
+
+    // A page left open overnight changes season at midnight, venue time, and sees the New Year in.
+    private async Task WatchMidnightAsync(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                DateTime now = DateTime.UtcNow;
+                DateTime midnight = RotaTime.StartOfDayUtc(RotaTime.LocalDate(now).AddDays(1));
+
+                await Task.Delay(midnight - now, token);
+
+                // A timer can go off a moment early.
+                while (DateTime.UtcNow < midnight)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(50), token);
+                }
+
+                await InvokeAsync(() => OnMidnightAsync(midnight));
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task OnMidnightAsync(DateTime midnight)
+    {
+        if (SeasonalThemeService.ResolveForDate(midnight.AddMinutes(-1)) != SeasonalThemeService.ResolveForDate(midnight))
+        {
+            await ApplyBrandingAsync();
+        }
+
+        if (_season == SeasonalTheme.NewYear && RotaTime.LocalDate(midnight) is { Month: 1, Day: 1 } && _seasonModule is not null)
+        {
+            try
+            {
+                await _seasonModule.InvokeVoidAsync("strikeMidnight");
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException) { }
+        }
+    }
+
     private void Recover() => _errorBoundary?.Recover();
 
     public async ValueTask DisposeAsync()
     {
+        _midnight.Cancel();
         AuthenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
         DemoBranding.Changed -= OnDemoBrandingChanged;
         SeasonalThemeState.Changed -= OnSeasonalThemeChanged;

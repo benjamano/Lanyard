@@ -60,10 +60,10 @@
             <p class="hs-date">@DateText</p>
         }
 
-        <section class="hs-box @(IsChristmas ? "has-scene" : null) @(_colleagues.Count > 0 ? "has-people" : null)" aria-labelledby="home-headline">
-            @if (IsChristmas)
+        <section class="hs-box @(HasScene ? "has-scene" : null) @(_colleagues.Count > 0 ? "has-people" : null)" aria-labelledby="home-headline">
+            @if (HasScene)
             {
-                <Lanyard.App.Components.Seasonal.ChristmasScene />
+                <Lanyard.App.Components.Seasonal.SeasonScene Season="Season" />
             }
             @if (_loading)
             {
@@ -206,7 +206,9 @@
     [Parameter, EditorRequired] public string UserName { get; set; } = string.Empty;
     [Parameter, EditorRequired] public DateTime NowUtc { get; set; }
     [Parameter, EditorRequired] public string DateText { get; set; } = string.Empty;
-    [Parameter] public bool IsChristmas { get; set; }
+    [Parameter] public SeasonalTheme Season { get; set; }
+
+    private bool HasScene => Lanyard.App.Components.Seasonal.SeasonPage.IsDrawnFor(Season);
 
     // What fits before "more". A phone has room for fewer; the CSS hides the difference. When people
     // don't fit, the button takes the place of the last one, so it never says "1 more".
@@ -358,7 +360,7 @@
         .ThenBy(x => x.DueDate ?? DateTime.MaxValue)];
 
     internal static string? Due(CourseAssignment assignment) => assignment.DueDate is DateTime due
-        ? $"Due {RotaTime.ToVenueLocal(due).ToString("d MMMM", RotaFormat.Uk)}"
+        ? HomeStaffRules.TrainingDue(due)
         : null;
 
     private static bool IsOverdue(CourseAssignment assignment) => assignment.GetStatus() == CourseAssignmentStatus.Overdue;
