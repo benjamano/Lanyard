@@ -123,6 +123,7 @@
     cursor: pointer;
 }
 
+.pdg-item.is-shared { padding-inline: 5px; }
 .pdg-item > * { flex: none; max-width: 100%; }
 .pdg-item strong { font-size: var(--ly-text-md); font-weight: 640; }
 .pdg-item s { text-decoration: none; }
@@ -144,6 +145,7 @@
 .pdg-people ::deep .ly-icon { margin-left: 3px; vertical-align: -1px; }
 
 .pdg-item:hover { background: color-mix(in oklab, var(--ly-text) 6%, var(--ly-accent-soft-2)); }
+.pdg-item:disabled { cursor: default; }
 .pdg-item.is-over { background: var(--ly-surface-sunken); color: var(--ly-text-3); }
 .pdg-item.is-over :is(.pdg-time, .is-warning) { color: inherit; }
 .pdg-item.is-hire { background: color-mix(in oklab, var(--ly-text) 10%, var(--ly-surface)); }
@@ -187,9 +189,17 @@
 }
 
 /* Too narrow even for the word. */
-@container party (max-width: 44px) {
+@container party (max-width: 54px) {
     .pdg-item .is-warning .pdg-narrow { display: none; }
     .pdg-item .is-warning ::deep .ly-icon { display: block; }
+}
+
+/* Three or more side by side: one line each, cut off rather than broken into letters. */
+@container party (max-width: 34px) {
+    .pdg-item > :is(span, strong) { overflow: hidden; white-space: nowrap; overflow-wrap: normal; }
+    .pdg-item .pdg-time { font-size: 10px; letter-spacing: -0.04em; }
+    .pdg-people ::deep .ly-icon { display: none; }
+    .pdg-item strong { font-size: 12px; }
 }
 
 @media (max-width: 1099.98px) {

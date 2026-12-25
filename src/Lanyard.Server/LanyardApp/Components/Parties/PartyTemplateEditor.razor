@@ -8,15 +8,15 @@
 @* One printout's artwork and boxes. The drawing on the left is the artwork at its real proportions
    with every box on it, so positions can be checked as they're typed; Preview prints the saved
    version with a made-up party. Drawn as SVG so the boxes are placed with attributes, not styles. *@
-<section class="tpl-card @(Look.IsNew ? "tpl-new" : null)">
-    <div class="tpl-heading">
-        <h2>@Title</h2>
-        @* The preview look keeps section blurbs out of the page; these facts are in the Parties help. *@
-        @if (!Look.IsNew)
-        {
+<section class="tpl-card @(Look.IsNew ? "tpl-new" : null)" aria-label="@Title">
+    @* In the new look each printout has a page of its own, whose title says this. *@
+    @if (!Look.IsNew)
+    {
+        <div class="tpl-heading">
+            <h2>@Title</h2>
             <p>@Intro</p>
-        }
-    </div>
+        </div>
+    }
 
     @if (loadError is not null)
     {

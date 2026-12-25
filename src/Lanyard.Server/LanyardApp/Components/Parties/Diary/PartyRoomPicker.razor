@@ -7,10 +7,13 @@
         PartyDiaryLayout.Availability state = PartyDiaryLayout.ForRoom(room, StartUtc, EndUtc, Items, Except);
         bool chosen = !_typing && Value is not null && PartyRooms.Matches(room, Value);
 
-        <button type="button" aria-pressed="@(chosen ? "true" : "false")" disabled="@Disabled" class="@(state.IsFree ? null : "is-taken")"
+        <button type="button" aria-pressed="@(chosen ? "true" : "false")" disabled="@Disabled" class="@(state.IsFree || !ShowAvailability ? null : "is-taken")"
                 @onclick="@(() => ChooseAsync(room))">
             <b>@room</b>
-            <span>@state.Text</span>
+            @if (ShowAvailability)
+            {
+                <span>@state.Text</span>
+            }
         </button>
     }
     <button type="button" aria-pressed="@(!_typing && PartyRooms.Normalise(Value) is null ? "true" : "false")" disabled="@Disabled"
@@ -33,6 +36,9 @@
     [Parameter, EditorRequired] public IReadOnlyList<WhatsOnItem> Items { get; set; } = [];
     [Parameter, EditorRequired] public DateTime StartUtc { get; set; }
     [Parameter, EditorRequired] public DateTime EndUtc { get; set; }
+    /// <summary>Off until there is a date and time to say it about.</summary>
+    [Parameter] public bool ShowAvailability { get; set; } = true;
+
     [Parameter] public Guid? Except { get; set; }
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }

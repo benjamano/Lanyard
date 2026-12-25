@@ -1,0 +1,346 @@
+using System.Globalization;
+using System.Net.Mail;
+using Lanyard.App.Components.WhatsOn;
+using Lanyard.Application.Services.Parties;
+using Lanyard.Application.Services.WhatsOn;
+using Lanyard.Infrastructure.DTO.Scheduling;
+using Lanyard.Infrastructure.DTO.WhatsOn;
+using Lanyard.Infrastructure.Enum;
+using Lanyard.Infrastructure.Models;
+
+namespace Lanyard.App.Components.Parties.Diary;
+
+public record PartyLocationOption(int Id, string Name);
+
+// The parts of a booking's form. Booking a party shows them over three steps; the party's own page
+// opens the ones a card is about.
+[Flags]
+public enum PartyPart
+{
+    None = 0,
+    Kind = 1,
+    When = 2,
+    Room = 4,
+    Type = 8,
+    Child = 16,
+    Guests = 32,
+    Contact = 64,
+    Times = 128,
+    Food = 256,
+    Allergies = 512,
+    Host = 1024,
+    Price = 2048,
+    Notes = 4096
+}
+
+// A booking while it's being filled in, in venue-local dates and times. Holds the rules the form
+// follows (which times move with the arrival, what has to be there before the next step), so they
+// can be tested without rendering.
+public sealed class PartyDraft
+{
+    public static readonly TimeOnly DefaultStart = new(11, 0);
+
+    private readonly PartyBooking? _saved;
+    private string _clean;
+
+    private PartyDraft(PartyBooking? saved)
+    {
+        _saved = saved;
+        _clean = string.Empty;
+    }
+
+    public bool IsNew => _saved is null;
+
+    public int LocationId { get; set; }
+    public PrivateHireKind? HireKind { get; set; }
+    public bool Hire => HireKind is not null;
+
+    public DateOnly? Date { get; set; }
+    public TimeOnly Start { get; private set; } = DefaultStart;
+    public TimeOnly End { get; private set; } = DefaultStart.AddMinutes(120);
+    public TimeOnly? Eat { get; private set; }
+    public TimeOnly? Laser { get; private set; }
+
+    public string? Room { get; set; }
+    public string PartyType { get; set; } = string.Empty;
+    public PartyMenuType Menu { get; set; }
+    public string? HostUserId { get; set; }
+
+    public string ChildName { get; set; } = string.Empty;
+    public int? Turning { get; set; }
+    public int? Children { get; set; }
+    public int? Adults { get; set; }
+
+    public string ContactName { get; set; } = string.Empty;
+    public string ContactPhone { get; set; } = string.Empty;
+    public string? ContactEmail { get; set; }
+
+    public string? Allergies { get; set; }
+    public string? Notes { get; set; }
+
+    public decimal? Price { get; set; }
+    public decimal? Deposit { get; set; }
+    public string? PaymentNotes { get; set; }
+
+    /// <summary>Ticked while booking, and recorded as a payment once the booking is saved.</summary>
+    public bool DepositPaid { get; set; }
+
+    // A time someone set by hand stops following the location's settings.
+    private bool _endSet;
+    private bool _eatSet;
+    private bool _laserSet;
+    private PartyLocationSettings? _timings;
+
+    public bool IsDirty => Snapshot() != _clean;
+
+    // Saved, so there is nothing left to lose by leaving.
+    public void MarkSaved() => _clean = Snapshot();
+
+    public static PartyDraft New(int locationId, DateOnly? date, TimeOnly? start, string? room)
+    {
+        PartyDraft draft = new(null)
+        {
+            LocationId = locationId,
+            Date = date,
+            Start = start ?? DefaultStart,
+            Room = PartyRooms.Normalise(room)
+        };
+
+        draft.Follow();
+        draft._clean = draft.Snapshot();
+
+        return draft;
+    }
+
+    public static PartyDraft From(PartyBooking saved)
+    {
+        PartyDraft draft = new(saved)
+        {
+            LocationId = saved.LocationId,
+            HireKind = saved.HireKind,
+            Date = RotaTime.LocalDate(saved.StartUtc),
+            Start = RotaTime.LocalTime(saved.StartUtc),
+            End = RotaTime.LocalTime(saved.EndUtc),
+            Eat = saved.EatTimeUtc is DateTime eat ? RotaTime.LocalTime(eat) : null,
+            Laser = saved.LaserTagTimeUtc is DateTime laser ? RotaTime.LocalTime(laser) : null,
+            Room = saved.Room,
+            PartyType = saved.PartyType,
+            Menu = saved.MenuType,
+            HostUserId = saved.PartyHostUserId,
+            ChildName = saved.ChildName,
+            Turning = saved.ChildAgeTurning,
+            Children = saved.ExpectedChildren,
+            Adults = saved.ExpectedAdults,
+            ContactName = saved.ContactName,
+            ContactPhone = saved.ContactPhone,
+            ContactEmail = saved.ContactEmail,
+            Allergies = saved.AllergyNotes,
+            Notes = saved.Notes,
+            Price = saved.TotalPrice,
+            Deposit = saved.DepositAmount,
+            PaymentNotes = saved.PaymentNotes,
+
+            // A booked party's times only move when someone moves them.
+            _endSet = true,
+            _eatSet = true,
+            _laserSet = true
+        };
+
+        draft._clean = draft.Snapshot();
+
+        return draft;
+    }
+
+    // The location's own timings, once they're loaded or the location changes.
+    public void UseTimings(PartyLocationSettings timings)
+    {
+        bool dirty = IsDirty;
+
+        _timings = timings;
+        Follow();
+
+        // Filling the times in isn't something the person has changed.
+        if (!dirty)
+        {
+            _clean = Snapshot();
+        }
+    }
+
+    public void SetStart(TimeOnly start)
+    {
+        TimeSpan moved = start.ToTimeSpan() - Start.ToTimeSpan();
+        Start = start;
+
+        if (IsNew)
+        {
+            // What was set by hand keeps its distance from the arrival.
+            End = _endSet ? Shift(End, moved) : End;
+            Eat = _eatSet && Eat is TimeOnly eat ? Shift(eat, moved) : Eat;
+            Laser = _laserSet && Laser is TimeOnly laser ? Shift(laser, moved) : Laser;
+        }
+
+        Follow();
+    }
+
+    public void SetEnd(TimeOnly end) => (End, _endSet) = (end, true);
+
+    public void SetEat(TimeOnly? eat) => (Eat, _eatSet) = (eat, true);
+
+    public void SetLaser(TimeOnly? laser) => (Laser, _laserSet) = (laser, true);
+
+    // The usual length, and half an hour either side of it. None that would run past midnight.
+    public IReadOnlyList<TimeOnly> EndChoices => [.. new[] { Length - 30, Length, Length + 30 }
+        .Where(x => x > 0 && Start.ToTimeSpan().TotalMinutes + x < 24 * 60)
+        .Select(x => Start.AddMinutes(x))];
+
+    // What's missing or can't be right in these parts of the form, by field. The booking service has
+    // the last word; these put the message under the box it's about.
+    public Dictionary<string, string> Check(PartyPart parts)
+    {
+        Dictionary<string, string> errors = [];
+
+        void When(bool wrong, string field, string message)
+        {
+            if (wrong)
+            {
+                errors.TryAdd(field, message);
+            }
+        }
+
+        if (parts.HasFlag(PartyPart.When))
+        {
+            When(Date is null, nameof(Date), "Choose a date.");
+            When(End <= Start, nameof(End), "Choose a time after the arrival.");
+        }
+
+        if (parts.HasFlag(PartyPart.Child) && !Hire)
+        {
+            When(string.IsNullOrWhiteSpace(ChildName), nameof(ChildName), "Enter the child's name.");
+            When(Turning is < 0 or > 99, nameof(Turning), "Enter an age up to 99.");
+        }
+
+        if (parts.HasFlag(PartyPart.Guests))
+        {
+            When(Children is null or < 1 or > 500, nameof(Children), "Enter a number from 1 to 500.");
+            When(Adults is < 0 or > 500, nameof(Adults), "Enter a number up to 500.");
+        }
+
+        if (parts.HasFlag(PartyPart.Contact))
+        {
+            When(string.IsNullOrWhiteSpace(ContactName), nameof(ContactName), "Enter a name.");
+            When(string.IsNullOrWhiteSpace(ContactPhone), nameof(ContactPhone), "Enter a phone number.");
+            When(!string.IsNullOrWhiteSpace(ContactEmail) && !MailAddress.TryCreate(ContactEmail.Trim(), out _), nameof(ContactEmail), "Enter a full email address.");
+        }
+
+        if (parts.HasFlag(PartyPart.Times) && !Hire)
+        {
+            When(Laser is TimeOnly laser && (laser < Start || laser > End), nameof(Laser), "Choose a time during the party.");
+            When(Eat is TimeOnly eat && (eat < Start || eat > End), nameof(Eat), "Choose a time during the party.");
+        }
+
+        if (parts.HasFlag(PartyPart.Price))
+        {
+            When(Price is < 0, nameof(Price), "Enter 0 or more.");
+            When(Deposit is < 0, nameof(Deposit), "Enter 0 or more.");
+            When(Price is decimal price && Deposit > price, nameof(Deposit), "The deposit is more than the price.");
+        }
+
+        return errors;
+    }
+
+    // Only when Check has nothing to say about When: without a date there is nowhere to put it.
+    public PartyBooking ToBooking()
+    {
+        DateOnly day = Date ?? throw new InvalidOperationException("The party has no date yet.");
+
+        return new PartyBooking
+        {
+            Id = _saved?.Id ?? Guid.Empty,
+            CompanyId = _saved?.CompanyId ?? 0,
+            LocationId = LocationId,
+            HireKind = HireKind,
+            StartUtc = RotaTime.ToUtc(day, Start),
+            EndUtc = RotaTime.ToUtc(day, End),
+            EatTimeUtc = Eat is TimeOnly eat ? RotaTime.ToUtc(day, eat) : null,
+            LaserTagTimeUtc = Laser is TimeOnly laser ? RotaTime.ToUtc(day, laser) : null,
+            Room = Room,
+            PartyType = PartyType,
+            MenuType = Menu,
+            PartyHostUserId = HostUserId,
+            ChildName = ChildName,
+            ChildAgeTurning = Turning,
+            ExpectedChildren = Children ?? 0,
+            ExpectedAdults = Adults,
+            ContactName = ContactName,
+            ContactPhone = ContactPhone,
+            ContactEmail = ContactEmail,
+            AllergyNotes = Allergies,
+            Notes = Notes,
+            TotalPrice = Price,
+            DepositAmount = Deposit,
+            PaymentNotes = PaymentNotes
+        };
+    }
+
+    // How it's drawn in the diary while it's being booked. Null until it has a day and a length.
+    public WhatsOnItem? ToItem()
+    {
+        if (Date is null || End <= Start)
+        {
+            return null;
+        }
+
+        WhatsOnItem item = PartyWhatsOnSource.ToItem(ToBooking());
+        string blank = Hire ? "New hire" : "New party";
+        bool named = !string.IsNullOrWhiteSpace(Hire ? ContactName : ChildName);
+
+        // Nothing about it is known to be owed, eaten or allergic yet: just where it goes.
+        return item with
+        {
+            Title = named ? item.Title : blank,
+            ShortTitle = named ? item.ShortTitle : blank,
+            Markers = [],
+            BalanceDue = null,
+            AllergyNotes = null
+        };
+    }
+
+    // "Sat 16 Jan, 12:30–14:30, Party room 3".
+    public string? Summary => Date is not DateOnly date ? null : string.Join(", ", new[]
+    {
+        date.ToString("ddd d MMM", RotaFormat.Uk),
+        $"{Start:HH\\:mm}–{End:HH\\:mm}",
+        PartyRooms.Normalise(Room)
+    }.Where(x => x is not null));
+
+    public static string TimeText(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    public static TimeOnly? ParseTime(string? value) =>
+        TimeOnly.TryParse(value, CultureInfo.InvariantCulture, out TimeOnly time) ? time : null;
+
+    private int Length => _timings?.DefaultLengthMinutes ?? 120;
+
+    // Fills in whichever of the finish, eating and laser tag times nobody has set by hand.
+    private void Follow()
+    {
+        if (!_endSet)
+        {
+            End = Start.AddMinutes(Length);
+        }
+
+        if (!_eatSet)
+        {
+            Eat = _timings?.EatTimeOffsetMinutes is int eat ? Start.AddMinutes(eat) : null;
+        }
+
+        if (!_laserSet)
+        {
+            Laser = _timings?.LaserTagOffsetMinutes is int laser ? Start.AddMinutes(laser) : null;
+        }
+    }
+
+    private static TimeOnly Shift(TimeOnly time, TimeSpan by) => time.Add(by);
+
+    private string Snapshot() => string.Join('\u001f', LocationId, HireKind, Date, Start, End, Eat, Laser, PartyRooms.Normalise(Room), PartyType, Menu,
+        HostUserId, ChildName, Turning, Children, Adults, ContactName, ContactPhone, ContactEmail, Allergies, Notes, Price, Deposit, PaymentNotes, DepositPaid);
+}
