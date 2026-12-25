@@ -3,8 +3,10 @@
 // <meta name="theme-color">, and re-reads it whenever it changes. The company's accent
 // colour is only known once MainLayout/Login resolve branding over the circuit, so it's
 // cached here and re-applied synchronously on the next load - otherwise every cold start
-// would flash the default colour before switching. A browser with nothing cached uses the colour the
-// server put on <html> (data-accent). Must load after the meta tag in <head>.
+// would flash the default colour before switching. Signed in, the server puts the company's colour on
+// <html> (data-accent), which is right even in a new browser or after the company changes it; only
+// a demo visitor's own colour, which the server doesn't know, comes before it. Must load after the
+// meta tag in <head>.
 //
 // The same colour is Lanyard UI's accent (--ly-accent, see css/lanyard-ui.css), so it's written
 // onto <html> here too, along with a text colour that stays readable on top of it.
@@ -57,10 +59,15 @@
     };
 
     let cached = null;
-    try { cached = localStorage.getItem(storageKey); } catch { }
+    let isTryingOwnColour = false;
+    try {
+        cached = localStorage.getItem(storageKey);
+        isTryingOwnColour = localStorage.getItem('lanyard:demo-branding') !== null;
+    } catch { }
 
-    const first = isHexColor(cached) ? cached : document.documentElement.dataset.accent;
-    if (isHexColor(first)) {
+    const signedIn = document.documentElement.dataset.accent;
+    const first = [isTryingOwnColour ? cached : signedIn, cached, signedIn].find(isHexColor);
+    if (first) {
         apply(first);
     }
 

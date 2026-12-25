@@ -1,11 +1,13 @@
 // Seasonal decorations for the staff app (Christmas snow and greenery, New Year fireworks, Halloween
 // pumpkins).
 // seasonStart.js calls start(season) as the page arrives, and MainLayout calls apply(season) once the
-// page is live and whenever the resolved season changes; "none" tears everything down. Nothing here takes clicks except the holly, the robin and the party
-// popper, and nothing is announced to screen readers (aria-hidden). The stylesheet is only fetched the first time a
-// season is actually shown, so the rest of the year costs one tiny module and nothing else.
+// page is live and whenever the resolved season changes; "none" tears everything down. Nothing here
+// takes clicks except the holly, the robin and the party popper, and nothing is announced to screen
+// readers (aria-hidden). Neither this nor the stylesheet is fetched until a season is actually shown.
 
-const STYLESHEET_ID = "lanyard-season-css";
+// This script's own copy. The one MainLayout draws (lanyard-season-css) goes when Blazor draws the page
+// again, and its replacement takes a moment to load.
+const STYLESHEET_ID = "lanyard-season-css-kept";
 const ROOT_ID = "lanyard-season";
 
 let current = "none";
@@ -45,7 +47,7 @@ function ensureStylesheet() {
     const link = document.createElement("link");
     link.id = STYLESHEET_ID;
     link.rel = "stylesheet";
-    link.href = new URL("../css/seasonal-themes.css", import.meta.url).href;
+    link.href = document.getElementById("lanyard-season-css")?.href ?? new URL("../css/seasonal-themes.css", import.meta.url).href;
     document.head.appendChild(link);
 }
 

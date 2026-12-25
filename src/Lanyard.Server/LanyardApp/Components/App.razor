@@ -468,7 +468,7 @@
 
     private AppInstallLinks _installLinks = AppInstallLinks.Default;
 
-    // The signed-in company's colour, for a browser that hasn't got it stored yet (statusBarColor.js).
+    // The signed-in company's colour, for statusBarColor.js to put on before the first paint.
     // Not for a signed-out visitor: the public homepage is always Lanyard's own colour.
     private string? _accentColor;
 
@@ -506,6 +506,9 @@
             && int.TryParse(HttpContext.User.FindFirstValue(LocationClaimTypes.CompanyId), out int sessionCompanyId))
         {
             branding = await _companyLocationService.GetCompanyBrandingAsync(sessionCompanyId);
+
+            // Only from here: MainLayout colours the page by the session's company and nothing else.
+            _accentColor = branding is { IsSuccess: true, Data: CompanyBrandingInfo session } ? BrandConstants.ResolveAccentColor(session.ThemeColorHex) : null;
         }
 
         // Sessions with no company claim (an admin who signed in without a location, or a session
@@ -524,11 +527,6 @@
         if (branding is not { IsSuccess: true, Data: CompanyBrandingInfo info })
         {
             return AppInstallLinks.Default;
-        }
-
-        if (HttpContext.User.Identity?.IsAuthenticated == true)
-        {
-            _accentColor = BrandConstants.ResolveAccentColor(info.ThemeColorHex);
         }
 
         return AppInstallLinks.For(info);

@@ -55,8 +55,8 @@ else
 {
     @if (HasScene)
     {
-        @* The same stylesheet js/seasonalThemes.js loads, under the same id. Here so the decorations
-           arrive drawn with the page. *@
+        @* Here so the decorations arrive drawn with the page. js/seasonalThemes.js keeps a copy of its
+           own in <head>, which is still there when the page is drawn again. *@
         <link id="lanyard-season-css" rel="stylesheet" href="@Assets["css/seasonal-themes.css"]" />
     }
 
@@ -715,8 +715,9 @@ else
 
         try
         {
-            // Nothing to tear down and nothing to show: don't even fetch the module.
-            if (_seasonModule is null && season == SeasonalTheme.None)
+            // Nothing to tear down and nothing to show: don't even fetch the module. If the page arrived
+            // with a season, js/seasonStart.js has already put it up.
+            if (_seasonModule is null && season == SeasonalTheme.None && SeasonAtLoad is null or SeasonalTheme.None)
             {
                 _appliedSeason = name;
                 return;
