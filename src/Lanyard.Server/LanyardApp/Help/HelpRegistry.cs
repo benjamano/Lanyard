@@ -184,7 +184,7 @@ public static class HelpRegistry
                 new("sign-in", "Signing in securely"),
                 new("ai-agents", "AI agents")
             ],
-            ["/account"]),
+            ["/account", "/oauth/authorize"]),
 
         new(Chat,
             "Chat",

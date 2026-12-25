@@ -1,0 +1,136 @@
+@page "/oauth/authorize"
+@attribute [Authorize(Roles = AgentAccess.Roles)]
+
+@using Lanyard.App.Components.Accounts
+@using Lanyard.Application.Services.Agents
+@using Lanyard.Application.Services.Branding
+@using Lanyard.Mcp
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.WebUtilities
+@using Microsoft.Extensions.Primitives
+
+@inject IAgentConnectionService _agentConnectionService
+@inject IConfiguration _configuration
+
+@* Where an AI app sends someone to connect it to Lanyard (see AgentOAuthEndpoints). A plain form, so
+   it works before the page is interactive. *@
+
+<PageTitle>Connect an app</PageTitle>
+
+<AuthPageShell Title="@Title" BrandName="@brandName" LogoUrl="@logoUrl">
+    @if (problem is not null)
+    {
+        <div class="connect-app">
+            <div class="connect-app-note" role="alert">@problem</div>
+            @if (Look.IsNew)
+            {
+                <LyButton Href="/account/manage#ai-agents" Size="LySize.Large" Block="true">Go to your account</LyButton>
+            }
+            else
+            {
+                <a href="/account/manage#ai-agents">Go to your account</a>
+            }
+        </div>
+    }
+    else if (prompt is not null)
+    {
+        <form method="post" action="@AgentOAuthEndpoints.ConsentPath" class="connect-app">
+            <AntiforgeryToken />
+            @foreach ((string name, string? value) in AgentOAuthEndpoints.WriteRequest(request!))
+            {
+                <input type="hidden" name="@name" value="@value" />
+            }
+
+            @if (prompt.IsOnThisComputer)
+            {
+                <div class="connect-app-note" role="note">This app is on a computer, not a website. Connect only if you just started this yourself.</div>
+            }
+
+            <dl class="connect-app-facts">
+                <div><dt>App</dt><dd>@prompt.AppName</dd></div>
+                @if (prompt.AppSite is not null && prompt.AppSite != prompt.RedirectHost)
+                {
+                    <div><dt>App's website</dt><dd>@prompt.AppSite</dd></div>
+                }
+                <div><dt>Sends you back to</dt><dd>@prompt.RedirectHost</dd></div>
+                <div><dt>Works as</dt><dd>@personName</dd></div>
+                <div><dt>Location</dt><dd>@locationName</dd></div>
+            </dl>
+
+            <fieldset class="connect-app-access">
+                <legend>Access</legend>
+                <label><input type="radio" name="access" value="@AgentAccess.ReadScope" checked />@AiAgentKeysCard.AccessLabel(true)</label>
+                @if (!prompt.OnlyReadOnly)
+                {
+                    <label><input type="radio" name="access" value="@AgentAccess.WriteScope" />@AiAgentKeysCard.AccessLabel(false)</label>
+                }
+            </fieldset>
+
+            <div class="connect-app-actions">
+                @if (Look.IsNew)
+                {
+                    <LyButton Type="submit" name="decision" value="connect" Variant="LyVariant.Primary" Size="LySize.Large" Block="true">Connect</LyButton>
+                    <LyButton Type="submit" name="decision" value="cancel" Size="LySize.Large" Block="true">Cancel</LyButton>
+                }
+                else
+                {
+                    <button type="submit" name="decision" value="connect" class="connect-app-classic connect-app-classic--primary">Connect</button>
+                    <button type="submit" name="decision" value="cancel" class="connect-app-classic">Cancel</button>
+                }
+            </div>
+        </form>
+    }
+</AuthPageShell>
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private AgentAuthorizeRequest? request;
+    private AgentConnectPrompt? prompt;
+    private string? problem;
+    private string? personName;
+    private string? locationName;
+    private string? brandName;
+    private string? logoUrl;
+
+    private string Title => prompt is not null ? $"Connect {prompt.AppName}?" : problem is not null ? "Can't connect this app" : "Connect an app";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+        locationName = scope.Data?.LocationDisplayName;
+
+        if (scope.Data?.CompanyId is int companyId)
+        {
+            Result<CompanyBrandingInfo> branding = await _companyLocationService.GetCompanyBrandingAsync(companyId);
+            brandName = branding.Data?.Name;
+            logoUrl = branding.Data?.LogoFileId is Guid logoId ? $"/api/companies/{companyId}/logo?v={logoId:N}" : null;
+        }
+
+        if (!_configuration.IsLanyardMcpEnabled())
+        {
+            problem = "AI agents are switched off in Lanyard at the moment.";
+            return;
+        }
+
+        Uri address = new(_navigationManager.Uri);
+        Dictionary<string, StringValues> query = QueryHelpers.ParseQuery(address.Query);
+
+        // Something given twice is left out, which fails the check, rather than one of them picked.
+        request = AgentOAuthEndpoints.ReadRequest(name => query.TryGetValue(name, out StringValues given) && given.Count == 1 ? given[0] : null);
+
+        Result<AgentConnectPrompt> check = await _agentConnectionService.CheckRequestAsync(
+            request, address.GetLeftPart(UriPartial.Authority) + McpServiceCollectionExtensions.Path);
+
+        if (!check.IsSuccess)
+        {
+            problem = check.Error;
+            return;
+        }
+
+        Result<UserProfile> person = await _securityService.GetCurrentUserProfileAsync();
+        personName = person.Data is UserProfile user ? $"{user.FirstName} {user.LastName}".Trim() : null;
+        prompt = check.Data;
+    }
+}

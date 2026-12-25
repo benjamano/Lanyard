@@ -150,6 +150,8 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<ClockInTerminal> ClockInTerminals { get; set; }
         public DbSet<CalendarFeedToken> CalendarFeedTokens { get; set; }
         public DbSet<AgentAccessKey> AgentAccessKeys { get; set; }
+        public DbSet<AgentOAuthToken> AgentOAuthTokens { get; set; }
+        public DbSet<AgentOAuthClient> AgentOAuthClients { get; set; }
         public DbSet<TimeEntry> TimeEntries { get; set; }
         public DbSet<TimeOffType> TimeOffTypes { get; set; }
         public DbSet<TimeOffAllowance> TimeOffAllowances { get; set; }
@@ -1089,6 +1091,12 @@ namespace Lanyard.Infrastructure.DataAccess
                 entity.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Cascade);
                 entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(x => new { x.UserId, x.IsActive });
+            });
+
+            modelBuilder.Entity<AgentOAuthToken>(entity =>
+            {
+                entity.HasOne(x => x.Key).WithMany().HasForeignKey(x => x.KeyId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(x => x.TokenHash).IsUnique();
             });
 
             // A calendar feed is found by the hash of the token in its URL on every poll.

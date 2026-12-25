@@ -1,43 +1,33 @@
-using System.Security.Cryptography;
-using System.Text;
 using Lanyard.Application.Services.Authentication;
-using Lanyard.Application.Services.Demo;
-using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Lanyard.Application.Services.Agents;
 
-// Issues and checks AI agent keys. A key is "lka1.<key id>.<secret>", the same shape as a kiosk
-// credential: the id finds the row and only a SHA-256 of the 256-bit random secret is stored.
+// Issues and checks AI agent keys, and checks connected apps' access tokens (AgentConnectionService
+// issues those). A key is "lka1.<key id>.<secret>", the same shape as a kiosk credential: the id finds
+// the row and only a SHA-256 of the 256-bit random secret is stored.
 //
 // Nothing about the owner is cached. An agent makes a handful of requests a minute, and losing a
 // role, a location or the account has to stop it on its next one.
 public class AgentAccessKeyService(
     IDbContextFactory<ApplicationDbContext> factory,
     ISystemDbContextFactory systemFactory,
-    UserManager<UserProfile> userManager,
     ICurrentUserAccessor currentUser,
-    ICurrentLocationContext locationContext,
-    ICompanyLocationService companyLocationService,
-    IDemoGuard demoGuard,
+    AgentKeyRules rules,
     TimeProvider timeProvider,
     ILogger<AgentAccessKeyService> logger) : IAgentAccessKeyService
 {
     public const int MaxValidForDays = 365;
-    public const int MaxKeysPerPerson = 10;
 
     // One answer for every bad key, so it says nothing about which keys or accounts exist. The real
     // reason is in the log.
     public const string InvalidKeyMessage = "The access key is not valid.";
 
-    private const int SecretBytes = 32;
     private static readonly TimeSpan LastUsedThrottle = TimeSpan.FromMinutes(5);
 
     public async Task<Result<List<AgentAccessKeySummary>>> GetMyKeysAsync()
@@ -61,7 +51,7 @@ public class AgentAccessKeyService(
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId.Data && x.IsActive && x.ExpiresUtc > now)
                 .OrderByDescending(x => x.CreatedUtc)
-                .Select(x => new AgentAccessKeySummary(x.Id, x.Name, x.Location!.Name, x.IsReadOnly, x.CreatedUtc, x.ExpiresUtc, x.LastUsedUtc))
+                .Select(x => new AgentAccessKeySummary(x.Id, x.Name, x.Location!.Name, x.IsReadOnly, x.CreatedUtc, x.ExpiresUtc, x.LastUsedUtc, x.AppHost))
                 .ToListAsync();
 
             return Result<List<AgentAccessKeySummary>>.Ok(keys);
@@ -88,66 +78,23 @@ public class AgentAccessKeyService(
                 return Result<IssuedAgentAccessKey>.Fail($"A key can last between 1 and {MaxValidForDays} days.");
             }
 
-            // Everyone shares the demo accounts, so a key made there would work for strangers.
-            if (await demoGuard.IsDemoSessionAsync())
-            {
-                return Result<IssuedAgentAccessKey>.Fail(DemoGuard.NotInDemoMessage);
-            }
-
-            Result<string> userId = await currentUser.GetCurrentUserIdAsync();
-            UserProfile? user = userId.IsSuccess ? await userManager.FindByIdAsync(userId.Data!) : null;
-
-            if (user is null)
-            {
-                return Result<IssuedAgentAccessKey>.Fail("Please sign in again.");
-            }
-
-            if (!await MayUseAgentsAsync(user))
-            {
-                return Result<IssuedAgentAccessKey>.Fail("Your account isn't allowed to use AI agents.");
-            }
-
-            Result<LocationScope> scope = await locationContext.GetScopeAsync();
-
-            if (!scope.IsSuccess || scope.Data?.LocationId is not int locationId || scope.Data.CompanyId is not int companyId)
-            {
-                return Result<IssuedAgentAccessKey>.Fail(scope.Error ?? "Sign in to a location to make a key for it.");
-            }
-
-            DateTime now = timeProvider.GetUtcNow().UtcDateTime;
-
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+            Result<AgentAccessKey> prepared = await rules.PrepareMyKeyAsync(ctx, trimmed, isReadOnly);
 
-            int existing = await ctx.AgentAccessKeys
-                .TagWith("How many working AI agent keys the person has, to cap them")
-                .TagWithCallSite()
-                .CountAsync(x => x.UserId == user.Id && x.IsActive && x.ExpiresUtc > now);
-
-            if (existing >= MaxKeysPerPerson)
+            if (!prepared.IsSuccess)
             {
-                return Result<IssuedAgentAccessKey>.Fail($"You can have up to {MaxKeysPerPerson} keys. Remove one first.");
+                return Result<IssuedAgentAccessKey>.Fail(prepared.Error!);
             }
 
-            string secret = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(SecretBytes));
-
-            AgentAccessKey key = new()
-            {
-                Id = Guid.NewGuid(),
-                UserId = user.Id,
-                CompanyId = companyId,
-                LocationId = locationId,
-                Name = trimmed,
-                SecretHash = Hash(secret),
-                SecurityStampHash = Hash(user.SecurityStamp ?? string.Empty),
-                IsReadOnly = isReadOnly,
-                CreatedUtc = now,
-                ExpiresUtc = now.AddDays(validForDays)
-            };
+            AgentAccessKey key = prepared.Data!;
+            string secret = AgentKeyRules.NewSecret();
+            key.SecretHash = AgentKeyRules.Hash(secret);
+            key.ExpiresUtc = key.CreatedUtc.AddDays(validForDays);
 
             ctx.AgentAccessKeys.Add(key);
             await ctx.SaveChangesAsync();
 
-            logger.LogInformation("{UserId} made AI agent key {KeyId} at location {LocationId} (read only: {IsReadOnly})", user.Id, key.Id, locationId, isReadOnly);
+            logger.LogInformation("{UserId} made AI agent key {KeyId} at location {LocationId} (read only: {IsReadOnly})", key.UserId, key.Id, key.LocationId, isReadOnly);
 
             return Result<IssuedAgentAccessKey>.Ok(new IssuedAgentAccessKey(key.Id, $"{AgentAccess.TokenPrefix}.{key.Id:N}.{secret}", key.ExpiresUtc));
         }
@@ -194,56 +141,29 @@ public class AgentAccessKeyService(
         }
     }
 
-    public async Task<Result<AgentIdentity>> ValidateAsync(string? token, CancellationToken cancellationToken = default)
+    public async Task<Result<AgentIdentity>> ValidateAsync(string? token, string resource, CancellationToken cancellationToken = default)
     {
-        if (!TryParse(token, out Guid keyId, out string secret))
-        {
-            return Refuse(null, "malformed");
-        }
-
         // The system factory: nobody is signed in yet, and finding out whose key this is comes first.
         await using ApplicationDbContext ctx = await systemFactory.CreateDbContextAsync(cancellationToken);
 
-        AgentAccessKey? key = await ctx.AgentAccessKeys
-            .TagWith("AI agent key by id, to check a request to the MCP server")
-            .TagWithCallSite()
-            .FirstOrDefaultAsync(x => x.Id == keyId, cancellationToken);
+        Result<AgentAccessKey> found = token?.StartsWith($"{AgentAccess.AppTokenPrefix}.", StringComparison.Ordinal) == true
+            ? await FindByAppTokenAsync(ctx, token, resource, cancellationToken)
+            : await FindByKeyAsync(ctx, token, cancellationToken);
 
-        if (key is null || !Matches(key.SecretHash, secret))
+        if (!found.IsSuccess)
         {
-            return Refuse(keyId, "unknown key or wrong secret");
+            return Refuse(null, found.Error!);
+        }
+
+        AgentAccessKey key = found.Data!;
+        Result<UserProfile> owner = await rules.CheckStillAllowedAsync(key);
+
+        if (!owner.IsSuccess)
+        {
+            return Refuse(key.Id, owner.Error!);
         }
 
         DateTime now = timeProvider.GetUtcNow().UtcDateTime;
-
-        if (!key.IsActive || key.ExpiresUtc <= now)
-        {
-            return Refuse(keyId, "revoked or expired");
-        }
-
-        UserProfile? user = await userManager.FindByIdAsync(key.UserId);
-
-        if (user is null || await userManager.IsLockedOutAsync(user))
-        {
-            return Refuse(keyId, "account gone or locked");
-        }
-
-        if (!Matches(key.SecurityStampHash, user.SecurityStamp ?? string.Empty))
-        {
-            return Refuse(keyId, "the account's password or sign-in security changed since the key was made");
-        }
-
-        if (!await MayUseAgentsAsync(user))
-        {
-            return Refuse(keyId, "the account may no longer use AI agents");
-        }
-
-        Result<LoginLocationOption> access = await LocationSignInAccess.CheckAsync(userManager, companyLocationService, user, key.LocationId);
-
-        if (!access.IsSuccess || access.Data!.CompanyId != key.CompanyId)
-        {
-            return Refuse(keyId, "the account can no longer use the key's location");
-        }
 
         if (key.LastUsedUtc is not DateTime last || now - last > LastUsedThrottle)
         {
@@ -251,7 +171,41 @@ public class AgentAccessKeyService(
             await ctx.SaveChangesAsync(cancellationToken);
         }
 
-        return Result<AgentIdentity>.Ok(new AgentIdentity(key.Id, user, key.LocationId, key.CompanyId, key.IsReadOnly));
+        return Result<AgentIdentity>.Ok(new AgentIdentity(key.Id, owner.Data!, key.LocationId, key.CompanyId, key.IsReadOnly));
+    }
+
+    private static async Task<Result<AgentAccessKey>> FindByKeyAsync(ApplicationDbContext ctx, string? token, CancellationToken cancellationToken)
+    {
+        if (!TryParse(token, out Guid keyId, out string secret))
+        {
+            return Result<AgentAccessKey>.Fail("malformed");
+        }
+
+        AgentAccessKey? key = await ctx.AgentAccessKeys
+            .TagWith("AI agent key by id, to check a request to the MCP server")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.Id == keyId, cancellationToken);
+
+        // A connected app has no secret, so its id must never work as a key.
+        return key is not null && key.ClientId is null && AgentKeyRules.Matches(key.SecretHash, secret)
+            ? Result<AgentAccessKey>.Ok(key)
+            : Result<AgentAccessKey>.Fail($"unknown key {keyId} or wrong secret");
+    }
+
+    private async Task<Result<AgentAccessKey>> FindByAppTokenAsync(ApplicationDbContext ctx, string token, string resource, CancellationToken cancellationToken)
+    {
+        string hash = AgentKeyRules.Hash(token);
+        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
+
+        AgentOAuthToken? row = await ctx.AgentOAuthTokens
+            .TagWith("A connected AI app's access token by its hash, to check a request to the MCP server")
+            .TagWithCallSite()
+            .Include(x => x.Key)
+            .FirstOrDefaultAsync(x => x.TokenHash == hash && x.Kind == AgentOAuthTokenKind.Access && x.ExpiresUtc > now, cancellationToken);
+
+        return row?.Key is AgentAccessKey key && key.Resource == resource
+            ? Result<AgentAccessKey>.Ok(key)
+            : Result<AgentAccessKey>.Fail("unknown or expired app token, or one for another address");
     }
 
     private Result<AgentIdentity> Refuse(Guid? keyId, string reason)
@@ -260,9 +214,6 @@ public class AgentAccessKeyService(
 
         return Result<AgentIdentity>.Fail(InvalidKeyMessage);
     }
-
-    private async Task<bool> MayUseAgentsAsync(UserProfile user) =>
-        await userManager.IsInRoleAsync(user, "Admin") || await userManager.IsInRoleAsync(user, AgentAccess.CanUseAiAgents);
 
     private static bool TryParse(string? token, out Guid keyId, out string secret)
     {
@@ -279,9 +230,4 @@ public class AgentAccessKeyService(
         secret = parts[2];
         return true;
     }
-
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-
-    private static bool Matches(string expectedHash, string value) =>
-        CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expectedHash), Encoding.ASCII.GetBytes(Hash(value)));
 }
