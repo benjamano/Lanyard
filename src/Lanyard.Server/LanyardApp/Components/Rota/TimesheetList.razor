@@ -1,0 +1,118 @@
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@* A week of clocked time in one list: a shaded line per person with their hours, then a line per day.
+   Choosing a day's times opens it for editing; the button beside it approves it. New look only. *@
+
+<div class="tsl">
+    @foreach (TimesheetPerson person in People)
+    {
+        List<TimesheetLine> upcoming = person.Lines.Where(IsUpcoming).ToList();
+
+        <section class="tsl-person" @key="person.UserId">
+            <header class="tsl-head">
+                <span class="tsl-avatar"><LyAvatar Name="@person.DisplayName" Size="26" /></span>
+                <h2>@person.DisplayName</h2>
+                <span class="tsl-hours">@(person.ClockedHours == 0 ? "0 h" : TimesheetText.Duration(person.ClockedHours)) of @RotaFormat.Hours(person.ScheduledHours)</span>
+            </header>
+
+            @foreach (TimesheetLine line in person.Lines.Where(l => !IsUpcoming(l)))
+            {
+                TimeEntry? entry = line.Entry;
+                bool missed = line.IsMissed(NowUtc);
+                string day = line.Date.DayLabel();
+
+                <div class="tsl-line">
+                    @if (entry is not null)
+                    {
+                        <button type="button" class="tsl-main" @onclick="@(() => OnEdit.InvokeAsync(line))">
+                            <span class="ly-sr-only">Edit </span>
+                            @Times(line, person)
+                        </button>
+                    }
+                    else
+                    {
+                        <div class="tsl-main">@Times(line, person)</div>
+                    }
+
+                    <div class="tsl-actions">
+                        @if (entry is { IsApproved: true })
+                        {
+                            <span class="tsl-approved"><LyIcon Name="circle-check" Size="18" /><span class="tsl-word">Approved</span></span>
+                        }
+                        else if (entry is { IsOpen: false } && CanApprove(entry))
+                        {
+                            <LyButton Icon="check" Disabled="@Busy" AriaLabel="@($"Approve {person.DisplayName}, {day}")" Title="Approve"
+                                      OnClick="@(() => OnApprove.InvokeAsync(entry))"><span class="tsl-word">Approve</span></LyButton>
+                        }
+                        else if (missed)
+                        {
+                            <LyButton AriaLabel="@($"Add time for {person.DisplayName}, {day}")" OnClick="@(() => OnAdd.InvokeAsync((person.UserId, line.Shift!)))">Add time</LyButton>
+                        }
+
+                        @* The times beside it are the same button, so this one is for the mouse. *@
+                        @if (entry is not null)
+                        {
+                            <button type="button" class="ly-btn ly-btn--ghost ly-btn--icon tsl-edit" tabindex="-1" aria-hidden="true" title="Edit time"
+                                    @onclick="@(() => OnEdit.InvokeAsync(line))"><LyIcon Name="pencil" Size="16" /></button>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (upcoming.Count > 0)
+            {
+                <div class="tsl-upcoming">Upcoming: @string.Join(", ", upcoming.Select(l => $"{l.Date.ToString("ddd", RotaDisplayExtensions.Uk)} {l.Shift!.TimeRange()}"))</div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TimesheetPerson> People { get; set; } = [];
+    [Parameter] public DateTime NowUtc { get; set; }
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>Whether this manager may approve the entry: their own needs someone else.</summary>
+    [Parameter, EditorRequired] public Func<TimeEntry, bool> CanApprove { get; set; } = _ => false;
+    [Parameter] public EventCallback<TimeEntry> OnApprove { get; set; }
+    [Parameter] public EventCallback<TimesheetLine> OnEdit { get; set; }
+
+    /// <summary>Add the time for a shift nobody clocked in for.</summary>
+    [Parameter] public EventCallback<(string UserId, Shift Shift)> OnAdd { get; set; }
+
+    private bool IsUpcoming(TimesheetLine line) => line.Entry is null && line.Shift is Shift shift && shift.StartUtc > NowUtc;
+
+    private RenderFragment Times(TimesheetLine line, TimesheetPerson person) =>
+        @<text>
+            <span class="tsl-date">
+                <span class="ly-sr-only">@line.Date.DayLabel(), </span>
+                <small aria-hidden="true">@line.Date.ToString("ddd", RotaDisplayExtensions.Uk)</small>
+                <b aria-hidden="true">@line.Date.Day</b>
+            </span>
+            <span class="tsl-text">
+                <span class="tsl-times">
+                    @TimesheetText.Clocked(line, NowUtc)
+                    @if (line.Entry?.ClockedHours is decimal hours)
+                    {
+                        <span class="tsl-length">@TimesheetText.Duration(hours)</span>
+                    }
+                </span>
+                <span class="tsl-rota">
+                    <span class="@(line.IsMissed(NowUtc) ? "is-off" : null)">@(line.Shift is Shift shift ? $"Rota {shift.TimeRange()}" : "Not on the rota")</span>@if (TimesheetText.Difference(line, person.Lines) is string difference)
+                    {<text>, <span class="is-off">@difference</span></text>}
+                </span>
+                @if (line.Entry is { NeedsReview: true, IsApproved: false } flagged)
+                {
+                    <span class="tsl-rota is-off">Needs review@(string.IsNullOrWhiteSpace(flagged.ReviewReason) ? null : $": {flagged.ReviewReason}")</span>
+                }
+                @if (line.Entry is { IsOpen: false, IsApproved: false, NeedsReview: false } waiting && !CanApprove(waiting))
+                {
+                    <span class="tsl-rota">Another manager needs to approve your time</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(line.Entry?.Notes))
+                {
+                    <span class="tsl-rota">“@line.Entry.Notes”</span>
+                }
+            </span>
+        </text>;
+}
