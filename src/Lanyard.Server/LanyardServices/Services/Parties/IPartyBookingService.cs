@@ -25,6 +25,10 @@ public interface IPartyBookingService
 
     Task<Result<PartyBooking>> SetBalancePaidAsync(LocationScope scope, Guid bookingId, bool paid, string actingUserId);
 
+    // Puts the party in a room, or takes it out of one (null). Nothing else on the booking changes,
+    // so an imported party can be placed without opening it.
+    Task<Result<PartyBooking>> SetRoomAsync(LocationScope scope, Guid bookingId, string? room, string actingUserId);
+
     // The open "Party staffing out of date" alert for the booking's day at its location, if any (so
     // the editor can offer to rerun Auto-build for that day). Ok(null) when the day is fine.
     Task<Result<PartyStaffingAlertView?>> GetStaffingAlertAsync(LocationScope scope, Guid bookingId);

@@ -4057,6 +4057,42 @@ namespace Lanyard.Infrastructure.Migrations
                     b.ToTable("PartyMenuItems");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyRoom", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UpdateByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocationId", "SortOrder");
+
+                    b.ToTable("PartyRooms");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyStaffingRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7765,6 +7801,17 @@ namespace Lanyard.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyMenuItem", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Location", "Location")
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyRoom", b =>
                 {
                     b.HasOne("Lanyard.Infrastructure.Models.Location", "Location")
                         .WithMany()

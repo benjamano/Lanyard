@@ -1,0 +1,238 @@
+.pdg {
+    --hours: 60px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    font-variant-numeric: tabular-nums;
+}
+
+.pdg-head {
+    position: sticky;
+    top: -24px;
+    z-index: 6;
+    display: grid;
+    grid-template-columns: var(--hours) var(--cols);
+    padding-right: 8px;
+    border-bottom: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg) var(--ly-r-lg) 0 0;
+    background: var(--ly-surface);
+}
+
+.pdg-head > div { min-width: 0; padding: 11px 10px 10px; border-left: 1px solid var(--ly-border-subtle); }
+
+.pdg-head h2 {
+    margin: 0;
+    font-size: var(--ly-text-md);
+    font-weight: 620;
+    line-height: 1.35;
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+}
+
+.pdg-head p { margin: 0; font-size: var(--ly-text-sm); color: var(--ly-text-3); }
+.pdg-head .is-loose h2 { color: var(--ly-warning); }
+.pdg-short { display: none; }
+
+.pdg-body {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--hours) minmax(0, 1fr);
+    margin-top: 10px;
+    padding-right: 8px;
+}
+
+.pdg-hours { position: relative; }
+
+.pdg-hours > * { position: absolute; right: 10px; transform: translateY(-50%); }
+.pdg-hours span { font-size: 12px; color: var(--ly-text-3); }
+
+.pdg-hours time {
+    right: 6px;
+    font-family: var(--ly-font-display);
+    font-size: 16px;
+    font-weight: 650;
+    color: var(--ly-accent-text);
+}
+
+.pdg-area { position: relative; display: grid; grid-template-columns: var(--cols); }
+
+/* A hairline on each hour. */
+.pdg-area::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(to bottom, var(--ly-border-subtle) 0 1px, transparent 1px var(--hour));
+}
+
+.pdg-col { position: relative; min-width: 0; border-left: 1px solid var(--ly-border-subtle); }
+.pdg-col.is-loose { background: var(--ly-surface-sunken); }
+
+.pdg-whole { position: absolute; inset: 0; pointer-events: none; }
+.pdg-whole > * { pointer-events: auto; }
+
+.pdg-now {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    height: 2px;
+    margin-top: -1px;
+    background: var(--ly-accent-text);
+    pointer-events: none;
+}
+
+.pdg-gap {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-radius: 7px;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+    text-decoration: none;
+}
+
+.pdg-gap:hover { background: var(--ly-hover); color: var(--ly-text); text-decoration: none; }
+
+.pdg-item {
+    container: party / inline-size;
+    position: absolute;
+    left: calc(100% * var(--lane) / var(--lanes) + 2px);
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    box-sizing: border-box;
+    width: calc(100% / var(--lanes) - 4px);
+    margin: 0;
+    padding: 6px 9px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: var(--ly-accent-soft-2);
+    color: var(--ly-text);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    line-height: 18px;
+    text-align: left;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.pdg-item > * { flex: none; max-width: 100%; }
+.pdg-item strong { font-size: var(--ly-text-md); font-weight: 640; }
+.pdg-item s { text-decoration: none; }
+
+.pdg-time { font-size: 12px; color: var(--ly-text-2); }
+
+.pdg-item em {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    font-style: normal;
+}
+
+.pdg-item em .pdg-wide { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdg-item .is-warning { color: var(--ly-warning); }
+.pdg-item .is-warning ::deep .ly-icon { flex: none; }
+
+.pdg-people ::deep .ly-icon { margin-left: 3px; vertical-align: -1px; }
+
+.pdg-item:hover { background: color-mix(in oklab, var(--ly-text) 6%, var(--ly-accent-soft-2)); }
+.pdg-item.is-over { background: var(--ly-surface-sunken); color: var(--ly-text-3); }
+.pdg-item.is-over :is(.pdg-time, .is-warning) { color: inherit; }
+.pdg-item.is-hire { background: color-mix(in oklab, var(--ly-text) 10%, var(--ly-surface)); }
+.pdg-item.is-provisional { border: 1.5px dashed var(--ly-border-strong); background: var(--ly-surface); }
+.pdg-item.is-clash { border: 1.5px solid var(--ly-warning); }
+.pdg-item.is-cancelled { border-color: var(--ly-border); background: var(--ly-surface); color: var(--ly-text-3); }
+.pdg-item.is-cancelled strong { text-decoration: line-through; }
+
+.pdg-item.is-new { background: var(--ly-accent); color: var(--ly-on-accent); cursor: default; }
+.pdg-item.is-new :is(.pdg-time, .pdg-tick) { color: inherit; }
+
+.pdg-item:is(.is-selected, :focus-visible) { outline: 2px solid var(--ly-accent-text); outline-offset: -1px; }
+
+.pdg-tick { position: absolute; right: 0; color: var(--ly-text-2); font-size: 12px; font-style: normal; }
+.pdg-tick::before { content: ''; position: absolute; top: 0; right: 0; width: 12px; height: 1.5px; background: currentColor; opacity: 0.55; }
+.pdg-tick > span { position: absolute; top: -9px; right: 17px; white-space: nowrap; }
+.pdg-tick b { font-weight: inherit; }
+
+:is(.pdg-narrow, .pdg-tick-short) { display: none; }
+
+/* The words a block says depend on its own width: a phone's column, two side by side, or the diary
+   beside an open party. */
+@container party (max-width: 190px) {
+    .pdg-item em.pdg-wide { display: none; }
+    .pdg-wide { display: none; }
+    .pdg-narrow { display: inline; }
+    .pdg-item > * { overflow-wrap: anywhere; }
+    .pdg-tick b { display: none; }
+    .pdg-tick b.pdg-tick-short { display: inline; }
+    .pdg-tick-time { display: none; }
+}
+
+@container party (max-width: 84px) {
+    .pdg-item .is-warning ::deep .ly-icon { display: none; }
+    .pdg-tick > span { top: 3px; right: 5px; font-size: 11px; }
+    .pdg-tick::before { width: 60px; opacity: 0.3; }
+}
+
+@container party (max-width: 56px) {
+    .pdg-tick { display: none; }
+}
+
+/* Too narrow even for the word. */
+@container party (max-width: 44px) {
+    .pdg-item .is-warning .pdg-narrow { display: none; }
+    .pdg-item .is-warning ::deep .ly-icon { display: block; }
+}
+
+@media (max-width: 1099.98px) {
+    .pdg-head { top: -16px; }
+}
+
+@media (max-width: 767.98px) {
+    .pdg {
+        --hours: 44px;
+        margin: 0 -12px;
+        border-inline: 0;
+        border-radius: 0;
+    }
+
+    .pdg-head {
+        grid-template-columns: var(--hours) var(--cols-phone);
+        padding-right: 4px;
+        border-radius: 0;
+    }
+
+    .pdg-head > div { padding: 9px 3px; text-align: center; }
+    .pdg-head h2 { font-size: 12.5px; }
+    .pdg-head p { display: none; }
+    .pdg-long { display: none; }
+    .pdg-short { display: inline; }
+    .pdg-body { padding-right: 4px; }
+    .pdg-area { grid-template-columns: var(--cols-phone); }
+    .pdg-hours span { right: 6px; }
+    .pdg-hours time { right: 3px; font-size: 14px; }
+    .pdg-gap span { display: none; }
+
+    .pdg-item { padding: 5px; border-radius: 6px; font-size: 12px; line-height: 18px; }
+    .pdg-item strong { font-size: 12.5px; }
+    .pdg-item em { gap: 2px; font-size: 11.5px; }
+
+    /* Two that only overlap at the end are easier to read one over the other than side by side. */
+    .pdg-item.is-inset {
+        left: calc(2px + 8px * var(--lane));
+        width: calc(100% - 4px - 8px * var(--lane));
+    }
+
+    /* More rooms than a phone has space for scroll sideways, inside the diary. */
+    .pdg.is-many { overflow-x: auto; }
+    .pdg.is-many > * { min-width: calc(var(--hours) + 62px * var(--count)); }
+    .pdg.is-many .pdg-head { position: static; }
+}

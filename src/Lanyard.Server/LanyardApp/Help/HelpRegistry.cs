@@ -333,7 +333,7 @@ public static class HelpRegistry
 
         new(WhatsOn,
             "What's on",
-            "A day timeline and a week view of the parties booked at a location, with totals and who's on the rota.",
+            "The classic look's day timeline and week view of the parties at a location. In the new look they're part of Parties.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.CalendarAgenda(),
             [
@@ -347,10 +347,11 @@ public static class HelpRegistry
 
         new(Parties,
             "Parties",
-            "Booking parties, deposits and payments, printing the party documents, and the menus and printouts behind them.",
+            "The party diary, booking parties, deposits and payments, printing the party documents, and the menus and printouts behind them.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.Balloon(),
             [
+                new("diary", "The diary"),
                 new("bookings", "Booking a party"),
                 new("payments", "Payments & cancelling"),
                 new("printing", "Printing"),

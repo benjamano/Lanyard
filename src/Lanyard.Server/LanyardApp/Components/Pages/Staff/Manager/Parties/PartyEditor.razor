@@ -436,6 +436,13 @@
     [SupplyParameterFromQuery(Name = "date")]
     public string? DateQuery { get; set; }
 
+    // From a free space in the diary.
+    [SupplyParameterFromQuery(Name = "time")]
+    public string? TimeQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "room")]
+    public string? RoomQuery { get; set; }
+
     private record LocationOption(int Id, string Name);
 
     private record HostOption(string UserId, string Name);
@@ -579,7 +586,8 @@
             date = DateOnly.TryParseExact(DateQuery, "yyyy-MM-dd", out DateOnly parsed)
                 ? parsed.ToDateTime(TimeOnly.MinValue)
                 : null;
-            startTime = new TimeOnly(11, 0);
+            startTime = TimeOnly.TryParseExact(TimeQuery, "HH:mm", out TimeOnly time) ? time : new TimeOnly(11, 0);
+            booking.Room = PartyRooms.Normalise(RoomQuery);
             endTouched = false;
             eatTouched = false;
             laserTouched = false;
