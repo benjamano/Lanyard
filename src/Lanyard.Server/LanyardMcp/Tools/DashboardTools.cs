@@ -374,9 +374,9 @@ public class DashboardDesignerTools(
         }
     }
 
-    internal static bool IsLocation(PropertyInfo setting) => setting.Name == "LocationId";
+    public static bool IsLocation(PropertyInfo setting) => setting.Name == "LocationId";
 
-    internal static bool IsKnownId(string setting) => setting is "ClientId" or "ProjectionProgramId" or "PlaylistId" or "AutomationRuleId" or "ChecklistCardChecklistId";
+    public static bool IsKnownId(string setting) => setting is "ClientId" or "ProjectionProgramId" or "PlaylistId" or "AutomationRuleId" or "ChecklistCardChecklistId";
 
     private async Task<HashSet<Guid>> IdsForAsync(string setting) => setting switch
     {

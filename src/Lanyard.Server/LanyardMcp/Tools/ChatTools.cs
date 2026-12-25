@@ -50,7 +50,7 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
     [Description("Your chats, groups and channels, newest first, with how many messages you haven't read and the latest pinned posts. Your channels appear once you've opened chat in Lanyard.")]
     public async Task<ChatInbox> InboxAsync()
     {
-        string userId = await caller.GetUserIdAsync();
+        string userId = await OpenAsync();
 
         return new ChatInbox(
             AgentCaller.Unwrap(await chat.GetUnreadTotalAsync(userId)),
@@ -70,7 +70,7 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
         (DateTime? before, Guid? beforeId) = ReadCursor(older);
 
         ChatThread thread = AgentCaller.Unwrap(await chat.GetThreadAsync(
-            await caller.GetUserIdAsync(), conversationId, before, Math.Clamp(limit, 1, 200), await caller.GetScopeAsync(), beforeId));
+            await OpenAsync(), conversationId, before, Math.Clamp(limit, 1, 200), await caller.GetScopeAsync(), beforeId));
 
         return new ChatConversationDetails(thread.Conversation.Id, thread.Conversation.Kind.ToString(), thread.Title,
             [.. thread.Members.Select(x => new ChatMemberInfo(x.UserId, x.Name))], thread.IsMuted, thread.CannotPostReason,
@@ -101,7 +101,7 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
             throw new McpException("Write a message first.");
         }
 
-        string userId = await caller.GetUserIdAsync();
+        string userId = await OpenAsync();
         Guid conversation = conversationId ?? AgentCaller.Unwrap(await chat.GetOrCreateDirectAsync(userId, await GetCompanyAsync(), toUserId!)).Id;
         ChatMessage sent = AgentCaller.Unwrap(await chat.SendAsync(userId, conversation, ChatText.ToHtml(text), replyTo, await caller.GetScopeAsync()));
 
@@ -111,13 +111,13 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
     [McpServerTool(Name = "lanyard_chat_create_group", Title = "Start a group", Destructive = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Starts a group chat with people in your company. They can see it straight away.")]
     public async Task<ChatDone> CreateGroupAsync(string name, [Description("User ids from lanyard_chat_people.")] string[] userIds) =>
-        new("Group started.", AgentCaller.Unwrap(await chat.CreateGroupAsync(await caller.GetUserIdAsync(), await GetCompanyAsync(), name, userIds)).Id);
+        new("Group started.", AgentCaller.Unwrap(await chat.CreateGroupAsync(await OpenAsync(), await GetCompanyAsync(), name, userIds)).Id);
 
     [McpServerTool(Name = "lanyard_chat_update_group", Title = "Rename a group or add people", Destructive = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Renames a group or adds people to it. Only whoever started the group, or a manager in it, can. People added can read it from then on.")]
     public async Task<ChatDone> UpdateGroupAsync(Guid conversationId, string? name = null, [Description("User ids from lanyard_chat_people.")] string[]? addUserIds = null)
     {
-        string userId = await caller.GetUserIdAsync();
+        string userId = await OpenAsync();
 
         if (name is null && addUserIds is not { Length: > 0 })
         {
@@ -141,7 +141,7 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
     [Description("Leaves a group. You can't read it any more, and only someone in it can add you back.")]
     public async Task<ChatDone> LeaveAsync(Guid conversationId)
     {
-        AgentCaller.Unwrap(await chat.LeaveGroupAsync(await caller.GetUserIdAsync(), conversationId));
+        AgentCaller.Unwrap(await chat.LeaveGroupAsync(await OpenAsync(), conversationId));
 
         return new ChatDone("You've left the group.");
     }
@@ -150,7 +150,7 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
     [Description("Replaces what one of your own messages says. It's marked as edited.")]
     public async Task<ChatDone> EditAsync(Guid messageId, [Description("Plain text.")] string text)
     {
-        AgentCaller.Unwrap(await chat.EditAsync(await caller.GetUserIdAsync(), messageId, ChatText.ToHtml(text), await caller.GetScopeAsync()));
+        AgentCaller.Unwrap(await chat.EditAsync(await OpenAsync(), messageId, ChatText.ToHtml(text), await caller.GetScopeAsync()));
 
         return new ChatDone("Edited.", MessageId: messageId);
     }
@@ -159,7 +159,7 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
     [Description("Deletes one of your own messages for everyone. It can't be brought back.")]
     public async Task<ChatDone> DeleteAsync(Guid messageId)
     {
-        AgentCaller.Unwrap(await chat.DeleteOwnAsync(await caller.GetUserIdAsync(), messageId));
+        AgentCaller.Unwrap(await chat.DeleteOwnAsync(await OpenAsync(), messageId));
 
         return new ChatDone("Deleted.");
     }
@@ -168,7 +168,7 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
     [Description("Marks everything in a conversation as read, so it stops counting as unread for you.")]
     public async Task<ChatDone> MarkReadAsync(Guid conversationId)
     {
-        AgentCaller.Unwrap(await chat.MarkReadAsync(await caller.GetUserIdAsync(), conversationId));
+        AgentCaller.Unwrap(await chat.MarkReadAsync(await OpenAsync(), conversationId));
 
         return new ChatDone("Marked as read.", conversationId);
     }
@@ -177,7 +177,7 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
     [Description("Stops or restarts your notifications from a conversation. Its unread count still shows.")]
     public async Task<ChatDone> SetMutedAsync(Guid conversationId, bool muted)
     {
-        AgentCaller.Unwrap(await chat.SetMutedAsync(await caller.GetUserIdAsync(), conversationId, muted));
+        AgentCaller.Unwrap(await chat.SetMutedAsync(await OpenAsync(), conversationId, muted));
 
         return new ChatDone(muted ? "Muted." : "Notifications are back on.", conversationId);
     }
@@ -191,7 +191,7 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
             throw new McpException("There is nobody with that user id you could message.");
         }
 
-        string me = await caller.GetUserIdAsync();
+        string me = await OpenAsync();
         AgentCaller.Unwrap(blocked ? await chat.BlockAsync(me, userId) : await chat.UnblockAsync(me, userId));
 
         return new ChatDone(blocked ? "Blocked." : "Unblocked.");
@@ -206,9 +206,19 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
         [Description("For a direct message, also block whoever sent it.")] bool alsoBlock = false)
     {
         AgentCaller.Unwrap(await moderation.ReportAsync(
-            await caller.GetUserIdAsync(), messageId, AgentCaller.ParseEnum<ChatReportReason>(reason, nameof(reason)), details, alsoBlock));
+            await OpenAsync(), messageId, AgentCaller.ParseEnum<ChatReportReason>(reason, nameof(reason)), details, alsoBlock));
 
         return new ChatDone("Reported. A manager will look at it.");
+    }
+
+    // What the Chat page does when it opens: joins the channels of where they work now, and leaves
+    // those of anywhere they no longer do.
+    private async Task<string> OpenAsync()
+    {
+        string userId = await caller.GetUserIdAsync();
+        AgentCaller.Unwrap(await chat.EnsureChannelsAsync(userId));
+
+        return userId;
     }
 
     private async Task<List<ChatPerson>> GetPeopleAsync() => AgentCaller.Unwrap(await chat.GetPeopleAsync(await caller.GetUserIdAsync(), await GetCompanyAsync()));
@@ -251,7 +261,7 @@ public record ChatSuspensionInfo(Guid Id, string Name, string Reason, string Fro
 public record ChatSuspensionList(List<ChatSuspensionInfo> Suspensions);
 
 // The Chat reports and Chat channels pages. A report holds the one message reported and nothing
-// else, and a manager never sees who reported them; the service sees to both.
+// else, and a manager is never shown a report about themself; the service sees to both.
 [McpServerToolType]
 [Authorize(Roles = "Admin,Manager")]
 [RequiresFeature(CompanyFeature.Chat)]
