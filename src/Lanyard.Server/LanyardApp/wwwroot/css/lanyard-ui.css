@@ -3966,6 +3966,7 @@ html[data-look="new"] .app-splash-spinner::before {
 
 .ly-bar-period-long,
 .ly-bar-extra,
+.ly-bar .ly-bar-wide,
 .ly-bar-main-long { display: none; }
 
 .ly-bar-filter { position: relative; }
@@ -3985,7 +3986,7 @@ html[data-look="new"] .app-splash-spinner::before {
 /* On its own row, under everything else in the bar. */
 .ly-bar-under { order: 1; flex: 1 0 100%; min-width: 0; }
 .ly-bar-under .ly-segmented { display: flex; width: 100%; }
-.ly-bar-under .ly-segmented button { flex: 1; justify-content: center; height: 38px; }
+.ly-bar-under .ly-segmented button { flex: 1; justify-content: center; height: 38px; white-space: nowrap; }
 .ly-bar-under .ly-control .ly-input { height: 44px; }
 
 /* Closed, the browser hides a popover; open, it covers the page with the sheet at the bottom of it. */
@@ -4080,6 +4081,8 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-bar-place,
     .ly-bar-filter,
     .ly-bar-main-short,
+    .ly-bar-narrow,
+    .ly-bar .ly-bar-main.is-narrow-only,
     .ly-bar-sheet-title,
     .ly-bar-item.is-narrow-only { display: none; }
 
@@ -4088,6 +4091,7 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-bar-period-long,
     .ly-bar-main-long { display: inline; }
     .ly-bar-extra { display: flex; gap: 8px; }
+    .ly-bar .ly-bar-wide { display: inline-flex; }
 
     .ly-bar-under { order: 0; flex: 0 1 auto; }
     .ly-bar-under .ly-segmented { display: inline-flex; width: auto; }
@@ -4143,6 +4147,9 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-bar-item { min-height: 38px; gap: 12px; font-size: var(--ly-text-md); }
     .ly-bar-item.is-wide-only { display: flex; }
 }
+
+/* A page that couldn't load (LyLoadError). */
+.ly-load-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 
 /* One thing waiting to be finished (LyPendingBar), just above the tab bar. */
 .ly-pending {

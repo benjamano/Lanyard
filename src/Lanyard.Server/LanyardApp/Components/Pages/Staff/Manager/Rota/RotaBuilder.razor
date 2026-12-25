@@ -146,15 +146,7 @@
 
     @if (loadError is not null && Look.IsNew)
     {
-        <LyAlert Tone="LyTone.Danger">
-            <div class="rota-ly-suggestion">
-                <span>@loadError</span>
-                @if (locationId is not null)
-                {
-                    <LyButton Size="LySize.Small" Icon="refresh-cw" OnClick="@LoadAsync">Try again</LyButton>
-                }
-            </div>
-        </LyAlert>
+        <LyLoadError Message="@loadError" CanRetry="@(locationId is not null)" OnRetry="@LoadAsync" />
     }
     else if (loadError is not null)
     {
@@ -407,9 +399,7 @@
     // "4 – 10 Jan": the year is left to the wide screen, except for a month, which needs one.
     private string ShortRangeLabel => monthView
         ? From.ToString("MMM yyyy", RotaDisplayExtensions.Uk)
-        : From.Month == To.Month
-            ? $"{From.Day} – {To.ToString("d MMM", RotaDisplayExtensions.Uk)}"
-            : $"{From.ToString("d MMM", RotaDisplayExtensions.Uk)} – {To.ToString("d MMM", RotaDisplayExtensions.Uk)}";
+        : RotaDisplayExtensions.ShortRange(From, To);
 
     protected override async Task OnInitializedAsync()
     {

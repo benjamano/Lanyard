@@ -59,7 +59,7 @@
     {
         @if (Look.IsNew)
         {
-            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+            <LyLoadError Message="@loadError" CanRetry="@(locationId is not null)" OnRetry="@LoadAsync" />
         }
         else
         {
@@ -114,10 +114,12 @@
                             {
                                 <div class="request-note">“@note”</div>
                             }
-                            <div class="request-meta">Asked @RequestedLabel(item.Claim)</div>
-                            <Actions Item="@item"
-                                     OnApprove="@(() => DecideAsync(item, true, "Approve call-off", "The shift becomes open, and everyone who could work it is told."))"
-                                     OnReject="@(() => DecideAsync(item, false, "Reject call-off", "They stay on the shift."))" />
+                            <div class="request-foot">
+                                <div class="request-meta">Asked @RequestedLabel(item.Claim)</div>
+                                <Actions Item="@item"
+                                         OnApprove="@(() => DecideAsync(item, true, "Approve call-off", "The shift becomes open, and everyone who could work it is told."))"
+                                         OnReject="@(() => DecideAsync(item, false, "Reject call-off", "They stay on the shift."))" />
+                            </div>
                         </section>
                     }
                 </div>
@@ -184,9 +186,11 @@
                             {
                                 <div class="request-note">“@note”</div>
                             }
-                            <Actions Item="@item"
-                                     OnApprove="@(() => DecideAsync(item, true, "Approve swap", "Both shifts change hands now, and both people are told."))"
-                                     OnReject="@(() => DecideAsync(item, false, "Reject swap", "They keep their own shifts."))" />
+                            <div class="request-foot">
+                                <Actions Item="@item"
+                                         OnApprove="@(() => DecideAsync(item, true, "Approve swap", "Both shifts change hands now, and both people are told."))"
+                                         OnReject="@(() => DecideAsync(item, false, "Reject swap", "They keep their own shifts."))" />
+                            </div>
                         </section>
                     }
                 </div>
