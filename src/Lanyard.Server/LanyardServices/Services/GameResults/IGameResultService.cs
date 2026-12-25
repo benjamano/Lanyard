@@ -21,6 +21,16 @@ public interface IGameResultService
     // startedAtUtc is when the server saw the game go InGame; null if it missed the start.
     Task<Result<bool>> RecordCompletedGameAsync(Guid clientId, LaserGameStatusDTO status, DateTime? startedAtUtc = null);
 
+    /// <summary>
+    /// Corrects the game the kiosk has only just finished with scores that arrived after its end.
+    /// Ok(false) when there is no such game, or nothing in it changes.
+    /// </summary>
+    /// <remarks>
+    /// The game is saved at the moment it ends, and the control box can send a gun's last score just
+    /// after that. A score going to zero is ignored: that is the box clearing itself, not a result.
+    /// </remarks>
+    Task<Result<bool>> UpdateLateScoresAsync(Guid clientId, LaserGameStatusDTO status);
+
     // The kiosk's most recent finished games, newest first, with each game's winner worked out.
     // companyId works as it does for the Hall of Fame queries below.
     Task<Result<IReadOnlyList<RecentGameDTO>>> GetRecentGamesAsync(Guid clientId, int take, int? companyId);

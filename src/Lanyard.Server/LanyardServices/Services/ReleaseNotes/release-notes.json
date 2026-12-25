@@ -1670,5 +1670,13 @@
       "In Insights and the Demand and staffing widget, hours with games but nobody clocked in are now listed as No clock-ins. They used to count as busy for the staff on, when the cause may only have been a missed clock-in.",
       "Opening a page no longer flashes a loading spinner across the top, and your company's name and colour, the menu, the seasonal decorations and the home page are there from the start."
     ]
+  },
+  {
+    "version": "1.5.2",
+    "releaseDate": "2026-12-25",
+    "summary": "Laser tag scores that arrive late are kept.",
+    "details": [
+      "Laser tag scores that arrive just after a game ends are now saved with that game, so past games and the Hall of Fame agree with the Arena screen."
+    ]
   }
 ]

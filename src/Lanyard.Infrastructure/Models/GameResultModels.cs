@@ -2,8 +2,8 @@ using Lanyard.Shared.Enum;
 
 namespace Lanyard.Infrastructure.Models;
 
-// Append-only history of finished laser games. Written once, at the InGame -> NotStarted edge,
-// and never mutated or soft-deleted afterwards - so unlike most models here there is no IsActive
+// Append-only history of finished laser games. Written at the InGame -> NotStarted edge, corrected
+// only by scores that arrive in the seconds after it (UpdateLateScoresAsync), and never soft-deleted - so unlike most models here there is no IsActive
 // or DeleteDate. Live in-progress scores stay in the in-memory LaserGameStatusStore; only
 // completed games land in the database.
 public class GameResult : ICompanyOwned

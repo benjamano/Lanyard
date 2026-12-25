@@ -96,6 +96,79 @@ public class GameResultService(
         }
     }
 
+    // How long after a game ends its scores can still be corrected. Covers the whole ending on the
+    // Arena screen (ArenaScreenDirector), which goes on taking scores until it leaves the game.
+    private static readonly TimeSpan LateScoreWindow = TimeSpan.FromSeconds(30);
+
+    public async Task<Result<bool>> UpdateLateScoresAsync(Guid clientId, LaserGameStatusDTO status)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            DateTime endedSinceUtc = DateTime.UtcNow - LateScoreWindow;
+
+            GameResult? game = await ctx.GameResults
+                .TagWith("The game a kiosk has just finished, to correct with scores that arrived late")
+                .TagWithCallSite()
+                .Include(x => x.PlayerScores)
+                .Where(x => x.ClientId == clientId && x.PlayedAtUtc >= endedSinceUtc)
+                .OrderByDescending(x => x.PlayedAtUtc)
+                .FirstOrDefaultAsync();
+
+            if (game is null)
+            {
+                return Result<bool>.Ok(false);
+            }
+
+            foreach (PlayerScoreDTO late in status.PlayerScores)
+            {
+                GameResultPlayerScore? saved = game.PlayerScores.FirstOrDefault(x => x.GunId == late.GunId);
+
+                if (late.Score == 0 && saved?.Score != 0)
+                {
+                    continue;
+                }
+
+                if (saved is null)
+                {
+                    // Added to the set, not the list: with its id already filled in, EF would take
+                    // one found on a tracked game for a row that exists.
+                    ctx.GameResultPlayerScores.Add(new GameResultPlayerScore
+                    {
+                        Id = Guid.NewGuid(),
+                        GameResultId = game.Id,
+                        GunId = late.GunId,
+                        Score = late.Score,
+                        Accuracy = late.Accuracy,
+                        Team = late.Team
+                    });
+
+                    continue;
+                }
+
+                saved.Score = late.Score;
+                saved.Accuracy = late.Accuracy;
+                saved.Team = late.Team;
+            }
+
+            int changed = await ctx.SaveChangesAsync();
+
+            if (changed > 0)
+            {
+                _logger.LogInformation("Corrected {ScoreCount} score(s) that arrived after game {GameResultId} ended on client {ClientId}", changed, game.Id, clientId);
+            }
+
+            return Result<bool>.Ok(changed > 0);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save late scores for client {ClientId}", clientId);
+
+            return Result<bool>.Fail($"Failed to save the late scores: {ex.Message}");
+        }
+    }
+
     // Leeway on top of the game's configured length when judging whether a start is plausible:
     // status reports are batched, so the edges can land a little late.
     private const int StartTimeSlackSeconds = 120;
