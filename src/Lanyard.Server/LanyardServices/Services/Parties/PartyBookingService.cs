@@ -129,7 +129,15 @@ public class PartyBookingService(
                     .TagWithCallSite()
                     .AnyAsync(x => x.UserId == hostId && x.LocationId == booking.LocationId);
 
-                if (!hostWorksHere)
+                // Someone who has left since can stay on a party they were already down for, or nothing
+                // else about it could be changed.
+                bool alreadyHost = !hostWorksHere && booking.Id != Guid.Empty && await ctx.PartyBookings
+                    .AsNoTracking()
+                    .TagWith("Whether the party already has this host at this location")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Id == booking.Id && x.PartyHostUserId == hostId && x.LocationId == booking.LocationId);
+
+                if (!hostWorksHere && !alreadyHost)
                 {
                     return Result<PartyBooking>.Fail("The party host must be a member of staff at this location.");
                 }

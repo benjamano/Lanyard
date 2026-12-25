@@ -7,14 +7,17 @@
 @inject IPartyBookingService _partyBookingService
 @inject IPartyRoomService _partyRoomService
 
-<div class="pd @(_picked is not null || _showStaff ? "has-panel" : null)">
+<div class="pd @(_picked is not null || _showStaff || _draft is not null ? "has-panel" : null)">
     <LyPageBar Name="Parties" Period="@Period" PeriodLong="@PeriodLong" Place="@Place" Filtered="@Filtered"
                OnPrevious="@Step(-1)" OnNext="@Step(1)"
                PreviousLabel="@(_view == PartyDiaryView.Week ? "Previous week" : "Previous day")" NextLabel="@(_view == PartyDiaryView.Week ? "Next week" : "Next day")"
                HelpArea="@HelpRegistry.Parties" HelpTopic="diary" Under="@(_view == PartyDiaryView.List ? Search : null)"
-               MainLabel="Book a party" MainShort="Book" MainIcon="plus" MainHref="@NewHref()">
+               MainLabel="@(Booking ? null : "Book a party")" MainShort="Book" MainIcon="plus" MainHref="@NewHref()">
         <View>
-            <LySegmented TValue="PartyDiaryView" Options="@ViewOptions" Value="@_view" ValueChanged="@(v => Go(_date, v))" AriaLabel="View" />
+            @if (!Booking)
+            {
+                <LySegmented TValue="PartyDiaryView" Options="@ViewOptions" Value="@_view" ValueChanged="@(v => Go(_date, v))" AriaLabel="View" />
+            }
             @if (_view == PartyDiaryView.List)
             {
                 <LySegmented TValue="bool" Options="@WhenOptions" Value="@_past" ValueChanged="@SetPastAsync" AriaLabel="Which parties to show" />
@@ -23,12 +26,12 @@
             }
             else
             {
-                <LyButton Class="pd-today" Disabled="@(_date == _today)" OnClick="@(() => Go(_today, _view))">Today</LyButton>
+                <LyButton Class="pd-today" Disabled="@((_draft is null ? _date : _draft.Date) == _today)" OnClick="@(() => ShowAsync(_today))">Today</LyButton>
                 <LyTextField Label="Date" Type="date" Value="@(_typedDate ?? _date.ToString("yyyy-MM-dd"))" ValueChanged="@OnDatePicked" />
             }
-            @if (_locations.Count > 1)
+            @if (_locations.Count > 1 && !Booking)
             {
-                <LySelect TItem="LocationOption" Label="Location" Items="@_locations" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                <LySelect TItem="PartyLocationOption" Label="Location" Items="@_locations" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
                           SelectedValue="@_locationId?.ToString()" SelectedValueChanged="@OnLocationChanged" />
             }
             <LyCheckbox Label="Show cancelled" Value="@_includeCancelled" ValueChanged="@SetIncludeCancelledAsync" />
@@ -112,20 +115,29 @@
                 <div class="pd-clash" role="status">
                     <LyIcon Name="triangle-exclamation-point" Size="16" />
                     <span><b>@who</b> @where</span>
-                    <LyButton Size="LySize.Small" OnClick="@(() => Open(clash.Second))">@(clash.Room is null ? "View party" : "Change room")</LyButton>
+                    @if (!Booking)
+                    {
+                        <LyButton Size="LySize.Small" OnClick="@(() => Open(clash.Second))">@(clash.Room is null ? "View party" : "Change room")</LyButton>
+                    }
                 </div>
             }
 
-            <PartyDayGrid Day="@_day" NowMinute="@NowMinute" Selected="@_picked?.Id" OnPick="@Pick" GapHref="@((room, gap) => NewHref(gap.Start, room))" />
+            <PartyDayGrid Day="@_day" NowMinute="@NowMinute" Selected="@_picked?.Id" OnPick="@Pick" GapHref="@((room, gap) => NewHref(gap.Start, room))"
+                          Booking="@Booking" OnGap="@UseGap" />
 
-            @if (_rooms.Count == 0)
+            @if (_rooms.Count == 0 && !Booking)
             {
                 <p class="pd-rooms"><a href="@SettingsHref">Add your rooms</a></p>
             }
         }
     }
 
-    @if (_scope is not null && _picked is not null && _range?.Day(_date) is WhatsOnDay pickedDay)
+    @if (_scope is not null && _draft is not null)
+    {
+        <PartyBook Scope="@_scope" Draft="@_draft" Locations="@_locations" OnChanged="@DraftChangedAsync" OnBooked="@Booked"
+                   OnClose="@(() => _navigationManager.NavigateTo(Href(_date, PartyDiaryView.Day, _draft.LocationId)))" />
+    }
+    else if (_scope is not null && _picked is not null && _range?.Day(_date) is WhatsOnDay pickedDay)
     {
         <PartyPeek Scope="@_scope" Item="@_picked" Items="@pickedDay.Items" Rooms="@PartyDiaryLayout.AllRooms(_rooms, pickedDay.Items)" OnClose="@ClosePanel" OnChanged="@LoadAsync" />
     }
@@ -143,8 +155,6 @@
     // How far each way the list looks. A year covers how far ahead parties are realistically booked.
     private const int RangeDays = 365;
 
-    private record LocationOption(int Id, string Name);
-
     private record PaymentOption(string Key, string Name);
 
     private static readonly IReadOnlyList<(PartyDiaryView Value, string Label, string? Icon)> ViewOptions =
@@ -161,9 +171,14 @@
     [SupplyParameterFromQuery(Name = "location")] public int? LocationQuery { get; set; }
     [SupplyParameterFromQuery(Name = "date")] public string? DateQuery { get; set; }
     [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "time")] public string? TimeQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "room")] public string? RoomQuery { get; set; }
+
+    /// <summary>At /manage/parties/new: the day with a new party being booked beside it.</summary>
+    [Parameter] public bool Booking { get; set; }
 
     private LocationScope? _scope;
-    private List<LocationOption> _locations = [];
+    private List<PartyLocationOption> _locations = [];
     private int? _locationId;
     private DateOnly _today;
     private DateOnly _date;
@@ -189,6 +204,13 @@
 
     private WhatsOnItem? _picked;
     private bool _showStaff;
+
+    // The party being booked. While there is one, it decides the day shown rather than the address, so
+    // stepping through the days to find a space never leaves the form.
+    private PartyDraft? _draft;
+
+    // Just booked, so its panel opens once the diary has loaded it.
+    private Guid? _pickId;
     private Timer? _clock;
 
     private DateOnly WeekStart => RotaTime.GetWeekStart(_date);
@@ -282,11 +304,11 @@
         {
             Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync();
 
-            _locations = [.. (locations.Data ?? []).OrderBy(x => x.GetDisplayName()).Select(x => new LocationOption(x.Id, x.GetDisplayName()))];
+            _locations = [.. (locations.Data ?? []).OrderBy(x => x.GetDisplayName()).Select(x => new PartyLocationOption(x.Id, x.GetDisplayName()))];
         }
         else if (scopeResult.Data.LocationId is int own)
         {
-            _locations = [new LocationOption(own, scopeResult.Data.LocationDisplayName ?? "Your location")];
+            _locations = [new PartyLocationOption(own, scopeResult.Data.LocationDisplayName ?? "Your location")];
         }
 
         _scope = scopeResult.Data;
@@ -307,8 +329,13 @@
             return;
         }
 
+        if (Booking && _draft is not null)
+        {
+            return;
+        }
+
         _typedDate = null;
-        _view = Enum.TryParse(ViewQuery, ignoreCase: true, out PartyDiaryView view) && Enum.IsDefined(view) ? view : PartyDiaryView.Day;
+        _view = !Booking && Enum.TryParse(ViewQuery, ignoreCase: true, out PartyDiaryView view) && Enum.IsDefined(view) ? view : PartyDiaryView.Day;
         _date = PartyDiaryText.ParseDay(DateQuery) ?? _today;
 
         _locationId = LocationQuery is int requested && _locations.Any(x => x.Id == requested) ? requested
@@ -321,8 +348,14 @@
             return;
         }
 
+        _draft = Booking
+            ? PartyDraft.New(_locationId.Value, DateQuery is null ? null : _date, PartyDraft.ParseTime(TimeQuery), RoomQuery)
+            : null;
+
         if (_loaded == (_locationId, _date, _view))
         {
+            ClosePanel();
+            BuildDay();
             return;
         }
 
@@ -378,11 +411,18 @@
 
         // The open party moves with its new room, and closes if it's no longer on this day.
         _picked = _picked is null ? null : _range?.Day(_date)?.Items.FirstOrDefault(x => x.Id == _picked.Id);
+
+        if (_pickId is Guid booked && _draft is null)
+        {
+            _picked = _range?.Day(_date)?.Items.FirstOrDefault(x => x.Id == booked);
+            _pickId = null;
+        }
+
         BuildDay();
     }
 
     private void BuildDay() => _day = _view == PartyDiaryView.Day && _range?.Day(_date) is WhatsOnDay day
-        ? PartyDiaryLayout.Build(_date, day.Items, _rooms, NowMinute, _date < RotaTime.Today(DateTime.UtcNow))
+        ? PartyDiaryLayout.Build(_date, _draft?.Date == _date && _draft.ToItem() is WhatsOnItem draft ? [.. day.Items, draft] : day.Items, _rooms, NowMinute, _date < RotaTime.Today(DateTime.UtcNow))
         : null;
 
     private async Task TickAsync()
@@ -405,17 +445,18 @@
         }
     }
 
-    private string Href(DateOnly date, PartyDiaryView view) => _navigationManager.GetUriWithQueryParameters("/manage/parties", new Dictionary<string, object?>
+    private string Href(DateOnly date, PartyDiaryView view, int? location = null) => _navigationManager.GetUriWithQueryParameters("/manage/parties", new Dictionary<string, object?>
     {
         ["date"] = date == _today ? null : date.ToString("yyyy-MM-dd"),
         ["view"] = view == PartyDiaryView.Day ? null : view.ToString().ToLowerInvariant(),
-        ["location"] = _locations.Count > 1 ? _locationId : LocationQuery
+        ["location"] = location ?? (_locations.Count > 1 ? _locationId : LocationQuery)
     });
 
     private string NewHref(int? minute = null, string? room = null) => _navigationManager.GetUriWithQueryParameters("/manage/parties/new", new Dictionary<string, object?>
     {
         ["location"] = _locationId,
-        ["date"] = _view == PartyDiaryView.Day && _date >= _today ? _date.ToString("yyyy-MM-dd") : null,
+        // From a day someone chose, or a space on it; otherwise the form asks.
+        ["date"] = _view == PartyDiaryView.Day && (minute is not null || _date > _today) ? _date.ToString("yyyy-MM-dd") : null,
         ["time"] = minute is int at ? $"{at / 60:00}:{at % 60:00}" : null,
         ["room"] = room
     });
@@ -424,15 +465,68 @@
 
     private EventCallback Step(int direction) => _view == PartyDiaryView.List
         ? default
-        : EventCallback.Factory.Create(this, () => Go(_date.AddDays(_view == PartyDiaryView.Week ? 7 * direction : direction), _view));
+        : EventCallback.Factory.Create(this, () => ShowAsync(_date.AddDays(_view == PartyDiaryView.Week ? 7 * direction : direction)));
 
-    private void OnDatePicked(string? value)
+    private async Task ShowAsync(DateOnly date)
+    {
+        if (_draft is null)
+        {
+            Go(date, _view);
+            return;
+        }
+
+        _draft.Date = date;
+        await DraftChangedAsync();
+    }
+
+    // The diary follows the form: another date or location loads that day, anything else only moves
+    // the party that's drawn on it.
+    private async Task DraftChangedAsync()
+    {
+        if (_draft is null)
+        {
+            return;
+        }
+
+        DateOnly date = _draft.Date ?? _date;
+
+        if ((_locationId, _date) == (_draft.LocationId, date))
+        {
+            BuildDay();
+            return;
+        }
+
+        _loading = _locationId != _draft.LocationId;
+        (_locationId, _date) = (_draft.LocationId, date);
+        _loaded = (_locationId, _date, _view);
+        await LoadAsync();
+    }
+
+    private void UseGap((string? Room, int Minute) gap)
+    {
+        if (_draft is not null)
+        {
+            _draft.Date = _date;
+            _draft.SetStart(new TimeOnly(gap.Minute / 60, gap.Minute % 60));
+            _draft.Room = gap.Room ?? _draft.Room;
+            BuildDay();
+        }
+    }
+
+    private void Booked(PartyBooking party)
+    {
+        _pickId = party.Id;
+        _loaded = null;
+        _navigationManager.NavigateTo(Href(party.LocalDate(), PartyDiaryView.Day, party.LocationId));
+    }
+
+    private async Task OnDatePicked(string? value)
     {
         _typedDate = null;
 
         if (PartyDiaryText.ParseDay(value) is DateOnly date)
         {
-            Go(date, _view);
+            await ShowAsync(date);
         }
         else if (!string.IsNullOrEmpty(value))
         {
