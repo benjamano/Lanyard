@@ -61,3 +61,9 @@
 
 .rds .rds-holiday.is-closed { background: var(--ly-danger); }
 .rds button[aria-pressed="true"] .rds-holiday { background: var(--ly-on-accent); }
+
+.rds.is-wide { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.rds.is-wide button { flex-direction: row; gap: 8px; height: 40px; }
+.rds.is-wide :is(small, span) { font-size: 12px; }
+.rds.is-wide .rds-holiday { right: 8px; }
+.rds.is-wide button:not([aria-pressed="true"]):hover { background: var(--ly-hover); }

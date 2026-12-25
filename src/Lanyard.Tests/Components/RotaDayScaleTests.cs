@@ -79,6 +79,7 @@ public class RotaDayScaleTests
         CollectionAssert.AreEqual(new[] { 10, 12, 14, 16, 18, 20 }, new RotaDayScale(9, 22).Ticks.ToArray());
         CollectionAssert.AreEqual(new[] { 12, 16, 20, 24 }, new RotaDayScale(6, 28).Ticks.Where(x => x > 8).ToArray());
         Assert.AreEqual("00", RotaDayScale.TickLabel(24));
+        CollectionAssert.AreEqual(new[] { 9, 10, 11, 12 }, new RotaDayScale(9, 13).Hourly.ToArray());
     }
 
     [TestMethod]

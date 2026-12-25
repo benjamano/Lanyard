@@ -19,9 +19,9 @@
     <div class="rota-toolbar">
         @if (Look.IsNew)
         {
-            <LyPageBar Name="Rota" Period="@ShortRangeLabel" PeriodLong="@RangeLabel" Place="@LocationName" Filtered="@includeAllMembers"
+            <LyPageBar Name="Rota" Period="@(DayByDay ? anchor.DayLabel() : ShortRangeLabel)" PeriodLong="@(ShownView == RotaViewKind.Day ? anchor.ToString("dddd d MMMM", RotaDisplayExtensions.Uk) : RangeLabel)" Place="@LocationName" Filtered="@includeAllMembers"
                        OnPrevious="@(() => MoveAsync(-1))" OnNext="@(() => MoveAsync(1))"
-                       PreviousLabel="@(monthView ? "Previous month" : "Previous week")" NextLabel="@(monthView ? "Next month" : "Next week")"
+                       PreviousLabel="@($"Previous {Step}")" NextLabel="@($"Next {Step}")"
                        HelpArea="@HelpRegistry.Rota" HelpTopic="building"
                        MainLabel="Add shift" MainShort="Add" MainIcon="plus" MainDisabled="@(!IsLoaded)" OnMain="@AddShiftAsync">
                 <View>
@@ -48,7 +48,7 @@
                 <Extra>
                     @if (justPublished)
                     {
-                        @JustPublished
+                        @JustPublished("Published")
                     }
                     else
                     {
@@ -144,7 +144,19 @@
         }
     </div>
 
-    @if (loadError is not null)
+    @if (loadError is not null && Look.IsNew)
+    {
+        <LyAlert Tone="LyTone.Danger">
+            <div class="rota-ly-suggestion">
+                <span>@loadError</span>
+                @if (locationId is not null)
+                {
+                    <LyButton Size="LySize.Small" Icon="refresh-cw" OnClick="@LoadAsync">Try again</LyButton>
+                }
+            </div>
+        </LyAlert>
+    }
+    else if (loadError is not null)
     {
         <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
     }
@@ -199,23 +211,12 @@
             @if (ShownView == RotaViewKind.Day)
             {
                 <RotaDayStrip View="@view" Day="@anchor" Today="@today" OnDay="@OpenDay" OnWeek="@(() => SetViewAsync(RotaViewKind.Week))" />
-
-                @if (RotaHolidayRules.Describe(view.HolidayOn(anchor)) is string holiday)
-                {
-                    <LyAlert Tone="LyTone.Neutral" Icon="calendar-off">@holiday</LyAlert>
-                }
+                @HolidayNote
             }
 
             @if (NothingThisWeek)
             {
-                <LyCard>
-                    <LyEmptyState Icon="calendar-clock" Title="No shifts this week">
-                        <Actions>
-                            <LyButton Variant="LyVariant.Primary" Icon="wand-sparkles" Disabled="@isBusy" OnClick="@AutoBuildAsync">Auto-build</LyButton>
-                            <LyButton Icon="copy" Disabled="@isBusy" OnClick="@CopyAsync">Copy last week</LyButton>
-                        </Actions>
-                    </LyEmptyState>
-                </LyCard>
+                @EmptyWeek
             }
 
             @if (ShownView == RotaViewKind.Week)
@@ -246,10 +247,11 @@
     {
         <LyPendingBar ActionLabel="@(justPublished ? null : "Publish")" ActionIcon="send" Disabled="@isBusy" OnAction="@PublishAsync"
                       Text="@($"{view!.UnpublishedChangeCount} unpublished {(view.UnpublishedChangeCount == 1 ? "change" : "changes")}")"
-                      ChildContent="@(justPublished ? JustPublished : null)" />
+                      ChildContent="@(justPublished ? JustPublished("Published. Everyone's been told.") : null)" />
     }
 
-    <div class="rota-legend" aria-label="Key">
+    @* The month still has the older chips; a day and a week say what each shift is when hovered over. *@
+    <div class="rota-legend" aria-label="Key" hidden="@(Look.IsNew && !monthView)">
         <span><span class="legend-chip legend-draft"></span> Draft (staff can't see it yet)</span>
         <span><span class="legend-chip legend-published"></span> Published</span>
         <span><span class="legend-chip legend-published legend-changed"></span> Changed since publishing</span>
@@ -273,17 +275,21 @@
 
     private enum RotaViewKind { Day, Week, Month }
 
-    private static readonly IReadOnlyList<(RotaViewKind Value, string Label, string? Icon)> PhoneViews =
+    private static readonly IReadOnlyList<(RotaViewKind Value, string Label, string? Icon)> Views =
         [(RotaViewKind.Day, "Day", null), (RotaViewKind.Week, "Week", null), (RotaViewKind.Month, "Month", null)];
 
-    private static readonly IReadOnlyList<(RotaViewKind Value, string Label, string? Icon)> WideViews = [.. PhoneViews.Skip(1)];
-
-    private IReadOnlyList<(RotaViewKind Value, string Label, string? Icon)> Views => isNarrow == true ? PhoneViews : WideViews;
-
-    // One day at a time is the phone's view, and where it starts.
+    // A phone starts on one day, a computer on the week. The classic look has no single day.
     private RotaViewKind ShownView => monthView ? RotaViewKind.Month
-        : Look.IsNew && isNarrow == true && !string.Equals(ViewQuery, "week", StringComparison.OrdinalIgnoreCase) ? RotaViewKind.Day
+        : Look.IsNew && (IsView("day") || (isNarrow == true && !IsView("week"))) ? RotaViewKind.Day
         : RotaViewKind.Week;
+
+    private bool IsView(string name) => string.Equals(ViewQuery, name, StringComparison.OrdinalIgnoreCase);
+
+    // On a computer the title is the day itself and the arrows go to the next one. On a phone the
+    // title is the week, with its days underneath.
+    private bool DayByDay => ShownView == RotaViewKind.Day && isNarrow == false;
+
+    private string Step => monthView ? "month" : DayByDay ? "day" : "week";
 
     // Moving to another week shows its dates at once, before its shifts have arrived.
     private bool IsLoaded => view is not null && view.From == From && view.To == To && view.LocationId == locationId;
@@ -294,9 +300,47 @@
 
     private string? LocationName => IsLoaded ? view!.LocationName : locationOptions.FirstOrDefault(x => x.Id == locationId)?.Name;
 
-    private RenderFragment WideGrid => monthView
+    private RenderFragment WideGrid => Look.IsNew && !monthView
+        ? @<text>
+            @if (ShownView == RotaViewKind.Day)
+            {
+                <RotaDayStrip View="@(view!)" Day="@anchor" Today="@today" OnDay="@OpenDay" Wide="true" />
+                @HolidayNote
+            }
+            @if (NothingThisWeek)
+            {
+                @EmptyWeek
+            }
+            @if (ShownView == RotaViewKind.Day)
+            {
+                <RotaDayBoard @key="anchor" View="@(view!)" Day="@anchor" Folded="@NothingThisWeek" Wide="true" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />
+            }
+            else
+            {
+                <RotaWideWeek View="@(view!)" Today="@today" OnDay="@OpenDay" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />
+            }
+        </text>
+        : monthView
         ? @<RotaMonthGrid View="@(view!)" Today="@today" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />
         : @<RotaWeekGrid View="@(view!)" WeekStart="@(view!.From)" Today="@today" OnAdd="@OpenAddAsync" OnEdit="@OpenEditAsync" />;
+
+    private RenderFragment HolidayNote =>
+        @<text>
+            @if (RotaHolidayRules.Describe(view!.HolidayOn(anchor)) is string holiday)
+            {
+                <LyAlert Tone="LyTone.Neutral" Icon="calendar-off">@holiday</LyAlert>
+            }
+        </text>;
+
+    private RenderFragment EmptyWeek =>
+        @<LyCard>
+            <LyEmptyState Icon="calendar-clock" Title="No shifts this week">
+                <Actions>
+                    <LyButton Variant="LyVariant.Primary" Icon="wand-sparkles" Disabled="@isBusy" OnClick="@AutoBuildAsync">Auto-build</LyButton>
+                    <LyButton Icon="copy" Disabled="@isBusy" OnClick="@CopyAsync">Copy last week</LyButton>
+                </Actions>
+            </LyEmptyState>
+        </LyCard>;
 
     private RenderFragment Suggestion(TemplateSuggestionRun run) =>
         @<LyAlert Tone="LyTone.Neutral" Icon="wand-sparkles">
@@ -308,13 +352,13 @@
         </LyAlert>;
 
     // A few seconds after publishing: the λ turns into a tick.
-    private readonly RenderFragment JustPublished =
+    private static RenderFragment JustPublished(string text) =>
         @<span class="rota-ly-status is-just-published" role="status">
             <span class="rota-ly-morph" aria-hidden="true">
                 <LyMark Class="rota-ly-morph-mark" />
                 <svg class="rota-ly-morph-tick" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path d="M22 52L42 72L78 30" /></svg>
             </span>
-            Published. Everyone's been told.
+            @text
         </span>;
 
     [SupplyParameterFromQuery(Name = "location")]
@@ -545,8 +589,9 @@
 
     private Task MoveAsync(int direction)
     {
-        // On a single day, the same day of the next week.
-        DateOnly target = monthView ? From.AddMonths(direction) : (ShownView == RotaViewKind.Day ? anchor : From).AddDays(7 * direction);
+        // On a single day on a phone, the same day of the next week.
+        DateOnly target = DayByDay ? anchor.AddDays(direction)
+            : monthView ? From.AddMonths(direction) : (ShownView == RotaViewKind.Day ? anchor : From).AddDays(7 * direction);
         Navigate(locationId, ShownView, target);
         return Task.CompletedTask;
     }

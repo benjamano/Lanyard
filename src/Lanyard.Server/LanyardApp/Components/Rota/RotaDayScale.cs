@@ -68,6 +68,9 @@ public readonly record struct RotaDayScale(int From, int To)
         }
     }
 
+    // Every hour, for a computer.
+    public IEnumerable<int> Hourly => Enumerable.Range(From, Span);
+
     public static string TickLabel(int hour) => (hour % 24).ToString("00", CultureInfo.InvariantCulture);
 
     public static string Percent(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "%";

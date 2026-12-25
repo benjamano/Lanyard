@@ -1,13 +1,16 @@
 @using Lanyard.Infrastructure.DTO.Scheduling
 
-@* The week's days across the top of the phone rota: how many are on each day, and how many shifts
-   nobody is on. The first cell opens the whole week. *@
+@* The week's days across the top of the day view: how many are on each day, and how many shifts
+   nobody is on. On a phone the first cell opens the whole week. *@
 
-<div class="rds" role="group" aria-label="Choose a day">
-    <button type="button" class="rds-week" @onclick="OnWeek">
-        <LyIcon Name="calendar-days" Size="17" />
-        <span>Week</span>
-    </button>
+<div class="rds @(Wide ? "is-wide" : null)" role="group" aria-label="Choose a day">
+    @if (!Wide)
+    {
+        <button type="button" class="rds-week" @onclick="OnWeek">
+            <LyIcon Name="calendar-days" Size="17" />
+            <span>Week</span>
+        </button>
+    }
     @foreach (DateOnly day in View.Days())
     {
         DateOnly thisDay = day;
@@ -15,7 +18,7 @@
         int open = View.OpenOn(day);
         RotaHolidayDay holiday = View.HolidayOn(day);
 
-        <button type="button" class="@(day == Today ? "is-today" : null)" aria-pressed="@(day == Day ? "true" : "false")"
+        <button type="button" class="@(day == Today ? "is-today" : null)" title="@(Wide ? RotaHolidayRules.Describe(holiday) : null)" aria-pressed="@(day == Day ? "true" : "false")"
                 aria-label="@Describe(day, on, open, holiday)" @onclick="@(() => OnDay.InvokeAsync(thisDay))">
             <small>@day.ToString("ddd", RotaDisplayExtensions.Uk)</small>
             <b>@day.Day</b>
@@ -39,6 +42,7 @@
     [Parameter, EditorRequired] public required RotaRangeView View { get; set; }
     [Parameter] public DateOnly Day { get; set; }
     [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool Wide { get; set; }
     [Parameter] public EventCallback<DateOnly> OnDay { get; set; }
     [Parameter] public EventCallback OnWeek { get; set; }
 

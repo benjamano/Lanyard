@@ -9,16 +9,20 @@
 }
 @if (Clash || Row.Warnings.Any(x => x.WeekStart == Week))
 {
-    <LyIcon Name="triangle-exclamation-point" Size="13" Class="rota-mark" Label="Rota warning" />
+    <span class="rota-mark" title="@Why"><LyIcon Name="triangle-exclamation-point" Size="13" Label="@(Why ?? "Rota warning")" /></span>
 }
 @if (Training)
 {
-    <LyIcon Name="graduation-cap" Size="13" Class="rota-mark" Label="Missing training" />
+    <span class="rota-mark" title="@(Why ?? "Missing training")"><LyIcon Name="graduation-cap" Size="13" Label="Missing training" /></span>
 }
 
 @code {
     [Parameter, EditorRequired] public required RotaStaffRow Row { get; set; }
     [Parameter] public DateOnly Week { get; set; }
     [Parameter] public bool Clash { get; set; }
+
+    // The warnings in words, for a mouse to hover over.
+    [Parameter] public string? Why { get; set; }
+
     [Parameter] public bool Training { get; set; }
 }
