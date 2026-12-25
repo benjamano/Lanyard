@@ -17,7 +17,7 @@
     @foreach (NavItem tab in tabs)
     {
         bool active = tab == current;
-        // "true", not "page", when the tab is lit for a page behind it on a Set-up page.
+        // "true", not "page", when the tab is lit for a page behind it on a Settings page.
         string? ariaCurrent = !active ? null : tab.Href == location?.SetUp?.Href ? "true" : "page";
         <a href="@tab.Href" class="ly-tab @(active ? "active" : null)" aria-current="@ariaCurrent">
             <LyIcon Name="@tab.Icon" Size="22" StrokeWidth="@(active ? 2 : 1.6)" />

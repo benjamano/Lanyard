@@ -101,7 +101,7 @@ public static class PhoneTabs
     // off requests, not the Rota builder at /manage/rota, so a Rota tab stays unlit there. A page
     // the menu has no link for goes by its address: an exact match, or the longest tab address it
     // sits under. Time off is the one exception: it has its own link, but it is a section of My
-    // shifts, so that tab is lit when Time off has none of its own. A page behind a Set-up link lights
+    // shifts, so that tab is lit when Time off has none of its own. A page behind a Settings link lights
     // that link's tab (setUpHref) in the same way.
     public static NavItem? Current(IReadOnlyList<NavItem> tabs, string path, string? menuHref = null, string? setUpHref = null)
     {

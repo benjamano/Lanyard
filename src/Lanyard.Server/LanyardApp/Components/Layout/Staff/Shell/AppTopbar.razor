@@ -98,7 +98,7 @@
         ("/files", "Files")
     ];
 
-    // Below desktop width there is no trail, so a page opened from a Set-up page has the way back in
+    // Below desktop width there is no trail, so a page opened from a Settings page has the way back in
     // the venue's place. Not on a page further in (one checklist), which has its own back link.
     private NavItem? BackTo =>
         Shell.Locate(CurrentPath) is { SetUp: NavItem setUp } location

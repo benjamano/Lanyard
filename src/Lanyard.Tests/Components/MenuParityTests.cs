@@ -6,7 +6,7 @@ namespace Lanyard.Tests.Components;
 
 // The classic and new looks each have their own menu. A page added to one and not the other would be
 // unreachable for half the staff, so both have to link to the same places. The new menu keeps the pages
-// an area is set up with once behind a Set-up link: those count, because the Set-up page lists them.
+// an area is set up with once behind a Settings link: those count, because the page it opens lists them.
 [TestClass]
 public partial class MenuParityTests
 {
@@ -32,14 +32,14 @@ public partial class MenuParityTests
         HashSet<string> current = LinksIn("Shell/AppSidebar.razor", NewLink());
         HashSet<string> behindSetUp = LinksIn("Shell/SetUpPages.cs", NewLink());
 
-        Assert.AreEqual(0, current.Intersect(behindSetUp).Count(), "A page is in the menu and behind Set-up: " + string.Join(", ", current.Intersect(behindSetUp)));
+        Assert.AreEqual(0, current.Intersect(behindSetUp).Count(), "A page is in the menu and behind Settings: " + string.Join(", ", current.Intersect(behindSetUp)));
         current.UnionWith(behindSetUp);
 
         // Signed-out links, and links the new menu has in its footer instead of the page's.
         classic.Remove("/login");
         current.ExceptWith(["/privacy", "/whats-new"]);
 
-        // The Set-up pages themselves: lists of pages the classic menu shows one by one.
+        // The Settings pages themselves: lists of pages the classic menu shows one by one.
         current.ExceptWith(["/manage/rota/set-up", "/manage/people/set-up"]);
 
         // Part of Parties in the new look, where its address goes to the same day in the diary.

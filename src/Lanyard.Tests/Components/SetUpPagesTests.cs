@@ -9,7 +9,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.Components;
 
-// The pages behind Rota's and People's Set-up links: still found by search, tabs and the breadcrumb,
+// The pages behind Rota's and People's Settings links: still found by search, tabs and the breadcrumb,
 // and never offered to someone who couldn't open them.
 [TestClass]
 public class SetUpPagesTests
@@ -42,7 +42,7 @@ public class SetUpPagesTests
     [TestMethod]
     public void Rota_ListsItsSetUpPages()
     {
-        Assert.AreEqual("Staff, Positions, Shift templates, Checklists, Holidays, Time off types, Clock-in terminals, Rota settings", Names(SetUpPages.Rota(None)));
+        Assert.AreEqual("Staff, Positions, Shift templates, Checklists, Holidays, Time off types, Clock-in terminals, General", Names(SetUpPages.Rota(None)));
     }
 
     [TestMethod]
@@ -52,13 +52,13 @@ public class SetUpPagesTests
     }
 
     [TestMethod]
-    [DataRow("/manage/rota/positions", "Rota", "Positions", "Rota set-up")]
-    [DataRow("/manage/rota/templates/learn", "Rota", "Shift templates", "Rota set-up")]
-    [DataRow("/manage/rota/time-off/types", "Rota", "Time off types", "Rota set-up")]
-    [DataRow("/manage/checklists/5d8a", "Rota", "Checklists", "Rota set-up")]
-    [DataRow("/manage/roles", "People", "Roles", "People set-up")]
-    [DataRow("/manage/rota/set-up", "Rota", "Set-up", null)]
-    [DataRow("/manage/people/set-up", "People", "Set-up", null)]
+    [DataRow("/manage/rota/positions", "Rota", "Positions", "Rota settings")]
+    [DataRow("/manage/rota/templates/learn", "Rota", "Shift templates", "Rota settings")]
+    [DataRow("/manage/rota/time-off/types", "Rota", "Time off types", "Rota settings")]
+    [DataRow("/manage/checklists/5d8a", "Rota", "Checklists", "Rota settings")]
+    [DataRow("/manage/roles", "People", "Roles", "People settings")]
+    [DataRow("/manage/rota/set-up", "Rota", "Settings", null)]
+    [DataRow("/manage/people/set-up", "People", "Settings", null)]
     [DataRow("/manage/rota/time-off", "Rota", "Time off requests", null)]
     [DataRow("/manage/checklists/today", "Rota", "Checklists today", null)]
     public void Locate_KnowsWhichSetUpLinkAPageIsBehind(string path, string group, string item, string? setUp)
@@ -70,6 +70,17 @@ public class SetUpPagesTests
         Assert.AreEqual(setUp, location?.SetUp?.FullName);
     }
 
+    // The menu's "Rota settings" is the list; the page that used to have the name is "General" in it.
+    [TestMethod]
+    public void PagesStandingAlone_HaveNamesOfTheirOwn()
+    {
+        List<NavItem> links = CreateState().AllLinks().Select(x => x.Item).ToList();
+
+        Assert.AreEqual("Rota settings", links.Single(x => x.Href == "/manage/rota/set-up").NameOnItsOwn);
+        Assert.AreEqual("General rota settings", links.Single(x => x.Href == "/manage/rota/settings").NameOnItsOwn);
+        Assert.AreEqual(links.Count, links.Select(x => x.NameOnItsOwn).Distinct().Count());
+    }
+
     // The menu can't show a count for a page it doesn't list.
     [TestMethod]
     public void NothingBehindSetUp_HasACount()
@@ -77,7 +88,7 @@ public class SetUpPagesTests
         Assert.IsTrue(All(None).All(x => x.Count == 0));
     }
 
-    // Everyone who sees a Set-up link is a manager or an admin. Each page has to let both in, and may
+    // Everyone who sees a Settings link is a manager or an admin. Each page has to let both in, and may
     // only need a module the list has already checked for.
     [TestMethod]
     public void EveryPage_OpensForWhoeverSeesTheLink()

@@ -134,7 +134,7 @@ public class PhoneTabsTests
     [DataRow("/manage/rota/settings", "/manage/rota/settings", null)]
     public void Current_GoesByTheMenusOwnCurrentLink_WhenItHasOne(string path, string menuHref, string? expected)
     {
-        // Rota is a tab; Time off requests and Rota settings, which sit under its address, are not.
+        // Rota is a tab; Time off requests and the general settings, which sit under its address, are not.
         IReadOnlyList<NavItem> links =
         [
             new("Rota", "/manage/rota", "calendar-range", NavLinkMatch.All),
@@ -159,13 +159,13 @@ public class PhoneTabsTests
         Assert.AreEqual(expected, PhoneTabs.Current(tabs, "/rota/time-off", "/rota/time-off")?.Href);
     }
 
-    // Someone gave Positions a tab before it moved behind Rota's Set-up link.
+    // Someone gave Positions a tab before it moved behind Rota's Settings link.
     [TestMethod]
     public void AChosenPageThatMovedBehindSetUp_KeepsItsTab()
     {
         IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(["/", "/manage/rota/positions", "/manage/rota/set-up", "/chat"], ManagerLinks());
 
-        Assert.AreEqual("Home /, Positions /manage/rota/positions, Rota set-up /manage/rota/set-up, Chat /chat", Bar(tabs));
+        Assert.AreEqual("Home /, Positions /manage/rota/positions, Rota settings /manage/rota/set-up, Chat /chat", Bar(tabs));
     }
 
     [TestMethod]

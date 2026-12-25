@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Components.Routing;
 
 namespace Lanyard.App.Components.Layout.Staff.Shell;
 
-// The pages an area is set up with once, kept behind one "Set-up" link in its menu group. The sidebar
-// builds that link from here and the Set-up page (SetUpList) lists the same pages, so the two can't
+// The pages an area is set up with once, kept behind one "Settings" link in its menu group. The sidebar
+// builds that link from here and the page it opens (SetUpList) lists the same pages, so the two can't
 // differ. A page whose module the location doesn't have is left out, as it is from the menu.
 //
 // Never put a page with a count here: the menu couldn't show it.
@@ -30,10 +30,10 @@ public static class SetUpPages
             new("Holidays", "/manage/rota/holidays", "calendar", Keywords: "bank holidays closed") { ListIcon = "calendar-days" },
             new("Time off types", "/manage/rota/time-off/types", "calendar") { ListIcon = "calendar-off" },
             new("Clock-in terminals", "/manage/rota/terminals", "calendar") { ListIcon = "scan-face" },
-            new("Rota settings", "/manage/rota/settings", "calendar") { ListIcon = "settings" }
+            new("General", "/manage/rota/settings", "calendar", Keywords: "rota settings") { FullName = "General rota settings", ListIcon = "settings" }
         ]);
 
-        return new("Set-up", "/manage/rota/set-up", "calendar", NavLinkMatch.All, Keywords: "setup settings") { FullName = "Rota set-up", Contents = pages };
+        return new("Settings", "/manage/rota/set-up", "calendar", NavLinkMatch.All, Keywords: "setup set-up") { FullName = "Rota settings", Contents = pages };
     }
 
     // For managers.
@@ -51,6 +51,6 @@ public static class SetUpPages
             pages.Add(new("Staff document types", "/manage/staff-documents/types", "users") { ListIcon = "file-text" });
         }
 
-        return new("Set-up", "/manage/people/set-up", "users", NavLinkMatch.All, Keywords: "setup settings") { FullName = "People set-up", Contents = pages };
+        return new("Settings", "/manage/people/set-up", "users", NavLinkMatch.All, Keywords: "setup set-up") { FullName = "People settings", Contents = pages };
     }
 }

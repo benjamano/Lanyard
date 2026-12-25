@@ -18,7 +18,7 @@ the classic look never sees any of this. Pages are shared; only these differ:
 
 **A new page or menu item needs adding to both menus** (`Shell/AppSidebar.razor` and `NavMenu.razor`).
 A Rota or People page that is set up once goes in `Shell/SetUpPages.cs` instead of `AppSidebar.razor`, which puts it on
-that area's Set-up page. Never one that carries a count.
+that area's Settings page. Never one that carries a count.
 Until the classic look goes, shared pages must not use `Ly*` components: their styles aren't loaded there.
 To retire it, delete the Classic column, `UiPreference` and the `Look.IsNew` branches.
 
@@ -205,7 +205,7 @@ do anything.
 **The bar says a thing once.** Below desktop width, a page with a `.ly-page-title` (every
 `LyPageHeader`) has the company in the top bar instead of the page's name; when the title scrolls
 off the top, its text is written into the bar and a tap on it scrolls back up. A page without a
-title keeps its menu name in the bar. A page behind a Set-up page has a link back to it in the
+title keeps its menu name in the bar. A page behind a Settings page has a link back to it in the
 company's place. Nothing to do per page.
 
 **Pull to refresh.** Pulling the content down from its top brings the badge down on its cord

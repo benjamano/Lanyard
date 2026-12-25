@@ -1631,7 +1631,7 @@ button.ly-list-row {
     cursor: pointer;
 }
 
-/* A Set-up page's list (SetUpList): names only, so no wider than they need. */
+/* A Settings page's list (SetUpList): names only, so no wider than they need. */
 .ly-set-up { max-width: 640px; }
 .ly-set-up .ly-list-row > .ly-icon { flex: none; color: var(--ly-text-3); }
 
@@ -3515,7 +3515,7 @@ html[data-look="new"] .app-splash-spinner::before {
     .ly-main:has(.ly-content .ly-page-title) .ly-topbar-venue { display: block; }
     /* A page the menu has no name for (the no-access screen): the venue, not an empty line. */
     .ly-topbar:not(:has(.ly-crumbs-current)) .ly-topbar-venue { display: block; }
-    /* "‹ Rota set-up" in the venue's place (AppTopbar). The tap area is the height
+    /* "‹ Rota settings" in the venue's place (AppTopbar). The tap area is the height
        of the bar; the negative margin keeps that from pushing the location line out of it. */
     a.ly-topbar-back { position: relative; z-index: 1; margin-block: -14px; padding: 14px 12px 14px 0; text-decoration: none; }
     .ly-crumbs:has(> .ly-topbar-back) { align-self: stretch; justify-content: center; }
