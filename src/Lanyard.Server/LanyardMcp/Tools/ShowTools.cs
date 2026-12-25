@@ -150,6 +150,12 @@ public class ShowTools(
             throw new McpException("Two scenes have the same id. Leave the id out of a copied scene.");
         }
 
+        // Two layers saved under one id would leave only the last.
+        if (wanted.Any(x => x.Layers.GroupBy(l => l.Id).Any(l => l.Count() > 1)))
+        {
+            throw new McpException("Two layers in a scene have the same id. Leave the id out of a copied layer.");
+        }
+
         await CheckCamerasAsync(details.Draft, wanted);
         AgentCaller.Unwrap(await shows.SaveDraftAsync(showId, wanted));
 

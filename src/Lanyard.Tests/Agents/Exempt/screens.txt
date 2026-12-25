@@ -84,6 +84,7 @@ IProjectionProgramRunnerService.Release | the kiosk screen running its show
 IProjectionProgramRunnerService.ReportVideoEnded | the kiosk screen running its show
 IProjectionProgramRunnerService.ReportVideoLoaded | the kiosk screen running its show
 IProjectionProgramRunnerService.StartAsync | the kiosk screen running its show
+IProjectionProgramService.GetProjectionProgramAsync | given, with its scenes, by lanyard_shows_get
 IProjectionProgramService.CreateProjectionProgramAsync | replaced by IShowService.CreateShowAsync: lanyard_shows_add
 IProjectionProgramService.CreateProjectionProgramStepTemplateAsync | the old step editor, which has no page any more; shows are made of scenes
 IProjectionProgramService.DeleteProjectionProgramStepAsync | the old step editor, which has no page any more; shows are made of scenes

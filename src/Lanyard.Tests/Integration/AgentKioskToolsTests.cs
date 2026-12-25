@@ -30,6 +30,7 @@ public class AgentKioskToolsTests : AgentMcpTestBase
 
         string list = (await CallAsync(client, "lanyard_kiosks_list")).GetRawText();
         StringAssert.Contains(list, "Arena PC");
+        StringAssert.Contains(list, "\"hasLaserTag\":false");
         Assert.IsFalse(list.Contains("Their PC"));
 
         JsonElement changed = await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, name = "Reception", locationId = Ipswich, bassDb = 4 });
@@ -49,6 +50,7 @@ public class AgentKioskToolsTests : AgentMcpTestBase
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, name = "X", musicCacheMb = 1 }), "Nothing was saved");
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, locationId = 987654 }), "locationId");
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, restartTime = "04:00" }), "autoRestart");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, laserBoxIp = "nonsense" }), "laserBoxIp");
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_restart", new { kioskId = _kiosk }), "not currently connected");
     }
 

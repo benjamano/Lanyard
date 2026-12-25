@@ -94,6 +94,52 @@ public class AgentShowToolsTests : AgentMcpTestBase
     }
 
     [TestMethod]
+    public async Task Playing_NeedsAPublishedShowAndARealDisplay()
+    {
+        await using McpClient client = await StartAsync("Manager", "CanUseAiAgents");
+        Guid kiosk = Guid.NewGuid();
+        await KioskTestSupport.RegisterKioskAsync(_factory, kiosk, ApplicationDbContext.SeedPlay2DayCompanyId, "Arena PC");
+
+        await using (ApplicationDbContext ctx = await _factory.Services.GetRequiredService<ISystemDbContextFactory>().CreateDbContextAsync())
+        {
+            ctx.ClientAvailableScreens.Add(new ClientAvailableScreen { Id = Guid.NewGuid(), ClientId = kiosk, Name = "TV", Width = 1920, Height = 1080, Index = 0, IsActive = true });
+            await ctx.SaveChangesAsync();
+        }
+
+        // It has a screen, although nothing is set up on it.
+        JsonElement listed = (await CallAsync(client, "lanyard_shows_playing")).GetProperty("kiosks").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == kiosk);
+        Assert.AreEqual("TV", listed.GetProperty("displays")[0].GetProperty("name").GetString());
+
+        Guid show = (await CallAsync(client, "lanyard_shows_add", new { name = "Birthday" })).GetProperty("id").GetGuid();
+        await CallAsync(client, "lanyard_shows_save_scenes", new { showId = show, scenes = new[] { new { layers = new[] { Text("Hi") } } } });
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_shows_play", new { showId = show, kioskId = kiosk }), "never been published");
+        await CallAsync(client, "lanyard_shows_publish", new { showId = show });
+
+        // The kiosk would use its first screen instead.
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_shows_play", new { showId = show, kioskId = kiosk, display = 1 }), "no such display");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_shows_control", new { kioskId = kiosk, action = "Stop", display = 1 }), "no such display");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_shows_play", new { showId = show, kioskId = kiosk }), "isn't connected");
+
+        // Stop says so when the screen couldn't be told to close.
+        await RefusalAsync(client, "lanyard_shows_control", new { kioskId = kiosk, action = "Stop" });
+    }
+
+    [TestMethod]
+    public async Task ACopiedLayerThatKeepsItsId_IsRefused()
+    {
+        await using McpClient client = await StartAsync("Manager", "CanUseAiAgents");
+        Guid show = (await CallAsync(client, "lanyard_shows_add", new { name = "Copies" })).GetProperty("id").GetGuid();
+        JsonElement scene = (await CallAsync(client, "lanyard_shows_save_scenes", new { showId = show, scenes = new[] { new { layers = new[] { Text("Hi") } } } })).GetProperty("scenes")[0];
+        Guid layer = scene.GetProperty("layers")[0].GetProperty("id").GetGuid();
+
+        object[] copied = [Text("Hi", layer), new { id = layer, slot = 1, kind = "Text", settings = new { text = "Hi" } }];
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_shows_save_scenes", new
+        {
+            showId = show, scenes = new[] { new { id = scene.GetProperty("id").GetGuid(), layout = "SplitLeftRight", layers = copied } }
+        }), "Two layers");
+    }
+
+    [TestMethod]
     public async Task SomeoneWithNeitherRole_IsRefused()
     {
         await using McpClient client = await StartAsync("Staff", "CanUseAiAgents");

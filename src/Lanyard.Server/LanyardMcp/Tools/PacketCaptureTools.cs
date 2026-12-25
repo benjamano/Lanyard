@@ -87,7 +87,7 @@ public class PacketCaptureTools(IPacketCaptureService captures, AgentKiosks kios
     }
 
     [McpServerTool(Name = "lanyard_captures_stop", Title = "Stop recording or replaying", Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Stops the recording or replay on a kiosk. What was recorded so far is kept.")]
+    [Description("Stops the recording or replay on a kiosk. What was recorded so far is kept. After a replay finishes, this clears its final scores off the scoreboards.")]
     public async Task<CaptureState> StopAsync(Guid kioskId)
     {
         await kiosks.RequireAsync(kioskId);
@@ -96,7 +96,7 @@ public class PacketCaptureTools(IPacketCaptureService captures, AgentKiosks kios
         return now?.Mode switch
         {
             PacketCaptureMode.Recording => Describe(kioskId, AgentCaller.Unwrap(await captures.StopRecordingAsync(kioskId))),
-            PacketCaptureMode.Downloading or PacketCaptureMode.Replaying => Describe(kioskId, AgentCaller.Unwrap(await captures.StopReplayAsync(kioskId))),
+            PacketCaptureMode.Downloading or PacketCaptureMode.Replaying or PacketCaptureMode.ReplayFinished => Describe(kioskId, AgentCaller.Unwrap(await captures.StopReplayAsync(kioskId))),
             _ => throw new McpException("The kiosk isn't recording or replaying anything.")
         };
     }

@@ -20,7 +20,13 @@ public class ClientReleaseTools(IClientReleaseAdminService releases)
 {
     [McpServerTool(Name = "lanyard_releases_list", Title = "List kiosk releases", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Every kiosk software release, newest first, with how many PCs across all companies run it.")]
-    public async Task<KioskReleases> ListAsync([Description("Check GitHub for new releases first.")] bool refresh = false, CancellationToken cancellationToken = default)
+    public async Task<KioskReleases> ListAsync(CancellationToken cancellationToken) => await LoadAsync(refresh: false, cancellationToken);
+
+    [McpServerTool(Name = "lanyard_releases_refresh", Title = "Check for new kiosk releases", Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Checks GitHub for new kiosk releases now, then lists them. The list checks by itself every few minutes.")]
+    public async Task<KioskReleases> RefreshAsync(CancellationToken cancellationToken) => await LoadAsync(refresh: true, cancellationToken);
+
+    private async Task<KioskReleases> LoadAsync(bool refresh, CancellationToken cancellationToken)
     {
         IReadOnlyList<ClientReleaseOverviewDTO> all = AgentCaller.Unwrap(await releases.GetOverviewAsync(refresh, cancellationToken));
         List<ClientRelease> known = [.. all.Select(x => x.Release)];
@@ -38,7 +44,7 @@ public class ClientReleaseTools(IClientReleaseAdminService releases)
     {
         AgentCaller.Unwrap(await releases.PromoteAsync(version, cancellationToken));
 
-        return await ListAsync(cancellationToken: cancellationToken);
+        return await ListAsync(cancellationToken);
     }
 
     [McpServerTool(Name = "lanyard_releases_set_withdrawn", Title = "Withdraw or restore a kiosk release", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
@@ -53,6 +59,6 @@ public class ClientReleaseTools(IClientReleaseAdminService releases)
             ? await releases.WithdrawAsync(version, reason ?? string.Empty, cancellationToken)
             : await releases.RestoreAsync(version, cancellationToken));
 
-        return await ListAsync(cancellationToken: cancellationToken);
+        return await ListAsync(cancellationToken);
     }
 }

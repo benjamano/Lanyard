@@ -42,7 +42,7 @@ public class KioskScreenTools(IClientService clients, IChannelScheduleService ch
     }
 
     [McpServerTool(Name = "lanyard_kiosk_screens_add", Title = "Put a show on a screen", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Sets the show a kiosk's screen always plays. It starts on the screen in the venue as soon as the kiosk is connected. "
+    [Description("Sets the show a kiosk's screen always plays. It starts on the screen in the venue as soon as the kiosk is connected, but only once it's published. "
         + "To play something once, use lanyard_shows_play. To change a screen's show, remove what's set up and add it again.")]
     public async Task<ScreenSetUp> AddAsync(
         Guid kioskId,

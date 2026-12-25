@@ -1,10 +1,12 @@
 using System.ComponentModel;
+using System.Text.Json;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.ClientReleases;
 using Lanyard.Application.Services.Clients;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Audio;
 using Lanyard.Shared.DTO;
@@ -18,7 +20,7 @@ namespace Lanyard.Mcp.Tools;
 
 public record KioskSummary(
     Guid Id, string Name, int? LocationId, bool Connected, string Health, IReadOnlyList<string> HealthReasons,
-    string? Version, string? TargetVersion, string? UpdateProblem, bool HasScreens, bool HasLights, bool HasLaserTag, int Cameras);
+    string? Version, string? TargetVersion, string? UpdateProblem, bool ShowSetUp, bool HasLights, bool HasLaserTag, int Cameras);
 
 public record KioskChoice(string Id, string Name, bool Missing);
 
@@ -94,7 +96,7 @@ public class KioskTools(
             x.Id, x.Name, x.LocationId, x.IsCurrentlyConnected,
             (health.GetValueOrDefault(x.Id)?.Status ?? KioskHealthStatus.NoTelemetry).ToString(), health.GetValueOrDefault(x.Id)?.Reasons ?? [],
             x.ReportedClientVersion, targets?.GetValueOrDefault(x.Id)?.TargetVersion, targets?.GetValueOrDefault(x.Id)?.Problem,
-            x.ProjectionEnabled, x.DmxEnabled, x.ZoneScoreboardVersion is not null, x.VideoDeviceCount))];
+            x.ProjectionEnabled, x.DmxEnabled, x.ZoneScoreboardVersion == ZoneScoreboardVersion.Begeara2, x.VideoDeviceCount))];
     }
 
     [McpServerTool(Name = "lanyard_kiosks_get", Title = "Get a kiosk", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
@@ -322,11 +324,18 @@ public class KioskTools(
 
         if (result.FieldErrors.Count > 0)
         {
-            throw new McpException("Nothing was saved. " + string.Join(" ", result.FieldErrors.Select(x => $"{x.Key}: {x.Value}")));
+            throw new McpException("Nothing was saved. " + string.Join(" ", result.FieldErrors.Select(x => $"{Parameter(x.Key)}: {x.Value}")));
         }
 
         return new KioskUpdateResult(result.Problems, result.Notes, Describe(kioskId, AgentCaller.Unwrap(await settingsService.GetAsync(kioskId))));
     }
+
+    private static string Parameter(string field) => field switch
+    {
+        nameof(KioskSettingsValues.LaserSourceIp) => "laserBoxIp",
+        nameof(KioskSettingsValues.LaserDestinationIp) => "laserSendsToIp",
+        _ => JsonNamingPolicy.CamelCase.ConvertName(field)
+    };
 
     // The page greys out a section it couldn't read, as its boxes hold defaults, not what's saved.
     private static void CheckReadable(string? problem, params object?[] wanted)
