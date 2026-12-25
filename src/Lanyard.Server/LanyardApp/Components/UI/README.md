@@ -57,6 +57,7 @@ theme service) and `html[data-app-theme]` (set before first paint by `bootCloak.
 | `LyCard` | A surface. `Title`, `Description`, `Actions`, `Footer`; `Flush` for lists and tables; `Href` to make the card a link. |
 | `LyPageHeader` | The top of a page: `Title`, `Description`, `Actions`, and `Context` (a back link, or the page name when the title is data). |
 | `LyPageBar` | The top of a manager's page in one row: dates or title, filters (`View`), a "..." menu of `LyBarItem`s with Help last, and one main button. The filters open as a sheet on a phone and sit in the row from 1100px. |
+| `LyPendingBar` | One thing waiting to be finished ("37 unpublished changes", Publish), above the tab bar. Below 1100px only: on a wide screen put the same button in `LyPageBar`'s `Extra`. |
 | `LyStat` | One number with its label and hint. |
 | `LyBadge` | Short status text. `Tone`, `Dot`. |
 | `LyAlert` | An inline message. `Tone`, `Title`. |

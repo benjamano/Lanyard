@@ -3,7 +3,7 @@
 
 @if (Switch)
 {
-    <label class="ly-bar-item @(NarrowOnly ? "is-narrow-only" : null)" data-bar-close>
+    <label class="ly-bar-item @Width" data-bar-close>
         <LyIcon Name="@Icon" Size="18" />
         <span class="ly-bar-item-label">@Label</span>
         <span class="ly-check ly-switch"><input type="checkbox" disabled="@Disabled" @bind:get="On" @bind:set="OnChanged.InvokeAsync" /></span>
@@ -11,14 +11,14 @@
 }
 else if (Href is not null && !Disabled)
 {
-    <a class="ly-bar-item @(NarrowOnly ? "is-narrow-only" : null)" href="@Href" data-bar-close>
+    <a class="ly-bar-item @Width" href="@Href" data-bar-close>
         <LyIcon Name="@Icon" Size="18" />
         <span class="ly-bar-item-label">@Label</span>
     </a>
 }
 else
 {
-    <button type="button" class="ly-bar-item @(NarrowOnly ? "is-narrow-only" : null)" disabled="@Disabled" data-bar-close @onclick="OnClick">
+    <button type="button" class="ly-bar-item @Width" disabled="@Disabled" data-bar-close @onclick="OnClick">
         <LyIcon Name="@Icon" Size="18" />
         <span class="ly-bar-item-label">@Label</span>
     </button>
@@ -33,6 +33,11 @@ else
 
     /// <summary>Left out on a wide screen, where the bar has a button for it.</summary>
     [Parameter] public bool NarrowOnly { get; set; }
+
+    /// <summary>Left out on a phone, where the bar's sheet has it.</summary>
+    [Parameter] public bool WideOnly { get; set; }
+
+    private string? Width => NarrowOnly ? "is-narrow-only" : WideOnly ? "is-wide-only" : null;
 
     /// <summary>A setting that is on or off rather than something to do.</summary>
     [Parameter] public bool Switch { get; set; }

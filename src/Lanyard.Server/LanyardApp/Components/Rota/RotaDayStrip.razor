@@ -1,0 +1,56 @@
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@* The week's days across the top of the phone rota: how many are on each day, and how many shifts
+   nobody is on. The first cell opens the whole week. *@
+
+<div class="rds" role="group" aria-label="Choose a day">
+    <button type="button" class="rds-week" @onclick="OnWeek">
+        <LyIcon Name="calendar-days" Size="17" />
+        <span>Week</span>
+    </button>
+    @foreach (DateOnly day in View.Days())
+    {
+        DateOnly thisDay = day;
+        int on = View.PeopleOn(day);
+        int open = View.OpenOn(day);
+        RotaHolidayDay holiday = View.HolidayOn(day);
+
+        <button type="button" class="@(day == Today ? "is-today" : null)" aria-pressed="@(day == Day ? "true" : "false")"
+                aria-label="@Describe(day, on, open, holiday)" @onclick="@(() => OnDay.InvokeAsync(thisDay))">
+            <small>@day.ToString("ddd", RotaDisplayExtensions.Uk)</small>
+            <b>@day.Day</b>
+            @if (holiday.IsClosed && on == 0)
+            {
+                <span>Closed</span>
+            }
+            else
+            {
+                <span>@(on > 0 ? on : "–")@if (open > 0) {<i>+@open</i>}</span>
+            }
+            @if (!holiday.IsOrdinary)
+            {
+                <span class="rds-holiday @(holiday.IsClosed ? "is-closed" : null)"></span>
+            }
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required RotaRangeView View { get; set; }
+    [Parameter] public DateOnly Day { get; set; }
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public EventCallback<DateOnly> OnDay { get; set; }
+    [Parameter] public EventCallback OnWeek { get; set; }
+
+    private static string Describe(DateOnly day, int on, int open, RotaHolidayDay holiday)
+    {
+        string text = $"{day.ToString("dddd d MMMM", RotaDisplayExtensions.Uk)}, {on} on";
+
+        if (open > 0)
+        {
+            text += $", {open} open {(open == 1 ? "shift" : "shifts")}";
+        }
+
+        return holiday.IsOrdinary ? text : $"{text}, {RotaHolidayRules.ShortLabel(holiday)}";
+    }
+}

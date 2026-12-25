@@ -1,0 +1,63 @@
+.rds {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 3px;
+}
+
+.rds button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 54px;
+    padding: 0;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.rds button.is-today { border-color: var(--ly-accent-text); }
+.rds button:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: 1px; }
+
+.rds small,
+.rds span { font-size: 11.5px; color: var(--ly-text-2); }
+.rds small { color: var(--ly-text-3); }
+.rds b { font-size: 15px; font-weight: 600; }
+
+.rds i {
+    margin-left: 3px;
+    font-style: normal;
+    font-weight: 650;
+    color: color-mix(in oklab, var(--ly-warning) 85%, var(--ly-text));
+}
+
+.rds .rds-week { gap: 3px; color: var(--ly-text-2); }
+
+.rds button[aria-pressed="true"] {
+    border-color: var(--ly-accent);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.rds button[aria-pressed="true"] :is(small, span, i) { color: inherit; }
+
+.rds .rds-holiday {
+    position: absolute;
+    top: 50%;
+    right: 2px;
+    margin-top: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ly-accent-text);
+}
+
+.rds .rds-holiday.is-closed { background: var(--ly-danger); }
+.rds button[aria-pressed="true"] .rds-holiday { background: var(--ly-on-accent); }
