@@ -4207,10 +4207,22 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("LocationId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("ParentChangesDaysBefore")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("UpdateDate")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("VenueAddress")
+                        .HasColumnType("text");
+
+                    b.Property<string>("VenuePhone")
+                        .HasColumnType("text");
+
+                    b.Property<string>("WhatToBring")
                         .HasColumnType("text");
 
                     b.HasKey("Id");
@@ -4263,6 +4275,85 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasIndex("LocationId", "Kind", "SortOrder");
 
                     b.ToTable("PartyMenuItems");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyParentLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllergiesGiven")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AllergyConsentUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AllergyNotes")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("BookedAdults")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("BookedChildren")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ConfirmedAdults")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ConfirmedChildren")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ConfirmedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InviteToken")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ParentToken")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("PartyBookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SentByUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("SentUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TurnedOffByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("TurnedOffUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("InviteToken")
+                        .IsUnique();
+
+                    b.HasIndex("ParentToken")
+                        .IsUnique();
+
+                    b.HasIndex("PartyBookingId")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\"");
+
+                    b.ToTable("PartyParentLinks");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyRoom", b =>
@@ -8082,6 +8173,25 @@ namespace Lanyard.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyParentLink", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.PartyBooking", "PartyBooking")
+                        .WithMany()
+                        .HasForeignKey("PartyBookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+
+                    b.Navigation("PartyBooking");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyRoom", b =>

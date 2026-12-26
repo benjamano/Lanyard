@@ -58,7 +58,7 @@ namespace Lanyard.API.Controllers
                 return NotFound();
             }
 
-            Result<PartyDocument> result = await _documentService.BuildAsync(scope.Data, bookingId, type.Value, await AuthorisedByAsync(), cancellationToken);
+            Result<PartyDocument> result = await _documentService.BuildAsync(scope.Data, bookingId, type.Value, await AuthorisedByAsync(), cancellationToken: cancellationToken);
 
             return Inline(result);
         }

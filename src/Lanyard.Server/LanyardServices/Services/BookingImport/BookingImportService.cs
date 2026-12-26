@@ -400,6 +400,18 @@ public sealed class BookingImportService : IBookingImportService
             .Where(x => x.LocationId == locationId && x.ExternalSource == Source && x.ExternalRef != null && refs.Contains(x.ExternalRef))
             .ToDictionaryAsync(x => x.ExternalRef!, ct);
 
+        List<Guid> existingIds = [.. existing.Values.Select(x => x.Id)];
+        List<PartyParentLink> confirmedLinks = await ctx.PartyParentLinks
+            .TagWith("Parents who have confirmed numbers for these parties, so an import doesn't put the booked number back")
+            .TagWithCallSite()
+            .Where(x => x.ConfirmedUtc != null && existingIds.Contains(x.PartyBookingId))
+            .ToListAsync(ct);
+
+        // Turning a link off keeps the answers, so the working link counts, or else the last one there was.
+        Dictionary<Guid, PartyParentLink> confirmed = confirmedLinks
+            .GroupBy(x => x.PartyBookingId)
+            .ToDictionary(x => x.Key, x => x.OrderByDescending(l => l.IsActive).ThenByDescending(l => l.TurnedOffUtc).First());
+
         foreach (ExternalBookingDto dto in unique)
         {
             try
@@ -442,7 +454,17 @@ public sealed class BookingImportService : IBookingImportService
                 booking.ChildAgeTurning = AgeTurning(dto.PartyDate, dto.ChildDob);
                 booking.ContactName = dto.ContactName;
                 booking.ContactPhone = dto.ContactPhone;
-                booking.ExpectedChildren = dto.Quantity;
+                // The parent's confirmed number stays until the number in Just Step changes.
+                if (!confirmed.TryGetValue(booking.Id, out PartyParentLink? link) || link.BookedChildren != dto.Quantity)
+                {
+                    booking.ExpectedChildren = dto.Quantity;
+
+                    if (link is not null)
+                    {
+                        link.BookedChildren = dto.Quantity;
+                    }
+                }
+
                 booking.TotalPrice = dto.TotalDue;
                 booking.PaymentNotes = PaymentNote(dto);
                 booking.ExternalIsProvisional = dto.IsProvisional;

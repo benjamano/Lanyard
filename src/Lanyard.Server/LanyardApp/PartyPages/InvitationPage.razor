@@ -1,0 +1,27 @@
+@using Lanyard.App.Components.UI
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+
+@* What a guest opens (PartyPageEndpoints). Only the first name, when, where and what to bring. *@
+
+<PartyPageShell Title="@(Party is null ? "Party page" : "You're invited to a party")" Venue="@Venue" ShowVenue="@(Party is null)" IsOpen="@(Party is not null)" Failed="@Failed" Class="@(Party is null ? null : "p-invite")">
+    <p class="i-kicker">You’re invited to</p>
+    <h1>@PartyPageText.Title(Party!.FirstName).Replace('\'', '’')</h1>
+    <p class="i-when">@PartyPageText.Day(Party.StartUtc)<br />@PartyPageText.Time(Party.StartUtc) – @PartyPageText.Time(Party.EndUtc)</p>
+    <p class="i-place"><b>@Party.Venue.Name</b>@if (Party.Venue.Address is string address) {<br />@address}</p>
+    @if (Party.WhatToBring is string bring)
+    {
+        <p class="i-bring">@bring</p>
+    }
+    <div class="p-pair">
+        <a class="p-btn" href="@PartyPageText.Directions(Party.Venue)" target="_blank" rel="noopener noreferrer"><LyIcon Name="map-pin" Size="18" />Directions</a>
+        <a class="p-btn" href="@($"{PartyPageRules.InvitePath(Token)}/calendar.ics")"><LyIcon Name="calendar" Size="18" />Add to calendar</a>
+    </div>
+</PartyPageShell>
+
+@code {
+    [Parameter] public PartyInvitation? Party { get; set; }
+    [Parameter] public PartyPageVenue? Venue { get; set; }
+    [Parameter] public string Token { get; set; } = string.Empty;
+    [Parameter] public bool Failed { get; set; }
+}

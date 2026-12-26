@@ -175,6 +175,43 @@ public class BookingImportServiceTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task RunImport_KeepsTheNumberAParentConfirmed_UntilJustStepsOwnNumberChanges(bool isLinkOn)
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        (BookingImportService service, Mock<IJustStepClient> client, _) = GetService(options);
+        await EnableImportAsync(service, location);
+        SetupFetch(client, Booking("8388", qty: 10));
+        await service.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            PartyBooking party = await ctx.PartyBookings.SingleAsync();
+            party.ExpectedChildren = 14;
+            ctx.PartyParentLinks.Add(new PartyParentLink
+            {
+                Id = Guid.NewGuid(), CompanyId = company.Id, PartyBookingId = party.Id, ParentToken = "p", InviteToken = "i", IsActive = isLinkOn, ConfirmedUtc = DateTime.UtcNow, BookedChildren = 10
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        await service.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            Assert.AreEqual(14, (await ctx.PartyBookings.SingleAsync()).ExpectedChildren);
+        }
+
+        SetupFetch(client, Booking("8388", qty: 16));
+        await service.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            Assert.AreEqual(16, (await ctx.PartyBookings.SingleAsync()).ExpectedChildren);
+        }
+    }
+
+    [TestMethod]
     public async Task RunImport_SecondIdenticalRun_ChangesNothing()
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();

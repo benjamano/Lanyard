@@ -96,4 +96,5 @@
 }
 
 .ps-section h2 { margin: 0; font-size: 16px; font-weight: 620; }
+.ps-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ps-example { margin: 0; color: var(--ly-text-2); }
