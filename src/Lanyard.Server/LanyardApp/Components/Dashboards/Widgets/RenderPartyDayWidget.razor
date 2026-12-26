@@ -88,6 +88,10 @@
     [Parameter]
     public int? CompanyId { get; set; }
 
+    // Set when the dashboard is shown on a kiosk (see KioskScreen).
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
 
     // How long the last board stays up when it can't be loaded again.
@@ -132,8 +136,9 @@
     {
         int load = ++_load;
         LocationScope? viewer = (await _currentLocationContext.GetScopeAsync()).Data;
+        PartyDayKiosk? kiosk = Kiosk is null ? null : new(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken);
         Result<PartyDayScreen> result = (CompanyId ?? viewer?.CompanyId) is int company
-            ? await PartyDay.GetScreenAsync(viewer, company, Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies)
+            ? await PartyDay.GetScreenAsync(viewer, kiosk, company, Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies)
             : Result<PartyDayScreen>.Fail("Choose a location for this screen.");
 
         // A later load has its own answer, and this one is out of date.

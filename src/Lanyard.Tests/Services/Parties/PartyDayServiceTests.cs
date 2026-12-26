@@ -1,6 +1,7 @@
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Parties;
+using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Parties;
@@ -22,7 +23,7 @@ public class PartyDayServiceTests
     // A Saturday in winter, so venue time and UTC are the same.
     private static readonly DateTime Noon = new(2027, 1, 16, 12, 0, 0, DateTimeKind.Utc);
 
-    private readonly DbContextOptions<ApplicationDbContext> _options = SchedulingTestHelpers.GetInMemoryOptions();
+    private DbContextOptions<ApplicationDbContext> _options = SchedulingTestHelpers.GetInMemoryOptions();
     private readonly TestClock _clock = new(Noon);
     private readonly PartyDayEventBus _events = new();
     private bool _switchedOn = true;
@@ -32,7 +33,10 @@ public class PartyDayServiceTests
         Mock<ICompanyFeatureService> features = new();
         features.Setup(x => x.IsEnabledForLocationAsync(It.IsAny<int>(), CompanyFeature.Parties)).ReturnsAsync(() => _switchedOn);
 
-        return new PartyDayService(SchedulingTestHelpers.GetFactory(_options), features.Object, _events, _clock, NullLogger<PartyDayService>.Instance);
+        Mock<IVideoStreamTokenService> tokens = new();
+        tokens.Setup(x => x.ValidateViewerToken(It.IsAny<Guid>(), "good")).Returns(true);
+
+        return new PartyDayService(SchedulingTestHelpers.GetFactory(_options), features.Object, _events, tokens.Object, _clock, NullLogger<PartyDayService>.Instance);
     }
 
     private async Task<PartyBooking> AddPartyAsync(Location location, DateTime startUtc, Action<PartyBooking>? change = null)
@@ -403,7 +407,7 @@ public class PartyDayServiceTests
         await AddPartyAsync(location, Noon, x => x.ChildName = "Ava Sample");
         await ShowNamesAsync(location.CompanyId, !asked);
 
-        PartyDayParty party = Ok(await Service().GetScreenAsync(null, location.CompanyId, location.Id, showNames: asked, showAllergies: false)).Board.Parties.Single();
+        PartyDayParty party = Ok(await Service().GetScreenAsync(SchedulingTestHelpers.AdminScope with { CompanyId = location.CompanyId }, null, location.CompanyId, location.Id, showNames: asked, showAllergies: false)).Board.Parties.Single();
 
         Assert.AreEqual(asked ? "Ava" : null, party.ChildName);
         Assert.AreEqual(asked ? 7 : null, party.ChildAge);
@@ -428,7 +432,7 @@ public class PartyDayServiceTests
         PartyDayService service = Service();
         Assert.IsNotNull(Ok(await service.GetTodayAsync(SchedulingTestHelpers.AdminScope, location.Id)).Parties[0].Phone);
 
-        IReadOnlyList<PartyDayParty> parties = Ok(await service.GetScreenAsync(null, location.CompanyId, location.Id, showNames: true, showAllergies: false)).Board.Parties;
+        IReadOnlyList<PartyDayParty> parties = Ok(await service.GetScreenAsync(SchedulingTestHelpers.AdminScope with { CompanyId = location.CompanyId }, null, location.CompanyId, location.Id, showNames: true, showAllergies: false)).Board.Parties;
 
         Assert.AreEqual(2, parties.Count);
         Assert.IsTrue(parties.All(x => x.Phone is null && x.Notes is null && x.AllergyNotes is null && !x.HasAllergies && x.HostUserId is null));
@@ -443,7 +447,7 @@ public class PartyDayServiceTests
         (_, Location other) = await SchedulingTestHelpers.SeedCompanyAsync(_options, "Elsewhere", "Leeds");
         await AddPartyAsync(other, Noon);
 
-        Assert.IsFalse((await Service().GetScreenAsync(null, location.CompanyId, other.Id, showNames: false, showAllergies: false)).IsSuccess);
+        Assert.IsFalse((await Service().GetScreenAsync(null, null, location.CompanyId, other.Id, showNames: false, showAllergies: false)).IsSuccess);
     }
 
     [TestMethod]
@@ -452,7 +456,7 @@ public class PartyDayServiceTests
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
         await AddPartyAsync(location, Noon);
 
-        Assert.AreEqual(location.Id, Ok(await Service().GetScreenAsync(null, location.CompanyId, null, showNames: false, showAllergies: false)).Board.LocationId);
+        Assert.AreEqual(location.Id, Ok(await Service().GetScreenAsync(null, null, location.CompanyId, null, showNames: false, showAllergies: false)).Board.LocationId);
 
         await using (ApplicationDbContext ctx = new(_options))
         {
@@ -460,7 +464,7 @@ public class PartyDayServiceTests
             await ctx.SaveChangesAsync();
         }
 
-        Assert.IsFalse((await Service().GetScreenAsync(null, location.CompanyId, null, showNames: false, showAllergies: false)).IsSuccess);
+        Assert.IsFalse((await Service().GetScreenAsync(null, null, location.CompanyId, null, showNames: false, showAllergies: false)).IsSuccess);
     }
 
     [TestMethod]
@@ -469,7 +473,7 @@ public class PartyDayServiceTests
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
         _switchedOn = false;
 
-        Assert.IsFalse((await Service().GetScreenAsync(null, location.CompanyId, location.Id, showNames: false, showAllergies: false)).IsSuccess);
+        Assert.IsFalse((await Service().GetScreenAsync(null, null, location.CompanyId, location.Id, showNames: false, showAllergies: false)).IsSuccess);
     }
 
     [TestMethod]
@@ -482,7 +486,7 @@ public class PartyDayServiceTests
             x.Notes = "Parents are separated";
         });
 
-        PartyDayParty party = Ok(await Service().GetScreenAsync(null, location.CompanyId, location.Id, showNames: false, showAllergies: true)).Board.Parties.Single();
+        PartyDayParty party = Ok(await Service().GetScreenAsync(SchedulingTestHelpers.AdminScope with { CompanyId = location.CompanyId }, null, location.CompanyId, location.Id, showNames: false, showAllergies: true)).Board.Parties.Single();
 
         Assert.IsTrue(party.HasAllergies);
         Assert.IsNull(party.AllergyNotes, "A screen says there are allergies, never what they are.");
@@ -501,7 +505,7 @@ public class PartyDayServiceTests
         await AddPartyAsync(location, Noon, x => x.AllergyNotes = "Nuts");
         LocationScope viewer = new(isAdmin, atThisLocation ? location.Id : location.Id + 1000, location.CompanyId, null);
 
-        PartyDayParty party = Ok(await Service().GetScreenAsync(viewer, location.CompanyId, location.Id, showNames: true, showAllergies: true)).Board.Parties.Single();
+        PartyDayParty party = Ok(await Service().GetScreenAsync(viewer, null, location.CompanyId, location.Id, showNames: true, showAllergies: true)).Board.Parties.Single();
 
         Assert.AreEqual(named, party.ChildName is not null);
         Assert.AreEqual(named, party.HasAllergies);
@@ -520,6 +524,90 @@ public class PartyDayServiceTests
 
         LocationScope viewer = new(false, location.Id, location.CompanyId, null);
 
-        Assert.AreEqual(location.Id, Ok(await Service().GetScreenAsync(viewer, location.CompanyId, null, showNames: false, showAllergies: false)).Board.LocationId);
+        Assert.AreEqual(location.Id, Ok(await Service().GetScreenAsync(viewer, null, location.CompanyId, null, showNames: false, showAllergies: false)).Board.LocationId);
+    }
+
+    // A kiosk that may show both, unless the test changes something about it. The company has two
+    // locations, so none can be assumed.
+    private async Task<PartyDayParty> LoadForKioskAsync(Action<PartyDayWidget, Dashboard, Client, Location>? change = null, string? token = "good", bool oneLocation = false)
+    {
+        _options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await AddPartyAsync(location, Noon, x => x.AllergyNotes = "Nuts");
+        Location second = new() { CompanyId = location.CompanyId, Name = "Second", IsActive = !oneLocation };
+        Dashboard dashboard = new() { Id = Guid.NewGuid(), Name = "Laser PC", IsActive = true, CompanyId = location.CompanyId };
+        PartyDayWidget widget = new() { DashboardId = dashboard.Id, LocationId = location.Id, ShowNames = true, ShowAllergies = true };
+        Client kiosk = new() { Id = Guid.NewGuid(), Name = "Laser PC", CompanyId = location.CompanyId, LocationId = location.Id };
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.Locations.Add(second);
+            await ctx.SaveChangesAsync();
+            change?.Invoke(widget, dashboard, kiosk, second);
+            ctx.AddRange(dashboard, widget, kiosk);
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyDayParty party = Ok(await Service().GetScreenAsync(null, new PartyDayKiosk(widget.Id, kiosk.Id, token), location.CompanyId, location.Id, showNames: true, showAllergies: true)).Board.Parties.Single();
+        Assert.IsNull(party.AllergyNotes);
+
+        return party;
+    }
+
+    [TestMethod]
+    public async Task GetScreenAsync_ShowsNamesAndAllergies_OnAKioskSetToTheSameLocation()
+    {
+        PartyDayParty party = await LoadForKioskAsync();
+
+        Assert.IsNotNull(party.ChildName);
+        Assert.IsTrue(party.HasAllergies);
+
+        party = await LoadForKioskAsync((widget, _, kiosk, _) => (widget.LocationId, kiosk.LocationId) = (null, null), oneLocation: true);
+
+        Assert.IsNotNull(party.ChildName, "With one location, none needs choosing.");
+        Assert.IsTrue(party.HasAllergies);
+    }
+
+    [TestMethod]
+    public async Task GetScreenAsync_TakesEachSwitchFromTheSavedWidget()
+    {
+        PartyDayParty noNames = await LoadForKioskAsync((widget, _, _, _) => widget.ShowNames = false);
+        PartyDayParty noAllergies = await LoadForKioskAsync((widget, _, _, _) => widget.ShowAllergies = false);
+
+        Assert.IsNull(noNames.ChildName);
+        Assert.IsTrue(noNames.HasAllergies);
+        Assert.IsNotNull(noAllergies.ChildName);
+        Assert.IsFalse(noAllergies.HasAllergies);
+    }
+
+    [TestMethod]
+    public async Task GetScreenAsync_ShowsAKioskNeither_OtherwiseOrWhenInDoubt()
+    {
+        (string Why, Action<PartyDayWidget, Dashboard, Client, Location> Change)[] cases =
+        [
+            ("the kiosk has no location", (_, _, kiosk, _) => kiosk.LocationId = null),
+            ("the kiosk is at another location", (_, _, kiosk, second) => kiosk.LocationId = second.Id),
+            ("the kiosk is another company's", (_, _, kiosk, _) => kiosk.CompanyId += 100),
+            ("the widget has no location", (widget, _, _, _) => widget.LocationId = null),
+            ("the widget is for another location", (widget, _, _, second) => widget.LocationId = second.Id),
+            ("the widget was removed", (widget, _, _, _) => widget.IsActive = false),
+            ("the dashboard was deleted", (_, dashboard, _, _) => dashboard.IsActive = false),
+            ("the dashboard is another company's", (_, dashboard, _, _) => dashboard.CompanyId += 100)
+        ];
+
+        foreach ((string why, Action<PartyDayWidget, Dashboard, Client, Location> change) in cases)
+        {
+            AssertNeither(await LoadForKioskAsync(change), why);
+        }
+
+        AssertNeither(await LoadForKioskAsync(token: null), "the screen has no kiosk token");
+        AssertNeither(await LoadForKioskAsync(token: "guess"), "the kiosk token is wrong");
+    }
+
+    private static void AssertNeither(PartyDayParty party, string why)
+    {
+        Assert.IsNull(party.ChildName, $"Named a child although {why}.");
+        Assert.IsNull(party.ChildAge, $"Gave a child's age although {why}.");
+        Assert.IsFalse(party.HasAllergies, $"Said there were allergies although {why}.");
     }
 }

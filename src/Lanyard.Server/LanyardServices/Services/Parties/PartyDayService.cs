@@ -1,5 +1,6 @@
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Parties;
@@ -14,6 +15,7 @@ public class PartyDayService(
     IDbContextFactory<ApplicationDbContext> factory,
     ICompanyFeatureService features,
     IPartyDayEventBus events,
+    IVideoStreamTokenService tokens,
     TimeProvider timeProvider,
     ILogger<PartyDayService> logger) : IPartyDayService
 {
@@ -46,7 +48,7 @@ public class PartyDayService(
         }
     }
 
-    public async Task<Result<PartyDayScreen>> GetScreenAsync(LocationScope? viewer, int companyId, int? locationId, bool showNames, bool showAllergies)
+    public async Task<Result<PartyDayScreen>> GetScreenAsync(LocationScope? viewer, PartyDayKiosk? kiosk, int companyId, int? locationId, bool showNames, bool showAllergies)
     {
         try
         {
@@ -77,10 +79,20 @@ public class PartyDayService(
             }
 
             PartyDayBoard board = await LoadAsync(ctx, location.Id);
-            bool worksHere = viewer is null || (viewer.CompanyId == companyId && (viewer.IsAdmin || viewer.LocationId == location.Id));
+
+            if (viewer is null)
+            {
+                (bool names, bool allergies) = await AllowedOnKioskAsync(ctx, kiosk, companyId, location.Id);
+                showNames &= names;
+                showAllergies &= allergies;
+            }
+            else if (!WorksAt(viewer, companyId, location.Id))
+            {
+                showNames = showAllergies = false;
+            }
 
             return Result<PartyDayScreen>.Ok(new PartyDayScreen(location.Name,
-                board with { Parties = [.. board.Parties.Select(x => PartyDayRules.ForScreen(x, showNames && worksHere, showAllergies && worksHere))] }));
+                board with { Parties = [.. board.Parties.Select(x => PartyDayRules.ForScreen(x, showNames, showAllergies))] }));
         }
         catch (Exception ex)
         {
@@ -88,6 +100,61 @@ public class PartyDayService(
 
             return Result<PartyDayScreen>.Fail(IPartyDayService.ScreenNotLoaded);
         }
+    }
+
+    // An Admin who signed in without a location has no company on their scope.
+    private static bool WorksAt(LocationScope viewer, int companyId, int locationId) =>
+        viewer.IsAdmin ? viewer.CompanyId is null || viewer.CompanyId == companyId
+        : viewer.CompanyId == companyId && viewer.LocationId == locationId;
+
+    // Read from what's saved, never from what the page says. Every doubt means neither. The same rule
+    // as names on What's on today: the kiosk and the widget are both set to this location, or have
+    // none set and it's the company's only one.
+    private async Task<(bool Names, bool Allergies)> AllowedOnKioskAsync(ApplicationDbContext ctx, PartyDayKiosk? kiosk, int companyId, int locationId)
+    {
+        if (kiosk is null || !tokens.ValidateViewerToken(kiosk.ClientId, kiosk.ViewerToken))
+        {
+            return (false, false);
+        }
+
+        PartyDayWidget? widget = await ctx.DashboardWidgets
+            .OfType<PartyDayWidget>()
+            .AsNoTracking()
+            .TagWith("The Party day widget on a kiosk, if its dashboard belongs to this company, for what it may show")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.Id == kiosk.WidgetId && x.IsActive && x.Dashboard!.IsActive && x.Dashboard.CompanyId == companyId);
+
+        Client? client = await ctx.Clients
+            .AsNoTracking()
+            .TagWith("The kiosk asking for names on Party day, if it belongs to this company")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.Id == kiosk.ClientId && x.CompanyId == companyId);
+
+        if (widget is null || client is null)
+        {
+            return (false, false);
+        }
+
+        int? only = null;
+
+        if (widget.LocationId is null || client.LocationId is null)
+        {
+            List<int> locations = await ctx.Locations
+                .AsNoTracking()
+                .TagWith("Whether a company has only one active location, for names on Party day")
+                .TagWithCallSite()
+                .Where(x => x.CompanyId == companyId && x.IsActive)
+                .OrderBy(x => x.Id)
+                .Select(x => x.Id)
+                .Take(2)
+                .ToListAsync();
+
+            only = locations is [int one] ? one : null;
+        }
+
+        return (widget.LocationId ?? only) == locationId && (client.LocationId ?? only) == locationId
+            ? (widget.ShowNames, widget.ShowAllergies)
+            : (false, false);
     }
 
     // Says nothing about who may see it: callers check that first.

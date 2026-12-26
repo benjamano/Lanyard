@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Lanyard.Tests.VirtualKiosk;
 
 // A kiosk's Party day widget says that a party has allergies, never what they are, and names nobody
-// unless it's asked to. Compares pictures the way WhatsOnNamesScenario does.
+// unless it's asked to. It does neither unless the kiosk is set to the widget's location. Compares pictures the way WhatsOnNamesScenario does.
 [TestClass]
 [TestCategory(Category)]
 public class PartyDayWidgetScenario : VirtualKioskScenario
@@ -49,26 +49,50 @@ public class PartyDayWidgetScenario : VirtualKioskScenario
             });
         });
 
-        await ShowDashboardAsync(clientId, new PartyDayWidget { LocationId = locationId, ShowAllergies = true, GridW = 12, GridH = 6 });
-        using DesktopScreenshot first = await SeeCardAsync("What happens next at the party, and that it has allergies");
+        await ShowDashboardAsync(clientId, new PartyDayWidget { LocationId = locationId, ShowNames = true, ShowAllergies = true, GridW = 12, GridH = 6 });
+        using DesktopScreenshot unassigned = await SeeCardAsync("Names and allergies are on, but the kiosk has no location, so it shows neither");
 
         await ChangeAsync(async db =>
         {
             PartyBooking party = await db.PartyBookings.SingleAsync();
             party.ChildName = "Bartholomew Featherstonehaugh";
+            party.AllergyNotes = null;
+            (await db.Clients.SingleAsync(x => x.Id == clientId)).LocationId = await db.Locations.Where(x => x.Id != locationId && x.IsActive).Select(x => x.Id).FirstAsync();
+        });
+        kiosk = await RestartAsync(kiosk, clientId);
+        using DesktopScreenshot elsewhere = await SeeCardAsync("Another child, no allergies, and the kiosk is at another location, which looks no different");
+        AssertSame(unassigned, elsewhere, "Changing the child and their allergies");
+
+        await ChangeAsync(async db =>
+        {
+            (await db.PartyBookings.SingleAsync()).AllergyNotes = "Nuts";
+            (await db.Clients.SingleAsync(x => x.Id == clientId)).LocationId = locationId;
+            (await db.DashboardWidgets.OfType<PartyDayWidget>().SingleAsync()).ShowNames = false;
+        });
+        kiosk = await RestartAsync(kiosk, clientId);
+        using DesktopScreenshot allergies = await SeeCardAsync("The kiosk is at the party's location, so it says there are allergies. Names are off");
+        Assert.IsTrue(allergies.ShareDifferentFrom(elsewhere) > 0.00005, "The kiosk is at the party's location, but nothing says there are allergies.");
+
+        await ChangeAsync(async db =>
+        {
+            PartyBooking party = await db.PartyBookings.SingleAsync();
+            party.ChildName = "Ava Smith";
             party.ChildAgeTurning = 11;
             party.AllergyNotes = "Severe egg and dairy allergy, carries an EpiPen";
         });
         kiosk = await RestartAsync(kiosk, clientId);
         using DesktopScreenshot changed = await SeeCardAsync("Another child with other allergies, which looks no different");
+        AssertSame(allergies, changed, "Changing the child and what the allergies are");
 
-        double different = changed.ShareDifferentFrom(first);
-        Assert.IsTrue(different < 0.00001, $"Changing the child and their allergies changed {different * 100:0.000}% of the screen, so something about them is showing.");
-
-        await ChangeAsync(async db => (await db.PartyBookings.SingleAsync()).AllergyNotes = null);
+        await ChangeAsync(async db => (await db.DashboardWidgets.OfType<PartyDayWidget>().SingleAsync()).ShowNames = true);
         await RestartAsync(kiosk, clientId);
-        using DesktopScreenshot none = await SeeCardAsync("No allergies, so the word has gone");
-
-        Assert.IsTrue(none.ShareDifferentFrom(changed) > 0.00005, "Taking the allergies off changed nothing, so the screen may never have said there were any.");
+        using DesktopScreenshot named = await SeeCardAsync("Names are on too, so the child is named");
+        Assert.IsTrue(named.ShareDifferentFrom(changed) > 0.00005, "Switching names on changed nothing on the screen.");
     });
+
+    private static void AssertSame(DesktopScreenshot before, DesktopScreenshot after, string what)
+    {
+        double different = after.ShareDifferentFrom(before);
+        Assert.IsTrue(different < 0.00001, $"{what} changed {different * 100:0.000}% of the screen, so something about them is showing.");
+    }
 }

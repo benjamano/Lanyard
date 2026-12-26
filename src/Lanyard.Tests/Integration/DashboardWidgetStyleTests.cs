@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.VideoStreaming;
 using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
@@ -36,7 +37,7 @@ public class DashboardWidgetStyleTests
     [ClassCleanup]
     public static void StopHost() => _factory.Dispose();
 
-    private static async Task<string> RenderAsync<TComponent>(DashboardWidget widget, bool? allowTrigger = null, int? companyId = null) where TComponent : IComponent
+    private static async Task<string> RenderAsync<TComponent>(DashboardWidget widget, bool? allowTrigger = null, int? companyId = null, KioskScreen? kiosk = null) where TComponent : IComponent
     {
         await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
         ((IHostEnvironmentAuthenticationStateProvider)scope.ServiceProvider.GetRequiredService<AuthenticationStateProvider>())
@@ -55,15 +56,32 @@ public class DashboardWidgetStyleTests
             parameters["CompanyId"] = company;
         }
 
+        // As a kiosk's dashboard passes it down.
+        Dictionary<string, object?> cascade = new()
+        {
+            ["Value"] = kiosk,
+            ["ChildContent"] = (RenderFragment)(builder =>
+            {
+                builder.OpenComponent<TComponent>(0);
+                builder.AddMultipleAttributes(1, parameters.Select(x => new KeyValuePair<string, object>(x.Key, x.Value!)));
+                builder.CloseComponent();
+            })
+        };
+
         return await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<TComponent>(ParameterView.FromDictionary(parameters))).ToHtmlString());
+            (await renderer.RenderComponentAsync<CascadingValue<KioskScreen?>>(ParameterView.FromDictionary(cascade))).ToHtmlString());
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task PartyDay_SaysThereAreAllergies_NeverWhatTheyAre(bool timeline)
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    [DataRow(false, false)]
+    public async Task PartyDay_SaysThereAreAllergies_NeverWhatTheyAre(bool timeline, bool kioskIsThere)
     {
+        Dashboard dashboard = new() { Id = Guid.NewGuid(), CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, Name = "Laser PC", IsActive = true };
+        PartyDayWidget widget = new() { DashboardId = dashboard.Id, LocationId = ApplicationDbContext.SeedIpswichLocationId, ShowAllergies = true, ShowTimeline = timeline, Title = "Parties next door" };
+        Client kiosk = new() { Id = Guid.NewGuid(), Name = "Laser PC", CompanyId = dashboard.CompanyId, LocationId = kioskIsThere ? widget.LocationId : null };
+
         await using (AsyncServiceScope scope = _factory.Services.CreateAsyncScope())
         {
             await using ApplicationDbContext ctx = await scope.ServiceProvider.GetRequiredService<ISystemDbContextFactory>().CreateDbContextAsync();
@@ -76,15 +94,17 @@ public class DashboardWidgetStyleTests
                     Id = Guid.NewGuid(), CompanyId = location.CompanyId, LocationId = location.Id, StartUtc = DateTime.UtcNow.AddMinutes(-20), EndUtc = DateTime.UtcNow.AddMinutes(100),
                     ChildName = "Zebedee", ContactName = "Sam", ContactPhone = "1", ExpectedChildren = 12, AllergyNotes = "Zanzibar nut"
                 });
-                await ctx.SaveChangesAsync();
             }
+
+            ctx.AddRange(dashboard, widget, kiosk);
+            await ctx.SaveChangesAsync();
         }
 
-        string html = await RenderAsync<RenderPartyDayWidget>(new PartyDayWidget { LocationId = ApplicationDbContext.SeedIpswichLocationId, ShowAllergies = true, ShowTimeline = timeline, Title = "Parties next door" },
-            companyId: ApplicationDbContext.SeedPlay2DayCompanyId);
+        string token = _factory.Services.GetRequiredService<IVideoStreamTokenService>().IssueViewerToken(kiosk.Id);
+        string html = await RenderAsync<RenderPartyDayWidget>(widget, companyId: dashboard.CompanyId, kiosk: new KioskScreen(kiosk.Id, token));
 
         Assert.Contains("Parties next door", html);
-        Assert.Contains(">Allergies<", html);
+        Assert.AreEqual(kioskIsThere, html.Contains(">Allergies<"));
         Assert.Contains("min late", html);
         Assert.DoesNotContain("Zanzibar", html);
         Assert.DoesNotContain("Zebedee", html);

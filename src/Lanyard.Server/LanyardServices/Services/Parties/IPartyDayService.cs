@@ -17,9 +17,10 @@ public interface IPartyDayService
 
     // The board for a dashboard. A kiosk's renders signed out (no viewer), so the dashboard's company
     // stands in for them. Children's names and ages, and that a party has allergies, only when asked
-    // for, and never for somebody signed in at another location; never what the allergies are, phone
-    // numbers, notes or who hired the venue. No location means the viewer's, or the company's only one.
-    Task<Result<PartyDayScreen>> GetScreenAsync(LocationScope? viewer, int companyId, int? locationId, bool showNames, bool showAllergies);
+    // for, and only for somebody signed in at the location, or a kiosk that proves which one it is, is
+    // set to the location and has them switched on in the saved widget. Never what the allergies are,
+    // phone numbers, notes or who hired the venue. No location means the viewer's, or the company's only one.
+    Task<Result<PartyDayScreen>> GetScreenAsync(LocationScope? viewer, PartyDayKiosk? kiosk, int companyId, int? locationId, bool showNames, bool showAllergies);
 
     // Marks the party's next step as done now. Marking one somebody has just marked is fine; one
     // that isn't next is refused.
