@@ -39,6 +39,23 @@ public class AgentCaller(ICurrentUserAccessor currentUser, ICurrentLocationConte
             : throw new McpException("You can't use that location. Call lanyard_whoami to see the ones you can.");
     }
 
+    public async Task<int> GetCompanyIdAsync() =>
+        (await GetScopeAsync()).CompanyId ?? throw new McpException("Your key isn't for a company, so there is nothing here to use.");
+
+    // Users aren't company-filtered in the database and the services let an Admin through to anyone,
+    // so an id from an agent is checked here: anyone in the company for an Admin, and the people at
+    // their own location for a Manager, as the Users page lists them.
+    public async Task RequirePersonAsync(string userId)
+    {
+        LocationScope scope = await GetScopeAsync();
+        List<Location> theirs = Unwrap(await companyLocationService.GetLocationsForUserAsync(userId));
+
+        if (!theirs.Any(x => x.CompanyId == scope.CompanyId && (scope.IsAdmin || (scope.IsManager && x.Id == scope.LocationId))))
+        {
+            throw new McpException("There is no such person, or you don't look after them. Call lanyard_people_list for the ones you can use.");
+        }
+    }
+
     public static T Unwrap<T>(Result<T> result) =>
         result.IsSuccess ? result.Data! : throw new McpException(result.Error ?? "Lanyard couldn't do that.");
 

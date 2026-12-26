@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lanyard.Application.Services.ApplicationRoles;
 
-public class ApplicationRolesService
+public class ApplicationRolesService : IApplicationRolesService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _factory;
     private readonly ISecurityService _sApi;
