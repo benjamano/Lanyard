@@ -1692,5 +1692,14 @@
       "Fixed: switching automation off for one company stopped it for every company, and after a restart they could all follow one company's switch. Each company's switch now only affects its own rules.",
       "Fixed: deleting someone failed if they had their own contract hours set."
     ]
+  },
+  {
+    "version": "1.5.3",
+    "releaseDate": "2026-12-26",
+    "summary": "Children's names no longer show on kiosk screens unless you choose to show them.",
+    "details": [
+      "Fixed: the What's on today card on a kiosk screen showed children's names and ages, and who had booked a private hire. It now shows each party's time, type and room.",
+      "To show the birthday child's first name and age there, an Admin can turn on Show the birthday child's first name on screens in Party settings. Who booked never shows. Staff who are signed in see the same as before."
+    ]
   }
 ]

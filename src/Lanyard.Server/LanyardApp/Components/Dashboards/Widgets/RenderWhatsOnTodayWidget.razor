@@ -8,7 +8,8 @@
 @inject IJSRuntime JS
 
 @* Today at one location: the day's totals and what's still to come. Shown to anyone who can see
-   the dashboard, signed-out kiosk screens included. Entries only open for an Admin, or a Manager
+   the dashboard, signed-out kiosk screens included, which get party type, time and room (and a first name only if
+   the company allows names on screens). Entries only open for an Admin, or a Manager
    at that location, since the party pages are theirs. *@
 
 <FluentCard Height="100%">
@@ -49,7 +50,7 @@
                         <span class="wot-kpi-label">children</span>
                     </div>
                     <div class="wot-kpi">
-                        <span class="wot-kpi-value">@day.Staff.Select(x => x.UserId).Distinct().Count()</span>
+                        <span class="wot-kpi-value">@day.StaffCount</span>
                         <span class="wot-kpi-label">staff on</span>
                     </div>
                 </div>
@@ -70,19 +71,23 @@
                         @foreach (WhatsOnItem item in window.Items)
                         {
                             bool onNow = item.StartUtc <= window.NowUtc;
+                            string detail = item.WidgetDetail(day.IsPublic);
 
                             <button type="button" class="@(onNow ? "sw-row wot-now" : "sw-row")" disabled="@(!CanOpen)" @onclick="@(() => Open(item.Href))"
-                                    title="@($"{item.TimeRange()}, {item.Title}, {item.Headcount()}")">
+                                    title="@($"{item.TimeRange()}, {item.Title}{(detail.Length > 0 ? $", {detail}" : string.Empty)}")">
                                 <span class="wot-time">@RotaFormat.LocalTime(item.StartUtc)</span>
                                 <span class="sw-text">
                                     <span class="sw-primary">@item.Title</span>
-                                    <span class="sw-secondary">@item.Headcount()@(item.Room is not null ? $", {item.Room}" : string.Empty)</span>
+                                    @if (detail.Length > 0)
+                                    {
+                                        <span class="sw-secondary">@detail</span>
+                                    }
                                 </span>
                                 @if (onNow)
                                 {
                                     <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">On now</FluentBadge>
                                 }
-                                @if (item.IsProvisional)
+                                @if (item.IsProvisional && !day.IsPublic)
                                 {
                                     <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">Provisional</FluentBadge>
                                 }
@@ -281,7 +286,7 @@
         _viewerManagesLocation = viewer is not null && (viewer.IsAdmin || (viewer.IsManager && viewer.LocationId == locationId));
 
         DateOnly today = RotaTime.Today(DateTime.UtcNow);
-        Result<WhatsOnDay> result = await _whatsOnService.GetDashboardDayAsync(dashboardCompanyId, locationId, today);
+        Result<WhatsOnDay> result = await _whatsOnService.GetDashboardDayAsync(viewer, dashboardCompanyId, locationId, today);
 
         if (!result.IsSuccess || result.Data is not WhatsOnDay day)
         {

@@ -24,6 +24,7 @@ on:
       - 'src/Lanyard.Server/LanyardServices/Services/LaserArena/**'
       - 'src/Lanyard.Server/LanyardServices/Services/MusicPlayer/**'
       - 'src/Lanyard.Server/LanyardServices/Services/Projection/**'
+      - 'src/Lanyard.Server/LanyardServices/Services/WhatsOn/**'
       - 'src/Lanyard.Server/LanyardServices/SignalR/**'
       # The pages it shows
       - 'src/Lanyard.Server/LanyardApp/Components/Kiosk/**'
@@ -31,6 +32,7 @@ on:
       - 'src/Lanyard.Server/LanyardApp/wwwroot/css/showPlayer.css'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/blazorStart.js'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLaserArenaScreenWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderWhatsOnTodayWidget*'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/laserArena.js'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/showPlayer.js'
       # The virtual kiosk itself

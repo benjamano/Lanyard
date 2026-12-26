@@ -51,10 +51,12 @@ public class WhatsOnService(
         }
     }
 
-    public async Task<Result<WhatsOnDay>> GetDashboardDayAsync(int companyId, int locationId, DateOnly day)
+    public async Task<Result<WhatsOnDay>> GetDashboardDayAsync(LocationScope? viewer, int companyId, int locationId, DateOnly day)
     {
         try
         {
+            bool isPublic = viewer is null || (!viewer.IsAdmin && viewer.CompanyId != companyId);
+            bool showNames = false;
             bool inCompany;
 
             // Named company, not the tenant: kiosk dashboards run signed out (unfiltered).
@@ -65,6 +67,19 @@ public class WhatsOnService(
                     .TagWith("Whether the location is active and belongs to the dashboards company")
                     .TagWithCallSite()
                     .AnyAsync(x => x.Id == locationId && x.CompanyId == companyId && x.IsActive);
+
+                // Read every time rather than cached, so switching it off takes the names off
+                // screens at their next refresh.
+                if (isPublic)
+                {
+                    showNames = await ctx.Companies
+                        .AsNoTracking()
+                        .TagWith("Whether screens may show childrens first names, for the whats-on widget")
+                        .TagWithCallSite()
+                        .Where(x => x.Id == companyId && x.IsActive)
+                        .Select(x => x.ShowPartyNamesOnScreens)
+                        .FirstOrDefaultAsync();
+                }
             }
 
             if (!inCompany)
@@ -77,7 +92,7 @@ public class WhatsOnService(
             WhatsOnRange? range = await LoadAsync(dashboardScope, locationId, day, day, includeCancelled: false);
 
             return range?.Day(day) is WhatsOnDay result
-                ? Result<WhatsOnDay>.Ok(result)
+                ? Result<WhatsOnDay>.Ok(isPublic ? PublicWhatsOn.For(result, showNames) : result)
                 : Result<WhatsOnDay>.Fail("That location isn't available.");
         }
         catch (Exception ex)

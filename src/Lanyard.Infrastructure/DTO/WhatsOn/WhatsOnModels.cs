@@ -25,6 +25,11 @@ public record WhatsOnItem
     // "Ava, 7" / "Sam Jones", where there isn't room for the title.
     public string? ShortTitle { get; init; }
 
+    // "Ava" and 7. All a public screen may ever show of whose party it is, and only when the company
+    // allows it (see PublicWhatsOn).
+    public string? ChildFirstName { get; init; }
+    public int? ChildAge { get; init; }
+
     // "Play + Laser" / "Laser tag + Play".
     public string? Subtitle { get; init; }
 
@@ -96,7 +101,14 @@ public record WhatsOnTotals(int Items, int Children, int Adults, int HotFood, in
     }
 }
 
-public record WhatsOnDay(DateOnly Date, List<WhatsOnItem> Items, List<WhatsOnStaff> Staff, WhatsOnTotals Totals);
+public record WhatsOnDay(DateOnly Date, List<WhatsOnItem> Items, List<WhatsOnStaff> Staff, WhatsOnTotals Totals)
+{
+    // People, not shifts. Kept apart from Staff so a public screen can have it without the names.
+    public int StaffCount { get; init; } = Staff.Select(x => x.UserId).Distinct().Count();
+
+    // Cut down for a screen nobody is signed in to: each entry's head count isn't known.
+    public bool IsPublic { get; init; }
+}
 
 // Every venue-local day from From to To inclusive, empty days included. Warnings carry a source
 // that failed to load, so the rest of the page still shows.
