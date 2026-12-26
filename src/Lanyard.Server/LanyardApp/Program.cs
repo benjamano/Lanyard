@@ -162,7 +162,7 @@ if (!builder.Environment.IsDevelopment())
 {
     builder.Services.AddSingleton<IAmazonS3>(_ => S3StorageClientFactory.CreateFromEnvironment());
 }
-builder.Services.AddScoped<ApplicationRolesService>();
+builder.Services.AddScoped<IApplicationRolesService, ApplicationRolesService>();
 builder.Services.AddScoped<IPlaylistService, PlaylistService>();
 builder.Services.AddSingleton<IMusicLibraryEvents, MusicLibraryEvents>();
 builder.Services.AddScoped<IMusicScheduleService, MusicScheduleService>();

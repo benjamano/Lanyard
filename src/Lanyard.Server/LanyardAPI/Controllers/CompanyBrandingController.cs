@@ -34,18 +34,6 @@ namespace Lanyard.API.Controllers
             _logger = logger;
         }
 
-        // Raster image types only. An SVG served same-origin from this anonymous URL would
-        // execute any embedded <script> when navigated to directly, and the admin-side
-        // uploader's Accept="image/*" is only a client-side hint - this is the real gate.
-        // Shared by both the logo and background-image endpoints below.
-        private static readonly HashSet<string> AllowedImageContentTypes = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "image/png",
-            "image/jpeg",
-            "image/gif",
-            "image/webp"
-        };
-
         // Deliberately its own anonymous endpoint, not an addition to FilesController's
         // gated /api/files/download/{id} route - it accepts only a companyId (never a raw
         // file id) and resolves LogoFileId server-side, so it can only ever serve whatever
@@ -104,7 +92,7 @@ namespace Lanyard.API.Controllers
 
             // Resolved before opening the stream so a disallowed type never gets one opened.
             // NotFound (rather than an explanatory error) matches this endpoint's don't-leak-details posture.
-            if (contentType is null || !AllowedImageContentTypes.Contains(contentType))
+            if (contentType is null || !BrandingImages.ContentTypes.Contains(contentType))
             {
                 Response.Headers.Remove(HeaderNames.ETag);
                 Response.Headers.Remove(HeaderNames.CacheControl);

@@ -3,7 +3,7 @@
 @using Lanyard.Application.Services.Authentication
 @using Lanyard.Infrastructure.Models
 
-@inject ApplicationRolesService _rApi
+@inject IApplicationRolesService _rApi
 @inject ISecurityService _securityService
 @inject SignInManager<UserProfile> SignInManager
 @inject UserManager<UserProfile> _umApi

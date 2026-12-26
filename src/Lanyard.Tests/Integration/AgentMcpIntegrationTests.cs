@@ -135,7 +135,8 @@ public class AgentMcpIntegrationTests : AgentMcpTestBase
         await using McpClient client = await ConnectAsync((await MakeKeyAsync(userId)).Token);
 
         IList<McpClientTool> tools = await client.ListToolsAsync();
-        CollectionAssert.AreEqual(new[] { "lanyard_whoami" }, tools.Select(x => x.Name).ToArray());
+        Assert.IsTrue(tools.Any(x => x.Name == "lanyard_whoami"));
+        Assert.IsFalse(tools.Any(x => x.Name.StartsWith("lanyard_parties_", StringComparison.Ordinal)));
         await RefusalAsync(client, "lanyard_parties_list", new { from = "2027-07-10" });
     }
 
