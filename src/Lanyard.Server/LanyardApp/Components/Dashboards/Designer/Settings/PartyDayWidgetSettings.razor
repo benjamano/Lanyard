@@ -1,0 +1,6 @@
+@inherits WidgetSettingsBase<PartyDayWidget>
+
+<div class="widget-settings">
+    <LocationPicker Value="@W.LocationId" ValueChanged="@(v => SetAsync(() => W.LocationId = v, "Changed the location"))" NoneText="The company's only location" />
+    <FluentSwitch Value="@W.ShowTimeline" ValueChanged="@(v => SetAsync(() => W.ShowTimeline = v, v ? "Showed the timeline" : "Showed the list"))" Label="Show the timeline" />
+</div>

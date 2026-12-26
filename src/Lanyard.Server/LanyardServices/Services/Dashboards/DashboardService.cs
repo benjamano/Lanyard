@@ -626,6 +626,10 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingDemand.RangeDays = incomingDemand.RangeDays;
                     existingDemand.LocationId = incomingDemand.LocationId;
                     break;
+                case PartyDayWidget existingPartyDay when widget is PartyDayWidget incomingPartyDay:
+                    existingPartyDay.LocationId = incomingPartyDay.LocationId;
+                    existingPartyDay.ShowTimeline = incomingPartyDay.ShowTimeline;
+                    break;
                 case WhatsOnTodayWidget existingWhatsOn when widget is WhatsOnTodayWidget incomingWhatsOn:
                     existingWhatsOn.MaxItems = incomingWhatsOn.MaxItems;
                     existingWhatsOn.LocationId = incomingWhatsOn.LocationId;
@@ -1098,6 +1102,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 RangeDays = demandWidget.RangeDays,
                 LocationId = demandWidget.LocationId
             },
+            PartyDayWidget partyDayWidget => new PartyDayWidget
+            {
+                LocationId = partyDayWidget.LocationId,
+                ShowTimeline = partyDayWidget.ShowTimeline
+            },
             WhatsOnTodayWidget whatsOnWidget => new WhatsOnTodayWidget
             {
                 MaxItems = whatsOnWidget.MaxItems,
@@ -1330,6 +1339,13 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         {
             targetDemand.RangeDays = sourceDemand.RangeDays;
             targetDemand.LocationId = sourceDemand.LocationId;
+        }
+
+        if (target is PartyDayWidget targetPartyDay && source is PartyDayWidget sourcePartyDay)
+        {
+            targetPartyDay.LocationId = sourcePartyDay.LocationId;
+            targetPartyDay.ShowTimeline = sourcePartyDay.ShowTimeline;
+            return;
         }
 
         if (target is WhatsOnTodayWidget targetWhatsOn && source is WhatsOnTodayWidget sourceWhatsOn)

@@ -44,10 +44,12 @@ public static class PartyDayRules
             LocationId = booking.LocationId,
             Title = booking.IsPrivateHire
                 ? name.Length == 0 ? "Private hire" : $"Private hire · {name}"
-                : name.Length == 0 ? "Party" : booking.ChildAgeTurning is int turning ? $"{name}, turning {turning}" : name,
-            ShortTitle = name.Length == 0
-                ? booking.IsPrivateHire ? "Private hire" : "Party"
-                : !booking.IsPrivateHire && booking.ChildAgeTurning is int age ? $"{name}, {age}" : name,
+                : LongTitle(name, booking.ChildAgeTurning),
+            ShortTitle = booking.IsPrivateHire
+                ? name.Length == 0 ? "Private hire" : name
+                : BriefTitle(name, booking.ChildAgeTurning),
+            ChildName = booking.IsPrivateHire ? null : Blank(name),
+            ChildAge = booking.IsPrivateHire ? null : booking.ChildAgeTurning,
             PartyType = booking.HireKind is PrivateHireKind kind ? kind.Label() : Blank(booking.PartyType),
             IsPrivateHire = booking.IsPrivateHire,
             IsProvisional = booking.ExternalIsProvisional,
@@ -64,6 +66,32 @@ public static class PartyDayRules
             EndUtc = booking.EndUtc,
             DelayMinutes = delay,
             Steps = steps
+        };
+    }
+
+    private static string LongTitle(string? name, int? age) =>
+        string.IsNullOrEmpty(name) ? "Party" : age is int turning ? $"{name}, turning {turning}" : name;
+
+    private static string BriefTitle(string? name, int? age) =>
+        string.IsNullOrEmpty(name) ? "Party" : age is int turning ? $"{name}, {turning}" : name;
+
+    /// <summary>The party as a screen on a wall may show it. Whoever hired the venue is never named.</summary>
+    public static PartyDayParty ForScreen(PartyDayParty party, bool showNames)
+    {
+        string? name = showNames ? PartyScreen.FirstName(party.ChildName) : null;
+        int? age = name is null ? null : party.ChildAge;
+
+        return party with
+        {
+            Title = party.IsPrivateHire ? "Private hire" : LongTitle(name, age),
+            ShortTitle = party.IsPrivateHire ? "Private hire" : BriefTitle(name, age),
+            ChildName = name,
+            ChildAge = age,
+            HostUserId = null,
+            HostName = PartyScreen.FirstName(party.HostName),
+            AllergyNotes = null,
+            Notes = null,
+            Phone = null
         };
     }
 

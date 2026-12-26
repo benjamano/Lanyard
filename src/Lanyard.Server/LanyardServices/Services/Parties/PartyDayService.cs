@@ -20,6 +20,7 @@ public class PartyDayService(
     private const string NoAccess = "You can only see parties at your own location.";
     private const string NotFound = "Party not found.";
     private const string NotToday = "That party isn't today.";
+    private const string NoLocation = "Choose a location for this screen.";
     private const string SwitchedOff = "Parties are switched off at this location.";
 
     private DateTime NowUtc => timeProvider.GetUtcNow().UtcDateTime;
@@ -33,56 +34,9 @@ public class PartyDayService(
                 return Result<PartyDayBoard>.Fail(refusal);
             }
 
-            DateTime now = NowUtc;
-            DateOnly today = RotaTime.Today(now);
-            DateTime fromUtc = RotaTime.StartOfDayUtc(today);
-            DateTime yesterdayUtc = RotaTime.StartOfDayUtc(today.AddDays(-1));
-            DateTime toUtc = RotaTime.StartOfDayUtc(today.AddDays(1));
-
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            List<PartyBooking> bookings = await ctx.PartyBookings
-                .AsNoTracking()
-                .TagWith("Today's parties at a location with their hosts, and yesterday's in case one is still going, for Party day")
-                .TagWithCallSite()
-                .Include(x => x.PartyHost)
-                .Where(x => x.LocationId == locationId && x.Status == PartyBookingStatus.Booked && x.StartUtc >= yesterdayUtc && x.StartUtc < toUtc)
-                .OrderBy(x => x.StartUtc)
-                .ThenBy(x => x.ChildName)
-                .ToListAsync();
-
-            List<PartyDayStep> marks = await ctx.PartyDaySteps
-                .AsNoTracking()
-                .TagWith("What has been marked at today's parties at a location")
-                .TagWithCallSite()
-                .Where(x => x.IsActive && x.Day >= today.AddDays(-1) && x.PartyBooking!.LocationId == locationId)
-                .ToListAsync();
-
-            List<string> rooms = await ctx.PartyRooms
-                .AsNoTracking()
-                .TagWith("A location's party rooms in order, for Party day")
-                .TagWithCallSite()
-                .Where(x => x.LocationId == locationId && x.IsActive)
-                .OrderBy(x => x.SortOrder)
-                .ThenBy(x => x.Name)
-                .Select(x => x.Name)
-                .ToListAsync();
-
-            PartyLocationSettings? settings = await SettingsAsync(ctx, locationId);
-
-            List<PartyDayParty> parties = [.. bookings
-                .Select(x => PartyDayRules.Describe(x, settings, marks, now))
-                .Where(x => x.StartUtc >= fromUtc || PartyDayRules.IsStillOn(x, now))];
-
-            DateTime? next = parties.Count > 0 ? null : await ctx.PartyBookings
-                .AsNoTracking()
-                .TagWith("When a location's next party is, for a day without any")
-                .TagWithCallSite()
-                .Where(x => x.LocationId == locationId && x.Status == PartyBookingStatus.Booked && x.StartUtc >= toUtc)
-                .MinAsync(x => (DateTime?)x.StartUtc);
-
-            return Result<PartyDayBoard>.Ok(new PartyDayBoard(
-                locationId, today, rooms, parties, next));
+            return Result<PartyDayBoard>.Ok(await LoadAsync(ctx, locationId));
         }
         catch (Exception ex)
         {
@@ -90,6 +44,104 @@ public class PartyDayService(
 
             return Result<PartyDayBoard>.Fail($"Failed to load today's parties: {ex.Message}");
         }
+    }
+
+    public async Task<Result<PartyDayScreen>> GetScreenAsync(int companyId, int? locationId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            List<Location> locations = await ctx.Locations
+                .AsNoTracking()
+                .TagWith("The location a Party day screen shows, among its own company's")
+                .TagWithCallSite()
+                .Where(x => x.CompanyId == companyId && x.IsActive && (locationId == null || x.Id == locationId))
+                .Take(2)
+                .ToListAsync();
+
+            if (locations is not [Location location])
+            {
+                return Result<PartyDayScreen>.Fail(NoLocation);
+            }
+
+            if (!await features.IsEnabledForLocationAsync(location.Id, CompanyFeature.Parties))
+            {
+                return Result<PartyDayScreen>.Fail(SwitchedOff);
+            }
+
+            // Read every time, so switching names off takes them off the screens at the next refresh.
+            bool names = await ctx.Companies
+                .AsNoTracking()
+                .TagWith("Whether the company lets screens show party names, for a Party day screen")
+                .TagWithCallSite()
+                .Where(x => x.Id == companyId && x.IsActive)
+                .Select(x => x.ShowPartyNamesOnScreens)
+                .FirstOrDefaultAsync();
+
+            PartyDayBoard board = await LoadAsync(ctx, location.Id);
+
+            return Result<PartyDayScreen>.Ok(new PartyDayScreen(location.Name,
+                board with { Parties = [.. board.Parties.Select(x => PartyDayRules.ForScreen(x, names))] }));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to load the Party day screen for company {CompanyId}, location {LocationId}", companyId, locationId);
+
+            return Result<PartyDayScreen>.Fail($"Failed to load today's parties: {ex.Message}");
+        }
+    }
+
+    // Says nothing about who may see it: callers check that first.
+    private async Task<PartyDayBoard> LoadAsync(ApplicationDbContext ctx, int locationId)
+    {
+        DateTime now = NowUtc;
+        DateOnly today = RotaTime.Today(now);
+        DateTime fromUtc = RotaTime.StartOfDayUtc(today);
+        DateTime yesterdayUtc = RotaTime.StartOfDayUtc(today.AddDays(-1));
+        DateTime toUtc = RotaTime.StartOfDayUtc(today.AddDays(1));
+
+        List<PartyBooking> bookings = await ctx.PartyBookings
+            .AsNoTracking()
+            .TagWith("Today's parties at a location with their hosts, and yesterday's in case one is still going, for Party day")
+            .TagWithCallSite()
+            .Include(x => x.PartyHost)
+            .Where(x => x.LocationId == locationId && x.Status == PartyBookingStatus.Booked && x.StartUtc >= yesterdayUtc && x.StartUtc < toUtc)
+            .OrderBy(x => x.StartUtc)
+            .ThenBy(x => x.ChildName)
+            .ToListAsync();
+
+        List<PartyDayStep> marks = await ctx.PartyDaySteps
+            .AsNoTracking()
+            .TagWith("What has been marked at today's parties at a location")
+            .TagWithCallSite()
+            .Where(x => x.IsActive && x.Day >= today.AddDays(-1) && x.PartyBooking!.LocationId == locationId)
+            .ToListAsync();
+
+        List<string> rooms = await ctx.PartyRooms
+            .AsNoTracking()
+            .TagWith("A location's party rooms in order, for Party day")
+            .TagWithCallSite()
+            .Where(x => x.LocationId == locationId && x.IsActive)
+            .OrderBy(x => x.SortOrder)
+            .ThenBy(x => x.Name)
+            .Select(x => x.Name)
+            .ToListAsync();
+
+        PartyLocationSettings? settings = await SettingsAsync(ctx, locationId);
+
+        List<PartyDayParty> parties = [.. bookings
+            .Select(x => PartyDayRules.Describe(x, settings, marks, now))
+            .Where(x => x.StartUtc >= fromUtc || PartyDayRules.IsStillOn(x, now))];
+
+        DateTime? next = parties.Count > 0 ? null : await ctx.PartyBookings
+            .AsNoTracking()
+            .TagWith("When a location's next party is, for a day without any")
+            .TagWithCallSite()
+            .Where(x => x.LocationId == locationId && x.Status == PartyBookingStatus.Booked && x.StartUtc >= toUtc)
+            .MinAsync(x => (DateTime?)x.StartUtc);
+
+        return new PartyDayBoard(locationId, today, rooms, parties, next);
     }
 
     public Task<Result<PartyDayParty>> MarkAsync(LocationScope scope, Guid bookingId, PartyDayStepKind step, string actingUserId) =>

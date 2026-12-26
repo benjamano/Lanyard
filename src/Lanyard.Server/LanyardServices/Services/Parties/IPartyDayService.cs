@@ -12,6 +12,11 @@ public interface IPartyDayService
 {
     Task<Result<PartyDayBoard>> GetTodayAsync(LocationScope scope, int locationId);
 
+    // The board for a kiosk screen, which renders signed out, so the dashboard's company stands in for
+    // the viewer. Children's names only when the company lets screens show them; never phone numbers,
+    // notes, allergies or who hired the venue. No location means the company's only one.
+    Task<Result<PartyDayScreen>> GetScreenAsync(int companyId, int? locationId);
+
     // Marks the party's next step as done now. Marking one somebody has just marked is fine; one
     // that isn't next is refused.
     Task<Result<PartyDayParty>> MarkAsync(LocationScope scope, Guid bookingId, PartyDayStepKind step, string actingUserId);

@@ -26,6 +26,10 @@ public record PartyDayParty
     public required string ShortTitle { get; init; }
     public string? PartyType { get; init; }
 
+    // Null for a private hire.
+    public string? ChildName { get; init; }
+    public int? ChildAge { get; init; }
+
     public bool IsPrivateHire { get; init; }
     public bool IsProvisional { get; init; }
 
@@ -58,6 +62,10 @@ public record PartyDayParty
 }
 
 public record PartyDayBoard(int LocationId, DateOnly Day, IReadOnlyList<string> Rooms, IReadOnlyList<PartyDayParty> Parties, DateTime? NextPartyUtc);
+
+// Party day for a screen on a wall, where nobody has signed in: the board with everything a passer-by
+// shouldn't read already taken out.
+public record PartyDayScreen(string LocationName, PartyDayBoard Board);
 
 // Current is in the room (or left without it being cleared); Next is the first party still to come to it.
 public record PartyDayRoom(string Name, PartyDayParty? Current, PartyDayParty? Next, bool IsTight);

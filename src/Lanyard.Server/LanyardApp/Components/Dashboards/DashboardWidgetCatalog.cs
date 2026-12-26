@@ -63,6 +63,8 @@ public static class DashboardWidgetCatalog
             WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.Flash(), () => new AutomationRuleStatusWidget(), typeof(RenderAutomationRuleStatusWidget), typeof(AutomationRuleStatusWidgetSettings)),
         new(WidgetType.LaserArenaScreen, "Arena screen", "The live game, the winner and the Hall of Fame, made for a TV in the arena.",
             WidgetCategory.VenueAndGames, () => new Icons.Regular.Size20.Trophy(), () => new LaserArenaScreenWidget(), typeof(RenderLaserArenaScreenWidget), typeof(LaserArenaScreenWidgetSettings)),
+        new(WidgetType.PartyDay, "Party day", "Today's parties, what is late and what happens next, made for a screen on the wall.",
+            WidgetCategory.VenueAndGames, () => new Icons.Regular.Size20.Balloon(), () => new PartyDayWidget(), typeof(RenderPartyDayWidget), typeof(PartyDayWidgetSettings)),
         new(WidgetType.ClientZoneLaserScoreboard, "Laser scoreboard", "The live scores from a laser game kiosk.",
             WidgetCategory.VenueAndGames, () => new Icons.Regular.Size20.Games(), () => new ClientZoneLaserScoreboardWidget(), typeof(RenderClientZoneLaserScoreboardWidget), typeof(LaserScoreboardWidgetSettings)),
         new(WidgetType.ClientZoneLaserGameStatus, "Laser game status", "Whether a game is on, how long is left, and past games.",

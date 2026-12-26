@@ -769,6 +769,26 @@ public class WhatsOnTodayWidget : DashboardWidget
     public int? LocationId { get; set; }
 }
 
+// Today's parties as they happen at one location, view-only and big enough to read across a room.
+// Shown on signed-out kiosk screens, so IPartyDayService.GetScreenAsync takes out what a passer-by
+// shouldn't read. LocationId null means the company's only location.
+public class PartyDayWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public PartyDayWidget()
+    {
+        Type = WidgetType.PartyDay;
+
+        GridW = 12;
+        GridH = 6;
+    }
+
+    public int? LocationId { get; set; }
+
+    // The timeline rather than the list.
+    public bool ShowTimeline { get; set; }
+}
+
 // A kiosk's camera or capture card, live, streamed over the same WebRTC path as the projection
 // Live Capture step. On a kiosk it plays as that kiosk (its viewer token); on a signed-in
 // dashboard only Admins and Managers see it. The designer canvas shows a stand-in; Preview

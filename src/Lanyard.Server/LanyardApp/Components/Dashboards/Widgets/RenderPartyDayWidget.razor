@@ -1,0 +1,143 @@
+@using Lanyard.App.Components.Parties.OnTheDay
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+@using Lanyard.Infrastructure.DTO.Scheduling
+@implements IDisposable
+
+@inject IPartyDayService PartyDay
+@inject IPartyDayEventBus Events
+
+@* Party day for a screen on the wall: nothing on it can be pressed, and the service has already
+   taken out what a passer-by shouldn't read. *@
+
+<div class="pd-screen">
+    @if (_screen is null)
+    {
+        <p class="pd-screen-message">@(_error ?? "Loading")</p>
+    }
+    else
+    {
+        DateTime now = DateTime.UtcNow;
+        List<PartyDayParty> parties = [.. _screen.Board.Parties.Where(x => PartyDayRules.IsOnList(x, now)).OrderBy(x => x.Next!.DueUtc)];
+
+        <header>
+            <h2>@_screen.LocationName</h2>
+            <time>@RotaFormat.LocalTime(now)</time>
+        </header>
+        @if (parties.Count == 0)
+        {
+            <p class="pd-screen-message">No parties @(_screen.Board.Parties.Count == 0 ? "today" : "left today")</p>
+        }
+        else
+        {
+            <ol>
+                @foreach (PartyDayParty party in parties)
+                {
+                    PartyDayStepView next = party.Next!;
+
+                    <li class="@(next.IsLate(now) ? "is-late" : null)" @key="party.Id">
+                        <time>@RotaFormat.LocalTime(next.DueUtc)</time>
+                        <b>@PartyDayText.Name(next.Kind)</b>
+                        <span>@party.ShortTitle</span>
+                        <span>@(party.Room ?? "No room")</span>
+                        <span>@PartyDayText.People(party)</span>
+                        @if (next.IsLate(now))
+                        {
+                            <em>@next.MinutesLate(now) min late</em>
+                        }
+                    </li>
+                }
+            </ol>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public required PartyDayWidget Widget { get; set; }
+
+    // The dashboard's company: a kiosk's dashboard runs signed out, so nothing else scopes the read.
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
+
+    private readonly CancellationTokenSource _closed = new();
+    private PartyDayScreen? _screen;
+    private string? _error;
+    private (int? LocationId, int? CompanyId)? _loadedFor;
+
+    protected override void OnInitialized()
+    {
+        Events.OnChanged += Changed;
+        _ = RefreshAsync(_closed.Token);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor != (Widget.LocationId, CompanyId))
+        {
+            _loadedFor = (Widget.LocationId, CompanyId);
+            _screen = null;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        (int? LocationId, int? CompanyId)? wanted = _loadedFor;
+        int? companyId = CompanyId ?? (await _currentLocationContext.GetScopeAsync()).Data?.CompanyId;
+        Result<PartyDayScreen> result = companyId is int company
+            ? await PartyDay.GetScreenAsync(company, Widget.LocationId)
+            : Result<PartyDayScreen>.Fail("Choose a location for this screen.");
+
+        // The settings changed while it was loading, and that load has its own answer coming.
+        if (wanted != _loadedFor)
+        {
+            return;
+        }
+
+        _screen = result.IsSuccess ? result.Data : null;
+        _error = result.Error;
+    }
+
+    private void Changed(int locationId)
+    {
+        if (_screen?.Board.LocationId == locationId)
+        {
+            _ = InvokeAsync(ReloadAsync);
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (!_closed.IsCancellationRequested)
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshAsync(CancellationToken token)
+    {
+        using PeriodicTimer timer = new(RefreshInterval);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                await InvokeAsync(ReloadAsync);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        Events.OnChanged -= Changed;
+        _closed.Cancel();
+        _closed.Dispose();
+    }
+}

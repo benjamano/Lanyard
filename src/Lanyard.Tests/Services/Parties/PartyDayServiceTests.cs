@@ -386,4 +386,88 @@ public class PartyDayServiceTests
         Assert.IsNull(room.Next);
         Assert.IsFalse(room.IsTight);
     }
+
+    private async Task ShowNamesAsync(int companyId, bool show)
+    {
+        await using ApplicationDbContext ctx = new(_options);
+        (await ctx.Companies.SingleAsync(x => x.Id == companyId)).ShowPartyNamesOnScreens = show;
+        await ctx.SaveChangesAsync();
+    }
+
+    [TestMethod]
+    [DataRow(false, "Party", "Party")]
+    [DataRow(true, "Ava, turning 7", "Ava, 7")]
+    public async Task GetScreenAsync_ShowsTheChildsNameOnlyWhenTheCompanyLetsScreens(bool allowed, string title, string shortTitle)
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await AddPartyAsync(location, Noon, x => x.ChildName = "Ava Sample");
+        await ShowNamesAsync(location.CompanyId, allowed);
+
+        PartyDayParty party = Ok(await Service().GetScreenAsync(location.CompanyId, location.Id)).Board.Parties.Single();
+
+        Assert.AreEqual(title, party.Title);
+        Assert.AreEqual(shortTitle, party.ShortTitle);
+    }
+
+    [TestMethod]
+    public async Task GetScreenAsync_NeverSendsWhatAnybodyWalkingPastShouldntRead()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await ShowNamesAsync(location.CompanyId, true);
+        await AddPartyAsync(location, Noon.AddHours(-1), x =>
+        {
+            x.AllergyNotes = "Nuts";
+            x.Notes = "Parents are separated";
+        });
+        await AddPartyAsync(location, Noon, x =>
+        {
+            x.HireKind = PrivateHireKind.PlayOnly;
+            x.ContactName = "Northgate Scouts";
+        });
+        PartyDayService service = Service();
+        Assert.IsNotNull(Ok(await service.GetTodayAsync(SchedulingTestHelpers.AdminScope, location.Id)).Parties[0].Phone);
+
+        IReadOnlyList<PartyDayParty> parties = Ok(await service.GetScreenAsync(location.CompanyId, location.Id)).Board.Parties;
+
+        Assert.AreEqual(2, parties.Count);
+        Assert.IsTrue(parties.All(x => x.Phone is null && x.Notes is null && x.AllergyNotes is null && x.HostUserId is null));
+        Assert.AreEqual("Private hire", parties[1].Title);
+        Assert.AreEqual("Private hire", parties[1].ShortTitle);
+    }
+
+    [TestMethod]
+    public async Task GetScreenAsync_RefusesAnotherCompanysLocation()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        (_, Location other) = await SchedulingTestHelpers.SeedCompanyAsync(_options, "Elsewhere", "Leeds");
+        await AddPartyAsync(other, Noon);
+
+        Assert.IsFalse((await Service().GetScreenAsync(location.CompanyId, other.Id)).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task GetScreenAsync_WithNoLocationChosen_UsesTheCompanysOnlyOne()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await AddPartyAsync(location, Noon);
+
+        Assert.AreEqual(location.Id, Ok(await Service().GetScreenAsync(location.CompanyId, null)).Board.LocationId);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.Locations.Add(new Location { Name = "Second", CompanyId = location.CompanyId, IsActive = true });
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.IsFalse((await Service().GetScreenAsync(location.CompanyId, null)).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task GetScreenAsync_RefusesWhenPartiesAreSwitchedOffThere()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        _switchedOn = false;
+
+        Assert.IsFalse((await Service().GetScreenAsync(location.CompanyId, location.Id)).IsSuccess);
+    }
 }
