@@ -51,10 +51,12 @@ public class WhatsOnService(
         }
     }
 
-    public async Task<Result<WhatsOnDay>> GetDashboardDayAsync(int companyId, int locationId, DateOnly day)
+    public async Task<Result<WhatsOnDay>> GetDashboardDayAsync(LocationScope? viewer, int companyId, int locationId, DateOnly day)
     {
         try
         {
+            // An Admin who signed in without a location has no company on their scope.
+            bool isPublic = viewer is null || (viewer.CompanyId is int own ? own != companyId : !viewer.IsAdmin);
             bool inCompany;
 
             // Named company, not the tenant: kiosk dashboards run signed out (unfiltered).
@@ -77,7 +79,7 @@ public class WhatsOnService(
             WhatsOnRange? range = await LoadAsync(dashboardScope, locationId, day, day, includeCancelled: false);
 
             return range?.Day(day) is WhatsOnDay result
-                ? Result<WhatsOnDay>.Ok(result)
+                ? Result<WhatsOnDay>.Ok(isPublic ? PublicWhatsOn.For(result) : result)
                 : Result<WhatsOnDay>.Fail("That location isn't available.");
         }
         catch (Exception ex)
