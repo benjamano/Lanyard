@@ -88,6 +88,14 @@
     fill: var(--colorCompoundBrandStroke);
 }
 
+.text-area-widget-editor-host ::deep .ql-snow.ql-toolbar button {
+    border-radius: 6px;
+}
+
+.text-area-widget-editor-host ::deep .ql-snow.ql-toolbar button:hover {
+    background: var(--ly-hover);
+}
+
 /* A plain, Quill-unrecognized class (not "ql-divider") so Quill's toolbar module never attaches
    its own handler to this button - only our own @onclick fires. Sized/colored to sit visually
    alongside Quill's own ~28px-wide icon buttons, matching CourseEditor's ql-image-insert. */
@@ -99,7 +107,7 @@
     height: 24px;
     padding: 0;
     border: none;
-    background: transparent;
+    background: none;
     cursor: pointer;
     color: var(--colorNeutralForeground1);
 }
@@ -115,7 +123,7 @@
 .text-area-widget-display-host ::deep hr {
     height: 0;
     border: none;
-    border-top: 1px solid var(--ly-border-strong);
+    border-top: 1px solid color-mix(in oklab, var(--ly-text-3) 60%, var(--ly-surface));
     margin: 9px 0;
 }
 

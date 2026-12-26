@@ -41,7 +41,7 @@
                         </span>
                         @if (KioskAutoSaving)
                         {
-                            <span class="text-area-widget-kiosk-status" aria-live="polite">@(_kioskSaving ? "Saving…" : _kioskSavedAt is DateTime saved ? $"Saved {RotaTime.ToVenueLocal(saved):HH:mm}" : null)</span>
+                            <span class="text-area-widget-kiosk-status" aria-live="polite">@(_kioskError is not null ? null : _kioskSaving ? "Saving…" : _kioskSavedAt is DateTime saved ? $"Saved {RotaTime.ToVenueLocal(saved):HH:mm}" : null)</span>
                         }
                     </ToolbarContent>
                     <EditorContent></EditorContent>

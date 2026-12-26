@@ -180,7 +180,7 @@ public class DashboardWidgetStyleTests
 
         Assert.HasCount(3, rows, "The headings and two games.");
         StringAssert.Matches(rows[1].Value, new Regex("is-red.*Red won.*<td class=\"is-winner\">4,870</td> ?<td>4,210</td>"));
-        StringAssert.Matches(rows[2].Value, new Regex("colspan=\"3\".*is-solo.*won.*>Solo, 2,480</span> ?</td>"));
+        StringAssert.Matches(rows[2].Value, new Regex("colspan=\"3\".*is-solo.*won.*>Solo, 2,480</span> ?</div> ?</td>"));
         Assert.HasCount(3, Regex.Matches(rows[2].Value, "<td"), "The time, the winner across the team columns, and the players.");
     }
 

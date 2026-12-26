@@ -58,25 +58,18 @@
 
                                 <tr>
                                     <td class="ly-widget-muted" title="@DescribeStartTooltip(game)">@(game.StartIsEstimate ? "≈ " : "")@DescribeStart(game)</td>
-                                    <td class="ly-widget-game-winner" colspan="@(hasTeams ? 1 : 3)">
-                                        @if (game.WinningTeam is Team winningTeam)
-                                        {
-                                            <span class="ly-widget-mark is-@winningTeam.ToString().ToLowerInvariant()" aria-hidden="true"></span>
-                                            @winningTeam<text> won</text>
-                                        }
-                                        else if (game.WinningGunId is int gunId)
-                                        {
-                                            <span class="ly-widget-mark is-solo" aria-hidden="true"></span>
-                                            @GunLabel.For(gunId, game.WinningGunName)<text> won</text>
-                                        }
-                                        else
-                                        {
-                                            <text>Draw</text>
-                                        }
-                                        @if (!hasTeams)
-                                        {
-                                            <span class="ly-widget-game-solo">@(game.IsSolo ? "Solo, " : "")@game.WinningScore.ToString("N0", Uk)</span>
-                                        }
+                                    <td class="ly-widget-game-winner" colspan="@(hasTeams ? 1 : 3)" title="@DescribeResult(game)">
+                                        <div>
+                                            @if (MarkOf(game) is string mark)
+                                            {
+                                                <span class="ly-widget-mark is-@mark" aria-hidden="true"></span>
+                                            }
+                                            <span class="ly-widget-game-name">@DescribeWinner(game)</span>
+                                            @if (!hasTeams)
+                                            {
+                                                <span class="ly-widget-game-solo">@(game.IsSolo ? "Solo, " : "")@game.WinningScore.ToString("N0", Uk)</span>
+                                            }
+                                        </div>
                                     </td>
                                     @if (hasTeams)
                                     {
@@ -129,6 +122,29 @@
     private int PercentLeft => _gameStatus is { TotalTimeSeconds: > 0 } status
         ? Math.Clamp(_displayedTimeRemainingSeconds * 100 / status.TotalTimeSeconds, 0, 100)
         : 0;
+
+    private static string? MarkOf(RecentGameDTO game) => game switch
+    {
+        { WinningTeam: Team.Red } => "red",
+        { WinningTeam: Team.Green } => "green",
+        { WinningGunId: not null } => "solo",
+        _ => null
+    };
+
+    private static string DescribeWinner(RecentGameDTO game) =>
+        game.WinningTeam is Team team ? $"{team} won"
+        : game.WinningGunId is int gunId ? $"{GunLabel.For(gunId, game.WinningGunName)} won"
+        : "Draw";
+
+    // Everything about the game, for when the tile is too narrow to show it all.
+    private static string DescribeResult(RecentGameDTO game)
+    {
+        string scores = game.TeamTotals.Count > 0
+            ? string.Join(", ", game.TeamTotals.Select(x => $"{x.Team} {x.TotalScore.ToString("N0", Uk)}"))
+            : $"{(game.IsSolo ? "Solo, " : "")}{game.WinningScore.ToString("N0", Uk)}";
+
+        return $"{DescribeWinner(game)}, {scores}, {game.PlayerCount} {(game.PlayerCount == 1 ? "player" : "players")}";
+    }
 
     private static string? TeamScore(RecentGameDTO game, Team team) =>
         game.TeamTotals.FirstOrDefault(x => x.Team == team)?.TotalScore.ToString("N0", Uk);

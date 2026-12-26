@@ -640,14 +640,24 @@ body[data-theme="dark"] .ly-widget-laser {
 .ly-widget-games td.ly-widget-game-winner {
     width: 100%;
     max-width: 0;
-    overflow: hidden;
     color: var(--ly-text);
     font-weight: 550;
     text-align: start;
+}
+
+.ly-widget-game-winner > div {
+    display: flex;
+    align-items: center;
+}
+
+.ly-widget-game-name {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .ly-widget-game-solo {
+    flex: none;
     margin-left: 8px;
     color: var(--ly-text-3);
     font-weight: 400;
@@ -655,7 +665,7 @@ body[data-theme="dark"] .ly-widget-laser {
 
 /* Who won, by shape as well as colour: square red, round green, diamond for one player. */
 .ly-widget-mark {
-    display: inline-block;
+    flex: none;
     width: 10px;
     height: 10px;
     margin-right: 6px;
@@ -678,7 +688,8 @@ body[data-theme="dark"] .ly-widget-laser {
 
 @container (max-width: 280px) {
     .ly-widget-games th:nth-child(n + 2),
-    .ly-widget-games td:nth-child(n + 3) {
+    .ly-widget-games td:nth-child(n + 3),
+    .ly-widget-game-solo {
         display: none;
     }
 }
@@ -759,6 +770,11 @@ body[data-theme="dark"] .ly-widget-laser {
     gap: 8px;
 }
 
+/* Changed from flat, which should stand out. */
+.ly-widget .music-eq-chip.is-altered {
+    box-shadow: inset 0 0 0 1px var(--ly-text-2);
+}
+
 /* The Music page's own sliders. Doubled up to win over their scoped styles. */
 .ly-widget.ly-widget-music .music-volume {
     flex: none;
@@ -793,7 +809,10 @@ body[data-theme="dark"] .ly-widget-laser {
         display: none;
     }
 
-    /* The equaliser button leaves no room for the song, so it gets a line of its own. */
+}
+
+@container (max-width: 760px) {
+    /* The equaliser button leaves little room for the song, so it gets a line of its own. */
     .ly-widget-music-row:has(.music-eq-chip) {
         flex-wrap: wrap;
         justify-content: space-between;
