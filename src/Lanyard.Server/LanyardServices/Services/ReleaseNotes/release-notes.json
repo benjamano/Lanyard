@@ -1677,6 +1677,7 @@
     "summary": "AI agents can work in Lanyard as you. Laser tag results on players' phones, and scores that arrive late are kept.",
     "details": [
       "An AI agent such as Claude Code can look up, add, change and cancel parties and record what has been paid. It can only do what your own account can do.",
+      "It can also work with checklists, training, automation, dashboards, chat, files, announcements, alerts, What's on and Insights, and with party rooms, menus and printouts. It can read your courses to you, but it can't do them for you.",
       "It can also look after your own shifts, time off and availability. For managers it can build and publish the rota, answer requests, approve timesheets, and look after staff, their roles and their documents. For Admins it can change company details, locations and opening hours.",
       "It can look after kiosks too: check their health, change settings and screens, restart and update them, pair new ones, and read their logs.",
       "It can make, publish and play shows, run the lights and their scenes, and look up laser tag scores, past games and leaderboards.",
