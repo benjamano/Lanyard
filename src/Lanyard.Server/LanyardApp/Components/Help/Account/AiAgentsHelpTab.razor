@@ -1,19 +1,27 @@
 <HelpTab>
     <FluentText>
         An AI agent, such as Claude Code, can work in Lanyard as you. Say what you want in your own words, for example
-        "add Ava's party on Saturday at 2pm", and it does it here. For now it can work with:
+        "add Ava's party on Saturday at 2pm", and it does it here. It never takes or refunds money.
     </FluentText>
-    <ul>
-        <li><strong>Parties</strong>: look them up, add, change and cancel them, and record what has been paid. It never
-            takes or refunds money.</li>
-        <li><strong>Music</strong>: play, pause and skip on a kiosk, change the volume and equaliser, queue songs, and look
-            after playlists and the music schedule.</li>
-        <li><strong>Audio clips and announcements</strong>: add, change, schedule and play clips, look after voice presets,
-            and speak an announcement.</li>
-    </ul>
-    <FluentText>
-        Music, clips and announcements play out loud in the venue straight away, so say which kiosk you mean.
-    </FluentText>
+
+    <HelpSection Title="What it can work with">
+        <ul>
+            <li><strong>Parties:</strong> look them up, add, change and cancel them, and record what has been paid.</li>
+            <li><strong>Kiosks:</strong> check their health, change their settings and screens, restart and update them, pair a new one
+                with the code on its screen, read their logs, see their screens and run a self-test.</li>
+            <li><strong>Shows:</strong> make and publish them, and play, pause, skip or stop them on a screen.</li>
+            <li><strong>Lights:</strong> set levels, blackout, play and edit scenes, and add fixtures.</li>
+            <li><strong>Laser tag:</strong> live scores, past games, leaderboards, gun names and recordings.</li>
+            <li><strong>Music:</strong> play, pause and skip on a kiosk, change the volume and equaliser, queue songs, and look
+                after playlists and the music schedule.</li>
+            <li><strong>Audio clips and announcements:</strong> add, change, schedule and play clips, look after voice
+                presets, and speak an announcement.</li>
+        </ul>
+        <HelpNote Intent="MessageBarIntent.Warning">
+            Playing music, a clip, an announcement or a show, changing the lights or restarting a kiosk happens in the
+            venue straight away. If the agent should only look, give it a <strong>Read only</strong> key.
+        </HelpNote>
+    </HelpSection>
 
     <HelpSection Title="Who can use one">
         <FluentText>
