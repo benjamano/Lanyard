@@ -1,1 +1,77 @@
 # Service methods an agent has no tool for on purpose: IService.Method | why
+
+# Training
+ICourseAssignmentService.StartAssignmentAsync | The person has to do the course themselves.
+ICourseAssignmentService.SubmitQuizAttemptAsync | The person has to do the course themselves.
+ICourseAssignmentService.RecordSectionTransitionAsync | The person has to do the course themselves.
+ICourseAssignmentService.GetReachedSectionIdsAsync | Only tells the course player which sections to unlock.
+ICourseAssignmentService.ShouldShowCourseWalkthroughAsync | Decides whether to show the course player's introduction.
+ICourseAssignmentService.MarkCourseWalkthroughCompletedAsync | Hides the course player's introduction once it's been seen.
+ICourseAssignmentService.AssignCourseAsync | No page uses it. lanyard_training_assign assigns to one person or many.
+ICourseAssignmentService.UnassignAllForUserAsync | Part of removing a person's account, not something a page offers.
+ICourseAssignmentService.GetAssignmentsDueForRecurrenceAsync | Background job.
+ICourseAssignmentService.ProcessRecurrenceCycleAsync | Background job.
+ICourseAssignmentService.GetAssignmentsDueSoonAsync | Background job that sends reminders.
+ICourseAssignmentService.MarkDueSoonReminderSentAsync | Background job that sends reminders.
+
+# Checklists
+IChecklistRunService.ExportReadingsCsvAsync | lanyard_checklists_readings gives the same readings.
+IChecklistRunService.GetCardAsync | Feeds the checklist widget. lanyard_checklists_today gives the same checklist.
+IChecklistRunService.CanTickOnKioskAsync | For ticking on a kiosk's own screen.
+IChecklistRunService.CompleteOnKioskAsync | For ticking on a kiosk's own screen.
+IChecklistRunService.UndoOnKioskAsync | For ticking on a kiosk's own screen.
+IChecklistRunService.GetTerminalDayAsync | For the clock-in terminal, where people enter their PIN.
+IChecklistRunService.GetTerminalPeopleAsync | For the clock-in terminal, where people enter their PIN.
+IChecklistRunService.StartTerminalTickingAsync | For the clock-in terminal, where people enter their PIN.
+IChecklistRunService.EndTerminalTicking | For the clock-in terminal, where people enter their PIN.
+IChecklistRunService.CompleteOnTerminalAsync | For the clock-in terminal, where people enter their PIN.
+IChecklistRunService.UndoOnTerminalAsync | For the clock-in terminal, where people enter their PIN.
+
+# Automation
+IAutomationEngineService.EnqueueGameData | The laser tag system reporting what happened.
+IAutomationEngineService.EnqueueTransition | The laser tag system reporting what happened.
+IAutomationEngineService.InvalidateRuleCache | The rule service does this whenever a rule is saved.
+IAutomationEngineService.NotifyRuleEnabledChanged | The rule service does this whenever a rule is switched on or off.
+IAutomationEngineService.SetEnabled | IAutomationRuleService.SetEngineEnabledAsync does this and saves it, for the page and the agent.
+IAutomationEngineService.TestRunRuleAsync | IAutomationRuleService.TestRunRuleAsync does this after checking the rule is the company's.
+IAutomationRuleService.GetRulesByTriggerAsync | No page uses it. lanyard_automation_list gives each rule's trigger.
+
+# Dashboards
+IDashboardService.GetDashboardsAsync | No page uses it. lanyard_dashboards_list gives the same dashboards.
+IDashboardService.GetDashboardSummariesAsync | Names for a picker. lanyard_dashboards_list gives the same dashboards.
+IDashboardService.SaveWidgetAsync | No page uses it. lanyard_dashboards_save_widget saves a widget and where it goes together.
+
+# Chat
+IChatService.GetMessagesSinceAsync | Live updates for an open chat page. lanyard_chat_read gives the same messages.
+IChatModerationService.CountOpenForNavAsync | The number on the menu. lanyard_chat_reports gives the reports.
+
+# Files
+IFileLibraryService.PlanZipAsync | Packs a browser download. lanyard_files_read gives each file.
+IFileLibraryService.PurgeExpiredAsync | Background job that empties the bin.
+IFileService.CreateMissingThumbnailAsync | Background job.
+IFileService.OpenThumbnailAsync | Small pictures for the Files page.
+IFileService.DeleteFileAsync | Storage underneath Files. lanyard_files_delete puts a file in the bin.
+IFileService.DeleteFolderAsync | Storage underneath Files. lanyard_files_delete puts a folder in the bin.
+IFileService.DownloadFileAsync | Storage underneath Files. lanyard_files_read reads a file after checking the person may see it.
+IFileService.GetFileMetadataAsync | Storage underneath Files. lanyard_files_list gives a file's details.
+IFileService.GetFolderAsync | No page uses it. lanyard_files_folders gives the folders.
+IFileService.ListFilesAsync | Storage underneath Files. lanyard_files_list gives the files.
+IFileService.ListFoldersAsync | Storage underneath Files. lanyard_files_folders gives the folders.
+IFileService.MoveFileAsync | Storage underneath Files. lanyard_files_move moves files.
+IFileService.OpenRestrictedFileContentAsync | Private staff documents, only ever opened through the staff document service.
+IFileService.DeleteRestrictedFileAsync | Private staff documents, only ever deleted through the staff document service.
+
+# Notifications and feedback
+IAppInstallationService.RecordAsync | A browser saying the app is installed on it.
+IAppInstallationService.RemoveStaleAsync | Background job.
+IPushSubscriptionService.SaveAsync | A browser signing itself up for notifications, which only it can do.
+IPushSubscriptionService.RemoveAsync | A browser signing itself off. lanyard_notifications_remove_device removes any of your devices.
+IPushSubscriptionService.RemoveStaleAsync | Background job.
+IFeedbackService.ShouldPromptAsync | Decides when the app asks someone for feedback.
+IFeedbackService.RecordPromptAsync | Notes that the app asked someone for feedback.
+
+# Everything else
+IOperationsAlertService.GetViewerAsync | Decides whether the menu and page show alerts. The alert tools check it for themselves.
+IWhatsOnService.GetDashboardDayAsync | Feeds the What's on widget and TV screens. lanyard_whats_on gives the day.
+IDemandInsightsService.GetSummaryAsync | Feeds the Insights widget. lanyard_insights_report includes it.
+IBookingImportService.RunImportAsync | Background job. lanyard_booking_import_run imports now.

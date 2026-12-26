@@ -21,6 +21,8 @@ public class AutomationRuleService(
     ICurrentUserAccessor? currentUser = null,
     IAudioClipPlaybackService? clipPlayback = null) : IAutomationRuleService
 {
+    private const string EngineEnabledKey = "AutomationEngine.Enabled";
+
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IAutomationEngineService _engineService = engineService;
     private readonly ICurrentUserAccessor? _currentUser = currentUser;
@@ -582,6 +584,53 @@ public class AutomationRuleService(
         catch (Exception ex)
         {
             return Result<AutomationTestRunResult>.Fail($"The test couldn't run: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<bool>> GetEngineEnabledAsync()
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            return Result<bool>.Ok(await ctx.AppSettings
+                .AsNoTracking()
+                .TagWith("Whether the automation engine is switched on, for the automation page and tests")
+                .TagWithCallSite()
+                .AnyAsync(s => s.Key == EngineEnabledKey && s.Value == "true"));
+        }
+        catch (Exception ex)
+        {
+            return Result<bool>.Fail($"Couldn't read whether automation is on: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<bool>> SetEngineEnabledAsync(bool isEnabled)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            AppSetting? setting = await ctx.AppSettings
+                .TagWith("Load the automation engine on/off setting to save the switch")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(s => s.Key == EngineEnabledKey);
+
+            if (setting is null)
+            {
+                setting = new AppSetting { Id = Guid.NewGuid(), Key = EngineEnabledKey, Value = string.Empty, CreateDate = DateTime.UtcNow };
+                ctx.AppSettings.Add(setting);
+            }
+
+            setting.Value = isEnabled ? "true" : "false";
+            await ctx.SaveChangesAsync();
+            _engineService.SetEnabled(isEnabled);
+
+            return Result<bool>.Ok(isEnabled);
+        }
+        catch (Exception ex)
+        {
+            return Result<bool>.Fail($"Couldn't switch automation {(isEnabled ? "on" : "off")}: {ex.Message}");
         }
     }
 

@@ -21,6 +21,7 @@ Every widget renders through one table, `Components/Dashboards/DashboardWidgetCa
    - `UpdateTypeSpecificWidgetProperties` does the same copy for an existing widget.
    - `SaveWidgetAsync`'s switch statement.
 8. **`Services/Features/CompanyFeatureCatalog.ForWidget`**: map the widget to its paid module, so the grid hides it for a location that doesn't have it switched on (switches are per location; see `CompanyFeatureService`). Leave it out for widgets everyone gets.
+9. **`LanyardMcp/Tools/DashboardTools.cs`**: AI agents get a widget's settings automatically, from the properties its class adds. If one stores an id, add it to `IsKnownId` and `IdsForAsync`, which say which ids it may have (`EveryIdAWidgetStores_IsOneTheToolCanCheck` fails without it). If its settings panel limits a number, add the same limit to `Clamp` in `AgentWidgetSettings.cs`.
 
 `src/Lanyard.Tests/Integration/WidgetDispatchCoverageTests.cs` checks steps 1 and 3 to 8 for every `WidgetType`:
 - discriminator mapping

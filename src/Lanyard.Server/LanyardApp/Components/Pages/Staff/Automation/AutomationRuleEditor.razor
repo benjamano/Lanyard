@@ -9,7 +9,6 @@
 @using Lanyard.Infrastructure.DataAccess
 
 @inject IAutomationRuleService _ruleService
-@inject IDbContextFactory<ApplicationDbContext> _dbContextFactory
 @inject IJSRuntime JS
 
 @* One automation rule, in the new look. The classic look edits rules in a window
@@ -477,12 +476,7 @@
             return;
         }
 
-        await using ApplicationDbContext ctx = await _dbContextFactory.CreateDbContextAsync();
-        bool engineEnabled = await ctx.AppSettings
-            .AsNoTracking()
-            .TagWith("Whether the automation engine is switched on, for a rule's test window")
-            .TagWithCallSite()
-            .AnyAsync(s => s.Key == "AutomationEngine.Enabled" && s.Value == "true");
+        bool engineEnabled = (await _ruleService.GetEngineEnabledAsync()).Data;
 
         await AutomationTestRun.RunAsync(rule, Options.ClientName(rule.TriggerClientId) ?? "a deleted kiosk", engineEnabled,
             _ruleService, _dialogService, _toastService, running =>
