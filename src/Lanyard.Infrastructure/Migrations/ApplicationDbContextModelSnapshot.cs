@@ -6550,6 +6550,10 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("PartyDayWidget_ShowAllergies");
 
+                    b.Property<bool>("ShowNames")
+                        .HasColumnType("boolean")
+                        .HasColumnName("PartyDayWidget_ShowNames");
+
                     b.Property<bool>("ShowTimeline")
                         .HasColumnType("boolean")
                         .HasColumnName("PartyDayWidget_ShowTimeline");

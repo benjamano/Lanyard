@@ -69,7 +69,7 @@
     private readonly CancellationTokenSource _closed = new();
     private PartyDayScreen? _screen;
     private string? _error;
-    private (int? LocationId, bool ShowAllergies, int? CompanyId)? _loadedFor;
+    private (int? LocationId, bool ShowNames, bool ShowAllergies, int? CompanyId)? _loadedFor;
 
     protected override void OnInitialized()
     {
@@ -79,9 +79,9 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loadedFor != (Widget.LocationId, Widget.ShowAllergies, CompanyId))
+        if (_loadedFor != (Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies, CompanyId))
         {
-            _loadedFor = (Widget.LocationId, Widget.ShowAllergies, CompanyId);
+            _loadedFor = (Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies, CompanyId);
             _screen = null;
             await LoadAsync();
         }
@@ -89,10 +89,10 @@
 
     private async Task LoadAsync()
     {
-        (int? LocationId, bool ShowAllergies, int? CompanyId)? wanted = _loadedFor;
+        (int? LocationId, bool ShowNames, bool ShowAllergies, int? CompanyId)? wanted = _loadedFor;
         int? companyId = CompanyId ?? (await _currentLocationContext.GetScopeAsync()).Data?.CompanyId;
         Result<PartyDayScreen> result = companyId is int company
-            ? await PartyDay.GetScreenAsync(company, Widget.LocationId, Widget.ShowAllergies)
+            ? await PartyDay.GetScreenAsync(company, Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies)
             : Result<PartyDayScreen>.Fail("Choose a location for this screen.");
 
         // The settings changed while it was loading, and that load has its own answer coming.

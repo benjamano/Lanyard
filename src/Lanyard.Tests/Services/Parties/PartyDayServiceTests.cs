@@ -397,14 +397,16 @@ public class PartyDayServiceTests
     [TestMethod]
     [DataRow(false, "Party", "Party")]
     [DataRow(true, "Ava, turning 7", "Ava, 7")]
-    public async Task GetScreenAsync_ShowsTheChildsNameOnlyWhenTheCompanyLetsScreens(bool allowed, string title, string shortTitle)
+    public async Task GetScreenAsync_ShowsNamesAndAgesOnlyWhenTheScreenAsks_WhateverTheCompanySetting(bool asked, string title, string shortTitle)
     {
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
         await AddPartyAsync(location, Noon, x => x.ChildName = "Ava Sample");
-        await ShowNamesAsync(location.CompanyId, allowed);
+        await ShowNamesAsync(location.CompanyId, !asked);
 
-        PartyDayParty party = Ok(await Service().GetScreenAsync(location.CompanyId, location.Id, showAllergies: false)).Board.Parties.Single();
+        PartyDayParty party = Ok(await Service().GetScreenAsync(location.CompanyId, location.Id, showNames: asked, showAllergies: false)).Board.Parties.Single();
 
+        Assert.AreEqual(asked ? "Ava" : null, party.ChildName);
+        Assert.AreEqual(asked ? 7 : null, party.ChildAge);
         Assert.AreEqual(title, party.Title);
         Assert.AreEqual(shortTitle, party.ShortTitle);
     }
@@ -413,7 +415,6 @@ public class PartyDayServiceTests
     public async Task GetScreenAsync_NeverSendsWhatAnybodyWalkingPastShouldntRead()
     {
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
-        await ShowNamesAsync(location.CompanyId, true);
         await AddPartyAsync(location, Noon.AddHours(-1), x =>
         {
             x.AllergyNotes = "Nuts";
@@ -427,7 +428,7 @@ public class PartyDayServiceTests
         PartyDayService service = Service();
         Assert.IsNotNull(Ok(await service.GetTodayAsync(SchedulingTestHelpers.AdminScope, location.Id)).Parties[0].Phone);
 
-        IReadOnlyList<PartyDayParty> parties = Ok(await service.GetScreenAsync(location.CompanyId, location.Id, showAllergies: false)).Board.Parties;
+        IReadOnlyList<PartyDayParty> parties = Ok(await service.GetScreenAsync(location.CompanyId, location.Id, showNames: true, showAllergies: false)).Board.Parties;
 
         Assert.AreEqual(2, parties.Count);
         Assert.IsTrue(parties.All(x => x.Phone is null && x.Notes is null && x.AllergyNotes is null && x.HostUserId is null));
@@ -442,7 +443,7 @@ public class PartyDayServiceTests
         (_, Location other) = await SchedulingTestHelpers.SeedCompanyAsync(_options, "Elsewhere", "Leeds");
         await AddPartyAsync(other, Noon);
 
-        Assert.IsFalse((await Service().GetScreenAsync(location.CompanyId, other.Id, showAllergies: false)).IsSuccess);
+        Assert.IsFalse((await Service().GetScreenAsync(location.CompanyId, other.Id, showNames: false, showAllergies: false)).IsSuccess);
     }
 
     [TestMethod]
@@ -451,7 +452,7 @@ public class PartyDayServiceTests
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
         await AddPartyAsync(location, Noon);
 
-        Assert.AreEqual(location.Id, Ok(await Service().GetScreenAsync(location.CompanyId, null, showAllergies: false)).Board.LocationId);
+        Assert.AreEqual(location.Id, Ok(await Service().GetScreenAsync(location.CompanyId, null, showNames: false, showAllergies: false)).Board.LocationId);
 
         await using (ApplicationDbContext ctx = new(_options))
         {
@@ -459,7 +460,7 @@ public class PartyDayServiceTests
             await ctx.SaveChangesAsync();
         }
 
-        Assert.IsFalse((await Service().GetScreenAsync(location.CompanyId, null, showAllergies: false)).IsSuccess);
+        Assert.IsFalse((await Service().GetScreenAsync(location.CompanyId, null, showNames: false, showAllergies: false)).IsSuccess);
     }
 
     [TestMethod]
@@ -468,7 +469,7 @@ public class PartyDayServiceTests
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
         _switchedOn = false;
 
-        Assert.IsFalse((await Service().GetScreenAsync(location.CompanyId, location.Id, showAllergies: false)).IsSuccess);
+        Assert.IsFalse((await Service().GetScreenAsync(location.CompanyId, location.Id, showNames: false, showAllergies: false)).IsSuccess);
     }
 
     [TestMethod]
@@ -481,7 +482,7 @@ public class PartyDayServiceTests
             x.Notes = "Parents are separated";
         });
 
-        PartyDayParty party = Ok(await Service().GetScreenAsync(location.CompanyId, location.Id, showAllergies: true)).Board.Parties.Single();
+        PartyDayParty party = Ok(await Service().GetScreenAsync(location.CompanyId, location.Id, showNames: false, showAllergies: true)).Board.Parties.Single();
 
         Assert.AreEqual("Nuts", party.AllergyNotes);
         Assert.IsNull(party.Notes);

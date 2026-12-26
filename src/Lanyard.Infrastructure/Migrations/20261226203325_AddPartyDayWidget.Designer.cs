@@ -14,7 +14,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Lanyard.Infrastructure.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261226193820_AddPartyDayWidget")]
+    [Migration("20261226203325_AddPartyDayWidget")]
     partial class AddPartyDayWidget
     {
         /// <inheritdoc />
@@ -6552,6 +6552,10 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<bool>("ShowAllergies")
                         .HasColumnType("boolean")
                         .HasColumnName("PartyDayWidget_ShowAllergies");
+
+                    b.Property<bool>("ShowNames")
+                        .HasColumnType("boolean")
+                        .HasColumnName("PartyDayWidget_ShowNames");
 
                     b.Property<bool>("ShowTimeline")
                         .HasColumnType("boolean")

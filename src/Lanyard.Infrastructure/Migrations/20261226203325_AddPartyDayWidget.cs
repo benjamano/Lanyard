@@ -23,6 +23,12 @@ namespace Lanyard.Infrastructure.Migrations
                 nullable: true);
 
             migrationBuilder.AddColumn<bool>(
+                name: "PartyDayWidget_ShowNames",
+                table: "DashboardWidgets",
+                type: "boolean",
+                nullable: true);
+
+            migrationBuilder.AddColumn<bool>(
                 name: "PartyDayWidget_ShowTimeline",
                 table: "DashboardWidgets",
                 type: "boolean",
@@ -38,6 +44,10 @@ namespace Lanyard.Infrastructure.Migrations
 
             migrationBuilder.DropColumn(
                 name: "PartyDayWidget_ShowAllergies",
+                table: "DashboardWidgets");
+
+            migrationBuilder.DropColumn(
+                name: "PartyDayWidget_ShowNames",
                 table: "DashboardWidgets");
 
             migrationBuilder.DropColumn(

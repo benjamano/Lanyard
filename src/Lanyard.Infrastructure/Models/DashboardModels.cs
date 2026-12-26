@@ -788,7 +788,10 @@ public class PartyDayWidget : DashboardWidget
     // The timeline rather than the list.
     public bool ShowTimeline { get; set; }
 
-    // Off unless somebody chooses it: anyone near the screen can read them.
+    // Both off unless somebody chooses them, because anyone near the screen can read it. Names have
+    // their own switch here rather than following ShowPartyNamesOnScreens, which is for the
+    // customers' screens and may well be on.
+    public bool ShowNames { get; set; }
     public bool ShowAllergies { get; set; }
 }
 

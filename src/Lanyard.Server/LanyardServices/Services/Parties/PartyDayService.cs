@@ -46,7 +46,7 @@ public class PartyDayService(
         }
     }
 
-    public async Task<Result<PartyDayScreen>> GetScreenAsync(int companyId, int? locationId, bool showAllergies)
+    public async Task<Result<PartyDayScreen>> GetScreenAsync(int companyId, int? locationId, bool showNames, bool showAllergies)
     {
         try
         {
@@ -70,19 +70,10 @@ public class PartyDayService(
                 return Result<PartyDayScreen>.Fail(SwitchedOff);
             }
 
-            // Read every time, so switching names off takes them off the screens at the next refresh.
-            bool names = await ctx.Companies
-                .AsNoTracking()
-                .TagWith("Whether the company lets screens show party names, for a Party day screen")
-                .TagWithCallSite()
-                .Where(x => x.Id == companyId && x.IsActive)
-                .Select(x => x.ShowPartyNamesOnScreens)
-                .FirstOrDefaultAsync();
-
             PartyDayBoard board = await LoadAsync(ctx, location.Id);
 
             return Result<PartyDayScreen>.Ok(new PartyDayScreen(location.Name,
-                board with { Parties = [.. board.Parties.Select(x => PartyDayRules.ForScreen(x, names, showAllergies))] }));
+                board with { Parties = [.. board.Parties.Select(x => PartyDayRules.ForScreen(x, showNames, showAllergies))] }));
         }
         catch (Exception ex)
         {

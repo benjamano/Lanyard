@@ -521,6 +521,10 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasColumnName("PartyDayWidget_ShowTimeline");
 
             modelBuilder.Entity<PartyDayWidget>()
+                .Property(x => x.ShowNames)
+                .HasColumnName("PartyDayWidget_ShowNames");
+
+            modelBuilder.Entity<PartyDayWidget>()
                 .Property(x => x.ShowAllergies)
                 .HasColumnName("PartyDayWidget_ShowAllergies");
 
