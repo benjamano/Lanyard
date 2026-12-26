@@ -11,7 +11,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace Lanyard.Mcp;
 
-// Signs an MCP request in as the key's owner, at the key's location, with the roles they hold now.
+// Signs an MCP request in as the owner of its key or app token, at the key's location, with the roles they hold now.
 //
 // Lanyard's services ask Blazor's AuthenticationStateProvider who is calling, and TenantContext
 // treats "nobody" as the system, which sees every company. So the owner is put there as well as on
@@ -39,7 +39,7 @@ public class AgentAuthenticationHandler(
         // below run as nobody, as they do at sign-in.
         Context.User = new ClaimsPrincipal(new ClaimsIdentity());
 
-        Result<AgentIdentity> result = await keyService.ValidateAsync(authorization[BearerPrefix.Length..], Context.RequestAborted);
+        Result<AgentIdentity> result = await keyService.ValidateAsync(authorization[BearerPrefix.Length..], AgentOAuthEndpoints.Resource(Request), Context.RequestAborted);
 
         if (!result.IsSuccess || result.Data is null)
         {
@@ -69,11 +69,15 @@ public class AgentAuthenticationHandler(
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
     }
 
-    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    // Tells an app where to sign the person in. A token that was sent but refused is said to be invalid,
+    // which is what makes an app refresh it.
+    protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
-        Response.StatusCode = StatusCodes.Status401Unauthorized;
-        Response.Headers.Append(HeaderNames.WWWAuthenticate, "Bearer");
+        bool sentToken = (await HandleAuthenticateOnceSafeAsync()).Failure is not null;
 
-        return Task.CompletedTask;
+        Response.StatusCode = StatusCodes.Status401Unauthorized;
+        Response.Headers.Append(HeaderNames.WWWAuthenticate,
+            $"Bearer {(sentToken ? "error=\"invalid_token\", " : string.Empty)}resource_metadata=\"{AgentOAuthEndpoints.ResourceMetadataAddress(Request)}\", "
+            + $"scope=\"{AgentAccess.ReadScope} {AgentAccess.WriteScope}\"");
     }
 }

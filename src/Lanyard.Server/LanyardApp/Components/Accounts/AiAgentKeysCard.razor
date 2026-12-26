@@ -1,10 +1,27 @@
 @using System.Globalization
 @using Lanyard.App.Components.Dialogs
 @using Lanyard.Application.Services.Agents
+@using Lanyard.Mcp
 
 @inject IAgentAccessKeyService _agentAccessKeyService
+@inject IJSRuntime JS
 
-@* The person's own AI agent keys. The "Add a key" button is the page's, beside the section's name. *@
+@* The person's own connected AI apps and AI agent keys. The "Add a key" button is the page's, beside the section's name. *@
+
+<div class="agent-address">
+    <div class="agent-key-main">
+        <div class="agent-key-meta">Address for connecting apps</div>
+        <code data-testid="agent-address">@Address</code>
+    </div>
+    @if (Look.IsNew)
+    {
+        <LyButton Size="LySize.Small" AriaLabel="Copy address" OnClick="CopyAddressAsync">Copy</LyButton>
+    }
+    else
+    {
+        <FluentButton Appearance="ButtonAppearance.Outline" aria-label="Copy address" OnClick="CopyAddressAsync">Copy</FluentButton>
+    }
+</div>
 
 @if (keys is null)
 {
@@ -20,41 +37,49 @@ else if (loadError is not null)
 }
 else if (keys.Count == 0)
 {
-    <div class="agent-keys-empty">No keys yet</div>
+    <div class="agent-keys-empty">No apps or keys yet</div>
 }
 else
 {
-    <ul class="agent-keys" data-ly-flow>
-        @foreach (AgentAccessKeySummary key in keys)
-        {
-            <li @key="key.Id" class="agent-key">
-                <div class="agent-key-main">
-                    <div class="agent-key-title">
-                        <span class="agent-key-name">@key.Name</span>
-                        @if (Look.IsNew)
-                        {
-                            <LyBadge Tone="@(key.IsReadOnly ? LyTone.Neutral : LyTone.Warning)">@AccessLabel(key.IsReadOnly)</LyBadge>
-                        }
-                        else
-                        {
-                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(key.IsReadOnly ? BadgeColor.Subtle : BadgeColor.Warning)">@AccessLabel(key.IsReadOnly)</FluentBadge>
-                        }
+    @foreach ((string title, List<AgentAccessKeySummary> group) in Groups.Where(x => x.Keys.Count > 0))
+    {
+        <h3 class="agent-keys-title">@title</h3>
+        <ul class="agent-keys" data-ly-flow aria-label="@title">
+            @foreach (AgentAccessKeySummary key in group)
+            {
+                <li @key="key.Id" class="agent-key">
+                    <div class="agent-key-main">
+                        <div class="agent-key-title">
+                            <span class="agent-key-name">@key.Name</span>
+                            @if (Look.IsNew)
+                            {
+                                <LyBadge Tone="@(key.IsReadOnly ? LyTone.Neutral : LyTone.Warning)">@AccessLabel(key.IsReadOnly)</LyBadge>
+                            }
+                            else
+                            {
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(key.IsReadOnly ? BadgeColor.Subtle : BadgeColor.Warning)">@AccessLabel(key.IsReadOnly)</FluentBadge>
+                            }
+                        </div>
+                        <div class="agent-key-meta">
+                            @if (key.AppHost is not null)
+                            {
+                                <span>@(AgentRedirectUri.IsLoopbackHost(key.AppHost) ? "On a computer" : key.AppHost)</span><text> · </text>
+                            }
+                            <span>@key.LocationName</span> · <span>@LastUsed(key.LastUsedUtc)</span> · <span>Expires @Day(key.ExpiresUtc)</span>
+                        </div>
                     </div>
-                    <div class="agent-key-meta">
-                        <span>@key.LocationName</span> · <span>@LastUsed(key.LastUsedUtc)</span> · <span>Expires @Day(key.ExpiresUtc)</span>
-                    </div>
-                </div>
-                @if (Look.IsNew)
-                {
-                    <LyButton Size="LySize.Small" Disabled="@busy" AriaLabel="@($"Remove {key.Name}")" OnClick="@(() => RemoveAsync(key))">Remove</LyButton>
-                }
-                else
-                {
-                    <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@busy" aria-label="@($"Remove {key.Name}")" OnClick="@(() => RemoveAsync(key))">Remove</FluentButton>
-                }
-            </li>
-        }
-    </ul>
+                    @if (Look.IsNew)
+                    {
+                        <LyButton Size="LySize.Small" Disabled="@busy" AriaLabel="@($"Remove {key.Name}")" OnClick="@(() => RemoveAsync(key))">Remove</LyButton>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@busy" aria-label="@($"Remove {key.Name}")" OnClick="@(() => RemoveAsync(key))">Remove</FluentButton>
+                    }
+                </li>
+            }
+        </ul>
+    }
 }
 
 @code {
@@ -65,6 +90,14 @@ else
     private List<AgentAccessKeySummary>? keys;
     private string? loadError;
     private bool busy;
+
+    private string Address => new Uri(_navigationManager.BaseUri).GetLeftPart(UriPartial.Authority) + McpServiceCollectionExtensions.Path;
+
+    private (string Title, List<AgentAccessKeySummary> Keys)[] Groups =>
+    [
+        ("Connected apps", [.. keys!.Where(x => x.AppHost is not null)]),
+        ("Keys", [.. keys!.Where(x => x.AppHost is null)])
+    ];
 
     public static string AccessLabel(bool isReadOnly) => isReadOnly ? "Read only" : "Can make changes";
 
@@ -84,6 +117,18 @@ else
         StateHasChanged();
     }
 
+    private async Task CopyAddressAsync()
+    {
+        if (await JS.TryCopyToClipboardAsync(Address))
+        {
+            _toastService.ShowSuccess("Address copied.");
+        }
+        else
+        {
+            _toastService.ShowError("Couldn't copy it. Your browser may be blocking clipboard access - select it and copy it instead.");
+        }
+    }
+
     private async Task LoadAsync()
     {
         Result<List<AgentAccessKeySummary>> result = await _agentAccessKeyService.GetMyKeysAsync();
@@ -96,10 +141,12 @@ else
     {
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
-            options.Header.Title = "Remove key";
+            options.Header.Title = key.AppHost is null ? "Remove key" : "Remove app";
             options.Width = "420px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Remove {key.Name}? Anything using this key stops working straight away.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), key.AppHost is null
+                ? $"Remove {key.Name}? Anything using this key stops working straight away."
+                : $"Remove {key.Name}? It stops working in Lanyard straight away.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Remove");
             options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
@@ -121,7 +168,7 @@ else
             }
             else
             {
-                _toastService.ShowError($"Couldn't remove the key: {result.Error}");
+                _toastService.ShowError($"Couldn't remove {key.Name}: {result.Error}");
             }
 
             await LoadAsync();

@@ -2,3 +2,9 @@
 IAgentAccessKeyService.CreateMyKeyAsync | An agent must not be able to make itself another key.
 IAgentAccessKeyService.GetMyKeysAsync | Keys are looked after by the person, on their account page.
 IAgentAccessKeyService.RevokeMyKeyAsync | Keys are looked after by the person, on their account page.
+IAgentConnectionService.ApproveAsync | Only the person, on the page that asks them, may let another app in.
+IAgentConnectionService.CheckRequestAsync | Part of signing an app in: shown to the person before they decide.
+IAgentConnectionService.ExchangeCodeAsync | Sign-in plumbing between the app and Lanyard, not something a person does.
+IAgentConnectionService.RefreshAsync | Sign-in plumbing between the app and Lanyard, not something a person does.
+IAgentConnectionService.RegisterClientAsync | Sign-in plumbing between the app and Lanyard, not something a person does.
+IAgentConnectionService.RevokeAsync | Sign-in plumbing between the app and Lanyard. A person uses Remove on their account page.
