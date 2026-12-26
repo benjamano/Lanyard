@@ -1,0 +1,151 @@
+@* One party, opened from the list or the timeline: what has happened, what's next, moving the rest
+   later, and what the person looking after it needs to know. *@
+
+<PartyPanel @ref="_panel" Title="@Party.Title" Subtitle="@Subtitle" OnClose="@OnClose">
+    <ol class="td-steps">
+        @foreach (PartyDayStepView step in Party.Steps)
+        {
+            bool next = Party.Next == step;
+
+            <li class="@(step.DoneUtc is not null ? "is-done" : next ? "is-next" : null)" @key="step.Kind">
+                <i aria-hidden="true">
+                    @if (step.DoneUtc is not null)
+                    {
+                        <LyIcon Name="check" Size="14" StrokeWidth="2.5" />
+                    }
+                </i>
+                <div>
+                    @if (step.DoneUtc is DateTime done)
+                    {
+                        <b>@PartyDayText.DoneLong(step.Kind)</b>
+                        <span>@RotaFormat.LocalTime(done), due @RotaFormat.LocalTime(step.PlannedUtc)</span>
+                    }
+                    else
+                    {
+                        <b>@PartyDayText.Name(step.Kind)</b>
+                        <span>
+                            Due @RotaFormat.LocalTime(step.DueUtc)@if (step.IsLate(NowUtc))
+                            {
+                                <em>, @step.MinutesLate(NowUtc) min late</em>
+                            }
+                        </span>
+                    }
+                </div>
+                @if (next)
+                {
+                    <PartyDayButton Primary="true" Disabled="@Busy" OnClick="@(() => ThenFocusAsync(OnMark.InvokeAsync((Party, step.Kind))))">@PartyDayText.Done(step.Kind)</PartyDayButton>
+                }
+                else if (Party.LastDone == step)
+                {
+                    <PartyDayButton Quiet="true" Small="true" Disabled="@Busy" AriaLabel="@($"Undo {PartyDayText.DoneLong(step.Kind)}")" OnClick="@(() => ThenFocusAsync(OnUndo.InvokeAsync((Party, step.Kind))))">Undo</PartyDayButton>
+                }
+            </li>
+        }
+    </ol>
+
+    @if (!Party.HasLeft)
+    {
+        <section class="td-move">
+            <h3 id="td-move">Move the rest later</h3>
+            <div class="td-chips" role="group" aria-labelledby="td-move">
+                @foreach (int minutes in Choices)
+                {
+                    <PartyDayButton Small="true" Disabled="@Busy" Pressed="@(_move == minutes ? "true" : "false")" OnClick="@(() => _move = _move == minutes ? null : minutes)">@minutes min</PartyDayButton>
+                }
+            </div>
+            @if (_move is int move)
+            {
+                <dl class="td-new">
+                    @foreach (PartyDayStepView step in Party.Steps.Where(x => x.DoneUtc is null && x.Kind != PartyDayStepKind.ClearRoom))
+                    {
+                        <div><dt>@PartyDayText.Name(step.Kind)</dt><dd><s>@RotaFormat.LocalTime(step.DueUtc)</s> @RotaFormat.LocalTime(step.DueUtc.AddMinutes(move))</dd></div>
+                    }
+                </dl>
+                @if (PartyDayRules.RoomClash(Board, Party, Party.DelayMinutes + move, NowUtc) is PartyDayParty clash)
+                {
+                    <p class="td-clash"><LyIcon Name="triangle-exclamation-point" Size="16" /> @PartyDayText.FirstName(clash) is due in @clash.Room at @RotaFormat.LocalTime(clash.Steps[0].DueUtc)</p>
+                }
+                <PartyDayButton Class="td-go" Primary="true" Disabled="@(Busy || Party.DelayMinutes + move > PartyDayRules.MaxDelayMinutes)" OnClick="@MoveAsync">Move by @move min</PartyDayButton>
+            }
+            else if (Party.DelayMinutes > 0)
+            {
+                <p class="td-moved">
+                    <span>Moved @Party.DelayMinutes min later</span>
+                    <PartyDayButton Quiet="true" Small="true" Disabled="@Busy" OnClick="@(() => ThenFocusAsync(OnDelay.InvokeAsync((Party, 0))))">Back to booked times</PartyDayButton>
+                </p>
+            }
+        </section>
+    }
+
+    <dl class="td-facts">
+        @if (Party.MenuType is not null)
+        {
+            <dt>Food</dt>
+            <dd>@PartyDayText.Meals(Party)</dd>
+        }
+        <dt>Allergies</dt>
+        <dd class="@(Party.AllergyNotes is null ? null : "is-allergy")">@(Party.AllergyNotes ?? "None given")</dd>
+        @if (Party.PartyType is not null)
+        {
+            <dt>Type</dt>
+            <dd>@Party.PartyType</dd>
+        }
+        @if (Party.Adults is int adults)
+        {
+            <dt>Adults</dt>
+            <dd>@adults</dd>
+        }
+        <dt>Host</dt>
+        <dd>@(Party.HostName ?? "Not set")</dd>
+        @if (Party.Phone is string phone)
+        {
+            <dt>Phone</dt>
+            <dd><a href="@PartyDayText.Tel(phone)">@phone</a></dd>
+        }
+        @if (Party.Notes is not null)
+        {
+            <dt>Notes</dt>
+            <dd class="td-notes">@Party.Notes</dd>
+        }
+    </dl>
+</PartyPanel>
+
+@code {
+    private static readonly int[] Choices = [5, 10, 15, 30];
+
+    [Parameter, EditorRequired] public PartyDayParty Party { get; set; } = default!;
+    [Parameter, EditorRequired] public PartyDayBoard Board { get; set; } = default!;
+    [Parameter, EditorRequired] public DateTime NowUtc { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<(PartyDayParty Party, PartyDayStepKind Step)> OnMark { get; set; }
+    [Parameter] public EventCallback<(PartyDayParty Party, PartyDayStepKind Step)> OnUndo { get; set; }
+
+    /// <summary>The whole delay the party should have, not the change to it.</summary>
+    [Parameter] public EventCallback<(PartyDayParty Party, int Minutes)> OnDelay { get; set; }
+
+    private PartyPanel? _panel;
+    private int? _move;
+
+    private string Subtitle => $"{Party.Room ?? "No room"}, {RotaFormat.LocalTime(Party.StartUtc)} – {RotaFormat.LocalTime(Party.EndUtc)}, {PartyDayText.People(Party)}";
+
+    private async Task MoveAsync()
+    {
+        if (_move is int move)
+        {
+            _move = null;
+            await ThenFocusAsync(OnDelay.InvokeAsync((Party, Party.DelayMinutes + move)));
+        }
+    }
+
+    // The button just pressed goes away once it's done, and the keyboard would go with it.
+    private async Task ThenFocusAsync(Task action)
+    {
+        await action;
+
+        if (_panel is not null)
+        {
+            await _panel.FocusAsync();
+        }
+    }
+}

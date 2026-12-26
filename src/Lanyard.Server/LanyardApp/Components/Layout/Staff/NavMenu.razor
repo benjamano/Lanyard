@@ -63,6 +63,14 @@
                 </FluentNavItem>
             }
 
+            @if (Has(CompanyFeature.Parties) && !_isManager)
+            {
+                <FluentNavItem Href="/party-day" IconRest="@(new Icons.Regular.Size20.Balloon())"
+                               IconActive="@(new Icons.Filled.Size20.Balloon())">
+                    Party day
+                </FluentNavItem>
+            }
+
             @if (Has(CompanyFeature.Chat))
             {
                 <FluentNavItem Href="/chat" IconRest="@(new Icons.Regular.Size20.Chat())"
@@ -235,6 +243,7 @@
                     <FluentNavCategory Title="Parties" IconRest="@(new Icons.Regular.Size20.Balloon())"
                                        IconActive="@(new Icons.Filled.Size20.Balloon())">
                         <FluentNavItem Href="/manage/parties" Match="NavLinkMatch.All">Parties</FluentNavItem>
+                        <FluentNavItem Href="/party-day">Party day</FluentNavItem>
                         <FluentNavItem Href="/manage/parties/new">Book a party</FluentNavItem>
                         <FluentNavItem Href="/manage/parties/printouts">Printouts</FluentNavItem>
                         @if (_isAdmin)

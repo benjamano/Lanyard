@@ -12,7 +12,14 @@
                 <p>@Subtitle</p>
             }
         </div>
-        <LyButton Variant="LyVariant.Ghost" Icon="x" AriaLabel="Close" OnClick="@(() => OnClose.InvokeAsync())" />
+        @if (Look.IsNew)
+        {
+            <LyButton Variant="LyVariant.Ghost" Icon="x" AriaLabel="Close" OnClick="@(() => OnClose.InvokeAsync())" />
+        }
+        else
+        {
+            <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Dismiss())" IconOnly="true" Title="Close" OnClick="@(() => OnClose.InvokeAsync())" />
+        }
     </header>
     <div class="pp-body">@ChildContent</div>
     @if (Footer is not null)
@@ -22,6 +29,8 @@
 </aside>
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter] public string? Subtitle { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -37,9 +46,12 @@
     {
         if (firstRender)
         {
-            await _panel.FocusAsync(preventScroll: true);
+            await FocusAsync();
         }
     }
+
+    /// <summary>Puts the keyboard back in the panel when the button that had it has gone, so Escape still closes it.</summary>
+    public async Task FocusAsync() => await _panel.FocusAsync(preventScroll: true);
 
     private async Task KeyAsync(KeyboardEventArgs e)
     {

@@ -92,6 +92,12 @@ namespace Lanyard.Infrastructure.Models
 
         public DateTime? ExternalLastImportedUtc { get; set; }
 
+        // How far behind the party is running on the day, set from Party day. It moves what's still to
+        // come there and leaves the booked times alone. It only counts while the party still starts at
+        // DelayStartUtc, so a party booked for another time is on time again.
+        public int DelayMinutes { get; set; }
+        public DateTime? DelayStartUtc { get; set; }
+
         public bool IsImported => ExternalSource is not null;
 
         public PartyPaymentStatus PaymentStatus =>
@@ -102,6 +108,31 @@ namespace Lanyard.Infrastructure.Models
         public decimal? BalanceDue =>
             BalancePaidUtc is not null ? 0m
             : TotalPrice is decimal total ? Math.Max(0m, total - (DepositPaidUtc is not null ? DepositAmount ?? 0m : 0m)) : null;
+    }
+
+    // Something that happened at a party on the day ("arrived at 10:41"), marked from Party day. Kept
+    // apart from the booking, which the Just Step import rewrites. Day is the venue-local day it was
+    // marked for, so marks don't follow a party that is moved. Undo sets IsActive to false.
+    public class PartyDayStep : ICompanyOwned
+    {
+        public Guid Id { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public required Guid PartyBookingId { get; set; }
+        public PartyBooking? PartyBooking { get; set; }
+
+        public DateOnly Day { get; set; }
+
+        public PartyDayStepKind Step { get; set; }
+
+        public DateTime DoneUtc { get; set; }
+        public string DoneByUserId { get; set; } = string.Empty;
+
+        public bool IsActive { get; set; } = true;
+        public DateTime? UndoneUtc { get; set; }
+        public string? UndoneByUserId { get; set; }
     }
 
     // How many extra staff a kind of party needs on the rota: "a Lazer + Play party needs 2 more

@@ -1,0 +1,109 @@
+@* What happens next at every party, soonest first, with anything late on top. *@
+
+<div class="tl @(ShowRooms ? "has-rooms" : null)">
+    <div>
+        @foreach ((string title, bool late, List<Entry> entries) in Groups)
+        {
+            <section class="tl-group @(late ? "is-late" : null)" @key="title">
+                <h2>@title</h2>
+                <ul>
+                    @foreach (Entry entry in entries)
+                    {
+                        (PartyDayParty party, PartyDayStepView step) = (entry.Party, entry.Step);
+
+                        <li class="@(late ? "is-late" : null)" @key="party.Id">
+                            <div class="tl-when">
+                                <time>@RotaFormat.LocalTime(step.DueUtc)</time>
+                                @if (late)
+                                {
+                                    <span>@step.MinutesLate(NowUtc) min late</span>
+                                }
+                            </div>
+                            <button type="button" class="tl-party" @onclick="@(() => OnOpen.InvokeAsync(party))">
+                                <span class="tl-step">@PartyDayText.Name(step.Kind)</span>
+                                <span class="tl-name">@party.ShortTitle@(party.IsProvisional ? " (provisional)" : null)</span>
+                                <span class="tl-line">@PartyDayText.Line(party, step.Kind)</span>
+                                @if (party.AllergyNotes is not null && step.Kind is (PartyDayStepKind.Arrival or PartyDayStepKind.Food))
+                                {
+                                    <span class="tl-allergy"><LyIcon Name="triangle-exclamation-point" Size="14" Label="Allergies" /><span>@party.AllergyNotes</span></span>
+                                }
+                            </button>
+                            <div class="tl-do">
+                                @if (party.Phone is string phone)
+                                {
+                                    <a class="tl-call" href="@PartyDayText.Tel(phone)" title="@($"Call {phone}")" aria-label="@($"Call {PartyDayText.FirstName(party)}'s contact on {phone}")"><LyIcon Name="phone" Size="16" /></a>
+                                }
+                                <PartyDayButton Class="tl-mark" Primary="@PartyDayText.IsDue(step, NowUtc)" Disabled="@Busy" AriaLabel="@($"{PartyDayText.DoneLong(step.Kind)}, {PartyDayText.FirstName(party)}")"
+                                                OnClick="@(() => OnMark.InvokeAsync((party, step.Kind)))">@PartyDayText.Done(step.Kind)</PartyDayButton>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+
+    @if (ShowRooms)
+    {
+        <aside class="tl-rooms" aria-label="Rooms">
+            <h2>Rooms</h2>
+            <ul>
+                @foreach (PartyDayRoom room in Rooms)
+                {
+                    <li @key="room.Name">
+                        <b>@room.Name</b>
+                        <p>@Now(room)</p>
+                        @if (room.Next is PartyDayParty next)
+                        {
+                            <p class="@(room.IsTight ? "is-tight" : null)">
+                                @if (room.IsTight)
+                                {
+                                    <LyIcon Name="triangle-exclamation-point" Size="14" />
+                                }
+                                @next.ShortTitle at @RotaFormat.LocalTime(next.Steps[0].DueUtc)
+                            </p>
+                        }
+                    </li>
+                }
+            </ul>
+        </aside>
+    }
+</div>
+
+@code {
+    private record Entry(PartyDayParty Party, PartyDayStepView Step);
+
+    [Parameter, EditorRequired] public IReadOnlyList<PartyDayParty> Parties { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<PartyDayRoom> Rooms { get; set; } = [];
+    [Parameter, EditorRequired] public DateTime NowUtc { get; set; }
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>A party is open beside the list, which takes the rooms' space.</summary>
+    [Parameter] public bool Narrow { get; set; }
+
+    [Parameter] public EventCallback<PartyDayParty> OnOpen { get; set; }
+    [Parameter] public EventCallback<(PartyDayParty Party, PartyDayStepKind Step)> OnMark { get; set; }
+
+    private bool ShowRooms => !Narrow && Rooms.Count > 0;
+
+    private IEnumerable<(string Title, bool Late, List<Entry> Entries)> Groups
+    {
+        get
+        {
+            List<Entry> all = [.. Parties.Where(x => x.Next is not null).Select(x => new Entry(x, x.Next!)).OrderBy(x => x.Step.DueUtc)];
+            DateTime soon = NowUtc.AddMinutes(PartyDayRules.NextWithinMinutes);
+            List<Entry> late = [.. all.Where(x => x.Step.IsLate(NowUtc))];
+            List<Entry> next = [.. all.Where(x => !x.Step.IsLate(NowUtc) && x.Step.DueUtc <= soon)];
+            List<Entry> later = [.. all.Where(x => x.Step.DueUtc > soon)];
+
+            return new[] { ("Late", true, late), ("Next", false, next), ("Later", false, later) }.Where(x => x.Item3.Count > 0);
+        }
+    }
+
+    private static string Now(PartyDayRoom room) => room.Current switch
+    {
+        null => "Free",
+        { HasLeft: true } gone => $"To clear after {PartyDayText.FirstName(gone)}",
+        PartyDayParty here => $"{here.ShortTitle} until {RotaFormat.LocalTime(here.Step(PartyDayStepKind.Finish)!.DueUtc)}"
+    };
+}
