@@ -1,7 +1,9 @@
 ﻿@using Lanyard.Application.Services.Announcements
 @using Lanyard.Application.Services.Locations
 
+@using Microsoft.AspNetCore.Components.Authorization
 @inject IAnnouncementService _announcementService
+@inject AuthenticationStateProvider _authentication
 
 @implements IDisposable
 
@@ -164,8 +166,10 @@
 
         _loadedLocationId = Widget.LocationId;
 
-        // A failed scope means nobody is signed in: a kiosk, which customers may be able to read.
-        if (Preview is not null || !scopeResult.IsSuccess || scopeResult.Data is null)
+        bool signedIn = (await _authentication.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated == true;
+
+        // Nobody signed in is a kiosk, which customers may be able to read.
+        if (Preview is not null || !signedIn)
         {
             int? companyId = CompanyId ?? scopeResult.Data?.CompanyId;
             _nonePicked = Widget.LocationId is null || companyId is null;
@@ -173,6 +177,15 @@
             Show(_nonePicked
                 ? Result<List<Announcement>>.Ok([])
                 : await _announcementService.GetCustomerAnnouncementsAsync(companyId!.Value, Widget.LocationId, AnnouncementsWidget.MaxSupportedItems));
+
+            return;
+        }
+
+        // Signed in, but where they work couldn't be read. They mustn't be given the customers'
+        // announcements as if those were all there is.
+        if (!scopeResult.IsSuccess || scopeResult.Data is null)
+        {
+            _loadFailed = true;
 
             return;
         }
