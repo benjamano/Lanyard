@@ -806,6 +806,11 @@ public class GdprService : IGdprService
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId).ToListAsync());
 
+            ctx.AgentAccessKeys.RemoveRange(await ctx.AgentAccessKeys.IgnoreQueryFilters()
+                .TagWith("The user's AI agent keys, in every company, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
+
             await ctx.SaveChangesAsync();
 
             return Result<bool>.Ok(true);

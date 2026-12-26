@@ -1,0 +1,116 @@
+# Service methods an agent has no tool for on purpose: IService.Method | why
+IArenaScreenService.GetIdleDataAsync | draws the signed-out Arena screen; its parts come from lanyard_laser_leaderboard and lanyard_parties_list
+IClientReleaseCatalogService.GetFeedForVersionAsync | the update feed the kiosk app downloads from
+IClientReleaseCatalogService.GetReleasesAsync | given by lanyard_kiosks_get (versions to pin) and lanyard_releases_list
+IClientService.ConvertIntoClientProjectionSettingsDTO | shapes screen settings for the kiosk app
+IClientService.CreateClientAsync | kiosks are made by pairing: lanyard_kiosks_pair
+IClientService.GetAllActiveVideoDeviceNamesAsync | given with the kiosk names by lanyard_shows_cameras
+IClientService.GetClientAvailableAudioDevicesAsync | given by lanyard_kiosks_get as the choices for that setting
+IClientService.GetClientAvailableDmxDevicesAsync | given by lanyard_kiosks_get as the choices for that setting
+IClientService.GetClientCurrentConnectionIdAsync | keeps track of kiosk connections
+IClientService.GetClientDmxSettings | tells the kiosk app which DMX device to open
+IClientService.GetClientIdFromConnectionIdAsync | keeps track of kiosk connections
+IClientService.GetClientsAsync | given by lanyard_kiosks_list and lanyard_shows_playing
+IClientService.GetConnectedClientsAsync | given by lanyard_kiosks_list and lanyard_shows_playing
+IClientService.RecordDisconnectAsync | keeps track of kiosk connections
+IClientService.RemoveClientPrimaryDevice | one part of saving the kiosk settings page: lanyard_kiosks_update
+IClientService.SendUpdatedProjectionProgramInfoToClientsAsync | tells kiosks their screens changed, after a save
+IClientService.SetClientAvailableAudioDevicesAsync | the kiosk app reporting what is plugged into it
+IClientService.SetClientAvailableDmxDevicesAsync | the kiosk app reporting what is plugged into it
+IClientService.SetClientAvailableScreensAsync | the kiosk app reporting what is plugged into it
+IClientService.SetClientAvailableVideoDevicesAsync | the kiosk app reporting what is plugged into it
+IClientService.SetClientLocationAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
+IClientService.SetClientPartyRoomAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
+IClientService.SetClientPreferredAudioDeviceAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
+IClientService.SetClientPrimaryDmxDeviceAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
+IClientService.StartVideoPublisherOnClientAsync | starts live video between a kiosk and a browser that is watching it
+IClientService.StopVideoPublisherOnClientAsync | starts live video between a kiosk and a browser that is watching it
+IClientService.TriggerProjectionProgramOnClientAsync | the last step of lanyard_shows_play
+IClientService.UpdateClientAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
+IClientService.UpdateOfflineFallbackSettingsAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
+IClientUpdatePolicyService.GetFeedForClientAsync | the update feed the kiosk app checks
+IClientUpdatePolicyService.GetTargetAsync | given by lanyard_kiosks_get
+IClientUpdatePolicyService.SetUpdateRingAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
+IClientZoneScoreboardService.GetClientAvailableNetworkInterfacesAsync | given by lanyard_kiosks_get
+IClientZoneScoreboardService.GetZoneScoreboardSettingsAsync | given by lanyard_kiosks_get
+IClientZoneScoreboardService.UpdateClientAvailableNetworkInterfacesAsync | the kiosk app reporting its network cards
+IClientZoneScoreboardService.UpdateZoneScoreboardSettingsAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
+IDmxClientService.ForgetConnection | sends light levels to the kiosk app
+IDmxClientService.RegisterConnectionAsync | sends light levels to the kiosk app
+IDmxClientService.SetChannelValue | sends light levels to the kiosk app
+IDmxClientService.SetConnectionSupportsBatch | sends light levels to the kiosk app
+IDmxClientService.SetConnectionSupportsFrame | sends light levels to the kiosk app
+IDmxDeskService.SubscribeToChannelsAsync | keeps an open desk page up to date; lanyard_lighting_get gives the same
+IDmxDeskService.SubscribeToScenesAsync | keeps an open desk page up to date; lanyard_lighting_get gives the same
+IDmxSceneRunnerService.GetRunningSceneIds | runs scenes for the desk and automations without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxSceneRunnerService.StartSceneAsync | runs scenes for the desk and automations without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxSceneRunnerService.StopAllScenesForClient | runs scenes for the desk and automations without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxSceneRunnerService.StopScene | runs scenes for the desk and automations without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxSceneService.SaveSceneStepChannelValueAsync | one channel at a time; lanyard_lighting_steps_save saves any number
+IDmxSceneService.StopAllScenesForClientAsync | given by lanyard_lighting_stop_scenes
+IDmxService.GetDmxChannelsAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxService.GetOutputStateAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxService.RefreshPatchAsync | keeps the running light output and open pages up to date
+IDmxService.SetBlackoutAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxService.SetGrandMasterAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxService.SubscribeToClient | keeps the running light output and open pages up to date
+IDmxService.UpdateChannelValue | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxService.UpdateChannelValuesAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IGameResultService.RecordCompletedGameAsync | saves a game when the kiosk app reports its end
+IGameResultService.UpdateLateScoresAsync | corrects a game just saved when the kiosk app reports its last scores late
+IGunNameService.KioskMoved | clears the live names after a kiosk changes location
+IKioskCredentialService.BeginRotationAsync | the steps behind lanyard_kiosks_renew_credential and lanyard_kiosks_revoke
+IKioskCredentialService.CancelRotationAsync | the steps behind lanyard_kiosks_renew_credential and lanyard_kiosks_revoke
+IKioskCredentialService.CompleteRotationAsync | the steps behind lanyard_kiosks_renew_credential and lanyard_kiosks_revoke
+IKioskCredentialService.GetClientCompanyIdAsync | signs the kiosk app in
+IKioskCredentialService.IssueAsync | signs the kiosk app in
+IKioskCredentialService.RevokeAllAsync | the steps behind lanyard_kiosks_renew_credential and lanyard_kiosks_revoke
+IKioskCredentialService.ValidateAsync | signs the kiosk app in
+IKioskCredentialService.ValidateByIdAsync | signs the kiosk app in
+IKioskEnrolmentService.PollAsync | the kiosk app asking to be paired
+IKioskEnrolmentService.StartAsync | the kiosk app asking to be paired
+IKioskHealthService.RecordReportAsync | the kiosk app reporting its health
+IKioskMediaTokenService.Issue | lets the kiosk app download its files
+IKioskMediaTokenService.Unprotect | lets the kiosk app download its files
+IKioskOfflineManifestService.IsFileInManifestAsync | checks what the kiosk app may download
+IKioskTextWidgetService.SaveTextFromKioskAsync | saves what someone types on a signed-out kiosk screen
+ILaserGameStatusIngestService.IngestAsync | the kiosk app reporting a game
+IPacketRecordingUploadService.SaveAsync | the kiosk app uploading a recording
+IPacketRecordingUploadService.ValidateAsync | the kiosk app uploading a recording
+IProjectionProgramRunnerService.CanTrigger | bookkeeping when a show is asked for: lanyard_shows_play and lanyard_kiosk_screens_set_schedule
+IProjectionProgramRunnerService.ChannelChanged | bookkeeping when a show is asked for: lanyard_shows_play and lanyard_kiosk_screens_set_schedule
+IProjectionProgramRunnerService.ExpectTrigger | bookkeeping when a show is asked for: lanyard_shows_play and lanyard_kiosk_screens_set_schedule
+IProjectionProgramRunnerService.GetRunningState | given by lanyard_shows_playing
+IProjectionProgramRunnerService.Release | the kiosk screen running its show
+IProjectionProgramRunnerService.ReportVideoEnded | the kiosk screen running its show
+IProjectionProgramRunnerService.ReportVideoLoaded | the kiosk screen running its show
+IProjectionProgramRunnerService.StartAsync | the kiosk screen running its show
+IProjectionProgramService.GetProjectionProgramAsync | given, with its scenes, by lanyard_shows_get
+IProjectionProgramService.CreateProjectionProgramAsync | replaced by IShowService.CreateShowAsync: lanyard_shows_add
+IProjectionProgramService.CreateProjectionProgramStepTemplateAsync | the old step editor, which has no page any more; shows are made of scenes
+IProjectionProgramService.DeleteProjectionProgramStepAsync | the old step editor, which has no page any more; shows are made of scenes
+IProjectionProgramService.DeleteProjectionProgramStepTemplateAsync | the old step editor, which has no page any more; shows are made of scenes
+IProjectionProgramService.GetProjectionProgramStepTemplatesAsync | the old step editor, which has no page any more; shows are made of scenes
+IProjectionProgramService.GetProjectionProgramsAsync | given by lanyard_shows_list
+IProjectionProgramService.SaveProjectionProgramStepTemplateAsync | the old step editor, which has no page any more; shows are made of scenes
+IProjectionProgramService.SaveProjectionProgramStepsAsync | the old step editor, which has no page any more; shows are made of scenes
+ISceneConditionService.IsShownAsync | decides whether a kiosk screen shows a scene
+IShowConversionService.ConvertAllMissingAsync | turns old shows into scenes by itself
+IShowConversionService.EnsureConvertedAsync | turns old shows into scenes by itself
+IVideoStreamSignalingService.CreateSessionAsync | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.CreateStaffSessionAsync | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.EndSessionAsync | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.GetActiveSessionCount | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.PublisherReportSessionErrorAsync | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.PublisherSendIceCandidateAsync | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.PublisherSendOfferAsync | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.RegisterPublisher | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.UnregisterPublisher | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.ViewerSendAnswerAsync | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.ViewerSendIceCandidateAsync | connects live video between a kiosk and a browser
+IVideoStreamTokenService.IssuePublisherToken | tokens for live video between a kiosk and a browser
+IVideoStreamTokenService.IssueViewerToken | tokens for live video between a kiosk and a browser
+IVideoStreamTokenService.ValidatePublisherToken | tokens for live video between a kiosk and a browser
+IVideoStreamTokenService.ValidateViewerToken | tokens for live video between a kiosk and a browser
+IWidgetVisibilityService.IsShown | decides whether a dashboard on a screen shows a widget
+IWidgetVisibilityService.LoadAsync | decides whether a dashboard on a screen shows a widget
