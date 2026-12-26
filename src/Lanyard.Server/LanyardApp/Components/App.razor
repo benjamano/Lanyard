@@ -52,6 +52,8 @@
     <script src="@Assets["js/homepageJumps.js"]" defer></script>
     <link rel="stylesheet" href="@Assets["Lanyard.App.styles.css"]" />
     <link rel="stylesheet" href="@Assets["css/files.css"]" />
+    @* Dashboard widgets, in every look and on kiosk pages: see the top of the file. After the component styles so it wins ties. *@
+    <link rel="stylesheet" href="@Assets["css/dashboard-widgets.css"]" />
     @* The new look (Lanyard UI), unless this browser chose the classic one - see UiPreference. Last of the
        app's stylesheets so it wins ties. *@
     @if (UsesNewLook)

@@ -1711,7 +1711,9 @@
       "Allergy notes on every party are now deleted 30 days after it, and can't be brought back. The first time this version runs it deletes the notes of all parties that finished more than 30 days ago. Nothing else on a party is deleted.",
       "Write allergies in the allergies box, not in a party's general notes, which are not cleaned up.",
       "AI agents can now see that a party has allergies, but not what they are. They can still add to or replace them, and can make and turn off parent page links.",
-      "Fixed: on pages with a list of sections, such as Party settings, filling in a box could jump back to the first section."
+      "Fixed: on pages with a list of sections, such as Party settings, filling in a box could jump back to the first section.",
+      "Dashboard widgets have a new look, starting with the clock, buttons and live capture. Your dashboards keep their layout and settings.",
+      "Fixed: the dashboard clock could be an hour behind in summer. It now always shows the time at the venue."
     ]
   }
 ]

@@ -215,7 +215,13 @@ public abstract class VirtualKioskScenario
 
     // Gives the kiosk's main screen a show, as assigning one on the Clients page does.
     private protected Task ShowAsync(Guid clientId, params TestScene[] scenes) =>
-        ShowScenesAsync(clientId, [.. scenes.Select((scene, index) => new ShowScene
+        ShowScenesAsync(clientId, ScenesFrom(scenes));
+
+    // A show the kiosk could be given, without giving it. Returns its id.
+    private protected Task<Guid> SaveShowAsync(params TestScene[] scenes) => SaveShowAsync(ScenesFrom(scenes));
+
+    private static List<ShowScene> ScenesFrom(TestScene[] scenes) =>
+        [.. scenes.Select((scene, index) => new ShowScene
         {
             SortOrder = index,
             Name = scene.Title,
@@ -233,9 +239,9 @@ public abstract class VirtualKioskScenario
                     SettingsJson = SceneLayerSettingsJson.Serialize(new TitleLayerSettings { Title = scene.Title, Subtitle = "Lanyard's virtual kiosk", Colour = "#ffffff" })
                 }
             ]
-        })]);
+        })];
 
-    // The same, with one scene that's a dashboard, filling the screen for good.
+    // The same as ShowAsync, with one scene that's a dashboard, filling the screen for good.
     private protected async Task ShowDashboardAsync(Guid clientId, params DashboardWidget[] widgets)
     {
         Dashboard dashboard = new()
@@ -277,6 +283,16 @@ public abstract class VirtualKioskScenario
 
     private async Task ShowScenesAsync(Guid clientId, List<ShowScene> scenes)
     {
+        Guid programId = await SaveShowAsync(scenes);
+
+        Result<Guid> assigned = await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().AddClientProjectionAsync(
+            new ClientProjectionSettings { ClientId = clientId, ProjectionProgramId = programId, DisplayIndex = 0, Width = 1920, Height = 1080 }));
+
+        Require(assigned, "Giving the kiosk its show");
+    }
+
+    private async Task<Guid> SaveShowAsync(List<ShowScene> scenes)
+    {
         DateTime now = DateTime.UtcNow;
 
         ProjectionProgram program = new()
@@ -305,10 +321,7 @@ public abstract class VirtualKioskScenario
             await db.SaveChangesAsync();
         }
 
-        Result<Guid> assigned = await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().AddClientProjectionAsync(
-            new ClientProjectionSettings { ClientId = clientId, ProjectionProgramId = program.Id, DisplayIndex = 0, Width = 1920, Height = 1080 }));
-
-        Require(assigned, "Giving the kiosk its show");
+        return program.Id;
     }
 
     // Makes a playlist of steady tones, one song each, and presses play on it.
