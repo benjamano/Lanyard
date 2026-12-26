@@ -87,6 +87,7 @@ public static class HelpRegistry
     public const string Insights = "insights";
     public const string WhatsOn = "whats-on";
     public const string Parties = "parties";
+    public const string PartyDay = "party-day";
     public const string BookingImport = "booking-import";
     public const string Feedback = "feedback";
 
@@ -140,6 +141,17 @@ public static class HelpRegistry
             ],
             ["/checklists"],
             Feature: CompanyFeature.Checklists),
+
+        new(PartyDay,
+            "Party day",
+            "Today's parties as they happen: who has arrived, what's next, what's late, and running a party later.",
+            HelpAudience.Everyone,
+            () => new Icons.Regular.Size20.Balloon(),
+            [
+                new("overview", "Running today's parties")
+            ],
+            ["/party-day"],
+            Feature: CompanyFeature.Parties),
 
         new(MyShifts,
             "My shifts",

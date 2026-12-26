@@ -1,0 +1,31 @@
+@* A button in whichever look is on, so Party day itself is drawn once for both. *@
+
+@if (Look.IsNew)
+{
+    <LyButton Class="@Class" Variant="@(Primary ? LyVariant.Primary : Quiet ? LyVariant.Ghost : LyVariant.Secondary)" Size="@(Small ? LySize.Small : LySize.Medium)"
+              Disabled="@Disabled" AriaLabel="@AriaLabel" aria-pressed="@Pressed" OnClick="@Click">@ChildContent</LyButton>
+}
+else
+{
+    <FluentButton Class="@Class" Appearance="@(Primary || Pressed == "true" ? ButtonAppearance.Primary : Quiet ? ButtonAppearance.Subtle : ButtonAppearance.Outline)"
+                  Size="@(Small ? ButtonSize.Small : ButtonSize.Medium)" Disabled="@Disabled" aria-label="@AriaLabel" aria-pressed="@Pressed" OnClick="@Click">@ChildContent</FluentButton>
+}
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public bool Primary { get; set; }
+    [Parameter] public bool Quiet { get; set; }
+    [Parameter] public bool Small { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+
+    /// <summary>"true" or "false" for one of a set of choices; null for an ordinary button.</summary>
+    [Parameter] public string? Pressed { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+
+    private Task Click() => OnClick.InvokeAsync();
+}

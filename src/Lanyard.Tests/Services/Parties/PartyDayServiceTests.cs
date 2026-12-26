@@ -1,0 +1,389 @@
+using Lanyard.Application.Services.Features;
+using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.Parties;
+using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Parties;
+using Lanyard.Infrastructure.Enum;
+using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Services.Scheduling;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
+
+namespace Lanyard.Tests.Services.Parties;
+
+[TestClass]
+public class PartyDayServiceTests
+{
+    private const string Host = "party-host";
+
+    // A Saturday in winter, so venue time and UTC are the same.
+    private static readonly DateTime Noon = new(2027, 1, 16, 12, 0, 0, DateTimeKind.Utc);
+
+    private readonly DbContextOptions<ApplicationDbContext> _options = SchedulingTestHelpers.GetInMemoryOptions();
+    private readonly TestClock _clock = new(Noon);
+    private readonly PartyDayEventBus _events = new();
+    private bool _switchedOn = true;
+
+    private PartyDayService Service()
+    {
+        Mock<ICompanyFeatureService> features = new();
+        features.Setup(x => x.IsEnabledForLocationAsync(It.IsAny<int>(), CompanyFeature.Parties)).ReturnsAsync(() => _switchedOn);
+
+        return new PartyDayService(SchedulingTestHelpers.GetFactory(_options), features.Object, _events, _clock, NullLogger<PartyDayService>.Instance);
+    }
+
+    private async Task<PartyBooking> AddPartyAsync(Location location, DateTime startUtc, Action<PartyBooking>? change = null)
+    {
+        PartyBooking party = new()
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = location.CompanyId,
+            LocationId = location.Id,
+            StartUtc = startUtc,
+            EndUtc = startUtc.AddHours(2),
+            EatTimeUtc = startUtc.AddMinutes(75),
+            ChildName = "Ava",
+            ChildAgeTurning = 7,
+            ContactName = "Sam Parent",
+            ContactPhone = "07700 900123",
+            ExpectedChildren = 12,
+            TotalPrice = 200m,
+            CreateDate = startUtc.AddDays(-20),
+            CreateByUserId = "manager"
+        };
+        change?.Invoke(party);
+
+        await using ApplicationDbContext ctx = new(_options);
+        ctx.PartyBookings.Add(party);
+        await ctx.SaveChangesAsync();
+
+        return party;
+    }
+
+    private static T Ok<T>(Result<T> result)
+    {
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        return result.Data!;
+    }
+
+    [TestMethod]
+    public async Task GetTodayAsync_GivesStaffTodaysPartiesAtTheirLocation()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        (_, Location other) = await SchedulingTestHelpers.SeedCompanyAsync(_options, "Elsewhere", "Leeds");
+        PartyBooking today = await AddPartyAsync(location, Noon);
+        await AddPartyAsync(location, Noon.AddDays(1));
+        await AddPartyAsync(location, Noon, x => x.Status = PartyBookingStatus.Cancelled);
+        await AddPartyAsync(other, Noon);
+
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(SchedulingTestHelpers.StaffScopeFor(location), location.Id));
+
+        PartyDayParty party = board.Parties.Single();
+        Assert.AreEqual(today.Id, party.Id);
+        Assert.AreEqual("Ava, 7", party.ShortTitle);
+        CollectionAssert.AreEqual(
+            new[] { PartyDayStepKind.Arrival, PartyDayStepKind.Food, PartyDayStepKind.Finish, PartyDayStepKind.ClearRoom },
+            party.Steps.Select(x => x.Kind).ToArray());
+    }
+
+    [TestMethod]
+    public async Task EveryMethod_RefusesAnotherLocation()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        (_, Location other) = await SchedulingTestHelpers.SeedCompanyAsync(_options, "Elsewhere", "Leeds");
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        PartyDayService service = Service();
+
+        foreach (LocationScope scope in new[] { SchedulingTestHelpers.StaffScopeFor(other), SchedulingTestHelpers.ManagerScopeFor(other) })
+        {
+            Assert.IsFalse((await service.GetTodayAsync(scope, location.Id)).IsSuccess);
+            Assert.IsFalse((await service.MarkAsync(scope, party.Id, PartyDayStepKind.Arrival, Host)).IsSuccess);
+            Assert.IsFalse((await service.UndoAsync(scope, party.Id, PartyDayStepKind.Arrival, Host)).IsSuccess);
+            Assert.IsFalse((await service.SetDelayAsync(scope, party.Id, 15, Host)).IsSuccess);
+        }
+
+        await using ApplicationDbContext ctx = new(_options);
+        Assert.AreEqual(0, await ctx.PartyDaySteps.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task EveryMethod_RefusesWhenPartiesAreSwitchedOffThere()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        _switchedOn = false;
+
+        Assert.IsFalse((await Service().GetTodayAsync(SchedulingTestHelpers.AdminScope, location.Id)).IsSuccess);
+        Assert.IsFalse((await Service().MarkAsync(SchedulingTestHelpers.AdminScope, party.Id, PartyDayStepKind.Arrival, Host)).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task MarkAsync_RecordsWhoAndWhen_AndTellsOpenPages()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        List<int> told = [];
+        _events.OnChanged += told.Add;
+        _clock.Advance(TimeSpan.FromMinutes(4));
+
+        PartyDayParty after = Ok(await Service().MarkAsync(SchedulingTestHelpers.StaffScopeFor(location), party.Id, PartyDayStepKind.Arrival, Host));
+
+        Assert.AreEqual(Noon.AddMinutes(4), after.Step(PartyDayStepKind.Arrival)!.DoneUtc);
+        Assert.AreEqual(PartyDayStepKind.Food, after.Next!.Kind);
+        CollectionAssert.AreEqual(new[] { location.Id }, told);
+
+        await using ApplicationDbContext ctx = new(_options);
+        Assert.AreEqual(Host, (await ctx.PartyDaySteps.SingleAsync()).DoneByUserId);
+    }
+
+    [TestMethod]
+    public async Task MarkAsync_TwoPeoplePressingTheSameButton_LeavesOneMark()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+
+        Ok(await Service().MarkAsync(staff, party.Id, PartyDayStepKind.Arrival, Host));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        PartyDayParty after = Ok(await Service().MarkAsync(staff, party.Id, PartyDayStepKind.Arrival, "someone-else"));
+
+        Assert.AreEqual(Noon, after.Step(PartyDayStepKind.Arrival)!.DoneUtc);
+        await using ApplicationDbContext ctx = new(_options);
+        Assert.AreEqual(1, await ctx.PartyDaySteps.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task MarkAsync_RefusesAStepThatIsntNext_AndPartiesOnOtherDays()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        PartyBooking tomorrow = await AddPartyAsync(location, Noon.AddDays(1));
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+
+        Assert.IsFalse((await Service().MarkAsync(staff, party.Id, PartyDayStepKind.Finish, Host)).IsSuccess);
+        Assert.IsFalse((await Service().MarkAsync(staff, party.Id, PartyDayStepKind.LaserTag, Host)).IsSuccess);
+        Assert.IsFalse((await Service().MarkAsync(staff, tomorrow.Id, PartyDayStepKind.Arrival, Host)).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task UndoAsync_TakesBackOnlyTheLastMark_WhichCanThenBeMadeAgain()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        await Service().MarkAsync(staff, party.Id, PartyDayStepKind.Arrival, Host);
+        await Service().MarkAsync(staff, party.Id, PartyDayStepKind.Food, Host);
+
+        Assert.IsFalse((await Service().UndoAsync(staff, party.Id, PartyDayStepKind.Arrival, Host)).IsSuccess);
+        Assert.AreEqual(PartyDayStepKind.Food, Ok(await Service().UndoAsync(staff, party.Id, PartyDayStepKind.Food, Host)).Next!.Kind);
+
+        _clock.Advance(TimeSpan.FromMinutes(10));
+        PartyDayParty again = Ok(await Service().MarkAsync(staff, party.Id, PartyDayStepKind.Food, Host));
+        Assert.AreEqual(Noon.AddMinutes(10), again.Step(PartyDayStepKind.Food)!.DoneUtc);
+    }
+
+    [TestMethod]
+    public async Task SetDelayAsync_MovesWhatIsStillToCome_AndLeavesTheBookingAlone()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+
+        PartyDayParty after = Ok(await Service().SetDelayAsync(staff, party.Id, 15, Host));
+
+        Assert.AreEqual(Noon.AddMinutes(90), after.Step(PartyDayStepKind.Food)!.DueUtc);
+        Assert.AreEqual(Noon.AddMinutes(75), after.Step(PartyDayStepKind.Food)!.PlannedUtc);
+        Assert.IsFalse((await Service().SetDelayAsync(staff, party.Id, -5, Host)).IsSuccess);
+        Assert.IsFalse((await Service().SetDelayAsync(staff, party.Id, PartyDayRules.MaxDelayMinutes + 1, Host)).IsSuccess);
+
+        await using ApplicationDbContext ctx = new(_options);
+        Assert.AreEqual(party.EndUtc, (await ctx.PartyBookings.SingleAsync()).EndUtc);
+    }
+
+    [TestMethod]
+    public async Task APartyMovedToAnotherDay_StartsAgain()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        await Service().MarkAsync(staff, party.Id, PartyDayStepKind.Arrival, Host);
+        await Service().SetDelayAsync(staff, party.Id, 30, Host);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            PartyBooking moved = await ctx.PartyBookings.SingleAsync();
+            (moved.StartUtc, moved.EndUtc, moved.EatTimeUtc) = (Noon.AddDays(7), Noon.AddDays(7).AddHours(2), null);
+            await ctx.SaveChangesAsync();
+        }
+
+        _clock.Advance(TimeSpan.FromDays(7));
+        PartyDayParty after = Ok(await Service().GetTodayAsync(staff, location.Id)).Parties.Single();
+
+        Assert.AreEqual(PartyDayStepKind.Arrival, after.Next!.Kind);
+        Assert.AreEqual(0, after.DelayMinutes);
+    }
+
+    [TestMethod]
+    public async Task Phone_IsOnlyGivenWhileThePartyIsLateToArrive()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+
+        _clock.Advance(TimeSpan.FromMinutes(4));
+        Assert.IsNull(Ok(await Service().GetTodayAsync(staff, location.Id)).Parties.Single().Phone);
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.AreEqual("07700 900123", Ok(await Service().GetTodayAsync(staff, location.Id)).Parties.Single().Phone);
+
+        Assert.IsNull(Ok(await Service().MarkAsync(staff, party.Id, PartyDayStepKind.Arrival, Host)).Phone);
+    }
+
+    [TestMethod]
+    public async Task AnImportedPartyWithNoFoodTime_UsesTheLocationsUsualOne()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await AddPartyAsync(location, Noon, x => x.EatTimeUtc = null);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        Assert.IsNull(Ok(await Service().GetTodayAsync(staff, location.Id)).Parties.Single().Step(PartyDayStepKind.Food));
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.PartyLocationSettings.Add(new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = location.Id, EatTimeOffsetMinutes = 60 });
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.AreEqual(Noon.AddHours(1), Ok(await Service().GetTodayAsync(staff, location.Id)).Parties.Single().Step(PartyDayStepKind.Food)!.DueUtc);
+    }
+
+    [TestMethod]
+    public async Task AForgottenParty_LeavesTheListAnHourAfterItWasToBeCleared()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await AddPartyAsync(location, Noon);
+        PartyDayParty party = Ok(await Service().GetTodayAsync(SchedulingTestHelpers.StaffScopeFor(location), location.Id)).Parties.Single();
+
+        Assert.IsTrue(PartyDayRules.IsOnList(party, Noon.AddMinutes(189)));
+        Assert.IsFalse(PartyDayRules.IsOnList(party, Noon.AddMinutes(190)));
+    }
+
+    [TestMethod]
+    public async Task ADayWithoutParties_SaysWhenTheNextOneIs()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await AddPartyAsync(location, Noon.AddDays(9));
+        await AddPartyAsync(location, Noon.AddDays(4));
+
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(SchedulingTestHelpers.StaffScopeFor(location), location.Id));
+
+        Assert.AreEqual(0, board.Parties.Count);
+        Assert.AreEqual(Noon.AddDays(4), board.NextPartyUtc);
+    }
+
+    [TestMethod]
+    public async Task Rooms_SayWhoIsInEachAndWarnWhenTheNextPartyIsClose()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking first = await AddPartyAsync(location, Noon, x => x.Room = "Room 1");
+        PartyBooking second = await AddPartyAsync(location, Noon.AddMinutes(130), x => (x.Room, x.ChildName) = ("room 1", "Ben"));
+        await AddPartyAsync(location, Noon.AddMinutes(180), x => x.Room = "Room 2");
+        await Service().MarkAsync(staff, first.Id, PartyDayStepKind.Arrival, Host);
+
+        List<PartyDayRoom> rooms = PartyDayRules.Rooms(Ok(await Service().GetTodayAsync(staff, location.Id)), Noon);
+
+        Assert.AreEqual(2, rooms.Count);
+        Assert.AreEqual(first.Id, rooms[0].Current!.Id);
+        Assert.AreEqual(second.Id, rooms[0].Next!.Id);
+        Assert.IsTrue(rooms[0].IsTight);
+        Assert.IsNull(rooms[1].Current);
+        Assert.IsFalse(rooms[1].IsTight);
+    }
+
+    [TestMethod]
+    public async Task RoomClash_WarnsOnlyWhenTheDelayRunsIntoTheNextParty()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking first = await AddPartyAsync(location, Noon, x => x.Room = "Room 1");
+        PartyBooking second = await AddPartyAsync(location, Noon.AddMinutes(130), x => x.Room = "Room 1");
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(staff, location.Id));
+        PartyDayParty party = board.Parties.Single(x => x.Id == first.Id);
+
+        Assert.IsNull(PartyDayRules.RoomClash(board, party, 10, Noon));
+        Assert.AreEqual(second.Id, PartyDayRules.RoomClash(board, party, 15, Noon)!.Id);
+        Assert.IsNull(PartyDayRules.RoomClash(board, board.Parties.Single(x => x.Id == second.Id), 60, Noon));
+    }
+
+    [TestMethod]
+    public async Task ADelay_IsDroppedWhenThePartyIsBookedForALaterTimeTheSameDay()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking party = await AddPartyAsync(location, Noon);
+        await Service().SetDelayAsync(staff, party.Id, 30, Host);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            (await ctx.PartyBookings.SingleAsync()).StartUtc = Noon.AddMinutes(30);
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyDayParty after = Ok(await Service().GetTodayAsync(staff, location.Id)).Parties.Single();
+        Assert.AreEqual(0, after.DelayMinutes);
+        Assert.AreEqual(Noon.AddMinutes(30), after.Steps[0].DueUtc);
+    }
+
+    [TestMethod]
+    public async Task Phone_GoesOnceAPartyNobodyMarkedWouldBeOver()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await AddPartyAsync(location, Noon);
+        _clock.Advance(TimeSpan.FromHours(2));
+
+        Assert.IsNull(Ok(await Service().GetTodayAsync(SchedulingTestHelpers.StaffScopeFor(location), location.Id)).Parties.Single().Phone);
+    }
+
+    [TestMethod]
+    public async Task APartyStillGoingAfterMidnight_CanBeFinished()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        await AddPartyAsync(location, Noon);
+        PartyBooking late = await AddPartyAsync(location, Noon.AddHours(8), x => (x.EndUtc, x.EatTimeUtc) = (Noon.AddHours(12.5), null));
+        _clock.Advance(TimeSpan.FromHours(8));
+        Ok(await Service().MarkAsync(staff, late.Id, PartyDayStepKind.Arrival, Host));
+        _clock.Advance(TimeSpan.FromMinutes(275));
+
+        PartyDayParty party = Ok(await Service().GetTodayAsync(staff, location.Id)).Parties.Single();
+        Assert.AreEqual(late.Id, party.Id);
+        Assert.IsTrue(party.HasArrived);
+        Assert.IsTrue(Ok(await Service().MarkAsync(staff, late.Id, PartyDayStepKind.Finish, Host)).HasLeft);
+
+        _clock.Advance(TimeSpan.FromHours(2));
+        Assert.IsFalse((await Service().MarkAsync(staff, late.Id, PartyDayStepKind.ClearRoom, Host)).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task Rooms_ShowThePartyThatIsIn_NotOneThatLeftOrNeverCame()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        await AddPartyAsync(location, Noon, x => x.Room = "Room 1");
+        PartyBooking left = await AddPartyAsync(location, Noon.AddMinutes(5), x => (x.Room, x.EatTimeUtc) = ("Room 1", null));
+        PartyBooking inside = await AddPartyAsync(location, Noon.AddMinutes(130), x => x.Room = "Room 1");
+        await Service().MarkAsync(staff, left.Id, PartyDayStepKind.Arrival, Host);
+        await Service().MarkAsync(staff, left.Id, PartyDayStepKind.Finish, Host);
+        await Service().MarkAsync(staff, inside.Id, PartyDayStepKind.Arrival, Host);
+
+        PartyDayRoom room = PartyDayRules.Rooms(Ok(await Service().GetTodayAsync(staff, location.Id)), Noon.AddMinutes(130)).Single();
+
+        Assert.AreEqual(inside.Id, room.Current!.Id);
+        Assert.IsNull(room.Next);
+        Assert.IsFalse(room.IsTight);
+    }
+}

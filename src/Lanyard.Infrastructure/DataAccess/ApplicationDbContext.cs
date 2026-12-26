@@ -170,6 +170,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<AudioClipSchedule> AudioClipSchedules { get; set; }
         public DbSet<VoicePreset> VoicePresets { get; set; }
         public DbSet<PartyBooking> PartyBookings { get; set; }
+        public DbSet<PartyDayStep> PartyDaySteps { get; set; }
         public DbSet<PartyLocationSettings> PartyLocationSettings { get; set; }
         public DbSet<PartyMenuItem> PartyMenuItems { get; set; }
         public DbSet<PartyRoom> PartyRooms { get; set; }
@@ -1015,6 +1016,18 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<PartyBooking>()
                 .Property(x => x.DepositAmount)
                 .HasPrecision(10, 2);
+
+            // One live mark per step: two people pressing the same button at once leave one.
+            modelBuilder.Entity<PartyDayStep>()
+                .HasIndex(x => new { x.PartyBookingId, x.Day, x.Step })
+                .IsUnique()
+                .HasFilter("\"IsActive\"");
+
+            modelBuilder.Entity<PartyDayStep>()
+                .HasOne(x => x.PartyBooking)
+                .WithMany()
+                .HasForeignKey(x => x.PartyBookingId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<PartyLocationSettings>()
                 .HasIndex(x => x.LocationId)
