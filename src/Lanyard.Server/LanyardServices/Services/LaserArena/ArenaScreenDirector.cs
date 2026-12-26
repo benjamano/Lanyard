@@ -24,6 +24,9 @@ public sealed class ArenaScreenDirector
     public static readonly TimeSpan PodiumTime = TimeSpan.FromSeconds(8.5);
     public static readonly TimeSpan ScoresTime = TimeSpan.FromSeconds(8);
 
+    /// <summary>How long the code to scan has the whole screen, before it moves beside the Hall of Fame.</summary>
+    public static readonly TimeSpan CodeTime = TimeSpan.FromSeconds(60);
+
     /// <summary>The box reports the time about every 5 seconds, so this is three missed in a row.</summary>
     public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(15);
 
@@ -41,6 +44,7 @@ public sealed class ArenaScreenDirector
 
     private DateTime? _endedUtc;
     private DateTime? _idleSinceUtc;
+    private DateTime? _lastPlayedUtc;
 
     // The clock: the last time left the kiosk reported, and when that figure first arrived. Score
     // updates between two time reports repeat the old figure, so those mustn't restart it.
@@ -88,6 +92,7 @@ public sealed class ArenaScreenDirector
                 // Only from a game in progress: the kiosk clears both once it's over.
                 _total = status.TotalTimeSeconds > 0 ? status.TotalTimeSeconds : _total;
                 _timed |= status.TimeRemainingSeconds > 0;
+                _lastPlayedUtc = receivedUtc;
                 _endedUtc = null;
                 _idleSinceUtc = null;
                 break;
@@ -144,7 +149,14 @@ public sealed class ArenaScreenDirector
 
     private bool GivenUp(DateTime nowUtc) => nowUtc - _lastUpdateUtc >= GiveUpAfter;
 
-    private ArenaPhase PhaseAt(DateTime nowUtc)
+    // A game that couldn't be saved has no code, and the one before it mustn't be shown in its place:
+    // everyone looking at the screen would open the wrong game.
+    private ArenaCode? CodeFor(ArenaSharedGame? latest) =>
+        latest is not null && (_lastPlayedUtc is null || latest.EndedUtc >= _lastPlayedUtc)
+            ? new ArenaCode(latest.CodeImage, latest.StartedAt)
+            : null;
+
+    private ArenaPhase PhaseAt(DateTime nowUtc, bool hasCode)
     {
         if (_status is null)
         {
@@ -159,6 +171,7 @@ public sealed class ArenaScreenDirector
                 : since < WinnerTime ? ArenaPhase.Winner
                 : since < WinnerTime + PodiumTime ? ArenaPhase.Podium
                 : since < WinnerTime + PodiumTime + ScoresTime ? ArenaPhase.Scores
+                : hasCode && !_status.IsReplay && since < WinnerTime + PodiumTime + ScoresTime + CodeTime ? ArenaPhase.Code
                 : ArenaPhase.Idle;
         }
 
@@ -172,7 +185,8 @@ public sealed class ArenaScreenDirector
 
     public ArenaScreenView View(DateTime nowUtc, ArenaIdleData idle)
     {
-        ArenaPhase phase = PhaseAt(nowUtc);
+        ArenaCode? code = CodeFor(idle.LatestGame);
+        ArenaPhase phase = PhaseAt(nowUtc, code is not null);
         string brand = BrandConstants.ResolveAccentColor(idle.BrandHex);
         ArenaScreenView view = new()
         {
@@ -185,7 +199,7 @@ public sealed class ArenaScreenDirector
         if (phase == ArenaPhase.Idle)
         {
             _idleSinceUtc ??= nowUtc;
-            return view with { Idle = IdleView(nowUtc - _idleSinceUtc.Value, nowUtc, idle) };
+            return view with { Idle = IdleView(nowUtc - _idleSinceUtc.Value, nowUtc, idle), Code = code };
         }
 
         LaserGameStatusDTO status = _status!;
@@ -228,7 +242,8 @@ public sealed class ArenaScreenDirector
             Red = red,
             Green = green,
             Winner = winner,
-            Result = result
+            Result = result,
+            Code = phase == ArenaPhase.Code ? code : null
         };
     }
 
@@ -246,7 +261,8 @@ public sealed class ArenaScreenDirector
             1 + ordered.Count(y => y.Score > x.Score)))];
     }
 
-    private static (string? Winner, string Result) Winner(bool solo, List<ArenaPlayer> players, int red, int green)
+    /// <summary>Who won, and how the screen says so. The winner is null for a draw.</summary>
+    public static (string? Winner, string Result) Winner(bool solo, List<ArenaPlayer> players, int red, int green)
     {
         if (solo)
         {

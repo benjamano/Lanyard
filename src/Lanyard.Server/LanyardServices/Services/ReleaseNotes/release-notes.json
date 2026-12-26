@@ -1674,12 +1674,18 @@
   {
     "version": "1.5.2",
     "releaseDate": "2026-12-25",
-    "summary": "AI agents can work in Lanyard as you.",
+    "summary": "AI agents can work in Lanyard as you. Laser tag results on players' phones, and scores that arrive late are kept.",
     "details": [
       "An AI agent such as Claude Code can look up, add, change and cancel parties and record what has been paid. It can only do what your own account can do.",
       "It can also look after your own shifts, time off and availability. For managers it can build and publish the rota, answer requests, approve timesheets, and look after staff, their roles and their documents. For Admins it can change company details, locations and opening hours.",
+      "It can look after kiosks too: check their health, change settings and screens, restart and update them, pair new ones, and read their logs.",
+      "It can make, publish and play shows, run the lights and their scenes, and look up laser tag scores, past games and leaderboards.",
+      "An agent can also run the sound: play music and change the volume on a kiosk, look after playlists and the music schedule, and play, schedule and speak audio clips and announcements.",
       "Make a key for it under AI agents on your account page. A key can be read only or able to make changes, works at one location, and expires after 30 days, 90 days or a year. Remove it and the agent stops straight away.",
       "Admins can use AI agents. For anyone else, give them the new Can use AI agents role.",
+      "Laser tag scores that arrive just after a game ends are now saved with that game, so past games and the Hall of Fame agree with the Arena screen.",
+      "Players can see their laser tag result on their phone. After each game the Arena screen shows a code; scanning it opens that game, and choosing a gun shows its place, score and accuracy. Nobody signs in or types a name, and a link works for 12 months.",
+      "Phone results are off at every location until a platform admin switches them on in Companies & Locations. All on leaves them off, because the location's privacy check comes first.",
       "Fixed: deleting someone failed if they had their own contract hours set."
     ]
   }

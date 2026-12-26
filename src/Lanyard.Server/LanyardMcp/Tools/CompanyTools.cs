@@ -141,7 +141,7 @@ public class CompanyTools(
     public async Task<List<FeatureSwitch>> FeaturesAsync([Description(CompanyHelp)] int? companyId = null) => await DescribeFeaturesAsync((await FindCompanyAsync(companyId)).Id);
 
     [McpServerTool(Name = "lanyard_features_set", Title = "Switch a feature on or off", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Switches a part of Lanyard on or off at one location. Nothing is deleted.")]
+    [Description("Switches a part of Lanyard on or off at one location. Nothing is deleted. If a feature's description says it needs a check first, ask your user whether that's done, even if they asked for every feature.")]
     [Authorize(Roles = LanyardRoles.PlatformAdmin)]
     public async Task<List<FeatureSwitch>> SetFeatureAsync(int locationId, [Description("A feature from lanyard_features_list.")] string feature, bool on)
     {

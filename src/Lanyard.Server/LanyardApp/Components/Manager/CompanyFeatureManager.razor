@@ -172,7 +172,7 @@ else
     }
 
     private bool AllOn(FeatureLocation location) =>
-        _grid is not null && _grid.Features.All(x => _grid.IsEnabled(location.LocationId, x.Feature));
+        _grid is not null && _grid.Features.Where(x => x.InAllOn).All(x => _grid.IsEnabled(location.LocationId, x.Feature));
 
     private async Task<Result<bool>> SaveAsync(FeatureLocation location, CompanyFeature feature, bool isEnabled)
     {
@@ -229,7 +229,7 @@ else
 
         _savingAll = location.LocationId;
 
-        foreach (CompanyFeatureInfo feature in _grid.Features.Where(x => !_grid.IsEnabled(location.LocationId, x.Feature)).ToList())
+        foreach (CompanyFeatureInfo feature in _grid.Features.Where(x => x.InAllOn && !_grid.IsEnabled(location.LocationId, x.Feature)).ToList())
         {
             Result<bool> result = await SaveAsync(location, feature.Feature, true);
 
@@ -243,6 +243,10 @@ else
 
         _savingAll = null;
 
-        _toastService.ShowSuccess($"Every feature is on at {location.Name}.");
+        List<string> off = [.. _grid.Features.Where(x => !_grid.IsEnabled(location.LocationId, x.Feature)).Select(x => x.Name)];
+
+        _toastService.ShowSuccess(off.Count == 0
+            ? $"Every feature is on at {location.Name}."
+            : $"Every feature except {string.Join(" and ", off)} is on at {location.Name}.");
     }
 }
