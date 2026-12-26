@@ -40,6 +40,9 @@ public record PartyDayParty
     public string? HostName { get; init; }
     public PartyMenuType? MenuType { get; init; }
     public string? AllergyNotes { get; init; }
+
+    // All a screen on a wall is ever told: never what they are.
+    public bool HasAllergies { get; init; }
     public string? Notes { get; init; }
     public string? Phone { get; init; }
 

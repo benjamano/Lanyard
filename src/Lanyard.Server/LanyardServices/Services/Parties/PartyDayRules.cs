@@ -60,6 +60,7 @@ public static class PartyDayRules
             HostName = booking.PartyHost is null ? null : RotaNames.For(booking.PartyHost),
             MenuType = booking.IsPrivateHire ? null : booking.MenuType,
             AllergyNotes = Blank(booking.AllergyNotes),
+            HasAllergies = Blank(booking.AllergyNotes) is not null,
             Notes = Blank(booking.Notes),
             Phone = lateToArrive ? Blank(booking.ContactPhone) : null,
             StartUtc = booking.StartUtc,
@@ -89,7 +90,8 @@ public static class PartyDayRules
             ChildAge = age,
             HostUserId = null,
             HostName = PartyScreen.FirstName(party.HostName),
-            AllergyNotes = showAllergies ? party.AllergyNotes : null,
+            AllergyNotes = null,
+            HasAllergies = showAllergies && party.HasAllergies,
             Notes = null,
             Phone = null
         };

@@ -46,10 +46,15 @@ public class PartyDayService(
         }
     }
 
-    public async Task<Result<PartyDayScreen>> GetScreenAsync(int companyId, int? locationId, bool showNames, bool showAllergies)
+    public async Task<Result<PartyDayScreen>> GetScreenAsync(LocationScope? viewer, int companyId, int? locationId, bool showNames, bool showAllergies)
     {
         try
         {
+            if (viewer?.CompanyId == companyId)
+            {
+                locationId ??= viewer.LocationId;
+            }
+
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
             List<Location> locations = await ctx.Locations
@@ -71,15 +76,16 @@ public class PartyDayService(
             }
 
             PartyDayBoard board = await LoadAsync(ctx, location.Id);
+            bool worksHere = viewer is null || (viewer.CompanyId == companyId && (viewer.IsAdmin || viewer.LocationId == location.Id));
 
             return Result<PartyDayScreen>.Ok(new PartyDayScreen(location.Name,
-                board with { Parties = [.. board.Parties.Select(x => PartyDayRules.ForScreen(x, showNames, showAllergies))] }));
+                board with { Parties = [.. board.Parties.Select(x => PartyDayRules.ForScreen(x, showNames && worksHere, showAllergies && worksHere))] }));
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to load the Party day screen for company {CompanyId}, location {LocationId}", companyId, locationId);
 
-            return Result<PartyDayScreen>.Fail($"Failed to load today's parties: {ex.Message}");
+            return Result<PartyDayScreen>.Fail(IPartyDayService.ScreenNotLoaded);
         }
     }
 

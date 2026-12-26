@@ -1704,7 +1704,10 @@
       "Everyone sees the same thing: when one person marks a party as arrived, it changes on everybody else's screen.",
       "Party day shows names, guest numbers, rooms, food, allergies and notes, but never prices. The contact's phone number only appears while a party is late to arrive.",
       "AI agents can look up today's parties, mark what has happened and move a party later.",
-      "Fixed: the What's on today card on a kiosk screen showed children's names and ages, and who had booked a private hire. It now only shows each party's time, type and room. Staff who are signed in see the same as before."
+      "Party day is also a dashboard widget, so a kiosk in a staff area can show it every time it starts. Choose the list or the timeline. Children's names and the word Allergies are off until you turn them on, and it never says what the allergies are.",
+      "Fixed: the What's on today card on a kiosk screen showed children's names and ages, and who had booked a private hire. It now only shows each party's time, type and room. Staff who are signed in see the same as before.",
+      "Dashboard widgets have a new look, starting with the clock, buttons and live capture. Your dashboards keep their layout and settings.",
+      "Fixed: the dashboard clock could be an hour behind in summer. It now always shows the time at the venue."
     ]
   }
 ]

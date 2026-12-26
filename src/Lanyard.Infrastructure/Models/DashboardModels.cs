@@ -187,9 +187,9 @@ public class ButtonWidget : DashboardWidget
     public string? Label { get; set; }
     public ButtonAppearance Appearance { get; set; } = ButtonAppearance.Primary;
 
-    // Key into the app's DashboardButtonIcons catalogue; null shows the label alone. Stored as a
-    // short name rather than the icon itself so a key the catalogue no longer knows just renders
-    // no icon instead of failing.
+    // Key into the app's DashboardButtonIcons catalogue, or "none" when somebody chose no icon. Null
+    // means nobody has chosen. Stored as a short name rather than the icon itself so a key the
+    // catalogue no longer knows just renders no icon instead of failing.
     [MaxLength(64)]
     public string? Icon { get; set; }
 

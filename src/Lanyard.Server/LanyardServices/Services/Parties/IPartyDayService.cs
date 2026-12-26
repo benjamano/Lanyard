@@ -12,10 +12,14 @@ public interface IPartyDayService
 {
     Task<Result<PartyDayBoard>> GetTodayAsync(LocationScope scope, int locationId);
 
-    // The board for a kiosk screen, which renders signed out, so the dashboard's company stands in for
-    // the viewer. Children's names and ages, and allergies, only when asked for; never phone
-    // numbers, notes or who hired the venue. No location means the company's only one.
-    Task<Result<PartyDayScreen>> GetScreenAsync(int companyId, int? locationId, bool showNames, bool showAllergies);
+    // What GetScreenAsync says when something went wrong, rather than when the screen may not show it.
+    const string ScreenNotLoaded = "Couldn't load today's parties.";
+
+    // The board for a dashboard. A kiosk's renders signed out (no viewer), so the dashboard's company
+    // stands in for them. Children's names and ages, and that a party has allergies, only when asked
+    // for, and never for somebody signed in at another location; never what the allergies are, phone
+    // numbers, notes or who hired the venue. No location means the viewer's, or the company's only one.
+    Task<Result<PartyDayScreen>> GetScreenAsync(LocationScope? viewer, int companyId, int? locationId, bool showNames, bool showAllergies);
 
     // Marks the party's next step as done now. Marking one somebody has just marked is fine; one
     // that isn't next is refused.
