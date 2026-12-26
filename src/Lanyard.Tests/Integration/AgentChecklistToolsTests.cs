@@ -25,6 +25,14 @@ public class AgentChecklistToolsTests : AgentWorkTestBase
         await using McpClient _s = staff;
         JsonElement today = Items(await CallAsync(staff, "lanyard_checklists_today"), "checklists").Single();
         Guid item = Id(Items(today, "items").Single(), "itemId");
+
+        // Only for people working today.
+        await RefusalAsync(staff, "lanyard_checklists_tick", new { itemId = item, reading = 9 });
+        await WithDbAsync(async (ctx, _) =>
+        {
+            ctx.TimeEntries.Add(new TimeEntry { UserId = staffId, LocationId = Ipswich, ClockInUtc = DateTime.UtcNow.AddMinutes(-5) });
+            await ctx.SaveChangesAsync();
+        });
         await CallAsync(staff, "lanyard_checklists_tick", new { itemId = item, reading = 9, note = "Door was open" });
 
         await WithDbAsync(async (ctx, _) =>
