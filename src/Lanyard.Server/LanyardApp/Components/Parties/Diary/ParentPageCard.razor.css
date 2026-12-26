@@ -1,0 +1,12 @@
+.pp-card { padding: 18px 20px; border: 1px solid var(--ly-border); border-radius: var(--ly-r-lg); background: var(--ly-surface); }
+.pp-card h2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; font-size: 16px; font-weight: 620; }
+.pp-card p { margin: 0 0 14px; color: var(--ly-text-2); }
+.pp-card dl { display: flex; flex-wrap: wrap; gap: 14px 28px; margin: 0 0 18px; }
+.pp-card dt { color: var(--ly-text-3); font-size: 13px; }
+.pp-card dd { margin: 0; font-size: 16px; font-weight: 620; overflow-wrap: anywhere; }
+.pp-card small { display: block; color: var(--ly-warning); font-size: 13px; font-weight: 560; }
+.pp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 767px) {
+    .pp-actions ::deep .ly-btn { flex: 1 1 auto; min-height: 44px; }
+}

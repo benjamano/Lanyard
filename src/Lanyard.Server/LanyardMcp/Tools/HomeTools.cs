@@ -10,7 +10,7 @@ public record DayShift(string Name, string Position, string Start, string End, b
 
 public record DayGap(Guid ShiftId, string Position, string Start, string End, List<string> AskedBy);
 
-public record DayParty(Guid Id, string Title, string? Room, string Start, string End, int Children, bool PrivateHire, string? Host, string? Allergies, string? LaserTag);
+public record DayParty(Guid Id, string Title, string? Room, string Start, string End, int Children, bool PrivateHire, string? Host, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? LaserTag);
 
 public record DayChecklist(string Name, string Due, int Done, int Total);
 
@@ -46,7 +46,7 @@ public class HomeTools(IHomeDayService home, AgentCaller caller)
         [.. x.Shifts.Select(s => new DayShift(s.Name, s.Position, ToolFormat.Time(s.StartUtc), ToolFormat.Time(s.EndUtc), s.HasClockedIn))],
         [.. x.Gaps.Select(g => new DayGap(g.ShiftId, g.Position, ToolFormat.Time(g.StartUtc), ToolFormat.Time(g.EndUtc), [.. g.AskedBy]))],
         [.. x.Parties.Select(p => new DayParty(
-            p.Id, p.Title, p.Room, ToolFormat.Time(p.StartUtc), ToolFormat.Time(p.EndUtc), p.Children, p.IsPrivateHire, p.HostName, p.Allergies, ToolFormat.OptionalTime(p.LaserTagUtc)))],
+            p.Id, p.Title, p.Room, ToolFormat.Time(p.StartUtc), ToolFormat.Time(p.EndUtc), p.Children, p.IsPrivateHire, p.HostName, p.Allergies is not null, ToolFormat.OptionalTime(p.LaserTagUtc)))],
         x.Games.Count,
         [.. x.Checklists.Select(c => new DayChecklist(c.Name, ToolFormat.Time(c.DueUtc), c.Done, c.Total))]);
 }

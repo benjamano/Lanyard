@@ -1,0 +1,234 @@
+@* The parent's private page for a party: sending the link, and what they confirmed on it. Draws
+   nothing where party pages are switched off. *@
+
+@using Lanyard.App.Components.Dialogs
+@using Lanyard.App.PartyPages
+@using Lanyard.Application.Services.Email
+@using Lanyard.Infrastructure.DTO.Parties
+@using Microsoft.Extensions.Options
+
+@implements IDisposable
+@inject IPartyPageService _partyPageService
+@inject IPartyDayEventBus _events
+@inject IOptions<EmailOptions> _email
+@inject NavigationManager _navigation
+@inject IJSRuntime JS
+
+@if (_isOn && (_link is not null || IsOpen))
+{
+    <section class="pp-card">
+        <h2>
+            Parent page
+            @if (_link?.ConfirmedUtc is not null)
+            {
+                <LyBadge Tone="LyTone.Success">Confirmed</LyBadge>
+            }
+            else if (_link is not null && IsOpen)
+            {
+                <LyBadge Tone="LyTone.Warning">@(_link.IsLocked ? "Not confirmed" : "Waiting")</LyBadge>
+            }
+        </h2>
+
+        @if (_link is null)
+        {
+            <div class="pp-actions">@Send("Text the link", LyVariant.Primary) @EmailIt @Copy</div>
+        }
+        else
+        {
+            @if (_link.ConfirmedUtc is DateTime confirmed)
+            {
+                <p>Confirmed by the parent on @When(confirmed)</p>
+                <dl>
+                    <div><dt>Children</dt><dd>@_link.Children @Booked(_link.BookedChildren, _link.Children)</dd></div>
+                    @if (_link.Adults is int adults)
+                    {
+                        <div><dt>Adults</dt><dd>@adults @Booked(_link.BookedAdults, adults)</dd></div>
+                    }
+                    <div><dt>Allergies from the parent</dt><dd>@(_link.Allergies ?? (_link.AllergiesGiven ? "Deleted" : "None given"))</dd></div>
+                </dl>
+            }
+            else
+            {
+                <p>Sent@(_link.SentByName is string sender ? $" by {sender}" : null) on @When(_link.SentUtc)</p>
+            }
+            @if (IsOpen)
+            {
+                <div class="pp-actions">
+                    @if (_link.ConfirmedUtc is null)
+                    {
+                        @Send("Send again", LyVariant.Primary)
+                        @EmailIt
+                    }
+                    else
+                    {
+                        <LyButton Icon="external-link" Href="@Url(_link)" target="_blank">Open parent page</LyButton>
+                    }
+                    @Copy
+                    <LyButton Variant="LyVariant.Ghost" Disabled="@_busy" OnClick="@TurnOffAsync">Turn link off</LyButton>
+                </div>
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public PartyBooking Party { get; set; } = default!;
+
+    // The parent has just answered, so the party's numbers and allergies have changed too.
+    [Parameter] public EventCallback OnConfirmed { get; set; }
+
+    private bool _isOn;
+    private bool _busy;
+    private PartyLinkView? _link;
+
+    private bool IsOpen => DateTime.UtcNow < PartyPageRules.LinksEndUtc(Party.EndUtc);
+
+    private static string When(DateTime utc) => $"{PartyPageText.Day(utc)}, {PartyPageText.Time(utc)}";
+
+    private RenderFragment Booked(int? booked, int? now) => @<text>@if (booked is int was && was != now) {<small>@was booked</small>}</text>;
+
+    private RenderFragment Send(string label, LyVariant variant) => @<text>@if (Party.ContactPhone.Length > 0) {<LyButton Variant="@variant" Icon="message-square" Disabled="@_busy" OnClick="@TextAsync">@label</LyButton>}</text>;
+
+    private RenderFragment EmailIt => @<text>@if (Party.ContactEmail is not null) {<LyButton Icon="mail" Disabled="@_busy" OnClick="@EmailAsync">Email it</LyButton>}</text>;
+
+    private RenderFragment Copy => @<LyButton Icon="copy" Disabled="@_busy" OnClick="@CopyAsync">Copy link</LyButton>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Before anything is awaited, so leaving the page while it loads still takes it off again.
+        _events.OnChanged += Changed;
+        _isOn = await _partyPageService.IsOnAsync(Party.LocationId);
+
+        if (_isOn)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        Result<PartyLinkView?> link = await _partyPageService.GetLinkAsync(Scope, Party.Id);
+
+        if (link.IsSuccess)
+        {
+            _link = link.Data;
+        }
+    }
+
+    private void Changed(int locationId)
+    {
+        if (_isOn && locationId == Party.LocationId)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                DateTime? before = _link?.ConfirmedUtc;
+                await LoadAsync();
+
+                if (_link?.ConfirmedUtc != before)
+                {
+                    await OnConfirmed.InvokeAsync();
+                }
+
+                StateHasChanged();
+            });
+        }
+    }
+
+    private string Url(PartyLinkView link)
+    {
+        string site = string.IsNullOrWhiteSpace(_email.Value.PublicBaseUrl) ? _navigation.BaseUri : _email.Value.PublicBaseUrl;
+
+        return $"{site.TrimEnd('/')}{PartyPageRules.ParentPath(link.ParentToken)}";
+    }
+
+    // Sent from the member of staff's own phone or computer: Lanyard only writes the message.
+    private Task TextAsync() => SendAsync(async link =>
+    {
+        string number = new([.. Party.ContactPhone.Where(x => char.IsAsciiDigit(x) || x == '+')]);
+        await JS.InvokeVoidAsync("open", $"sms:{number}?&body={Uri.EscapeDataString(Message(link))}", "_self");
+    });
+
+    private Task EmailAsync() => SendAsync(async link =>
+        await JS.InvokeVoidAsync("open", $"mailto:{Party.ContactEmail}?subject={Uri.EscapeDataString($"Your party on {PartyPageText.Day(Party.StartUtc)}")}&body={Uri.EscapeDataString(Message(link))}", "_self"));
+
+    private Task CopyAsync() => SendAsync(async link =>
+    {
+        if (await JS.TryCopyToClipboardAsync(Url(link)))
+        {
+            _toastService.ShowSuccess("Link copied.");
+        }
+        else
+        {
+            _toastService.ShowError("Couldn't copy the link. Your browser may be blocking clipboard access.");
+        }
+    });
+
+    // Once changes have closed the page still has the times, directions and the invitation to share.
+    private string Message(PartyLinkView link) => link.IsLocked
+        ? $"Here are the details for your party on {PartyPageText.Day(Party.StartUtc)} at {Party.Location?.GetDisplayName()}: {Url(link)}"
+        : $"Please confirm the numbers and any allergies for your party on {PartyPageText.Day(Party.StartUtc)} at {Party.Location?.GetDisplayName()}: {Url(link)}";
+
+    private async Task SendAsync(Func<PartyLinkView, Task> send)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            Result<string> user = await _securityService.GetCurrentUserIdAsync();
+            Result<PartyLinkView> link = await _partyPageService.SendLinkAsync(Scope, Party.Id, user.Data ?? string.Empty);
+
+            if (link.Data is null)
+            {
+                _toastService.ShowError(link.Error ?? "Couldn't make the link.");
+                return;
+            }
+
+            _link = link.Data;
+            await send(link.Data);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task TurnOffAsync()
+    {
+        DialogResult answer = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = "Turn link off?";
+            options.Width = "460px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), "The parent page and any invitations already sent will stop working. You can send a new link later.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Turn link off");
+            options.Parameters.Add(nameof(ConfirmationDialog.CancelText), "Keep link");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
+        });
+
+        if (answer.Cancelled || answer.Value is not true)
+        {
+            return;
+        }
+
+        Result<string> user = await _securityService.GetCurrentUserIdAsync();
+        Result<bool> result = await _partyPageService.TurnOffAsync(Scope, Party.Id, user.Data ?? string.Empty);
+
+        if (result.IsSuccess)
+        {
+            _link = null;
+            _toastService.ShowSuccess("Link turned off.");
+        }
+        else
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't turn off the link.");
+        }
+    }
+
+    public void Dispose() => _events.OnChanged -= Changed;
+}

@@ -20,6 +20,7 @@ public class PartyBookingService(
     IPartyStaffingWatch? staffingWatch = null) : IPartyBookingService
 {
     private const string NoAccess = "You can only manage parties at your own location.";
+    private const string ParentHasConfirmed = "The parent has confirmed numbers or allergies since you opened this. Reload the page, then make your change.";
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IPartyScheduleProvider? _partySchedule = partySchedule;
@@ -182,6 +183,17 @@ public class PartyBookingService(
                 if (!SchedulingAccess.CanManageLocation(scope, existing.LocationId))
                 {
                     return Result<PartyBooking>.Fail(NoAccess);
+                }
+
+                // The form was filled in before the parent answered, so saving it would put back the
+                // old numbers and lose their allergies.
+                if (await ctx.PartyParentLinks
+                    .AsNoTracking()
+                    .TagWith("Whether the parent has confirmed since this booking form was opened")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.PartyBookingId == existing.Id && x.ConfirmedUtc != null && x.ConfirmedUtc > (booking.UpdateDate ?? DateTime.MinValue)))
+                {
+                    return Result<PartyBooking>.Fail(ParentHasConfirmed);
                 }
 
                 previousLocationId = existing.LocationId;

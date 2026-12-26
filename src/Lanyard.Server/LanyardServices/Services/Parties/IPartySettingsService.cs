@@ -1,5 +1,6 @@
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Parties;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 
@@ -13,6 +14,10 @@ public interface IPartySettingsService
     Task<Result<PartyLocationSettings>> GetSettingsAsync(LocationScope scope, int locationId);
 
     Task<Result<PartyLocationSettings>> SaveSettingsAsync(LocationScope scope, PartyLocationSettings settings, string actingUserId);
+
+    // What the parent page and invitation say about the venue, and when a parent's changes close.
+    // Leaves the timings alone.
+    Task<Result<PartyPageSettings>> SavePageSettingsAsync(LocationScope scope, int locationId, PartyPageSettings page, string actingUserId);
 
     // Active items for the location, by kind then sort order.
     Task<Result<List<PartyMenuItem>>> GetMenuAsync(LocationScope scope, int locationId);

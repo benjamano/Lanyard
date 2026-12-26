@@ -158,6 +158,18 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    public void Onto_RemembersWhenItWasOpened_OnlyForWhatAParentCanAnswer()
+    {
+        PartyBooking opened = Saved(), latest = Saved();
+        opened.UpdateDate = new DateTime(2027, 1, 4, 9, 0, 0, DateTimeKind.Utc);
+        latest.UpdateDate = opened.UpdateDate.Value.AddHours(1);
+        PartyDraft draft = PartyDraft.From(opened);
+
+        Assert.AreEqual(opened.UpdateDate, draft.Onto(latest, PartyPart.Allergies | PartyPart.Notes).ToBooking().UpdateDate);
+        Assert.AreEqual(latest.UpdateDate, draft.Onto(latest, PartyPart.Room).ToBooking().UpdateDate);
+    }
+
+    [TestMethod]
     public void Onto_EveryPart_CarriesTheWholeForm()
     {
         PartyBooking latest = Saved();
