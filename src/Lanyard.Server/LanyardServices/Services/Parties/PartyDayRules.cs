@@ -76,7 +76,7 @@ public static class PartyDayRules
         string.IsNullOrEmpty(name) ? "Party" : age is int turning ? $"{name}, {turning}" : name;
 
     /// <summary>The party as a screen on a wall may show it. Whoever hired the venue is never named.</summary>
-    public static PartyDayParty ForScreen(PartyDayParty party, bool showNames)
+    public static PartyDayParty ForScreen(PartyDayParty party, bool showNames, bool showAllergies)
     {
         string? name = showNames ? PartyScreen.FirstName(party.ChildName) : null;
         int? age = name is null ? null : party.ChildAge;
@@ -89,7 +89,7 @@ public static class PartyDayRules
             ChildAge = age,
             HostUserId = null,
             HostName = PartyScreen.FirstName(party.HostName),
-            AllergyNotes = null,
+            AllergyNotes = showAllergies ? party.AllergyNotes : null,
             Notes = null,
             Phone = null
         };

@@ -787,6 +787,9 @@ public class PartyDayWidget : DashboardWidget
 
     // The timeline rather than the list.
     public bool ShowTimeline { get; set; }
+
+    // Off unless somebody chooses it: anyone near the screen can read them.
+    public bool ShowAllergies { get; set; }
 }
 
 // A kiosk's camera or capture card, live, streamed over the same WebRTC path as the projection

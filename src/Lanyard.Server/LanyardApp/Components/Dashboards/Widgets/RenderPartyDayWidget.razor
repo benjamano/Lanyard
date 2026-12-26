@@ -41,6 +41,10 @@
                         <span>@party.ShortTitle</span>
                         <span>@(party.Room ?? "No room")</span>
                         <span>@PartyDayText.People(party)</span>
+                        @if (party.AllergyNotes is not null)
+                        {
+                            <span class="is-allergy">@party.AllergyNotes</span>
+                        }
                         @if (next.IsLate(now))
                         {
                             <em>@next.MinutesLate(now) min late</em>
@@ -65,7 +69,7 @@
     private readonly CancellationTokenSource _closed = new();
     private PartyDayScreen? _screen;
     private string? _error;
-    private (int? LocationId, int? CompanyId)? _loadedFor;
+    private (int? LocationId, bool ShowAllergies, int? CompanyId)? _loadedFor;
 
     protected override void OnInitialized()
     {
@@ -75,9 +79,9 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loadedFor != (Widget.LocationId, CompanyId))
+        if (_loadedFor != (Widget.LocationId, Widget.ShowAllergies, CompanyId))
         {
-            _loadedFor = (Widget.LocationId, CompanyId);
+            _loadedFor = (Widget.LocationId, Widget.ShowAllergies, CompanyId);
             _screen = null;
             await LoadAsync();
         }
@@ -85,10 +89,10 @@
 
     private async Task LoadAsync()
     {
-        (int? LocationId, int? CompanyId)? wanted = _loadedFor;
+        (int? LocationId, bool ShowAllergies, int? CompanyId)? wanted = _loadedFor;
         int? companyId = CompanyId ?? (await _currentLocationContext.GetScopeAsync()).Data?.CompanyId;
         Result<PartyDayScreen> result = companyId is int company
-            ? await PartyDay.GetScreenAsync(company, Widget.LocationId)
+            ? await PartyDay.GetScreenAsync(company, Widget.LocationId, Widget.ShowAllergies)
             : Result<PartyDayScreen>.Fail("Choose a location for this screen.");
 
         // The settings changed while it was loading, and that load has its own answer coming.

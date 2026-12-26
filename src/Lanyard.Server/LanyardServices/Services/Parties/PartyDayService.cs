@@ -46,7 +46,7 @@ public class PartyDayService(
         }
     }
 
-    public async Task<Result<PartyDayScreen>> GetScreenAsync(int companyId, int? locationId)
+    public async Task<Result<PartyDayScreen>> GetScreenAsync(int companyId, int? locationId, bool showAllergies)
     {
         try
         {
@@ -82,7 +82,7 @@ public class PartyDayService(
             PartyDayBoard board = await LoadAsync(ctx, location.Id);
 
             return Result<PartyDayScreen>.Ok(new PartyDayScreen(location.Name,
-                board with { Parties = [.. board.Parties.Select(x => PartyDayRules.ForScreen(x, names))] }));
+                board with { Parties = [.. board.Parties.Select(x => PartyDayRules.ForScreen(x, names, showAllergies))] }));
         }
         catch (Exception ex)
         {

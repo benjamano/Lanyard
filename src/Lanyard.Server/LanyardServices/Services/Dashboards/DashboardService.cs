@@ -629,6 +629,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 case PartyDayWidget existingPartyDay when widget is PartyDayWidget incomingPartyDay:
                     existingPartyDay.LocationId = incomingPartyDay.LocationId;
                     existingPartyDay.ShowTimeline = incomingPartyDay.ShowTimeline;
+                    existingPartyDay.ShowAllergies = incomingPartyDay.ShowAllergies;
                     break;
                 case WhatsOnTodayWidget existingWhatsOn when widget is WhatsOnTodayWidget incomingWhatsOn:
                     existingWhatsOn.MaxItems = incomingWhatsOn.MaxItems;
@@ -1105,7 +1106,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             PartyDayWidget partyDayWidget => new PartyDayWidget
             {
                 LocationId = partyDayWidget.LocationId,
-                ShowTimeline = partyDayWidget.ShowTimeline
+                ShowTimeline = partyDayWidget.ShowTimeline,
+                ShowAllergies = partyDayWidget.ShowAllergies
             },
             WhatsOnTodayWidget whatsOnWidget => new WhatsOnTodayWidget
             {
@@ -1345,6 +1347,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         {
             targetPartyDay.LocationId = sourcePartyDay.LocationId;
             targetPartyDay.ShowTimeline = sourcePartyDay.ShowTimeline;
+            targetPartyDay.ShowAllergies = sourcePartyDay.ShowAllergies;
             return;
         }
 
