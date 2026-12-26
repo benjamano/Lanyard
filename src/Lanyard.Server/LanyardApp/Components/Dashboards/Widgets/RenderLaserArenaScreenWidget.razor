@@ -30,6 +30,7 @@
     // once a page between them. A one-second timer would now and then skip a second on the clock.
     private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan IdleReloadInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan CodeRetryInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(2);
 
@@ -200,7 +201,7 @@
         try
         {
             Result<ArenaIdleData>? result = await FindCompanyAsync() is int companyId && wanted.ClientId is Guid clientId
-                ? await ArenaScreenService.GetIdleDataAsync(companyId, clientId, wanted.Period, wanted.ShowParties, nowUtc)
+                ? await ArenaScreenService.GetIdleDataAsync(companyId, clientId, wanted.Period, wanted.ShowParties, _navigationManager.BaseUri, nowUtc)
                 : null;
 
             // A setting changed while this was loading: go again rather than show the old one's data.
@@ -211,7 +212,15 @@
             }
 
             // A read that failed keeps what's already on the screen.
-            _idle = result?.Data ?? _idle ?? ArenaIdleData.Empty;
+            ArenaIdleData? before = _idle;
+            _idle = result?.Data ?? before ?? ArenaIdleData.Empty;
+
+            // The code only has the whole screen for a minute, so a failed read of it can't wait that long.
+            if (_idle.LatestGameFailed)
+            {
+                _idle = _idle with { LatestGame = before?.LatestGame };
+                _idleLoadedUtc = nowUtc - IdleReloadInterval + CodeRetryInterval;
+            }
         }
         catch (Exception ex)
         {

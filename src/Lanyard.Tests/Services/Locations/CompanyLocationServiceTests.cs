@@ -277,7 +277,7 @@ public class CompanyLocationServiceTests
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         CompanyLocationService service = GetService(options);
-        Guid logoFileId = Guid.NewGuid();
+        Guid logoFileId = await AddFileAsync(options);
 
         Result<Company> result = await service.SaveCompanyAsync(new Company { Name = "Play2Day", ThemeColorHex = "#C8102E", LogoFileId = logoFileId });
 
@@ -289,12 +289,36 @@ public class CompanyLocationServiceTests
         Assert.AreEqual(logoFileId, dbCompany.LogoFileId);
     }
 
+    // The logo and background are served to anyone, so a staff document's id must never become one.
+    [TestMethod]
+    public async Task CompanyLocationService_SaveCompany_RefusesImagesThatCannotBeUsed()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        CompanyLocationService service = GetService(options);
+
+        foreach (Guid id in new[] { await AddFileAsync(options, isRestricted: true), await AddFileAsync(options, isActive: false), await AddFileAsync(options, contentType: "image/svg+xml"), Guid.NewGuid() })
+        {
+            Assert.IsFalse((await service.SaveCompanyAsync(new Company { Name = "Play2Day", LogoFileId = id })).Success);
+            Assert.IsFalse((await service.SaveCompanyAsync(new Company { Name = "Play2Day", BackgroundImageFileId = id })).Success);
+        }
+    }
+
+    private static async Task<Guid> AddFileAsync(DbContextOptions<ApplicationDbContext> options, bool isRestricted = false, bool isActive = true, string contentType = "image/png")
+    {
+        await using ApplicationDbContext ctx = new(options);
+        FileMetadata file = new() { Id = Guid.NewGuid(), FileName = "image.png", ContentType = contentType, FilePath = "/image.png", IsRestricted = isRestricted, IsActive = isActive };
+        ctx.FileMetadata.Add(file);
+        await ctx.SaveChangesAsync();
+
+        return file.Id;
+    }
+
     [TestMethod]
     public async Task CompanyLocationService_SaveCompany_AcceptsBackgroundImageFileId()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         CompanyLocationService service = GetService(options);
-        Guid backgroundImageFileId = Guid.NewGuid();
+        Guid backgroundImageFileId = await AddFileAsync(options);
 
         Result<Company> result = await service.SaveCompanyAsync(new Company { Name = "Play2Day", BackgroundImageFileId = backgroundImageFileId });
 
@@ -310,7 +334,7 @@ public class CompanyLocationServiceTests
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         CompanyLocationService service = GetService(options);
-        Result<Company> created = await service.SaveCompanyAsync(new Company { Name = "Play2Day", BackgroundImageFileId = Guid.NewGuid() });
+        Result<Company> created = await service.SaveCompanyAsync(new Company { Name = "Play2Day", BackgroundImageFileId = await AddFileAsync(options) });
 
         Result<Company> updated = await service.SaveCompanyAsync(new Company { Id = created.Data!.Id, Name = "Play2Day", BackgroundImageFileId = null });
 
@@ -341,8 +365,8 @@ public class CompanyLocationServiceTests
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         CompanyLocationService service = GetService(options);
-        Guid logoFileId = Guid.NewGuid();
-        Guid backgroundImageFileId = Guid.NewGuid();
+        Guid logoFileId = await AddFileAsync(options);
+        Guid backgroundImageFileId = await AddFileAsync(options);
         (Company company, _) = await SeedCompanyAndLocationAsync(options);
         await service.SaveCompanyAsync(new Company
         {

@@ -1,0 +1,154 @@
+@using Lanyard.Application.Services.Agents
+@using Lanyard.Mcp
+
+@inject IAgentAccessKeyService _agentAccessKeyService
+@inject IJSRuntime JS
+
+@* Makes an AI agent key, then shows it. The key is only ever available here, so both steps share
+   one dialog. *@
+
+<FluentDialogBody>
+    <TitleTemplate>
+        <FluentText As="@TextTag.H3">@(token is null ? "Add a key" : "Key added")</FluentText>
+    </TitleTemplate>
+    <ChildContent>
+        <div class="agent-key-form">
+            @if (token is null)
+            {
+                @if (errorMessage is not null)
+                {
+                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+                }
+
+                <FluentTextInput @bind-Value="name" @bind-Value:after="@(() => nameError = null)" Label="Name" Placeholder="Claude Code, office PC" Width="100%"
+                                 Maxlength="@AgentAccessKey.MaxNameLength" Message="@nameError"
+                                 MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
+
+                @if (Look.IsNew)
+                {
+                    <div>
+                        <div class="agent-key-label">Access</div>
+                        <LySegmented TValue="bool" Fill="true" Class="agent-key-access" Options="@AccessOptions" @bind-Value="readOnly" AriaLabel="Access" />
+                    </div>
+                }
+                else
+                {
+                    <FluentRadioGroup TValue="bool" Label="Access" Orientation="Orientation.Vertical" @bind-Value="readOnly">
+                        @foreach ((bool value, string label, string? _) in AccessOptions)
+                        {
+                            <FluentRadio Value="@value" Label="@label" />
+                        }
+                    </FluentRadioGroup>
+                }
+
+                @if (locationName is not null)
+                {
+                    <div>
+                        <div class="agent-key-label">Location</div>
+                        <div>@locationName</div>
+                    </div>
+                }
+
+                <FluentSelect TOption="int" TValue="int" Items="@Lifetimes" OptionText="@(days => days == 365 ? "1 year" : $"{days} days")"
+                              @bind-Value="validForDays" Label="Expires after" Width="100%" />
+            }
+            else
+            {
+                <div>
+                    <div class="agent-key-label">Key (shown once)</div>
+                    <div class="agent-key-code">
+                        <code data-testid="agent-key-token">@token</code>
+                        <FluentButton Appearance="ButtonAppearance.Outline" aria-label="Copy key" OnClick="@(() => CopyAsync(token, "Key copied."))">Copy</FluentButton>
+                    </div>
+                </div>
+                <div>
+                    <div class="agent-key-label">Claude Code command</div>
+                    <div class="agent-key-code">
+                        <code data-testid="agent-key-command">@Command</code>
+                        <FluentButton Appearance="ButtonAppearance.Outline" aria-label="Copy command" OnClick="@(() => CopyAsync(Command, "Command copied."))">Copy</FluentButton>
+                    </div>
+                </div>
+            }
+        </div>
+    </ChildContent>
+    <ActionTemplate>
+        @if (token is null)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@CreateAsync">@(isBusy ? "Adding..." : "Add key")</FluentButton>
+            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+        }
+        else
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => Dialog.CloseAsync(true))">Done</FluentButton>
+        }
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> AccessOptions =
+        [(true, AiAgentKeysCard.AccessLabel(true), null), (false, AiAgentKeysCard.AccessLabel(false), null)];
+
+    private static readonly List<int> Lifetimes = [30, 90, AgentAccessKeyService.MaxValidForDays];
+
+    [CascadingParameter] public required IDialogInstance Dialog { get; set; }
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private string name = string.Empty;
+    private string? nameError;
+    private string? errorMessage;
+    private string? locationName;
+    private bool readOnly = true;
+    private int validForDays = 90;
+    private bool isBusy;
+    private string? token;
+
+    private string Command =>
+        $"claude mcp add --transport http lanyard {_navigationManager.BaseUri.TrimEnd('/')}{McpServiceCollectionExtensions.Path} --header \"Authorization: Bearer {token}\"";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+
+        if (scope.Data?.LocationId is int locationId)
+        {
+            Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync();
+            locationName = locations.Data?.FirstOrDefault(x => x.Id == locationId)?.Name;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        errorMessage = null;
+        nameError = string.IsNullOrWhiteSpace(name) ? "Enter a name." : null;
+
+        if (nameError is not null)
+        {
+            return;
+        }
+
+        isBusy = true;
+
+        try
+        {
+            Result<IssuedAgentAccessKey> result = await _agentAccessKeyService.CreateMyKeyAsync(name, readOnly, validForDays);
+            token = result.Data?.Token;
+            errorMessage = result.IsSuccess ? null : result.Error;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task CopyAsync(string text, string done)
+    {
+        if (await JS.TryCopyToClipboardAsync(text))
+        {
+            _toastService.ShowSuccess(done);
+        }
+        else
+        {
+            _toastService.ShowError("Couldn't copy it. Your browser may be blocking clipboard access - select it and copy it instead.");
+        }
+    }
+}

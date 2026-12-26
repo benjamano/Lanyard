@@ -30,6 +30,8 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
   HTTP API controllers for auth, music, and file management endpoints.
 - `src/Lanyard.Server/LanyardServices` (csproj `Lanyard.Services.csproj`):
   Business logic and orchestration layer used by app/API.
+- `src/Lanyard.Server/LanyardMcp` (csproj `Lanyard.Mcp.csproj`):
+  MCP server at `/mcp`, hosted by the app, where AI agents act as the person whose access key they have.
 - `src/Lanyard.Infrastructure`:
   EF Core data access, entity models, and migrations.
 - `src/Lanyard.Shared`:
@@ -82,6 +84,7 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - UI page/component behavior: `src/Lanyard.Server/LanyardApp/Components/...`
 - API endpoint: `src/Lanyard.Server/LanyardAPI/Controllers/...`
 - Business logic: `src/Lanyard.Server/LanyardServices/Services/...`
+- AI agent tool: `src/Lanyard.Server/LanyardMcp/Tools/...`. Give it the same `[Authorize(Roles)]` as the page it mirrors, because many services leave role checks to the page.
 - Entity schema/migrations: `src/Lanyard.Infrastructure/Models` and `src/Lanyard.Infrastructure/Migrations`
 - Shared contract needed by server + client: `src/Lanyard.Shared/...`
 - Kiosk runtime behavior: `src/Lanyard.Client/...`

@@ -1,0 +1,110 @@
+<HelpTab>
+    <FluentText>
+        An AI agent, such as Claude, can work in Lanyard as you. Say what you want in your own words, for example
+        "add Ava's party on Saturday at 2pm", and it does it here. The agent is only offered what your own account can use.
+        It never takes or refunds money.
+    </FluentText>
+
+    <HelpSection Title="What it can work with">
+        <ul>
+            <li><strong>Parties:</strong> look them up, add, change and cancel them, record what has been paid, print for them, and
+                set up rooms, menus and staffing.</li>
+            <li><strong>Your own work:</strong> your shifts and hours, open shifts and swaps, time off, availability and account
+                details.</li>
+            <li><strong>The rota:</strong> managers can build, copy and publish it, use templates and Auto-build, and answer shift
+                and time off requests.</li>
+            <li><strong>Timesheets and staff settings:</strong> managers can correct, approve and export clocked hours, and set
+                positions, contracts, allowances and rota settings.</li>
+            <li><strong>People:</strong> managers can add people, change their details and roles, and look after their documents
+                and the welcome email. Only an Admin's agent can give the Admin role.</li>
+            <li><strong>The company:</strong> an Admin's agent can change branding, locations and opening hours.</li>
+            <li><strong>Kiosks:</strong> check their health, change their settings and screens, restart and update them, pair a new one
+                with the code on its screen, read their logs, see their screens and run a self-test.</li>
+            <li><strong>Shows:</strong> make and publish them, and play, pause, skip or stop them on a screen.</li>
+            <li><strong>Lights:</strong> set levels, blackout, play and edit scenes, and add fixtures.</li>
+            <li><strong>Laser tag:</strong> live scores, past games, leaderboards, gun names and recordings.</li>
+            <li><strong>Music:</strong> play, pause and skip on a kiosk, change the volume and equaliser, queue songs, and look
+                after playlists and the music schedule.</li>
+            <li><strong>Audio clips and announcements:</strong> add, change, schedule and play clips, look after voice
+                presets, and speak an announcement.</li>
+            <li><strong>Checklists:</strong> tick today's tasks, look back at past days and readings, and change the checklists.</li>
+            <li><strong>Training:</strong> write courses, assign them and see how people are getting on. It can read you a course
+                you've been given, but you have to do the course and its quiz yourself.</li>
+            <li><strong>Automation and dashboards:</strong> set them up, change them and see what ran.</li>
+            <li><strong>Chat and posted announcements:</strong> read and send them as you. People are notified just as if
+                you had written them yourself.</li>
+            <li><strong>Files:</strong> find, read, upload and organise them.</li>
+            <li><strong>Everything else:</strong> alerts, What's on, Insights, your notification settings and feedback.</li>
+        </ul>
+        <HelpNote Intent="MessageBarIntent.Warning">
+            Playing music, a clip, an announcement or a show, changing the lights or restarting a kiosk happens in the
+            venue straight away. If the agent should only look, choose <strong>Read only</strong> when you connect it.
+        </HelpNote>
+        <FluentText>
+            Some things stay with you: changing your own password or two-factor authentication, adding a passkey, making your
+            calendar link, and clocking in. An agent never sees PINs, passwords or set-password links that Lanyard holds.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Who can use one">
+        <FluentText>
+            Admins, and people with the <strong>Can use AI agents</strong> role. An Admin or Manager gives that role on the
+            <a href="/manage/roles">Roles</a> page. The agent can only do what your own account can do, at locations you
+            can use, and what it changes is recorded as changed by you.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Connecting Claude on the web">
+        <ol>
+            <li>On your <a href="/account/manage">account page</a>, find <strong>AI agents</strong> and select <strong>Copy</strong>
+                beside <strong>Address for connecting apps</strong>.</li>
+            <li>In a browser, open <strong>claude.ai/customize/connectors</strong>, select <strong>Add</strong>, then
+                <strong>Add custom connector</strong>. On a Team or Enterprise plan, an Owner does this once in
+                <strong>Organization settings</strong>, <strong>Connectors</strong>.</li>
+            <li>Paste the address, continue, and add the connector. If it asks for a sign-in method, choose <strong>OAuth</strong>.</li>
+            <li>Select <strong>Connect</strong>. Lanyard opens: sign in, at the location Claude should work at.</li>
+            <li>Check what the page says is asking, choose <strong>Read only</strong> or <strong>Can make changes</strong>,
+                then select <strong>Connect</strong>.</li>
+            <li>In a chat, turn the connector on from the <strong>+</strong> menu, under <strong>Connectors</strong>.</li>
+        </ol>
+        <HelpNote Intent="MessageBarIntent.Warning">
+            Only connect an app when you started it yourself. If a link someone sent you opens this page, select <strong>Cancel</strong>.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Connecting Claude Code with a key">
+        <ol>
+            <li>On your <a href="/account/manage">account page</a>, find <strong>AI agents</strong> and select <strong>Add a key</strong>.</li>
+            <li>Type a <strong>Name</strong> that says where the key will be used.</li>
+            <li>Choose <strong>Read only</strong> if the agent should look things up but never change anything, or
+                <strong>Can make changes</strong>.</li>
+            <li>Choose when it <strong>Expires after</strong>, then select <strong>Add key</strong>.</li>
+            <li>Copy the <strong>Claude Code command</strong> and run it once on the computer where you use Claude Code.</li>
+        </ol>
+        <FluentText>
+            The key works at the location you're signed in to when you make it. An Admin's key also reaches their company's
+            other locations.
+        </FluentText>
+        <HelpNote Intent="MessageBarIntent.Warning">
+            Anyone who has the key can do what it allows as you, so don't share it. Lanyard shows it once. If you lose
+            it, remove it and add another.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Other AI apps">
+        <FluentText>
+            Any app that can connect to a remote MCP server works too. Give it the <strong>Address for connecting
+            apps</strong>. Most then open Lanyard for you to sign in. If an app can't, but can send its own header, give it one
+            called <strong>Authorization</strong> with the value <strong>Bearer</strong>, a space, then a key.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="When an app or key stops working">
+        <FluentText>
+            Select <strong>Remove</strong> beside an app or key to stop it straight away. They also stop when they expire
+            (an app after a year), when you change your password or two-factor authentication, and when you lose the role or
+            the location. You can have up to 10 at a time, apps and keys together. To change an app's access or location,
+            remove it and connect it again.
+        </FluentText>
+    </HelpSection>
+</HelpTab>

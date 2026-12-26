@@ -30,6 +30,6 @@ public static partial class RoleDisplayNames
         string[] words = WordStart().Split(roleName);
 
         return string.Join(' ', words.Select((word, index) =>
-            word == "Dmx" ? "DMX" : index == 0 ? word : word.ToLowerInvariant()));
+            word == "Dmx" ? "DMX" : word == "Ai" ? "AI" : index == 0 ? word : word.ToLowerInvariant()));
     }
 }

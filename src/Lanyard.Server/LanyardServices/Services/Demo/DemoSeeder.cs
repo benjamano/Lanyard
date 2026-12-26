@@ -1,4 +1,5 @@
 using Lanyard.Application.Services.Chat;
+using Lanyard.Application.Services.Features;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.Enum;
@@ -138,7 +139,7 @@ public sealed partial class DemoSeeder(DbContextOptions<ApplicationDbContext> op
 
         foreach (int locationId in keptLocationIds)
         {
-            foreach (CompanyFeature feature in System.Enum.GetValues<CompanyFeature>())
+            foreach (CompanyFeature feature in CompanyFeatureCatalog.All.Where(x => x.InAllOn).Select(x => x.Feature))
             {
                 ctx.LocationFeatureSettings.Add(new LocationFeatureSetting { LocationId = locationId, Feature = feature, IsEnabled = true, UpdateDate = Now });
             }

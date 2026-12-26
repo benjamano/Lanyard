@@ -9,7 +9,7 @@
 
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-	  <Version>1.5.1</Version>
+	  <Version>1.5.2</Version>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
@@ -41,6 +41,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LanyardAPI\Lanyard.API.csproj" />
+    <ProjectReference Include="..\LanyardMcp\Lanyard.Mcp.csproj" />
     <ProjectReference Include="..\..\Lanyard.Infrastructure\Lanyard.Infrastructure.csproj" />
     <ProjectReference Include="..\LanyardServices\Lanyard.Services.csproj" />
   </ItemGroup>

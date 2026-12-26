@@ -10,6 +10,7 @@
       "src\\Lanyard.Reach\\Lanyard.Reach.Web\\Lanyard.Reach.Web.csproj",
       "src\\Lanyard.Server\\LanyardAPI\\Lanyard.API.csproj",
       "src\\Lanyard.Server\\LanyardApp\\Lanyard.App.csproj",
+      "src\\Lanyard.Server\\LanyardMcp\\Lanyard.Mcp.csproj",
       "src\\Lanyard.Server\\LanyardServices\\Lanyard.Services.csproj",
       "src\\Lanyard.Infrastructure\\Lanyard.Infrastructure.csproj"
     ]

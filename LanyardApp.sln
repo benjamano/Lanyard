@@ -18,6 +18,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lanyard.Reach.Web", "src\La
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lanyard.API", "src\Lanyard.Server\LanyardAPI\Lanyard.API.csproj", "{3FECAE9D-5B48-7038-1A3A-5B4D421E0EF1}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lanyard.Mcp", "src\Lanyard.Server\LanyardMcp\Lanyard.Mcp.csproj", "{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lanyard.App", "src\Lanyard.Server\LanyardApp\Lanyard.App.csproj", "{9BA112D8-14F7-93CE-2382-7DA3546EF82E}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lanyard.Application", "src\Lanyard.Server\LanyardServices\Lanyard.Services.csproj", "{99D7B8CD-84CC-2E67-2492-D22C7BAD3C6E}"
@@ -130,6 +132,18 @@ Global
 		{3FECAE9D-5B48-7038-1A3A-5B4D421E0EF1}.Release|x64.Build.0 = Release|Any CPU
 		{3FECAE9D-5B48-7038-1A3A-5B4D421E0EF1}.Release|x86.ActiveCfg = Release|Any CPU
 		{3FECAE9D-5B48-7038-1A3A-5B4D421E0EF1}.Release|x86.Build.0 = Release|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Debug|x64.Build.0 = Debug|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Debug|x86.Build.0 = Debug|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Release|x64.ActiveCfg = Release|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Release|x64.Build.0 = Release|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Release|x86.ActiveCfg = Release|Any CPU
+		{6B1F0C52-7D0E-4C7B-9C3E-2A4F5E8D1B90}.Release|x86.Build.0 = Release|Any CPU
 		{9BA112D8-14F7-93CE-2382-7DA3546EF82E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{9BA112D8-14F7-93CE-2382-7DA3546EF82E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9BA112D8-14F7-93CE-2382-7DA3546EF82E}.Debug|x64.ActiveCfg = Debug|Any CPU

@@ -25,6 +25,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public const string SeedCanPostAnnouncementsRoleId = "dev-role-can-post-announcements";
         public const string SeedCanPlayAudioClipsRoleId = "dev-role-can-play-audio-clips";
         public const string SeedCanManagePlaylistsRoleId = "dev-role-can-manage-playlists";
+        public const string SeedCanUseAiAgentsRoleId = "dev-role-can-use-ai-agents";
         public const string SeedPlatformAdminRoleId = "dev-role-platform-admin";
         public const string SystemDeletedUserPlaceholderId = "system-deleted-user-placeholder";
         public const int SeedPlay2DayCompanyId = 1;
@@ -148,6 +149,9 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<Shift> Shifts { get; set; }
         public DbSet<ClockInTerminal> ClockInTerminals { get; set; }
         public DbSet<CalendarFeedToken> CalendarFeedTokens { get; set; }
+        public DbSet<AgentAccessKey> AgentAccessKeys { get; set; }
+        public DbSet<AgentOAuthToken> AgentOAuthTokens { get; set; }
+        public DbSet<AgentOAuthClient> AgentOAuthClients { get; set; }
         public DbSet<TimeEntry> TimeEntries { get; set; }
         public DbSet<TimeOffType> TimeOffTypes { get; set; }
         public DbSet<TimeOffAllowance> TimeOffAllowances { get; set; }
@@ -562,6 +566,15 @@ namespace Lanyard.Infrastructure.DataAccess
 
             modelBuilder.Entity<GameResult>()
                 .HasIndex(x => new { x.ClientId, x.PlayedAtUtc });
+
+            // How a player's phone finds a game.
+            modelBuilder.Entity<GameResult>()
+                .HasIndex(x => x.ShareToken)
+                .IsUnique();
+
+            modelBuilder.Entity<GameResult>()
+                .Property(x => x.ShareToken)
+                .HasMaxLength(32);
 
             // The Clients page lists a company's recordings newest first.
             modelBuilder.Entity<PacketRecording>()
@@ -1079,6 +1092,21 @@ namespace Lanyard.Infrastructure.DataAccess
 
             modelBuilder.Entity<ClockInTerminal>()
                 .HasIndex(x => x.LocationId);
+
+            // An AI agent's key goes with the person or the location it acts at.
+            modelBuilder.Entity<AgentAccessKey>(entity =>
+            {
+                entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(x => new { x.UserId, x.IsActive });
+            });
+
+            modelBuilder.Entity<AgentOAuthToken>(entity =>
+            {
+                entity.HasOne(x => x.Key).WithMany().HasForeignKey(x => x.KeyId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(x => x.TokenHash).IsUnique();
+            });
 
             // A calendar feed is found by the hash of the token in its URL on every poll.
             modelBuilder.Entity<CalendarFeedToken>()

@@ -51,6 +51,35 @@ public class ArenaScreenDirectorTests
         Assert.AreEqual(ArenaPhase.Idle, At(124).Phase);
     }
 
+    private static ArenaIdleData WithCode(double endedAt) => new() { LatestGame = new ArenaSharedGame("image", "14:00", Start.AddSeconds(endedAt)) };
+
+    [TestMethod]
+    public void TheCode_FillsTheScreenForAMinute_ThenStaysUntilTheNextGame()
+    {
+        PlayGame();
+        ArenaIdleData idle = WithCode(100);
+
+        Assert.IsNull(At(116, idle).Code, "The final scores come first.");
+        Assert.AreEqual(ArenaPhase.Code, At(124, idle).Phase);
+        Assert.AreEqual(new ArenaCode("image", "14:00"), At(124, idle).Code);
+        Assert.AreEqual("Red wins", At(124, idle).Result);
+        Assert.AreEqual(ArenaPhase.Idle, At(184, idle).Phase);
+        Assert.IsNotNull(At(3000, idle).Code);
+
+        Send(3001, GameStatus.InGame, 600);
+        Assert.IsNull(At(3002, idle).Code);
+    }
+
+    [TestMethod]
+    public void AGameThatWasNotSaved_ShowsNoCode_RatherThanTheOneBefore()
+    {
+        PlayGame();
+        ArenaIdleData before = WithCode(-500);
+
+        Assert.AreEqual(ArenaPhase.Idle, At(124, before).Phase);
+        Assert.IsNull(At(124, before).Code);
+    }
+
     [TestMethod]
     public void AScoreThatArrivesJustAfterTheEnd_StillCounts()
     {

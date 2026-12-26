@@ -175,15 +175,16 @@ public static class HelpRegistry
 
         new(Account,
             "Your account",
-            "Your details, notifications, password, Face ID or fingerprint sign-in and two-factor authentication.",
+            "Your details, notifications, password, Face ID or fingerprint sign-in and two-factor authentication, and AI agents.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.Person(),
             [
                 new("details", "Your details"),
                 new("notifications", "Notifications"),
-                new("sign-in", "Signing in securely")
+                new("sign-in", "Signing in securely"),
+                new("ai-agents", "AI agents")
             ],
-            ["/account"]),
+            ["/account", "/oauth/authorize"]),
 
         new(Chat,
             "Chat",

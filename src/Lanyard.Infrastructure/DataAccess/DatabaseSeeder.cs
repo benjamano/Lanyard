@@ -24,6 +24,8 @@ public static class DatabaseSeeder
         (ApplicationDbContext.SeedCanPlayAudioClipsRoleId, "CanPlayAudioClips", "SEED-ROLE-CAN-PLAY-AUDIO-CLIPS-CS"),
         // The Music page has always offered playlist editing to this role, but nothing created it.
         (ApplicationDbContext.SeedCanManagePlaylistsRoleId, "CanManagePlaylists", "SEED-ROLE-CAN-MANAGE-PLAYLISTS-CS"),
+        // Who may connect an AI agent to their account (see AgentAccessKeyService).
+        (ApplicationDbContext.SeedCanUseAiAgentsRoleId, "CanUseAiAgents", "SEED-ROLE-CAN-USE-AI-AGENTS-CS"),
         (ApplicationDbContext.SeedPlatformAdminRoleId, LanyardRoles.PlatformAdmin, "SEED-ROLE-PLATFORM-ADMIN-CS"),
     ];
 
@@ -316,10 +318,11 @@ public static class DatabaseSeeder
             new UserLocationMembership { UserId = ApplicationDbContext.SeedAdminUserId, LocationId = ApplicationDbContext.SeedIpswichLocationId, CreateDate = ApplicationDbContext.SeedRoleCreateDateUtc },
             new UserLocationMembership { UserId = ApplicationDbContext.SeedAdminUserId, LocationId = ApplicationDbContext.SeedWisbechLocationId, CreateDate = ApplicationDbContext.SeedRoleCreateDateUtc });
 
-        // Features are off at a location until switched on, so the seeded locations get them all.
+        // Features are off at a location until switched on, so the seeded locations get them all, except
+        // phone results: that needs the location's privacy check first.
         foreach (int locationId in new[] { ApplicationDbContext.SeedIpswichLocationId, ApplicationDbContext.SeedWisbechLocationId })
         {
-            foreach (Lanyard.Infrastructure.Enum.CompanyFeature feature in System.Enum.GetValues<Lanyard.Infrastructure.Enum.CompanyFeature>())
+            foreach (Lanyard.Infrastructure.Enum.CompanyFeature feature in System.Enum.GetValues<Lanyard.Infrastructure.Enum.CompanyFeature>().Where(x => x != Lanyard.Infrastructure.Enum.CompanyFeature.PhoneResults))
             {
                 await context.LocationFeatureSettings.AddAsync(new LocationFeatureSetting
                 {

@@ -40,4 +40,10 @@ public interface IAutomationRuleService
     /// another company's rule is "not found". See <see cref="IAutomationEngineService.TestRunRuleAsync"/>.
     /// </summary>
     Task<Result<AutomationTestRunResult>> TestRunRuleAsync(Guid ruleId, bool checkConditions);
+
+    /// <summary>Whether automation is switched on for the caller's company, as last saved.</summary>
+    Task<Result<bool>> GetEngineEnabledAsync();
+
+    /// <summary>Switches all of the caller's company's automation on or off, now and after a restart. Other companies keep theirs.</summary>
+    Task<Result<bool>> SetEngineEnabledAsync(bool isEnabled);
 }

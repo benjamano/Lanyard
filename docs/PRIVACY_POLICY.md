@@ -2,7 +2,7 @@
 
 > **Filled in from known operational details — still get a final legal read before relying on
 > this in a dispute.** This document reflects the personal data Lanyard actually processes.
-> Last updated: 20 October 2026. **The October 2026 changes (staff documents, chat, time off,
+> Last updated: 25 December 2026. **The October 2026 changes (staff documents, chat, time off,
 > notifications, passkeys, processors and cookie lifetimes) are awaiting sign-off by the data
 > controller.**
 
@@ -28,6 +28,7 @@ protection matters is **Benjamin Mercer, benmercer76@btinternet.com**.
 | Feedback | Ratings and comments sent about Lanyard, with the page they were sent from | `UserFeedback` |
 | Sign-in security | Two-factor authentication settings and recovery codes (hashed), passkeys (public key and device name), and a record of when sign-ins and security changes happened | Identity records |
 | Notifications | Push notification subscriptions for each device, the app installations a person uses, and their notification preferences | Notification records |
+| Laser tag scores | Score, accuracy and team by gun number, and when the game was played. No player's name or other detail, and no record of who had which gun. Where a location has phone results switched on, a random link opens one game's scores without signing in, for 12 months; the page has no cookies or scripts. The chosen gun isn't saved with the game, but it is part of the page address, so request logs can hold it with an IP address | `GameResult`, `GameResultPlayerScore` |
 | Technical logs | IP addresses and activity in server logs and telemetry | Application logs, Seq |
 
 We do **not** ask for special-category data, but staff documents can contain it: an identity

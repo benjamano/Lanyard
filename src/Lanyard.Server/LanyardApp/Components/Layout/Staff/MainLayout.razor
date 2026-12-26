@@ -26,7 +26,7 @@
     <div class="ly-shell ly-shell--bare">
         <LySkipLink />
         <AutoLogoutManager />
-        @if (!IsLoginPage && !IsWelcomePage)
+        @if (!IsLoginPage && !IsWelcomePage && !IsConnectPage)
         {
             <header class="ly-public-bar">
                 <a href="/" class="ly-public-brand" aria-label="Lanyard home">
@@ -135,7 +135,11 @@ else
     private bool _isAuthenticated;
 
     // Login, 2FA and set-password pages, and anything a signed-out visitor sees.
-    private bool IsBare => IsLoginPage || IsWelcomePage || !_isAuthenticated;
+    private bool IsBare => IsLoginPage || IsWelcomePage || IsConnectPage || !_isAuthenticated;
+
+    // Asking whether an AI app may connect (ConnectApp.razor): the end of signing in, so it looks like it.
+    private bool IsConnectPage => ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri))
+        .Equals(Lanyard.Mcp.AgentOAuthEndpoints.AuthorizePath, StringComparison.OrdinalIgnoreCase);
 
     // The phone app's first-run set-up (Welcome.razor) has the screen to itself too.
     private bool IsWelcomePage => ShellNavState.Normalise("/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri))
@@ -704,7 +708,7 @@ else
         // Login and 2FA (both under /login) stay plain. The public homepage is signed-out only, and a
         // signed-out visitor always resolves to None; kiosk/terminal pages never use this layout.
         // The phone app's welcome screens have no shell for a season to be drawn in.
-        SeasonalTheme season = IsLoginPage || (IsWelcomePage && HasScene) ? SeasonalTheme.None : _season;
+        SeasonalTheme season = IsLoginPage || IsConnectPage || (IsWelcomePage && HasScene) ? SeasonalTheme.None : _season;
 
         string name = SeasonName(season);
 

@@ -66,6 +66,17 @@ public sealed class LaserGameStatusIngestService(
 
         if (!gameJustEnded)
         {
+            if (status.Status == GameStatus.InGame)
+            {
+                // Scores from here on belong to a new game, whatever becomes of it.
+                statusStore.SetLastSavedGame(clientId, null);
+            }
+            else if (isRealGame && status.Status == GameStatus.NotStarted
+                && statusStore.GetLastSavedGame(clientId) is SavedLaserGame game && ScoresChanged(game.Scores, status.PlayerScores))
+            {
+                await SaveLateScoresAsync(clientId, game, status);
+            }
+
             return;
         }
 
@@ -78,17 +89,44 @@ public sealed class LaserGameStatusIngestService(
             return;
         }
 
-        Result<bool> recordResult = await gameResultService.RecordCompletedGameAsync(clientId, status, startedAtUtc);
+        Result<Guid?> recordResult = await gameResultService.RecordCompletedGameAsync(clientId, status, startedAtUtc);
 
         if (!recordResult.IsSuccess)
         {
             logger.LogWarning("Failed to record completed game for client {ClientId}: {Error}", clientId, recordResult.Error);
         }
-        else if (recordResult.Data)
+        else if (recordResult.Data is Guid gameResultId)
+        {
+            statusStore.SetLastSavedGame(clientId, new SavedLaserGame(gameResultId, status.PlayerScores));
+            statusStore.NotifyGameRecorded(clientId);
+        }
+    }
+
+    // The game was saved as it ended, so scores that change while the kiosk is idle are its last few
+    // arriving. The service decides whether the game is recent enough for that to be so.
+    private async Task SaveLateScoresAsync(Guid clientId, SavedLaserGame game, LaserGameStatusDTO status)
+    {
+        Result<bool> result = await gameResultService.UpdateLateScoresAsync(game.GameResultId, status);
+
+        if (!result.IsSuccess)
+        {
+            // The game keeps its old scores in the store, so the kiosk's next report tries again.
+            logger.LogWarning("Failed to save late scores for client {ClientId}: {Error}", clientId, result.Error);
+            return;
+        }
+
+        statusStore.SetLastSavedGame(clientId, game with { Scores = status.PlayerScores });
+
+        if (result.Data)
         {
             statusStore.NotifyGameRecorded(clientId);
         }
     }
+
+    // The kiosk repeats its scores while idle, so this keeps the repeats away from the database.
+    private static bool ScoresChanged(IReadOnlyList<PlayerScoreDTO> saved, IReadOnlyList<PlayerScoreDTO> now) =>
+        now.Any(x => !saved.Any(y =>
+            y.GunId == x.GunId && y.Score == x.Score && y.Accuracy == x.Accuracy && y.Team == x.Team));
 
     // Overwrites whatever the kiosk sent: the names on a public screen are the ones entered here.
     private async Task NameGunsAsync(Guid clientId, LaserGameStatusDTO status)

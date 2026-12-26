@@ -1670,5 +1670,27 @@
       "In Insights and the Demand and staffing widget, hours with games but nobody clocked in are now listed as No clock-ins. They used to count as busy for the staff on, when the cause may only have been a missed clock-in.",
       "Opening a page no longer flashes a loading spinner across the top, and your company's name and colour, the menu, the seasonal decorations and the home page are there from the start."
     ]
+  },
+  {
+    "version": "1.5.2",
+    "releaseDate": "2026-12-25",
+    "summary": "AI agents can work in Lanyard as you. Laser tag results on players' phones, and scores that arrive late are kept.",
+    "details": [
+      "An AI agent such as Claude Code can look up, add, change and cancel parties and record what has been paid. It can only do what your own account can do.",
+      "It can also work with checklists, training, automation, dashboards, chat, files, announcements, alerts, What's on and Insights, and with party rooms, menus and printouts. It can read your courses to you, but it can't do them for you.",
+      "It can also look after your own shifts, time off and availability. For managers it can build and publish the rota, answer requests, approve timesheets, and look after staff, their roles and their documents. For Admins it can change company details, locations and opening hours.",
+      "It can look after kiosks too: check their health, change settings and screens, restart and update them, pair new ones, and read their logs.",
+      "It can make, publish and play shows, run the lights and their scenes, and look up laser tag scores, past games and leaderboards.",
+      "An agent can also run the sound: play music and change the volume on a kiosk, look after playlists and the music schedule, and play, schedule and speak audio clips and announcements.",
+      "Make a key for it under AI agents on your account page. A key can be read only or able to make changes, works at one location, and expires after 30 days, 90 days or a year. Remove it and the agent stops straight away.",
+      "Apps that connect by signing in, such as claude.ai, can use Lanyard too. Give the app the address on your account page, sign in, and choose read only or able to make changes. Connected apps are listed under AI agents, where you can remove them.",
+      "Admins can use AI agents. For anyone else, give them the new Can use AI agents role.",
+      "Laser tag scores that arrive just after a game ends are now saved with that game, so past games and the Hall of Fame agree with the Arena screen.",
+      "Players can see their laser tag result on their phone. After each game the Arena screen shows a code; scanning it opens that game, and choosing a gun shows its place, score and accuracy. Nobody signs in or types a name, and a link works for 12 months.",
+      "Phone results are off at every location until a platform admin switches them on in Companies & Locations. All on leaves them off, because the location's privacy check comes first.",
+      "The clock on the Arena screen no longer loses its last digit when a game has 10 minutes or more left.",
+      "Fixed: switching automation off for one company stopped it for every company, and after a restart they could all follow one company's switch. Each company's switch now only affects its own rules.",
+      "Fixed: deleting someone failed if they had their own contract hours set."
+    ]
   }
 ]
