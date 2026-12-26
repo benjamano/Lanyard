@@ -1713,8 +1713,10 @@
       "Write allergies in the allergies box, not in a party's general notes, which are not cleaned up.",
       "AI agents can now see that a party has allergies, but not what they are. They can still add to or replace them, and can make and turn off parent page links.",
       "Fixed: on pages with a list of sections, such as Party settings, filling in a box could jump back to the first section.",
-      "Dashboard widgets have a new look, starting with the clock, buttons and live capture. Your dashboards keep their layout and settings.",
-      "Fixed: the dashboard clock could be an hour behind in summer. It now always shows the time at the venue."
+      "Dashboard widgets have a new look: the clock, buttons, live capture, text, What's on today, laser game status and Now playing. Your dashboards keep their layout and settings.",
+      "Fixed: the dashboard clock could be an hour behind in summer. It now always shows the time at the venue.",
+      "Announcements have a Show on customer screens switch, off to start with. A kiosk's Announcements widget shows the ones with it on, for the location chosen in the widget's settings.",
+      "What's on today has a Staff-only screen: show names switch for kiosk screens customers can't see. It adds the child's name, never their age or who booked, and is off to start with."
     ]
   }
 ]

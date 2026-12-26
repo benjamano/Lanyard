@@ -14,7 +14,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Lanyard.Infrastructure.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261226231839_AddPartyDayWidget")]
+    [Migration("20261226234722_AddPartyDayWidget")]
     partial class AddPartyDayWidget
     {
         /// <inheritdoc />
@@ -278,6 +278,9 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int?>("LocationId")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("ShowOnCustomerScreens")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -6208,6 +6211,10 @@ namespace Lanyard.Infrastructure.Migrations
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
 
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("AnnouncementsWidget_LocationId");
+
                     b.Property<int>("MaxItems")
                         .HasColumnType("integer")
                         .HasColumnName("AnnouncementsWidget_MaxItems");
@@ -6718,6 +6725,10 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("MaxItems")
                         .HasColumnType("integer")
                         .HasColumnName("WhatsOnTodayWidget_MaxItems");
+
+                    b.Property<bool?>("ShowNames")
+                        .HasColumnType("boolean")
+                        .HasColumnName("WhatsOnTodayWidget_ShowNames");
 
                     b.HasDiscriminator().HasValue(21);
                 });

@@ -25,6 +25,9 @@ public record WhatsOnItem
     // "Ava, 7" / "Sam Jones", where there isn't room for the title.
     public string? ShortTitle { get; init; }
 
+    // The birthday child's name alone, without the age. Null for a private hire.
+    public string? ChildName { get; init; }
+
     // "Play + Laser" / "Laser tag + Play".
     public string? Subtitle { get; init; }
 
@@ -95,6 +98,10 @@ public record WhatsOnTotals(int Items, int Children, int Adults, int HotFood, in
             list.Sum(x => x.BalanceDue), list.Sum(x => x.Provisional));
     }
 }
+
+// The kiosk a What's on today widget is showing on. ViewerToken is its proof that it really is that
+// kiosk, not somebody who opened the address.
+public record WhatsOnScreen(Guid WidgetId, Guid ClientId, string? ViewerToken);
 
 public record WhatsOnDay(DateOnly Date, List<WhatsOnItem> Items, List<WhatsOnStaff> Staff, WhatsOnTotals Totals)
 {

@@ -92,6 +92,9 @@
     [CascadingParameter]
     public KioskScreen? Kiosk { get; set; }
 
+    [CascadingParameter]
+    public SignedOutPreview? Preview { get; set; }
+
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
 
     // How long the last board stays up when it can't be loaded again.
@@ -136,9 +139,12 @@
     {
         int load = ++_load;
         LocationScope? viewer = (await _currentLocationContext.GetScopeAsync()).Data;
+
+        // Previewed as a kiosk's screen, there is no viewer's location to fall back to.
+        LocationScope? shownTo = Preview is not null && Widget.LocationId is null && viewer is not null ? viewer with { LocationId = null } : viewer;
         PartyDayKiosk? kiosk = Kiosk is null ? null : new(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken);
         Result<PartyDayScreen> result = (CompanyId ?? viewer?.CompanyId) is int company
-            ? await PartyDay.GetScreenAsync(viewer, kiosk, company, Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies)
+            ? await PartyDay.GetScreenAsync(shownTo, kiosk, company, Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies)
             : Result<PartyDayScreen>.Fail("Choose a location for this screen.");
 
         // A later load has its own answer, and this one is out of date.

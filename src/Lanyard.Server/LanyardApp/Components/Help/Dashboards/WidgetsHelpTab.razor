@@ -11,7 +11,9 @@
                 and press <strong>Save</strong>. Turn on <strong>Save automatically as people type</strong> as well, and the
                 kiosk shows the text ready to type into, saving a moment after typing stops, with no Edit or Save button.
                 While kiosk editing is on, the words belong to the kiosk and are shown read-only in the designer.</li>
-            <li><strong>Announcements</strong>: live announcements for the viewer's location, pinned first.</li>
+            <li><strong>Announcements</strong>: live announcements for the viewer's location, pinned first. A kiosk
+                screen has no viewer, so it shows only announcements with <strong>Show on customer screens</strong> on, for the
+                <strong>Location for kiosk screens</strong> chosen in the widget's settings. With none chosen it shows none.</li>
             <li><strong>My training</strong>: the viewer's own courses.</li>
             <li><strong>My shifts</strong>: the viewer's upcoming shifts, and optionally time off.</li>
             <li><strong>Who's on today</strong>: who's working at a location today, and optionally who's clocked in.</li>
@@ -30,14 +32,19 @@
                 <strong>On now</strong>). Click
                 one to open it, or <strong>View the day</strong> to open <a href="/manage/whats-on">What's on</a> (the day in Parties in the new look). Select it in the designer
                 to set how many to list from the party on now (earlier parties still running are listed above it as well) and, for Admins, which location. Everyone who can see the dashboard sees it. Kiosk
-                screens show each party's time, type and room and never whose it is; only Admins and that location's Managers can click through.</li>
+                screens show each party's time, type and room, not whose it is. For a screen customers can't see, turn on
+                <strong>Staff-only screen: show names</strong> to add the child's name, never their age or who booked. It applies to every
+                kiosk that shows the dashboard and is set to the same location as the widget. Names start off again if you copy the
+                widget or its dashboard, or change its location. Turning them off and saving clears a kiosk within five minutes.
+                Only Admins and that location's Managers can click through.</li>
             <li><strong>Party day</strong>: what happens next at each of today's parties, with anything late at the top. Turn on
                 <strong>Show the timeline</strong> to see the parties against the clock instead. It updates by itself when staff mark
                 something on <a href="/party-day">Party day</a>, but nothing can be pressed on it. If there isn't room for every
                 party, it says how many more there are. For a screen customers can't see, turn on
                 <strong>Staff-only screen: show names</strong> to add the child's first name and age, or
                 <strong>Staff-only screen: show allergies</strong> to add the word "Allergies", never what they are. Both are
-                off to begin with, and go off again if you change the widget's location. A kiosk shows them only if it is set
+                off to begin with, and go off again if you copy the widget or its dashboard, or
+                change its location. A kiosk shows them only if it is set
                 to the same location as the widget, and anyone signed in at another location never sees them.</li>
         </ul>
     </HelpSection>
@@ -53,9 +60,10 @@
                 shows when it started, who won, both teams' scores (the winner's in bold) and how many players there
                 were. A new game appears as soon as it finishes. The team with the highest total wins, and equal totals
                 show <strong>Draw</strong>. In a solo game, or if nobody was on a team, the gun with the top score wins
-                and the row shows <strong>Solo</strong> with that score instead of team totals. A start time with
+                and the row shows <strong>Solo</strong> with that score beside the name instead of team scores. A start time with
                 ≈ in front of it is worked out from the game's length, for games played before start times were saved.
-                Make the card taller to fit more games; if it's too short, the list scrolls.</li>
+                Make the card taller to fit more games; if it's too short, the list scrolls. A narrow card, such as
+                on a phone, leaves out the number of players, and a very narrow one the scores: point at who won to see them.</li>
             <li><strong>Arena screen</strong>: the live game, the result and the Hall of Fame, made for a TV. See
                 <strong>Arena screen</strong> below.</li>
             <li><strong>Hall of Fame</strong>: top scores, best accuracy and team totals for a period. Players are

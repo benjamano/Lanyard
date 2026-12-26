@@ -2,100 +2,90 @@
 @using Lanyard.App.Components
 @using Lanyard.Shared.DTO
 @using Lanyard.Shared.Enum
-@using Humanizer;
 @implements IDisposable
 
 @inject ILaserGameStatusStore LaserGameStatusStore
 @inject IGameResultService GameResultService
 
-<FluentCard Height="100%">
-    @if (Widget.ClientId == null || Widget.ClientId == Guid.Empty)
-    {
-        <FluentStack Orientation="@Orientation.Horizontal" VerticalAlignment="@VerticalAlignment.Center" HorizontalAlignment="@HorizontalAlignment.Center" Height="100%">
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">No kiosk chosen</FluentBadge>
-        </FluentStack>
-    }
-    else if (Widget.ShowGameHistory)
-    {
-        <div class="game-status-with-history">
-            <div class="game-status-live">
-                @LiveStatus
+<LyWidget Title="Laser game" Class="ly-widget-laser" Message="@(HasKiosk ? null : "No kiosk chosen")">
+    <Aside>
+        @if (HasKiosk)
+        {
+            @if (_gameStatus?.IsReplay == true)
+            {
+                @* A recording played back from Manage > Clients, not a game on the arena. *@
+                <LyBadge Tone="LyTone.Info" title="A recorded game being played back, not a real game">Replay</LyBadge>
+            }
+            <LyBadge Tone="@StatusTone" Dot="@(_gameStatus?.Status == GameStatus.InGame)">@StatusText</LyBadge>
+        }
+    </Aside>
+    <ChildContent>
+        @if (Widget.ShowTimeLeft && _gameStatus?.Status == GameStatus.InGame)
+        {
+            <div class="ly-widget-time-left">
+                <span class="ly-widget-figure">@Clock(_displayedTimeRemainingSeconds)</span>
+                <span class="ly-widget-muted">left of @Clock(_gameStatus.TotalTimeSeconds)</span>
             </div>
+            <div class="ly-widget-bar" aria-hidden="true"><span style="width: @(PercentLeft)%"></span></div>
+        }
 
-            <div class="game-history">
-                <span class="game-history-title">Past games</span>
+        @if (Widget.ShowGameHistory)
+        {
+            @if (_historyError)
+            {
+                <div class="ly-widget-message is-error" role="alert">Couldn't load past games</div>
+            }
+            else if (_history.Count == 0)
+            {
+                <div class="ly-widget-message">@(_historyLoaded ? "No finished games yet" : "Loading…")</div>
+            }
+            else
+            {
+                <div class="ly-widget-rows" tabindex="0" role="region" aria-label="Past games">
+                    <table class="ly-widget-games">
+                        <thead>
+                            <tr>
+                                <th scope="col" colspan="2">Past games</th>
+                                <th scope="col">Red</th>
+                                <th scope="col">Green</th>
+                                <th scope="col" class="ly-widget-wide-only">Players</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (RecentGameDTO game in _history)
+                            {
+                                bool hasTeams = game.TeamTotals.Count > 0;
 
-                @if (_historyError)
-                {
-                    <span class="game-history-empty">Couldn't load past games</span>
-                }
-                else if (_history.Count == 0)
-                {
-                    <span class="game-history-empty">@(_historyLoaded ? "No finished games yet" : "Loading…")</span>
-                }
-                else
-                {
-                    <ul class="game-history-list">
-                        @foreach (RecentGameDTO game in _history)
-                        {
-                            <li class="game-history-row">
-                                <span class="game-history-when" title="@DescribeStartTooltip(game)">
-                                    @(game.StartIsEstimate ? "≈ " : "")@DescribeStart(game)
-                                </span>
-                                <span class="game-history-winner">
-                                    @if (game.WinningTeam is Team winningTeam)
-                                    {
-                                        <FluentIcon Value="@(new Icons.Filled.Size16.Circle())" Color="@TeamColor(winningTeam)" />
-                                        <span>@winningTeam won</span>
-                                    }
-                                    else if (game.WinningGunId is int gunId)
-                                    {
-                                        <FluentIcon Value="@(new Icons.Regular.Size16.Trophy())" />
-                                        <span>@GunLabel.For(gunId, game.WinningGunName) won</span>
-                                    }
-                                    else
-                                    {
-                                        <FluentIcon Value="@(new Icons.Regular.Size16.ArrowSwap())" />
-                                        <span>Draw</span>
-                                    }
-                                </span>
-                                <span class="game-history-scores">
-                                    @if (game.TeamTotals.Count > 0)
-                                    {
-                                        for (int i = 0; i < game.TeamTotals.Count; i++)
-                                        {
-                                            RecentGameTeamTotalDTO total = game.TeamTotals[i];
-                                            if (i > 0)
+                                <tr>
+                                    <td class="ly-widget-muted" title="@DescribeStartTooltip(game)">@(game.StartIsEstimate ? "≈ " : "")@DescribeStart(game)</td>
+                                    <td class="ly-widget-game-winner" colspan="@(hasTeams ? 1 : 3)" title="@DescribeResult(game)">
+                                        <div>
+                                            @if (MarkOf(game) is string mark)
                                             {
-                                                <span class="game-history-dash"> – </span>
+                                                <span class="ly-widget-mark is-@mark" aria-hidden="true"></span>
                                             }
-                                            <span class="@(total.TotalScore == game.WinningScore ? "game-history-top" : "")">@total.Team @total.TotalScore.ToString("N0", Uk)</span>
-                                        }
-                                    }
-                                    else
+                                            <span class="ly-widget-game-name">@DescribeWinner(game)</span>
+                                            @if (!hasTeams)
+                                            {
+                                                <span class="ly-widget-game-solo">@(game.IsSolo ? "Solo, " : "")@game.WinningScore.ToString("N0", Uk)</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    @if (hasTeams)
                                     {
-                                        @if (game.IsSolo)
-                                        {
-                                            <span>Solo – </span>
-                                        }
-                                        <span class="game-history-top">@game.WinningScore.ToString("N0", Uk) pts</span>
+                                        <td class="@(game.WinningTeam == Team.Red ? "is-winner" : null)">@TeamScore(game, Team.Red)</td>
+                                        <td class="@(game.WinningTeam == Team.Green ? "is-winner" : null)">@TeamScore(game, Team.Green)</td>
                                     }
-                                </span>
-                                <span class="game-history-players">@game.PlayerCount @(game.PlayerCount == 1 ? "player" : "players")</span>
-                            </li>
-                        }
-                    </ul>
-                }
-            </div>
-        </div>
-    }
-    else
-    {
-        <FluentStack Orientation="@Orientation.Horizontal" VerticalAlignment="@VerticalAlignment.Center" HorizontalAlignment="@HorizontalAlignment.Center" Height="100%">
-            @LiveStatus
-        </FluentStack>
-    }
-</FluentCard>
+                                    <td class="ly-widget-muted ly-widget-wide-only">@game.PlayerCount</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </ChildContent>
+</LyWidget>
 
 @code {
     [Parameter]
@@ -108,67 +98,56 @@
 
     private static readonly System.Globalization.CultureInfo Uk = Lanyard.Infrastructure.DTO.Scheduling.RotaFormat.Uk;
 
-    private RenderFragment LiveStatus => __builder =>
-    {
-        if (_gameStatus == null)
-        {
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge" Color="@BadgeColor.Subtle">No game status available</FluentBadge>
-        }
-        else
-        {
-            <FluentStack Orientation="@Orientation.Vertical" HorizontalAlignment="@HorizontalAlignment.Center" VerticalAlignment="@VerticalAlignment.Center" Height="100%" Width="100%">
-                <FluentStack Orientation="@Orientation.Horizontal" HorizontalAlignment="@HorizontalAlignment.Center" VerticalAlignment="@VerticalAlignment.Center" Height="100%" Width="100%" Margin="@Margin.VerticalAuto">
-                    <FluentBadge Appearance="@BadgeAppearance.Filled" 
-                                    Size="@BadgeSize.ExtraLarge" 
-                                    Color="@GetBadgeColor()" 
-                                    Shape="@BadgeShape.Rounded">
-                        <FluentStack Orientation="@Orientation.Horizontal"
-                                    HorizontalAlignment="@HorizontalAlignment.Center" 
-                                    VerticalAlignment="@VerticalAlignment.Center" 
-                                    Height="100%" Width="100%"
-                                    HorizontalGap="4">
-                            @if (_gameStatus.Status == GameStatus.NotStarted)
-                            {
-                                <FluentIcon Icon="Icons.Regular.Size24.Stop" />
-                            }
-                            else if (_gameStatus.Status == GameStatus.GetReady)
-                            {
-                                <FluentIcon Icon="Icons.Regular.Size24.Warning" />
-                            }
-                            else if (_gameStatus.Status == GameStatus.InGame)
-                            {
-                                <FluentIcon Icon="Icons.Regular.Size24.Play" />
-                            }
-                            @GetStatusText()
-                        </FluentStack>
-                    </FluentBadge>
-                    @if (_gameStatus.IsReplay)
-                    {
-                        @* A recording played back from Manage > Clients, not a game on the arena. *@
-                        <FluentBadge Appearance="@BadgeAppearance.Tint" Size="@BadgeSize.ExtraLarge" Color="@BadgeColor.Brand"
-                                     Shape="@BadgeShape.Rounded" Title="A recorded game being played back, not a real game">
-                            Replay
-                        </FluentBadge>
-                    }
-                </FluentStack>
-                @if (Widget.ShowTimeLeft == true && _gameStatus.Status == GameStatus.InGame)
-                {
-                    <FluentStack Margin="@Margin.TopAuto" Orientation="@Orientation.Vertical" HorizontalAlignment="@HorizontalAlignment.Center" VerticalAlignment="@VerticalAlignment.Center" Width="100%" VerticalGap="3">
-                        <FluentStack Orientation="@Orientation.Horizontal" HorizontalAlignment="@HorizontalAlignment.SpaceBetween" VerticalAlignment="@VerticalAlignment.Center" Width="100%">
-                            <FluentText Size="@TextSize.Size400" Color="@Color.Info" Weight="@TextWeight.Semibold">
-                                Time Remaining: @(TimeSpan.FromSeconds(_displayedTimeRemainingSeconds).Humanize(precision: 2, minUnit: Humanizer.Localisation.TimeUnit.Second))
-                            </FluentText>
+    private bool HasKiosk => Widget.ClientId is Guid id && id != Guid.Empty;
 
-                            <FluentText Size="@TextSize.Size400" Color="@Color.Info" Weight="@TextWeight.Semibold">
-                                Total Time: @(TimeSpan.FromSeconds(_gameStatus.TotalTimeSeconds).Humanize(precision: 2, minUnit: Humanizer.Localisation.TimeUnit.Second))
-                            </FluentText>
-                        </FluentStack>
-                        <FluentProgressBar Thickness="@ProgressThickness.Large" Value="@_displayedTimeRemainingSeconds" Max="@_gameStatus.TotalTimeSeconds" Min="0"  />
-                    </FluentStack>
-                }
-            </FluentStack>
-        }
+    private LyTone StatusTone => _gameStatus?.Status switch
+    {
+        GameStatus.GetReady => LyTone.Warning,
+        GameStatus.InGame => LyTone.Success,
+        _ => LyTone.Neutral
     };
+
+    private string StatusText => _gameStatus?.Status switch
+    {
+        null => "No game status",
+        GameStatus.NotStarted => "Not started",
+        GameStatus.GetReady => "Get ready",
+        GameStatus.InGame => "In game",
+        _ => "Unknown"
+    };
+
+    // "7:41", or "75:00" for a game over an hour.
+    private static string Clock(int seconds) => $"{Math.Max(0, seconds) / 60}:{Math.Max(0, seconds) % 60:00}";
+
+    private int PercentLeft => _gameStatus is { TotalTimeSeconds: > 0 } status
+        ? Math.Clamp(_displayedTimeRemainingSeconds * 100 / status.TotalTimeSeconds, 0, 100)
+        : 0;
+
+    private static string? MarkOf(RecentGameDTO game) => game switch
+    {
+        { WinningTeam: Team.Red } => "red",
+        { WinningTeam: Team.Green } => "green",
+        { WinningGunId: not null } => "solo",
+        _ => null
+    };
+
+    private static string DescribeWinner(RecentGameDTO game) =>
+        game.WinningTeam is Team team ? $"{team} won"
+        : game.WinningGunId is int gunId ? $"{GunLabel.For(gunId, game.WinningGunName)} won"
+        : "Draw";
+
+    // Everything about the game, for when the tile is too narrow to show it all.
+    private static string DescribeResult(RecentGameDTO game)
+    {
+        string scores = game.TeamTotals.Count > 0
+            ? string.Join(", ", game.TeamTotals.Select(x => $"{x.Team} {x.TotalScore.ToString("N0", Uk)}"))
+            : $"{(game.IsSolo ? "Solo, " : "")}{game.WinningScore.ToString("N0", Uk)}";
+
+        return $"{DescribeWinner(game)}, {scores}, {game.PlayerCount} {(game.PlayerCount == 1 ? "player" : "players")}";
+    }
+
+    private static string? TeamScore(RecentGameDTO game, Team team) =>
+        game.TeamTotals.FirstOrDefault(x => x.Team == team)?.TotalScore.ToString("N0", Uk);
 
     private LaserGameStatusDTO? _gameStatus = null;
 
@@ -358,8 +337,6 @@
             : $"Ended {ended}.";
     }
 
-    private static Color TeamColor(Team team) => team == Team.Red ? Color.Error : Color.Success;
-
     private async Task GetCurrentGameStatusAsync()
     {
         if (Widget.ClientId != null && Widget.ClientId != Guid.Empty)
@@ -400,22 +377,6 @@
             }
         }
     }
-
-    private BadgeColor GetBadgeColor() => _gameStatus!.Status switch
-    {
-        GameStatus.NotStarted => BadgeColor.Subtle,
-        GameStatus.GetReady => BadgeColor.Warning,
-        GameStatus.InGame => BadgeColor.Success,
-        _ => BadgeColor.Subtle
-    };
-
-    private string GetStatusText() => _gameStatus!.Status switch
-    {
-        GameStatus.NotStarted => "Not started",
-        GameStatus.GetReady => "Get ready",
-        GameStatus.InGame => "In game",
-        _ => "Unknown"
-    };
 
     public void Dispose()
     {

@@ -189,6 +189,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             foreach (DashboardWidget widget in source.Widgets)
             {
                 widget.Id = Guid.Empty;
+                WhatsOnTodayWidget.StartOff(widget);
                 ctx.DashboardWidgets.Add(CreateWidgetCopy(widget, copy.Id));
             }
 
@@ -604,6 +605,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     break;
                 case AnnouncementsWidget existingAnnouncements when widget is AnnouncementsWidget incomingAnnouncements:
                     existingAnnouncements.MaxItems = incomingAnnouncements.MaxItems;
+                    existingAnnouncements.LocationId = incomingAnnouncements.LocationId;
                     break;
                 case MyShiftsWidget existingMyShifts when widget is MyShiftsWidget incomingMyShifts:
                     existingMyShifts.MaxItems = incomingMyShifts.MaxItems;
@@ -635,6 +637,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 case WhatsOnTodayWidget existingWhatsOn when widget is WhatsOnTodayWidget incomingWhatsOn:
                     existingWhatsOn.MaxItems = incomingWhatsOn.MaxItems;
                     existingWhatsOn.LocationId = incomingWhatsOn.LocationId;
+                    existingWhatsOn.ShowNames = incomingWhatsOn.ShowNames;
                     break;
             }
 
@@ -1076,7 +1079,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             },
             AnnouncementsWidget announcementsWidget => new AnnouncementsWidget
             {
-                MaxItems = announcementsWidget.MaxItems
+                MaxItems = announcementsWidget.MaxItems,
+                LocationId = announcementsWidget.LocationId
             },
             MyShiftsWidget myShiftsWidget => new MyShiftsWidget
             {
@@ -1114,7 +1118,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             WhatsOnTodayWidget whatsOnWidget => new WhatsOnTodayWidget
             {
                 MaxItems = whatsOnWidget.MaxItems,
-                LocationId = whatsOnWidget.LocationId
+                LocationId = whatsOnWidget.LocationId,
+                ShowNames = whatsOnWidget.ShowNames
             },
             _ => throw new InvalidOperationException("Unsupported widget type.")
         };
@@ -1312,6 +1317,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         if (target is AnnouncementsWidget targetAnnouncements && source is AnnouncementsWidget sourceAnnouncements)
         {
             targetAnnouncements.MaxItems = sourceAnnouncements.MaxItems;
+            targetAnnouncements.LocationId = sourceAnnouncements.LocationId;
         }
 
         if (target is MyShiftsWidget targetMyShifts && source is MyShiftsWidget sourceMyShifts)
@@ -1358,6 +1364,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         {
             targetWhatsOn.MaxItems = sourceWhatsOn.MaxItems;
             targetWhatsOn.LocationId = sourceWhatsOn.LocationId;
+            targetWhatsOn.ShowNames = sourceWhatsOn.ShowNames;
         }
 
         if (target is ProjectionStatusWidget targetProjectionStatus && source is ProjectionStatusWidget sourceProjectionStatus)

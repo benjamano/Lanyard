@@ -258,6 +258,7 @@ builder.Services.AddScoped<IPublicPartyPageService, PublicPartyPageService>();
 builder.Services.AddHostedService<AllergyRetentionHostedService>();
 builder.Services.AddScoped<IWhatsOnSource, PartyWhatsOnSource>();
 builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
+builder.Services.AddScoped<IKioskPlaceService, KioskPlaceService>();
 builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
 builder.Services.AddScoped<Lanyard.Application.Services.LaserGames.ILaserGameShareService, Lanyard.Application.Services.LaserGames.LaserGameShareService>();
 builder.Services.AddScoped<IHomeDayService, HomeDayService>();

@@ -1,9 +1,27 @@
 @inherits WidgetSettingsBase<WhatsOnTodayWidget>
 
 <div class="widget-settings">
-    <LocationPicker Value="@W.LocationId" ValueChanged="@(v => SetAsync(() => W.LocationId = v, "Changed the location"))"
+    <LocationPicker Value="@W.LocationId" ValueChanged="@(v => SetAsync(() => SetLocation(v), "Changed the location"))"
                     NoneText="The viewer's location" />
-    <div class="widget-settings-note">Everyone signed in who can see this dashboard sees children's names on party titles. Kiosk screens show each party's time, type and room and never whose it is. Managers always see the location they signed in to. Signed-out kiosk screens have no location of their own, so pick one for a kiosk dashboard. Entries only open for Admins and the location's Managers.</div>
+    <div class="widget-settings-note">Everyone signed in who can see this dashboard sees children's names on party titles. Kiosk screens show each party's time, type and room, not whose it is. Managers always see the location they signed in to. Signed-out kiosk screens have no location of their own, so pick one for a kiosk dashboard. Entries only open for Admins and the location's Managers.</div>
+    <FluentSwitch Value="@(W.ShowNames == true)"
+                  ValueChanged="@(v => SetAsync(() => W.ShowNames = v, v ? "Turned on names on kiosk screens" : "Turned off names on kiosk screens"))"
+                  Label="Staff-only screen: show names" />
+    @if (W.ShowNames == true)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+            Every kiosk at this location that shows this dashboard will show the children's names, and anyone near it can read them. Only use this if customers can't see any of those screens. The kiosk must be set to the same location as this widget.
+        </FluentMessageBar>
+    }
     <FluentNumberInput TValue="int" Value="@W.MaxItems" ValueChanged="@(v => SetAsync(() => W.MaxItems = Math.Clamp(v, 1, WhatsOnTodayWidget.MaxSupportedItems), "Changed how many entries show"))"
                        Min="1" Max="WhatsOnTodayWidget.MaxSupportedItems" Label="Most entries to list" />
 </div>
+
+@code {
+    // Names were allowed for the old location's screens, not the new one's.
+    private void SetLocation(int? locationId)
+    {
+        W.LocationId = locationId;
+        W.ShowNames = null;
+    }
+}

@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Application.Services.WhatsOn;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -21,7 +23,19 @@ public class WhatsOnServiceTests
     private static readonly DateOnly Day = new(2026, 3, 14);
 
     private static WhatsOnService GetService(DbContextOptions<ApplicationDbContext> options, params IWhatsOnSource[] sources) =>
-        new(SchedulingTestHelpers.GetFactory(options), sources, NullLogger<WhatsOnService>.Instance);
+        new(SchedulingTestHelpers.GetFactory(options), sources, new KioskPlaceService(SchedulingTestHelpers.GetFactory(options), Tokens()), NullLogger<WhatsOnService>.Instance);
+
+    private static readonly Guid KioskId = Guid.NewGuid();
+    private const string GoodToken = "good";
+
+    private static IVideoStreamTokenService Tokens()
+    {
+        Mock<IVideoStreamTokenService> tokens = new();
+        tokens.Setup(x => x.ValidateViewerToken(It.IsAny<Guid>(), It.IsAny<string?>()))
+            .Returns((Guid clientId, string? token) => clientId == KioskId && token == GoodToken);
+
+        return tokens.Object;
+    }
 
     private static IWhatsOnSource Source(params WhatsOnItem[] items)
     {
@@ -286,6 +300,89 @@ public class WhatsOnServiceTests
 
         Assert.IsFalse(day.IsPublic);
         StringAssert.Contains(day.Items[0].Title, "Zebedee");
+    }
+
+    // A kiosk that may show names, unless the test changes something about it. The company has two
+    // locations, so none can be assumed.
+    private static async Task<WhatsOnDay> LoadForKioskAsync(
+        Action<WhatsOnTodayWidget, Dashboard, Client, Location>? change = null, string? token = GoodToken, bool oneLocation = false)
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        Location second = new() { CompanyId = company.Id, Name = "Second", IsActive = !oneLocation };
+        Dashboard dashboard = new() { Id = Guid.NewGuid(), Name = "Front desk", IsActive = true, CompanyId = company.Id };
+        WhatsOnTodayWidget widget = new() { Id = Guid.NewGuid(), DashboardId = dashboard.Id, LocationId = location.Id, ShowNames = true, IsActive = true };
+        Client kiosk = new() { Id = KioskId, Name = "Laser PC", CompanyId = company.Id, LocationId = location.Id };
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Locations.Add(second);
+            await ctx.SaveChangesAsync();
+            change?.Invoke(widget, dashboard, kiosk, second);
+            ctx.AddRange(dashboard, widget, kiosk);
+            await ctx.SaveChangesAsync();
+        }
+
+        DateTime ten = RotaTime.ToUtc(Day, new TimeOnly(10, 0));
+        PartyBooking birthday = Booking(ten, "Play + Laser");
+        birthday.ChildName = "Zebedee Quill";
+        birthday.ChildAgeTurning = 97;
+        PartyBooking hire = Booking(ten.AddHours(3), string.Empty);
+        hire.ChildName = "Zebedee Quill";
+        hire.HireKind = PrivateHireKind.LaserTagAndPlay;
+
+        Result<WhatsOnDay> result = await GetService(options, Source(PartyWhatsOnSource.ToItem(birthday), PartyWhatsOnSource.ToItem(hire)))
+            .GetKioskDayAsync(new WhatsOnScreen(widget.Id, KioskId, token), company.Id, location.Id, Day);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.IsTrue(result.Data!.IsPublic);
+        AssertNeverSends(result.Data, "97", "Marguerite", "Hostina", "Sesame", "/manage/", "53");
+
+        return result.Data;
+    }
+
+    [TestMethod]
+    public async Task GetKioskDayAsync_AddsOnlyTheChildsName_WhenTheWidgetSaysSo()
+    {
+        WhatsOnDay day = await LoadForKioskAsync();
+
+        CollectionAssert.AreEqual(new[] { "Zebedee Quill", "Private hire" }, day.Items.Select(x => x.Title).ToArray());
+        Assert.AreEqual("Play + Laser", day.Items[0].Subtitle);
+        Assert.AreEqual("Party room 1", day.Items[0].Room);
+    }
+
+    [TestMethod]
+    public async Task GetKioskDayAsync_NeedsNoLocationsSet_WhenTheCompanyHasOnlyOne()
+    {
+        WhatsOnDay day = await LoadForKioskAsync((widget, _, kiosk, _) => (widget.LocationId, kiosk.LocationId) = (null, null), oneLocation: true);
+
+        Assert.AreEqual("Zebedee Quill", day.Items[0].Title);
+    }
+
+    [TestMethod]
+    public async Task GetKioskDayAsync_NeverNamesAnyone_OtherwiseOrWhenInDoubt()
+    {
+        (string Why, Action<WhatsOnTodayWidget, Dashboard, Client, Location> Change)[] cases =
+        [
+            ("nobody has chosen", (widget, _, _, _) => widget.ShowNames = null),
+            ("names are off", (widget, _, _, _) => widget.ShowNames = false),
+            ("the widget was removed", (widget, _, _, _) => widget.IsActive = false),
+            ("the dashboard was deleted", (_, dashboard, _, _) => dashboard.IsActive = false),
+            ("the dashboard is another company's", (_, dashboard, _, _) => dashboard.CompanyId += 100),
+            ("the kiosk is another company's", (_, _, kiosk, _) => kiosk.CompanyId += 100),
+            ("the kiosk is at another location", (_, _, kiosk, second) => kiosk.LocationId = second.Id),
+            ("the kiosk has no location", (_, _, kiosk, _) => kiosk.LocationId = null),
+            ("the widget is for another location", (widget, _, _, second) => widget.LocationId = second.Id),
+            ("the widget has no location", (widget, _, _, _) => widget.LocationId = null)
+        ];
+
+        foreach ((string why, Action<WhatsOnTodayWidget, Dashboard, Client, Location> change) in cases)
+        {
+            Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(change)).Items[0].Title, $"Named a child although {why}.");
+        }
+
+        Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(token: null)).Items[0].Title, "Named a child to a screen with no kiosk token.");
+        Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(token: "guess")).Items[0].Title, "Named a child to a screen with a wrong token.");
     }
 
     // The Arena screen leaves out cancelled and unconfirmed parties, so it has to be told.

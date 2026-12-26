@@ -1,3 +1,4 @@
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Parties;
@@ -36,7 +37,7 @@ public class PartyDayServiceTests
         Mock<IVideoStreamTokenService> tokens = new();
         tokens.Setup(x => x.ValidateViewerToken(It.IsAny<Guid>(), "good")).Returns(true);
 
-        return new PartyDayService(SchedulingTestHelpers.GetFactory(_options), features.Object, _events, tokens.Object, _clock, NullLogger<PartyDayService>.Instance);
+        return new PartyDayService(SchedulingTestHelpers.GetFactory(_options), features.Object, _events, new KioskPlaceService(SchedulingTestHelpers.GetFactory(_options), tokens.Object), _clock, NullLogger<PartyDayService>.Instance);
     }
 
     private async Task<PartyBooking> AddPartyAsync(Location location, DateTime startUtc, Action<PartyBooking>? change = null)
