@@ -269,12 +269,34 @@ public class WhatsOnServiceTests
     }
 
     [TestMethod]
-    public async Task GetDashboardDayAsync_SomebodyFromAnotherCompany_CountsAsSignedOut()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task GetDashboardDayAsync_SomebodyFromAnotherCompany_CountsAsSignedOut(bool isAdmin)
     {
-        WhatsOnDay day = await LoadForAsync(x => new LocationScope(false, x.Id + 100, x.CompanyId + 100, "Elsewhere", IsManager: true), showNames: false);
+        WhatsOnDay day = await LoadForAsync(x => new LocationScope(isAdmin, x.Id + 100, x.CompanyId + 100, "Elsewhere", IsManager: true), showNames: false);
 
         Assert.IsTrue(day.IsPublic);
         AssertNeverSends(day, "Zebedee", "Marguerite");
+    }
+
+    [TestMethod]
+    public async Task GetDashboardDayAsync_AnAdminSignedInWithoutALocation_StillGetsTheFullTitles()
+    {
+        WhatsOnDay day = await LoadForAsync(_ => SchedulingTestHelpers.AdminScope, showNames: false);
+
+        Assert.IsFalse(day.IsPublic);
+        StringAssert.Contains(day.Items[0].Title, "Zebedee");
+    }
+
+    // The Arena screen leaves out cancelled and unconfirmed parties, so it has to be told.
+    [TestMethod]
+    public void PublicWhatsOn_KeepsWhatTheArenaScreenChoosesBy()
+    {
+        WhatsOnItem party = Item(RotaTime.ToUtc(Day, new TimeOnly(10, 0)), cancelled: true, provisional: true) with { CountsGuests = true };
+        WhatsOnItem sent = PublicWhatsOn.For(new WhatsOnDay(Day, [party], [], WhatsOnTotals.Empty)).Items.Single();
+
+        Assert.IsTrue(sent is { IsCancelled: true, IsProvisional: true, CountsGuests: true });
+        Assert.AreEqual(party.EndUtc, sent.EndUtc);
     }
 
     [TestMethod]

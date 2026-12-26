@@ -55,7 +55,8 @@ public class WhatsOnService(
     {
         try
         {
-            bool isPublic = viewer is null || (!viewer.IsAdmin && viewer.CompanyId != companyId);
+            // An Admin who signed in without a location has no company on their scope.
+            bool isPublic = viewer is null || (viewer.CompanyId is int own ? own != companyId : !viewer.IsAdmin);
             bool inCompany;
 
             // Named company, not the tenant: kiosk dashboards run signed out (unfiltered).

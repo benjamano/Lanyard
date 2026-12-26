@@ -1,5 +1,6 @@
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,12 @@ public class WhatsOnNamesScenario : VirtualKioskScenario
     [TestMethod(DisplayName = "Keeps children's names off What's on today")]
     public Task Names() => RunAsync(async () =>
     {
+        // The card only lists today's parties, so the day mustn't change between the pictures.
+        if (RotaTime.LocalDate(DateTime.UtcNow.AddMinutes(-2)) != RotaTime.LocalDate(DateTime.UtcNow.AddMinutes(10)))
+        {
+            Assert.Inconclusive("Too close to midnight to compare pictures of today's parties.");
+        }
+
         KioskProcess kiosk = StartKiosk();
         Guid clientId = await PairAsync(kiosk);
         int locationId = ApplicationDbContext.SeedIpswichLocationId;
