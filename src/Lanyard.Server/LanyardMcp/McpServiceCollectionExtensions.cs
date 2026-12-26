@@ -31,6 +31,7 @@ public static class McpServiceCollectionExtensions
             })
             .ConfigurePrimaryHttpMessageHandler(AgentClientResolver.CreateHandler);
         services.AddScoped<AgentCaller>();
+        services.AddScoped<AgentKiosks>();
 
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, AgentAuthenticationHandler>(AgentAccess.Scheme, _ => { });
