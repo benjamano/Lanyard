@@ -769,8 +769,8 @@ public class WhatsOnTodayWidget : DashboardWidget
     public int? LocationId { get; set; }
 }
 
-// Today's parties as they happen at one location, view-only and big enough to read across a room.
-// Shown on signed-out kiosk screens, so IPartyDayService.GetScreenAsync takes out what a passer-by
+// Today's parties as they happen at one location, view-only, for a staff screen among other widgets.
+// Shown on signed-out kiosk screens too, so IPartyDayService.GetScreenAsync takes out what a passer-by
 // shouldn't read. LocationId null means the company's only location.
 public class PartyDayWidget : DashboardWidget
 {
@@ -779,8 +779,8 @@ public class PartyDayWidget : DashboardWidget
     {
         Type = WidgetType.PartyDay;
 
-        GridW = 12;
-        GridH = 6;
+        GridW = 5;
+        GridH = 4;
     }
 
     public int? LocationId { get; set; }

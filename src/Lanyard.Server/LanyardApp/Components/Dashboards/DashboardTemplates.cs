@@ -71,13 +71,6 @@ public static class DashboardTemplates
             [
                 At(new LaserArenaScreenWidget(), 0, 0, 12, 6)
             ],
-            FitToScreen: true),
-
-        new("party-day-screen", "Party day screen", "Full-screen for a kiosk: today's parties, what is late and what happens next.",
-            () => new Icons.Regular.Size20.Balloon(), () =>
-            [
-                At(new PartyDayWidget(), 0, 0, 12, 6)
-            ],
             FitToScreen: true)
     ];
 }
