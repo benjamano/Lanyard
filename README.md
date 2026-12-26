@@ -15,7 +15,7 @@ halves:
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Blazor](https://img.shields.io/badge/Blazor-Server-512BD4)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-EF%20Core-336791)
-![License](https://img.shields.io/badge/license-Apache%202.0-blue)
+![License](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue)
 
 ---
 
@@ -213,4 +213,18 @@ Lanyard is built and maintained by [Ben Mercer](https://github.com/benjamano) an
 
 For questions, contact [benmercer76@btinternet.com](mailto:benmercer76@btinternet.com).
 
-Licensed under the [Apache License 2.0](LICENSE).
+## Licence
+
+Lanyard is source available under the [Functional Source License 1.1](LICENSE) (FSL-1.1-ALv2).
+
+- **You can** read it, change it and run it for your own organisation, including a business.
+- **You can't** sell or offer it, or something substantially similar built from it, as a commercial
+  product or service.
+- **After two years**, each version also becomes available under the Apache License 2.0.
+
+Versions published before this licence was adopted, up to and including 1.5.1, stay under the
+Apache License 2.0. Third-party parts keep their own licences. The [LICENSE](LICENSE) file is what
+counts; this is only a summary.
+
+The Lanyard name and logo aren't covered by the licence. Don't use them for your own product or
+service.
