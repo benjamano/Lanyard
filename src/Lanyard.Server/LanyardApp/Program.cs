@@ -99,7 +99,8 @@ var openTelemetry = builder.Services.AddOpenTelemetry()
         serviceVersion: Environment.GetEnvironmentVariable("OTEL_SERVICE_VERSION") ?? typeof(Program).Assembly.GetName().Version?.ToString(),
         serviceInstanceId: Environment.MachineName))
     .WithTracing(tracing => tracing
-        .AddAspNetCoreInstrumentation()
+        // A party page's address is its key, so it's never exported.
+        .AddAspNetCoreInstrumentation(options => options.Filter = context => !Lanyard.App.PartyPages.PartyPageEndpoints.IsPartyPage(context.Request.Path))
         .AddHttpClientInstrumentation()
         // Kiosk hub calls get their own trace, with the database work they do nested under them.
         .AddSource(TraceNoiseFilterProcessor.SignalRServerSourceName)
@@ -252,6 +253,9 @@ builder.Services.AddScoped<IPartyTemplateService, PartyTemplateService>();
 builder.Services.AddScoped<IPartyDocumentService, PartyDocumentService>();
 builder.Services.AddScoped<IPartyDayService, PartyDayService>();
 builder.Services.AddSingleton<IPartyDayEventBus, PartyDayEventBus>();
+builder.Services.AddScoped<IPartyPageService, PartyPageService>();
+builder.Services.AddScoped<IPublicPartyPageService, PublicPartyPageService>();
+builder.Services.AddHostedService<AllergyRetentionHostedService>();
 builder.Services.AddScoped<IWhatsOnSource, PartyWhatsOnSource>();
 builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
 builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
@@ -714,6 +718,20 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
+    // Nobody can guess a link's code; this only stops one address hammering the pages. Guests at one
+    // school or on one phone network can share an address.
+    options.AddPolicy(Lanyard.App.PartyPages.PartyPageEndpoints.RateLimitPolicy, httpContext =>
+    {
+        string ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 120,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
     // Per feed, not per address: Google and Apple poll every subscriber's calendar from a shared
     // pool of addresses. A real calendar app polls at most a few times an hour.
     options.AddPolicy(Lanyard.API.Controllers.CalendarFeedController.RateLimitPolicy, httpContext =>
@@ -836,6 +854,7 @@ if (app.Configuration.IsLanyardMcpEnabled())
 app.MapGet("/manage/training/help", () => Results.Redirect("/help/training")).AllowAnonymous();
 
 Lanyard.App.LaserGames.SharedGameEndpoint.Map(app);
+Lanyard.App.PartyPages.PartyPageEndpoints.Map(app);
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

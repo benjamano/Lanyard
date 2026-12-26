@@ -116,3 +116,8 @@ IVideoStreamTokenService.ValidatePublisherToken | tokens for live video between 
 IVideoStreamTokenService.ValidateViewerToken | tokens for live video between a kiosk and a browser
 IWidgetVisibilityService.IsShown | decides whether a dashboard on a screen shows a widget
 IWidgetVisibilityService.LoadAsync | decides whether a dashboard on a screen shows a widget
+IPublicPartyPageService.GetParentPageAsync | draws the signed-out page a parent opens on their phone
+IPublicPartyPageService.GetInvitationAsync | draws the signed-out invitation a guest opens on their phone
+IPublicPartyPageService.ConfirmAsync | a parent answering on their own page. lanyard_parties_update changes the same numbers.
+IPartyPageService.IsOnAsync | whether a page shows its Parent page card. The tools are only offered where it's on.
+IPartyPageService.GetPreviewAsync | draws the preview page in the browser. lanyard_party_page_settings gives what it says.

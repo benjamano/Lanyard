@@ -11,7 +11,7 @@ public record PartyDayStepInfo(string Step, string BookedFor, string Due, string
 
 public record PartyDayInfo(
     Guid PartyId, string Title, string? PartyType, bool Provisional, int Guests, int? Adults, string? Room, string? HostName, string? Menu,
-    string? AllergyNotes, string? Notes, string? PhoneWhileLateToArrive, int MovedLaterMinutes, string? NextStep, List<PartyDayStepInfo> Steps, string? RoomWarning);
+    [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes, string? PhoneWhileLateToArrive, int MovedLaterMinutes, string? NextStep, List<PartyDayStepInfo> Steps, string? RoomWarning);
 
 public record PartyDayList(int LocationId, string Date, string Now, List<PartyDayInfo> Parties, string? NextParty);
 
@@ -69,7 +69,7 @@ public class PartyDayTools(IPartyDayService partyDay, AgentCaller caller, TimePr
         PartyDayParty? clash = board is null ? null : PartyDayRules.RoomClash(board, party, party.DelayMinutes, now);
 
         return new PartyDayInfo(party.Id, party.Title, party.PartyType, party.IsProvisional, party.Guests, party.Adults, party.Room, party.HostName, party.MenuType?.ToString(),
-            party.AllergyNotes, party.Notes, party.Phone, party.DelayMinutes, party.Next?.Kind.ToString(),
+            party.AllergyNotes is not null, party.Notes, party.Phone, party.DelayMinutes, party.Next?.Kind.ToString(),
             [.. party.Steps.Select(x => new PartyDayStepInfo(x.Kind.ToString(), AgentText.DateAndTime(x.PlannedUtc), AgentText.DateAndTime(x.DueUtc), AgentText.DateAndTime(x.DoneUtc),
                 x.IsLate(now) ? x.MinutesLate(now) : 0))],
             clash is null ? null : $"{clash.Title} is due in {clash.Room} at {AgentText.DateAndTime(clash.Steps[0].DueUtc)}, before this party finishes.");

@@ -1,0 +1,154 @@
+/* A party's parent page and guest invitation (PartyPages/*.razor). Stands alone, so a phone doesn't
+   download the app's stylesheets; the colours and fonts are lanyard-ui.css's own values. The company's
+   colours are set on <body> by PartyPageText.Style. */
+@font-face {
+    font-family: 'Outfit';
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/outfit/5.3.1/outfit-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@font-face {
+    font-family: 'Inter';
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-opsz-normal.woff2') format('woff2-variations');
+}
+
+:root {
+    --canvas: #f6f6f7;
+    --surface: #ffffff;
+    --border: #e6e6e9;
+    --border-strong: #8a8a93;
+    --text: #16161a;
+    --text-2: #4a4a52;
+    --success: #0f7a43;
+    --danger: #b3261e;
+    --title: 'Outfit', system-ui, sans-serif;
+    color-scheme: light dark;
+}
+
+body { --accent-text: var(--accent-light); }
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --canvas: #0b0b0d;
+        --surface: #131316;
+        --border: #25252b;
+        --border-strong: #6b6b75;
+        --text: #ececef;
+        --text-2: #a3a3ab;
+        --success: #4cc584;
+        --danger: #ff8a80;
+    }
+
+    body { --accent-text: var(--accent-dark); }
+}
+
+* { box-sizing: border-box; }
+/* The icons are the app's own (LyIcon). */
+.ly-icon { flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+[hidden] { display: none !important; }
+
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    background: var(--canvas);
+    color: var(--text);
+    font: 16px/1.5 'Inter', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-text-size-adjust: 100%;
+}
+
+h1, h2, p, ol, dl, dd { margin: 0; padding: 0; }
+h1, h2 { font-family: var(--title); overflow-wrap: anywhere; }
+h1 { font-size: 38px; font-weight: 680; line-height: 1.05; letter-spacing: -.025em; }
+h2 { margin-bottom: 10px; font-size: 22px; font-weight: 640; line-height: 1.25; letter-spacing: -.01em; }
+small { display: block; margin-top: 12px; color: var(--text-2); font-size: 14px; }
+:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 2px; }
+
+.p-top { padding: 16px 20px; border-bottom: 1px solid var(--border); background: var(--surface); font: 620 18px/1.4 var(--title); }
+main { flex: 1; width: 100%; max-width: 980px; margin: 0 auto; padding: 22px 20px 40px; }
+footer { padding: 20px; font-size: 14px; text-align: center; }
+footer a { display: inline-block; padding: 8px; color: var(--text-2); }
+
+.p-preview { display: inline-block; margin-bottom: 14px; padding: 2px 10px; border: 1px solid var(--border-strong); border-radius: 6px; font-size: 14px; }
+.p-hero { margin-bottom: 26px; }
+.p-hero p { margin-top: 10px; color: var(--text-2); font-size: 19px; }
+.p-cols > div + div { margin-top: 32px; }
+section + section { margin-top: 32px; }
+section p { margin-bottom: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+
+.p-card { display: block; margin: 0 -8px; padding: 20px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.p-card h2 { display: flex; align-items: center; gap: 8px; }
+.p-card .is-done { color: var(--success); }
+.p-problem { margin-bottom: 8px; color: var(--danger); font-weight: 600; }
+
+.p-facts { display: grid; grid-template-columns: 96px 1fr; gap: 10px 14px; margin: 6px 0 20px; }
+.p-facts dt { color: var(--text-2); }
+.p-facts dd { font-weight: 600; }
+
+.p-step { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.p-step label { font-size: 17px; font-weight: 600; }
+.p-step label span { display: block; color: var(--text-2); font-size: 14px; font-weight: 400; }
+.p-step > div { display: flex; align-items: center; gap: 6px; }
+.p-step button { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); color: var(--text); touch-action: manipulation; }
+.p-step button:disabled { opacity: .4; }
+.p-step input { width: 64px; height: 48px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: 640 28px/1 var(--title); text-align: center; appearance: textfield; -moz-appearance: textfield; }
+.p-step input::-webkit-inner-spin-button, .p-step input::-webkit-outer-spin-button { margin: 0; appearance: none; -webkit-appearance: none; }
+
+fieldset { margin: 0; padding: 0 0 18px; border: 0; min-width: 0; }
+legend, .p-allergies > label:first-child { padding: 0; font-size: 17px; font-weight: 600; }
+legend { padding-top: 16px; }
+.p-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.p-choice label { position: relative; display: block; }
+.p-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.p-choice span { display: grid; place-items: center; height: 56px; border: 1px solid var(--border-strong); border-radius: 10px; font-size: 17px; font-weight: 600; }
+.p-choice input:checked + span { border-color: var(--accent-text); background: color-mix(in oklab, var(--accent-text) 11%, var(--surface)); box-shadow: inset 0 0 0 1px var(--accent-text); }
+.p-choice input:focus-visible + span { outline: 3px solid var(--accent-text); outline-offset: 2px; }
+
+.p-allergies { margin-bottom: 20px; }
+.p-allergies p { margin-top: 2px; color: var(--text-2); font-size: 14px; }
+.p-allergies textarea { display: block; width: 100%; margin-top: 10px; padding: 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; resize: vertical; }
+.p-agree { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 4px 0; }
+.p-agree input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); }
+
+.p-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 18px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: 560 16px/1.3 'Inter', system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; }
+.p-btn--main { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.p-btn--wide { width: 100%; }
+.p-btn:disabled { opacity: .5; cursor: default; }
+.p-pair { display: flex; flex-wrap: wrap; gap: 10px; }
+.p-pair .p-btn { flex: 1; white-space: nowrap; }
+.p-see { display: block; padding: 12px; color: var(--text-2); text-align: center; }
+
+.p-times { list-style: none; }
+.p-times li { display: flex; align-items: baseline; gap: 18px; padding: 9px 0; border-top: 1px solid var(--border); }
+.p-times time { width: 62px; font: 640 19px/1.4 var(--title); }
+
+.p-end { max-width: 440px; margin: 60px auto; text-align: center; }
+.p-end h1 { font-size: 32px; }
+.p-end p { margin: 14px 0 24px; color: var(--text-2); }
+.p-end .p-btn--main { margin-top: 24px; }
+
+.p-invite { background: var(--accent); color: var(--on-accent); }
+.p-invite main { display: flex; flex-direction: column; justify-content: center; max-width: 560px; }
+.p-invite :focus-visible { outline-color: var(--on-accent); }
+.p-invite h1 { margin: 6px 0 26px; font-size: clamp(48px, 19vw, 104px); font-weight: 720; line-height: .95; }
+.i-kicker { font-size: 20px; }
+.i-when { font: 620 28px/1.25 var(--title); }
+.i-place { margin-top: 20px; font-size: 18px; overflow-wrap: anywhere; }
+.i-bring { margin-top: 20px; padding-top: 20px; border-top: 1px solid color-mix(in oklab, var(--on-accent) 35%, transparent); font-size: 18px; overflow-wrap: anywhere; }
+.p-invite .p-pair { margin-top: 28px; }
+.p-invite .p-btn { border-color: transparent; background: var(--on-accent); color: var(--accent); }
+.p-invite footer a { color: inherit; }
+
+@media (min-width: 768px) {
+    h1 { font-size: 42px; }
+    main { padding-top: 28px; }
+    .p-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 48px; align-items: start; }
+    .p-cols > div + div { margin-top: 0; }
+    .p-card { margin: 0; padding: 22px; }
+}

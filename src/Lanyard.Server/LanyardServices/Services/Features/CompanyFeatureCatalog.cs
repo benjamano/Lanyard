@@ -35,6 +35,9 @@ public static class CompanyFeatureCatalog
             "Opening, closing and other checklists staff tick off on their phone or the clock-in terminal, with today's and past results for managers. Needs shift management."),
         new(CompanyFeature.PhoneResults, "Phone results",
             "A code on the Arena screen after each laser game, which opens that game's scores on a phone. Needs the location's privacy check first.",
+            InAllOn: false),
+        new(CompanyFeature.PartyPages, "Party pages",
+            "A private page where the parent confirms numbers and allergies, and an invitation for their guests. Needs Parties.",
             InAllOn: false)
     ];
 
