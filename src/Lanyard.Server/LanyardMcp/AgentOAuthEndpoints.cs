@@ -80,10 +80,8 @@ public static class AgentOAuthEndpoints
         open.MapPost(RevokePath, RevokeAsync);
         open.MapPost(RegisterPath, RegisterAsync);
 
-        // Signed in with Lanyard's own cookie like any page: a key or an app's token can't get here.
-        endpoints.MapPost(ConsentPath, ConsentAsync)
-            .RequireAuthorization(new AuthorizeAttribute { Roles = AgentAccess.Roles })
-            .RequireRateLimiting(McpServiceCollectionExtensions.OAuthRateLimitPolicy);
+        // Checks who it is itself: being sent to sign in from here would lose what the app asked for.
+        open.MapPost(ConsentPath, ConsentAsync);
     }
 
     private static IResult ResourceMetadata(HttpRequest request) => Fresh(request.HttpContext, new
@@ -124,7 +122,22 @@ public static class AgentOAuthEndpoints
         HttpContext context, IAntiforgery antiforgery, IAgentConnectionService connections, ITwoFactorPolicyService twoFactor,
         SignInManager<UserProfile> signIn, AuthenticationStateProvider authenticationState)
     {
-        if (!TryReadForm(await ReadFormAsync(context), out Func<string, string?>? value) || !await antiforgery.IsRequestValidAsync(context))
+        if (!TryReadForm(await ReadFormAsync(context), out Func<string, string?>? value))
+        {
+            return Results.StatusCode(StatusCodes.Status400BadRequest);
+        }
+
+        AgentAuthorizeRequest request = ReadRequest(value);
+        IResult askAgain = Results.LocalRedirect(QueryHelpers.AddQueryString(AuthorizePath, WriteRequest(request)));
+
+        // Lanyard's own cookie, like any page: a key or an app's token isn't looked at here. Signed out
+        // since the page opened, or no longer allowed: the page asks them to sign in, or says so.
+        if (!AgentAccess.Roles.Split(',').Any(context.User.IsInRole))
+        {
+            return askAgain;
+        }
+
+        if (!await antiforgery.IsRequestValidAsync(context))
         {
             return Results.StatusCode(StatusCodes.Status400BadRequest);
         }
@@ -132,9 +145,7 @@ public static class AgentOAuthEndpoints
         // Services ask this who is calling (see AgentAuthenticationHandler).
         ((IHostEnvironmentAuthenticationStateProvider)authenticationState).SetAuthenticationState(Task.FromResult(new AuthenticationState(context.User)));
 
-        AgentAuthorizeRequest request = ReadRequest(value);
         string resource = Resource(context.Request);
-        IResult askAgain = Results.LocalRedirect(QueryHelpers.AddQueryString(AuthorizePath, WriteRequest(request)));
 
         // A session is only checked against the account every half hour. That's too long here: a
         // connection made just after a password change would outlive it.
@@ -159,7 +170,7 @@ public static class AgentOAuthEndpoints
         // Read only unless the other choice was clearly made.
         Result<string> code = await connections.ApproveAsync(request, resource, value("access") != AgentAccess.WriteScope, context.RequestAborted);
 
-        return code.IsSuccess ? BackToApp(context, request, "code", code.Data!) : askAgain;
+        return code.IsSuccess ? BackToApp(context, request, "code", code.Data!) : BackToApp(context, request, "error", AgentOAuthErrors.ServerError);
     }
 
     // Only for a request CheckRequestAsync has passed: it's what makes the address safe to go to.

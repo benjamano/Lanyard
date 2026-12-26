@@ -28,7 +28,7 @@ public class AgentConnectionService(
 
     // How long a used refresh token is still recognised as stolen rather than merely unknown.
     private static readonly TimeSpan KeepUsedFor = TimeSpan.FromDays(30);
-    private static readonly TimeSpan KeepUnusedRegistrationsFor = TimeSpan.FromDays(1);
+    private static readonly TimeSpan KeepUnusedRegistrationsFor = TimeSpan.FromDays(90);
 
     public async Task<Result<AgentConnectPrompt>> CheckRequestAsync(AgentAuthorizeRequest request, string resource, CancellationToken cancellationToken = default)
     {
@@ -156,12 +156,15 @@ public class AgentConnectionService(
     {
         try
         {
-            if (redirectUris is null || redirectUris.Count is 0 or > MaxRedirectUris || !redirectUris.All(AgentRedirectUri.IsAllowed))
+            // An app may also give addresses of its own kind (cursor://...) that Lanyard won't send a code
+            // to. It's told which ones it can use.
+            List<string> allowed = [.. (redirectUris ?? []).Where(AgentRedirectUri.IsAllowed)];
+
+            if (allowed.Count is 0 or > MaxRedirectUris)
             {
                 return Result<RegisteredAgentClient>.Fail(AgentOAuthErrors.InvalidRedirectUri);
             }
 
-            string cleaned = AgentClientResolver.CleanName(name);
             DateTime now = timeProvider.GetUtcNow().UtcDateTime;
 
             await using ApplicationDbContext ctx = await systemFactory.CreateDbContextAsync(cancellationToken);
@@ -169,8 +172,8 @@ public class AgentConnectionService(
             AgentOAuthClient client = new()
             {
                 Id = Guid.NewGuid(),
-                Name = cleaned.Length > 0 ? cleaned : new Uri(redirectUris[0]).Host,
-                RedirectUris = [.. redirectUris],
+                Name = AgentClientResolver.CleanName(name, new Uri(allowed[0]).Host),
+                RedirectUris = allowed,
                 CreatedUtc = now
             };
 
@@ -180,7 +183,7 @@ public class AgentConnectionService(
             // Anyone can register, so what nobody went on to use is cleared out as new ones arrive.
             DateTime unusedSince = now - KeepUnusedRegistrationsFor;
             await TidyAsync(x => x.AgentOAuthClients
-                .TagWith("Self-registered AI apps nobody connected within a day, to delete them")
+                .TagWith("Self-registered AI apps nobody connected within 90 days, to delete them")
                 .TagWithCallSite()
                 .Where(c => c.UsedUtc == null && c.CreatedUtc < unusedSince)
                 .OrderBy(c => c.CreatedUtc)

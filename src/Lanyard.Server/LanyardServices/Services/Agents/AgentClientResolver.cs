@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using Lanyard.Application.Services.Demo;
+using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
-using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -113,14 +115,37 @@ public class AgentClientResolver(
 
     // A name to show a person: one line, no invisible or direction-changing characters that could make
     // it read as something else.
-    public static string CleanName(string? name)
+    // What the app calls itself or, if that's nothing usable, the website it's at.
+    public static string CleanName(string? name, string website)
     {
-        string cleaned = new([.. (name ?? string.Empty).Where(x => !char.IsControl(x)
-            && char.GetUnicodeCategory(x) is not (System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator
-                or System.Globalization.UnicodeCategory.ParagraphSeparator or System.Globalization.UnicodeCategory.PrivateUse))]);
-        cleaned = cleaned.Trim();
+        string cleaned = CleanName(name);
 
-        return cleaned.Length > AgentAccessKey.MaxNameLength ? cleaned[..AgentAccessKey.MaxNameLength].TrimEnd() : cleaned;
+        return cleaned.Length > 0 ? cleaned : CleanName(website);
+    }
+
+    // By whole characters rather than chars, so an emoji at the limit isn't cut in half: Postgres won't
+    // store half of one.
+    private static string CleanName(string? name)
+    {
+        StringBuilder cleaned = new();
+
+        foreach (Rune x in (name ?? string.Empty).Trim().EnumerateRunes())
+        {
+            if (Rune.GetUnicodeCategory(x) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator
+                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.PrivateUse)
+            {
+                continue;
+            }
+
+            if (cleaned.Length + x.Utf16SequenceLength > AgentAccessKey.MaxNameLength)
+            {
+                break;
+            }
+
+            cleaned.Append(x.ToString());
+        }
+
+        return cleaned.ToString().Trim();
     }
 
     private static bool TryParseClientAddress(string clientId, string ownHost, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Uri? address)
@@ -167,9 +192,7 @@ public class AgentClientResolver(
             throw new JsonException("it has no redirect_uris");
         }
 
-        string name = CleanName(Text(root, "client_name"));
-
-        return new AgentClientInfo(name.Length > 0 ? name : address.Host, redirectUris, null);
+        return new AgentClientInfo(CleanName(Text(root, "client_name"), address.Host), redirectUris, null);
     }
 
     private static string? Text(JsonElement root, string name) =>

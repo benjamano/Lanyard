@@ -114,8 +114,19 @@ public class AgentClientResolverTests
     }
 
     [TestMethod]
-    public void Name_CantHideOrReorderWhatItSays() =>
-        Assert.AreEqual("Claude live", AgentClientResolver.CleanName(" Claude\u202E\u200B\n live\u0007 "));
+    public void Name_CantHideOrReorderWhatItSays()
+    {
+        Assert.AreEqual("Claude live", AgentClientResolver.CleanName(" Claude\u202E\u200B\n live\u0007 \U000E0041", "app.example"));
+        Assert.AreEqual("app.example", AgentClientResolver.CleanName("\u200B ", "app.example"));
+    }
+
+    // Postgres refuses a longer name, or half an emoji.
+    [TestMethod]
+    public void Name_IsCutToWhatCanBeStored()
+    {
+        Assert.AreEqual(new string('a', 99), AgentClientResolver.CleanName(new string('a', 99) + "\U0001F600", "app.example"));
+        Assert.AreEqual(100, AgentClientResolver.CleanName(null, new string('a', 200) + ".example").Length);
+    }
 
     [TestMethod]
     [DataRow("https://a.example/cb", "https://a.example/cb", true)]

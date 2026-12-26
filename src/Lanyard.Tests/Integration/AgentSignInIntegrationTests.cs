@@ -432,6 +432,41 @@ public partial class AgentSignInIntegrationTests : AgentMcpTestBase
         await WithDbAsync(async (ctx, _) => Assert.IsFalse(await ctx.AgentAccessKeys.AnyAsync()));
     }
 
+    // Signed out in another tab: they sign in and carry on, rather than starting again from the app.
+    [TestMethod]
+    public async Task SignedOutBeforeDeciding_ComesBackToTheSameQuestion()
+    {
+        KnowApp();
+        using HttpClient browser = await SignInAsync("signinlate", "Admin");
+        (string _, Dictionary<string, string> fields) = await OpenAsync(browser, Address(Request()));
+        fields["decision"] = "connect";
+
+        HttpResponseMessage posted = await _factory.CreateClient(new() { AllowAutoRedirect = false }).PostAsync("/oauth/consent", new FormUrlEncodedContent(fields));
+
+        Assert.AreEqual(HttpStatusCode.Redirect, posted.StatusCode);
+        StringAssert.StartsWith(posted.Headers.Location!.OriginalString, "/oauth/authorize?");
+        Dictionary<string, StringValues> kept = QueryHelpers.ParseQuery(posted.Headers.Location.OriginalString.Split('?')[1]);
+        Assert.AreEqual("a b&c", kept["state"].ToString());
+        Assert.AreEqual(Challenge, kept["code_challenge"].ToString());
+        await WithDbAsync(async (ctx, _) => Assert.IsFalse(await ctx.AgentAccessKeys.AnyAsync()));
+    }
+
+    [TestMethod]
+    public async Task Registering_KeepsOnlyAddressesACodeMayGoTo()
+    {
+        HttpClient app = _factory.CreateClient();
+
+        HttpResponseMessage mixed = await app.PostAsJsonAsync("/oauth/register", new { redirect_uris = new[] { "cursor://app/callback", AppReturn } });
+        Assert.AreEqual(HttpStatusCode.Created, mixed.StatusCode);
+        JsonElement registered = await mixed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.AreEqual(AppReturn, registered.GetProperty("redirect_uris").EnumerateArray().Single().GetString());
+
+        foreach (string[] refused in new string[][] { [], ["cursor://app/callback"], ["http://app.example/callback"] })
+        {
+            Assert.AreEqual(HttpStatusCode.BadRequest, (await app.PostAsJsonAsync("/oauth/register", new { redirect_uris = refused })).StatusCode);
+        }
+    }
+
     [TestMethod]
     public async Task OnlyHashesAreStored_AndExpiredTokensAreRefused()
     {

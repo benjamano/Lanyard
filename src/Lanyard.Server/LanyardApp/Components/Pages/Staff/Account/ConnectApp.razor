@@ -1,5 +1,6 @@
 @page "/oauth/authorize"
 @attribute [Authorize(Roles = AgentAccess.Roles)]
+@attribute [ExcludeFromInteractiveRouting]
 
 @using Lanyard.App.Components.Accounts
 @using Lanyard.Application.Services.Agents
@@ -14,7 +15,7 @@
 @inject IConfiguration _configuration
 
 @* Where an AI app sends someone to connect it to Lanyard (see AgentOAuthEndpoints). A plain form, so
-   it works before the page is interactive. *@
+   the page is never interactive: starting that up would redraw it and undo the choice of access. *@
 
 <PageTitle>Connect an app</PageTitle>
 
