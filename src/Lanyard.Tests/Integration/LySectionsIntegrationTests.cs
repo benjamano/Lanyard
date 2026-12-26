@@ -1,8 +1,11 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Lanyard.App.Components.Layout;
 using Lanyard.App.Components.UI;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -65,6 +68,64 @@ public class LySectionsIntegrationTests
 
             return (await renderer.RenderComponentAsync<CascadingValue<UiPreference>>(cascade)).ToHtmlString();
         });
+    }
+
+    // A page that doesn't bind Value and draws itself again, as one does whenever somebody types in a box.
+    private sealed class Page : ComponentBase
+    {
+        public static Page Current { get; private set; } = null!;
+
+        public LySections Sections { get; private set; } = null!;
+
+        protected override void OnInitialized() => Current = this;
+
+        public void Draw() => StateHasChanged();
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<LySections>(0);
+            builder.AddComponentParameter(1, nameof(LySections.AriaLabel), "Party settings");
+            builder.AddComponentParameter(2, nameof(LySections.ChildContent), (RenderFragment)(b =>
+            {
+                foreach (string id in new[] { "rooms", "timings" })
+                {
+                    b.OpenComponent<LySection>(0);
+                    b.SetKey(id);
+                    b.AddComponentParameter(1, nameof(LySection.Id), id);
+                    b.AddComponentParameter(2, nameof(LySection.Label), $"Label {id}");
+                    b.AddComponentParameter(3, nameof(LySection.ChildContent), (RenderFragment)(x => x.AddContent(0, id)));
+                    b.CloseComponent();
+                }
+            }));
+            builder.AddComponentReferenceCapture(3, x => Sections = (LySections)x);
+            builder.CloseComponent();
+        }
+    }
+
+    [TestMethod]
+    public async Task TheChosenSection_StaysOpenWhenThePageIsDrawnAgain()
+    {
+        using IServiceScope scope = _factory.Services.CreateScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            HtmlRootComponent root = await renderer.RenderComponentAsync<CascadingValue<UiPreference>>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(CascadingValue<UiPreference>.Value)] = new UiPreference(true),
+                [nameof(CascadingValue<UiPreference>.ChildContent)] = (RenderFragment)(b =>
+                {
+                    b.OpenComponent<Page>(0);
+                    b.CloseComponent();
+                })
+            }));
+            await (Task)typeof(LySections).GetMethod("ChooseAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Page.Current.Sections, ["timings"])!;
+            Page.Current.Draw();
+
+            return root.ToHtmlString();
+        });
+
+        CollectionAssert.AreEqual(new[] { "timings" }, Shown(html));
     }
 
     private static string[] Listed(string html) =>

@@ -4,8 +4,10 @@
 
 @using Lanyard.App.Components.Parties
 @using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
 
 @inject IPartySettingsService _partySettingsService
+@inject IPartyPageService _partyPageService
 
 <PageTitle>Party settings</PageTitle>
 
@@ -41,6 +43,23 @@
                         <div><LyButton Variant="LyVariant.Primary" Loading="@isBusy" OnClick="@SaveTimingsAsync">Save timings</LyButton></div>
                     </div>
                 </LySection>
+                @if (hasPartyPages)
+                {
+                    <LySection Id="parent-page" Label="Parent page">
+                        <div class="ps-section">
+                            <h2>Parent page</h2>
+                            <LySelect TItem="int" Label="Last changes" Items="@ChangeDays" OptionText="@ChangesText" OptionValue="@(x => x.ToString())"
+                                      SelectedValue="@settings.ParentChangesDaysBefore.ToString()" SelectedValueChanged="@(v => settings.ParentChangesDaysBefore = Minutes(v) ?? 2)" />
+                            <LyTextField Label="Phone number" Type="tel" maxlength="30" Value="@settings.VenuePhone" ValueChanged="@(v => settings.VenuePhone = v)" />
+                            <LyTextField Label="Address" maxlength="300" Value="@settings.VenueAddress" ValueChanged="@(v => settings.VenueAddress = v)" />
+                            <LyTextField Label="What to bring" maxlength="300" Value="@settings.WhatToBring" ValueChanged="@(v => settings.WhatToBring = v)" />
+                            <div class="ps-actions">
+                                <LyButton Variant="LyVariant.Primary" Loading="@isBusy" OnClick="@SavePageSettingsAsync">Save</LyButton>
+                                <LyButton Icon="external-link" Href="@($"/manage/parties/parent-page-preview?location={location}")" target="_blank">Preview</LyButton>
+                            </div>
+                        </div>
+                    </LySection>
+                }
                 <LySection Id="staffing" Label="Party staffing">
                     <PartyStaffingSection Scope="@scope" LocationId="@location" CompanyId="@locationOptions.First(l => l.Id == location).CompanyId" />
                 </LySection>
@@ -248,6 +267,47 @@ else
         speakNamesAloud = speech.IsSuccess ? speech.Data : null;
     }
 
+    private bool hasPartyPages;
+
+    private static IEnumerable<int> ChangeDays => Enumerable.Range(0, PartyPageRules.MaxDaysBefore + 1);
+
+    private static string ChangesText(int days) => days switch
+    {
+        0 => "When the party starts",
+        1 => "18:00, 1 day before",
+        _ => $"18:00, {days} days before"
+    };
+
+    private async Task SavePageSettingsAsync()
+    {
+        if (scope is null || settings is null || locationId is not int location || isBusy)
+        {
+            return;
+        }
+
+        isBusy = true;
+
+        try
+        {
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+            Result<PartyPageSettings> result = await _partySettingsService.SavePageSettingsAsync(scope, location,
+                new PartyPageSettings(settings.ParentChangesDaysBefore, settings.VenuePhone, settings.VenueAddress, settings.WhatToBring), actingUser.Data ?? string.Empty);
+
+            if (result.IsSuccess)
+            {
+                _toastService.ShowSuccess("Parent page saved.");
+            }
+            else
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save the parent page.");
+            }
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
     private bool? speakNamesAloud;
     private bool isSavingSpeech;
 
@@ -386,6 +446,7 @@ else
             return;
         }
 
+        hasPartyPages = await _partyPageService.IsOnAsync(location);
         Result<PartyLocationSettings> result = await _partySettingsService.GetSettingsAsync(scope, location);
 
         if (!result.IsSuccess || result.Data is null)
@@ -454,6 +515,9 @@ else
                 return;
             }
 
+            // Keeps anything typed under Parent page that hasn't been saved yet.
+            (result.Data.ParentChangesDaysBefore, result.Data.VenuePhone, result.Data.VenueAddress, result.Data.WhatToBring) =
+                (settings.ParentChangesDaysBefore, settings.VenuePhone, settings.VenueAddress, settings.WhatToBring);
             settings = result.Data;
             _toastService.ShowSuccess("Timings saved.");
         }

@@ -44,5 +44,10 @@ public enum CompanyFeature
     // Laser tag results on players' phones: the QR code on the Arena screen and the page it opens.
     // Players are mostly children, so a location's privacy check comes before switching it on. The
     // seeders and the "All on" button leave it off for that reason.
-    PhoneResults = 12
+    PhoneResults = 12,
+
+    // A party's parent page and guest invitation, opened from a private link. They show a child's
+    // first name and collect allergies, so they're only ever switched on by themselves. Also needs
+    // Parties.
+    PartyPages = 13
 }

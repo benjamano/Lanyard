@@ -42,11 +42,16 @@ public sealed class PartyDraft
     public static readonly TimeOnly DefaultStart = new(11, 0);
 
     private readonly PartyBooking? _saved;
+
+    // When the booking was last changed as this form knows it, so a save can tell that the parent has
+    // answered since.
+    private DateTime? _asOf;
     private string _clean;
 
     private PartyDraft(PartyBooking? saved)
     {
         _saved = saved;
+        _asOf = saved?.UpdateDate;
         _clean = string.Empty;
     }
 
@@ -298,6 +303,12 @@ public sealed class PartyDraft
         Take(PartyPart.Price, () => (draft.Price, draft.Deposit, draft.PaymentNotes) = (Price, Deposit, PaymentNotes));
         Take(PartyPart.Notes, () => draft.Notes = Notes);
 
+        // These are what a parent can answer on their page.
+        if ((parts & (PartyPart.Guests | PartyPart.Allergies)) != PartyPart.None)
+        {
+            draft._asOf = _asOf;
+        }
+
         return draft;
     }
 
@@ -331,7 +342,8 @@ public sealed class PartyDraft
             Notes = Notes,
             TotalPrice = Price,
             DepositAmount = Deposit,
-            PaymentNotes = PaymentNotes
+            PaymentNotes = PaymentNotes,
+            UpdateDate = _asOf
         };
     }
 
