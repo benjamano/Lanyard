@@ -15,14 +15,12 @@ namespace Lanyard.Application.Services;
 /// </remarks>
 public interface IAutomationEngineService
 {
-    bool IsEnabled { get; }
-
     event Action<Guid, bool>? OnRuleEnabledChanged;
 
     /// <summary>Raised after a rule's trigger fired and its actions ran. Never for a test run.</summary>
     event Action<Guid, DateTime, bool>? OnRuleExecuted;
 
-    void SetEnabled(bool enabled);
+    /// <summary>Call after saving a rule, a company's automation switch or opening hours, so the engine rereads them.</summary>
     void InvalidateRuleCache();
     void NotifyRuleEnabledChanged(Guid ruleId, bool isEnabled);
     /// <param name="tag">Set for a packet replay with automation on: what fires is logged as a test run.</param>
@@ -33,7 +31,7 @@ public interface IAutomationEngineService
 
     /// <summary>
     /// Runs an enabled rule's actions once, now, against its trigger kiosk, and logs the run as a
-    /// test. Works while the engine switch is off. Doesn't affect when the rule next fires for real,
+    /// test. Works while the company's automation switch is off. Doesn't affect when the rule next fires for real,
     /// raise Operations alerts or change the dashboard widget's last run.
     /// </summary>
     Task<Result<AutomationTestRunResult>> TestRunRuleAsync(AutomationTestRunRequest request, CancellationToken ct = default);

@@ -47,9 +47,7 @@ public class AutomationEngineServiceTests
             new LaserGameStatusStore(), new Lanyard.Tests.Services.OperationsAlerts.RecordingOperationsAlertWriter(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance, new Lanyard.Tests.Services.Automation.NoPartiesSchedule());
     }
 
-    // The engine reads its enabled flag from AppSettings on the first ProcessTransitionAsync and
-    // overwrites whatever SetEnabled() left behind, so tests have to seed the row rather than call
-    // SetEnabled.
+    // The engine only loads rules of companies whose automation switch is on, so tests seed that row.
     private static async Task SeedEngineEnabledAsync(
         DbContextOptions<ApplicationDbContext> options, bool enabled)
     {

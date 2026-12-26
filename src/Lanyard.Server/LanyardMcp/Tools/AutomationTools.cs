@@ -155,7 +155,7 @@ public class AutomationTools(IAutomationRuleService rules, IAutomationLogService
     }
 
     [McpServerTool(Name = "lanyard_automation_set_all_enabled", Title = "Switch automation on or off", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Switches the whole automation engine on or off. Off stops every rule from running, at every location, until it's switched back on.")]
+    [Description("Switches all of the company's automation on or off. Off stops every one of its rules from running, at every location, until it's switched back on.")]
     public async Task<AutomationDone> SetEngineAsync(bool enabled)
     {
         AgentCaller.Unwrap(await rules.SetEngineEnabledAsync(enabled));

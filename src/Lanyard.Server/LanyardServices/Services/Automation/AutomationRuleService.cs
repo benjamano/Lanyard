@@ -21,7 +21,7 @@ public class AutomationRuleService(
     ICurrentUserAccessor? currentUser = null,
     IAudioClipPlaybackService? clipPlayback = null) : IAutomationRuleService
 {
-    private const string EngineEnabledKey = "AutomationEngine.Enabled";
+    private const string EngineEnabledKey = AutomationEngineService.EnabledSettingKey;
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IAutomationEngineService _engineService = engineService;
@@ -624,7 +624,7 @@ public class AutomationRuleService(
 
             setting.Value = isEnabled ? "true" : "false";
             await ctx.SaveChangesAsync();
-            _engineService.SetEnabled(isEnabled);
+            _engineService.InvalidateRuleCache();
 
             return Result<bool>.Ok(isEnabled);
         }

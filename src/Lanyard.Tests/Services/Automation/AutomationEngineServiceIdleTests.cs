@@ -43,8 +43,7 @@ public class AutomationEngineServiceIdleTests
             GetFactory(options), executors, new LaserGameStatusStore(), new Lanyard.Tests.Services.OperationsAlerts.RecordingOperationsAlertWriter(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance, new Lanyard.Tests.Services.Automation.NoPartiesSchedule());
     }
 
-    // The engine reads its enabled flag from AppSettings on first use and overwrites whatever
-    // SetEnabled() left behind, so tests seed the row instead.
+    // The engine only loads rules of companies whose automation switch is on, so tests seed that row.
     private static async Task SeedEngineEnabledAsync(DbContextOptions<ApplicationDbContext> options, bool enabled)
     {
         await using ApplicationDbContext ctx = new(options);
@@ -429,10 +428,12 @@ public class AutomationEngineServiceIdleTests
     }
 
     [TestMethod]
-    public async Task EnabledFlag_FailedFirstRead_IsRetriedOnTheNextEvaluation()
+    public async Task RuleCache_FailedFirstRead_IsRetriedOnTheNextEvaluation()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         await SeedEngineEnabledAsync(options, enabled: true);
+        Guid clientId = Guid.NewGuid();
+        await SeedIdleRuleAsync(options, clientId, 30);
 
         // First context creation fails (Postgres not ready yet during a redeploy), later ones work.
         int calls = 0;
@@ -442,25 +443,16 @@ public class AutomationEngineServiceIdleTests
                 ? Task.FromException<ApplicationDbContext>(new InvalidOperationException("database unavailable"))
                 : Task.FromResult(new ApplicationDbContext(options)));
 
-        AutomationEngineService engine = new(factoryMock.Object, [], new LaserGameStatusStore(), new Lanyard.Tests.Services.OperationsAlerts.RecordingOperationsAlertWriter(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance, new Lanyard.Tests.Services.Automation.NoPartiesSchedule());
+        RecordingActionExecutor executor = new();
+        AutomationEngineService engine = new(factoryMock.Object, [executor], new LaserGameStatusStore(), new Lanyard.Tests.Services.OperationsAlerts.RecordingOperationsAlertWriter(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance, new Lanyard.Tests.Services.Automation.NoPartiesSchedule());
+        engine.EnqueueTransition(clientId, GameStatus.NotStarted);
+        DateTime due = DateTime.UtcNow.AddMinutes(31);
 
-        await engine.ProcessIdleRulesAsync(DateTime.UtcNow, CancellationToken.None);
-        Assert.IsFalse(engine.IsEnabled, "A failed read leaves the engine disabled for that evaluation.");
+        // The hosted service logs this and carries on to the next tick.
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => engine.ProcessIdleRulesAsync(due, CancellationToken.None));
+        Assert.HasCount(0, executor.ExecutedActionIds);
 
-        await engine.ProcessIdleRulesAsync(DateTime.UtcNow, CancellationToken.None);
-        Assert.IsTrue(engine.IsEnabled, "The next evaluation must retry the read instead of staying disabled until restart.");
-    }
-
-    [TestMethod]
-    public async Task EnabledFlag_ConcurrentFirstUse_ReadsTheSettingAndEnables()
-    {
-        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
-        await SeedEngineEnabledAsync(options, enabled: true);
-
-        AutomationEngineService engine = GetEngine(options);
-
-        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => engine.ProcessIdleRulesAsync(DateTime.UtcNow, CancellationToken.None)));
-
-        Assert.IsTrue(engine.IsEnabled);
+        await engine.ProcessIdleRulesAsync(due, CancellationToken.None);
+        Assert.HasCount(1, executor.ExecutedActionIds, "The next evaluation must read the rules again instead of staying off until a restart.");
     }
 }

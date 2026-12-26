@@ -25,6 +25,9 @@ public class AutomationEngineService(
     ILogger<AutomationEngineService> logger,
     IPartyScheduleProvider partySchedule) : IAutomationEngineService
 {
+    /// <summary>The company setting behind the Automation page's main switch. "true" is on; anything else, or no row, is off.</summary>
+    internal const string EnabledSettingKey = "AutomationEngine.Enabled";
+
     private readonly ISystemDbContextFactory _contextFactory = contextFactory;
     private readonly IEnumerable<IActionExecutor> _actionExecutors = actionExecutors;
     private readonly ILaserGameStatusStore _laserGameStatusStore = laserGameStatusStore;
@@ -113,7 +116,6 @@ public class AutomationEngineService(
     // Rules being test-run right now, so a double click can't run the same actions twice at once.
     private readonly ConcurrentDictionary<Guid, byte> _testRunsInProgress = new();
 
-    private volatile bool _isEnabled = false;
     // Every save bumps _ruleCacheVersion; a reload records the version it started from. A save that
     // lands while a reload is still reading the old rules leaves the two different, so the cache
     // stays dirty and the next caller reloads again. A bool cleared at the end of the reload would
@@ -121,6 +123,10 @@ public class AutomationEngineService(
     private long _ruleCacheVersion = 1;
     private long _loadedRuleCacheVersion;
     private bool IsRuleCacheDirty => Interlocked.Read(ref _ruleCacheVersion) != Interlocked.Read(ref _loadedRuleCacheVersion);
+
+    // Enabled rules of the companies whose automation switch is on. One engine serves every company,
+    // so the switch is applied here, per rule: a company that switches automation off just has no
+    // rules in the cache. Switching it is a save like any other, and goes through InvalidateRuleCache.
     private List<AutomationRule> _ruleCache = [];
 
     // Kiosks named by ClientGameStatus conditions, loaded with the rule cache. Includes each one's
@@ -131,22 +137,12 @@ public class AutomationEngineService(
     // with the rule cache; LocationOpeningHoursService invalidates it when hours are saved.
     private Dictionary<int, AutomationLocationInfo> _conditionLocations = [];
     private readonly SemaphoreSlim _ruleCacheLock = new(1, 1);
-    // The one-time read of the enabled flag, shared by every caller. Cleared again if the read
-    // fails so a transient DB error at startup is retried on the next tick instead of leaving
-    // the engine disabled until the process restarts.
-    private Task<bool>? _initTask;
 
     public ChannelReader<GameStatusTransitionEvent> Reader => _transitionChannel.Reader;
     public ChannelReader<GameDataEvent> GameDataReader => _gameDataChannel.Reader;
-    public bool IsEnabled => _isEnabled;
 
     public event Action<Guid, bool>? OnRuleEnabledChanged;
     public event Action<Guid, DateTime, bool>? OnRuleExecuted;
-
-    public void SetEnabled(bool enabled)
-    {
-        _isEnabled = enabled;
-    }
 
     public void InvalidateRuleCache()
     {
@@ -225,29 +221,6 @@ public class AutomationEngineService(
         }
     }
 
-    /// <returns>True when the setting was read; false when the read failed and should be retried.</returns>
-    private async Task<bool> InitializeEnabledAsync(CancellationToken ct)
-    {
-        try
-        {
-            await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync(ct);
-            AppSetting? setting = await ctx.AppSettings
-                .AsNoTracking()
-                .TagWith("The automation engine on/off setting")
-                .TagWithCallSite()
-                .FirstOrDefaultAsync(s => s.Key == "AutomationEngine.Enabled", ct);
-            _isEnabled = setting?.Value == "true";
-            _logger.LogInformation("AutomationEngine initialized - enabled: {IsEnabled}", _isEnabled);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to read AutomationEngine.Enabled setting; treating the engine as disabled and retrying on the next evaluation");
-            _isEnabled = false;
-            return false;
-        }
-    }
-
     private async Task ReloadRuleCacheAsync(CancellationToken ct)
     {
         await _ruleCacheLock.WaitAsync(ct);
@@ -259,11 +232,12 @@ public class AutomationEngineService(
             long loadingVersion = Interlocked.Read(ref _ruleCacheVersion);
             await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync(ct);
             List<AutomationRule> rules = await ctx.AutomationRules
-                .Where(r => r.IsActive && r.IsEnabled)
+                .Where(r => r.IsActive && r.IsEnabled
+                    && ctx.AppSettings.Any(s => s.CompanyId == r.CompanyId && s.Key == EnabledSettingKey && s.Value == "true"))
                 .Include(r => r.Actions.Where(a => a.IsActive))
                 .Include(r => r.Conditions.Where(c => c.IsActive))
                 .AsNoTracking()
-                .TagWith("Enabled automation rules with actions and conditions, for the rule cache")
+                .TagWith("Enabled rules of companies with automation on, with actions and conditions, for the rule cache")
                 .TagWithCallSite()
                 .ToListAsync(ct);
 
@@ -337,29 +311,8 @@ public class AutomationEngineService(
         return (conditionClients, conditionLocations);
     }
 
-    private async Task EnsureEnabledInitializedAsync(CancellationToken ct)
-    {
-        // The three hosted services can arrive here together on startup. They all await the
-        // same cached task (a lost race at most issues one extra read, which is harmless), and
-        // no thread blocks on the DB call. The shared read isn't tied to any one caller's token.
-        Task<bool> initTask = LazyInitializer.EnsureInitialized(ref _initTask, () => InitializeEnabledAsync(CancellationToken.None));
-
-        if (!await initTask.WaitAsync(ct))
-        {
-            Interlocked.CompareExchange(ref _initTask, null, initTask);
-        }
-    }
-
     public async Task ProcessTransitionAsync(GameStatusTransitionEvent ev, CancellationToken ct)
     {
-        await EnsureEnabledInitializedAsync(ct);
-
-        if (!_isEnabled)
-        {
-            _logger.LogDebug("AutomationEngine is disabled - skipping transition for client {ClientId}", ev.ClientId);
-            return;
-        }
-
         // Reload rule cache if dirty
         if (IsRuleCacheDirty)
         {
@@ -426,13 +379,6 @@ public class AutomationEngineService(
         _gameDataPending.TryRemove(ev.ClientId, out _);
 
         if (!_latestGameData.TryGetValue(ev.ClientId, out GameSnapshot? snapshot))
-        {
-            return;
-        }
-
-        await EnsureEnabledInitializedAsync(ct);
-
-        if (!_isEnabled)
         {
             return;
         }
@@ -532,13 +478,6 @@ public class AutomationEngineService(
     /// </remarks>
     public async Task ProcessIdleRulesAsync(DateTime nowUtc, CancellationToken ct)
     {
-        await EnsureEnabledInitializedAsync(ct);
-
-        if (!_isEnabled)
-        {
-            return;
-        }
-
         if (IsRuleCacheDirty)
         {
             await ReloadRuleCacheAsync(ct);
@@ -644,13 +583,6 @@ public class AutomationEngineService(
     /// </remarks>
     public async Task ProcessScheduledRulesAsync(DateTime nowLocal, CancellationToken ct)
     {
-        await EnsureEnabledInitializedAsync(ct);
-
-        if (!_isEnabled)
-        {
-            return;
-        }
-
         if (IsRuleCacheDirty)
         {
             await ReloadRuleCacheAsync(ct);
@@ -793,13 +725,6 @@ public class AutomationEngineService(
     /// </remarks>
     public async Task ProcessPartyRulesAsync(DateTime nowUtc, CancellationToken ct)
     {
-        await EnsureEnabledInitializedAsync(ct);
-
-        if (!_isEnabled)
-        {
-            return;
-        }
-
         if (IsRuleCacheDirty)
         {
             await ReloadRuleCacheAsync(ct);
