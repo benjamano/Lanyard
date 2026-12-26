@@ -137,7 +137,7 @@ public class ArenaScreenService(
 
     private async Task<IReadOnlyList<ArenaUpcoming>> GetUpcomingAsync(int companyId, int locationId, DateTime nowUtc)
     {
-        Result<WhatsOnDay> day = await whatsOnService.GetDashboardDayAsync(companyId, locationId, RotaTime.LocalDate(nowUtc));
+        Result<WhatsOnDay> day = await whatsOnService.GetDashboardDayAsync(viewer: null, companyId, locationId, RotaTime.LocalDate(nowUtc));
 
         return [.. (day.Data?.Items ?? [])
             .Where(x => !x.IsCancelled && !x.IsProvisional && x.StartUtc > nowUtc)

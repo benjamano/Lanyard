@@ -84,6 +84,31 @@ internal sealed class DesktopScreenshot : IDisposable
         return (double)matching / looked;
     }
 
+    // How much of this picture isn't the same as another one, from 0 to 1. Looks at every pixel, as a
+    // changed word on a big screen is a very small part of it.
+    public double ShareDifferentFrom(DesktopScreenshot other)
+    {
+        if (Width != other.Width || Height != other.Height)
+        {
+            return 1;
+        }
+
+        int different = 0;
+
+        for (int y = 0; y < Height; y++)
+        {
+            for (int x = 0; x < Width; x++)
+            {
+                if (!IsClose(_bitmap.GetPixel(x, y), other._bitmap.GetPixel(x, y)))
+                {
+                    different++;
+                }
+            }
+        }
+
+        return (double)different / (Width * Height);
+    }
+
     public void SavePng(string path)
     {
         using SKData data = _bitmap.Encode(SKEncodedImageFormat.Png, 100);

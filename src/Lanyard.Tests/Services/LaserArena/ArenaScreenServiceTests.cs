@@ -46,7 +46,7 @@ public class ArenaScreenServiceTests
             new(DayOfWeek.Saturday, new TimeOnly(9, 0), new TimeOnly(12, 0)),
             new(DayOfWeek.Saturday, new TimeOnly(13, 30), new TimeOnly(18, 0))
         ]));
-        _whatsOn.Setup(x => x.GetDashboardDayAsync(CompanyId, 7, It.IsAny<DateOnly>())).ReturnsAsync((int _, int _, DateOnly day) => Result<WhatsOnDay>.Ok(new WhatsOnDay(day, [], [], WhatsOnTotals.Empty)));
+        _whatsOn.Setup(x => x.GetDashboardDayAsync(null, CompanyId, 7, It.IsAny<DateOnly>())).ReturnsAsync((LocationScope? _, int _, int _, DateOnly day) => Result<WhatsOnDay>.Ok(new WhatsOnDay(day, [], [], WhatsOnTotals.Empty)));
     }
 
     private void SetHallOfFame(params HallOfFameEntryDTO[] entries)
@@ -56,8 +56,8 @@ public class ArenaScreenServiceTests
     }
 
     private void SetParties(params PartyBooking[] parties) =>
-        _whatsOn.Setup(x => x.GetDashboardDayAsync(CompanyId, 7, new DateOnly(2026, 3, 14))).ReturnsAsync(Result<WhatsOnDay>.Ok(
-            new WhatsOnDay(new DateOnly(2026, 3, 14), [.. parties.Select(PartyWhatsOnSource.ToItem)], [], WhatsOnTotals.Empty)));
+        _whatsOn.Setup(x => x.GetDashboardDayAsync(null, CompanyId, 7, new DateOnly(2026, 3, 14))).ReturnsAsync(Result<WhatsOnDay>.Ok(
+            PublicWhatsOn.For(new WhatsOnDay(new DateOnly(2026, 3, 14), [.. parties.Select(PartyWhatsOnSource.ToItem)], [], WhatsOnTotals.Empty))));
 
     private async Task<ArenaIdleData> LoadAsync(DateTime? now = null, bool showParties = true)
     {
