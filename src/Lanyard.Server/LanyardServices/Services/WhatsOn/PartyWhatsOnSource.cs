@@ -64,8 +64,6 @@ public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompa
                 ? string.IsNullOrWhiteSpace(party.ContactName) ? "Private hire" : party.ContactName
                 : string.IsNullOrWhiteSpace(party.ChildName) ? "Party"
                 : party.ChildAgeTurning is int turning ? $"{party.ChildName}, {turning}" : party.ChildName,
-            ChildFirstName = party.IsPrivateHire ? null : PartyScreen.FirstName(party.ChildName),
-            ChildAge = party.IsPrivateHire ? null : party.ChildAgeTurning,
             Subtitle = subtitle,
             Href = $"/manage/parties/{party.Id}",
             StartUtc = party.StartUtc,

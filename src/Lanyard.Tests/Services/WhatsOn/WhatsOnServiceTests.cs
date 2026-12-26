@@ -210,7 +210,8 @@ public class WhatsOnServiceTests
 
     private static PartyBooking Booking(DateTime startUtc, string partyType) => new()
     {
-        Id = Guid.NewGuid(),
+        // Not random: a random id can happen to contain the age the tests look for.
+        Id = new Guid(startUtc.Hour, 0, 0, new byte[8]),
         CompanyId = 1,
         LocationId = 1,
         ChildName = string.Empty,
@@ -238,10 +239,13 @@ public class WhatsOnServiceTests
         }
     }
 
+    // The setting lets shows name the birthday child. It doesn't reach this card.
     [TestMethod]
-    public async Task GetDashboardDayAsync_SignedOut_NamesOff_SendsOnlyTypeTimeAndRoom()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task GetDashboardDayAsync_SignedOut_SendsOnlyTypeTimeAndRoom_WhateverTheNamesSetting(bool showNames)
     {
-        WhatsOnDay day = await LoadForAsync(_ => null, showNames: false);
+        WhatsOnDay day = await LoadForAsync(_ => null, showNames);
 
         AssertNeverSends(day, "Zebedee", "Quill", "97", "Marguerite", "Hostina", "Sesame", "Amy", "/manage/", "53");
         CollectionAssert.AreEqual(new[] { "Play + Laser", "Private hire" }, day.Items.Select(x => x.Title).ToArray());
@@ -251,16 +255,6 @@ public class WhatsOnServiceTests
         Assert.AreEqual((2, 24, 1), (day.Totals.Items, day.Totals.Children, day.StaffCount), "The day's head counts name nobody.");
         Assert.AreEqual(0, day.Totals.Unpaid);
         Assert.IsTrue(day.IsPublic);
-    }
-
-    [TestMethod]
-    public async Task GetDashboardDayAsync_SignedOut_NamesOn_AddsTheChildsFirstNameAndAgeAndNothingElse()
-    {
-        WhatsOnDay day = await LoadForAsync(_ => null, showNames: true);
-
-        AssertNeverSends(day, "Quill", "Marguerite", "Hostina", "Sesame", "Amy", "/manage/", "53");
-        CollectionAssert.AreEqual(new[] { "Zebedee, turning 97", "Private hire" }, day.Items.Select(x => x.Title).ToArray());
-        Assert.AreEqual("Play + Laser", day.Items[0].Subtitle);
     }
 
     [TestMethod]

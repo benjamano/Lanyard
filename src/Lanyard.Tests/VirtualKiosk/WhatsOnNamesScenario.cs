@@ -8,14 +8,14 @@ using SkiaSharp;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
-// Whose party it is stays off the What's on today card until the company says screens may show it.
-// The harness can't read words, so this changes who the party is for and looks for any difference at
-// all on the screen: none with names off, and some once they're allowed.
+// Whose party it is stays off the What's on today card, even with names allowed on screens. The
+// harness can't read words, so this changes who the party is for and looks for any difference at all
+// on the screen, then moves the party to another room to show a difference would have been seen.
 [TestClass]
 [TestCategory(Category)]
 public class WhatsOnNamesScenario : VirtualKioskScenario
 {
-    [TestMethod(DisplayName = "Keeps children's names off What's on today until they're allowed")]
+    [TestMethod(DisplayName = "Keeps children's names off What's on today")]
     public Task Names() => RunAsync(async () =>
     {
         KioskProcess kiosk = StartKiosk();
@@ -24,12 +24,13 @@ public class WhatsOnNamesScenario : VirtualKioskScenario
 
         await ChangeAsync(async db =>
         {
-            int companyId = await db.Locations.Where(x => x.Id == locationId).Select(x => x.CompanyId).SingleAsync();
+            Company company = await db.Companies.SingleAsync(x => x.Locations.Any(l => l.Id == locationId));
+            company.ShowPartyNamesOnScreens = true;
 
             db.Add(new PartyBooking
             {
                 Id = Guid.NewGuid(),
-                CompanyId = companyId,
+                CompanyId = company.Id,
                 LocationId = locationId,
                 ChildName = "Ava Smith",
                 ChildAgeTurning = 7,
@@ -44,7 +45,7 @@ public class WhatsOnNamesScenario : VirtualKioskScenario
         });
 
         await ShowDashboardAsync(clientId, new WhatsOnTodayWidget { LocationId = locationId, GridW = 12, GridH = 6 });
-        using DesktopScreenshot first = await SeeCardAsync("Names off: the party's time, type and room");
+        using DesktopScreenshot first = await SeeCardAsync("The party's time, type and room, with nobody named");
 
         await ChangeAsync(async db =>
         {
@@ -59,12 +60,12 @@ public class WhatsOnNamesScenario : VirtualKioskScenario
         double changed = renamed.ShareDifferentFrom(first);
         Assert.IsTrue(changed < 0.00001, $"Changing whose party it is changed {changed * 100:0.000}% of the screen, so something about them is showing.");
 
-        await ChangeAsync(async db => (await db.Companies.SingleAsync(x => x.Locations.Any(l => l.Id == locationId))).ShowPartyNamesOnScreens = true);
+        await ChangeAsync(async db => (await db.PartyBookings.SingleAsync()).Room = "Function room");
         await RestartAsync(kiosk, clientId);
-        using DesktopScreenshot named = await SeeCardAsync("Names on: the child's first name and age");
+        using DesktopScreenshot moved = await SeeCardAsync("Moved to another room, which does show");
 
-        double added = named.ShareDifferentFrom(renamed);
-        Assert.IsTrue(added > 0.0005, "Allowing names changed nothing on the screen, so the card may never have been showing.");
+        double added = moved.ShareDifferentFrom(renamed);
+        Assert.IsTrue(added > 0.00005, "Moving the party changed nothing on the screen, so the card may never have been showing.");
     });
 
     private async Task ChangeAsync(Func<ApplicationDbContext, Task> change)

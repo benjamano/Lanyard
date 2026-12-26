@@ -25,11 +25,6 @@ public record WhatsOnItem
     // "Ava, 7" / "Sam Jones", where there isn't room for the title.
     public string? ShortTitle { get; init; }
 
-    // "Ava" and 7. All a public screen may ever show of whose party it is, and only when the company
-    // allows it (see PublicWhatsOn).
-    public string? ChildFirstName { get; init; }
-    public int? ChildAge { get; init; }
-
     // "Play + Laser" / "Laser tag + Play".
     public string? Subtitle { get; init; }
 

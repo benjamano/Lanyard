@@ -13,6 +13,6 @@ public interface IWhatsOnService
     // One day for a dashboard's What's on today widget, shown to anyone who can see the dashboard,
     // including signed-out kiosk screens. Checked against the dashboard's company, not the viewer.
     // A null viewer is a screen nobody is signed in to: it gets PublicWhatsOn's cut-down day, which
-    // gives a child's first name and age only if the company lets screens show names.
+    // never says whose party it is.
     Task<Result<WhatsOnDay>> GetDashboardDayAsync(LocationScope? viewer, int companyId, int locationId, DateOnly day);
 }

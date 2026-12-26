@@ -1696,7 +1696,7 @@
   {
     "version": "1.5.3",
     "releaseDate": "2026-12-26",
-    "summary": "Party day: today's parties as they happen, and what's running late. Children's names stay off kiosk screens unless you allow them.",
+    "summary": "Party day: today's parties as they happen, and what's running late. Children's names no longer show on What's on today on kiosk screens.",
     "details": [
       "Party day is a new page for everyone working at a location with Parties switched on. It lists what happens next at each of today's parties, with anything late at the top, and one button to say it's done.",
       "It can also show the day as a timeline, with a row for each party and a line at the current time.",
@@ -1704,8 +1704,7 @@
       "Everyone sees the same thing: when one person marks a party as arrived, it changes on everybody else's screen.",
       "Party day shows names, guest numbers, rooms, food, allergies and notes, but never prices. The contact's phone number only appears while a party is late to arrive.",
       "AI agents can look up today's parties, mark what has happened and move a party later.",
-      "Fixed: the What's on today card on a kiosk screen showed children's names and ages, and who had booked a private hire. It now shows each party's time, type and room.",
-      "To show the birthday child's first name and age there, an Admin can turn on Show the birthday child's first name on screens in Party settings. Who booked never shows. Staff who are signed in see the same as before."
+      "Fixed: the What's on today card on a kiosk screen showed children's names and ages, and who had booked a private hire. It now only shows each party's time, type and room. Staff who are signed in see the same as before."
     ]
   }
 ]
