@@ -275,7 +275,7 @@ public class AgentMcpIntegrationTests : AgentMcpTestBase
 
         StringAssert.Contains(page, "Delete your account");
         Assert.AreEqual(allowed, page.Contains("id=\"ai-agents\""));
-        Assert.AreEqual(allowed, page.Contains("No keys yet"));
+        Assert.AreEqual(allowed, page.Contains("No apps or keys yet"));
     }
 
     [TestMethod]

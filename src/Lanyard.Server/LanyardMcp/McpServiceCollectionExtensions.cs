@@ -14,12 +14,22 @@ public static class McpServiceCollectionExtensions
     public const string Path = "/mcp";
     public const string EnabledSetting = "Mcp:Enabled";
     private const string RateLimitPolicy = "agent-mcp";
+    internal const string OAuthRateLimitPolicy = "agent-oauth";
 
     public static bool IsLanyardMcpEnabled(this IConfiguration configuration) => configuration.GetValue(EnabledSetting, true);
 
     public static IServiceCollection AddLanyardMcp(this IServiceCollection services)
     {
+        services.AddScoped<AgentKeyRules>();
         services.AddScoped<IAgentAccessKeyService, AgentAccessKeyService>();
+        services.AddScoped<IAgentConnectionService, AgentConnectionService>();
+        services.AddScoped<IAgentClientResolver, AgentClientResolver>();
+        services.AddHttpClient(AgentClientResolver.HttpClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(5);
+                client.MaxResponseContentBufferSize = AgentClientResolver.MaxDocumentBytes;
+            })
+            .ConfigurePrimaryHttpMessageHandler(AgentClientResolver.CreateHandler);
         services.AddScoped<AgentCaller>();
         services.AddScoped<AgentKiosks>();
 
@@ -33,13 +43,14 @@ public static class McpServiceCollectionExtensions
                 .RequireClaim(AgentAccess.KeyIdClaim));
 
         // Per address, and before the key is checked, so it also slows guessing.
-        services.Configure<RateLimiterOptions>(options => options.AddPolicy(RateLimitPolicy, context =>
-            RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 240,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0
-            })));
+        services.Configure<RateLimiterOptions>(options =>
+        {
+            options.AddPolicy(RateLimitPolicy, context => PerAddress(context, 240));
+
+            // Signing in takes a handful of requests, then one an hour. Claude's own servers do it for
+            // everyone who uses Claude, so one address can stand for several people here.
+            options.AddPolicy(OAuthRateLimitPolicy, context => PerAddress(context, 60));
+        });
 
         // Stateless: each request carries the key and runs in its own HTTP request scope, so the
         // person's roles are read afresh every time and nothing is shared between callers.
@@ -60,12 +71,29 @@ public static class McpServiceCollectionExtensions
         return services;
     }
 
+    private static RateLimitPartition<string> PerAddress(HttpContext context, int perMinute) =>
+        RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = perMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+
     // Agents need the bare status code, not the "not found" page. Goes straight after
     // UseStatusCodePages, so it covers every error on the path, including a 405 or a 429, which never
-    // get as far as the sign-in handler.
+    // get as far as the sign-in handler. Also sets the headers of the pages that sign an app in, so it
+    // must come after the site's own.
     public static void UseBareMcpStatusCodes(this IApplicationBuilder app) => app.Use((context, next) =>
     {
-        if (context.Request.Path.StartsWithSegments(Path) && context.Features.Get<IStatusCodePagesFeature>() is IStatusCodePagesFeature pages)
+        bool isConnectPage = context.Request.Path.StartsWithSegments(AgentOAuthEndpoints.AuthorizePath);
+
+        if (isConnectPage || context.Request.Path.StartsWithSegments(AgentOAuthEndpoints.ConsentPath))
+        {
+            AgentOAuthEndpoints.ProtectConnectPage(context.Response);
+        }
+
+        if ((context.Request.Path.StartsWithSegments(Path) || (context.Request.Path.StartsWithSegments(AgentOAuthEndpoints.Root) && !isConnectPage))
+            && context.Features.Get<IStatusCodePagesFeature>() is IStatusCodePagesFeature pages)
         {
             pages.Enabled = false;
         }
@@ -85,5 +113,7 @@ public static class McpServiceCollectionExtensions
 
             return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
         }).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
+
+        endpoints.MapAgentOAuth();
     }
 }

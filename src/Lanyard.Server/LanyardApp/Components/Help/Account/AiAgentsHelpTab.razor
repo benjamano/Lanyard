@@ -1,6 +1,6 @@
 <HelpTab>
     <FluentText>
-        An AI agent, such as Claude Code, can work in Lanyard as you. Say what you want in your own words, for example
+        An AI agent, such as Claude, can work in Lanyard as you. Say what you want in your own words, for example
         "add Ava's party on Saturday at 2pm", and it does it here. It never takes or refunds money.
     </FluentText>
 
@@ -15,7 +15,7 @@
         </ul>
         <HelpNote Intent="MessageBarIntent.Warning">
             Playing a show, changing the lights or restarting a kiosk happens in the venue straight away. If the agent should
-            only look, give it a <strong>Read only</strong> key.
+            only look, choose <strong>Read only</strong> when you connect it.
         </HelpNote>
     </HelpSection>
 
@@ -27,7 +27,25 @@
         </FluentText>
     </HelpSection>
 
-    <HelpSection Title="Connecting Claude Code">
+    <HelpSection Title="Connecting Claude on the web">
+        <ol>
+            <li>On your <a href="/account/manage">account page</a>, find <strong>AI agents</strong> and select <strong>Copy</strong>
+                beside <strong>Address for connecting apps</strong>.</li>
+            <li>In a browser, open <strong>claude.ai/customize/connectors</strong>, select <strong>Add</strong>, then
+                <strong>Add custom connector</strong>. On a Team or Enterprise plan, an Owner does this once in
+                <strong>Organization settings</strong>, <strong>Connectors</strong>.</li>
+            <li>Paste the address, continue, and add the connector. If it asks for a sign-in method, choose <strong>OAuth</strong>.</li>
+            <li>Select <strong>Connect</strong>. Lanyard opens: sign in, at the location Claude should work at.</li>
+            <li>Check what the page says is asking, choose <strong>Read only</strong> or <strong>Can make changes</strong>,
+                then select <strong>Connect</strong>.</li>
+            <li>In a chat, turn the connector on from the <strong>+</strong> menu, under <strong>Connectors</strong>.</li>
+        </ol>
+        <HelpNote Intent="MessageBarIntent.Warning">
+            Only connect an app when you started it yourself. If a link someone sent you opens this page, select <strong>Cancel</strong>.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Connecting Claude Code with a key">
         <ol>
             <li>On your <a href="/account/manage">account page</a>, find <strong>AI agents</strong> and select <strong>Add a key</strong>.</li>
             <li>Type a <strong>Name</strong> that says where the key will be used.</li>
@@ -48,16 +66,18 @@
 
     <HelpSection Title="Other AI apps">
         <FluentText>
-            Any app that can connect to a remote MCP server and send its own header works too. Give it your Lanyard
-            address followed by <strong>/mcp</strong>, and a header called <strong>Authorization</strong> with the value
-            <strong>Bearer</strong>, a space, then the key. Apps that only offer a sign-in page can't connect yet.
+            Any app that can connect to a remote MCP server works too. Give it the <strong>Address for connecting
+            apps</strong>. Most then open Lanyard for you to sign in. If an app can't, but can send its own header, give it one
+            called <strong>Authorization</strong> with the value <strong>Bearer</strong>, a space, then a key.
         </FluentText>
     </HelpSection>
 
-    <HelpSection Title="When a key stops working">
+    <HelpSection Title="When an app or key stops working">
         <FluentText>
-            Select <strong>Remove</strong> beside a key to stop it straight away. Keys also stop when they expire, when you
-            change your password or two-factor authentication, and when you lose the role or the location. You can have up to 10 at a time.
+            Select <strong>Remove</strong> beside an app or key to stop it straight away. They also stop when they expire
+            (an app after a year), when you change your password or two-factor authentication, and when you lose the role or
+            the location. You can have up to 10 at a time, apps and keys together. To change an app's access or location,
+            remove it and connect it again.
         </FluentText>
     </HelpSection>
 </HelpTab>

@@ -88,7 +88,7 @@ public static class AgentToolRules
     {
         if (user.HasClaim(AgentAccess.ReadOnlyClaim, "true") && tool.ProtocolTool.Annotations?.ReadOnlyHint != true)
         {
-            return "This access key is read only, so it can't make changes.";
+            return "This connection is read only, so it can't make changes.";
         }
 
         foreach (RequiresFeatureAttribute required in tool.Metadata.OfType<RequiresFeatureAttribute>())

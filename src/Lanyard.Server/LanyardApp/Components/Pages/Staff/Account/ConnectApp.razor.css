@@ -1,0 +1,113 @@
+/* Drawn in both looks, so each colour falls back to Fluent's when Lanyard UI's tokens aren't loaded. */
+.connect-app {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+}
+
+.connect-app-note {
+    padding: 12px 14px;
+    border: 1px solid var(--ly-warning-border, var(--colorStatusWarningBorder1));
+    border-radius: 10px;
+    background: var(--ly-warning-bg, var(--colorStatusWarningBackground1));
+    color: var(--ly-text, var(--colorNeutralForeground1));
+    font-size: 14px;
+}
+
+.connect-app-facts {
+    margin: 0;
+    border: 1px solid var(--ly-border, var(--colorNeutralStroke2));
+    border-radius: 10px;
+}
+
+.connect-app-facts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--ly-border-subtle, var(--colorNeutralStroke3));
+}
+
+.connect-app-facts > div:first-child {
+    border-top: 0;
+}
+
+.connect-app-facts dt {
+    flex: none;
+    font-weight: 400;
+    color: var(--ly-text-3, var(--colorNeutralForeground3));
+}
+
+.connect-app-facts dd {
+    min-width: 0;
+    margin: 0;
+    font-weight: 550;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.connect-app-access {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.connect-app-access legend {
+    float: none;
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 550;
+}
+
+.connect-app-access label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 16px;
+    border: 1px solid var(--ly-border-strong, var(--colorNeutralStroke1));
+    border-radius: 10px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.connect-app-access label:has(input:checked) {
+    border-color: var(--ly-accent, var(--colorBrandStroke1));
+    box-shadow: inset 0 0 0 1px var(--ly-accent, var(--colorBrandStroke1));
+}
+
+.connect-app-access label:has(input:focus-visible) {
+    outline: 2px solid var(--ly-accent, var(--colorBrandStroke1));
+    outline-offset: 2px;
+}
+
+.connect-app-access input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    outline: none;
+    accent-color: var(--ly-accent, var(--colorBrandBackground));
+}
+
+.connect-app-actions {
+    display: grid;
+    gap: 10px;
+}
+
+.connect-app-classic {
+    min-height: 40px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 4px;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+    font-weight: 600;
+}
+
+.connect-app-classic--primary {
+    border-color: transparent;
+    background: var(--colorBrandBackground);
+    color: var(--colorNeutralForegroundOnBrand);
+}
