@@ -537,3 +537,39 @@ body[data-theme="dark"] .ly-widget-canvas {
         display: none;
     }
 }
+
+/* Too narrow for a name and a badge side by side. */
+@container (max-width: 320px) {
+    .ly-widget-party:not(:has(.ly-widget-party-hours)) .ly-widget-row {
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+
+    .ly-widget-party:not(:has(.ly-widget-party-hours)) .ly-widget-party-badges {
+        flex: 1 0 100%;
+        flex-direction: row;
+        justify-content: flex-start;
+        padding-inline-start: 56px;
+    }
+
+    /* The timeline's badges go under the name, which leaves the times room to spread out. */
+    .ly-widget-party-hours,
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+        row-gap: 4px;
+    }
+
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-party-badges {
+        grid-column: 1;
+        align-items: flex-start;
+    }
+
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-party-lane {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+    }
+
+    .ly-widget-party-hours span:not(:nth-child(4n + 1)) {
+        display: none;
+    }
+}

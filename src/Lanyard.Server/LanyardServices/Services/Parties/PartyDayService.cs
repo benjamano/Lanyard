@@ -62,6 +62,7 @@ public class PartyDayService(
                 .TagWith("The location a Party day screen shows, among its own company's")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && x.IsActive && (locationId == null || x.Id == locationId))
+                .OrderBy(x => x.Id)
                 .Take(2)
                 .ToListAsync();
 
