@@ -633,6 +633,10 @@ public class AnnouncementsWidget : DashboardWidget
     }
 
     public int MaxItems { get; set; }
+
+    // Whose announcements a screen nobody is signed in to shows. None picked means it shows none.
+    // Anyone signed in sees their own location's whatever this says.
+    public int? LocationId { get; set; }
 }
 
 // The viewer's own upcoming shifts, and optionally their time off. Per-viewer like
@@ -767,6 +771,20 @@ public class WhatsOnTodayWidget : DashboardWidget
 
     public int MaxItems { get; set; }
     public int? LocationId { get; set; }
+
+    // Puts children's names on a kiosk screen, for screens only staff can see. Null is off, and a
+    // copy of the widget always starts off (see StartOff).
+    public bool? ShowNames { get; set; }
+
+    // For a widget that's a copy of another: whoever copies it hasn't said that the new screen is
+    // one customers can't see.
+    public static void StartOff(DashboardWidget copy)
+    {
+        if (copy is WhatsOnTodayWidget whatsOn)
+        {
+            whatsOn.ShowNames = null;
+        }
+    }
 }
 
 // A kiosk's camera or capture card, live, streamed over the same WebRTC path as the projection

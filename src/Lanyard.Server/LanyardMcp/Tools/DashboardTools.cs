@@ -407,6 +407,7 @@ public class DashboardDesignerTools(
         "ClipIds" => "audio clip ids, separated by commas",
         "LocationId" => "a location's id",
         "Content" => "HTML",
+        "ShowNames" => "true or false. True puts children's names on kiosk screens, so only for a screen customers can't see, and only when the person asks",
         _ => AgentWidgetSettings.Describe(setting.PropertyType)
     };
 

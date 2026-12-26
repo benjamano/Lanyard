@@ -23,7 +23,10 @@ public class AgentEverydayToolsTests : AgentWorkTestBase
         await using McpClient _s = staff;
 
         Guid id = Id((await CallAsync(poster, "lanyard_announcements_post", new { title = "Party food", body = "New menu", sendToStaff = false, locationId = Ipswich })).GetProperty("announcement"));
-        await CallAsync(poster, "lanyard_announcements_update", new { announcementId = id, title = "Party menu" });
+        JsonElement marked = (await CallAsync(poster, "lanyard_announcements_update", new { announcementId = id, showOnCustomerScreens = true })).GetProperty("announcement");
+        Assert.IsTrue(marked.GetProperty("showOnCustomerScreens").GetBoolean());
+        JsonElement renamed = (await CallAsync(poster, "lanyard_announcements_update", new { announcementId = id, title = "Party menu" })).GetProperty("announcement");
+        Assert.IsTrue(renamed.GetProperty("showOnCustomerScreens").GetBoolean(), "Left alone unless it's passed.");
         JsonElement seen = Items(await CallAsync(staff, "lanyard_announcements_current"), "announcements").Single();
         Assert.AreEqual("Party menu", seen.GetProperty("title").GetString());
         StringAssert.Contains(seen.GetProperty("body").GetString(), "New menu");

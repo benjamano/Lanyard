@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using Lanyard.Application.Services.Announcements;
+using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Infrastructure.DataAccess;
@@ -32,13 +33,16 @@ public class AnnouncementServiceTests
             .Options;
     }
 
-    private static AnnouncementService GetService(DbContextOptions<ApplicationDbContext> options, INotificationDispatcher? notifications = null)
+    private static AnnouncementService GetService(DbContextOptions<ApplicationDbContext> options, INotificationDispatcher? notifications = null, bool featureOn = true)
     {
+        Mock<ICompanyFeatureService> features = new();
+        features.Setup(x => x.IsEnabledForLocationAsync(It.IsAny<int>(), CompanyFeature.Announcements)).ReturnsAsync(featureOn);
+
         Mock<IDbContextFactory<ApplicationDbContext>> factoryMock = new();
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
-        return new AnnouncementService(factoryMock.Object, notifications ?? new Mock<INotificationDispatcher>().Object, NullLogger<AnnouncementService>.Instance);
+        return new AnnouncementService(factoryMock.Object, notifications ?? new Mock<INotificationDispatcher>().Object, features.Object, NullLogger<AnnouncementService>.Instance);
     }
 
     private static async Task SeedAsync(DbContextOptions<ApplicationDbContext> options, params Announcement[] announcements)
@@ -68,6 +72,78 @@ public class AnnouncementServiceTests
             IsActive = isActive,
             CreateDate = createDate ?? DateTime.UtcNow
         };
+    }
+
+    private static Announcement ForCustomers(string title, int? locationId = HomeLocationId, bool isActive = true, DateTime? expiryDate = null)
+    {
+        Announcement announcement = Make(title, locationId, isActive: isActive, expiryDate: expiryDate);
+        announcement.ShowOnCustomerScreens = true;
+
+        return announcement;
+    }
+
+    private static async Task<DbContextOptions<ApplicationDbContext>> SeedCustomerScreensAsync()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Locations.AddRange(
+                new Location { Id = HomeLocationId, CompanyId = 1, Name = "Home", IsActive = true },
+                new Location { Id = OtherLocationId, CompanyId = 1, Name = "Other", IsActive = true },
+                new Location { Id = 3, CompanyId = 2, Name = "Elsewhere", IsActive = true });
+            await ctx.SaveChangesAsync();
+        }
+
+        await SeedAsync(options,
+            ForCustomers("Late opening Friday"),
+            Make("Staff meeting"),
+            ForCustomers("Expired", expiryDate: DateTime.UtcNow.AddMinutes(-1)),
+            ForCustomers("Deleted", isActive: false),
+            ForCustomers("Other site", OtherLocationId),
+            ForCustomers("Other company", 3),
+            ForCustomers("No location", null));
+
+        return options;
+    }
+
+    [TestMethod]
+    public async Task GetCustomerAnnouncements_ShowsOnlyMarkedLiveOnes_AtTheChosenLocation()
+    {
+        AnnouncementService service = GetService(await SeedCustomerScreensAsync());
+
+        Result<List<Announcement>> result = await service.GetCustomerAnnouncementsAsync(1, HomeLocationId, 50);
+
+        CollectionAssert.AreEqual(new[] { "Late opening Friday" }, result.Data!.Select(x => x.Title).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(null, true, DisplayName = "No location chosen")]
+    [DataRow(3, true, DisplayName = "Another company's location")]
+    [DataRow(HomeLocationId, false, DisplayName = "Announcements switched off there")]
+    public async Task GetCustomerAnnouncements_ShowsNone(int? locationId, bool featureOn)
+    {
+        AnnouncementService service = GetService(await SeedCustomerScreensAsync(), featureOn: featureOn);
+
+        Result<List<Announcement>> result = await service.GetCustomerAnnouncementsAsync(1, locationId, 50);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.IsEmpty(result.Data!);
+    }
+
+    [TestMethod]
+    public async Task SaveAnnouncement_IsOffCustomerScreens_UntilSomebodyTurnsItOn()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        AnnouncementService service = GetService(options);
+
+        Announcement saved = (await service.SaveAnnouncementAsync(new Announcement { Title = "Hello", Body = "There" }, StaffScope)).Data!;
+        Assert.IsFalse(saved.ShowOnCustomerScreens);
+
+        await service.SaveAnnouncementAsync(new Announcement { Id = saved.Id, Title = "Hello", Body = "There", ShowOnCustomerScreens = true }, StaffScope);
+
+        await using ApplicationDbContext ctx = new(options);
+        Assert.IsTrue((await ctx.Announcements.SingleAsync()).ShowOnCustomerScreens);
     }
 
     [TestMethod]

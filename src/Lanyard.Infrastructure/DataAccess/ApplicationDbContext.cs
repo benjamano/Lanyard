@@ -379,6 +379,10 @@ namespace Lanyard.Infrastructure.DataAccess
                 .Property(x => x.MaxItems)
                 .HasColumnName("AnnouncementsWidget_MaxItems");
 
+            modelBuilder.Entity<AnnouncementsWidget>()
+                .Property(x => x.LocationId)
+                .HasColumnName("AnnouncementsWidget_LocationId");
+
             // The scheduling widgets share names with siblings too (MaxItems above; LocationId is
             // new but pinned up front for the same reason), so each gets its own column.
             modelBuilder.Entity<MyShiftsWidget>()
@@ -518,6 +522,10 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<WhatsOnTodayWidget>()
                 .Property(x => x.MaxItems)
                 .HasColumnName("WhatsOnTodayWidget_MaxItems");
+
+            modelBuilder.Entity<WhatsOnTodayWidget>()
+                .Property(x => x.ShowNames)
+                .HasColumnName("WhatsOnTodayWidget_ShowNames");
 
             // A song may be backed by an uploaded file. When that file row is hard-deleted,
             // null the link rather than cascade-deleting the song (it is soft-deleted instead).

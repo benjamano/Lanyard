@@ -1,5 +1,6 @@
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
+using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Scheduling;
@@ -14,6 +15,7 @@ namespace Lanyard.Application.Services.WhatsOn;
 public class WhatsOnService(
     IDbContextFactory<ApplicationDbContext> factory,
     IEnumerable<IWhatsOnSource> sources,
+    IVideoStreamTokenService tokenService,
     ILogger<WhatsOnService> logger) : IWhatsOnService
 {
     private const string NoAccess = "You can only see what's on at your own location.";
@@ -23,6 +25,7 @@ public class WhatsOnService(
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly List<IWhatsOnSource> _sources = sources.ToList();
+    private readonly IVideoStreamTokenService _tokenService = tokenService;
     private readonly ILogger<WhatsOnService> _logger = logger;
 
     public async Task<Result<WhatsOnRange>> GetRangeAsync(LocationScope scope, int locationId, DateOnly from, DateOnly to, bool includeCancelled = false)
@@ -51,12 +54,89 @@ public class WhatsOnService(
         }
     }
 
-    public async Task<Result<WhatsOnDay>> GetDashboardDayAsync(LocationScope? viewer, int companyId, int locationId, DateOnly day)
+    public Task<Result<WhatsOnDay>> GetDashboardDayAsync(LocationScope? viewer, int companyId, int locationId, DateOnly day)
+    {
+        // An Admin who signed in without a location has no company on their scope.
+        bool isPublic = viewer is null || (viewer.CompanyId is int own ? own != companyId : !viewer.IsAdmin);
+
+        return LoadDashboardDayAsync(companyId, locationId, day, x => isPublic ? PublicWhatsOn.For(x) : x);
+    }
+
+    public async Task<Result<WhatsOnDay>> GetKioskDayAsync(WhatsOnScreen screen, int companyId, int locationId, DateOnly day)
+    {
+        bool showNames = await MayShowNamesAsync(screen, companyId, locationId);
+
+        return await LoadDashboardDayAsync(companyId, locationId, day, x => PublicWhatsOn.For(x, showNames));
+    }
+
+    // Read from what's saved, never from what the page says. Every doubt means no names.
+    private async Task<bool> MayShowNamesAsync(WhatsOnScreen screen, int companyId, int locationId)
     {
         try
         {
-            // An Admin who signed in without a location has no company on their scope.
-            bool isPublic = viewer is null || (viewer.CompanyId is int own ? own != companyId : !viewer.IsAdmin);
+            if (!_tokenService.ValidateViewerToken(screen.ClientId, screen.ViewerToken))
+            {
+                return false;
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            WhatsOnTodayWidget? widget = await ctx.DashboardWidgets
+                .OfType<WhatsOnTodayWidget>()
+                .AsNoTracking()
+                .TagWith("The whats-on widget on a kiosk, if its dashboard belongs to this company and it may show names")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == screen.WidgetId && x.IsActive && x.ShowNames == true
+                    && x.Dashboard!.IsActive && x.Dashboard.CompanyId == companyId);
+
+            if (widget is null)
+            {
+                return false;
+            }
+
+            Client? kiosk = await ctx.Clients
+                .AsNoTracking()
+                .TagWith("The kiosk asking for names on whats-on, if it belongs to this company")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == screen.ClientId && x.CompanyId == companyId);
+
+            if (kiosk is null)
+            {
+                return false;
+            }
+
+            if (widget.LocationId is int widgetLocation && kiosk.LocationId is int kioskLocation)
+            {
+                return widgetLocation == locationId && kioskLocation == locationId;
+            }
+
+            // With no location set on the widget or the kiosk, only a company's one location can be meant.
+            List<int> locations = await ctx.Locations
+                .AsNoTracking()
+                .TagWith("Whether a company has only one active location, for names on whats-on")
+                .TagWithCallSite()
+                .Where(x => x.CompanyId == companyId && x.IsActive)
+                .Select(x => x.Id)
+                .Take(2)
+                .ToListAsync();
+
+            return locations is [int only]
+                && only == locationId
+                && (widget.LocationId ?? only) == only
+                && (kiosk.LocationId ?? only) == only;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Couldn't check whether kiosk {ClientId} may show names on widget {WidgetId}", screen.ClientId, screen.WidgetId);
+
+            return false;
+        }
+    }
+
+    private async Task<Result<WhatsOnDay>> LoadDashboardDayAsync(int companyId, int locationId, DateOnly day, Func<WhatsOnDay, WhatsOnDay> cutDown)
+    {
+        try
+        {
             bool inCompany;
 
             // Named company, not the tenant: kiosk dashboards run signed out (unfiltered).
@@ -79,7 +159,7 @@ public class WhatsOnService(
             WhatsOnRange? range = await LoadAsync(dashboardScope, locationId, day, day, includeCancelled: false);
 
             return range?.Day(day) is WhatsOnDay result
-                ? Result<WhatsOnDay>.Ok(isPublic ? PublicWhatsOn.For(result) : result)
+                ? Result<WhatsOnDay>.Ok(cutDown(result))
                 : Result<WhatsOnDay>.Fail("That location isn't available.");
         }
         catch (Exception ex)

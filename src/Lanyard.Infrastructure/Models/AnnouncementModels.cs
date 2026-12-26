@@ -21,6 +21,10 @@ public class Announcement : ICompanyOwned
     // Pinned announcements sort above everything else, whatever their date.
     public bool IsPinned { get; set; }
 
+    // Off unless somebody turns it on. Screens nobody is signed in to can be read by customers, so
+    // they only ever get announcements with this set.
+    public bool ShowOnCustomerScreens { get; set; }
+
     // Nullable to match Course.LocationId - the column has to allow nulls, and an Admin can hold
     // no location context of their own. The add/edit dialog always sets it, so a null should only
     // ever arrive from a direct database edit; such rows are invisible to the widget.

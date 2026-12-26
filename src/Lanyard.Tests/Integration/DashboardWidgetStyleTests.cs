@@ -38,7 +38,7 @@ public class DashboardWidgetStyleTests
     [ClassCleanup]
     public static void StopHost() => _factory.Dispose();
 
-    private static async Task<string> RenderAsync<TComponent>(DashboardWidget widget, bool? allowTrigger = null) where TComponent : IComponent
+    private static async Task<string> RenderAsync<TComponent>(DashboardWidget widget, bool? allowTrigger = null, int? companyId = null) where TComponent : IComponent
     {
         await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
         ((IHostEnvironmentAuthenticationStateProvider)scope.ServiceProvider.GetRequiredService<AuthenticationStateProvider>())
@@ -50,6 +50,11 @@ public class DashboardWidgetStyleTests
         if (allowTrigger is bool allow)
         {
             parameters["AllowTrigger"] = allow;
+        }
+
+        if (companyId is not null)
+        {
+            parameters["CompanyId"] = companyId;
         }
 
         return await renderer.Dispatcher.InvokeAsync(async () =>
@@ -182,6 +187,32 @@ public class DashboardWidgetStyleTests
         StringAssert.Matches(rows[1].Value, new Regex("is-red.*Red won.*<td class=\"is-winner\">4,870</td> ?<td>4,210</td>"));
         StringAssert.Matches(rows[2].Value, new Regex("colspan=\"3\".*is-solo.*won.*>Solo, 2,480</span> ?</div> ?</td>"));
         Assert.HasCount(3, Regex.Matches(rows[2].Value, "<td"), "The time, the winner across the team columns, and the players.");
+    }
+
+    [TestMethod]
+    public async Task Announcements_OnASignedOutScreen_ShowOnlyWhatIsMarked_ForTheLocationPicked()
+    {
+        int companyId, locationId;
+
+        await using (AsyncServiceScope scope = _factory.Services.CreateAsyncScope())
+        await using (ApplicationDbContext db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>().CreateDbContextAsync())
+        {
+            Location location = await db.Locations.IgnoreQueryFilters().FirstAsync(x => x.IsActive);
+            (companyId, locationId) = (location.CompanyId, location.Id);
+            await TestUtilities.TestFeatures.SwitchOnEverywhereAsync(db);
+            db.AddRange(
+                new Announcement { Id = Guid.NewGuid(), CompanyId = companyId, LocationId = locationId, Title = "Open late on Friday", Body = "Until 21:00", IsActive = true, ShowOnCustomerScreens = true, CreateDate = DateTime.UtcNow },
+                new Announcement { Id = Guid.NewGuid(), CompanyId = companyId, LocationId = locationId, Title = "Staff meeting", Body = "In the office", IsActive = true, CreateDate = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+
+        string picked = await RenderAsync<RenderAnnouncementsWidget>(new AnnouncementsWidget { LocationId = locationId }, companyId: companyId);
+        StringAssert.Contains(picked, "Open late on Friday");
+        Assert.DoesNotContain("Staff meeting", picked);
+
+        string none = await RenderAsync<RenderAnnouncementsWidget>(new AnnouncementsWidget(), companyId: companyId);
+        StringAssert.Contains(none, "Pick a location in the widget settings");
+        Assert.DoesNotContain("Open late on Friday", none);
     }
 
     [TestMethod]
