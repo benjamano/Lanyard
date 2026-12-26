@@ -20,6 +20,8 @@ the classic look never sees any of this. Pages are shared; only these differ:
 A Rota or People page that is set up once goes in `Shell/SetUpPages.cs` instead of `AppSidebar.razor`, which puts it on
 that area's Settings page. Never one that carries a count.
 Until the classic look goes, shared pages must not use `Ly*` components: their styles aren't loaded there.
+The exception is `LyWidget`, the frame for dashboard widgets. Its styles are in `css/dashboard-widgets.css`, which every
+page loads, kiosk pages included. Inside it, only `LyBadge` and `LyIcon` are styled as well.
 To retire it, delete the Classic column, `UiPreference` and the `Look.IsNew` branches.
 
 ## Principles
