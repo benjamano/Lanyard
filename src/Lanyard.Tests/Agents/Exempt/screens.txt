@@ -57,6 +57,7 @@ IDmxService.SubscribeToClient | keeps the running light output and open pages up
 IDmxService.UpdateChannelValue | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxService.UpdateChannelValuesAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IGameResultService.RecordCompletedGameAsync | saves a game when the kiosk app reports its end
+IGameResultService.UpdateLateScoresAsync | corrects a game just saved when the kiosk app reports its last scores late
 IGunNameService.KioskMoved | clears the live names after a kiosk changes location
 IKioskCredentialService.BeginRotationAsync | the steps behind lanyard_kiosks_renew_credential and lanyard_kiosks_revoke
 IKioskCredentialService.CancelRotationAsync | the steps behind lanyard_kiosks_renew_credential and lanyard_kiosks_revoke
@@ -73,6 +74,8 @@ IKioskMediaTokenService.Issue | lets the kiosk app download its files
 IKioskMediaTokenService.Unprotect | lets the kiosk app download its files
 IKioskOfflineManifestService.IsFileInManifestAsync | checks what the kiosk app may download
 IKioskTextWidgetService.SaveTextFromKioskAsync | saves what someone types on a signed-out kiosk screen
+ILaserGameShareService.GetGameAsync | draws the signed-out page a player opens on their phone
+ILaserGameShareService.GetLinkAsync | the link behind the code on the Arena screen; no page shows it to a signed-in person
 ILaserGameStatusIngestService.IngestAsync | the kiosk app reporting a game
 IPacketRecordingUploadService.SaveAsync | the kiosk app uploading a recording
 IPacketRecordingUploadService.ValidateAsync | the kiosk app uploading a recording

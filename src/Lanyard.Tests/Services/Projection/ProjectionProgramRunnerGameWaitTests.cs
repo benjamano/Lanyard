@@ -436,6 +436,10 @@ public class ProjectionProgramRunnerGameWaitTests
 
         public void ClearGameStart(Guid clientId) => _inner.ClearGameStart(clientId);
 
+        public void SetLastSavedGame(Guid clientId, SavedLaserGame? game) => _inner.SetLastSavedGame(clientId, game);
+
+        public SavedLaserGame? GetLastSavedGame(Guid clientId) => _inner.GetLastSavedGame(clientId);
+
         public void NotifyGameRecorded(Guid clientId) => _inner.NotifyGameRecorded(clientId);
 
         public event Action<Guid>? OnGameRecorded

@@ -140,11 +140,11 @@ public class GameResultServiceTests
         GameResultService service = GetService(options);
         Guid clientId = await SeedClientAsync(options, Play2DayCompanyId);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(
+        Result<Guid?> result = await service.RecordCompletedGameAsync(
             clientId, BuildFinishedGame((3, 1200, 42, Team.Red), (4, 900, 30, Team.Green)));
 
         Assert.IsTrue(result.Success, result.Error);
-        Assert.IsTrue(result.Data);
+        Assert.IsNotNull(result.Data);
 
         await using ApplicationDbContext ctx = new(options);
 
@@ -172,10 +172,10 @@ public class GameResultServiceTests
 
         // No Client row either: an empty game is skipped before the client is looked up, so it
         // is Ok(false) rather than an unknown-client failure.
-        Result<bool> result = await service.RecordCompletedGameAsync(Guid.NewGuid(), BuildFinishedGame());
+        Result<Guid?> result = await service.RecordCompletedGameAsync(Guid.NewGuid(), BuildFinishedGame());
 
         Assert.IsTrue(result.Success, result.Error);
-        Assert.IsFalse(result.Data, "A game with no players should not be recorded.");
+        Assert.IsNull(result.Data, "A game with no players should not be recorded.");
 
         await using ApplicationDbContext ctx = new(options);
         Assert.AreEqual(0, await ctx.GameResults.CountAsync());
@@ -188,10 +188,10 @@ public class GameResultServiceTests
         GameResultService service = GetService(options);
         Guid clientId = await SeedClientAsync(options, OtherCompanyId);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(clientId, BuildFinishedGame((1, 500, 40, Team.Red)));
+        Result<Guid?> result = await service.RecordCompletedGameAsync(clientId, BuildFinishedGame((1, 500, 40, Team.Red)));
 
         Assert.IsTrue(result.Success, result.Error);
-        Assert.IsTrue(result.Data);
+        Assert.IsNotNull(result.Data);
 
         await using ApplicationDbContext ctx = new(options);
         GameResult game = await ctx.GameResults.SingleAsync();
@@ -207,7 +207,7 @@ public class GameResultServiceTests
         GameResultService service = GetService(options);
         Guid clientId = await SeedClientAsync(options, Play2DayCompanyId);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(clientId, BuildFinishedGame((1, 500, 40, Team.Red)));
+        Result<Guid?> result = await service.RecordCompletedGameAsync(clientId, BuildFinishedGame((1, 500, 40, Team.Red)));
 
         Assert.IsTrue(result.Success, result.Error);
 
@@ -221,7 +221,7 @@ public class GameResultServiceTests
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         GameResultService service = GetService(options);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(Guid.NewGuid(), BuildFinishedGame((1, 500, 40, Team.Red)));
+        Result<Guid?> result = await service.RecordCompletedGameAsync(Guid.NewGuid(), BuildFinishedGame((1, 500, 40, Team.Red)));
 
         Assert.IsFalse(result.Success);
         StringAssert.Contains(result.Error, "client was not found");
@@ -237,7 +237,7 @@ public class GameResultServiceTests
         Guid otherCompanysClientId = await SeedClientAsync(options, OtherCompanyId);
         GameResultService service = GetSignedInService(options, Play2DayCompanyId);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(otherCompanysClientId, BuildFinishedGame((1, 500, 40, Team.Red)));
+        Result<Guid?> result = await service.RecordCompletedGameAsync(otherCompanysClientId, BuildFinishedGame((1, 500, 40, Team.Red)));
 
         Assert.IsFalse(result.Success, "The company filter hides the other company's client, so the game must not be written.");
 

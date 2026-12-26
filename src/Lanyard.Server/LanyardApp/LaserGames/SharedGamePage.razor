@@ -1,0 +1,138 @@
+@using Lanyard.Application.Services.LaserGames
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.Enum
+
+@* A laser game on a player's phone (SharedGameEndpoint). A whole document of its own, not a page of the
+   app: no App.razor, no scripts, and a stylesheet of its own so a phone loads only what it shows. *@
+
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <title>@Title</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/css/laser-game.css" />
+</head>
+<body>
+    @if (!string.IsNullOrWhiteSpace(Game?.Venue))
+    {
+        <header class="g-top">@Game.Venue</header>
+    }
+
+    <main class="g-main">
+        @if (Failed)
+        {
+            <div class="g-none">
+                <h1>Scores unavailable</h1>
+                <a class="g-button" href="@Link(Gun)">Try again</a>
+            </div>
+        }
+        else if (Game is null)
+        {
+            <div class="g-none">
+                <h1>This link has ended</h1>
+            </div>
+        }
+        else if (Mine is null)
+        {
+            <h1>Which gun did you have?</h1>
+            <p class="g-when">@When</p>
+            <ul class="g-pick">
+                @foreach (SharedGamePlayer player in Game.Players.OrderBy(x => x.Label == $"Gun {x.Gun}").ThenBy(x => x.Label == $"Gun {x.Gun}" ? string.Empty : x.Label, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Gun))
+                {
+                    <li>
+                        <a href="@Link(player.Gun)">
+                            @Mark(player)
+                            <span class="g-name">@player.Label</span>
+                            @if (player.Label != $"Gun {player.Gun}")
+                            {
+                                <small>@player.Gun</small>
+                            }
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        else
+        {
+            <div class="g-result">
+                <section class="g-mine @Mine.Team">
+                    <div class="g-mine-top">
+                        <h1>@Mine.Label</h1>
+                        <a href="@Link(null)">Change gun</a>
+                    </div>
+                    <p class="g-place @(Mine.Place >= 10 ? "is-long" : null)">@Ordinal(Mine.Place)<small>of @Game.Players.Count</small></p>
+                    <dl>
+                        <div><dt>Score</dt><dd>@Number(Mine.Score)</dd></div>
+                        @if (Game.HasAccuracy)
+                        {
+                            <div><dt>Accuracy</dt><dd>@Mine.Accuracy%</dd></div>
+                        }
+                    </dl>
+                </section>
+
+                <section>
+                    <h2>@Game.Result</h2>
+                    <p class="g-when">@When</p>
+                    @if (!Game.IsSolo)
+                    {
+                        <div class="g-totals">
+                            <div style="flex-grow:@Math.Max(1, Game.Red)">Red <b>@Number(Game.Red)</b></div>
+                            <div class="green" style="flex-grow:@Math.Max(1, Game.Green)">Green <b>@Number(Game.Green)</b></div>
+                        </div>
+                    }
+                    <ol class="g-scores">
+                        @foreach (SharedGamePlayer player in Game.Players)
+                        {
+                            <li class="@(player == Mine ? "is-mine" : null)">
+                                <span class="g-rank">@player.Place</span>
+                                @Mark(player)
+                                <span class="g-name">@player.Label</span>
+                                <span class="g-score">@Number(player.Score)</span>
+                            </li>
+                        }
+                    </ol>
+                </section>
+            </div>
+        }
+    </main>
+
+    <footer class="g-foot"><a href="/privacy">Privacy</a></footer>
+</body>
+</html>
+
+@code {
+    [Parameter] public SharedGame? Game { get; set; }
+
+    [Parameter] public string Token { get; set; } = string.Empty;
+
+    [Parameter] public int? Gun { get; set; }
+
+    [Parameter] public bool Failed { get; set; }
+
+    // A gun that wasn't in the game goes back to choosing one.
+    private SharedGamePlayer? Mine => Game?.Players.FirstOrDefault(x => x.Gun == Gun);
+
+    private string Title => Failed ? "Scores unavailable"
+        : Game is null ? "This link has ended"
+        : $"Laser tag, {RotaFormat.LocalTime(Game.StartedAtUtc)}";
+
+    private string When => RotaTime.ToVenueLocal(Game!.StartedAtUtc).ToString(Game.StartIsEstimate ? "dddd d MMMM, '≈' HH:mm" : "dddd d MMMM, HH:mm", RotaFormat.Uk);
+
+    private string Link(int? gun) => LaserGameShareService.PathFor(Uri.EscapeDataString(Token)) + (gun is null ? string.Empty : $"?gun={gun}");
+
+    private static string Number(int value) => value.ToString("N0", RotaFormat.Uk);
+
+    private static RenderFragment Mark(SharedGamePlayer player) => @<text><i class="g-mark @player.Team" aria-hidden="true"></i><span class="g-hidden">@(player.Team switch { "red" => "Red", "green" => "Green", _ => null })</span></text>;
+
+    private static string Ordinal(int place) => place + ((place % 100) is >= 11 and <= 13 ? "th" : (place % 10) switch
+    {
+        1 => "st",
+        2 => "nd",
+        3 => "rd",
+        _ => "th"
+    });
+}

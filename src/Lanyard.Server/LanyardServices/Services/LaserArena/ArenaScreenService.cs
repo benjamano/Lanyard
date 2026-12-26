@@ -1,3 +1,5 @@
+using Lanyard.Application.Services.Common;
+using Lanyard.Application.Services.LaserGames;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.WhatsOn;
 using Lanyard.Infrastructure.Branding;
@@ -18,12 +20,14 @@ public class ArenaScreenService(
     ICompanyLocationService companyLocationService,
     ILocationOpeningHoursService openingHoursService,
     IWhatsOnService whatsOnService,
+    ILaserGameStatusStore statusStore,
+    ILaserGameShareService shareService,
     ILogger<ArenaScreenService> logger) : IArenaScreenService
 {
     // The top three and the five below them.
     private const int HallOfFamePlaces = 8;
 
-    public async Task<Result<ArenaIdleData>> GetIdleDataAsync(int companyId, Guid clientId, HallOfFamePeriod period, bool showParties, DateTime nowUtc)
+    public async Task<Result<ArenaIdleData>> GetIdleDataAsync(int companyId, Guid clientId, HallOfFamePeriod period, bool showParties, string baseUrl, DateTime nowUtc)
     {
         try
         {
@@ -32,6 +36,8 @@ public class ArenaScreenService(
             IReadOnlyList<HallOfFameEntryDTO> accuracy = Read(await gameResultService.GetTopAccuracyAsync(period, HallOfFamePlaces, clientId, companyId), "best accuracy", clientId);
             IReadOnlyList<RecentGameDTO> lastGame = Read(await gameResultService.GetRecentGamesAsync(clientId, 1, companyId), "the last game", clientId);
             int? locationId = await FindLocationAsync(companyId, clientId);
+
+            Result<ArenaSharedGame?> latest = await GetLatestGameAsync(companyId, clientId, baseUrl, nowUtc);
 
             return Result<ArenaIdleData>.Ok(new ArenaIdleData
             {
@@ -42,7 +48,9 @@ public class ArenaScreenService(
                 TopScores = [.. scores.Select(x => ToRecord(x, x.Score, nowUtc))],
                 BestAccuracy = [.. accuracy.Select(x => ToRecord(x, x.Accuracy, nowUtc))],
                 OpeningHours = locationId is int open ? await DescribeOpeningHoursAsync(open, nowUtc) : null,
-                Upcoming = showParties && locationId is int parties ? await GetUpcomingAsync(companyId, parties, nowUtc) : []
+                Upcoming = showParties && locationId is int parties ? await GetUpcomingAsync(companyId, parties, nowUtc) : [],
+                LatestGame = latest.Data,
+                LatestGameFailed = !latest.IsSuccess
             });
         }
         catch (Exception ex)
@@ -51,6 +59,32 @@ public class ArenaScreenService(
 
             return Result<ArenaIdleData>.Fail($"Failed to load the Arena screen: {ex.Message}");
         }
+    }
+
+    // Only the game this kiosk has just had saved, which the store forgets as soon as another starts,
+    // and only on the day it was played.
+    private async Task<Result<ArenaSharedGame?>> GetLatestGameAsync(int companyId, Guid clientId, string baseUrl, DateTime nowUtc)
+    {
+        if (statusStore.GetLastSavedGame(clientId) is not SavedLaserGame saved)
+        {
+            return Result<ArenaSharedGame?>.Ok(null);
+        }
+
+        Result<SharedGameLink?> link = await shareService.GetLinkAsync(saved.GameResultId, companyId);
+
+        if (!link.IsSuccess)
+        {
+            logger.LogWarning("Arena screen for client {ClientId} is missing {Part}: {Error}", clientId, "the code to scan", link.Error);
+
+            return Result<ArenaSharedGame?>.Fail(link.Error ?? "The game's link couldn't be read.");
+        }
+
+        return Result<ArenaSharedGame?>.Ok(link.Data is SharedGameLink game && RotaTime.LocalDate(game.EndedAtUtc) == RotaTime.LocalDate(nowUtc)
+            ? new ArenaSharedGame(
+                QrCodeDataUri.Create($"{baseUrl.TrimEnd('/')}{LaserGameShareService.PathFor(game.Token)}"),
+                (game.StartIsEstimate ? "≈ " : string.Empty) + RotaFormat.LocalTime(game.StartedAtUtc),
+                game.EndedAtUtc)
+            : null);
     }
 
     private IReadOnlyList<T> Read<T>(Result<IReadOnlyList<T>> result, string what, Guid clientId)

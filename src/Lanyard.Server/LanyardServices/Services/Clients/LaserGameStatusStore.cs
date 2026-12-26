@@ -11,6 +11,7 @@ public class LaserGameStatusStore : ILaserGameStatusStore
 
     private readonly ConcurrentDictionary<Guid, LaserGameStatusDTO> _statusByClientId = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _gameStartedUtcByClientId = new();
+    private readonly ConcurrentDictionary<Guid, SavedLaserGame> _lastSavedGameByClientId = new();
 
     public void UpdateStatus(Guid clientId, LaserGameStatusDTO status)
     {
@@ -59,6 +60,20 @@ public class LaserGameStatusStore : ILaserGameStatusStore
     {
         _gameStartedUtcByClientId.TryRemove(clientId, out _);
     }
+
+    public void SetLastSavedGame(Guid clientId, SavedLaserGame? game)
+    {
+        if (game is null)
+        {
+            _lastSavedGameByClientId.TryRemove(clientId, out _);
+        }
+        else
+        {
+            _lastSavedGameByClientId[clientId] = game;
+        }
+    }
+
+    public SavedLaserGame? GetLastSavedGame(Guid clientId) => _lastSavedGameByClientId.GetValueOrDefault(clientId);
 
     public void NotifyGameRecorded(Guid clientId)
     {
