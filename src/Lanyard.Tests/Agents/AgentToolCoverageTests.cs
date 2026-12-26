@@ -28,12 +28,13 @@ public partial class AgentToolCoverageTests
             .SelectMany(x => x.GetMethods().Where(m => !m.IsSpecialName).Select(m => $"{x.Name}.{m.Name}"))];
 
     // Reads the tools' source: a service injected as "parties" is used wherever "parties.X(" appears.
+    // The sign-in endpoints aren't tools: an agent can't do anything through them.
     private static HashSet<string> MethodsToolsCall()
     {
         string tools = Path.GetFullPath(Path.Combine(Folder, "..", "..", "Lanyard.Server", "LanyardMcp"));
         HashSet<string> called = [];
 
-        foreach (string file in Directory.EnumerateFiles(tools, "*.cs", SearchOption.AllDirectories).Where(x => !x.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")))
+        foreach (string file in Directory.EnumerateFiles(tools, "*.cs", SearchOption.AllDirectories).Where(x => !x.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && Path.GetFileName(x) != "AgentOAuthEndpoints.cs"))
         {
             string source = File.ReadAllText(file);
 
