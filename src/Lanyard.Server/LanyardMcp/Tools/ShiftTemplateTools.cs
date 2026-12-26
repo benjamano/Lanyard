@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Lanyard.Application.Services.Scheduling;
+using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Scheduling;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
@@ -38,7 +39,8 @@ public record HolidayInfo(Guid? Id, string Name, string Kind, string From, strin
 [Authorize(Roles = "Admin,Manager")]
 [RequiresFeature(CompanyFeature.StaffScheduling)]
 public class ShiftTemplateTools(
-    IShiftTemplateService templates, ITemplateLearningService learning, IRotaHolidayService holidays, AgentCaller caller, TimeProvider timeProvider)
+    IShiftTemplateService templates, ITemplateLearningService learning, IRotaHolidayService holidays, AgentCaller caller, TimeProvider timeProvider,
+    ILogger<ShiftTemplateTools> logger)
 {
     [McpServerTool(Name = "lanyard_rota_templates_list", Title = "Shift templates", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("The shift templates Auto-build makes the rota from. suggestionsWaiting is how many changes Lanyard has suggested: see lanyard_rota_templates_learn.")]
@@ -158,7 +160,13 @@ public class ShiftTemplateTools(
 
         int saved = AgentCaller.Unwrap(await learning.ApplyAsync(await caller.GetScopeAsync(), location, chosen, hires, await caller.GetUserIdAsync()));
         // As on the page: the month's suggestions have now been dealt with.
-        await learning.DismissSuggestionsAsync(await caller.GetScopeAsync(), location, await caller.GetUserIdAsync());
+        Result<bool> dismissed = await learning.DismissSuggestionsAsync(await caller.GetScopeAsync(), location, await caller.GetUserIdAsync());
+
+        // Not a failed call: the templates are saved, and saying otherwise would have them saved again.
+        if (!dismissed.IsSuccess)
+        {
+            logger.LogWarning("Saved suggested templates for location {LocationId} but couldn't dismiss the suggestions: {Error}", location, dismissed.Error);
+        }
 
         return saved;
     }
@@ -187,7 +195,7 @@ public class ShiftTemplateTools(
         [Description("Needed when adding.")] string? name = null,
         [Description("SchoolHoliday, BankHoliday or Closed. Needed when adding.")] string? kind = null,
         [Description("yyyy-MM-dd. Needed when adding.")] string? from = null,
-        [Description("yyyy-MM-dd. Leave out for one day.")] string? to = null,
+        [Description("yyyy-MM-dd. Leave out for one day, or to keep the same number of days when you change one.")] string? to = null,
         [Description("Bank holidays only: the day it's staffed like, for example Sunday.")] string? staffedLike = null,
         [Description("Leave out for your current location.")] int? locationId = null)
     {
@@ -212,8 +220,9 @@ public class ShiftTemplateTools(
 
         holiday.Name = name ?? holiday.Name;
         holiday.Kind = kind is null ? holiday.Kind : AgentCaller.ParseEnum<RotaHolidayKind>(kind, nameof(kind));
+        int extraDays = holiday.EndDate.DayNumber - holiday.StartDate.DayNumber;
         holiday.StartDate = from is null ? holiday.StartDate : AgentCaller.ParseDate(from, nameof(from));
-        holiday.EndDate = to is null ? holiday.EndDate : AgentCaller.ParseDate(to, nameof(to));
+        holiday.EndDate = to is null ? holiday.StartDate.AddDays(extraDays) : AgentCaller.ParseDate(to, nameof(to));
         holiday.StaffLike = staffedLike is null ? holiday.StaffLike : AgentCaller.ParseEnum<DayOfWeek>(staffedLike, nameof(staffedLike));
 
         return Describe(AgentCaller.Unwrap(await holidays.SaveHolidayAsync(await caller.GetScopeAsync(), holiday, await caller.GetUserIdAsync())));

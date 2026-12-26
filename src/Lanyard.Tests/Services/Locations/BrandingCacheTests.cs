@@ -211,7 +211,7 @@ public class BrandingCacheTests
 
         await using (ApplicationDbContext ctx = new(_options))
         {
-            ctx.FileMetadata.AddRange(new[] { newLogo, newBackground }.Select(x => new FileMetadata { Id = x, FileName = "image.png", FilePath = $"/{x}.png" }));
+            ctx.FileMetadata.AddRange(new[] { newLogo, newBackground }.Select(x => new FileMetadata { Id = x, FileName = "image.png", ContentType = "image/png", FilePath = $"/{x}.png" }));
             await ctx.SaveChangesAsync();
         }
 

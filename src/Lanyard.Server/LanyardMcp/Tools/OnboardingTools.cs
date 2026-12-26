@@ -40,14 +40,14 @@ public class OnboardingTools(IOnboardingService onboarding, ICompanyLocationServ
     }
 
     [McpServerTool(Name = "lanyard_onboarding_update", Title = "Change the welcome email", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Changes the welcome email. Only what you pass is changed. Saving for a location gives it settings of its own.")]
+    [Description("Changes the welcome email. Only what you pass is changed. Saving for a location gives it settings of its own, starting from the company's. Attachments aren't copied.")]
     public async Task<WelcomeEmailSettings> UpdateAsync(
         bool? sendWelcomeEmail = null, string? subject = null, string? bodyHtml = null, bool? attachDocuments = null, [Description(LocationHelp)] int? locationId = null)
     {
         int companyId = await caller.GetCompanyIdAsync();
         int? location = await CheckLocationAsync(locationId);
         CompanyOnboardingSettings row = AgentCaller.Unwrap(await onboarding.GetSettingsAsync(companyId, location))
-            ?? new CompanyOnboardingSettings { CompanyId = companyId, LocationId = location };
+            ?? await NewSettingsAsync(companyId, location);
         row.SendWelcomeEmail = sendWelcomeEmail ?? row.SendWelcomeEmail;
         row.WelcomeEmailSubject = ToolFormat.Text(subject, row.WelcomeEmailSubject);
         row.WelcomeEmailBodyHtml = ToolFormat.Text(bodyHtml, row.WelcomeEmailBodyHtml);
@@ -55,6 +55,23 @@ public class OnboardingTools(IOnboardingService onboarding, ICompanyLocationServ
         AgentCaller.Unwrap(await onboarding.SaveSettingsAsync(row));
 
         return await DescribeAsync(location);
+    }
+
+    // A location's row replaces the company's completely, so it starts as a copy: a blank one would
+    // stop that location's welcome email when only the subject was meant to change.
+    private async Task<CompanyOnboardingSettings> NewSettingsAsync(int companyId, int? location)
+    {
+        CompanyOnboardingSettings? company = location is null ? null : AgentCaller.Unwrap(await onboarding.GetSettingsAsync(companyId, null));
+
+        return new CompanyOnboardingSettings
+        {
+            CompanyId = companyId,
+            LocationId = location,
+            SendWelcomeEmail = company?.SendWelcomeEmail ?? false,
+            WelcomeEmailSubject = company?.WelcomeEmailSubject,
+            WelcomeEmailBodyHtml = company?.WelcomeEmailBodyHtml,
+            AutoAttachStandingDocuments = company?.AutoAttachStandingDocuments ?? false
+        };
     }
 
     // The page's file picker shows the whole file library, so it's only for people who may see that.

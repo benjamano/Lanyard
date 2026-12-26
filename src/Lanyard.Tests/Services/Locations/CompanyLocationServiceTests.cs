@@ -296,17 +296,17 @@ public class CompanyLocationServiceTests
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         CompanyLocationService service = GetService(options);
 
-        foreach (Guid id in new[] { await AddFileAsync(options, isRestricted: true), await AddFileAsync(options, isActive: false), Guid.NewGuid() })
+        foreach (Guid id in new[] { await AddFileAsync(options, isRestricted: true), await AddFileAsync(options, isActive: false), await AddFileAsync(options, contentType: "image/svg+xml"), Guid.NewGuid() })
         {
             Assert.IsFalse((await service.SaveCompanyAsync(new Company { Name = "Play2Day", LogoFileId = id })).Success);
             Assert.IsFalse((await service.SaveCompanyAsync(new Company { Name = "Play2Day", BackgroundImageFileId = id })).Success);
         }
     }
 
-    private static async Task<Guid> AddFileAsync(DbContextOptions<ApplicationDbContext> options, bool isRestricted = false, bool isActive = true)
+    private static async Task<Guid> AddFileAsync(DbContextOptions<ApplicationDbContext> options, bool isRestricted = false, bool isActive = true, string contentType = "image/png")
     {
         await using ApplicationDbContext ctx = new(options);
-        FileMetadata file = new() { Id = Guid.NewGuid(), FileName = "image.png", FilePath = "/image.png", IsRestricted = isRestricted, IsActive = isActive };
+        FileMetadata file = new() { Id = Guid.NewGuid(), FileName = "image.png", ContentType = contentType, FilePath = "/image.png", IsRestricted = isRestricted, IsActive = isActive };
         ctx.FileMetadata.Add(file);
         await ctx.SaveChangesAsync();
 

@@ -56,6 +56,28 @@ public class AgentPeopleToolsTests : AgentStaffTestBase
         });
     }
 
+    // As the notice on the Users page, which covers every location for a Manager too.
+    [TestMethod]
+    public async Task DeletionRequests_ComeFromTheWholeCompany()
+    {
+        (_, McpClient manager) = await ManagerAsync();
+        await using McpClient _1 = manager;
+        OtherCompany other = await AddOtherCompanyAsync();
+        string wisbech = await AddWisbechStaffAsync();
+        await WithDbAsync(async (ctx, _) =>
+        {
+            foreach (UserProfile person in await ctx.Users.Where(x => x.Id == wisbech || x.Id == other.UserId).ToListAsync())
+            {
+                person.AccountDeletionRequestedUtc = DateTime.UtcNow;
+            }
+
+            await ctx.SaveChangesAsync();
+        });
+
+        JsonElement asked = Items(await CallAsync(manager, "lanyard_people_list", new { askedForDeletion = true })).Single();
+        Assert.AreEqual(wisbech, Value(asked, "userId"));
+    }
+
     [TestMethod]
     public async Task PeopleSomewhereElse_AreRefused()
     {

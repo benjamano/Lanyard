@@ -1,6 +1,7 @@
 # Service methods an agent has no tool for on purpose: IService.Method | why
 IAppIconService.BuildCompanyManifestJson | Draws the app icon and install details for browsers, which no person asks for.
 IAppIconService.RenderLogoIconAsync | Draws the app icon and install details for browsers, which no person asks for.
+IApplicationRolesService.GetUserRolesAsync | lanyard_people_get gives the same roles.
 ICalendarFeedService.BuildFeedAsync | Answers calendar apps that hold a person's private link.
 ICalendarFeedService.CreateAsync | Its answer is a private link that shows someone's shifts without signing in, so the person copies it from their account page.
 IClockInPinService.VerifyPinAsync | Clocking in needs the person at the venue's tablet with their PIN or phone, so an agent can't do it for them.

@@ -20,6 +20,23 @@ public class AgentRotaToolsTests : AgentStaffTestBase
     public Task SwitchOnAsync() => SetFeatureAsync(CompanyFeature.StaffScheduling, Ipswich, true);
 
     [TestMethod]
+    public async Task MovingAHoliday_KeepsHowLongItIs()
+    {
+        (_, McpClient manager) = await ManagerAsync();
+        await using McpClient _1 = manager;
+        string At(int days) => Day.AddDays(days).ToString("yyyy-MM-dd");
+        JsonElement closed = await CallAsync(manager, "lanyard_rota_holiday_save", new { name = "Refit", kind = "Closed", from = Date });
+        Guid holidayId = closed.GetProperty("id").GetGuid();
+
+        foreach (int days in new[] { -2, 3 })
+        {
+            JsonElement moved = await CallAsync(manager, "lanyard_rota_holiday_save", new { holidayId, from = At(days) });
+            Assert.AreEqual(At(days), Value(moved, "from"));
+            Assert.AreEqual(At(days), Value(moved, "to"));
+        }
+    }
+
+    [TestMethod]
     public async Task Manager_BuildsAndPublishesTheRota_AndStaffAnswerIt()
     {
         (_, McpClient manager) = await ManagerAsync();

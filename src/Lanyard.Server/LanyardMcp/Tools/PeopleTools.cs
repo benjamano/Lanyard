@@ -32,7 +32,7 @@ public record RoleInfo(string Id, string Name);
 [Authorize(Roles = "Admin,Manager")]
 public class PeopleTools(
     ISecurityService security, ICompanyLocationService companyLocations, IStaffReadinessService readiness, IGdprService gdpr, IAccountDeletionService deletion,
-    ApplicationRolesService roles, AgentCaller caller, TimeProvider timeProvider)
+    IApplicationRolesService roles, AgentCaller caller, TimeProvider timeProvider)
 {
     private const string PersonHelp = "From lanyard_people_list.";
 
@@ -41,14 +41,15 @@ public class PeopleTools(
     public async Task<List<PersonSummary>> ListAsync(
         [Description("Leave out for your current location.")] int? locationId = null,
         [Description("Admins only: everyone in the company.")] bool wholeCompany = false,
-        [Description("Only people who have asked for their account to be deleted.")] bool askedForDeletion = false)
+        [Description("Only people who have asked for their account to be deleted, from the whole company.")] bool askedForDeletion = false)
     {
         if (wholeCompany && !(await caller.GetScopeAsync()).IsAdmin)
         {
             throw new McpException("Only an Admin can list the whole company.");
         }
 
-        IEnumerable<UserProfile> people = wholeCompany
+        // The Users page shows Managers these from every location too.
+        IEnumerable<UserProfile> people = wholeCompany || (askedForDeletion && locationId is null)
             ? await security.GetActiveUsersAsync()
             : await security.GetActiveUsersInLocationAsync(await caller.ResolveLocationAsync(locationId));
 

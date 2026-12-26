@@ -61,7 +61,8 @@ public class AgentCompanyToolsTests : AgentStaffTestBase
             await ctx.SaveChangesAsync();
         });
 
-        await CallAsync(manager, "lanyard_onboarding_update", new { sendWelcomeEmail = true, subject = "Hello", bodyHtml = "<p>Welcome</p>", locationId = Ipswich });
+        // The location has none of its own yet, so its first change starts from the company's.
+        await CallAsync(manager, "lanyard_onboarding_update", new { sendWelcomeEmail = true, subject = "Hello", bodyHtml = "<p>Welcome</p>" });
         JsonElement changed = await CallAsync(manager, "lanyard_onboarding_update", new { subject = "Welcome", locationId = Ipswich });
         Assert.AreEqual("<p>Welcome</p>", Value(changed, "bodyHtml"));
         Assert.AreEqual("True", Value(changed, "sendWelcomeEmail"));

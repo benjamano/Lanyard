@@ -135,7 +135,8 @@ public static class ScheduleRetention
             .ToListAsync();
 
         // Contract hours set for this person alone mean nothing without them, and the FK would block
-        // the delete. Every company's, for the same reason as the ticks above.
+        // the delete. Another company's are looked for too: a signed-in user can't remove those, so
+        // the save refuses before anything has changed.
         List<ContractRequirement> personalContracts = await ctx.ContractRequirements
             .TagWith("The user's personal contract hours in every company, to remove with the account")
             .TagWithCallSite()
