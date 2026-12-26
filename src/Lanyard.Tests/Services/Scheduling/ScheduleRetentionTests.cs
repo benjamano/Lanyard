@@ -23,12 +23,15 @@ public class ScheduleRetentionTests
         TimeEntry open = new() { Id = Guid.NewGuid(), UserId = "leaver", LocationId = 1, ClockInUtc = Now.AddHours(-3), ClockInMethod = ClockMethod.Pin, IsActive = true };
         TimeEntry approvedByLeaver = new() { Id = Guid.NewGuid(), UserId = "someone-else", LocationId = 1, ClockInUtc = Now.AddDays(-1), ClockOutUtc = Now.AddDays(-1).AddHours(4), ApprovedByUserId = "leaver", IsActive = true };
         ClockInTerminal terminal = new() { Id = Guid.NewGuid(), LocationId = 1, Name = "Tablet", DeviceTokenHash = "hash", CreatedByUserId = "leaver" };
+        ContractRequirement personal = new() { Id = Guid.NewGuid(), CompanyId = 1, UserId = "leaver", MaxHoursPerWeek = 20 };
+        ContractRequirement companyWide = new() { Id = Guid.NewGuid(), CompanyId = 1, MaxHoursPerWeek = 40 };
 
         await using (ApplicationDbContext ctx = new(options))
         {
             ctx.Shifts.AddRange(future, past, authored);
             ctx.TimeEntries.AddRange(open, approvedByLeaver);
             ctx.ClockInTerminals.Add(terminal);
+            ctx.ContractRequirements.AddRange(personal, companyWide);
             await ctx.SaveChangesAsync();
         }
 
@@ -51,6 +54,7 @@ public class ScheduleRetentionTests
             Assert.IsTrue(closed.NeedsReview);
             Assert.IsNull((await ctx.TimeEntries.SingleAsync(x => x.Id == approvedByLeaver.Id)).ApprovedByUserId);
             Assert.AreEqual(ApplicationDbContext.SystemDeletedUserPlaceholderId, (await ctx.ClockInTerminals.SingleAsync()).CreatedByUserId);
+            Assert.AreEqual(companyWide.Id, (await ctx.ContractRequirements.IgnoreQueryFilters().SingleAsync()).Id, "Left behind, their own hours would block the account delete");
         }
 
         await using (ApplicationDbContext ctx = new(options))
@@ -76,6 +80,7 @@ public class ScheduleRetentionTests
         Assert.IsFalse(reopened.NeedsReview);
         Assert.AreEqual("leaver", (await verify.TimeEntries.SingleAsync(x => x.Id == approvedByLeaver.Id)).ApprovedByUserId);
         Assert.AreEqual("leaver", (await verify.ClockInTerminals.SingleAsync()).CreatedByUserId);
+        Assert.AreEqual(20, (await verify.ContractRequirements.IgnoreQueryFilters().SingleAsync(x => x.Id == personal.Id)).MaxHoursPerWeek);
     }
 
     [TestMethod]

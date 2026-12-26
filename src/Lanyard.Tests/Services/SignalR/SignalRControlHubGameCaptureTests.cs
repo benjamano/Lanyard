@@ -138,7 +138,7 @@ public class SignalRControlHubGameCaptureTests
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
             .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _);
 
@@ -162,7 +162,7 @@ public class SignalRControlHubGameCaptureTests
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
             .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _);
 
@@ -181,7 +181,7 @@ public class SignalRControlHubGameCaptureTests
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
             .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _);
 
@@ -221,7 +221,7 @@ public class SignalRControlHubGameCaptureTests
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
             .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _);
 
@@ -259,7 +259,7 @@ public class SignalRControlHubGameCaptureTests
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
             .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _, out AutomationEngineService engine);
 
         await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.InGame));
@@ -283,7 +283,7 @@ public class SignalRControlHubGameCaptureTests
         gameResultServiceMock
             .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
             .Callback<Guid, LaserGameStatusDTO, DateTime?>((_, _, start) => recordedStart = start)
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out ILaserGameStatusStore store);
 
@@ -326,7 +326,7 @@ public class SignalRControlHubGameCaptureTests
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
             .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out ILaserGameStatusStore store);
 
         await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
@@ -344,9 +344,9 @@ public class SignalRControlHubGameCaptureTests
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
             .SetupSequence(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(Result<bool>.Ok(true))
-            .ReturnsAsync(Result<bool>.Ok(false))
-            .ReturnsAsync(Result<bool>.Fail("boom"));
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()))
+            .ReturnsAsync(Result<Guid?>.Ok(null))
+            .ReturnsAsync(Result<Guid?>.Fail("boom"));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out ILaserGameStatusStore store);
 

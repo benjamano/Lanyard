@@ -318,10 +318,11 @@ public static class DatabaseSeeder
             new UserLocationMembership { UserId = ApplicationDbContext.SeedAdminUserId, LocationId = ApplicationDbContext.SeedIpswichLocationId, CreateDate = ApplicationDbContext.SeedRoleCreateDateUtc },
             new UserLocationMembership { UserId = ApplicationDbContext.SeedAdminUserId, LocationId = ApplicationDbContext.SeedWisbechLocationId, CreateDate = ApplicationDbContext.SeedRoleCreateDateUtc });
 
-        // Features are off at a location until switched on, so the seeded locations get them all.
+        // Features are off at a location until switched on, so the seeded locations get them all, except
+        // phone results: that needs the location's privacy check first.
         foreach (int locationId in new[] { ApplicationDbContext.SeedIpswichLocationId, ApplicationDbContext.SeedWisbechLocationId })
         {
-            foreach (Lanyard.Infrastructure.Enum.CompanyFeature feature in System.Enum.GetValues<Lanyard.Infrastructure.Enum.CompanyFeature>())
+            foreach (Lanyard.Infrastructure.Enum.CompanyFeature feature in System.Enum.GetValues<Lanyard.Infrastructure.Enum.CompanyFeature>().Where(x => x != Lanyard.Infrastructure.Enum.CompanyFeature.PhoneResults))
             {
                 await context.LocationFeatureSettings.AddAsync(new LocationFeatureSetting
                 {

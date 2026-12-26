@@ -141,6 +141,18 @@ public class OnboardingService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
+            // The file goes out in emails, so never one from the bin, from another company or a
+            // restricted one such as somebody's passport.
+            bool usable = await ctx.FileMetadata
+                .TagWith("Whether the file can be used as a standing attachment")
+                .TagWithCallSite()
+                .AnyAsync(x => x.Id == fileMetadataId && x.IsActive && !x.IsRestricted);
+
+            if (!usable)
+            {
+                return Result<CompanyOnboardingStandingAttachment>.Fail("File not found.");
+            }
+
             int nextSortOrder = await ctx.CompanyOnboardingStandingAttachments
                 .TagWith("Count of standing attachments, to place a new one last")
                 .TagWithCallSite()

@@ -625,20 +625,39 @@ public class SecurityService : ISecurityService
         return Result<string>.Ok(user.UserName);
     }
 
+    // Null when there's no page to take the address from (an AI agent's call) and none is set. The
+    // request's own Host header isn't used instead: the caller chooses it, and the link holds a token.
+    private string? GetEmailBaseUrl()
+    {
+        if (!string.IsNullOrWhiteSpace(_emailOptions.Value.PublicBaseUrl))
+        {
+            return _emailOptions.Value.PublicBaseUrl.TrimEnd('/');
+        }
+
+        try
+        {
+            return _navigationManager.BaseUri.TrimEnd('/');
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     private async Task<Result<bool>> SendSetPasswordLinkEmailAsync(UserProfile user)
     {
-        string token = await _userManager.GeneratePasswordResetTokenAsync(user);
-
         // Both URLs below are consumed by a mail client on someone else's machine, so they must
         // be absolute and externally reachable. NavigationManager.BaseUri is the host of whatever
         // request happens to be running (localhost in dev, an internal hostname behind the proxy
         // in production) and is therefore wrong here - use the configured public base URL, the
         // same value CourseRecurrenceHostedService builds its email links from. BaseUri remains
         // the fallback only when PublicBaseUrl has not been configured at all.
-        string baseUrl = string.IsNullOrWhiteSpace(_emailOptions.Value.PublicBaseUrl)
-            ? _navigationManager.BaseUri.TrimEnd('/')
-            : _emailOptions.Value.PublicBaseUrl.TrimEnd('/');
+        if (GetEmailBaseUrl() is not string baseUrl)
+        {
+            return Result<bool>.Fail("Lanyard's public address isn't set up, so this email can only be sent from the Users page.");
+        }
 
+        string token = await _userManager.GeneratePasswordResetTokenAsync(user);
         string setPasswordUrl = $"{baseUrl}/set-password?userId={Uri.EscapeDataString(user.Id)}&token={Uri.EscapeDataString(token)}";
 
         string? logoUrl = null;

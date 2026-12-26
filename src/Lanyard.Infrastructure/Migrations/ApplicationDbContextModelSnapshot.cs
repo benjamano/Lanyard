@@ -3476,6 +3476,13 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<DateTime>("PlayedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("ShareLocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ShareToken")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<DateTime?>("StartedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -3484,6 +3491,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasIndex("CompanyId");
 
                     b.HasIndex("PlayedAtUtc");
+
+                    b.HasIndex("ShareToken")
+                        .IsUnique();
 
                     b.HasIndex("ClientId", "PlayedAtUtc");
 

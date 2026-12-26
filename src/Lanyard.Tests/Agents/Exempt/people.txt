@@ -1,1 +1,91 @@
 # Service methods an agent has no tool for on purpose: IService.Method | why
+IAppIconService.BuildCompanyManifestJson | Draws the app icon and install details for browsers, which no person asks for.
+IAppIconService.RenderLogoIconAsync | Draws the app icon and install details for browsers, which no person asks for.
+IApplicationRolesService.GetUserRolesAsync | lanyard_people_get gives the same roles.
+ICalendarFeedService.BuildFeedAsync | Answers calendar apps that hold a person's private link.
+ICalendarFeedService.CreateAsync | Its answer is a private link that shows someone's shifts without signing in, so the person copies it from their account page.
+IClockInPinService.VerifyPinAsync | Clocking in needs the person at the venue's tablet with their PIN or phone, so an agent can't do it for them.
+IClockInTerminalService.GetActiveSessionAsync | A tablet is paired on the tablet itself, which keeps the secret in its own browser.
+IClockInTerminalService.PairAsync | A tablet is paired on the tablet itself, which keeps the secret in its own browser.
+IClockInTerminalService.ResolveByTokenAsync | A tablet is paired on the tablet itself, which keeps the secret in its own browser.
+ICompanyFeatureService.GetDisabledFeaturesForCurrentUserAsync | Every tool is already checked against this, and lanyard_features_list shows the switches.
+ICompanyFeatureService.GetFeaturesAsync | Every tool is already checked against this, and lanyard_features_list shows the switches.
+ICompanyFeatureService.GetHiddenFeaturesForCurrentUserAsync | Every tool is already checked against this, and lanyard_features_list shows the switches.
+ICompanyFeatureService.IsEnabledForCompanyAsync | Every tool is already checked against this, and lanyard_features_list shows the switches.
+ICompanyFeatureService.IsEnabledForCurrentUserAsync | Every tool is already checked against this, and lanyard_features_list shows the switches.
+ICompanyFeatureService.IsEnabledForLocationAsync | Every tool is already checked against this, and lanyard_features_list shows the switches.
+ICompanyLocationService.DeactivateCompanyAsync | No page can close a company.
+ICompanyLocationService.GetCompanyBrandingAsync | Used to draw the sign-in page, screens and emails. lanyard_companies_list gives the branding.
+ICompanyLocationService.GetCompanyBrandingForLocationAsync | Used to draw the sign-in page, screens and emails. lanyard_companies_list gives the branding.
+ICompanyLocationService.GetCompanyBrandingForUserAsync | Used to draw the sign-in page, screens and emails. lanyard_companies_list gives the branding.
+ICompanyLocationService.GetCompanyIdsForUserAsync | Part of signing in, which an agent's key has already done.
+ICompanyLocationService.GetLoginCompanyOptionsAsync | Part of signing in, which an agent's key has already done.
+ICompanyLocationService.GetLoginLocationOptionsAsync | Part of signing in, which an agent's key has already done.
+ICompanyLocationService.GetSessionCompaniesAsync | Every tool already works in the company the key is for.
+ICompanyLocationService.IsUserMemberOfLocationAsync | Part of signing in, which an agent's key has already done.
+IContractRequirementService.ResolveForUsersAsync | lanyard_rota_get and lanyard_contracts_get give the same limits.
+IEmailService.SendContactEnquiryEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendCourseCompletionCertificateEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendCourseRecurrenceReminderEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendFeedbackReceivedEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendNoticeEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendOnboardingWelcomeEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendRotaChangedEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendSetPasswordEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendShiftReminderEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendStaffDocumentExpiryReminderEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendTimeOffDecisionEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendTimeOffRequestedEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendTrainingAssignedEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendTrainingDueSoonEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IEmailService.SendTwoFactorCodeEmailAsync | Lanyard sends this email itself when the thing it's about happens, and no page sends it alone.
+IOnboardingService.TriggerOnboardingAsync | Runs by itself when someone is added with lanyard_people_add.
+IPasskeyService.CanAddPasskeyAsync | Adding a passkey needs the person's own device and their fingerprint, face or PIN.
+IPasskeyService.SavePasskeyAsync | Adding a passkey needs the person's own device and their fingerprint, face or PIN.
+IRequiredTrainingService.AssignMissingAsync | Runs by itself when positions or their training are set with the lanyard_staff_positions and lanyard_positions tools.
+IRotaService.ClaimShiftReminderAsync | Part of the job that sends shift reminders.
+IRotaService.GetPublishedShiftsForUserAsync | The copy the phone app keeps for when it's offline. lanyard_my_shifts_list gives the person's shifts.
+IRotaService.GetShiftsDueForReminderAsync | Part of the job that sends shift reminders.
+ISeasonalThemeService.Resolve | Works out which decorations to draw on a page. lanyard_companies_list gives the setting.
+ISeasonalThemeService.ResolveForDate | Works out which decorations to draw on a page. lanyard_companies_list gives the setting.
+ISecurityService.BeginAuthenticatorEnrollmentAsync | Changing the person's own two-factor needs their phone, inbox or password, and its answers are secrets.
+ISecurityService.ConfirmAuthenticatorEnrollmentAsync | Changing the person's own two-factor needs their phone, inbox or password, and its answers are secrets.
+ISecurityService.DisableTwoFactorAsync | Changing the person's own two-factor needs their phone, inbox or password, and its answers are secrets.
+ISecurityService.EnableEmailTwoFactorAsync | Changing the person's own two-factor needs their phone, inbox or password, and its answers are secrets.
+ISecurityService.GetCurrentUserIdAsync | lanyard_whoami gives who the agent is acting as and their roles.
+ISecurityService.GetCurrentUserName | lanyard_whoami gives who the agent is acting as and their roles.
+ISecurityService.GetUsernameForSetPasswordAsync | Setting a password from the emailed link needs the link, which only the person gets.
+ISecurityService.IsCurrentUserInRoleAsync | lanyard_whoami gives who the agent is acting as and their roles.
+ISecurityService.IsUserLoggedIn | lanyard_whoami gives who the agent is acting as and their roles.
+ISecurityService.RegenerateRecoveryCodesAsync | Changing the person's own two-factor needs their phone, inbox or password, and its answers are secrets.
+ISecurityService.SetPasswordFromTokenAsync | Setting a password from the emailed link needs the link, which only the person gets.
+IShiftClaimService.CountPendingForNavAsync | The number on the menu. lanyard_shift_requests_list gives the requests.
+IStaffDocumentService.GetDocumentsWithPendingRemindersAsync | Part of the job that sends document expiry reminders.
+IStaffDocumentService.MarkReminderSentAsync | Part of the job that sends document expiry reminders.
+ITerminalEphemeralTokenService.ClearPinFailures | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.ConsumePairingCode | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.ConsumeQrNonce | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.HoldQrNonceForSignIn | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.IssueChecklistGrant | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.IssuePairingCode | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.IssueQrNonce | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.PeekPairingCode | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.PeekQrNonce | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.PinLockedUntil | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.RegisterPinFailure | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.RevokeChecklistGrant | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITerminalEphemeralTokenService.TouchChecklistGrant | Part of pairing a tablet, clocking in or ticking a checklist on it, which needs someone standing at the tablet.
+ITimeEntryService.ClockByPinAsync | Clocking in needs the person at the venue's tablet with their PIN or phone, so an agent can't do it for them.
+ITimeEntryService.ClockByQrAsync | Clocking in needs the person at the venue's tablet with their PIN or phone, so an agent can't do it for them.
+ITimeEntryService.GetTerminalRosterAsync | Clocking in needs the person at the venue's tablet with their PIN or phone, so an agent can't do it for them.
+ITimeEntryService.VerifyTerminalPinAsync | Clocking in needs the person at the venue's tablet with their PIN or phone, so an agent can't do it for them.
+ITimeOffPolicyService.GetTierAsync | lanyard_time_off_allowances_get says which allowances are set at that level and which are inherited.
+ITimeOffService.CountPendingAsync | The number on the menu and tabs. lanyard_time_off_list gives the requests.
+ITimeOffService.CountPendingForNavAsync | The number on the menu and tabs. lanyard_time_off_list gives the requests.
+ITimeOffService.GetLiveTimeOffAsync | lanyard_rota_get gives time off beside the shifts.
+ITimeService.GetUserCultureAsync | No page uses it. The clock format is changed with lanyard_my_account_update.
+ITimeService.SetUserCultureAsync | No page uses it. The clock format is changed with lanyard_my_account_update.
+ITwoFactorPolicyService.IsRequiredForCurrentUserAsync | Checked before every tool runs, and lanyard_my_account_get gives the answer.
+ITwoFactorPolicyService.IsSetupRequiredForCurrentUserAsync | Checked before every tool runs, and lanyard_my_account_get gives the answer.
+IWebsiteBrandingService.LookupAsync | Dresses the public demo as a visitor's own website, before anyone signs in.
+IYoungWorkerService.CheckShiftAsync | lanyard_rota_shift_add and lanyard_rota_shift_update return the same warnings.

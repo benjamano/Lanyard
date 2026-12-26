@@ -2,8 +2,8 @@ using Lanyard.Shared.Enum;
 
 namespace Lanyard.Infrastructure.Models;
 
-// Append-only history of finished laser games. Written once, at the InGame -> NotStarted edge,
-// and never mutated or soft-deleted afterwards - so unlike most models here there is no IsActive
+// Append-only history of finished laser games. Written at the InGame -> NotStarted edge, corrected
+// only by scores that arrive in the seconds after it (UpdateLateScoresAsync), and never soft-deleted - so unlike most models here there is no IsActive
 // or DeleteDate. Live in-progress scores stay in the in-memory LaserGameStatusStore; only
 // completed games land in the database.
 public class GameResult : ICompanyOwned
@@ -28,6 +28,14 @@ public class GameResult : ICompanyOwned
     // The mode the control box reported for the game. Null for games recorded before this was
     // saved, or from kiosks too old to send it (client 1.0.50+). Solo modes have no team winner.
     public GameMode? GameMode { get; set; }
+
+    // The random code in the link that opens this game on a player's phone. Null when phone results
+    // were switched off at the kiosk's location as the game ended, and such a game can't be opened.
+    public string? ShareToken { get; set; }
+
+    // Where a game with a ShareToken was played. Kept with the game because the kiosk can move, and
+    // it's this location's phone results switch that decides whether the link still works.
+    public int? ShareLocationId { get; set; }
 
     public virtual List<GameResultPlayerScore> PlayerScores { get; set; } = [];
 }

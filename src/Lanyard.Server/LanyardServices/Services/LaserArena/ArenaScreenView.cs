@@ -15,7 +15,9 @@ public enum ArenaPhase
     /// <summary>The top three.</summary>
     Podium,
     /// <summary>Everyone's final score.</summary>
-    Scores
+    Scores,
+    /// <summary>The code that opens the game on a phone, filling the screen.</summary>
+    Code
 }
 
 [JsonConverter(typeof(ArenaNameConverter<ArenaIdlePage>))]
@@ -62,10 +64,22 @@ public sealed record ArenaIdleData
     public IReadOnlyList<ArenaRecord> TopScores { get; init; } = [];
     public IReadOnlyList<ArenaRecord> BestAccuracy { get; init; } = [];
     public IReadOnlyList<ArenaUpcoming> Upcoming { get; init; } = [];
+
+    /// <summary>The kiosk's latest game, when it was saved and can be opened on a phone.</summary>
+    public ArenaSharedGame? LatestGame { get; init; }
+
+    /// <summary>Reading the latest game failed, so nothing is known about its code.</summary>
+    public bool LatestGameFailed { get; init; }
 }
 
 /// <summary>A party with its start, so ones that have started drop off without another read.</summary>
 public sealed record ArenaUpcoming(DateTime StartUtc, ArenaNextItem Item);
+
+/// <summary>A game's QR code as an image, and when the game started and ended.</summary>
+public sealed record ArenaSharedGame(string CodeImage, string StartedAt, DateTime EndedUtc);
+
+/// <summary>The code on the screen. Time is when its game started ("15:40").</summary>
+public sealed record ArenaCode(string Image, string Time);
 
 public sealed record ArenaIdleView(
     ArenaIdlePage Page,
@@ -111,4 +125,7 @@ public sealed record ArenaScreenView
     public string Brand { get; init; } = string.Empty;
     public string OnBrand { get; init; } = string.Empty;
     public ArenaIdleView? Idle { get; init; }
+
+    /// <summary>Fills the screen after the final scores, then stays beside the Hall of Fame until the next game.</summary>
+    public ArenaCode? Code { get; init; }
 }

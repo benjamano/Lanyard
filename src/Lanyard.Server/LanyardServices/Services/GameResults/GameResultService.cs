@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.LaserGames;
 using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -18,7 +19,7 @@ public class GameResultService(
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly ILogger<GameResultService> _logger = logger;
 
-    public async Task<Result<bool>> RecordCompletedGameAsync(Guid clientId, LaserGameStatusDTO status, DateTime? startedAtUtc = null)
+    public async Task<Result<Guid?>> RecordCompletedGameAsync(Guid clientId, LaserGameStatusDTO status, DateTime? startedAtUtc = null)
     {
         try
         {
@@ -28,7 +29,7 @@ public class GameResultService(
                 // Recording those would fill the leaderboard with empty games.
                 _logger.LogInformation("Skipped recording a completed game for client {ClientId} - no player scores", clientId);
 
-                return Result<bool>.Ok(false);
+                return Result<Guid?>.Ok(null);
             }
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
@@ -47,7 +48,7 @@ public class GameResultService(
             {
                 _logger.LogWarning("Dropped a completed game for client {ClientId} - client not found", clientId);
 
-                return Result<bool>.Fail("Cannot record the completed game: the client was not found.");
+                return Result<Guid?>.Fail("Cannot record the completed game: the client was not found.");
             }
 
             DateTime playedAtUtc = DateTime.UtcNow;
@@ -60,6 +61,8 @@ public class GameResultService(
                 ? start
                 : null;
 
+            int? shareLocationId = await LaserGameShareService.FindSharingLocationAsync(ctx, clientId);
+
             GameResult gameResult = new()
             {
                 Id = Guid.NewGuid(),
@@ -69,6 +72,8 @@ public class GameResultService(
                 StartedAtUtc = plausibleStartUtc,
                 DurationSeconds = status.TotalTimeSeconds,
                 GameMode = status.GameMode,
+                ShareToken = shareLocationId is null ? null : LaserGameShareService.NewToken(),
+                ShareLocationId = shareLocationId,
                 PlayerScores = [.. status.PlayerScores.Select(x => new GameResultPlayerScore
                 {
                     Id = Guid.NewGuid(),
@@ -86,13 +91,79 @@ public class GameResultService(
 
             _logger.LogInformation("Recorded completed game {GameResultId} for client {ClientId} in company {CompanyId} with {PlayerCount} player(s)", gameResult.Id, clientId, gameResult.CompanyId, gameResult.PlayerScores.Count);
 
-            return Result<bool>.Ok(true);
+            return Result<Guid?>.Ok(gameResult.Id);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to record completed game for client {ClientId}", clientId);
 
-            return Result<bool>.Fail($"Failed to record the completed game: {ex.Message}");
+            return Result<Guid?>.Fail($"Failed to record the completed game: {ex.Message}");
+        }
+    }
+
+    // How long after a game ends its scores can still be corrected. Covers the whole ending on the
+    // Arena screen (ArenaScreenDirector), which goes on taking scores until it leaves the game.
+    private static readonly TimeSpan LateScoreWindow = TimeSpan.FromSeconds(30);
+
+    public async Task<Result<bool>> UpdateLateScoresAsync(Guid gameResultId, LaserGameStatusDTO status)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            DateTime endedSinceUtc = DateTime.UtcNow - LateScoreWindow;
+
+            GameResult? game = await ctx.GameResults
+                .TagWith("The game a kiosk has just finished, to correct with scores that arrived late")
+                .TagWithCallSite()
+                .Include(x => x.PlayerScores)
+                .FirstOrDefaultAsync(x => x.Id == gameResultId && x.PlayedAtUtc >= endedSinceUtc);
+
+            if (game is null)
+            {
+                return Result<bool>.Ok(false);
+            }
+
+            foreach (PlayerScoreDTO late in status.PlayerScores.Where(x => x.Score != 0))
+            {
+                GameResultPlayerScore? saved = game.PlayerScores.FirstOrDefault(x => x.GunId == late.GunId);
+
+                if (saved is null)
+                {
+                    // Added to the set, not the list: with its id already filled in, EF would take
+                    // one found on a tracked game for a row that exists.
+                    ctx.GameResultPlayerScores.Add(new GameResultPlayerScore
+                    {
+                        Id = Guid.NewGuid(),
+                        GameResultId = game.Id,
+                        GunId = late.GunId,
+                        Score = late.Score,
+                        Accuracy = late.Accuracy,
+                        Team = late.Team
+                    });
+
+                    continue;
+                }
+
+                saved.Score = late.Score;
+                saved.Accuracy = late.Accuracy;
+                saved.Team = late.Team;
+            }
+
+            int changed = await ctx.SaveChangesAsync();
+
+            if (changed > 0)
+            {
+                _logger.LogInformation("Corrected {ScoreCount} score(s) that arrived after game {GameResultId} ended", changed, game.Id);
+            }
+
+            return Result<bool>.Ok(changed > 0);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save late scores for game {GameResultId}", gameResultId);
+
+            return Result<bool>.Fail($"Failed to save the late scores: {ex.Message}");
         }
     }
 

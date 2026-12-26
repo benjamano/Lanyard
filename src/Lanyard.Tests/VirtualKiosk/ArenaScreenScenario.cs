@@ -1,7 +1,10 @@
 using Lanyard.Application.Services;
+using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SkiaSharp;
@@ -10,7 +13,8 @@ namespace Lanyard.Tests.VirtualKiosk;
 
 // The arena TV through a whole laser game. There's no laser system on this PC, so the scores come in
 // where a kiosk's would, and everything after that is real: the server working out what to show, and
-// the kiosk showing it. "Get ready" and the winner are judged because they fill the screen.
+// the kiosk showing it. "Get ready" and the winner are judged because they fill the screen, and the code to
+// scan by how much of it is dark, white and the winner's colour.
 [TestClass]
 [TestCategory(Category)]
 public class ArenaScreenScenario : VirtualKioskScenario
@@ -19,11 +23,12 @@ public class ArenaScreenScenario : VirtualKioskScenario
     private static readonly SKColor RedTeamColour = SKColor.Parse("#CC1B33");
     private static readonly SKColor GreenTeamColour = SKColor.Parse("#2CC673");
 
-    [TestMethod(DisplayName = "Shows a laser game on the arena screen, and who won")]
+    [TestMethod(DisplayName = "Shows a laser game on the arena screen, who won, and the code to scan")]
     public Task LaserGame() => RunAsync(async () =>
     {
         KioskProcess kiosk = StartKiosk();
         Guid clientId = await PairAsync(kiosk);
+        await SwitchPhoneResultsOnAsync(clientId);
         await ShowDashboardAsync(clientId, new LaserArenaScreenWidget { ClientId = clientId });
 
         // The kiosk says there's no game on more than once as it connects, and each of those would end
@@ -42,14 +47,61 @@ public class ArenaScreenScenario : VirtualKioskScenario
         await WaitUntilAsync("the live scores", TimeSpan.FromSeconds(30), () => Task.FromResult(IsShowingBothTeams()));
         await Task.Delay(TimeSpan.FromSeconds(2));
 
-        using (DesktopScreenshot live = Desktop.TakeScreenshot())
+        // Over a few seconds, as a narrow last digit can look whole when a wide one wouldn't.
+        for (int look = 0; look < 3; look++)
         {
-            KeepPicture(live, "The game, with Red ahead");
+            using DesktopScreenshot live = Desktop.TakeScreenshot();
+            bool whole = IsShowingTheWholeClock(live);
+
+            if (look == 0 || !whole)
+            {
+                KeepPicture(live, "The game, with Red ahead and over 14 minutes left");
+            }
+
+            Assert.IsTrue(whole, "The clock is missing, or runs off the side of its panel.");
+            await Task.Delay(TimeSpan.FromSeconds(1));
         }
 
         await PublishAsync(clientId, GameStatus.NotStarted, 5400, 3100);
         await SeeAsync(RedTeamColour, "Red wins, filling the screen");
+
+        await WaitUntilAsync("the code to scan, filling the screen", TimeSpan.FromSeconds(45), () => Task.FromResult(IsShowingTheCode(fillingTheScreen: true)));
+
+        using (DesktopScreenshot code = Desktop.TakeScreenshot())
+        {
+            KeepPicture(code, "The code to scan, after the final scores");
+        }
+
+        await WaitUntilAsync("the code beside the Hall of Fame", TimeSpan.FromSeconds(90), () => Task.FromResult(IsShowingTheCode(fillingTheScreen: false)));
+        await Task.Delay(TimeSpan.FromSeconds(2));
+
+        using DesktopScreenshot beside = Desktop.TakeScreenshot();
+        KeepPicture(beside, "The code beside the Hall of Fame, until the next game");
     });
+
+    private Task SwitchPhoneResultsOnAsync(Guid clientId) =>
+        Server.AsAdminAsync(async services =>
+        {
+            await using ApplicationDbContext ctx = await services.GetRequiredService<IDbContextFactory<ApplicationDbContext>>().CreateDbContextAsync();
+            Client client = await ctx.Clients.SingleAsync(x => x.Id == clientId);
+            client.LocationId = ApplicationDbContext.SeedIpswichLocationId;
+            ctx.LocationFeatureSettings.Add(new LocationFeatureSetting { LocationId = ApplicationDbContext.SeedIpswichLocationId, Feature = CompanyFeature.PhoneResults, IsEnabled = true });
+            await ctx.SaveChangesAsync();
+
+            return true;
+        });
+
+    // Filling the screen, it's a dark panel over a third of it with a band in the winner's red, and the
+    // code on white. Beside the Hall of Fame it's a narrower dark panel, and the red has gone.
+    private static bool IsShowingTheCode(bool fillingTheScreen)
+    {
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+        double dark = screen.ShareOf(GetReadyColour), red = screen.ShareOf(RedTeamColour);
+
+        return fillingTheScreen
+            ? dark is > 0.3 and < 0.45 && red is > 0.05 and < 0.12 && screen.ShareOf(SKColors.White) > 0.25
+            : dark is > 0.12 and < 0.3 && red < 0.01;
+    }
 
     // Each team's total is a block of its colour down the side, about a tenth of the screen, and its
     // columns add more.
@@ -59,6 +111,13 @@ public class ArenaScreenScenario : VirtualKioskScenario
 
         return screen.ShareOf(RedTeamColour) > 0.08 && screen.ShareOf(GreenTeamColour) > 0.08;
     }
+
+    // The clock is white at the top of the dark panel down the left, which is 540 wide with the first
+    // team's block starting 330 down. The panel cuts off whatever runs past its edge, so a clock that
+    // fits leaves the last of it plain.
+    private static bool IsShowingTheWholeClock(DesktopScreenshot screen) =>
+        screen.ShareOf(SKColors.White, new SKRectI(50, 50, 516, 220)) > 0.1
+        && screen.ShareOf(GetReadyColour, new SKRectI(518, 40, 538, 320)) > 0.99;
 
     private Task PublishAsync(Guid clientId, GameStatus status, int red, int green) =>
         Server.AsAdminAsync(async services =>
@@ -72,8 +131,8 @@ public class ArenaScreenScenario : VirtualKioskScenario
     {
         ClientId = clientId,
         Status = status,
-        TotalTimeSeconds = status == GameStatus.GetReady ? 0 : 600,
-        TimeRemainingSeconds = status == GameStatus.InGame ? 240 : 0,
+        TotalTimeSeconds = status == GameStatus.GetReady ? 0 : 900,
+        TimeRemainingSeconds = status == GameStatus.InGame ? 888 : 0,
         PlayerCount = 4,
         PlayerScores = status == GameStatus.GetReady ? [] :
         [
