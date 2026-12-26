@@ -2,9 +2,7 @@
 @inject IJSRuntime JS
 @inject IKioskTextWidgetService KioskText
 
-<FluentCard Appearance="CardAppearance.Outline"
-            Padding="@Padding.All0"
-            Height="100%">
+<LyWidget Flush Class="ly-widget-notes" AriaLabel="Text">
     @if (PreviewMode && !_editingOnKiosk && !KioskAutoSaving)
     {
         <div class="text-area-widget-display-host">
@@ -14,11 +12,7 @@
             @if (CanEditOnKiosk)
             {
                 <div class="text-area-widget-kiosk-edit">
-                    <FluentButton Appearance="ButtonAppearance.Outline"
-                                  IconStart="@(new Icons.Regular.Size20.Edit())"
-                                  OnClick="StartKioskEdit">
-                        Edit
-                    </FluentButton>
+                    <button type="button" class="ly-widget-action" @onclick="StartKioskEdit">Edit</button>
                 </div>
             }
         </div>
@@ -45,6 +39,10 @@
                                 <FluentIcon Value="@(new Icons.Regular.Size16.LineHorizontal1())" />
                             </button>
                         </span>
+                        @if (KioskAutoSaving)
+                        {
+                            <span class="text-area-widget-kiosk-status" aria-live="polite">@(_kioskError is not null ? null : _kioskSaving ? "Saving…" : _kioskSavedAt is DateTime saved ? $"Saved {RotaTime.ToVenueLocal(saved):HH:mm}" : null)</span>
+                        }
                     </ToolbarContent>
                     <EditorContent></EditorContent>
                 </BlazoredTextEditor>
@@ -53,16 +51,12 @@
 
         @if (KioskAutoSaving)
         {
-            <div class="text-area-widget-kiosk-actions is-auto" aria-live="polite">
-                @if (_kioskError is string autoError)
-                {
+            @if (_kioskError is string autoError)
+            {
+                <div class="text-area-widget-kiosk-actions">
                     <span class="text-area-widget-kiosk-error" role="alert">@autoError</span>
-                }
-                else
-                {
-                    <span class="text-area-widget-kiosk-status">@(_kioskSaving ? "Saving…" : _kioskSavedAt is DateTime saved ? $"Saved {RotaTime.ToVenueLocal(saved):HH:mm}" : "Changes save automatically")</span>
-                }
-            </div>
+                </div>
+            }
         }
         else if (_editingOnKiosk)
         {
@@ -71,13 +65,13 @@
                 {
                     <span class="text-area-widget-kiosk-error" role="alert">@error</span>
                 }
-                <FluentButton Appearance="ButtonAppearance.Primary" Loading="_kioskSaving" OnClick="SaveKioskEditAsync">Save</FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Outline" Disabled="_kioskSaving" OnClick="CancelKioskEdit">Cancel</FluentButton>
+                <button type="button" class="ly-widget-action" disabled="@_kioskSaving" @onclick="CancelKioskEdit">Cancel</button>
+                <button type="button" class="ly-widget-action ly-widget-action--primary" disabled="@_kioskSaving" @onclick="SaveKioskEditAsync">@(_kioskSaving ? "Saving…" : "Save")</button>
             </div>
         }
         </div>
     }
-</FluentCard>
+</LyWidget>
 
 @code {
     [Parameter]
