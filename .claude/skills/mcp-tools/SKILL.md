@@ -23,7 +23,7 @@ Many services don't check permissions. They rely on the page's `[Authorize]`. So
 ## Writing one
 
 - Name: `lanyard_<area>_<verb>`. One tool per thing a person would ask for, not one per service method: `_list`, `_get`, `_save` or `_add`/`_update`, `_remove`. Fold small getters into the tool that needs them.
-- Set `ReadOnly = true`, or `Destructive = true`/`false`; and `Idempotent`, `OpenWorld = false`, `UseStructuredContent = true`. Read-only keys can only call tools marked `ReadOnly`, so never mark one that changes, sends or plays anything.
+- Set `ReadOnly = true`, or `Destructive = true`/`false`; and `Idempotent`, `OpenWorld = false`, `UseStructuredContent = true`. Read-only keys and connected apps can only call tools marked `ReadOnly`, so never mark one that changes, sends or plays anything.
 - Update tools change only what's passed: null means leave alone. Say how to clear a value.
 - Dates are `yyyy-MM-dd`, times `HH:mm` venue time (`AgentCaller.ParseDate`/`ParseTime`, `RotaTime`). Enums are names (`ParseEnum`). Lists have a sensible cap and say when they were cut.
 - Return small records made for the answer, never EF entities, secrets, tokens, PINs or hashes.
@@ -43,3 +43,7 @@ Many services don't check permissions. They rely on the page's `[Authorize]`. So
 Extend `AgentMcpTestBase` (`src/Lanyard.Tests/Integration`): it runs the real app and connects with a real key. For each area test the main flow, that someone without the role is refused, and that another company's or location's ids are refused. `EveryTool_SaysWhoMayUseItAndWhetherItChangesAnything` covers the attributes.
 
 Also update the AI agents help tab (`Components/Help/Account/AiAgentsHelpTab.razor`) when agents gain a new area, and the release notes.
+
+## Keys and connected apps
+
+A connected app (`AgentConnectionService`, signed in through `/oauth/authorize`) is an `AgentAccessKey` row with `ClientId` set and no secret; its short-lived tokens are `AgentOAuthToken` rows. Both are checked by `AgentAccessKeyService.ValidateAsync` on every request, with the rules in `AgentKeyRules`, so a new rule about who may use an agent goes there and covers both. `AgentSignInIntegrationTests` signs in with the SDK's own client.

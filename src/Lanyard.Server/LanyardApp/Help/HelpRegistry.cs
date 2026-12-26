@@ -175,7 +175,7 @@ public static class HelpRegistry
 
         new(Account,
             "Your account",
-            "Your details, notifications, password, Face ID or fingerprint sign-in and two-factor authentication, and keys for AI agents.",
+            "Your details, notifications, password, Face ID or fingerprint sign-in and two-factor authentication, and AI agents.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.Person(),
             [

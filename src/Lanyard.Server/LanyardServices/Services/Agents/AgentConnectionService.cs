@@ -184,7 +184,8 @@ public class AgentConnectionService(
                 .TagWithCallSite()
                 .Where(c => c.UsedUtc == null && c.CreatedUtc < unusedSince)
                 .OrderBy(c => c.CreatedUtc)
-                .Take(100), cancellationToken);
+                .Take(100)
+                .ToListAsync(cancellationToken), cancellationToken);
 
             return Result<RegisteredAgentClient>.Ok(new RegisteredAgentClient(client.Id.ToString("N"), client.Name, client.RedirectUris, now));
         }
@@ -312,7 +313,8 @@ public class AgentConnectionService(
             await TidyAsync(x => x.AgentOAuthTokens
                 .TagWith("A connected AI app's finished tokens, to delete now it has new ones")
                 .TagWithCallSite()
-                .Where(t => t.KeyId == key.Id && (t.ExpiresUtc < now || t.UsedUtc < forgetUsedBefore)), cancellationToken);
+                .Where(t => t.KeyId == key.Id && (t.ExpiresUtc < now || t.UsedUtc < forgetUsedBefore))
+                .ToListAsync(cancellationToken), cancellationToken);
 
             return Result<AgentTokens>.Ok(new AgentTokens(access, refresh, (int)(accessExpires - now).TotalSeconds, key.IsReadOnly));
         }
@@ -337,12 +339,12 @@ public class AgentConnectionService(
 
     // Clearing up must never cost the caller the answer it already has, so it's saved on its own and a
     // failure (two requests clearing the same rows, say) is left for next time.
-    private async Task TidyAsync<T>(Func<ApplicationDbContext, IQueryable<T>> finished, CancellationToken cancellationToken) where T : class
+    private async Task TidyAsync<T>(Func<ApplicationDbContext, Task<List<T>>> findFinished, CancellationToken cancellationToken) where T : class
     {
         try
         {
             await using ApplicationDbContext ctx = await systemFactory.CreateDbContextAsync(cancellationToken);
-            ctx.RemoveRange(await finished(ctx).ToListAsync(cancellationToken));
+            ctx.RemoveRange(await findFinished(ctx));
             await ctx.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex)
