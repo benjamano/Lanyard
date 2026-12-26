@@ -3,41 +3,22 @@
 
 @inject IClientService _clientService
 
-<FluentCard Height="100%" Class="live-capture-card">
-    @if (Widget.ClientId is not Guid clientId || string.IsNullOrWhiteSpace(Widget.DeviceName))
-    {
-        <div class="live-capture-message">
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Choose a camera to show</FluentBadge>
-        </div>
-    }
-    else if (!AllowTrigger)
+<LyWidget Class="ly-widget-camera" AriaLabel="Live capture" Flush="true" Message="@Notice">
+    @if (!AllowTrigger)
     {
         @* The designer and its previews: a stand-in, so editing never wakes a kiosk's camera. *@
-        <div class="live-capture-message live-capture-placeholder">
-            <FluentIcon Value="@(new Icons.Regular.Size48.Video())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
-            <FluentText Weight="TextWeight.Semibold">@Widget.DeviceName</FluentText>
-            <FluentText Size="TextSize.Size200" Class="live-capture-muted-text">
-                @(_kioskName is null ? "Live camera" : $"Live from {_kioskName}")
-            </FluentText>
+        <div class="ly-widget-message">
+            <LyIcon Name="tv-minimal" Size="28" />
+            <span>@Widget.DeviceName</span>
+            <span class="ly-widget-small">@(_kioskName is null ? "Live camera" : $"Live from {_kioskName}")</span>
         </div>
     }
-    else if (_access == Access.Checking)
+    else if (_access == Access.Allowed && Widget.ClientId is Guid clientId)
     {
-        <FluentSkeleton Width="100%" Height="100%" />
-    }
-    else if (_access == Access.Denied)
-    {
-        <div class="live-capture-message">
-            <FluentIcon Value="@(new Icons.Regular.Size24.VideoOff())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
-            <FluentText Size="TextSize.Size200" Class="live-capture-muted-text">Live capture is for Admins and Managers.</FluentText>
-        </div>
-    }
-    else
-    {
-        <LiveCameraView SourceClientId="clientId" DeviceName="@Widget.DeviceName" EnableAudio="Widget.EnableAudio"
+        <LiveCameraView SourceClientId="clientId" DeviceName="@(Widget.DeviceName!)" EnableAudio="Widget.EnableAudio"
                         Fill="Widget.FillTile" Kiosk="Kiosk" CompanyId="CompanyId" />
     }
-</FluentCard>
+</LyWidget>
 
 @code {
     [Parameter]
@@ -58,6 +39,12 @@
     private enum Access { Checking, Allowed, Denied }
 
     private Access _access = Access.Checking;
+
+    private string? Notice =>
+        Widget.ClientId is null || string.IsNullOrWhiteSpace(Widget.DeviceName) ? "Choose a camera to show"
+        : AllowTrigger && _access == Access.Denied ? "Live capture is for Admins and Managers"
+        : null;
+
     private string? _kioskName;
     private Guid? _kioskNameFor;
 

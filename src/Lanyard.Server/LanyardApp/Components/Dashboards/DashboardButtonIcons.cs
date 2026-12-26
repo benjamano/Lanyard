@@ -1,3 +1,5 @@
+using Lanyard.Infrastructure.Enum;
+using Lanyard.Infrastructure.Models;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
@@ -49,4 +51,8 @@ public static class DashboardButtonIcons
 
     public static ButtonIcon? Find(string? key) =>
         key is not null && ByKey.TryGetValue(key, out ButtonIcon? icon) ? icon : null;
+
+    // A labelled button that starts a show looks like one even when nobody chose an icon.
+    public static ButtonIcon? DefaultFor(ButtonWidget widget) =>
+        widget.ActionType == ButtonActionType.TriggerProjectionProgram && !string.IsNullOrWhiteSpace(widget.Label) ? Find("play") : null;
 }

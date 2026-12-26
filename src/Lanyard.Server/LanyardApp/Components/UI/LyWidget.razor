@@ -1,0 +1,48 @@
+@* The frame every dashboard widget in the Lanyard UI look sits in: a card with an optional title row.
+   Styled by css/dashboard-widgets.css rather than lanyard-ui.css, so it also works on signed-out
+   kiosk pages and in the classic look. Inside it, LyBadge and LyIcon work there too; no other Ly*
+   component does. *@
+
+<section class="@CssClass" aria-label="@(Title ?? AriaLabel)">
+    @if (Title is not null || Aside is not null)
+    {
+        <div class="ly-widget-header">
+            <span class="ly-widget-title" title="@Title">@Title</span>
+            @if (Aside is not null)
+            {
+                <span class="ly-widget-aside">@Aside</span>
+            }
+        </div>
+    }
+    <div class="ly-widget-body">
+        @if (Message is not null)
+        {
+            <div class="ly-widget-message @(IsError ? "is-error" : null)" role="@(IsError ? "alert" : null)">@Message</div>
+        }
+        else
+        {
+            @ChildContent
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+
+    // Names the widget for screen readers when it has no title of its own.
+    [Parameter] public string? AriaLabel { get; set; }
+
+    // The right-hand end of the title row: a LyBadge for a state, or a few words.
+    [Parameter] public RenderFragment? Aside { get; set; }
+
+    // Shown instead of the content: nothing to show, not set up, couldn't load.
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public bool IsError { get; set; }
+
+    // No padding: for pictures and anything else that runs to the edges.
+    [Parameter] public bool Flush { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string CssClass => $"ly-widget{(Flush ? " ly-widget--flush" : "")} {Class}".TrimEnd();
+}

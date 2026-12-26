@@ -39,6 +39,10 @@ public sealed record WidgetDescriptor(
 {
     // The paid module this widget belongs to, or null for widgets every company gets.
     public CompanyFeature? Feature => CompanyFeatureCatalog.ForWidget(Type);
+
+    // Drawn in the Lanyard UI look (LyWidget). A kiosk dashboard made only of these gets the look's
+    // background too; one with any other widget keeps the kiosk's own, so the two don't clash.
+    public bool IsLyWidget { get; init; }
 }
 
 public static class DashboardWidgetCatalog
@@ -48,15 +52,15 @@ public static class DashboardWidgetCatalog
         new(WidgetType.Greeting, "Greeting", "A good morning / afternoon / evening with the viewer's name.",
             WidgetCategory.General, () => new Icons.Regular.Size20.WeatherSunny(), () => new GreetingWidget(), typeof(RenderGreetingWidget), null),
         new(WidgetType.DigitalClock, "Clock", "The time, and optionally the date.",
-            WidgetCategory.General, () => new Icons.Regular.Size20.Clock(), () => new DigitalClockWidget(), typeof(RenderDigitalClockWidget), typeof(DigitalClockWidgetSettings)),
+            WidgetCategory.General, () => new Icons.Regular.Size20.Clock(), () => new DigitalClockWidget(), typeof(RenderDigitalClockWidget), typeof(DigitalClockWidgetSettings)) { IsLyWidget = true },
         new(WidgetType.TextArea, "Text", "Formatted text: notices, instructions, prices.",
             WidgetCategory.General, () => new Icons.Regular.Size20.TextAddT(), () => new TextAreaWidget(), typeof(RenderTextAreaWidget), typeof(TextAreaWidgetSettings)),
         new(WidgetType.Button, "Button", "Starts, skips or stops a show on a kiosk.",
-            WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.FlashPlay(), () => new ButtonWidget(), typeof(RenderButtonWidget), typeof(ButtonWidgetSettings)),
+            WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.FlashPlay(), () => new ButtonWidget(), typeof(RenderButtonWidget), typeof(ButtonWidgetSettings)) { IsLyWidget = true },
         new(WidgetType.ProjectionStatus, "Projection status", "What a kiosk is projecting right now, with optional controls.",
             WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.Live(), () => new ProjectionStatusWidget(), typeof(RenderProjectionStatusWidget), typeof(ProjectionStatusWidgetSettings)),
         new(WidgetType.LiveCapture, "Live capture", "A kiosk's camera or capture card, live.",
-            WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.Video(), () => new LiveCaptureWidget(), typeof(RenderLiveCaptureWidget), typeof(LiveCaptureWidgetSettings)),
+            WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.Video(), () => new LiveCaptureWidget(), typeof(RenderLiveCaptureWidget), typeof(LiveCaptureWidgetSettings)) { IsLyWidget = true },
         new(WidgetType.KioskHealth, "Kiosk health", "Every kiosk and whether it's online, offline first.",
             WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.Desktop(), () => new KioskHealthWidget(), typeof(RenderKioskHealthWidget), typeof(KioskHealthWidgetSettings)),
         new(WidgetType.AutomationRuleStatus, "Automation rule", "Whether an automation rule is on and when it last ran.",

@@ -1,0 +1,386 @@
+/* Dashboard widgets in the Lanyard UI look (LyWidget.razor).
+   ------------------------------------------------------------------------------------------
+   A file of its own because widgets are drawn where lanyard-ui.css isn't loaded: signed-out kiosk
+   pages, and browsers using the classic look. So it carries the tokens it needs, on the widget
+   itself. They are the values in lanyard-ui.css section 2: change both together
+   (DashboardWidgetStyleTests checks they match).
+
+   These screens are read from under a metre, so text keeps its size however big the tile is: a
+   bigger widget gets more room or more rows, never bigger type. */
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-opsz-normal.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-ext-opsz-normal.woff2') format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: 'Outfit Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/outfit/5.3.1/outfit-latin-wght-normal.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+.ly-widget,
+.ly-widget-canvas {
+    --ly-canvas: #f6f6f7;
+    --ly-surface: #ffffff;
+    --ly-hover: rgba(18, 18, 23, 0.045);
+    --ly-pressed: rgba(18, 18, 23, 0.08);
+    --ly-border: #e6e6e9;
+    --ly-border-strong: #d2d2d7;
+    --ly-text: #16161a;
+    --ly-text-2: #4a4a52;
+    --ly-text-3: #5f5f67;
+    --ly-success: #13804b;
+    --ly-warning: #b25e09;
+    --ly-danger: #c9302c;
+    --ly-info: #2a62d6;
+}
+
+body[data-theme="dark"] .ly-widget,
+body[data-theme="dark"] .ly-widget-canvas {
+    --ly-canvas: #0b0b0d;
+    --ly-surface: #131316;
+    --ly-hover: rgba(255, 255, 255, 0.05);
+    --ly-pressed: rgba(255, 255, 255, 0.09);
+    --ly-border: #25252b;
+    --ly-border-strong: #34343c;
+    --ly-text: #ececef;
+    --ly-text-2: #a3a3ab;
+    --ly-text-3: #8f8f98;
+    --ly-success: #3fbf7f;
+    --ly-warning: #e7a23b;
+    --ly-danger: #f0605b;
+    --ly-info: #6b9bff;
+}
+
+/* Behind a kiosk dashboard whose widgets are all in this look (DashboardGrid). */
+.ly-widget-canvas {
+    background: var(--ly-canvas);
+}
+
+/* Frame ------------------------------------------------------------------------------------ */
+
+.ly-widget {
+    /* Width only: containing the height too would stop a widget growing its row to fit. */
+    container-type: inline-size;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--ly-border);
+    border-radius: 12px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-family: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.45;
+    text-align: start;
+    -webkit-font-smoothing: antialiased;
+}
+
+.ly-widget-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 22px;
+    padding: 14px 16px 0;
+}
+
+.ly-widget-title {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-widget-aside {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    color: var(--ly-text-3);
+    font-size: 13px;
+}
+
+.ly-widget-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 14px 16px;
+}
+
+.ly-widget-header + .ly-widget-body {
+    padding-top: 6px;
+}
+
+.ly-widget--flush > .ly-widget-body {
+    padding: 0;
+}
+
+/* Text -------------------------------------------------------------------------------------- */
+
+.ly-widget-muted {
+    color: var(--ly-text-3);
+}
+
+.ly-widget-small {
+    font-size: 13px;
+}
+
+/* The one number a widget is about, such as the time. */
+.ly-widget-figure {
+    font-family: 'Outfit Variable', 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+    font-size: 28px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+}
+
+/* A state instead of content: nothing to show, not set up, couldn't load. */
+.ly-widget-message {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px;
+    color: var(--ly-text-3);
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.ly-widget-message.is-error {
+    color: var(--ly-danger);
+}
+
+/* Rows -------------------------------------------------------------------------------------- */
+
+.ly-widget-rows {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.ly-widget-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--ly-border);
+}
+
+/* LyBadge and LyIcon, whose own rules are in lanyard-ui.css. --------------------------------- */
+
+.ly-widget .ly-badge {
+    --_c: var(--ly-text-2);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border: 1px solid color-mix(in oklab, var(--_c) 18%, var(--ly-surface));
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--_c) 10%, var(--ly-surface));
+    color: color-mix(in oklab, var(--_c) 80%, var(--ly-text));
+    font-size: 12px;
+    font-weight: 540;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.ly-widget .ly-badge--success { --_c: var(--ly-success); }
+.ly-widget .ly-badge--warning { --_c: var(--ly-warning); }
+.ly-widget .ly-badge--danger { --_c: var(--ly-danger); }
+.ly-widget .ly-badge--info { --_c: var(--ly-info); }
+
+.ly-widget .ly-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--_c);
+}
+
+.ly-widget .ly-icon {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Clock ------------------------------------------------------------------------------------- */
+
+.ly-widget-clock > .ly-widget-body {
+    justify-content: center;
+}
+
+.ly-widget-clock-time {
+    white-space: nowrap;
+}
+
+@container (min-width: 341px) {
+    .ly-widget-clock-time {
+        font-size: 32px;
+    }
+}
+
+@container (max-width: 220px) {
+    .ly-widget-body:has(> .ly-widget-clock-time) {
+        padding: 10px;
+        font-size: 12px;
+    }
+
+    .ly-widget-clock-time {
+        font-size: clamp(14px, 13cqi, 28px);
+    }
+}
+
+/* Button: the whole tile is the button. ------------------------------------------------------ */
+
+.ly-widget-button {
+    /* Needs its height for the stacked layout, and has nothing that should grow its row. */
+    container-type: size;
+    padding: 0;
+    cursor: pointer;
+}
+
+.ly-widget-button:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 5%);
+}
+
+.ly-widget-button:active:not(:disabled) {
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 9%);
+}
+
+.ly-widget-button:focus-visible {
+    outline: 2px solid var(--ly-text-2);
+    outline-offset: -4px;
+}
+
+.ly-widget-button:disabled {
+    cursor: default;
+}
+
+.ly-widget-button:disabled > .ly-widget-button-content {
+    opacity: 0.5;
+}
+
+.ly-widget-button--outline {
+    border-color: var(--ly-border-strong);
+    background: transparent;
+}
+
+.ly-widget-button--plain {
+    border-color: transparent;
+    background: transparent;
+}
+
+.ly-widget-button-content {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 0 12px;
+    font-weight: 550;
+}
+
+.ly-widget-button-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+}
+
+.ly-widget-button--primary .ly-widget-button-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--ly-pressed);
+}
+
+/* FluentIcon puts an inline width on its svg, hence !important. */
+.ly-widget-button-icon svg {
+    width: 20px !important;
+    height: 20px;
+}
+
+.ly-widget-button-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@container (max-width: 200px) and (min-height: 90px) {
+    .ly-widget-button-content {
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13px;
+    }
+
+    .ly-widget-button-label {
+        max-width: 100%;
+    }
+}
+
+/* Live capture: the picture fills the tile, always on black. ----------------------------------- */
+
+.ly-widget-camera {
+    background: #050506;
+    color: #ececef;
+}
+
+.ly-widget-camera .ly-widget-message {
+    color: #a3a3ab;
+}
+
+.ly-widget-camera .live-camera {
+    flex: 1 1 auto;
+    border-radius: 0;
+}
+
+.ly-widget-camera .live-camera-overlay {
+    background: #050506;
+    color: #ececef;
+}
+
+.ly-widget-camera .live-camera-overlay fluent-text {
+    color: inherit;
+}
