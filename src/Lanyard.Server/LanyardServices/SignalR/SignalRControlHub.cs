@@ -530,15 +530,20 @@ public class SignalRControlHub(
 
     public async Task ReceiveCachedSongs(Result<IEnumerable<CachedSongDTO>> cachedSongs)
     {
-        Result<Guid> getClientResult = await _clientService.GetClientIdFromConnectionIdAsync(Context.ConnectionId);
-
-        if (!getClientResult.IsSuccess)
+        // Which kiosk is reporting comes from its credential, never from the message.
+        if (KioskRequestAuthorization.GetClientId(Context.User) is not Guid clientId)
         {
-            _logger.LogWarning("Failed to resolve client ID from connection {ConnectionId}: {Error}", Context.ConnectionId, getClientResult.Error);
             return;
         }
 
-        await _hubEvents.RaiseReceiveCachedSongs(getClientResult.Data, cachedSongs);
+        Result<Client?> client = await _clientService.GetClientFromIdAsync(clientId);
+
+        if (!client.IsSuccess || client.Data is null)
+        {
+            return;
+        }
+
+        await _hubEvents.RaiseReceiveCachedSongs(clientId, client.Data.CompanyId, cachedSongs);
     }
 
     public async Task UpdateAvailableDmxDevices(IEnumerable<string> devices)
