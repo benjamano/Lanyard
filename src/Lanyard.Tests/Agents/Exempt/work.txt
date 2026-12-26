@@ -30,9 +30,8 @@ IChecklistRunService.UndoOnTerminalAsync | For the clock-in terminal, where peop
 # Automation
 IAutomationEngineService.EnqueueGameData | The laser tag system reporting what happened.
 IAutomationEngineService.EnqueueTransition | The laser tag system reporting what happened.
-IAutomationEngineService.InvalidateRuleCache | The rule service does this whenever a rule is saved.
+IAutomationEngineService.InvalidateRuleCache | The rule service does this whenever a rule or the automation switch is saved.
 IAutomationEngineService.NotifyRuleEnabledChanged | The rule service does this whenever a rule is switched on or off.
-IAutomationEngineService.SetEnabled | IAutomationRuleService.SetEngineEnabledAsync does this and saves it, for the page and the agent.
 IAutomationEngineService.TestRunRuleAsync | IAutomationRuleService.TestRunRuleAsync does this after checking the rule is the company's.
 IAutomationRuleService.GetRulesByTriggerAsync | No page uses it. lanyard_automation_list gives each rule's trigger.
 

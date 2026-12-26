@@ -1750,5 +1750,86 @@ public class AutomationRuleServiceTests
         await service.SetRuleEnabledAsync(rule.Id, true);
         playback.Verify(p => p.PrefetchClipsForKioskAsync(arena), Times.Once);
     }
-}
 
+    // One engine for the whole server, with a rule service for each company, as in the app.
+    private static (AutomationRuleService First, AutomationRuleService Second, AutomationEngineService Engine, RecordingActionExecutor Executor)
+        TwoCompanies(DbContextOptions<ApplicationDbContext> options)
+    {
+        (_, AutomationEngineService engine, RecordingActionExecutor executor) = GetService(options);
+
+        AutomationRuleService ServiceFor(int companyId)
+        {
+            Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
+            factory
+                .Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => new ApplicationDbContext(options, new FixedTenantProvider(companyId)));
+
+            return new AutomationRuleService(factory.Object, engine);
+        }
+
+        return (ServiceFor(1), ServiceFor(2), engine, executor);
+    }
+
+    // A rule for each company that runs when a game starts on that company's own kiosk.
+    private static async Task<AutomationRule> SeedCompanyRuleAsync(DbContextOptions<ApplicationDbContext> options, int companyId)
+    {
+        AutomationRule rule = BuildRule(await SeedKioskAsync(options, companyId));
+        rule.CompanyId = companyId;
+        await SeedRuleDirectlyAsync(options, rule);
+
+        return rule;
+    }
+
+    private static Task StartGameAsync(AutomationEngineService engine, AutomationRule rule) =>
+        engine.ProcessTransitionAsync(new GameStatusTransitionEvent(rule.TriggerClientId, GameStatus.NotStarted, GameStatus.InGame), CancellationToken.None);
+
+    [TestMethod]
+    public async Task SetEngineEnabled_OnlyAffectsTheCallersCompany()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        (AutomationRuleService first, AutomationRuleService second, AutomationEngineService engine, RecordingActionExecutor executor) = TwoCompanies(options);
+        AutomationRule firstRule = await SeedCompanyRuleAsync(options, 1);
+        AutomationRule secondRule = await SeedCompanyRuleAsync(options, 2);
+
+        Assert.IsTrue((await first.SetEngineEnabledAsync(true)).IsSuccess);
+        Assert.IsTrue((await second.SetEngineEnabledAsync(true)).IsSuccess);
+        await StartGameAsync(engine, firstRule);
+        await StartGameAsync(engine, secondRule);
+        CollectionAssert.AreEqual(new[] { firstRule.Actions[0].Id, secondRule.Actions[0].Id }, executor.ExecutedActionIds);
+
+        executor.ExecutedActionIds.Clear();
+        Assert.IsTrue((await second.SetEngineEnabledAsync(false)).IsSuccess);
+        await StartGameAsync(engine, firstRule);
+        await StartGameAsync(engine, secondRule);
+        CollectionAssert.AreEqual(new[] { firstRule.Actions[0].Id }, executor.ExecutedActionIds, "Switching one company off must leave the other running.");
+
+        executor.ExecutedActionIds.Clear();
+        Assert.IsTrue((await first.SetEngineEnabledAsync(false)).IsSuccess);
+        Assert.IsTrue((await second.SetEngineEnabledAsync(true)).IsSuccess);
+        await StartGameAsync(engine, firstRule);
+        await StartGameAsync(engine, secondRule);
+        CollectionAssert.AreEqual(new[] { secondRule.Actions[0].Id }, executor.ExecutedActionIds, "Switching one company on must not switch the other on.");
+    }
+
+    // The engine used to read one company's setting at startup and use it for everyone.
+    [TestMethod]
+    [DataRow(1, 2)]
+    [DataRow(2, 1)]
+    public async Task AfterARestart_EachCompanyKeepsItsOwnSwitch(int onCompany, int offCompany)
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        (AutomationRuleService first, AutomationRuleService second, _, _) = TwoCompanies(options);
+        await first.SetEngineEnabledAsync(onCompany == 1);
+        await second.SetEngineEnabledAsync(onCompany == 2);
+        AutomationRule onRule = await SeedCompanyRuleAsync(options, onCompany);
+        AutomationRule offRule = await SeedCompanyRuleAsync(options, offCompany);
+        AutomationRule neverSetRule = await SeedCompanyRuleAsync(options, 3);
+
+        (_, AutomationEngineService restarted, RecordingActionExecutor executor) = GetService(options);
+        await StartGameAsync(restarted, onRule);
+        await StartGameAsync(restarted, offRule);
+        await StartGameAsync(restarted, neverSetRule);
+
+        CollectionAssert.AreEqual(new[] { onRule.Actions[0].Id }, executor.ExecutedActionIds);
+    }
+}

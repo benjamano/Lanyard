@@ -1688,6 +1688,7 @@
       "Players can see their laser tag result on their phone. After each game the Arena screen shows a code; scanning it opens that game, and choosing a gun shows its place, score and accuracy. Nobody signs in or types a name, and a link works for 12 months.",
       "Phone results are off at every location until a platform admin switches them on in Companies & Locations. All on leaves them off, because the location's privacy check comes first.",
       "The clock on the Arena screen no longer loses its last digit when a game has 10 minutes or more left.",
+      "Fixed: switching automation off for one company stopped it for every company, and after a restart they could all follow one company's switch. Each company's switch now only affects its own rules.",
       "Fixed: deleting someone failed if they had their own contract hours set."
     ]
   }
