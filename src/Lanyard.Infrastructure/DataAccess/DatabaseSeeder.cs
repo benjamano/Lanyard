@@ -24,6 +24,8 @@ public static class DatabaseSeeder
         (ApplicationDbContext.SeedCanPlayAudioClipsRoleId, "CanPlayAudioClips", "SEED-ROLE-CAN-PLAY-AUDIO-CLIPS-CS"),
         // The Music page has always offered playlist editing to this role, but nothing created it.
         (ApplicationDbContext.SeedCanManagePlaylistsRoleId, "CanManagePlaylists", "SEED-ROLE-CAN-MANAGE-PLAYLISTS-CS"),
+        // Who may connect an AI agent to their account (see AgentAccessKeyService).
+        (ApplicationDbContext.SeedCanUseAiAgentsRoleId, "CanUseAiAgents", "SEED-ROLE-CAN-USE-AI-AGENTS-CS"),
         (ApplicationDbContext.SeedPlatformAdminRoleId, LanyardRoles.PlatformAdmin, "SEED-ROLE-PLATFORM-ADMIN-CS"),
     ];
 
