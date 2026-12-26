@@ -1,1 +1,49 @@
 # Service methods an agent has no tool for on purpose: IService.Method | why
+IAudioClipPlaybackService.PlayAsync | lanyard_clips_play plays clips through IAudioClipService, which checks the person may use the kiosks.
+IAudioClipPlaybackService.PlayLiveAsync | lanyard_announce speaks through ILiveAnnouncementService, which checks the person may use the kiosks.
+IAudioClipPlaybackService.PrefetchClipsForKioskAsync | Kiosks fetch clips ahead of time by themselves.
+IAudioClipPlaybackService.PrefetchScheduledClipsAsync | Kiosks fetch clips ahead of time by themselves.
+IAudioClipPlaybackService.ReportFromClientAsync | The kiosk app reports this to the server; it is not something a person does.
+IAudioClipPlaybackService.StopAsync | lanyard_clips_stop stops clips through IAudioClipService, which checks the person may use the kiosk.
+IAudioClipScheduleService.LocationHasHoursAsync | lanyard_clip_schedules_list says whether the location has opening hours.
+IAudioClipService.GetByIdsAsync | Loads a dashboard soundboard's clips; lanyard_clips_list gives them all.
+IAudioClipService.RerenderForPresetAsync | Part of saving a preset, which lanyard_voices_save_preset does.
+IBeatClockService.GetDelayUntilNextStepAsync | Times the lights to the beat; a person never uses it.
+IMusicPlayerService.CycleRepeatMode | lanyard_music_set sets it outright, which is safer than switching it when the agent may not know how it is now.
+IMusicPlayerService.GetCurrentPlaybackState | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetCurrentPlaylist | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetCurrentRepeatMode | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetCurrentShuffleState | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetCurrentSong | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetCurrentSongLength | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetCurrentSongTime | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetCurrentVolume | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetEstimatedPositionSeconds | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetPendingPlaylist | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.GetShuffleEnabled | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.HandleSongEndedAsync | The kiosk app reports this to the server; it is not something a person does.
+IMusicPlayerService.IsPlaylistLoaded | Only an automation action asks this; lanyard_music_get says which playlist is loaded.
+IMusicPlayerService.IsVolumeKnown | lanyard_music_get gives this with everything else about the kiosk, from GetSnapshot.
+IMusicPlayerService.MarkClientConnected | The kiosk app reports this to the server; it is not something a person does.
+IMusicPlayerService.MarkClientDisconnected | The kiosk app reports this to the server; it is not something a person does.
+IMusicPlayerService.ReportVolumeFromClient | The kiosk app reports this to the server; it is not something a person does.
+IMusicPlayerService.RestartOrPrevious | lanyard_music_control has Restart and Previous as separate actions.
+IMusicPlayerService.SetCurrentPlaylist | The kiosk app reports this to the server; it is not something a person does.
+IMusicPlayerService.SetPendingPlaylist | The music schedule does this between songs.
+IMusicPlayerService.SetQueue | The kiosk app reports this to the server; it is not something a person does.
+IMusicPlayerService.Stop | Only an automation action stops the music. A person pauses it, as lanyard_music_control does.
+IMusicPlayerService.TogglePlay | lanyard_music_play and lanyard_music_control play and pause outright.
+IMusicPlayerService.ToggleShuffle | lanyard_music_set sets it outright, which is safer than switching it when the agent may not know how it is now.
+IMusicPlayerService.UpdateCurrentSongAsync | The kiosk app reports this to the server; it is not something a person does.
+IMusicPlayerService.UpdatePlaybackPosition | The kiosk app reports this to the server; it is not something a person does.
+IMusicPlayerService.UpdatePlaybackState | The kiosk app reports this to the server; it is not something a person does.
+IMusicScheduleService.GetScheduleForDisplayAsync | The same schedule as lanyard_music_schedule_get, for a dashboard on a screen nobody is signed in to.
+IMusicService.GetSongNamesAsync | Names the songs a kiosk says it has saved, which lanyard_music_saved_songs gives.
+IMusicService.GetSongsAsync | lanyard_songs_search gives the same songs, a page at a time.
+IPlaylistService.GetActivePlaylistSummariesAsync | lanyard_playlists_list gives these and more.
+IPlaylistService.GetPlaylistMembersAsync | lanyard_playlists_get gives these songs in order.
+ISongAnalysisService.AnalyzeSongAsync | A background job works out the tempo of new songs.
+ISpeechRenderService.ListVoices | lanyard_voices_list gives these through IAudioClipService.
+ISpeechRenderService.RenderAsync | A step inside making an announcement, which has its own tools.
+ISpeechRenderService.RenderKeyFor | A step inside making an announcement, which has its own tools.
+ISpeechRenderService.Validate | A step inside making an announcement, which has its own tools.
