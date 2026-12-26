@@ -1,0 +1,365 @@
+@page "/party-day"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [RequiresFeature(CompanyFeature.Parties)]
+
+@* Today's parties where you work: what's next at each, what's late, and one button to say it's done.
+   Every member of staff can open it, so it never shows prices (PartyDayParty has none). *@
+
+@using Lanyard.App.Components.Parties.OnTheDay
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@implements IDisposable
+
+@inject IPartyDayService _partyDayService
+@inject IPartyDayEventBus _events
+@inject TimeProvider _timeProvider
+
+<PageTitle>Party day</PageTitle>
+
+<div class="party-day @(Look.IsNew ? null : "is-classic") @(_open is null ? null : "has-panel")">
+    <header class="party-day-head">
+        <div class="party-day-title">
+            <h1 class="ly-page-title" data-bar-title="Party day">Party day</h1>
+            @if (_board is not null)
+            {
+                <time>@RotaFormat.LocalTime(_now)</time>
+            }
+        </div>
+        @if (_board is not null)
+        {
+            <p class="party-day-sum">
+                <span class="party-day-date">@_board.Day.ToString("dddd d MMMM", RotaFormat.Uk)</span>
+                @if (_board.Parties.Count > 0)
+                {
+                    <span><b>@Here.Count</b> here now</span>
+                    <span><b>@Shown.Count(x => !x.HasArrived)</b> to come</span>
+                    <span class="party-day-in"><b>@Here.Sum(x => x.Guests)</b> @(Here.Any(x => x.IsPrivateHire) ? "guests" : "children") in</span>
+                }
+            </p>
+        }
+        <div class="party-day-controls">
+            @if (_board is { Parties.Count: > 0 })
+            {
+                <div class="party-day-choice" role="group" aria-label="View">
+                    <PartyDayButton Small="true" Pressed="@Is(_view == PartyDayView.List)" OnClick="@(() => SetView(PartyDayView.List))">List</PartyDayButton>
+                    <PartyDayButton Small="true" Pressed="@Is(_view == PartyDayView.Timeline)" OnClick="@(() => SetView(PartyDayView.Timeline))">Timeline</PartyDayButton>
+                </div>
+                @if (HostsToday)
+                {
+                    <div class="party-day-choice" role="group" aria-label="Which parties to show">
+                        <PartyDayButton Small="true" Pressed="@Is(!_mine)" OnClick="@(() => _mine = false)">All parties</PartyDayButton>
+                        <PartyDayButton Small="true" Pressed="@Is(_mine)" OnClick="@(() => _mine = true)">My parties</PartyDayButton>
+                    </div>
+                }
+            }
+            @if (_locations.Count > 1)
+            {
+                <select class="party-day-place" aria-label="Location" value="@_locationId" @onchange="@LocationChangedAsync">
+                    @foreach ((int id, string name) in _locations)
+                    {
+                        <option value="@id">@name</option>
+                    }
+                </select>
+            }
+        </div>
+        <div class="party-day-help"><HelpButton AreaKey="@HelpRegistry.PartyDay" /></div>
+    </header>
+
+    @if (_error is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@_error</FluentMessageBar>
+    }
+
+    @if (_board is null)
+    {
+        @if (_error is null)
+        {
+            <LyLoading Card="true" Count="5">
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
+                    <FluentSpinner />
+                    <FluentText>Loading...</FluentText>
+                </FluentStack>
+            </LyLoading>
+        }
+    }
+    else if (_board.Parties.Count == 0)
+    {
+        <div class="party-day-none">
+            <h2>No parties today</h2>
+            @if (_board.NextPartyUtc is DateTime next)
+            {
+                <p>Next party: @RotaTime.LocalDate(next).ToString("dddd d MMMM", RotaFormat.Uk) at @RotaFormat.LocalTime(next)</p>
+            }
+        </div>
+    }
+    else if (_view == PartyDayView.Timeline)
+    {
+        <PartyDayTimeline Day="@_board.Day" Parties="@Mine" NowUtc="@_now" Busy="@_busy" Narrow="@(_open is not null)" OnOpen="@Open" OnMark="@MarkAsync" />
+    }
+    else if (Shown.Count == 0)
+    {
+        <div class="party-day-none">
+            <h2>No more parties today</h2>
+        </div>
+    }
+    else
+    {
+        <PartyDayList Parties="@Shown" Rooms="@PartyDayRules.Rooms(_board, _now)" NowUtc="@_now" Busy="@_busy" Narrow="@(_open is not null)" OnOpen="@Open" OnMark="@MarkAsync" />
+    }
+
+    @if (_board is not null && _open is not null)
+    {
+        <PartyDayDetails @key="_open.Id" Party="@_open" Board="@_board" NowUtc="@_now" Busy="@_busy" OnClose="@(() => _openId = null)" OnMark="@MarkAsync" OnUndo="@UndoAsync" OnDelay="@DelayAsync" />
+    }
+
+    <div class="party-day-toast" role="status" aria-live="polite">
+        @if (_toast is not null)
+        {
+            <div>
+                <span>@_toast.Text</span>
+                @if (_toast.Undo is Func<Task> undo)
+                {
+                    <button type="button" disabled="@_busy" @onclick="undo">Undo</button>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly TimeSpan ToastFor = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(30);
+
+    private record Toast(string Text, Func<Task>? Undo);
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "location")] public int? LocationQuery { get; set; }
+
+    private LocationScope? _scope;
+    private string? _userId;
+    private List<(int Id, string Name)> _locations = [];
+    private int? _locationId;
+
+    private PartyDayBoard? _board;
+    private string? _error;
+    private DateTime _now;
+    private int _load;
+
+    private PartyDayView _view;
+    private bool _mine;
+    private Guid? _openId;
+    private bool _busy;
+    private bool _missedRefresh;
+
+    private Toast? _toast;
+    private int _toastId;
+    private ITimer? _clock;
+    private bool _disposed;
+
+    private bool HostsToday => _userId is not null && _board?.Parties.Any(x => x.HostUserId == _userId) == true;
+
+    private List<PartyDayParty> Mine => [.. (_board?.Parties ?? []).Where(x => !_mine || !HostsToday || x.HostUserId == _userId)];
+
+    // Without the ones that are over, or that nobody marked and must have gone home by now.
+    private List<PartyDayParty> Shown => [.. Mine.Where(x => PartyDayRules.IsOnList(x, _now))];
+
+    private List<PartyDayParty> Here => [.. Shown.Where(x => x.HasArrived && !x.HasLeft)];
+
+    private PartyDayParty? _open => _openId is Guid id ? _board?.Parties.FirstOrDefault(x => x.Id == id) : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _now = _timeProvider.GetUtcNow().UtcDateTime;
+
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+        Result<string> user = await _securityService.GetCurrentUserIdAsync();
+
+        if (!scope.IsSuccess || scope.Data is null || !user.IsSuccess || string.IsNullOrEmpty(user.Data))
+        {
+            _error = "Couldn't work out who you are. Try signing in again.";
+            return;
+        }
+
+        (_scope, _userId) = (scope.Data, user.Data);
+
+        // Staff and Managers see where they're signed in; an Admin can look at any location. The
+        // service checks the same.
+        if (_scope.IsAdmin)
+        {
+            Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync();
+            _locations = [.. (locations.Data ?? []).Select(x => (x.Id, x.GetDisplayName())).OrderBy(x => x.Item2)];
+        }
+
+        _locationId = LocationQuery is int asked && _locations.Any(x => x.Id == asked) ? asked : _scope.LocationId ?? _locations.Select(x => (int?)x.Id).FirstOrDefault();
+
+        if (_locationId is null)
+        {
+            _error = "You aren't signed in to a location, so there are no parties to show.";
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    protected override void OnParametersSet() =>
+        _view = string.Equals(ViewQuery, nameof(PartyDayView.Timeline), StringComparison.OrdinalIgnoreCase) ? PartyDayView.Timeline : PartyDayView.List;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _events.OnChanged += OnPartiesChanged;
+            _clock = _timeProvider.CreateTimer(_ => Refresh(), null, RefreshEvery, RefreshEvery);
+        }
+    }
+
+    // Someone else marked something here.
+    private void OnPartiesChanged(int locationId)
+    {
+        if (locationId == _locationId)
+        {
+            Refresh();
+        }
+    }
+
+    private void Refresh() => _ = InvokeAsync(async () =>
+    {
+        // Something being saved here loads again when it's done, which picks this up too.
+        _missedRefresh = _busy;
+
+        if (!_disposed && !_busy)
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }
+    });
+
+    private async Task LoadAsync()
+    {
+        if (_scope is null || _locationId is not int location)
+        {
+            return;
+        }
+
+        int load = ++_load;
+        Result<PartyDayBoard> result = await _partyDayService.GetTodayAsync(_scope, location);
+
+        if (load != _load || _disposed)
+        {
+            return;
+        }
+
+        _now = _timeProvider.GetUtcNow().UtcDateTime;
+        _error = result.IsSuccess ? null : result.Error;
+
+        // A refresh that fails leaves what was there, with the message above it.
+        _board = result.Data ?? _board;
+    }
+
+    private async Task LocationChangedAsync(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int id) && id != _locationId)
+        {
+            (_locationId, _board, _openId, _toast, _mine) = (id, null, null, null, false);
+            Navigate("location", id);
+            await LoadAsync();
+        }
+    }
+
+    private void SetView(PartyDayView view)
+    {
+        _view = view;
+        Navigate("view", view == PartyDayView.Timeline ? "timeline" : null);
+    }
+
+    // In the address, so a refresh or a saved link opens the same thing.
+    private void Navigate(string name, object? value) =>
+        _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameters(new Dictionary<string, object?> { [name] = value }), replace: true);
+
+    private void Open(PartyDayParty party) => _openId = party.Id;
+
+    private Task MarkAsync((PartyDayParty Party, PartyDayStepKind Step) mark) => RunAsync(
+        () => _partyDayService.MarkAsync(_scope!, mark.Party.Id, mark.Step, _userId!),
+        after => new Toast(
+            $"{PartyDayText.FirstName(after)}, {PartyDayText.DoneLong(mark.Step).ToLowerInvariant()} at {RotaFormat.LocalTime(after.Step(mark.Step)?.DoneUtc ?? _now)}",
+            () => UndoAsync(mark)));
+
+    private Task UndoAsync((PartyDayParty Party, PartyDayStepKind Step) mark) => RunAsync(
+        () => _partyDayService.UndoAsync(_scope!, mark.Party.Id, mark.Step, _userId!),
+        _ => new Toast("Undone", null));
+
+    private Task DelayAsync((PartyDayParty Party, int Minutes) delay) => DelayAsync(delay, undoing: false);
+
+    private Task DelayAsync((PartyDayParty Party, int Minutes) delay, bool undoing) => RunAsync(
+        () => _partyDayService.SetDelayAsync(_scope!, delay.Party.Id, delay.Minutes, _userId!),
+        after => new Toast(
+            delay.Minutes == 0 ? $"{PartyDayText.FirstName(after)} is back to the booked times" : $"{PartyDayText.FirstName(after)} moved {delay.Minutes} min later",
+            // The way back from an undo is to move it again.
+            undoing ? null : () => DelayAsync((delay.Party, delay.Party.DelayMinutes), undoing: true)));
+
+    private async Task RunAsync(Func<Task<Result<PartyDayParty>>> action, Func<PartyDayParty, Toast> toast)
+    {
+        if (_scope is null || _userId is null || _busy)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            Result<PartyDayParty> result = await action();
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                ShowToast(toast(result.Data));
+            }
+            else
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save that.");
+            }
+
+            // Again if somebody else changed something while this was loading.
+            do
+            {
+                _missedRefresh = false;
+                await LoadAsync();
+            }
+            while (_missedRefresh && !_disposed);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ShowToast(Toast toast)
+    {
+        int id = ++_toastId;
+        _toast = toast;
+
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Delay(ToastFor, _timeProvider);
+
+            if (id == _toastId && !_disposed)
+            {
+                _toast = null;
+                StateHasChanged();
+            }
+        });
+    }
+
+    private static string Is(bool on) => on ? "true" : "false";
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _events.OnChanged -= OnPartiesChanged;
+        _clock?.Dispose();
+    }
+}

@@ -1692,5 +1692,18 @@
       "Fixed: switching automation off for one company stopped it for every company, and after a restart they could all follow one company's switch. Each company's switch now only affects its own rules.",
       "Fixed: deleting someone failed if they had their own contract hours set."
     ]
+  },
+  {
+    "version": "1.5.3",
+    "releaseDate": "2026-12-26",
+    "summary": "Party day: today's parties as they happen, and what's running late.",
+    "details": [
+      "Party day is a new page for everyone working at a location with Parties switched on. It lists what happens next at each of today's parties, with anything late at the top, and one button to say it's done.",
+      "It can also show the day as a timeline, with a row for each party and a line at the current time.",
+      "When a party is running behind, open it and move the rest later. You see the new times first, and a warning if the next party needs the room.",
+      "Everyone sees the same thing: when one person marks a party as arrived, it changes on everybody else's screen.",
+      "Party day shows names, guest numbers, rooms, food, allergies and notes, but never prices. The contact's phone number only appears while a party is late to arrive.",
+      "AI agents can look up today's parties, mark what has happened and move a party later."
+    ]
   }
 ]

@@ -250,6 +250,8 @@ builder.Services.AddScoped<IPartyRoomService, PartyRoomService>();
 builder.Services.AddScoped<IPartyStaffingService, PartyStaffingService>();
 builder.Services.AddScoped<IPartyTemplateService, PartyTemplateService>();
 builder.Services.AddScoped<IPartyDocumentService, PartyDocumentService>();
+builder.Services.AddScoped<IPartyDayService, PartyDayService>();
+builder.Services.AddSingleton<IPartyDayEventBus, PartyDayEventBus>();
 builder.Services.AddScoped<IWhatsOnSource, PartyWhatsOnSource>();
 builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
 builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
