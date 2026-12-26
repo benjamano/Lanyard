@@ -47,9 +47,19 @@ public class ArenaScreenScenario : VirtualKioskScenario
         await WaitUntilAsync("the live scores", TimeSpan.FromSeconds(30), () => Task.FromResult(IsShowingBothTeams()));
         await Task.Delay(TimeSpan.FromSeconds(2));
 
-        using (DesktopScreenshot live = Desktop.TakeScreenshot())
+        // Over a few seconds, as a narrow last digit can look whole when a wide one wouldn't.
+        for (int look = 0; look < 3; look++)
         {
-            KeepPicture(live, "The game, with Red ahead");
+            using DesktopScreenshot live = Desktop.TakeScreenshot();
+            bool whole = IsShowingTheWholeClock(live);
+
+            if (look == 0 || !whole)
+            {
+                KeepPicture(live, "The game, with Red ahead and over 14 minutes left");
+            }
+
+            Assert.IsTrue(whole, "The clock is missing, or runs off the side of its panel.");
+            await Task.Delay(TimeSpan.FromSeconds(1));
         }
 
         await PublishAsync(clientId, GameStatus.NotStarted, 5400, 3100);
@@ -102,6 +112,13 @@ public class ArenaScreenScenario : VirtualKioskScenario
         return screen.ShareOf(RedTeamColour) > 0.08 && screen.ShareOf(GreenTeamColour) > 0.08;
     }
 
+    // The clock is white at the top of the dark panel down the left, which is 540 wide with the first
+    // team's block starting 330 down. The panel cuts off whatever runs past its edge, so a clock that
+    // fits leaves the last of it plain.
+    private static bool IsShowingTheWholeClock(DesktopScreenshot screen) =>
+        screen.ShareOf(SKColors.White, new SKRectI(50, 50, 516, 220)) > 0.1
+        && screen.ShareOf(GetReadyColour, new SKRectI(518, 40, 538, 320)) > 0.99;
+
     private Task PublishAsync(Guid clientId, GameStatus status, int red, int green) =>
         Server.AsAdminAsync(async services =>
         {
@@ -114,8 +131,8 @@ public class ArenaScreenScenario : VirtualKioskScenario
     {
         ClientId = clientId,
         Status = status,
-        TotalTimeSeconds = status == GameStatus.GetReady ? 0 : 600,
-        TimeRemainingSeconds = status == GameStatus.InGame ? 240 : 0,
+        TotalTimeSeconds = status == GameStatus.GetReady ? 0 : 900,
+        TimeRemainingSeconds = status == GameStatus.InGame ? 888 : 0,
         PlayerCount = 4,
         PlayerScores = status == GameStatus.GetReady ? [] :
         [

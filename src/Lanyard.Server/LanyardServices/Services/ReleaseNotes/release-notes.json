@@ -1683,7 +1683,8 @@
       "Admins can use AI agents. For anyone else, give them the new Can use AI agents role.",
       "Laser tag scores that arrive just after a game ends are now saved with that game, so past games and the Hall of Fame agree with the Arena screen.",
       "Players can see their laser tag result on their phone. After each game the Arena screen shows a code; scanning it opens that game, and choosing a gun shows its place, score and accuracy. Nobody signs in or types a name, and a link works for 12 months.",
-      "Phone results are off at every location until a platform admin switches them on in Companies & Locations. All on leaves them off, because the location's privacy check comes first."
+      "Phone results are off at every location until a platform admin switches them on in Companies & Locations. All on leaves them off, because the location's privacy check comes first.",
+      "The clock on the Arena screen no longer loses its last digit when a game has 10 minutes or more left."
     ]
   }
 ]

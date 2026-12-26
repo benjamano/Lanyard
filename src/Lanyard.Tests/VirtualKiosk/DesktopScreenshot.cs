@@ -60,14 +60,17 @@ internal sealed class DesktopScreenshot : IDisposable
     }
 
     // How much of the screen is this colour, from 0 to 1. Samples every fourth pixel each way.
-    public double ShareOf(SKColor colour)
+    public double ShareOf(SKColor colour) => ShareOf(colour, new SKRectI(0, 0, Width, Height));
+
+    // The same, for one part of the screen.
+    public double ShareOf(SKColor colour, SKRectI area)
     {
         int matching = 0;
         int looked = 0;
 
-        for (int y = 0; y < Height; y += 4)
+        for (int y = area.Top; y < area.Bottom; y += 4)
         {
-            for (int x = 0; x < Width; x += 4)
+            for (int x = area.Left; x < area.Right; x += 4)
             {
                 looked++;
 
