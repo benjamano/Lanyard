@@ -1679,6 +1679,7 @@
       "An AI agent such as Claude Code can look up, add, change and cancel parties and record what has been paid. It can only do what your own account can do.",
       "It can look after kiosks too: check their health, change settings and screens, restart and update them, pair new ones, and read their logs.",
       "It can make, publish and play shows, run the lights and their scenes, and look up laser tag scores, past games and leaderboards.",
+      "An agent can also run the sound: play music and change the volume on a kiosk, look after playlists and the music schedule, and play, schedule and speak audio clips and announcements.",
       "Make a key for it under AI agents on your account page. A key can be read only or able to make changes, works at one location, and expires after 30 days, 90 days or a year. Remove it and the agent stops straight away.",
       "Admins can use AI agents. For anyone else, give them the new Can use AI agents role."
     ]
