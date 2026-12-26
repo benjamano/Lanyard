@@ -34,10 +34,13 @@ public abstract class AgentMcpTestBase
     [TestInitialize]
     public async Task SetupFactory()
     {
-        _factory = new CustomWebApplicationFactory();
+        _factory = CreateFactory();
         _factory.CreateClient();
         await SetPartiesAsync(Ipswich, true);
     }
+
+    // For an area that needs something swapped out, such as the speech engine.
+    protected virtual CustomWebApplicationFactory CreateFactory() => new();
 
     [TestCleanup]
     public void CleanupFactory() => _factory.Dispose();
