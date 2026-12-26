@@ -12,7 +12,7 @@ namespace Lanyard.Tests.Integration;
 public class AgentReadToolsTests : AgentWorkTestBase
 {
     // Every detail is optional, but one of them has to be given.
-    private static readonly string[] _needOneOf = ["lanyard_files_used_by", "lanyard_training_assignments"];
+    private static readonly string[] _needOneOf = ["lanyard_files_used_by", "lanyard_lighting_library", "lanyard_training_assignments"];
 
     // A tool whose service isn't registered, or whose answer can't be turned into JSON, fails here.
     [TestMethod]

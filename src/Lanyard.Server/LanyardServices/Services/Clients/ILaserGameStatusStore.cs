@@ -2,6 +2,9 @@ using Lanyard.Shared.DTO;
 
 namespace Lanyard.Application.Services;
 
+/// <summary>A saved game, with the scores last saved to it so a repeat of them is recognised.</summary>
+public sealed record SavedLaserGame(Guid GameResultId, IReadOnlyList<PlayerScoreDTO> Scores);
+
 public interface ILaserGameStatusStore
 {
     void UpdateStatus(Guid clientId, LaserGameStatusDTO status);
@@ -19,7 +22,12 @@ public interface ILaserGameStatusStore
     // start (for example if the server misses the edge between two games).
     void ClearGameStart(Guid clientId);
 
-    // Raised once a finished game has been saved, so history views can reload straight away
+    // The game last saved for a kiosk, until its next one starts. Outlives a disconnect, because the
+    // scores still to come for it can arrive after the kiosk is back. Null means there isn't one.
+    void SetLastSavedGame(Guid clientId, SavedLaserGame? game);
+    SavedLaserGame? GetLastSavedGame(Guid clientId);
+
+    // Raised once a finished game has been saved, and again each time late scores correct it, so history views can reload straight away
     // instead of polling. The status update for the end edge fires before the save completes, so
     // that event is too early to read the new row.
     void NotifyGameRecorded(Guid clientId);

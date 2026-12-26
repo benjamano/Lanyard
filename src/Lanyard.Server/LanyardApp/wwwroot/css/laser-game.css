@@ -1,0 +1,187 @@
+/* A laser game on a player's phone (SharedGamePage.razor). Stands alone, so the phone doesn't download
+   the app's stylesheets; the colours and fonts are lanyard-ui.css's own values. */
+@font-face {
+    font-family: 'Outfit';
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/outfit/5.3.1/outfit-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@font-face {
+    font-family: 'Inter';
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-opsz-normal.woff2') format('woff2-variations');
+}
+
+:root {
+    --canvas: #f6f6f7;
+    --surface: #ffffff;
+    --sunken: #f1f1f3;
+    --border: #e6e6e9;
+    --border-strong: #d2d2d7;
+    --text: #16161a;
+    --text-2: #4a4a52;
+    --title: 'Outfit', system-ui, sans-serif;
+    /* The Arena screen's team colours. */
+    --red: #cc1b33;
+    --green: #2cc673;
+    --solo: #0f6cbd;
+    color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --canvas: #0b0b0d;
+        --surface: #131316;
+        --sunken: #1d1d22;
+        --border: #25252b;
+        --border-strong: #34343c;
+        --text: #ececef;
+        --text-2: #a3a3ab;
+    }
+}
+
+* { box-sizing: border-box; }
+
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    background: var(--canvas);
+    color: var(--text);
+    font: 16px/1.5 'Inter', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-text-size-adjust: 100%;
+}
+
+h1, h2 { margin: 0; font-family: var(--title); font-weight: 650; line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
+h1 { font-size: 32px; }
+h2 { font-size: 20px; }
+p { margin: 0; }
+a { color: inherit; }
+a:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+
+.g-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.g-top {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    font: 650 19px/1.4 var(--title);
+}
+
+.g-main { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 24px 20px 32px; }
+.g-foot { padding: 4px 20px 12px; color: var(--text-2); font-size: 14px; text-align: center; }
+.g-foot a { display: inline-flex; align-items: center; min-height: 44px; }
+.g-when { margin-top: 6px; color: var(--text-2); }
+
+.g-mark { flex: none; width: 14px; height: 14px; }
+.g-mark.red { background: var(--red); }
+.g-mark.green { border-radius: 50%; background: var(--green); }
+.g-mark.solo { border-radius: 4px; background: var(--solo); }
+.g-name { min-width: 0; overflow-wrap: anywhere; }
+
+.g-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+
+.g-pick a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 100%;
+    min-height: 66px;
+    padding: 8px 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    font-size: 19px;
+    font-weight: 620;
+    line-height: 1.2;
+    text-decoration: none;
+}
+
+.g-pick a:hover { background: var(--sunken); }
+.g-pick small { margin-left: auto; color: var(--text-2); font-size: 15px; font-weight: 500; }
+
+.g-result { display: grid; gap: 24px; }
+
+.g-mine { margin: -24px -20px 0; padding: 20px 20px 24px; background: var(--solo); color: #fff; }
+.g-mine.red { background: var(--red); }
+.g-mine.green { background: var(--green); color: #101014; }
+.g-mine-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.g-mine-top h1 { min-width: 0; font-size: 30px; }
+.g-mine-top a { display: inline-flex; flex: none; align-items: center; min-height: 44px; font-weight: 560; }
+.g-place { margin: 4px 0 0 -6px; font: 650 min(148px, 37vw)/.95 var(--title); letter-spacing: -.04em; }
+.g-place.is-long { font-size: min(112px, 28vw); }
+.g-place small { margin-left: 12px; font-size: 26px; letter-spacing: -.01em; }
+.g-mine dl { display: flex; gap: 36px; margin: 18px 0 0; }
+.g-mine dt { font-size: 15px; }
+.g-mine dd { margin: 0; font: 620 34px/1.1 var(--title); }
+
+/* Wraps when the totals are too long to share a line. */
+.g-totals { display: flex; flex-wrap: wrap; gap: 3px; margin: 12px 0 14px; }
+
+.g-totals div {
+    display: flex;
+    flex-basis: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: max-content;
+    padding: 10px 12px;
+    background: var(--red);
+    color: #fff;
+    font-weight: 600;
+}
+
+.g-totals .green { background: var(--green); color: #101014; }
+.g-totals b { font: 620 24px/1.1 var(--title); }
+
+.g-scores { margin: 10px 0 0; padding: 0; list-style: none; }
+
+.g-scores li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 50px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border);
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+.g-scores li:first-child, .g-scores .is-mine, .g-scores .is-mine + li { border-color: transparent; }
+.g-scores .is-mine { border-radius: 10px; background: var(--text); color: var(--canvas); font-weight: 680; }
+.g-rank { flex: none; width: 28px; color: var(--text-2); }
+.is-mine .g-rank { color: inherit; }
+.g-score { margin-left: auto; font-weight: 620; }
+
+.g-none { padding: 56px 0; text-align: center; }
+
+.g-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 320px;
+    min-height: 54px;
+    margin: 20px auto 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    font-size: 17px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+@media (min-width: 900px) {
+    h1 { font-size: 40px; }
+    .g-main { padding: 40px 32px 48px; }
+    .g-pick { grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 28px; }
+    .g-pick a { min-height: 78px; }
+    .g-result { grid-template-columns: 400px minmax(0, 1fr); align-items: start; gap: 48px; }
+    .g-mine { margin: 0; padding: 24px 28px 28px; border-radius: 16px; }
+    .g-mine-top h1 { font-size: 32px; }
+}

@@ -41,7 +41,7 @@ public record AssignmentTimingInfo(string Section, string Opened, string? Left, 
 
 public record AssignmentTimings(Guid AssignmentId, List<AssignmentTimingInfo> Sections);
 
-public record TrainingAssigned(int Assigned, int AlreadyHadIt, int NotAtYourLocation);
+public record CourseAssigned(int Assigned, int AlreadyHadIt, int NotAtYourLocation);
 
 public record TrainingDone(string Message);
 
@@ -337,14 +337,14 @@ public class TrainingManagerTools(ICourseAssignmentService assignments, ICourseS
 
     [McpServerTool(Name = "lanyard_training_assign", Title = "Assign a course", Destructive = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Assigns a course to people at your location and emails each of them. Anyone who already has it open is skipped.")]
-    public async Task<TrainingAssigned> AssignAsync(Guid courseId, string[] userIds, [Description("Finish by this day, yyyy-MM-dd.")] string? dueDate = null)
+    public async Task<CourseAssigned> AssignAsync(Guid courseId, string[] userIds, [Description("Finish by this day, yyyy-MM-dd.")] string? dueDate = null)
     {
         await RequireCourseAsync(courseId);
         await RequirePeopleHereAsync(userIds);
         BulkAssignResult result = AgentCaller.Unwrap(await assignments.AssignCourseToUsersAsync(
             courseId, [.. userIds], await caller.GetUserIdAsync(), ParseDue(dueDate, nameof(dueDate)), await caller.GetScopeAsync()));
 
-        return new TrainingAssigned(result.AssignedCount, result.SkippedDuplicateCount, result.SkippedOutsideLocationCount);
+        return new CourseAssigned(result.AssignedCount, result.SkippedDuplicateCount, result.SkippedOutsideLocationCount);
     }
 
     [McpServerTool(Name = "lanyard_training_set_due_date", Title = "Change a training due date", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]

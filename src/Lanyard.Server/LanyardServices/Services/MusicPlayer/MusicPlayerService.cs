@@ -55,6 +55,10 @@ public class MusicPlayerService : IMusicPlayerService
 
     private readonly Dictionary<Guid, ClientMusicState> _stateByClientId = [];
 
+    // Which refresh of each playlist was last applied; see RefreshPlaylistQueuesAsync.
+    private readonly Dictionary<Guid, long> _appliedPlaylistRefreshes = [];
+    private long _lastPlaylistRefresh;
+
     public MusicPlayerService(
         IHubContext<SignalRControlHub> hubContext,
         ISystemDbContextFactory contextFactory,
@@ -1079,6 +1083,9 @@ public class MusicPlayerService : IMusicPlayerService
     /// </summary>
     public async Task RefreshPlaylistQueuesAsync(Guid playlistId)
     {
+        // Numbered before loading, so a slow refresh can't put back an older list over a newer one.
+        long refresh = Interlocked.Increment(ref _lastPlaylistRefresh);
+
         try
         {
             List<Song> songs = await LoadPlaylistSongsAsync(playlistId);
@@ -1086,6 +1093,13 @@ public class MusicPlayerService : IMusicPlayerService
 
             lock (_lock)
             {
+                if (_appliedPlaylistRefreshes.GetValueOrDefault(playlistId) > refresh)
+                {
+                    return;
+                }
+
+                _appliedPlaylistRefreshes[playlistId] = refresh;
+
                 foreach ((Guid clientId, ClientMusicState state) in _stateByClientId)
                 {
                     if (state.CurrentPlaylist?.Id != playlistId)

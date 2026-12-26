@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.LaserArena;
+using Lanyard.Application.Services.LaserGames;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.WhatsOn;
 using Lanyard.Infrastructure.DataAccess;
@@ -29,6 +30,8 @@ public class ArenaScreenServiceTests
     private readonly Mock<ICompanyLocationService> _company = new();
     private readonly Mock<ILocationOpeningHoursService> _hours = new();
     private readonly Mock<IWhatsOnService> _whatsOn = new();
+    private readonly LaserGameStatusStore _store = new();
+    private readonly Mock<ILaserGameShareService> _share = new();
     private readonly List<Location> _locations = [new Location { Id = 7, Name = "Ipswich", CompanyId = CompanyId, IsActive = true }];
 
     [TestInitialize]
@@ -58,8 +61,8 @@ public class ArenaScreenServiceTests
 
     private async Task<ArenaIdleData> LoadAsync(DateTime? now = null, bool showParties = true)
     {
-        ArenaScreenService service = new(SchedulingTestHelpers.GetFactory(_options), _results.Object, _company.Object, _hours.Object, _whatsOn.Object, NullLogger<ArenaScreenService>.Instance);
-        Result<ArenaIdleData> result = await service.GetIdleDataAsync(CompanyId, _clientId, HallOfFamePeriod.ThisWeek, showParties, now ?? Now);
+        ArenaScreenService service = new(SchedulingTestHelpers.GetFactory(_options), _results.Object, _company.Object, _hours.Object, _whatsOn.Object, _store, _share.Object, NullLogger<ArenaScreenService>.Instance);
+        Result<ArenaIdleData> result = await service.GetIdleDataAsync(CompanyId, _clientId, HallOfFamePeriod.ThisWeek, showParties, "https://lanyard.test/", now ?? Now);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         return result.Data!;
@@ -78,6 +81,27 @@ public class ArenaScreenServiceTests
         StartUtc = Now.Date.AddHours(hour),
         EndUtc = Now.Date.AddHours(hour + 2)
     };
+
+    [TestMethod]
+    public async Task TheLatestGame_IsTheOneTheKioskJustHadSaved_AndOnlyOnItsOwnDay()
+    {
+        Guid game = Guid.NewGuid();
+        _share.Setup(x => x.GetLinkAsync(game, CompanyId)).ReturnsAsync(Result<SharedGameLink?>.Ok(new SharedGameLink("abc", Now.AddMinutes(-20), false, Now.AddMinutes(-5))));
+
+        Assert.IsNull((await LoadAsync()).LatestGame, "Nothing saved since the server started.");
+
+        _store.SetLastSavedGame(_clientId, new SavedLaserGame(game, []));
+        ArenaSharedGame shared = (await LoadAsync()).LatestGame!;
+        Assert.AreEqual("11:40", shared.StartedAt);
+        StringAssert.StartsWith(shared.CodeImage, "data:image/png;base64,");
+        Assert.IsNull((await LoadAsync(Now.AddDays(1))).LatestGame, "Yesterday's last game.");
+
+        _share.Setup(x => x.GetLinkAsync(game, CompanyId)).ReturnsAsync(Result<SharedGameLink?>.Fail("The database is away."));
+        Assert.IsTrue((await LoadAsync()).LatestGameFailed, "Not the same as a game with no code.");
+
+        _store.SetLastSavedGame(_clientId, null);
+        Assert.IsNull((await LoadAsync()).LatestGame, "Another game has started.");
+    }
 
     // The screen faces the public. Nothing about whose party it is may get as far as the browser.
     [TestMethod]

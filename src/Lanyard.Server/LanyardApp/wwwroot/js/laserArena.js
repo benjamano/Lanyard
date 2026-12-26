@@ -70,9 +70,10 @@ function setText(element, value) {
 
 // ---- The screen ----
 
-function build(root, kept) {
+// The shape goes by the whole screen, so a code taking room beside the drawing doesn't turn a TV into a tile.
+function build(root, whole, kept) {
     const w = root.clientWidth, h = root.clientHeight;
-    const shape = w / h < .9 ? 'tall' : w < 1000 ? 'tile' : 'wide';
+    const shape = whole.clientWidth / whole.clientHeight < .9 ? 'tall' : whole.clientWidth < 1000 ? 'tile' : 'wide';
     const tall = shape === 'tall', tile = shape === 'tile', k = tile ? .5 : 1;
     const U = tall ? Math.min(w / 1080, h / 1920) : tile ? Math.min(w / 960, h / 540) : Math.min(w / 1920, h / 1080);
     const W = w / U;
@@ -540,7 +541,7 @@ function build(root, kept) {
     function draw(m) {
         if (drawStrip(m)) idleKey = null;
         if (m.game !== game) {
-            if (game !== null) view = null;
+            if (game !== null || (kept?.game ?? m.game) !== m.game) view = null;
             game = m.game;
             pieces.forEach(set => set.all.forEach(e => e.remove()));
             pieces.clear();
@@ -604,12 +605,54 @@ function build(root, kept) {
         lastPhase = m.phase;
     }
 
-    return { draw, keep: () => ({ view }), stop: () => clearTimeout(swapTimer) };
+    return { draw, keep: () => ({ view, game: game ?? kept?.game }), stop: () => clearTimeout(swapTimer) };
+}
+
+// ---- The code to scan ----
+
+// The smallest screen, on its shorter side, where a code beside the Hall of Fame is worth scanning.
+const SMALLEST_FOR_CODE = 600;
+
+// The code sits next to the screen's own drawing, in .arena-frame, and takes room from it. Returns
+// whether that room changed, as the screen then has to be laid out again.
+function placeCode(root, state) {
+    const m = state.last, w = root.clientWidth, h = root.clientHeight, tall = w / h < .9;
+    const place = !m?.code ? '' : m.phase === 'code' ? 'full' : m.phase === 'idle' && Math.min(w, h) >= SMALLEST_FOR_CODE ? 'side' : '';
+    const unit = tall ? Math.min(w / 1080, h / 1920) : Math.min(w / 1920, h / 1080);
+    const key = place && JSON.stringify([place, w, h, m.code, m.phase === 'code' ? [m.result, m.winner] : '']);
+    if (key === state.codeKey) return false;
+
+    state.codeKey = key;
+    state.code?.remove();
+    state.code = null;
+    if (place) {
+        const code = state.code = add(root, `arena-code is-${place}${tall ? ' is-tall' : ''}`);
+        code.style.setProperty('--u', unit + 'px');
+        const text = add(code, 'arena-code-text');
+        add(text, 'arena-code-title', 'Scan for your score');
+        add(text, 'arena-code-time', m.code.time + ' game');
+        if (place === 'full') {
+            const band = add(text, 'arena-code-result', m.result);
+            band.style.background = m.winner === 'red' ? RED : m.winner === 'green' ? GREEN : m.winner === 'solo' ? SOLO : SOFT;
+            band.style.color = m.winner === 'green' ? DARK : WHITE;
+        }
+        const image = document.createElement('img');
+        image.src = m.code.image;
+        image.alt = '';
+        add(code, 'arena-code-image').append(image);
+    }
+
+    const room = place === 'side' ? (tall ? 500 : 520) * unit : 0, was = state.room;
+    state.room = room;
+    state.frame.style.right = tall ? 0 : room + 'px';
+    state.frame.style.bottom = tall ? room + 'px' : 0;
+    return was !== room;
 }
 
 // What a screen reader is told; the drawing itself is hidden from it.
 function describe(m) {
     if (m.phase === 'ready') return 'Get ready';
+    if (m.phase === 'code') return 'Scan for your score';
     if (m.phase === 'idle') return m.idle?.page === 'next' ? 'Next parties' : m.idle?.page === 'quiet' ? m.idle.venue : 'Hall of Fame';
     if (m.phase === 'game') return m.stale ? 'Live scores unavailable' : m.replay ? 'Replay, not a real game' : 'Laser game in progress';
     return m.result;
@@ -623,15 +666,19 @@ export async function start(root) {
     // Called again when the first call's answer never got back.
     if (instances.has(root)) return;
 
-    const state = { screen: null, last: null, seen: 0 };
+    const state = { screen: null, last: null, seen: 0, frame: add(root, 'arena-frame'), code: null, codeKey: '', room: 0 };
 
-    const rebuild = () => {
+    // The code covers everything while it fills the screen, so there's nothing under it to draw.
+    state.draw = () => { if (state.last && state.last.phase !== 'code') state.screen?.draw(state.last); };
+
+    const rebuild = state.rebuild = () => {
         if (!root.clientWidth || !root.clientHeight) return;
         const kept = state.screen?.keep();
         state.screen?.stop();
         root.classList.add('is-still');
-        state.screen = build(root, kept);
-        if (state.last) state.screen.draw(state.last);
+        placeCode(root, state);
+        state.screen = build(state.frame, root, kept);
+        state.draw();
         requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('is-still')));
     };
 
@@ -650,7 +697,7 @@ export async function start(root) {
         if (state.last?.phase === 'game' && !state.last.stale && Date.now() - state.seen > 20000) {
             state.last = { ...state.last, stale: true };
             root.setAttribute('aria-label', describe(state.last));
-            state.screen?.draw(state.last);
+            state.draw();
         }
     }, 5000);
 
@@ -663,7 +710,10 @@ export function update(root, view) {
     state.last = view;
     state.seen = Date.now();
     root.setAttribute('aria-label', describe(view));
-    state.screen?.draw(view);
+    // Before the first layout there's nothing to draw on; rebuild() draws the latest view itself.
+    if (!state.screen) return;
+    if (placeCode(root, state)) state.rebuild();
+    else state.draw();
 }
 
 export function stop(root) {

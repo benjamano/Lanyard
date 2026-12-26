@@ -136,7 +136,7 @@ public class AgentMcpIntegrationTests : AgentMcpTestBase
 
         IList<McpClientTool> tools = await client.ListToolsAsync();
         Assert.IsTrue(tools.Any(x => x.Name == "lanyard_whoami"));
-        Assert.IsFalse(tools.Any(x => x.Name.StartsWith("lanyard_parties")));
+        Assert.IsFalse(tools.Any(x => x.Name.StartsWith("lanyard_parties_", StringComparison.Ordinal)));
         await RefusalAsync(client, "lanyard_parties_list", new { from = "2027-07-10" });
     }
 
