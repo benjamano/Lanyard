@@ -1,6 +1,9 @@
+using Lanyard.Application.Services;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SkiaSharp;
 
@@ -45,6 +48,55 @@ public class WidgetDashboardScenario : VirtualKioskScenario
         Desktop.Click(dashboard.Width / 2, dashboard.Height / 3);
         await SeeAsync(SKColors.Teal, "The show, after pressing the button");
     });
+
+    // The time left is a line across the tile in a grey nothing else that wide is drawn in. The game
+    // is said again each time round, as the kiosk says there's none on while it connects.
+    [TestMethod(DisplayName = "Counts down a laser game on a dashboard")]
+    public Task LaserGame() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        await ShowDashboardAsync(clientId, new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true, ShowGameHistory = true, GridW = 12, GridH = 6 });
+
+        await WaitUntilAsync("the dashboard, with nothing in front of it", TimeSpan.FromSeconds(60), () => Task.FromResult(IsShowingTheWidgets()));
+        Assert.IsFalse(IsCountingDown(), "It was counting down before a game started.");
+
+        await WaitUntilAsync("the time left in the game", TimeSpan.FromSeconds(60), async () =>
+        {
+            await PublishAsync(clientId, GameStatus.InGame);
+            await Task.Delay(TimeSpan.FromSeconds(1));
+
+            return IsCountingDown();
+        });
+
+        using (DesktopScreenshot game = Desktop.TakeScreenshot())
+        {
+            KeepPicture(game, "The time left in the game");
+        }
+
+        await PublishAsync(clientId, GameStatus.NotStarted);
+        await WaitUntilAsync("the countdown to go when the game ends", TimeSpan.FromSeconds(30), () => Task.FromResult(!IsCountingDown()));
+    });
+
+    private Task PublishAsync(Guid clientId, GameStatus status) => Server.AsAdminAsync(async services =>
+    {
+        await services.GetRequiredService<ILaserGameStatusIngestService>().IngestAsync(clientId, new LaserGameStatusDTO
+        {
+            ClientId = clientId,
+            Status = status,
+            TotalTimeSeconds = 900,
+            TimeRemainingSeconds = status == GameStatus.InGame ? 880 : 0
+        });
+
+        return true;
+    });
+
+    private static bool IsCountingDown()
+    {
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+
+        return screen.ShareOf(SKColor.Parse("#4a4a52")) > 0.002;
+    }
 
     // White tiles with something on them. Before the page has loaded it is all one colour.
     private static bool IsShowingTheWidgets()

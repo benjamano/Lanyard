@@ -69,6 +69,27 @@ body[data-theme="dark"] .ly-widget-canvas {
     --ly-info: #6b9bff;
 }
 
+/* Controls shared with the rest of the app (the volume slider, the text editor) take their colours
+   from Fluent's. Here they get the widget's, all neutral. */
+.ly-widget {
+    --colorNeutralForeground1: var(--ly-text);
+    --colorNeutralForeground2: var(--ly-text-2);
+    --colorNeutralForeground3: var(--ly-text-3);
+    --colorNeutralBackground1: var(--ly-surface);
+    --colorNeutralBackground1Hover: var(--ly-hover);
+    --colorNeutralBackground3: var(--ly-hover);
+    --colorNeutralBackground3Hover: var(--ly-pressed);
+    --colorNeutralStroke2: var(--ly-border-strong);
+    --colorStrokeFocus2: var(--ly-text-2);
+    --colorBrandBackground: var(--ly-text-2);
+    --colorBrandBackground2: var(--ly-pressed);
+    --colorBrandBackground2Hover: var(--ly-pressed);
+    --colorBrandForeground2: var(--ly-text);
+    --colorCompoundBrandStroke: var(--ly-text);
+    --fontSizeBase200: 13px;
+    --fontFamilyBase: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
 /* Behind a kiosk dashboard whose widgets are all in this look (DashboardGrid). */
 .ly-widget-canvas {
     background: var(--ly-canvas);
@@ -140,6 +161,13 @@ body[data-theme="dark"] .ly-widget-canvas {
     padding-top: 6px;
 }
 
+@container (max-width: 200px) {
+    .ly-widget-header {
+        flex-wrap: wrap;
+        gap: 0 12px;
+    }
+}
+
 .ly-widget--flush > .ly-widget-body {
     padding: 0;
 }
@@ -199,6 +227,75 @@ body[data-theme="dark"] .ly-widget-canvas {
     gap: 12px;
     padding: 8px 0;
     border-top: 1px solid var(--ly-border);
+}
+
+button.ly-widget-row {
+    width: 100%;
+    border-width: 1px 0 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+}
+
+button.ly-widget-row:not(:disabled) {
+    cursor: pointer;
+}
+
+button.ly-widget-row:hover:not(:disabled) {
+    background: var(--ly-hover);
+}
+
+.ly-widget-rows:focus-visible,
+button.ly-widget-row:focus-visible {
+    outline: 2px solid var(--ly-text-2);
+    outline-offset: -2px;
+}
+
+/* A small button inside a widget, such as Save. ---------------------------------------------- */
+
+.ly-widget-action {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: 8px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-weight: 540;
+    cursor: pointer;
+}
+
+.ly-widget-action:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 5%);
+}
+
+.ly-widget-action:focus-visible {
+    outline: 2px solid var(--ly-text-2);
+    outline-offset: 2px;
+}
+
+.ly-widget-action:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.ly-widget-action--primary {
+    border-color: var(--ly-text);
+    background: var(--ly-text);
+    color: var(--ly-surface);
+}
+
+.ly-widget-action--primary:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--ly-text), var(--ly-surface) 15%);
+}
+
+.ly-widget-action--plain {
+    align-self: flex-start;
+    margin: 4px 0 -6px -12px;
+    border-color: transparent;
+    background: none;
 }
 
 /* LyBadge and LyIcon, whose own rules are in lanyard-ui.css. --------------------------------- */
@@ -394,4 +491,330 @@ body[data-theme="dark"] .ly-widget-canvas {
 
 .ly-widget-camera .live-camera-overlay fluent-text {
     color: inherit;
+}
+
+/* What's on today --------------------------------------------------------------------------- */
+
+.ly-widget-parties {
+    margin-top: 10px;
+}
+
+.ly-widget-party-time {
+    flex: none;
+    width: 42px;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+}
+
+.ly-widget-party-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.ly-widget-party-text > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-widget-party-title {
+    font-weight: 550;
+}
+
+@container (max-width: 340px) {
+    .ly-widget-party-text .ly-widget-wide-only {
+        display: none;
+    }
+
+    /* The badge goes under the party's name instead of taking its space. */
+    .ly-widget-parties .ly-widget-row {
+        flex-wrap: wrap;
+        gap: 4px 12px;
+    }
+
+    .ly-widget-party-text {
+        flex-basis: calc(100% - 54px);
+    }
+
+    .ly-widget-party-text + .ly-badge {
+        margin-left: 54px;
+    }
+}
+
+@container (max-width: 200px) {
+    .ly-widget-party-text {
+        flex-basis: 100%;
+    }
+
+    .ly-widget-party-text + .ly-badge {
+        margin-left: 0;
+    }
+}
+
+/* Laser game -------------------------------------------------------------------------------- */
+
+.ly-widget-laser {
+    --ly-team-red: #cc1b33;
+    --ly-team-green: #13804b;
+    --ly-team-solo: #0f6cbd;
+}
+
+body[data-theme="dark"] .ly-widget-laser {
+    --ly-team-red: #ee5a68;
+    --ly-team-green: #2cc673;
+    --ly-team-solo: #5aa5ea;
+}
+
+.ly-widget-time-left {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+}
+
+.ly-widget-bar {
+    flex: none;
+    height: 4px;
+    margin: 6px 0 12px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--ly-border-strong);
+}
+
+.ly-widget-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--ly-text-2);
+}
+
+.ly-widget-games {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.ly-widget-games th,
+.ly-widget-games td {
+    height: 28px;
+    box-sizing: border-box;
+    padding: 0 0 0 16px;
+    text-align: end;
+    white-space: nowrap;
+}
+
+.ly-widget-games th {
+    position: sticky;
+    top: 0;
+    background: var(--ly-surface);
+    color: var(--ly-text-3);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.ly-widget-games td {
+    border-top: 1px solid var(--ly-border);
+    color: var(--ly-text-2);
+}
+
+.ly-widget-games td.ly-widget-muted {
+    color: var(--ly-text-3);
+}
+
+.ly-widget-games th:first-child,
+.ly-widget-games td:first-child {
+    padding-left: 0;
+    text-align: start;
+}
+
+.ly-widget-games td.is-winner {
+    color: var(--ly-text);
+    font-weight: 600;
+}
+
+/* Takes whatever width the other columns leave, and is the one to be cut short. */
+.ly-widget-games td.ly-widget-game-winner {
+    width: 100%;
+    max-width: 0;
+    overflow: hidden;
+    color: var(--ly-text);
+    font-weight: 550;
+    text-align: start;
+    text-overflow: ellipsis;
+}
+
+.ly-widget-game-solo {
+    margin-left: 8px;
+    color: var(--ly-text-3);
+    font-weight: 400;
+}
+
+/* Who won, by shape as well as colour: square red, round green, diamond for one player. */
+.ly-widget-mark {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+}
+
+.ly-widget-mark.is-red { border-radius: 1.5px; background: var(--ly-team-red); }
+.ly-widget-mark.is-green { border-radius: 50%; background: var(--ly-team-green); }
+.ly-widget-mark.is-solo { background: var(--ly-team-solo); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+
+@container (max-width: 480px) {
+    .ly-widget-games .ly-widget-wide-only {
+        display: none;
+    }
+
+    .ly-widget-games th,
+    .ly-widget-games td {
+        padding-left: 12px;
+    }
+}
+
+@container (max-width: 280px) {
+    .ly-widget-games th:nth-child(n + 2),
+    .ly-widget-games td:nth-child(n + 3) {
+        display: none;
+    }
+}
+
+/* Now playing -------------------------------------------------------------------------------- */
+
+.ly-widget-music > .ly-widget-body {
+    /* safe: on a tile too short for everything, the rest runs off the bottom and scrolls. */
+    justify-content: safe center;
+    gap: 10px;
+    overflow-y: auto;
+}
+
+.ly-widget-music-row {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.ly-widget-music-buttons {
+    display: flex;
+    flex: none;
+    gap: 4px;
+}
+
+.ly-widget-music-button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: none;
+    color: var(--ly-text-2);
+    cursor: pointer;
+}
+
+.ly-widget-music-button--play {
+    border-color: var(--ly-border-strong);
+    color: var(--ly-text);
+}
+
+.ly-widget-music-button .ly-icon {
+    fill: currentColor;
+}
+
+.ly-widget-music-button:hover:not(:disabled) {
+    background: var(--ly-hover);
+}
+
+.ly-widget-music-button:focus-visible {
+    outline: 2px solid var(--ly-text-2);
+    outline-offset: 2px;
+}
+
+.ly-widget-music-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.ly-widget-music-song {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-widget-music-audio {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+/* The Music page's own sliders. Doubled up to win over their scoped styles. */
+.ly-widget.ly-widget-music .music-volume {
+    flex: none;
+    width: 200px;
+}
+
+.ly-widget.ly-widget-music .music-volume-range {
+    min-width: 0;
+}
+
+.ly-widget.ly-widget-music .music-progress {
+    flex: none;
+    grid-template-columns: auto 1fr auto;
+}
+
+.ly-widget.ly-widget-music .music-progress-time.is-elapsed {
+    min-width: 32px;
+    text-align: start;
+}
+
+.ly-widget.ly-widget-music .music-progress-range::-webkit-slider-thumb {
+    background: var(--ly-text);
+    box-shadow: none;
+}
+
+@container (max-width: 560px) {
+    .ly-widget.ly-widget-music .music-volume {
+        width: 130px;
+    }
+
+    .ly-widget.ly-widget-music .music-volume-label {
+        display: none;
+    }
+
+    /* The equaliser button leaves no room for the song, so it gets a line of its own. */
+    .ly-widget-music-row:has(.music-eq-chip) {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px 12px;
+    }
+
+    .ly-widget-music-row:has(.music-eq-chip) .ly-widget-music-song {
+        flex-basis: 100%;
+        order: -1;
+    }
+}
+
+@container (max-width: 400px) {
+    .ly-widget-music-row {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px 12px;
+    }
+
+    .ly-widget-music-song {
+        flex-basis: 100%;
+        order: -1;
+    }
 }

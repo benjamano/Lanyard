@@ -11,104 +11,65 @@
    the dashboard, signed-out kiosk screens included, which only get party type, time and room (see PublicWhatsOn).
    Entries only open for an Admin, or a Manager at that location, since the party pages are theirs. *@
 
-<FluentCard Height="100%">
-    <div class="sw-body">
-        <div class="sw-header">
-            <span class="sw-title">@(Widget.Title ?? "What's on today")</span>
-            @if (_state == State.Ready && _locationName is not null)
-            {
-                <span class="sw-count">@_locationName</span>
-            }
-        </div>
+@{
+    ListWindow? window = _rendered = _state == State.Ready ? Window : null;
+}
 
-        @switch (_state)
+<LyWidget Title="@(Widget.Title ?? "What's on today")" Message="@StateMessage" IsError="@(_state == State.Failed)">
+    <Aside>
+        @if (_state == State.Ready)
         {
-            case State.Loading:
-                <div class="sw-empty"><FluentSpinner /></div>
-                break;
-            case State.Failed:
-                <div class="sw-empty" title="@_error">
-                    <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Danger">Couldn't load what's on</FluentBadge>
-                </div>
-                break;
-            case State.NoLocation:
-                <div class="sw-empty">
-                    <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Subtle">Pick a location in the widget settings</FluentBadge>
-                </div>
-                break;
-            default:
-                WhatsOnDay day = _day!;
-
-                <div class="wot-kpis">
-                    <div class="wot-kpi">
-                        <span class="wot-kpi-value">@day.Totals.Items</span>
-                        <span class="wot-kpi-label">@(day.Totals.Items == 1 ? "party" : "parties")</span>
-                    </div>
-                    <div class="wot-kpi">
-                        <span class="wot-kpi-value">@day.Totals.Children</span>
-                        <span class="wot-kpi-label">children</span>
-                    </div>
-                    <div class="wot-kpi">
-                        <span class="wot-kpi-value">@day.StaffCount</span>
-                        <span class="wot-kpi-label">staff on</span>
-                    </div>
-                </div>
-
-                ListWindow window = _rendered = Window;
-
-                <div class="sw-list" @ref="_listRef">
-                    @if (window.Items.Count == 0)
-                    {
-                        <div class="sw-empty">
-                            <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Subtle">
-                                @(day.Totals.Items == 0 ? "Nothing booked today" : "Nothing else on today")
-                            </FluentBadge>
-                        </div>
-                    }
-                    else
-                    {
-                        @foreach (WhatsOnItem item in window.Items)
-                        {
-                            bool onNow = item.StartUtc <= window.NowUtc;
-                            string detail = item.WidgetDetail(day.IsPublic);
-
-                            <button type="button" class="@(onNow ? "sw-row wot-now" : "sw-row")" disabled="@(!CanOpen)" @onclick="@(() => Open(item.Href))"
-                                    title="@($"{item.TimeRange()}, {item.Title}{(detail.Length > 0 ? $", {detail}" : string.Empty)}")">
-                                <span class="wot-time">@RotaFormat.LocalTime(item.StartUtc)</span>
-                                <span class="sw-text">
-                                    <span class="sw-primary">@item.Title</span>
-                                    @if (detail.Length > 0)
-                                    {
-                                        <span class="sw-secondary">@detail</span>
-                                    }
-                                </span>
-                                @if (onNow)
-                                {
-                                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">On now</FluentBadge>
-                                }
-                                @if (item.IsProvisional)
-                                {
-                                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">Provisional</FluentBadge>
-                                }
-                            </button>
-                        }
-                        @if (window.Hidden > 0)
-                        {
-                            <span class="wot-more">and @window.Hidden more</span>
-                        }
-                    }
-                </div>
-
-                @if (CanOpen)
-                {
-                    <FluentButton Appearance="ButtonAppearance.Transparent" IconEnd="@(new Icons.Regular.Size16.ArrowRight())" OnClick="@(() => Open(DayHref))">
-                        View the day
-                    </FluentButton>
-                }
-                break;
+            @_locationName
         }
-    </div>
-</FluentCard>
+    </Aside>
+    <ChildContent>
+        @if (_day is WhatsOnDay day && window is not null)
+        {
+            <div class="ly-widget-muted ly-widget-small">
+                @WhatsOnFormat.Plural(day.Totals.Items, "party", "parties"), @WhatsOnFormat.Plural(day.Totals.Children, "child", "children"), @day.StaffCount staff on
+            </div>
+
+            <div class="ly-widget-rows ly-widget-parties" @ref="_listRef">
+                @if (window.Items.Count == 0)
+                {
+                    <div class="ly-widget-message">@(day.Totals.Items == 0 ? "Nothing booked today" : "Nothing else on today")</div>
+                }
+                @foreach (WhatsOnItem item in window.Items)
+                {
+                    string detail = item.WidgetDetail(day.IsPublic);
+
+                    <button type="button" class="ly-widget-row" disabled="@(!CanOpen)" @onclick="@(() => Open(item.Href))"
+                            title="@($"{item.TimeRange()}, {item.Title}{(detail.Length > 0 ? $", {detail}" : string.Empty)}")">
+                        <span class="ly-widget-party-time">@RotaFormat.LocalTime(item.StartUtc)</span>
+                        <span class="ly-widget-party-text">
+                            <span class="ly-widget-party-title">@item.Title</span>
+                            <span class="ly-widget-muted ly-widget-small">
+                                @detail<span class="ly-widget-wide-only">@(detail.Length > 0 ? ", until" : "Until") @RotaFormat.LocalTime(item.EndUtc)</span>
+                            </span>
+                        </span>
+                        @if (item.StartUtc <= window.NowUtc)
+                        {
+                            <LyBadge Tone="LyTone.Success" Dot>On now</LyBadge>
+                        }
+                        @if (item.IsProvisional)
+                        {
+                            <LyBadge Tone="LyTone.Warning">Provisional</LyBadge>
+                        }
+                    </button>
+                }
+                @if (window.Hidden > 0)
+                {
+                    <div class="ly-widget-row ly-widget-muted ly-widget-small">and @window.Hidden more</div>
+                }
+            </div>
+
+            @if (CanOpen)
+            {
+                <button type="button" class="ly-widget-action ly-widget-action--plain" @onclick="@(() => Open(DayHref))">View the day</button>
+            }
+        }
+    </ChildContent>
+</LyWidget>
 
 @code {
     [Parameter]
@@ -127,7 +88,6 @@
     private enum State { Loading, Failed, NoLocation, Ready }
 
     private State _state = State.Loading;
-    private string? _error;
     private WhatsOnDay? _day;
     private int? _locationId;
     private string? _locationName;
@@ -146,6 +106,14 @@
     // own scrolling, and the list the scroll watcher is attached to.
     private (Guid Id, int Index)? _scrolledTo;
     private ElementReference? _watchedList;
+
+    private string? StateMessage => _state switch
+    {
+        State.Loading => "Loading…",
+        State.Failed => "Couldn't load what's on",
+        State.NoLocation => "Pick a location in the widget settings",
+        _ => null
+    };
 
     private int MaxItems => Math.Clamp(Widget.MaxItems, 1, WhatsOnTodayWidget.MaxSupportedItems);
 
@@ -289,7 +257,6 @@
 
         if (!result.IsSuccess || result.Data is not WhatsOnDay day)
         {
-            _error = result.Error;
             _state = State.Failed;
             return;
         }

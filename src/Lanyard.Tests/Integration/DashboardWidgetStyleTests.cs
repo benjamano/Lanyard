@@ -3,12 +3,17 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Lanyard.App.Components.Dashboards;
 using Lanyard.App.Components.Dashboards.Widgets;
+using Lanyard.Application.Services;
+using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.DTO;
+using Lanyard.Shared.Enum;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -122,6 +127,67 @@ public class DashboardWidgetStyleTests
 
         StringAssert.Contains(designer, "Capture card");
         Assert.IsFalse(designer.Contains("<video"));
+    }
+
+    [TestMethod]
+    public async Task LaserGame_CountsDownFromWhatTheKioskLastSaid()
+    {
+        Guid clientId = Guid.NewGuid();
+        _factory.Services.GetRequiredService<ILaserGameStatusStore>().UpdateStatus(clientId, new LaserGameStatusDTO
+        {
+            ClientId = clientId,
+            Status = GameStatus.InGame,
+            TimeRemainingSeconds = 461,
+            TotalTimeSeconds = 900,
+            LastUpdateUtc = DateTime.UtcNow.AddMinutes(1)
+        });
+
+        string html = await RenderAsync<RenderClientZoneLaserGameStatusWidget>(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
+
+        StringAssert.Contains(html, "In game");
+        StringAssert.Contains(html, ">7:41<");
+        StringAssert.Contains(html, "left of 15:00");
+        StringAssert.Contains(html, "width: 51%");
+    }
+
+    [TestMethod]
+    public async Task LaserGame_KeepsASoloScore_OutOfTheTeamColumns()
+    {
+        Guid clientId = Guid.NewGuid();
+        DateTime now = DateTime.UtcNow;
+
+        await using (AsyncServiceScope scope = _factory.Services.CreateAsyncScope())
+        await using (ApplicationDbContext db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>().CreateDbContextAsync())
+        {
+            int companyId = await db.Companies.IgnoreQueryFilters().Select(x => x.Id).FirstAsync();
+            db.AddRange(
+                new GameResult
+                {
+                    CompanyId = companyId, ClientId = clientId, PlayedAtUtc = now, StartedAtUtc = now.AddMinutes(-15), DurationSeconds = 900,
+                    PlayerScores = [new() { GunId = 1, Team = Team.Red, Score = 4870 }, new() { GunId = 2, Team = Team.Green, Score = 4210 }]
+                },
+                new GameResult
+                {
+                    CompanyId = companyId, ClientId = clientId, PlayedAtUtc = now.AddHours(-1), StartedAtUtc = now.AddMinutes(-75), DurationSeconds = 900,
+                    GameMode = GameMode.StandardSolo,
+                    PlayerScores = [new() { GunId = 3, Team = Team.Green, Score = 2480 }, new() { GunId = 4, Team = Team.Green, Score = 1100 }]
+                });
+            await db.SaveChangesAsync();
+        }
+
+        string html = Regex.Replace(await RenderAsync<RenderClientZoneLaserGameStatusWidget>(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowGameHistory = true, GameHistoryCount = 5 }), @"\s+", " ");
+        MatchCollection rows = Regex.Matches(html, "<tr>.*?</tr>");
+
+        Assert.HasCount(3, rows, "The headings and two games.");
+        StringAssert.Matches(rows[1].Value, new Regex("is-red.*Red won.*<td class=\"is-winner\">4,870</td> ?<td>4,210</td>"));
+        StringAssert.Matches(rows[2].Value, new Regex("colspan=\"3\".*is-solo.*won.*>Solo, 2,480</span> ?</td>"));
+        Assert.HasCount(3, Regex.Matches(rows[2].Value, "<td"), "The time, the winner across the team columns, and the players.");
+    }
+
+    [TestMethod]
+    public async Task Music_AsksForAKiosk()
+    {
+        StringAssert.Contains(await RenderAsync<RenderMusicTimelineWidget>(new MusicTimelineWidget()), "No kiosk chosen");
     }
 
     // Kiosk pages don't load lanyard-ui.css, so dashboard-widgets.css repeats the colours it uses.
