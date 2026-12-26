@@ -40,8 +40,8 @@ public sealed record WidgetDescriptor(
     // The paid module this widget belongs to, or null for widgets every company gets.
     public CompanyFeature? Feature => CompanyFeatureCatalog.ForWidget(Type);
 
-    // Drawn in the Lanyard UI look (LyWidget). A kiosk dashboard made only of these gets the look's
-    // background too; one with any other widget keeps the kiosk's own, so the two don't clash.
+    // Drawn in the Lanyard UI look (LyWidget). A dashboard made only of these gets the look's
+    // background when it fills a kiosk screen; one with any other widget keeps the kiosk's own, so the two don't clash.
     public bool IsLyWidget { get; init; }
 }
 

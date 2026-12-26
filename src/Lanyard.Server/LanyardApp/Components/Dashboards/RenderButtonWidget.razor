@@ -5,8 +5,7 @@
 @inject IClientService ClientService
 
 @{
-    DashboardButtonIcons.ButtonIcon? chosen = DashboardButtonIcons.Find(Widget.Icon);
-    DashboardButtonIcons.ButtonIcon? icon = chosen ?? DashboardButtonIcons.DefaultFor(Widget);
+    DashboardButtonIcons.ButtonIcon? icon = DashboardButtonIcons.For(Widget);
 
     // An icon-only button still needs a name for screen readers, voice control and a tooltip.
     string? iconOnlyName = icon is not null && string.IsNullOrWhiteSpace(Widget.Label) ? icon.Label : null;
@@ -46,7 +45,8 @@
     {
         ButtonAppearance.Primary => "ly-widget-button--primary",
         ButtonAppearance.Outline => "ly-widget-button--outline",
-        ButtonAppearance.Subtle or ButtonAppearance.Transparent => "ly-widget-button--plain",
+        ButtonAppearance.Subtle => "ly-widget-button--plain",
+        ButtonAppearance.Transparent => "ly-widget-button--plain ly-widget-button--still",
         _ => null
     };
 

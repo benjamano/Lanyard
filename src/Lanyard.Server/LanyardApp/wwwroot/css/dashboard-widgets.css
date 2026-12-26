@@ -258,14 +258,14 @@ body[data-theme="dark"] .ly-widget-canvas {
     }
 }
 
-@container (max-width: 220px) {
+@container (max-width: 240px) {
     .ly-widget-body:has(> .ly-widget-clock-time) {
         padding: 10px;
         font-size: 12px;
     }
 
     .ly-widget-clock-time {
-        font-size: clamp(14px, 13cqi, 28px);
+        font-size: clamp(11px, 10.5cqi, 24px);
     }
 }
 
@@ -307,6 +307,17 @@ body[data-theme="dark"] .ly-widget-canvas {
 .ly-widget-button--plain {
     border-color: transparent;
     background: transparent;
+}
+
+.ly-widget-button--still:hover:not(:disabled),
+.ly-widget-button--still:active:not(:disabled) {
+    background: transparent;
+}
+
+/* With no icon there's no circle to show it's the main button, so the tile does. */
+.ly-widget-button--primary:not(:has(.ly-widget-button-icon)) {
+    border-color: var(--ly-border-strong);
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 8%);
 }
 
 .ly-widget-button-content {

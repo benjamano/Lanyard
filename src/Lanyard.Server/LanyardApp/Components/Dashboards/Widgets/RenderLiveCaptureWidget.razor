@@ -42,6 +42,7 @@
 
     private string? Notice =>
         Widget.ClientId is null || string.IsNullOrWhiteSpace(Widget.DeviceName) ? "Choose a camera to show"
+        : AllowTrigger && _access == Access.Checking ? "Starting camera…"
         : AllowTrigger && _access == Access.Denied ? "Live capture is for Admins and Managers"
         : null;
 

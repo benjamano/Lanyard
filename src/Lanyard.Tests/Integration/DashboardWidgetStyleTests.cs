@@ -93,9 +93,24 @@ public class DashboardWidgetStyleTests
     [DataRow(ButtonAppearance.Primary, "ly-widget-button--primary")]
     [DataRow(ButtonAppearance.Outline, "ly-widget-button--outline")]
     [DataRow(ButtonAppearance.Subtle, "ly-widget-button--plain")]
+    [DataRow(ButtonAppearance.Transparent, "ly-widget-button--plain ly-widget-button--still")]
+    [DataRow(ButtonAppearance.Default, "ly-widget-button")]
     public async Task Button_KeepsTheStyleChosenForIt(ButtonAppearance appearance, string expected)
     {
-        StringAssert.Contains(await RenderAsync<RenderButtonWidget>(new ButtonWidget { Label = "Go", Appearance = appearance }), expected);
+        string html = await RenderAsync<RenderButtonWidget>(new ButtonWidget { Label = "Go", Appearance = appearance });
+
+        StringAssert.Matches(html, new Regex($"class=\"[^\"]*{expected} ?\""));
+    }
+
+    [TestMethod]
+    public async Task Button_ShowsNoIcon_OnceNoneIsChosen()
+    {
+        string html = await RenderAsync<RenderButtonWidget>(new ButtonWidget
+        {
+            Label = "Play Briefing", ActionType = ButtonActionType.TriggerProjectionProgram, Icon = DashboardButtonIcons.None
+        });
+
+        Assert.IsFalse(html.Contains("ly-widget-button-icon"));
     }
 
     [TestMethod]

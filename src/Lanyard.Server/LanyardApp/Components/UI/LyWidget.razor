@@ -1,7 +1,7 @@
 @* The frame every dashboard widget in the Lanyard UI look sits in: a card with an optional title row.
    Styled by css/dashboard-widgets.css rather than lanyard-ui.css, so it also works on signed-out
    kiosk pages and in the classic look. Inside it, LyBadge and LyIcon work there too; no other Ly*
-   component does. *@
+   component does, and nor does LyBadge's Accent tone: kiosk pages don't know the company colour. *@
 
 <section class="@CssClass" aria-label="@(Title ?? AriaLabel)">
     @if (Title is not null || Aside is not null)
