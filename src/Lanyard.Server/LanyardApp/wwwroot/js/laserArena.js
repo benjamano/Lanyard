@@ -319,12 +319,14 @@ function build(root, whole, kept) {
 
         const known = m.timed && !m.stale;
         const last30 = m.phase === 'game' && m.time <= 30 && known, big = (last30 || m.phase === 'winner') && !tall && !tile;
+        const left = known || m.phase === 'winner' ? clock(m.time) : '-:--';
         if (scores) { delete timeValue.dataset.value; setText(timeValue, 'Final'); }
-        else setDigits(timeValue, known || m.phase === 'winner' ? clock(m.time) : '-:--');
+        else setDigits(timeValue, left);
         setText(timeNote, last30 || m.phase === 'winner' ? '' : (scores ? m.result : m.mode) || '');
         const top = tall ? 290 : tile ? 168 : 330, noteSize = tile ? 24 : 42;
         css(time, { left: pad, top: tile ? 24 : tall ? 40 : big ? 16 : 50 });
-        css(timeValue, { fontSize: big ? 300 : scores ? (tile ? 92 : 168) : tile ? 100 : tall ? 172 : 190 });
+        // From 10 minutes the clock has a digit more, and at full size that one runs off the panel.
+        css(timeValue, { fontSize: scores ? (tile ? 92 : 168) : Math.min(big ? 300 : tile ? 100 : tall ? 172 : 190, (PW - pad * 1.5) / digitEms(left)) });
         css(timeNote, { fontSize: Math.min(noteSize, noteSize * (PW - pad * 1.5) / (Math.max(1, ems(timeNote.textContent) * 1.08) * noteSize)), marginTop: tile ? 8 : 18 });
 
         blocks.forEach((b, i) => {
