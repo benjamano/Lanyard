@@ -47,6 +47,7 @@ internal static class DemoDataWiper
         await ctx.Checklists.TagWith("Demo wipe: delete all demo Checklists rows").TagWithCallSite().ExecuteDeleteAsync(ct);
 
         // Parties, with their settings, menus, printouts and booking import
+        await ctx.PartyParentLinks.TagWith("Demo wipe: delete all demo PartyParentLinks rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.PartyDaySteps.TagWith("Demo wipe: delete all demo PartyDaySteps rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.PartyBookings.TagWith("Demo wipe: delete all demo PartyBookings rows").TagWithCallSite().ExecuteDeleteAsync(ct);
         await ctx.PartyMenuItems.TagWith("Demo wipe: delete all demo PartyMenuItems rows").TagWithCallSite().ExecuteDeleteAsync(ct);

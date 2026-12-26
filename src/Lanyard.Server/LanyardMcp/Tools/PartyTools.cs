@@ -12,7 +12,7 @@ namespace Lanyard.Mcp.Tools;
 public record PartyInfo(
     Guid Id, int LocationId, string Title, string Status, string Date, string StartTime, string EndTime, string? EatTime, string? LaserTagTime,
     string? PartyType, string? PrivateHireKind, string? ChildName, int? AgeTurning, string ContactName, string ContactPhone, string? ContactEmail,
-    int Children, int? Adults, string? Room, string Menu, string? HostUserId, string? HostName, string? AllergyNotes, string? Notes,
+    int Children, int? Adults, string? Room, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
     decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom);
 
 public record PartyList(int LocationId, string From, string To, List<PartyInfo> Parties);
@@ -81,7 +81,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         [Description("Hot or Cold")] string menu = "Hot",
         [Description("HH:mm")] string? eatTime = null,
         [Description("HH:mm")] string? laserTagTime = null,
-        string? allergyNotes = null,
+        [Description("Allergies and dietary needs go here, never in notes: these are deleted 30 days after the party.")] string? allergyNotes = null,
         string? notes = null,
         decimal? totalPrice = null,
         decimal? depositAmount = null,
@@ -143,7 +143,8 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         [Description("PlayOnly, LaserTagAndPlay or LaserTagOnly. An empty string makes it a child's party.")] string? privateHireKind = null,
         string? room = null,
         [Description("Hot or Cold")] string? menu = null,
-        string? allergyNotes = null,
+        [Description("Replaces everything recorded, which you can't read, so only pass this when the person gives the whole list. An empty string clears it.")] string? allergyNotes = null,
+        [Description("Adds an allergy or dietary need to what's already recorded.")] string? addAllergy = null,
         string? notes = null,
         decimal? totalPrice = null,
         decimal? depositAmount = null,
@@ -175,7 +176,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         booking.HireKind = privateHireKind is null ? booking.HireKind : ParseHireKind(privateHireKind);
         booking.Room = room is null ? booking.Room : PartyRooms.Normalise(room);
         booking.MenuType = menu is null ? booking.MenuType : AgentCaller.ParseEnum<PartyMenuType>(menu, nameof(menu));
-        booking.AllergyNotes = allergyNotes ?? booking.AllergyNotes;
+        booking.AllergyNotes = AddAllergy(allergyNotes ?? booking.AllergyNotes, addAllergy);
         booking.Notes = notes ?? booking.Notes;
         booking.TotalPrice = totalPrice ?? booking.TotalPrice;
         booking.DepositAmount = depositAmount ?? booking.DepositAmount;
@@ -194,6 +195,19 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         }
 
         return await SaveAsync(booking);
+    }
+
+    // Adding the same one twice changes nothing, so an agent that tries again doesn't make it look like two children.
+    private static string? AddAllergy(string? notes, string? added)
+    {
+        List<string> all = [.. (notes ?? string.Empty).Split("; ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+        if (!string.IsNullOrWhiteSpace(added) && !all.Contains(added.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            all.Add(added.Trim());
+        }
+
+        return all.Count == 0 ? null : string.Join("; ", all);
     }
 
     [McpServerTool(Name = "lanyard_parties_set_cancelled", Title = "Cancel or reinstate a party", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
@@ -266,7 +280,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         x.Id, x.LocationId, x.DisplayName, x.Status.ToString(), Date(RotaTime.LocalDate(x.StartUtc)), Time(x.StartUtc), Time(x.EndUtc),
         OptionalTime(x.EatTimeUtc), OptionalTime(x.LaserTagTimeUtc), x.PartyType, x.HireKind?.ToString(), x.ChildName, x.ChildAgeTurning,
         x.ContactName, x.ContactPhone, x.ContactEmail, x.ExpectedChildren, x.ExpectedAdults, x.Room, x.MenuType.ToString(), x.PartyHostUserId,
-        x.PartyHost?.GetName(), x.AllergyNotes, x.Notes, x.TotalPrice, x.DepositAmount, x.PaymentStatus.ToString(), x.BalanceDue, x.PaymentNotes, x.ExternalSource);
+        x.PartyHost?.GetName(), x.AllergyNotes is not null, x.Notes, x.TotalPrice, x.DepositAmount, x.PaymentStatus.ToString(), x.BalanceDue, x.PaymentNotes, x.ExternalSource);
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<PartyNumber>))]

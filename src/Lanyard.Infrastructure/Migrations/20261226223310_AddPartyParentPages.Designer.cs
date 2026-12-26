@@ -14,8 +14,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Lanyard.Infrastructure.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261226203325_AddPartyDayWidget")]
-    partial class AddPartyDayWidget
+    [Migration("20261226223310_AddPartyParentPages")]
+    partial class AddPartyParentPages
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -4207,10 +4207,22 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("LocationId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("ParentChangesDaysBefore")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("UpdateDate")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("VenueAddress")
+                        .HasColumnType("text");
+
+                    b.Property<string>("VenuePhone")
+                        .HasColumnType("text");
+
+                    b.Property<string>("WhatToBring")
                         .HasColumnType("text");
 
                     b.HasKey("Id");
@@ -4263,6 +4275,85 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasIndex("LocationId", "Kind", "SortOrder");
 
                     b.ToTable("PartyMenuItems");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyParentLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllergiesGiven")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AllergyConsentUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AllergyNotes")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("BookedAdults")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("BookedChildren")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ConfirmedAdults")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ConfirmedChildren")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ConfirmedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InviteToken")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ParentToken")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("PartyBookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SentByUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("SentUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TurnedOffByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("TurnedOffUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("InviteToken")
+                        .IsUnique();
+
+                    b.HasIndex("ParentToken")
+                        .IsUnique();
+
+                    b.HasIndex("PartyBookingId")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\"");
+
+                    b.ToTable("PartyParentLinks");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyRoom", b =>
@@ -6541,29 +6632,6 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(20);
                 });
 
-            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyDayWidget", b =>
-                {
-                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
-
-                    b.Property<int?>("LocationId")
-                        .HasColumnType("integer")
-                        .HasColumnName("PartyDayWidget_LocationId");
-
-                    b.Property<bool>("ShowAllergies")
-                        .HasColumnType("boolean")
-                        .HasColumnName("PartyDayWidget_ShowAllergies");
-
-                    b.Property<bool>("ShowNames")
-                        .HasColumnType("boolean")
-                        .HasColumnName("PartyDayWidget_ShowNames");
-
-                    b.Property<bool>("ShowTimeline")
-                        .HasColumnType("boolean")
-                        .HasColumnName("PartyDayWidget_ShowTimeline");
-
-                    b.HasDiscriminator().HasValue(32);
-                });
-
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PendingTimeOffWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
@@ -8097,6 +8165,25 @@ namespace Lanyard.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyParentLink", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.PartyBooking", "PartyBooking")
+                        .WithMany()
+                        .HasForeignKey("PartyBookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+
+                    b.Navigation("PartyBooking");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyRoom", b =>

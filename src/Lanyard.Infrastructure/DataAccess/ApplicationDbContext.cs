@@ -171,6 +171,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<VoicePreset> VoicePresets { get; set; }
         public DbSet<PartyBooking> PartyBookings { get; set; }
         public DbSet<PartyDayStep> PartyDaySteps { get; set; }
+        public DbSet<PartyParentLink> PartyParentLinks { get; set; }
         public DbSet<PartyLocationSettings> PartyLocationSettings { get; set; }
         public DbSet<PartyMenuItem> PartyMenuItems { get; set; }
         public DbSet<PartyRoom> PartyRooms { get; set; }
@@ -1041,6 +1042,33 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasFilter("\"IsActive\"");
 
             modelBuilder.Entity<PartyDayStep>()
+                .HasOne(x => x.PartyBooking)
+                .WithMany()
+                .HasForeignKey(x => x.PartyBookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<PartyParentLink>()
+                .HasIndex(x => x.PartyBookingId)
+                .IsUnique()
+                .HasFilter("\"IsActive\"");
+
+            modelBuilder.Entity<PartyParentLink>()
+                .HasIndex(x => x.ParentToken)
+                .IsUnique();
+
+            modelBuilder.Entity<PartyParentLink>()
+                .HasIndex(x => x.InviteToken)
+                .IsUnique();
+
+            modelBuilder.Entity<PartyParentLink>()
+                .Property(x => x.ParentToken)
+                .HasMaxLength(32);
+
+            modelBuilder.Entity<PartyParentLink>()
+                .Property(x => x.InviteToken)
+                .HasMaxLength(32);
+
+            modelBuilder.Entity<PartyParentLink>()
                 .HasOne(x => x.PartyBooking)
                 .WithMany()
                 .HasForeignKey(x => x.PartyBookingId)

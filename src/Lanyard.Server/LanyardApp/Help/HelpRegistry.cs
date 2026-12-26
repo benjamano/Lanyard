@@ -360,12 +360,13 @@ public static class HelpRegistry
 
         new(Parties,
             "Parties",
-            "The party diary, booking parties, deposits and payments, printing the party documents, and the menus and printouts behind them.",
+            "The party diary, booking parties, the page parents confirm on, deposits and payments, printing the party documents, and the menus and printouts behind them.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.Balloon(),
             [
                 new("diary", "The diary"),
                 new("bookings", "Booking a party"),
+                new("parent-page", "Parent page"),
                 new("payments", "Payments & cancelling"),
                 new("printing", "Printing"),
                 new("settings", "Settings & printouts")
