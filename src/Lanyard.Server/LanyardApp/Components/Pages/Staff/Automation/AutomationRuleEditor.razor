@@ -476,9 +476,15 @@
             return;
         }
 
-        bool engineEnabled = (await _ruleService.GetEngineEnabledAsync()).Data;
+        Result<bool> engine = await _ruleService.GetEngineEnabledAsync();
 
-        await AutomationTestRun.RunAsync(rule, Options.ClientName(rule.TriggerClientId) ?? "a deleted kiosk", engineEnabled,
+        if (!engine.IsSuccess)
+        {
+            _toastService.ShowError(engine.Error ?? "Couldn't read whether automation is on.");
+            return;
+        }
+
+        await AutomationTestRun.RunAsync(rule, Options.ClientName(rule.TriggerClientId) ?? "a deleted kiosk", engine.Data,
             _ruleService, _dialogService, _toastService, running =>
             {
                 _testing = running;

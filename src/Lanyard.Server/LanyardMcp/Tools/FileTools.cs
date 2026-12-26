@@ -169,13 +169,21 @@ public class FileManagerTools(IFileLibraryService library, IFileService files, I
     {
         List<Guid> all = [.. Some(fileIds, folderIds)];
 
-        foreach (Guid file in all)
+        // An id that isn't there would come back as used by nothing, which reads as safe to delete.
+        HashSet<Guid> bin = [.. AgentCaller.Unwrap(await library.ListBinAsync(cancellationToken)).Select(x => x.Id)];
+
+        foreach (Guid file in all.Where(x => !bin.Contains(x)))
         {
             await GetFileAsync(file, cancellationToken);
         }
 
         if (folderIds is { Length: > 0 })
         {
+            foreach (Guid folder in folderIds.Where(x => !bin.Contains(x)))
+            {
+                await GetFolderAsync(folder, cancellationToken);
+            }
+
             all.AddRange(AgentCaller.Unwrap(await library.GetFileIdsInFoldersAsync(folderIds, cancellationToken)));
         }
 

@@ -17,7 +17,9 @@ public record AlertInfo(
     Guid Id, string Type, string Severity, string Status, string Title, string? Detail, string? About, string? Location, string Raised, string LastSeen, int TimesSeen,
     string? AcknowledgedBy, string? ResolvedBy, string? Resolved, string? Resolution, string? Note);
 
-public record AlertList(int Open, int Acknowledged, int Critical, List<AlertInfo> Alerts);
+public record AlertList(
+    [property: Description("Everything you can see, whatever you filtered by. So are the next two.")] int AllOpen,
+    int AllAcknowledged, int AllCritical, List<AlertInfo> Alerts);
 
 public record AlertHistory(int Total, List<AlertInfo> Alerts);
 

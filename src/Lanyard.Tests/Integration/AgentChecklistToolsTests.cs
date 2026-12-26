@@ -21,6 +21,10 @@ public class AgentChecklistToolsTests : AgentWorkTestBase
         Guid checklist = Id(await CallAsync(manager, "lanyard_checklists_add", new { name = "Fridges", onlyWhenOpen = false }));
         await CallAsync(manager, "lanyard_checklists_add_task", new { checklistId = checklist, title = "Main fridge", answer = "Number", unit = "C", lowestReading = 0, highestReading = 5 });
 
+        await CallAsync(manager, "lanyard_checklists_update", new { checklistId = checklist, dueRule = "AfterOpening" });
+        await WithDbAsync(async (ctx, _) => Assert.AreEqual(15, (await ctx.Checklists.SingleAsync()).DueOffsetMinutes, "Not due the moment they open."));
+        await CallAsync(manager, "lanyard_checklists_update", new { checklistId = checklist, dueRule = "None" });
+
         (string staffId, McpClient staff) = await SignInAsync("checkstaff", "Staff");
         await using McpClient _s = staff;
         JsonElement today = Items(await CallAsync(staff, "lanyard_checklists_today"), "checklists").Single();

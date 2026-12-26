@@ -47,7 +47,7 @@ internal static class ChatText
 public class ChatTools(IChatService chat, IChatModerationService moderation, AgentCaller caller)
 {
     [McpServerTool(Name = "lanyard_chat_conversations", Title = "Your conversations", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Your chats, groups and channels, newest first, with how many messages you haven't read and the latest pinned posts. Your channels appear once you've opened chat in Lanyard.")]
+    [Description("Your chats, groups and channels, newest first, with how many messages you haven't read and the latest pinned posts.")]
     public async Task<ChatInbox> InboxAsync()
     {
         string userId = await OpenAsync();
@@ -124,14 +124,15 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
             throw new McpException("Say what to change: a new name, or people to add.");
         }
 
-        if (name is not null)
-        {
-            AgentCaller.Unwrap(await chat.RenameGroupAsync(userId, conversationId, name));
-        }
-
+        // People first: that's the part likely to be refused, and then nothing has changed.
         if (addUserIds is { Length: > 0 })
         {
             AgentCaller.Unwrap(await chat.AddMembersAsync(userId, conversationId, addUserIds));
+        }
+
+        if (name is not null)
+        {
+            AgentCaller.Unwrap(await chat.RenameGroupAsync(userId, conversationId, name));
         }
 
         return new ChatDone("Group changed.", conversationId);
@@ -212,7 +213,8 @@ public class ChatTools(IChatService chat, IChatModerationService moderation, Age
     }
 
     // What the Chat page does when it opens: joins the channels of where they work now, and leaves
-    // those of anywhere they no longer do.
+    // those of anywhere they no longer do. The read tools do it too, even for a read-only key:
+    // without it they'd show a channel the person should no longer see. It tells nobody anything.
     private async Task<string> OpenAsync()
     {
         string userId = await caller.GetUserIdAsync();
@@ -290,8 +292,14 @@ public class ChatModerationTools(IChatModerationService moderation, IChatService
         [Description("How long for. Leave out to suspend until a manager lifts it.")] int? suspendDays = null,
         [Description("A note for other managers.")] string? note = null)
     {
+        // Ignoring it would dismiss the report, and a report can't be opened again.
+        if (suspendDays is not null && !suspend)
+        {
+            throw new McpException("suspendDays needs suspend to be true.");
+        }
+
         AgentCaller.Unwrap(await moderation.ResolveAsync(
-            await caller.GetScopeAsync(), reportId, removeMessage, suspend, suspend ? suspendDays : null, note, await caller.GetUserIdAsync()));
+            await caller.GetScopeAsync(), reportId, removeMessage, suspend, suspendDays, note, await caller.GetUserIdAsync()));
 
         return new ChatDone(removeMessage || suspend ? "Action taken." : "Report dismissed.");
     }

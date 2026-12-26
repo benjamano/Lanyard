@@ -47,6 +47,31 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
     }
 
     [TestMethod]
+    public async Task StaffingLine_IsForAPartyTypeOrAPrivateHire_NeverBoth()
+    {
+        StaffPosition host = new() { CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, Name = "Party host" };
+        await WithDbAsync(async (ctx, _) =>
+        {
+            ctx.StaffPositions.Add(host);
+            await ctx.SaveChangesAsync();
+        });
+
+        (_, McpClient manager) = await SignInAsync("staffingmanager", "Manager");
+        await using McpClient _m = manager;
+        await RefusalAsync(manager, "lanyard_party_staffing_save", new { positionId = host.Id, staff = 1, partyType = "Laser", privateHireKind = "LaserTagOnly" });
+        Guid line = Id(await CallAsync(manager, "lanyard_party_staffing_save", new { positionId = host.Id, staff = 1, privateHireKind = "LaserTagOnly" }));
+
+        await CallAsync(manager, "lanyard_party_staffing_save", new { ruleId = line, partyType = "Laser", staff = 3 });
+        await WithDbAsync(async (ctx, _) =>
+        {
+            PartyStaffingRule stored = await ctx.PartyStaffingRules.SingleAsync(x => x.Id == line);
+            Assert.IsNull(stored.HireKind);
+            Assert.AreEqual("Laser", stored.PartyType);
+            Assert.AreEqual(3, stored.StaffCount);
+        });
+    }
+
+    [TestMethod]
     public async Task Printout_TakesOnlyPicturesFromTheirOwnFiles()
     {
         (int company, _) = await AddOtherCompanyAsync();

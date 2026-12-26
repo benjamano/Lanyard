@@ -33,6 +33,8 @@ public class AgentFileToolsTests : AgentWorkTestBase
         await CallAsync(keeper, "lanyard_files_delete", new { fileIds = new[] { file } });
         await RefusalAsync(staff, "lanyard_files_read", new { fileId = file });
         Assert.AreEqual(file, Id(Items(await CallAsync(keeper, "lanyard_files_bin"), "items").Single()));
+        await CallAsync(keeper, "lanyard_files_used_by", new { fileIds = new[] { file } });
+        await RefusalAsync(keeper, "lanyard_files_used_by", new { folderIds = new[] { Guid.NewGuid() } });
         await CallAsync(keeper, "lanyard_files_restore", new { fileIds = new[] { file } });
         await CallRawAsync(staff, "lanyard_files_read", new { fileId = file });
         await CallAsync(keeper, "lanyard_files_delete", new { fileIds = new[] { file } });

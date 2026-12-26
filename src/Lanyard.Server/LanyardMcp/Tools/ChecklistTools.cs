@@ -81,6 +81,9 @@ public class ChecklistTools(IChecklistRunService runs, AgentCaller caller)
 [RequiresFeature(CompanyFeature.Checklists)]
 public class ChecklistManagerTools(IChecklistService checklists, IChecklistRunService runs, AgentCaller caller, TimeProvider timeProvider)
 {
+    // What the checklist page starts with.
+    private const int UsualDueOffset = 15;
+
     private DateOnly Today => RotaTime.Today(timeProvider.GetUtcNow().UtcDateTime);
 
     [McpServerTool(Name = "lanyard_checklists_day", Title = "Checklists on a day", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
@@ -153,7 +156,7 @@ public class ChecklistManagerTools(IChecklistService checklists, IChecklistRunSe
         [Description("Day names, or EveryDay, Weekdays or Weekends. Leave out for every day.")] string[]? days = null,
         [Description("Skip days the location is closed.")] bool onlyWhenOpen = true,
         [Description("None, AfterOpening, BeforeClosing or FixedTime")] string dueRule = "None",
-        [Description("Minutes after opening or before closing.")] int dueOffsetMinutes = 15,
+        [Description("Minutes after opening or before closing.")] int dueOffsetMinutes = UsualDueOffset,
         [Description("HH:mm, for FixedTime.")] string? dueTime = null,
         [Description("Only people with this position, and managers, can tick it.")] Guid? staffPositionId = null,
         [Description("Leave out for your current location.")] int? locationId = null) =>
@@ -182,7 +185,7 @@ public class ChecklistManagerTools(IChecklistService checklists, IChecklistRunSe
         [Description("Day names, or EveryDay, Weekdays or Weekends.")] string[]? days = null,
         bool? onlyWhenOpen = null,
         [Description("None, AfterOpening, BeforeClosing or FixedTime")] string? dueRule = null,
-        [Description("Minutes after opening or before closing.")] int? dueOffsetMinutes = null,
+        [Description("Minutes after opening or before closing. Starts at 15.")] int? dueOffsetMinutes = null,
         [Description("HH:mm, for FixedTime.")] string? dueTime = null,
         [Description("Only people with this position, and managers, can tick it.")] string? staffPositionId = null)
     {
@@ -191,8 +194,9 @@ public class ChecklistManagerTools(IChecklistService checklists, IChecklistRunSe
         checklist.Description = AgentText.Change(description, checklist.Description);
         checklist.Days = days is null ? checklist.Days : ParseDays(days);
         checklist.OnlyWhenOpen = onlyWhenOpen ?? checklist.OnlyWhenOpen;
+        bool hadOffset = checklist.DueRule is ChecklistDueRule.AfterOpening or ChecklistDueRule.BeforeClosing;
         checklist.DueRule = dueRule is null ? checklist.DueRule : AgentCaller.ParseEnum<ChecklistDueRule>(dueRule, nameof(dueRule));
-        checklist.DueOffsetMinutes = dueOffsetMinutes ?? checklist.DueOffsetMinutes;
+        checklist.DueOffsetMinutes = dueOffsetMinutes ?? (hadOffset ? checklist.DueOffsetMinutes : UsualDueOffset);
         checklist.DueTime = string.IsNullOrWhiteSpace(dueTime) ? checklist.DueTime : AgentCaller.ParseTime(dueTime, nameof(dueTime));
         checklist.StaffPositionId = AgentText.ChangeId(staffPositionId, checklist.StaffPositionId, nameof(staffPositionId));
 

@@ -91,12 +91,12 @@ public class AutomationTools(IAutomationRuleService rules, IAutomationLogService
     {
         AutomationRule rule = await LoadAsync(ruleId);
         Dictionary<Guid, string> words = AgentCaller.Unwrap(await rules.DescribeActionsAsync(ruleId)).ToDictionary(x => x.ActionId, x => x.Text);
-        Result<AutomationRuleExecution?> last = await log.GetLatestExecutionForRuleAsync(ruleId);
+        AutomationRuleExecution? last = Loaded(await log.GetLatestExecutionForRuleAsync(ruleId));
 
         return new AutomationRuleInfo(rule.Id, rule.Name, rule.IsEnabled, rule.TriggerClientId, DescribeTrigger(rule),
             [.. ConditionRows.From(rule.Conditions).Select(Describe)],
             [.. rule.Actions.OrderBy(x => x.SortOrder).Select(x => Describe(AutomationActionRow.From(x), words.GetValueOrDefault(x.Id)))],
-            AgentText.DateAndTime(last.Data?.ExecutedAt), last.Data?.OverallSuccess);
+            AgentText.DateAndTime(last?.ExecutedAt), last?.OverallSuccess);
     }
 
     [McpServerTool(Name = "lanyard_automation_save_rule", Title = "Add or change an automation rule", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
@@ -206,12 +206,12 @@ public class AutomationTools(IAutomationRuleService rules, IAutomationLogService
             [.. x.ActionExecutions.Select(a => new AutomationLogAction(a.AutomationRuleAction?.ActionType, a.Success, a.ErrorMessage))]))]);
     }
 
-    private async Task<AutomationRule> LoadAsync(Guid ruleId)
-    {
-        Result<AutomationRule?> result = await rules.GetRuleAsync(ruleId);
+    private async Task<AutomationRule> LoadAsync(Guid ruleId) =>
+        Loaded(await rules.GetRuleAsync(ruleId)) is { IsActive: true } rule ? rule : throw new McpException("There is no such rule.");
 
-        return result.Data is { IsActive: true } rule ? rule : throw new McpException("There is no such rule.");
-    }
+    // For something that may rightly be missing, which Unwrap would call a failure.
+    private static T? Loaded<T>(Result<T?> result) where T : class =>
+        result.IsSuccess ? result.Data : throw new McpException(result.Error ?? "Something went wrong.");
 
     // The checks the rule page makes before it saves, each with something to act on.
     private static void RequireValid(AutomationRuleForm form, bool triggerMissing)

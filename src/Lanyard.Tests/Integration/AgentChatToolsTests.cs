@@ -61,6 +61,7 @@ public class AgentChatToolsTests : AgentWorkTestBase
         JsonElement report = Items(await CallAsync(manager, "lanyard_chat_reports"), "reports").Single();
         Assert.AreEqual("Something rude", report.GetProperty("message").GetString());
         await RefusalAsync(manager, "lanyard_chat_reports", new { locationId = Wisbech });
+        await RefusalAsync(manager, "lanyard_chat_resolve_report", new { reportId = Id(report), suspendDays = 1 });
         await CallAsync(manager, "lanyard_chat_resolve_report", new { reportId = Id(report), suspend = true, suspendDays = 1 });
         await RefusalAsync(author, "lanyard_chat_send", new { text = "Again", toUserId = reporterId });
 

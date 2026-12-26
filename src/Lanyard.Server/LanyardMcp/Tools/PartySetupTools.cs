@@ -185,6 +185,11 @@ public class PartySetupTools(
         [Description("PlayOnly, LaserTagAndPlay or LaserTagOnly, for private hires instead of children's parties. An empty string clears it.")] string? privateHireKind = null,
         [Description("Leave out for your current location.")] int? locationId = null)
     {
+        if (!string.IsNullOrWhiteSpace(partyType) && !string.IsNullOrWhiteSpace(privateHireKind))
+        {
+            throw new McpException("A line is for a party type or a kind of private hire, not both.");
+        }
+
         int location = await caller.ResolveLocationAsync(locationId);
         LocationScope scope = await caller.GetScopeAsync();
         PartyStaffingRule rule = ruleId is Guid id
@@ -194,7 +199,17 @@ public class PartySetupTools(
         rule.StaffPositionId = positionId ?? rule.StaffPositionId;
         rule.StaffCount = staff ?? rule.StaffCount;
         rule.PartyType = AgentText.Change(partyType, rule.PartyType);
-        rule.HireKind = privateHireKind is null ? rule.HireKind : string.IsNullOrWhiteSpace(privateHireKind) ? null : AgentCaller.ParseEnum<PrivateHireKind>(privateHireKind, nameof(privateHireKind));
+
+        // Giving one means the line is no longer for the other.
+        if (!string.IsNullOrWhiteSpace(privateHireKind))
+        {
+            rule.HireKind = AgentCaller.ParseEnum<PrivateHireKind>(privateHireKind, nameof(privateHireKind));
+            rule.PartyType = null;
+        }
+        else if (privateHireKind is not null || partyType is not null)
+        {
+            rule.HireKind = null;
+        }
 
         return Describe(AgentCaller.Unwrap(await staffing.SaveRuleAsync(scope, rule, await caller.GetUserIdAsync())));
     }

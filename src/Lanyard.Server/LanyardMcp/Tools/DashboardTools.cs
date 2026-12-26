@@ -40,11 +40,20 @@ public class DashboardTools(IDashboardService dashboards, AgentCaller caller)
 {
     [McpServerTool(Name = "lanyard_dashboards_list", Title = "List dashboards", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("The company's dashboards, which shows put them on a kiosk screen, and which one is everyone's or your home screen.")]
-    public async Task<DashboardList> ListAsync() => new(
-        [.. AgentCaller.Unwrap(await dashboards.GetDashboardCardsAsync()).Select(x => new DashboardSummaryInfo(
+    public async Task<DashboardList> ListAsync()
+    {
+        Result<Guid?> everyones = await dashboards.GetOrganisationDefaultDashboardIdAsync();
+        Result<Guid?> yours = await dashboards.GetDefaultDashboardIdAsync(await caller.GetUserIdAsync());
+
+        if (!everyones.IsSuccess || !yours.IsSuccess)
+        {
+            throw new McpException(everyones.Error ?? yours.Error ?? "Couldn't read the home screens.");
+        }
+
+        return new DashboardList([.. AgentCaller.Unwrap(await dashboards.GetDashboardCardsAsync()).Select(x => new DashboardSummaryInfo(
             x.Id, x.Name, x.Description, x.Widgets.Count, AgentText.DateAndTime(x.LastUpdateDate), [.. x.ProjectionPrograms]))],
-        (await dashboards.GetOrganisationDefaultDashboardIdAsync()).Data,
-        (await dashboards.GetDefaultDashboardIdAsync(await caller.GetUserIdAsync())).Data);
+            everyones.Data, yours.Data);
+    }
 
     [McpServerTool(Name = "lanyard_dashboards_get", Title = "Get a dashboard", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("How one dashboard is laid out: every widget, where it is on the 12-column grid and its settings. It doesn't give what a widget is showing; use that area's own tools for the figures.")]
