@@ -177,13 +177,15 @@
         if (Preview is not null || !signedIn)
         {
             int? companyId = CompanyId ?? scopeResult.Data?.CompanyId;
-            KioskSession? staff = Access is null ? null : await Access.Kiosk.CheckAsync();
-            int? locationId = Widget.LocationId ?? staff?.LocationId;
+            // The preview of a signed-in kiosk stands in for one where whoever is previewing works.
+            int? staffLocationId = Preview is not null ? (Preview.SignedIn && signedIn ? scopeResult.Data?.LocationId : null)
+                : Access is null ? null : (await Access.Kiosk.CheckAsync())?.LocationId;
+            int? locationId = Widget.LocationId ?? staffLocationId;
             _nonePicked = locationId is null || companyId is null;
 
             Show(_nonePicked
                 ? Result<List<Announcement>>.Ok([])
-                : await _announcementService.GetKioskAnnouncementsAsync(companyId!.Value, locationId, staff?.LocationId == locationId, AnnouncementsWidget.MaxSupportedItems));
+                : await _announcementService.GetKioskAnnouncementsAsync(companyId!.Value, locationId, staffLocationId == locationId, AnnouncementsWidget.MaxSupportedItems));
 
             return;
         }

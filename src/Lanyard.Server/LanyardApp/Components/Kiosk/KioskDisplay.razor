@@ -1,5 +1,6 @@
 ﻿@implements IAsyncDisposable
 @using Lanyard.App.Components.Kiosk.Show
+@using Lanyard.App.Components.Kiosk.SignIn
 @using Lanyard.Shared.Projection.Shows
 
 @inject IProjectionProgramRunnerService _programRunner
@@ -34,6 +35,23 @@
 </div>
 
 @code {
+    // Set on a kiosk screen staff sign in on.
+    [CascadingParameter]
+    public KioskAccess? Access { get; set; }
+
+    private bool? _wasSignedIn;
+
+    protected override void OnParametersSet()
+    {
+        // The text can have a name in it for one and not the other, and is sized to fit.
+        if (_wasSignedIn is not null && _wasSignedIn != Access?.SignedIn)
+        {
+            _refitAfterRender = true;
+        }
+
+        _wasSignedIn = Access?.SignedIn;
+    }
+
     [Parameter, EditorRequired]
     public Guid ShowId { get; set; }
 

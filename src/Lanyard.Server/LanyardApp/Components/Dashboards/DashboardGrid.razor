@@ -25,11 +25,23 @@
                  style="@GetWidgetStyle(widget, phoneOrder)">
                 @if (Kiosk is KioskAccess kiosk)
                 {
-                    <CascadingValue Value="@(new KioskWidgetAccess(kiosk, widget))">
-                        <DashboardWidgetHost Widget="widget" Live="PreviewMode" CompanyId="CompanyId" ControlsEnabled="@(ControlsEnabled && widget.IsUsableOnKiosk(kiosk.SignedIn))" />
-                    </CascadingValue>
-                    @if (kiosk.Screen.HasInput && !widget.IsUsableOnKiosk(kiosk.SignedIn))
+                    bool usable = widget.IsUsableOnKiosk(kiosk.SignedIn);
+                    RenderFragment host = @<CascadingValue Value="@(new KioskWidgetAccess(kiosk, widget))">
+                        <DashboardWidgetHost Widget="widget" Live="PreviewMode" CompanyId="CompanyId" ControlsEnabled="@(ControlsEnabled && usable)" />
+                    </CascadingValue>;
+
+                    @if (usable || !kiosk.Screen.HasInput)
                     {
+                        @host
+                    }
+                    else if (IsToRead(widget))
+                    {
+                        @* Not covered, so a long list can still be scrolled. The bar has a Sign in button for a keyboard. *@
+                        <div class="ks-look-read" @onclick="kiosk.OpenSignIn">@host</div>
+                    }
+                    else
+                    {
+                        @host
                         <button type="button" class="ks-look" aria-label="Sign in" @onclick="kiosk.OpenSignIn"></button>
                     }
                 }
@@ -58,6 +70,12 @@
 
     [CascadingParameter]
     public KioskAccess? Kiosk { get; set; }
+
+    // Nothing on it to operate. Text that can't be edited is only words.
+    private static bool IsToRead(DashboardWidget widget) => widget is TextAreaWidget || DashboardWidgetCatalog.Get(widget.Type)?.HasKioskControls != true;
+
+    // Null where the choice of who a widget is for doesn't count: only screens set to Show chosen widgets use it.
+    private bool? AudienceSignedIn => Kiosk is null ? KioskSignedIn : Kiosk.Screen.Mode == KioskSignInMode.ChosenWidgets ? Kiosk.SignedIn : null;
 
     // Draws it as a kiosk staff sign in on would, signed in or not: the designer's TV view.
     [Parameter]
@@ -106,7 +124,7 @@
 
     // Checklists resolves the viewer's working location from their open time entry; its service applies that location's feature switch.
     private IEnumerable<DashboardWidget> VisibleWidgets => PreviewMode
-        ? Widgets.Where(w => ((Kiosk?.SignedIn ?? KioskSignedIn) is not bool signedIn || w.ShowsOnKiosk(signedIn))
+        ? Widgets.Where(w => (AudienceSignedIn is not bool signedIn || w.ShowsOnKiosk(signedIn))
             && WidgetVisibilityService.IsShown(w, CompanyId ?? -1, _visibilityLookups, _visibilityNowUtc)
             && (w is ChecklistsTodayWidget
             || CompanyFeatureCatalog.ForWidget(w.Type) is not CompanyFeature feature

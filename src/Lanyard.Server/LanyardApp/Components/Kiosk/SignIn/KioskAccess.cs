@@ -8,7 +8,7 @@ namespace Lanyard.App.Components.Kiosk.SignIn;
 /// Who is signed in on the kiosk screen this is drawn on. KioskSignInShell cascades a new one each time
 /// that changes. Null everywhere else, a kiosk screen without sign-in included, and nothing is held back there.
 /// </summary>
-public sealed class KioskAccess(KioskSignInScreen screen, KioskPage? page, KioskSession? session, IKioskSessionService sessions, Action openSignIn)
+public sealed class KioskAccess(KioskSignInScreen screen, KioskPage? page, KioskSession? session, IKioskSessionService sessions, Action openSignIn, Action? onCheckFailed = null)
 {
     public KioskSignInScreen Screen => screen;
 
@@ -26,6 +26,22 @@ public sealed class KioskAccess(KioskSignInScreen screen, KioskPage? page, Kiosk
         // Somebody else may have signed in since this was drawn.
         return now?.SignInId == session?.SignInId ? now : null;
     }
+
+    /// <summary>The same, for something that was pressed. Says so on the screen when they are still signed in but it couldn't be checked.</summary>
+    internal async Task<bool> CheckPressAsync()
+    {
+        if (await CheckAsync() is not null)
+        {
+            return true;
+        }
+
+        if (page is not null && session is not null && sessions.Current(page)?.SignInId == session.SignInId)
+        {
+            onCheckFailed?.Invoke();
+        }
+
+        return false;
+    }
 }
 
 /// <summary>The same for one widget. DashboardGrid cascades it, so whatever the widget is made of can ask before it acts.</summary>
@@ -36,7 +52,7 @@ public sealed class KioskWidgetAccess(KioskAccess kiosk, DashboardWidget widget)
     /// <summary>For what to draw. Not enough to act on: see <see cref="KioskAccessExtensions.AllowsAsync"/>.</summary>
     public bool CanUse => widget.IsUsableOnKiosk(kiosk.SignedIn);
 
-    internal async Task<bool> CheckAsync() => kiosk.SignedIn ? await kiosk.CheckAsync() is not null : CanUse;
+    internal async Task<bool> CheckAsync() => kiosk.SignedIn ? await kiosk.CheckPressAsync() : CanUse;
 }
 
 public static class KioskAccessExtensions

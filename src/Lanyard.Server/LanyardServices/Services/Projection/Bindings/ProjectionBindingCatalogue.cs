@@ -73,6 +73,14 @@ public static class ProjectionBindingCatalogue
     private static readonly Dictionary<string, ProjectionBindingDescriptor> ByKey =
         All.ToDictionary(x => x.Key, StringComparer.Ordinal);
 
+    // What a child's name can be in. PartyBindingSource.ShowsName says the same, and a test checks they agree.
+    private static readonly IReadOnlySet<string> NameKeys =
+        new HashSet<string>([ProjectionBindingKeys.PartyWelcome, ProjectionBindingKeys.PartyChildName], StringComparer.Ordinal);
+
+    /// <summary>Without the values a child's name is in, so text falls back as it does when there is no party.</summary>
+    public static IReadOnlyDictionary<string, string>? WithoutNames(IReadOnlyDictionary<string, string>? values) =>
+        values?.Where(x => !NameKeys.Contains(x.Key)).ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+
     public static ProjectionBindingDescriptor? Find(string? key)
     {
         return key is not null && ByKey.TryGetValue(key, out ProjectionBindingDescriptor? descriptor) ? descriptor : null;

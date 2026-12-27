@@ -1,13 +1,16 @@
 using System.Security.Claims;
 using Lanyard.App.Components.Dashboards;
+using Lanyard.App.Components.Kiosk.Show;
 using Lanyard.App.Components.Kiosk.SignIn;
 using Lanyard.Application.Services;
+using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.Projection.Shows;
 using Lanyard.Tests.Services.Clients;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -16,6 +19,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Moq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.Integration;
@@ -36,9 +40,9 @@ public class KioskChosenWidgetsTests
     [ClassCleanup]
     public static void StopHost() => _factory.Dispose();
 
-    private static async Task<KioskAccess> AccessAsync(KioskSignInFixture f, KioskPage page, bool hasInput = true)
+    private static async Task<KioskAccess> AccessAsync(KioskSignInFixture f, KioskPage page, bool hasInput = true, KioskSignInMode mode = KioskSignInMode.ChosenWidgets)
     {
-        KioskSignInScreen screen = (await f.Sessions.GetScreenAsync(f.KioskId, 0)).Data! with { Mode = KioskSignInMode.ChosenWidgets, HasInput = hasInput };
+        KioskSignInScreen screen = (await f.Sessions.GetScreenAsync(f.KioskId, 0)).Data! with { Mode = mode, HasInput = hasInput };
 
         return new KioskAccess(screen, page, f.Sessions.Current(page), f.Sessions, () => { });
     }
@@ -92,6 +96,9 @@ public class KioskChosenWidgetsTests
 
         await f.SignInAsync(page, f.Amy);
         AssertShows(await RenderAsync(await AccessAsync(f, page), null, OneOfEach()), "Staffonly", "Everybody");
+
+        // Only a screen set to Show chosen widgets has the choice.
+        AssertShows(await RenderAsync(await AccessAsync(f, page, mode: KioskSignInMode.HideEverything), null, OneOfEach()), "Staffonly", "Everybody", "Welcome");
 
         // Neither a kiosk without sign-in nor a home screen takes any notice.
         AssertShows(await RenderAsync(null, null, OneOfEach()), "Staffonly", "Everybody", "Welcome");
@@ -163,6 +170,94 @@ public class KioskChosenWidgetsTests
 
         KioskWidgetAccess? elsewhere = null;
         Assert.IsTrue(await elsewhere.AllowsAsync() && await elsewhere.StaffMaySeeAsync());
+    }
+
+    [TestMethod]
+    public async Task APressThatCouldntBeChecked_SaysSo_ButNotOneAfterSigningOut()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        KioskPage page = f.Page();
+        await f.SignInAsync(page, f.Amy);
+        KioskSession amy = f.Sessions.Current(page)!;
+        Mock<IKioskSessionService> sessions = new();
+        sessions.Setup(x => x.CheckAsync(page)).ReturnsAsync((KioskSession?)null);
+        sessions.Setup(x => x.Current(page)).Returns(amy);
+        int said = 0;
+        KioskWidgetAccess widget = new(new KioskAccess((await AccessAsync(f, page)).Screen, page, amy, sessions.Object, () => { }, () => said++), Text("", KioskWidgetAudience.SignedIn));
+
+        Assert.IsFalse(await widget.AllowsAsync());
+        Assert.AreEqual(1, said);
+
+        sessions.Setup(x => x.Current(page)).Returns((KioskSession?)null);
+        Assert.IsFalse(await widget.AllowsAsync());
+        Assert.AreEqual(1, said);
+    }
+
+    [TestMethod]
+    public async Task ACamera_NeverShowsBeforeSignIn_WhateverItIsSetTo()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        KioskPage page = f.Page();
+        LiveCaptureWidget camera = new() { ClientId = f.KioskId, DeviceName = "Arenacam", GridW = 4, GridH = 3, KioskAudience = KioskWidgetAudience.Always };
+
+        foreach (bool usable in new[] { false, true })
+        {
+            camera.UsableSignedOut = usable;
+            string html = await RenderAsync(await AccessAsync(f, page), null, camera);
+            Assert.Contains("Sign in to see this camera", html);
+            Assert.DoesNotContain("Arenacam", html);
+            Assert.DoesNotContain("<video", html);
+        }
+
+        await f.SignInAsync(page, f.Amy);
+        Assert.Contains("<video", await RenderAsync(await AccessAsync(f, page), null, camera));
+    }
+
+    [TestMethod]
+    public async Task AChildsNameInAShowsText_WaitsForSignIn()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        KioskPage page = f.Page();
+
+        Assert.DoesNotContain("Avaname", await RenderSceneAsync(await AccessAsync(f, page)));
+        Assert.Contains("Laser at 14:30", await RenderSceneAsync(await AccessAsync(f, page)));
+        await f.SignInAsync(page, f.Amy);
+        Assert.Contains("Happy birthday, Avaname!", await RenderSceneAsync(await AccessAsync(f, page)));
+        Assert.Contains("Happy birthday, Avaname!", await RenderSceneAsync(null), "A screen without sign-in is as it was.");
+    }
+
+    private static async Task<string> RenderSceneAsync(KioskAccess? access)
+    {
+        await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        ShowScene scene = new()
+        {
+            Layers = [new ShowSceneLayer
+            {
+                IsActive = true,
+                Slot = 0,
+                Kind = SceneLayerKind.Title,
+                SettingsJson = SceneLayerSettingsJson.Serialize(new TitleLayerSettings { Title = "{party.welcome} {party.child-name}", Subtitle = "{party.next-up}" })
+            }]
+        };
+        RenderFragment stage = builder =>
+        {
+            builder.OpenComponent<SceneStage>(0);
+            builder.AddAttribute(1, nameof(SceneStage.Scene), scene);
+            builder.AddAttribute(2, nameof(SceneStage.BoundValues), (IReadOnlyDictionary<string, string>)new Dictionary<string, string>
+            {
+                [ProjectionBindingKeys.PartyWelcome] = "Happy birthday, Avaname!",
+                [ProjectionBindingKeys.PartyChildName] = "Avaname",
+                [ProjectionBindingKeys.PartyNextUp] = "Laser at 14:30"
+            });
+            builder.CloseComponent();
+        };
+
+        return await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<CascadingValue<KioskAccess?>>(ParameterView.FromDictionary(new Dictionary<string, object?>
+        {
+            ["Value"] = access,
+            ["ChildContent"] = stage
+        }))).ToHtmlString());
     }
 
     [TestMethod]

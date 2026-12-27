@@ -149,6 +149,22 @@ body[data-theme="dark"] .ks-idle .ks-btn { background: rgba(0, 0, 0, 0.09); }
 /* A widget that is only to look at until somebody signs in: pressing it anywhere asks who they are. */
 .ks .dashboard-grid-item { position: relative; }
 .ks-look { position: absolute; inset: 0; z-index: 5; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.ks-look-read { display: contents; cursor: pointer; }
+.ks-look-read :is(a, button, input, select, textarea) { pointer-events: none; }
+
+.ks-failed {
+    position: absolute;
+    left: 50%;
+    top: 64px;
+    z-index: 20;
+    transform: translateX(-50%);
+    padding: 12px 20px;
+    border-radius: 12px;
+    background: var(--ly-inverse);
+    color: var(--ly-on-inverse);
+    box-shadow: var(--ks-shadow);
+    font-size: 16px;
+}
 
 /* The code to sign in with, on a screen with nothing to press it with. */
 .ks-strip {

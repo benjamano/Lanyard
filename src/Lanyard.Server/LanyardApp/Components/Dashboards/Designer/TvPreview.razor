@@ -24,7 +24,7 @@
     <div class="tv-preview-stage" @ref="_stageRef">
         <div class="tv-preview-screen" @ref="_screenRef" style="--dashboard-fit-height: @(TvHeight - 24)px;">
             @* Keyed: the widgets load again for the other view, as they do on the kiosk. *@
-            <CascadingValue @key="SignedIn" Value="@(new SignedOutPreview(SignedIn == false))" IsFixed="true">
+            <CascadingValue @key="SignedIn" Value="@(new SignedOutPreview(BeforeSignIn: SignedIn == false, SignedIn: SignedIn == true))" IsFixed="true">
                 <DashboardGrid KioskSignedIn="SignedIn"
                                Widgets="Dashboard.Widgets"
                                CompanyId="Dashboard.CompanyId"

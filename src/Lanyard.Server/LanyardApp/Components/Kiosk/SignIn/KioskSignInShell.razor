@@ -67,6 +67,10 @@
                     }
                 </div>
             }
+            @if (_checkFailed)
+            {
+                <div class="ks-failed" role="alert">That didn't work. Try again.</div>
+            }
             <div class="ks-idle" role="alert" hidden>
                 <span>Signing out in <span data-seconds></span></span>
                 @if (Screen.HasInput)
@@ -167,7 +171,27 @@
         }
     }
 
-    private void UpdateAccess() => _access = new KioskAccess(Screen, _page, _session, _sessions, OpenSignIn);
+    private void UpdateAccess() => _access = new KioskAccess(Screen, _page, _session, _sessions, OpenSignIn, SayCheckFailed);
+
+    private static readonly TimeSpan CheckFailedShowsFor = TimeSpan.FromSeconds(5);
+
+    private bool _checkFailed;
+    private int _checksFailed;
+
+    // Something was pressed and couldn't be done, because the server couldn't check who is signed in.
+    private void SayCheckFailed() => _ = InvokeAsync(async () =>
+    {
+        int failure = ++_checksFailed;
+        _checkFailed = true;
+        StateHasChanged();
+        await Task.Delay(CheckFailedShowsFor);
+
+        if (failure == _checksFailed && !_disposed)
+        {
+            _checkFailed = false;
+            StateHasChanged();
+        }
+    });
 
     private void OpenSignIn()
     {

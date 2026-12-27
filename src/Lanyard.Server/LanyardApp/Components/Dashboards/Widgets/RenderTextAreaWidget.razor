@@ -328,6 +328,7 @@
         if (!await Access.AllowsAsync())
         {
             _kioskSaving = false;
+            StateHasChanged();
             return;
         }
 

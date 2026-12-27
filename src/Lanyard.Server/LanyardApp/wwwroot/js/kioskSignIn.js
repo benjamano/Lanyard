@@ -128,6 +128,11 @@ export function start(root, page) {
         }
 
         if (!signedIn) {
+            // It may have been counting down when they were signed out.
+            warningUntil = 0;
+            const over = root.querySelector('.ks-idle');
+            if (over) over.hidden = true;
+
             const dialog = root.querySelector('.ks-dialog');
             if (dialog && now - lastUsed > (dialog.querySelector('.ks-qr') ? CodeUpForMs : NamesUpForMs)) {
                 lastUsed = now;
