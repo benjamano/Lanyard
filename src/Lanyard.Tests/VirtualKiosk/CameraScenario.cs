@@ -16,10 +16,16 @@ public class CameraScenario : VirtualKioskScenario
     {
         KioskProcess kiosk = StartKiosk();
         Guid clientId = await PairAsync(kiosk);
-        await PlugInCameraAsync(clientId);
+        FakeCamera first = await PlugInCameraAsync(clientId);
 
         await ShowDashboardAsync(clientId, new LiveCaptureWidget { ClientId = clientId, DeviceName = "fake_device_0", FillTile = true, GridW = 12, GridH = 6 });
         await SeeCameraAsync("The camera, on a dashboard");
+
+        // The camera drops just before the app closes, so the old page is about to ask for it again when
+        // its browser goes. The next camera is already there for whoever asks.
+        await PlugInCameraAsync(clientId);
+        await UnplugCameraAsync(first, clientId);
+        await Task.Delay(TimeSpan.FromSeconds(1));
 
         DateTime closed = DateTime.UtcNow;
         kiosk = await RestartAsync(kiosk, clientId);

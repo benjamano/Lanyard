@@ -59,6 +59,17 @@ internal sealed class FakeCamera : IAsyncDisposable
         return new FakeCamera(Process.Start(start)!);
     }
 
+    // As somebody pressing its X would, so the page says goodbye to the server on its way out.
+    public void CloseWindow()
+    {
+        _process.Refresh();
+
+        if (!_process.CloseMainWindow())
+        {
+            throw new VirtualKioskException("The pretend camera's window couldn't be closed.");
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (!_process.HasExited)
