@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
@@ -69,6 +70,36 @@ public class KioskSignInScenario : VirtualKioskScenario
         await SeeSignInAsync("Left alone for a minute: signed out", TimeSpan.FromSeconds(90));
         Note($"Signed out {alone.Elapsed.TotalSeconds:0} seconds after it was last used (set to 1 minute).");
         Assert.IsGreaterThan(45, alone.Elapsed.TotalSeconds, "It signed out long before the minute was up.");
+    });
+
+    // Nothing is pressed on the screen here: the test is the phone, and reads the code off the picture.
+    [TestMethod(DisplayName = "Signs in with a phone on a screen with no touchscreen or mouse")]
+    public Task Phone() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        await ShowAsync(clientId, new TestScene(Show, "Staff notes", TimeSpan.FromMinutes(10)));
+        await AskForSignInAsync(clientId, withPhone: true);
+
+        string first = await SeeCodeAsync("Signed out: a code to scan, and no button");
+        await WaitUntilAsync("the code to change", TimeSpan.FromSeconds(45), () => Task.FromResult(ReadCode() is string next && next != first));
+
+        await ScanAsync(await SeeCodeAsync("A new code half a minute later"));
+        await SeeShowUnderTheBarAsync("Signed in with the phone");
+
+        await Task.Delay(TimeSpan.FromSeconds(40));
+        IKioskSessionService sessions = Server.Services.GetRequiredService<IKioskSessionService>();
+        Guid signIn = sessions.OfPerson("kiosk-amy")!.SignInId;
+        Assert.IsNotNull(sessions.KeepPersonSignedIn("kiosk-amy", signIn));
+        await Task.Delay(TimeSpan.FromSeconds(40));
+        await SeeShowUnderTheBarAsync("Still signed in after Stay signed in on the phone");
+
+        await SeeCodeAsync("Not kept signed in again: signed out", TimeSpan.FromSeconds(60));
+
+        await ScanAsync(await SeeCodeAsync("Ready for the next person"));
+        await SeeShowUnderTheBarAsync("Signed in again");
+        await sessions.SignOutPersonAsync("kiosk-amy", sessions.OfPerson("kiosk-amy")!.SignInId);
+        await SeeCodeAsync("Signed out from the phone");
     });
 
     [TestMethod(DisplayName = "Covers a signed-in screen when the network goes down, and asks again afterwards")]
@@ -145,7 +176,7 @@ public class KioskSignInScenario : VirtualKioskScenario
 
     // Turns sign-in on for the kiosk's screen, as its settings page does, with somebody clocked in
     // who has a PIN.
-    private async Task AskForSignInAsync(Guid clientId)
+    private async Task AskForSignInAsync(Guid clientId, bool withPhone = false)
     {
         int locationId = ApplicationDbContext.SeedIpswichLocationId;
 
@@ -167,9 +198,34 @@ public class KioskSignInScenario : VirtualKioskScenario
 
         Require(await Server.AsAdminAsync(services => services.GetRequiredService<IClockInPinService>().SetOwnPinAsync("kiosk-amy", Pin)), "Setting the PIN");
         Require(await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().SetClientSignInAsync(
-            clientId, enabled: true, idleMinutes: 1, [new KioskScreenSignIn(0, KioskSignInMode.HideEverything)])), "Turning sign-in on");
+            clientId, new(Enabled: true, WithPin: !withPhone, WithQr: withPhone, IdleMinutes: 1, [new KioskScreenSignIn(0, KioskSignInMode.HideEverything, HasInput: !withPhone)]))), "Turning sign-in on");
         await Server.Services.GetRequiredService<IKioskSessionService>().SettingsChangedAsync(clientId);
     }
+
+    private static string? ReadCode()
+    {
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+
+        return screen.ShareOf(Show) < NoneOfIt && screen.ReadQrCode() is string address && address.Contains("/kiosk-sign-in/") ? address[(address.LastIndexOf('/') + 1)..] : null;
+    }
+
+    private async Task<string> SeeCodeAsync(string caption, TimeSpan? timeout = null)
+    {
+        string? code = null;
+        await WaitUntilAsync($"\"{caption}\"", timeout ?? TimeSpan.FromSeconds(60), () => Task.FromResult((code = ReadCode()) is not null));
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+        KeepPicture(screen, caption);
+
+        return code!;
+    }
+
+    private Task ScanAsync(string code) => Server.AsAdminAsync(async services =>
+    {
+        Result<KioskPhoneSignIn> result = await services.GetRequiredService<IKioskSignInService>().SignInWithQrAsync(code, null, "kiosk-amy");
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        return result;
+    });
 
     private async Task ChooseNameAsync()
     {

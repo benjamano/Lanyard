@@ -33,6 +33,8 @@ public sealed record KioskSettingsValues
     public Guid? DmxDeviceId { get; init; }
 
     public bool SignIn { get; init; }
+    public bool SignInWithPin { get; init; } = true;
+    public bool SignInWithQr { get; init; }
     public int SignInIdleMinutes { get; init; } = 2;
     public KioskScreenSignIns SignInScreens { get; init; } = KioskScreenSignIns.None;
 

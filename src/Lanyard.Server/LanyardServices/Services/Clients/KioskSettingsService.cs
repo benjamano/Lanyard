@@ -92,8 +92,10 @@ public class KioskSettingsService(
                 Equaliser = new MusicEqualiserSettings(client.EqBassDb, client.EqMidDb, client.EqTrebleDb),
                 DmxDeviceId = dmxDevices.FirstOrDefault(x => x.IsPrimaryDevice)?.Id,
                 SignIn = client.SignInEnabled,
+                SignInWithPin = client.SignInWithPin,
+                SignInWithQr = client.SignInWithQr,
                 SignInIdleMinutes = client.SignInIdleMinutes,
-                SignInScreens = screenRows.Aggregate(KioskScreenSignIns.None, (result, x) => result.With(x.DisplayIndex, x.SignInMode)),
+                SignInScreens = screenRows.Aggregate(KioskScreenSignIns.None, (result, x) => result.With(new KioskScreenSignIn(x.DisplayIndex, x.SignInMode, x.HasInput))),
                 LaserSourceIp = savedLaser?.SourceIp ?? string.Empty,
                 LaserDestinationIp = savedLaser?.DestinationIp ?? string.Empty,
                 LaserNetworkCard = string.IsNullOrEmpty(savedLaser?.PreferredDeviceMacAddress) ? null : savedLaser.PreferredDeviceMacAddress,
@@ -227,7 +229,14 @@ public class KioskSettingsService(
                 : "Some changes apply when the kiosk next restarts.");
         }
 
-        await PartAsync("Sign-in", now with { SignIn = wanted.SignIn, SignInIdleMinutes = wanted.SignInIdleMinutes, SignInScreens = wanted.SignInScreens },
+        await PartAsync("Sign-in", now with
+        {
+            SignIn = wanted.SignIn,
+            SignInWithPin = wanted.SignInWithPin,
+            SignInWithQr = wanted.SignInWithQr,
+            SignInIdleMinutes = wanted.SignInIdleMinutes,
+            SignInScreens = wanted.SignInScreens
+        },
             async () => await SaveSignInAsync(clientId, saved, wanted));
 
         // What an open kiosk page shows of these, and whether somebody may stay signed in on it.
@@ -332,13 +341,20 @@ public class KioskSettingsService(
 
         if (!wanted.SignIn)
         {
-            wanted = wanted with { SignInIdleMinutes = saved.SignInIdleMinutes, SignInScreens = saved.SignInScreens };
+            wanted = wanted with
+            {
+                SignInWithPin = saved.SignInWithPin,
+                SignInWithQr = saved.SignInWithQr,
+                SignInIdleMinutes = saved.SignInIdleMinutes,
+                SignInScreens = saved.SignInScreens
+            };
         }
 
         return wanted;
     }
 
-    private static (bool, int, KioskScreenSignIns) SignInOf(KioskSettingsValues x) => (x.SignIn, x.SignInIdleMinutes, x.SignInScreens);
+    private static (bool, bool, bool, int, KioskScreenSignIns) SignInOf(KioskSettingsValues x) =>
+        (x.SignIn, x.SignInWithPin, x.SignInWithQr, x.SignInIdleMinutes, x.SignInScreens);
 
     // Only what changed is checked: an old kiosk can hold a limit from before the current minimum,
     // which shouldn't stop someone renaming it.
@@ -386,6 +402,15 @@ public class KioskSettingsService(
             if (!view.Screens.Any(x => wanted.SignInScreens.ModeOf(x.DisplayIndex) != KioskSignInMode.Off))
             {
                 errors[nameof(KioskSettingsValues.SignInScreens)] = "Choose at least one screen.";
+            }
+
+            if (!wanted.SignInWithPin && !wanted.SignInWithQr)
+            {
+                errors[nameof(KioskSettingsValues.SignInWithPin)] = "Choose Name and PIN, QR code or both.";
+            }
+            else if (!wanted.SignInWithQr && wanted.SignInScreens.NeedsQr)
+            {
+                errors[nameof(KioskSettingsValues.SignInWithQr)] = "Turn on QR code. A screen with no touchscreen or mouse needs it.";
             }
 
             if (!KioskSignInScreen.IdleChoices.Contains(wanted.SignInIdleMinutes))
@@ -507,10 +532,12 @@ public class KioskSettingsService(
             return fresh.Error ?? "That kiosk doesn't exist any more.";
         }
 
-        return ErrorOf(await _clients.SetClientSignInAsync(clientId,
+        return ErrorOf(await _clients.SetClientSignInAsync(clientId, new KioskSignInChoices(
             Changed(saved.SignIn, wanted.SignIn, client.SignInEnabled),
+            Changed(saved.SignInWithPin, wanted.SignInWithPin, client.SignInWithPin),
+            Changed(saved.SignInWithQr, wanted.SignInWithQr, client.SignInWithQr),
             Changed(saved.SignInIdleMinutes, wanted.SignInIdleMinutes, client.SignInIdleMinutes),
-            [.. wanted.SignInScreens.Screens.Where(x => x.Mode != saved.SignInScreens.ModeOf(x.DisplayIndex))]));
+            wanted.SignInScreens.ChangedSince(saved.SignInScreens))));
     }
 
     private async Task<string?> SaveOfflineAsync(Guid clientId, KioskSettingsValues saved, KioskSettingsValues wanted)

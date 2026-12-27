@@ -165,7 +165,7 @@ public static class HelpRegistry
                 new("availability", "Availability"),
                 new("clocking", "Clocking in")
             ],
-            ["/rota"],
+            ["/rota", "/kiosk-sign-in"],
             Feature: CompanyFeature.StaffScheduling),
 
         new(Rota,

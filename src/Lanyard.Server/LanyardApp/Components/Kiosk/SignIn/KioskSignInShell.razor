@@ -17,17 +17,24 @@
 <div class="ks" @ref="_root" data-zone="@RotaTime.VenueZone.Id">
     @if (_session is KioskSession session)
     {
-        <div class="ks-in" data-session="@_sessionNumber" data-idle-seconds="@(Screen.IdleMinutes * 60)">
+        <div class="ks-in" data-session="@_sessionNumber" data-idle-seconds="@(Screen.IdleMinutes * 60)"
+             data-kept="@(Screen.HasInput ? null : session.IdleEndsAtUtc.Ticks)">
             <header class="ks-bar">
                 <b>@Screen.KioskName</b>
                 <span class="ks-muted">@Screen.LocationName</span>
                 <span class="ks-who"><LyAvatar Name="@session.DisplayName" Size="28" />@session.DisplayName</span>
-                <button type="button" class="ks-btn" @onclick="SignOutAsync"><LyIcon Name="log-out" />Sign out</button>
+                @if (Screen.HasInput)
+                {
+                    <button type="button" class="ks-btn" @onclick="SignOutAsync"><LyIcon Name="log-out" />Sign out</button>
+                }
             </header>
             <div class="ks-show">@ChildContent</div>
             <div class="ks-idle" role="alert" hidden>
                 <span>Signing out in <span data-seconds></span></span>
-                <button type="button" class="ks-btn">Stay signed in</button>
+                @if (Screen.HasInput)
+                {
+                    <button type="button" class="ks-btn">Stay signed in</button>
+                }
             </div>
         </div>
     }
@@ -40,6 +47,15 @@
             {
                 <div class="ks-problem" role="status">@problem</div>
             }
+            else if (!Screen.HasInput)
+            {
+                @* Nothing to press it with, so the code is always there. *@
+                @if (_page is not null)
+                {
+                    <KioskQrCode Page="_page" />
+                }
+                <b class="ks-scan">Scan with your phone to sign in</b>
+            }
             else
             {
                 <button type="button" class="ks-btn ks-btn--primary ks-btn--large" disabled="@(_page is null)" @onclick="@(() => _signingIn = true)">
@@ -51,7 +67,7 @@
 
         @if (_signingIn && _page is not null && Problem is null)
         {
-            <KioskSignInDialog Page="_page" OnClose="@(() => _signingIn = false)" OnSignedIn="Refresh" />
+            <KioskSignInDialog Page="_page" WithPin="@Screen.WithPin" WithQr="@Screen.WithQr" OnClose="@(() => _signingIn = false)" OnSignedIn="Refresh" />
         }
     }
 
@@ -95,7 +111,9 @@
     private DotNetObjectReference<KioskSignInShell>? _self;
     private bool _disposed;
 
-    private string? Problem => _fromKiosk ? Screen.Problem : "This screen can't be signed in on. Restart the kiosk.";
+    private string? Problem =>
+        !_fromKiosk ? "This screen can't be signed in on. Restart the kiosk."
+        : Screen.Problem ?? (Screen is { HasInput: false, WithQr: false } ? "This screen needs QR code sign-in. Ask an Admin to turn it on." : null);
 
     private TimeSpan IdleTime(KioskSession session) => session.IdleEndsAtUtc - _time.GetUtcNow().UtcDateTime;
 
@@ -157,8 +175,20 @@
 
     private void Show(KioskSession? now)
     {
-        if (_disposed || now?.SignInId == _session?.SignInId)
+        if (_disposed)
         {
+            return;
+        }
+
+        if (now?.SignInId == _session?.SignInId)
+        {
+            // Somebody pressed Stay signed in on their phone, which the page has no other way to know.
+            if (!Screen.HasInput && now?.IdleEndsAtUtc != _session?.IdleEndsAtUtc)
+            {
+                _session = now;
+                StateHasChanged();
+            }
+
             return;
         }
 

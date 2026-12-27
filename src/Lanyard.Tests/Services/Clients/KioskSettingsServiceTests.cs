@@ -66,7 +66,7 @@ public class KioskSettingsServiceTests
             new() { ClientId = KioskId, DisplayIndex = 0, ProjectionProgram = new ProjectionProgram { Name = "Laser desk" } },
             new() { ClientId = KioskId, DisplayIndex = 1, ProjectionProgram = new ProjectionProgram { Name = "Arena TV" } }
         ]));
-        _clients.Setup(x => x.SetClientSignInAsync(KioskId, It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<KioskScreenSignIn>>())).ReturnsAsync(Result<bool>.Ok(true));
+        _clients.Setup(x => x.SetClientSignInAsync(KioskId, It.IsAny<KioskSignInChoices>())).ReturnsAsync(Result<bool>.Ok(true));
         _clients.Setup(x => x.SetClientLocationAsync(KioskId, It.IsAny<int?>())).ReturnsAsync(Result<bool>.Ok(true));
         _clients.Setup(x => x.UpdateClientAsync(It.IsAny<Client>()))
             .Callback((Client c) => _written = c)
@@ -133,8 +133,8 @@ public class KioskSettingsServiceTests
         KioskSettingsSaveResult result = await SaveAsync(v => v with { SignIn = true, SignInIdleMinutes = 5, SignInScreens = v.SignInScreens.With(0, KioskSignInMode.HideEverything) });
 
         Assert.AreEqual(0, result.FieldErrors.Count + result.Problems.Count);
-        _clients.Verify(x => x.SetClientSignInAsync(KioskId, true, 5,
-            It.Is<IReadOnlyList<KioskScreenSignIn>>(s => s.SequenceEqual(new KioskScreenSignIn[] { new(0, KioskSignInMode.HideEverything) }))), Times.Once);
+        _clients.Verify(x => x.SetClientSignInAsync(KioskId, It.Is<KioskSignInChoices>(s => s.Enabled && s.WithPin && !s.WithQr && s.IdleMinutes == 5
+            && s.Screens.SequenceEqual(new KioskScreenSignIn[] { new(0, KioskSignInMode.HideEverything, true) }))), Times.Once);
         _sessions.Verify(x => x.SettingsChangedAsync(KioskId), Times.Once);
     }
 
@@ -155,8 +155,8 @@ public class KioskSettingsServiceTests
 
         await Service().SaveAsync(KioskId, view, view.Values, view.Values with { SignInScreens = view.Values.SignInScreens.With(1, KioskSignInMode.HideEverything) });
 
-        _clients.Verify(x => x.SetClientSignInAsync(KioskId, true, 15,
-            It.Is<IReadOnlyList<KioskScreenSignIn>>(s => s.SequenceEqual(new KioskScreenSignIn[] { new(1, KioskSignInMode.HideEverything) }))), Times.Once);
+        _clients.Verify(x => x.SetClientSignInAsync(KioskId, It.Is<KioskSignInChoices>(s => s.Enabled && s.IdleMinutes == 15
+            && s.Screens.SequenceEqual(new KioskScreenSignIn[] { new(1, KioskSignInMode.HideEverything, true) }))), Times.Once);
     }
 
     [TestMethod]
@@ -164,8 +164,30 @@ public class KioskSettingsServiceTests
     {
         await SaveAsync(v => v with { MusicCacheMb = "600" });
 
-        _clients.Verify(x => x.SetClientSignInAsync(It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<KioskScreenSignIn>>()), Times.Never);
+        _clients.Verify(x => x.SetClientSignInAsync(It.IsAny<Guid>(), It.IsAny<KioskSignInChoices>()), Times.Never);
         _sessions.Verify(x => x.SettingsChangedAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    // A screen with nothing to press can only be signed in on with a phone, and every kiosk needs one way in.
+    [TestMethod]
+    [DataRow(true, false, true, null)]
+    [DataRow(false, true, false, null)]
+    [DataRow(true, true, false, null)]
+    [DataRow(false, false, true, nameof(KioskSettingsValues.SignInWithPin))]
+    [DataRow(true, false, false, nameof(KioskSettingsValues.SignInWithQr))]
+    public async Task Save_WaysToSignIn(bool pin, bool qr, bool hasInput, string? wrong)
+    {
+        KioskSettingsSaveResult result = await SaveAsync(v => v with
+        {
+            SignIn = true,
+            SignInWithPin = pin,
+            SignInWithQr = qr,
+            SignInScreens = v.SignInScreens.With(new KioskScreenSignIn(0, KioskSignInMode.HideEverything, hasInput))
+        });
+
+        CollectionAssert.AreEqual(wrong is null ? [] : new[] { wrong }, result.FieldErrors.Keys.ToArray());
+        _clients.Verify(x => x.SetClientSignInAsync(KioskId, It.Is<KioskSignInChoices>(s => s.WithPin == pin && s.WithQr == qr && s.Screens.Single().HasInput == hasInput)),
+            wrong is null ? Times.Once : Times.Never);
     }
 
     [TestMethod]

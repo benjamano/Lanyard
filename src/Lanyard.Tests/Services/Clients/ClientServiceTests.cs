@@ -2009,12 +2009,12 @@ namespace Lanyard.Tests.Services.Clients
 
             Guid first = (await service.AddClientProjectionAsync(Screen(0))).Data;
             await service.AddClientProjectionAsync(Screen(1));
-            Assert.IsTrue((await service.SetClientSignInAsync(clientId, true, 5, [new(0, KioskSignInMode.HideEverything)])).IsSuccess);
+            Assert.IsTrue((await service.SetClientSignInAsync(clientId, new(true, true, false, 5, [new(0, KioskSignInMode.HideEverything)]))).IsSuccess);
 
             await service.DeleteClientProjectionSettingsAsync(first);
 
             // Saved again while the screen had nothing on it.
-            Assert.IsTrue((await service.SetClientSignInAsync(clientId, true, 10, [])).IsSuccess);
+            Assert.IsTrue((await service.SetClientSignInAsync(clientId, new(true, true, false, 10, []))).IsSuccess);
             await service.AddClientProjectionAsync(Screen(0));
 
             await using var ctx = new ApplicationDbContext(options);
@@ -2038,7 +2038,7 @@ namespace Lanyard.Tests.Services.Clients
             }
 
             await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = Guid.NewGuid(), DisplayIndex = 0, Width = 1920, Height = 1080 });
-            await service.SetClientSignInAsync(clientId, true, 2, [new(0, KioskSignInMode.HideEverything)]);
+            await service.SetClientSignInAsync(clientId, new(true, true, false, 2, [new(0, KioskSignInMode.HideEverything)]));
 
             StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid())).Error, "Staff sign in on that screen");
             Assert.AreNotEqual("Staff sign in on that screen, so a show can't be played on it.", (await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid(), 1)).Error);
@@ -2063,13 +2063,13 @@ namespace Lanyard.Tests.Services.Clients
             }
 
             await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = staffShow, DisplayIndex = 0, Width = 1920, Height = 1080 });
-            await service.SetClientSignInAsync(clientId, true, 2, [new(0, KioskSignInMode.HideEverything)]);
+            await service.SetClientSignInAsync(clientId, new(true, true, false, 2, [new(0, KioskSignInMode.HideEverything)]));
 
             StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid(), display)).Error, "Staff sign in on that screen");
             StringAssert.Contains((await service.CloseTemporaryProjectionWindowOnClientAsync(clientId, display)).Error, "Staff sign in on that screen");
             Assert.AreNotEqual("Staff sign in on that screen, so it stays open.", (await service.CloseTemporaryWindowBehindSignInAsync(clientId, display)).Error);
 
-            await service.SetClientSignInAsync(clientId, false, 2, []);
+            await service.SetClientSignInAsync(clientId, new(false, true, false, 2, []));
             Assert.AreNotEqual("Staff sign in on that screen, so it stays open.", (await service.CloseTemporaryProjectionWindowOnClientAsync(clientId, display)).Error);
         }
 
@@ -2088,7 +2088,7 @@ namespace Lanyard.Tests.Services.Clients
             }
 
             await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = staffShow, DisplayIndex = 0, Width = 1920, Height = 1080 });
-            await service.SetClientSignInAsync(clientId, true, 2, [new(0, KioskSignInMode.HideEverything)]);
+            await service.SetClientSignInAsync(clientId, new(true, true, false, 2, [new(0, KioskSignInMode.HideEverything)]));
 
             StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, staffShow, 1)).Error, "can't be played on another one");
         }

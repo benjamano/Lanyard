@@ -6,6 +6,16 @@
 
 .kiosk-sign-in ::deep .kiosk-sign-in-alert { margin-bottom: 16px; }
 
+.kiosk-sign-in-ways {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 1px solid var(--ly-border);
+}
+
 .kiosk-sign-in-after { margin-top: 20px; }
 
 .kiosk-sign-in-screen {
@@ -23,5 +33,5 @@
 .kiosk-sign-in-screen small { font-size: var(--ly-text-sm); color: var(--ly-text-2); }
 
 @media (min-width: 700px) {
-    .kiosk-sign-in-screen { grid-template-columns: 1fr 280px; align-items: center; }
+    .kiosk-sign-in-screen { grid-template-columns: 1fr 230px 170px; align-items: center; }
 }

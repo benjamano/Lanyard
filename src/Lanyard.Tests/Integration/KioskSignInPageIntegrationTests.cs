@@ -1,3 +1,4 @@
+using System.Net;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.Enum;
@@ -54,6 +55,18 @@ public class KioskSignInPageIntegrationTests
         StringAssert.Contains(html, "ks-rest");
         Assert.IsFalse(html.Contains("class=\"show-player\"") || html.Contains("kiosk-show"));
         Assert.IsFalse(html.Contains("ks-names"));
+    }
+
+    // Whoever scans the code signs in to Lanyard first, and learns nothing about the kiosk until then.
+    [TestMethod]
+    public async Task ScannedCode_WhenSignedOut_GoesToSignInAndBack()
+    {
+        HttpClient phone = _factory.CreateClient(new() { AllowAutoRedirect = false });
+        HttpResponseMessage response = await phone.GetAsync("/kiosk-sign-in/abc123");
+
+        Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
+        StringAssert.Contains(response.Headers.Location!.OriginalString, "/HandleLogin?ReturnUrl=%2Fkiosk-sign-in%2Fabc123");
+        Assert.IsFalse(response.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? cookies) && cookies.Any(x => x.StartsWith("lanyard-kiosk-qr-hold")), "A code nobody issued was kept.");
     }
 
     [TestMethod]

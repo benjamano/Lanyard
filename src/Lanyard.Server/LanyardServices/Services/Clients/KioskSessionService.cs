@@ -256,6 +256,15 @@ public class KioskSessionService : IKioskSessionService
                     return Result<KioskSession>.Fail("This screen has closed.");
                 }
 
+                // A phone can scan a code on a screen that has since lost its connection. Nothing would
+                // show there, and the sign-in would only last until it's next looked at.
+                if (method == KioskSignInMethod.Qr && Now - page.LastSeenUtc > ConnectionGrace)
+                {
+                    _unsavedEnds.Enqueue(new EndedSession(session, Now, KioskSignInEndReason.ConnectionLost));
+
+                    return Result<KioskSession>.Fail("The kiosk has lost its connection. Try again when it's back.");
+                }
+
                 page.LastSeenUtc = Now;
                 _live[screen] = new LiveSession
                 {
@@ -292,6 +301,60 @@ public class KioskSessionService : IKioskSessionService
         lock (_sync)
         {
             ended = RemoveIfOn(page, KioskSignInEndReason.SignedOut);
+        }
+
+        await FinishAsync(ended);
+    }
+
+    public KioskSession? OfPerson(string userId) => ReadPerson(userId, null);
+
+    public KioskSession? KeepPersonSignedIn(string userId, Guid signInId)
+    {
+        KioskSession? session = ReadPerson(userId, signInId);
+
+        if (session is not null)
+        {
+            RaiseChanged(session.Screen);
+        }
+
+        return session;
+    }
+
+    // With a sign-in to keep, counts as using it.
+    private KioskSession? ReadPerson(string userId, Guid? keep)
+    {
+        EndedSession? ended = null;
+        KioskSession? current = null;
+
+        lock (_sync)
+        {
+            if (_live.Values.FirstOrDefault(x => x.Session.UserId == userId) is LiveSession live)
+            {
+                ended = RemoveIfOver(live.Session.Screen);
+
+                if (ended is null && (keep is null || live.Session.SignInId == keep))
+                {
+                    live.LastUsedUtc = keep is null ? live.LastUsedUtc : Now;
+                    current = live.Snapshot();
+                }
+            }
+        }
+
+        FinishInBackground(ended);
+
+        return current;
+    }
+
+    public async Task SignOutPersonAsync(string userId, Guid signInId)
+    {
+        EndedSession? ended = null;
+
+        lock (_sync)
+        {
+            if (_live.Values.FirstOrDefault(x => x.Session.UserId == userId && x.Session.SignInId == signInId) is LiveSession live)
+            {
+                ended = Remove(live.Session.Screen, KioskSignInEndReason.SignedOut);
+            }
         }
 
         await FinishAsync(ended);

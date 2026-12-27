@@ -175,6 +175,11 @@ public class AgentKioskToolsTests : AgentMcpTestBase
         Assert.IsTrue(signIn.GetProperty("on").GetBoolean());
         Assert.AreEqual("HideEverything", signIn.GetProperty("screens")[0].GetProperty("beforeSignIn").GetString());
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, signOutAfterMinutes = 3 }), "signOutAfterMinutes");
+        object[] noInput = [new { display = 1, beforeSignIn = "HideEverything", hasTouchscreenOrMouse = false }];
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, screensBeforeSignIn = noInput }), "signInWithQr");
+        signIn = (await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, screensBeforeSignIn = noInput, signInWithQr = true })).GetProperty("settings").GetProperty("staffSignIn");
+        Assert.IsTrue(signIn.GetProperty("withQr").GetBoolean());
+        Assert.IsFalse(signIn.GetProperty("screens")[0].GetProperty("hasTouchscreenOrMouse").GetBoolean());
         await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, staffSignIn = false });
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, signOutAfterMinutes = 5 }), "staffSignIn");
 

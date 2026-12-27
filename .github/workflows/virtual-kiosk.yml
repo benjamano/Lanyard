@@ -36,6 +36,7 @@ on:
       - 'src/Lanyard.Server/LanyardApp/wwwroot/css/kiosk-sign-in.css'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/kioskSignIn.js'
       - 'src/Lanyard.Server/LanyardServices/Services/Scheduling/ClockInPinCheck.cs'
+      - 'src/Lanyard.Server/LanyardServices/Services/Common/RotatingCodes.cs'
       - 'src/Lanyard.Server/LanyardServices/Services/Scheduling/PeopleAtLocation.cs'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/blazorStart.js'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLaserArenaScreenWidget*'

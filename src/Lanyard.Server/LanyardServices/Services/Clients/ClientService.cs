@@ -929,11 +929,16 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
         }
     }
 
-    public async Task<Result<bool>> SetClientSignInAsync(Guid clientId, bool enabled, int idleMinutes, IReadOnlyList<KioskScreenSignIn> screens)
+    public async Task<Result<bool>> SetClientSignInAsync(Guid clientId, KioskSignInChoices options)
     {
-        if (!KioskSignInScreen.IdleChoices.Contains(idleMinutes))
+        if (!KioskSignInScreen.IdleChoices.Contains(options.IdleMinutes))
         {
             return Result<bool>.Fail($"Choose {string.Join(", ", KioskSignInScreen.IdleChoices)} minutes.");
+        }
+
+        if (options is { Enabled: true, WithPin: false, WithQr: false })
+        {
+            return Result<bool>.Fail("Choose Name and PIN, QR code or both.");
         }
 
         try
@@ -950,8 +955,10 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 return Result<bool>.Fail("Client not found.");
             }
 
-            client.SignInEnabled = enabled;
-            client.SignInIdleMinutes = idleMinutes;
+            client.SignInEnabled = options.Enabled;
+            client.SignInWithPin = options.WithPin;
+            client.SignInWithQr = options.WithQr;
+            client.SignInIdleMinutes = options.IdleMinutes;
 
             // Removed rows too: AddClientProjectionAsync carries on from them.
             List<ClientProjectionSettings> rows = await ctx.ClientProjectionSettings
@@ -960,17 +967,19 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 .Where(x => x.ClientId == clientId)
                 .ToListAsync();
 
-            foreach (KioskScreenSignIn screen in screens)
+            foreach (KioskScreenSignIn screen in options.Screens)
             {
                 foreach (ClientProjectionSettings row in rows.Where(x => x.DisplayIndex == screen.DisplayIndex))
                 {
                     row.SignInMode = screen.Mode;
+                    row.HasInput = screen.HasInput;
                 }
             }
 
             await ctx.SaveChangesAsync();
 
-            _logger.LogInformation("Set sign-in of client {ClientId}: enabled {Enabled}, {IdleMinutes} minutes without use", clientId, enabled, idleMinutes);
+            _logger.LogInformation("Set sign-in of client {ClientId}: enabled {Enabled}, PIN {WithPin}, QR code {WithQr}, {IdleMinutes} minutes without use",
+                clientId, options.Enabled, options.WithPin, options.WithQr, options.IdleMinutes);
 
             // The kiosk app keeps the windows of these screens open when it loses the server.
             await SendProjectionProgramsToClientAsync(client);

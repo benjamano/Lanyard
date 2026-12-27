@@ -30,6 +30,7 @@ export function start(root, page) {
     let reportedUse = 0;
     let useToReport = false;
     let session = null;
+    let kept = null;
     let timeUpAsked = 0;
     let pointer = '';
     let warningUntil = 0;
@@ -56,6 +57,9 @@ export function start(root, page) {
             // On the way to press Stay signed in: it mustn't go, or the press lands on what's under it.
             if (warningIsUp()) return;
         }
+
+        // No touchscreen or mouse here, so whatever this is, it isn't somebody using it.
+        if (root.querySelector('.ks-in[data-kept]')) return;
 
         // Too late: it's already being signed out.
         if (root.hasAttribute('data-over')) return;
@@ -112,6 +116,13 @@ export function start(root, page) {
             timeUpAsked = 0;
             useToReport = false;
             root.removeAttribute('data-over');
+        }
+
+        // Pressing Stay signed in on the phone starts the time again.
+        if ((signedIn?.dataset.kept ?? null) !== kept) {
+            kept = signedIn?.dataset.kept ?? null;
+            lastUsed = now;
+            timeUpAsked = 0;
         }
 
         if (!signedIn) {

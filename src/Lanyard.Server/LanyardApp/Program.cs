@@ -261,6 +261,7 @@ builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
 builder.Services.AddScoped<IKioskPlaceService, KioskPlaceService>();
 builder.Services.AddSingleton<IKioskSessionService, KioskSessionService>();
 builder.Services.AddSingleton<IKioskPinThrottle, KioskPinThrottle>();
+builder.Services.AddSingleton<IKioskQrCodes, KioskQrCodes>();
 builder.Services.AddScoped<IKioskSignInService, KioskSignInService>();
 builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
 builder.Services.AddScoped<Lanyard.Application.Services.LaserGames.ILaserGameShareService, Lanyard.Application.Services.LaserGames.LaserGameShareService>();

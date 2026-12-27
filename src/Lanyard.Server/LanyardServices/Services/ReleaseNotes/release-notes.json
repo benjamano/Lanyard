@@ -1719,7 +1719,8 @@
       "What's on today has a Staff-only screen: show names switch for kiosk screens customers can't see. It adds the child's name, never their age or who booked, and is off to start with.",
       "Fixed: after a restart, a kiosk's dashboard could refuse music, soundboard, note and checklist buttons, and leave out live capture from another kiosk, until it was restarted again. This needs kiosk client 1.0.56 or later, and so do names and allergies on kiosk screens.",
       "A kiosk can ask staff to sign in before it shows anything: they choose their name and type their clock-in PIN. It signs them out when it isn't used for a while. Turn it on under Sign-in in the kiosk's settings; it's off to start with, and other kiosks don't change. This needs kiosk client 1.0.56 or later.",
-      "AI agents can turn kiosk sign-in on and off and choose which screens ask for it."
+      "Staff can also sign in on a kiosk by scanning a QR code with their phone. Turn on QR code for screens customers can reach, so no names are listed there, and for screens with no touchscreen or mouse.",
+      "AI agents can turn kiosk sign-in on and off, and choose the ways to sign in and which screens ask for it."
     ]
   }
 ]

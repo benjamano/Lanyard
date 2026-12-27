@@ -131,12 +131,20 @@ IKioskSessionService.ClosePageAsync | keeps track of who is signed in on a kiosk
 IKioskSessionService.Current | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.GetScreenAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.IsFromKiosk | keeps track of who is signed in on a kiosk's own screen
+IKioskSessionService.KeepPersonSignedIn | the person's own phone, for a kiosk they are standing at
+IKioskSessionService.OfPerson | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.OpenPage | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.Seen | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.SettingsChangedAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.SignOutAsync | keeps track of who is signed in on a kiosk's own screen
+IKioskSessionService.SignOutPersonAsync | the person's own phone, for a kiosk they are standing at
 IKioskSessionService.StartAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.SweepAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.Touch | keeps track of who is signed in on a kiosk's own screen
 IKioskSignInService.GetPeopleAsync | the names on a kiosk's own sign-in screen
+IKioskSignInService.GetPhoneSignInAsync | the person's own phone, for a kiosk they are standing at
+IKioskSignInService.GetQrPlaceAsync | the person has to be standing at the kiosk
+IKioskSignInService.HoldQrCode | the person has to be standing at the kiosk
+IKioskSignInService.IssueQrCodeAsync | the code on a kiosk's own sign-in screen
+IKioskSignInService.SignInWithQrAsync | the person has to be standing at the kiosk
 IKioskSignInService.SignInWithPinAsync | the person has to be standing at the kiosk

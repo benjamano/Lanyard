@@ -32,6 +32,23 @@ public sealed record KioskSignInScreen(
     public string Place => LocationName is null ? KioskName : $"{KioskName}, {LocationName}";
 }
 
+// Which kiosk a scanned QR code signs in on, for the phone to name before anything happens.
+public sealed record KioskQrPlace(string KioskName, string? LocationName);
+
+// Somebody's sign-in as their own phone shows it. HasInput is false on a screen with no touchscreen or
+// mouse, where the phone is the only thing that can sign them out or keep them signed in.
+public sealed record KioskPhoneSignIn(
+    Guid SignInId,
+    KioskScreenKey Screen,
+    string KioskName,
+    string? LocationName,
+    bool HasInput,
+    DateTime StartedAtUtc,
+    DateTime IdleEndsAtUtc);
+
+// How staff sign-in is set up on a kiosk, to save. Screens left out keep theirs.
+public sealed record KioskSignInChoices(bool Enabled, bool WithPin, bool WithQr, int IdleMinutes, IReadOnlyList<KioskScreenSignIn> Screens);
+
 // Who is signed in on a screen. DisplayName is for a screen customers may see: "Amy C.".
 public sealed record KioskSession(
     Guid SignInId,

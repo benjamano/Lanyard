@@ -50,7 +50,7 @@ public interface IClientService
 
     // Whether staff sign in on this kiosk, and what each of its screens shows before they do. A
     // screen not in the list isn't changed. UpdateClientAsync never writes any of it.
-    Task<Result<bool>> SetClientSignInAsync(Guid clientId, bool enabled, int idleMinutes, IReadOnlyList<KioskScreenSignIn> screens);
+    Task<Result<bool>> SetClientSignInAsync(Guid clientId, KioskSignInChoices options);
 
     Task<Result<bool>> TriggerProjectionProgramOnClientAsync(Guid clientId, Guid projectionProgramId, int? displayIndex = null);
     Task<Result<bool>> CloseTemporaryProjectionWindowOnClientAsync(Guid clientId, int displayIndex);

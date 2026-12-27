@@ -29,6 +29,14 @@
 
             @if (Values.SignIn)
             {
+                <div class="kiosk-sign-in-ways">
+                    <LyCheckbox Switch="true" Label="Name and PIN" Value="@Values.SignInWithPin" ValueChanged="@(v => ValuesChanged.InvokeAsync(Values with { SignInWithPin = v }))" />
+                    <LyCheckbox Switch="true" Label="QR code" Value="@Values.SignInWithQr" ValueChanged="@(v => ValuesChanged.InvokeAsync(Values with { SignInWithQr = v }))" />
+                    @if ((ErrorFor(nameof(KioskSettingsValues.SignInWithPin)) ?? ErrorFor(nameof(KioskSettingsValues.SignInWithQr))) is string wayError)
+                    {
+                        <LyAlert Tone="LyTone.Danger">@wayError</LyAlert>
+                    }
+                </div>
                 <div class="ly-settings-fields kiosk-sign-in-after">
                     <LySelect TItem="int" Label="Sign out when not used for" Items="@Minutes" OptionValue="@(x => x.ToString())"
                               OptionText="@(x => x == 1 ? "1 minute" : $"{x} minutes")" SelectedValue="@Values.SignInIdleMinutes.ToString()"
@@ -56,6 +64,12 @@
                     <LySelect TItem="KioskSignInMode" Label="Before sign-in" Items="@Modes" OptionValue="@(x => x.ToString())" OptionText="@ModeLabel"
                               SelectedValue="@ModeOf(screen).ToString()"
                               SelectedValueChanged="@(v => ChooseAsync(screen, Enum.Parse<KioskSignInMode>(v!)))" />
+                    @if (ModeOf(screen) != KioskSignInMode.Off)
+                    {
+                        <LySelect TItem="bool" Label="Touchscreen or mouse" Items="@YesNo" OptionValue="@(x => x.ToString())" OptionText="@(x => x ? "Yes" : "No")"
+                                  SelectedValue="@Values.SignInScreens.Of(screen.DisplayIndex).HasInput.ToString()"
+                                  SelectedValueChanged="@(v => ChooseInputAsync(screen, bool.Parse(v!)))" />
+                    }
                 </div>
             }
         </LyCard>
@@ -64,6 +78,8 @@
 
 @code {
     private static readonly KioskSignInMode[] Modes = [KioskSignInMode.Off, KioskSignInMode.HideEverything];
+
+    private static readonly bool[] YesNo = [true, false];
 
     [Parameter, EditorRequired] public KioskSettingsView View { get; set; } = default!;
     [Parameter, EditorRequired] public KioskSettingsValues Values { get; set; } = default!;
@@ -96,4 +112,12 @@
 
     private Task ChooseAsync(KioskSettingsScreen screen, KioskSignInMode mode) =>
         ValuesChanged.InvokeAsync(Values with { SignInScreens = Values.SignInScreens.With(screen.DisplayIndex, mode) });
+
+    // Without one, a phone is the only way in.
+    private Task ChooseInputAsync(KioskSettingsScreen screen, bool hasInput) =>
+        ValuesChanged.InvokeAsync(Values with
+        {
+            SignInScreens = Values.SignInScreens.With(Values.SignInScreens.Of(screen.DisplayIndex) with { HasInput = hasInput }),
+            SignInWithQr = Values.SignInWithQr || !hasInput
+        });
 }

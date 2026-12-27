@@ -52,6 +52,14 @@ public interface IKioskSessionService
 
     Task SignOutAsync(KioskPage page);
 
+    // For somebody's own phone, which signed them in with a QR code. They are never signed in on more
+    // than one kiosk. The sign-in's id is what their phone last saw, so an old page can't end a newer one.
+    KioskSession? OfPerson(string userId);
+    Task SignOutPersonAsync(string userId, Guid signInId);
+
+    // Starts the time without use again. The only way to on a screen with no touchscreen or mouse.
+    KioskSession? KeepPersonSignedIn(string userId, Guid signInId);
+
     // An Admin changed the kiosk's settings: ends what they no longer allow, straight away.
     Task SettingsChangedAsync(Guid clientId);
 

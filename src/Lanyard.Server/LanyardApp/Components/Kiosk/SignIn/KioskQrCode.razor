@@ -1,0 +1,67 @@
+@using Lanyard.Application.Services.Common
+
+@implements IDisposable
+
+@inject IKioskSignInService _signIn
+@inject NavigationManager _navigation
+
+@* The code to scan with a phone, changed every half minute. Scanning it signs in on this page only. *@
+
+<div class="ks-qr">
+    @if (_image is not null)
+    {
+        <img src="@_image" alt="QR code for signing in with your phone" />
+        <div class="ks-qr-left" aria-hidden="true"><i @key="_image" style="animation-duration: @(RotatingCodes<KioskPage>.ShownFor.TotalSeconds)s"></i></div>
+    }
+    else
+    {
+        <div class="ks-qr-none" role="status">@_problem</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public KioskPage Page { get; set; } = default!;
+
+    private readonly CancellationTokenSource _disposed = new();
+    private string? _image;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChangeAsync();
+        _ = KeepChangingAsync();
+    }
+
+    private async Task ChangeAsync()
+    {
+        Result<string> code = await _signIn.IssueQrCodeAsync(Page);
+
+        _image = code.Data is string issued ? QrCodeDataUri.Create($"{_navigation.BaseUri}kiosk-sign-in/{issued}", 8) : null;
+        _problem = code.IsSuccess ? null : code.Error;
+    }
+
+    private async Task KeepChangingAsync()
+    {
+        using PeriodicTimer timer = new(RotatingCodes<KioskPage>.ShownFor);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_disposed.Token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await ChangeAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}

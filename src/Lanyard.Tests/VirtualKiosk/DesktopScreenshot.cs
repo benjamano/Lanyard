@@ -1,4 +1,6 @@
 using SkiaSharp;
+using ZXing;
+using ZXing.Common;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
@@ -107,6 +109,25 @@ internal sealed class DesktopScreenshot : IDisposable
         }
 
         return (double)different / (Width * Height);
+    }
+
+    // What a phone's camera would read from a QR code on the screen, or null if it couldn't.
+    public string? ReadQrCode()
+    {
+        byte[] pixels = new byte[Width * Height * 4];
+
+        for (int y = 0, i = 0; y < Height; y++)
+        {
+            for (int x = 0; x < Width; x++, i += 4)
+            {
+                SKColor pixel = _bitmap.GetPixel(x, y);
+                (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (pixel.Red, pixel.Green, pixel.Blue, 255);
+            }
+        }
+
+        BarcodeReaderGeneric reader = new() { Options = new DecodingOptions { TryHarder = true, PossibleFormats = [BarcodeFormat.QR_CODE] } };
+
+        return reader.Decode(new RGBLuminanceSource(pixels, Width, Height, RGBLuminanceSource.BitmapFormat.RGBA32))?.Text;
     }
 
     public void SavePng(string path)

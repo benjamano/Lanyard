@@ -32,9 +32,10 @@ public record KioskEqualiser(int BassDb, int MidDb, int TrebleDb);
 
 public record KioskLaser(string BoxIp, string SendsToIp, string? NetworkCardId, bool CaptureFilter, bool Promiscuous);
 
-public record KioskScreenBeforeSignIn(int Display, [property: Description("None (no sign-in on this screen) or HideEverything")] string BeforeSignIn);
+public record KioskScreenBeforeSignIn(int Display, [property: Description("None (no sign-in on this screen) or HideEverything")] string BeforeSignIn,
+    [property: Description("Whether the screen has one. Without, people can only sign in there with their phone, which needs signInWithQr. Leave out to keep it.")] bool? HasTouchscreenOrMouse = null);
 
-public record KioskStaffSignIn(bool On, int SignOutAfterMinutes, IReadOnlyList<KioskScreenBeforeSignIn> Screens);
+public record KioskStaffSignIn(bool On, bool WithPin, bool WithQr, int SignOutAfterMinutes, IReadOnlyList<KioskScreenBeforeSignIn> Screens);
 
 public record KioskUpdates(string Ring, string? PinnedVersion, string? RunningVersion, string? TargetVersion, string? Problem);
 
@@ -143,7 +144,9 @@ public class KioskTools(
         [Description("-12 to 12")] int? midDb = null,
         [Description("-12 to 12")] int? trebleDb = null,
         [Description("An empty string uses none.")] string? dmxDeviceId = null,
-        [Description("Staff sign in on the kiosk's own screen with their clock-in PIN. Needs a location and at least one screen.")] bool? staffSignIn = null,
+        [Description("Staff sign in on the kiosk's own screen. Needs a location and at least one screen.")] bool? staffSignIn = null,
+        [Description("Staff can choose their name and type their clock-in PIN. This, signInWithQr or both.")] bool? signInWithPin = null,
+        [Description("Staff can scan a QR code on the kiosk with their phone.")] bool? signInWithQr = null,
         [Description("Signs somebody out after this many minutes without use: 1, 2, 5, 10, 15 or 30.")] int? signOutAfterMinutes = null,
         [Description("What screens show before sign-in. Screens you leave out keep theirs.")] List<KioskScreenBeforeSignIn>? screensBeforeSignIn = null,
         [Description("The address the laser tag control box sends scores from.")] string? laserBoxIp = null,
@@ -162,7 +165,7 @@ public class KioskTools(
         CheckReadable(view.AudioProblem, audioDeviceId);
         CheckReadable(view.LightingProblem, dmxDeviceId);
         CheckReadable(view.LaserProblem, laserBoxIp, laserSendsToIp, laserNetworkCardId, laserCaptureFilter, laserPromiscuous);
-        CheckReadable(view.SignInProblem, staffSignIn, signOutAfterMinutes, screensBeforeSignIn);
+        CheckReadable(view.SignInProblem, staffSignIn, signInWithPin, signInWithQr, signOutAfterMinutes, screensBeforeSignIn);
         CheckReadable(view.UpdatesProblem, updateRing, pinnedVersion);
 
         KioskSettingsValues wanted = saved with
@@ -183,8 +186,11 @@ public class KioskTools(
                 Db(bassDb, saved.Equaliser.BassDb, nameof(bassDb)), Db(midDb, saved.Equaliser.MidDb, nameof(midDb)), Db(trebleDb, saved.Equaliser.TrebleDb, nameof(trebleDb))),
             DmxDeviceId = dmxDeviceId is null ? saved.DmxDeviceId : dmxDeviceId.Length == 0 ? null : Guid.Parse(Choice(view.DmxDevices, dmxDeviceId, nameof(dmxDeviceId))),
             SignIn = staffSignIn ?? saved.SignIn,
+            SignInWithPin = signInWithPin ?? saved.SignInWithPin,
+            SignInWithQr = signInWithQr ?? saved.SignInWithQr,
             SignInIdleMinutes = signOutAfterMinutes ?? saved.SignInIdleMinutes,
-            SignInScreens = (screensBeforeSignIn ?? []).Aggregate(saved.SignInScreens, (result, x) => result.With(KnownScreen(view, x.Display), Mode(x.BeforeSignIn))),
+            SignInScreens = (screensBeforeSignIn ?? []).Aggregate(saved.SignInScreens, (result, x) =>
+                result.With(new KioskScreenSignIn(KnownScreen(view, x.Display), Mode(x.BeforeSignIn), x.HasTouchscreenOrMouse ?? result.Of(x.Display).HasInput))),
             LaserSourceIp = laserBoxIp?.Trim() ?? saved.LaserSourceIp,
             LaserDestinationIp = laserSendsToIp?.Trim() ?? saved.LaserDestinationIp,
             LaserNetworkCard = laserNetworkCardId is null ? saved.LaserNetworkCard
@@ -211,7 +217,7 @@ public class KioskTools(
             throw new McpException("Offline playing is off. Pass offlineOn true to change how it works.");
         }
 
-        if (!wanted.SignIn && (signOutAfterMinutes is not null || screensBeforeSignIn is not null))
+        if (!wanted.SignIn && (signInWithPin is not null || signInWithQr is not null || signOutAfterMinutes is not null || screensBeforeSignIn is not null))
         {
             throw new McpException("Staff sign-in is off. Pass staffSignIn true to change how it works.");
         }
@@ -397,8 +403,9 @@ public class KioskTools(
             new KioskRestartPlan(x.AutoRestart, x.RestartEvery, x.RestartUnit.ToString(), x.RestartTime?.ToString("HH:mm")),
             new KioskOffline(x.OfflineEnabled, x.OfflineAfterSeconds, x.OfflineCacheMb), x.MusicCacheMb, x.AudioDeviceId,
             new KioskEqualiser(x.Equaliser.BassDb, x.Equaliser.MidDb, x.Equaliser.TrebleDb), x.DmxDeviceId?.ToString(),
-            new KioskStaffSignIn(x.SignIn, x.SignInIdleMinutes,
-                [.. view.Screens.Select(s => new KioskScreenBeforeSignIn(s.DisplayIndex, x.SignInScreens.ModeOf(s.DisplayIndex) == KioskSignInMode.Off ? "None" : "HideEverything"))]),
+            new KioskStaffSignIn(x.SignIn, x.SignInWithPin, x.SignInWithQr, x.SignInIdleMinutes,
+                [.. view.Screens.Select(s => new KioskScreenBeforeSignIn(s.DisplayIndex, x.SignInScreens.ModeOf(s.DisplayIndex) == KioskSignInMode.Off ? "None" : "HideEverything",
+                    x.SignInScreens.Of(s.DisplayIndex).HasInput))]),
             new KioskLaser(x.LaserSourceIp, x.LaserDestinationIp, x.LaserNetworkCard, x.LaserCaptureFilter, x.LaserPromiscuous),
             new KioskUpdates(x.UpdateRing.ToString(), x.PinnedVersion, view.ReportedVersion, view.UpdateTarget?.TargetVersion, view.UpdateTarget?.Problem),
             Choices(view.Locations), Choices(view.AudioDevices), Choices(view.DmxDevices), Choices(view.NetworkCards),

@@ -93,7 +93,7 @@ internal sealed class KioskSignInFixture
             Options = options, Clock = clock, Company = company, Location = location, Amy = amy, Ben = ben,
             KioskId = kioskId, Token = viewerTokens.IssueViewerToken(kioskId), ViewerTokens = viewerTokens,
             Tokens = tokens, Bus = bus, Pins = pins, Sessions = sessions, Terminal = terminal,
-            SignIn = new KioskSignInService(factory, sessions, new KioskPinThrottle(clock), pins, tokens, viewerTokens, clock, NullLogger<KioskSignInService>.Instance),
+            SignIn = new KioskSignInService(factory, sessions, new KioskPinThrottle(clock), pins, tokens, viewerTokens, new KioskQrCodes(clock), clock, NullLogger<KioskSignInService>.Instance),
             TimeEntries = new TimeEntryService(factory, pins,
                 new ClockInTerminalService(factory, clock, NullLogger<ClockInTerminalService>.Instance),
                 new SchedulingSettingsService(factory), tokens, bus, clock, NullLogger<TimeEntryService>.Instance)
@@ -105,6 +105,21 @@ internal sealed class KioskSignInFixture
         new(SchedulingTestHelpers.GetFactory(Options), ViewerTokens, new TerminalEventBus(), Clock, NullLogger<KioskSessionService>.Instance);
 
     public KioskPage Page(int display = 0) => Sessions.OpenPage(KioskId, display, Token);
+
+    // The first screen also takes QR codes and, without input, only those.
+    public Task AllowQrAsync(bool hasInput = true) => ChangeAsync(async ctx =>
+    {
+        (await ctx.Clients.SingleAsync()).SignInWithQr = true;
+        (await ctx.ClientProjectionSettings.SingleAsync(x => x.DisplayIndex == 0)).HasInput = hasInput;
+    });
+
+    public async Task<string> QrCodeAsync(KioskPage page)
+    {
+        Result<string> code = await SignIn.IssueQrCodeAsync(page);
+        Assert.IsTrue(code.IsSuccess, code.Error);
+
+        return code.Data!;
+    }
 
     public async Task<KioskSession> SignInAsync(KioskPage page, UserProfile person)
     {
