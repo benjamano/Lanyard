@@ -10,13 +10,18 @@ namespace Lanyard.Application.Services;
 /// </summary>
 public sealed class KioskPage
 {
-    internal KioskPage(KioskScreenKey screen, DateTime nowUtc)
+    internal KioskPage(KioskScreenKey screen, string? viewerToken, DateTime nowUtc)
     {
         Screen = screen;
+        ViewerToken = viewerToken;
         LastSeenUtc = nowUtc;
     }
 
     public KioskScreenKey Screen { get; }
+
+    // From the page's address, proving it was opened by the kiosk. Needed to sign in, not enough to
+    // see somebody else's sign-in.
+    internal string? ViewerToken { get; }
 
     internal DateTime LastSeenUtc { get; set; }
     internal bool Closed { get; set; }

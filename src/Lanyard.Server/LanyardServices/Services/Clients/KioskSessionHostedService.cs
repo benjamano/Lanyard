@@ -28,13 +28,14 @@ public class KioskSessionHostedService(
 {
     private static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan LeftOpenInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan PurgeInterval = TimeSpan.FromHours(12);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        bool leftOpenClosed = false;
         DateTime nextRecheck = DateTime.MinValue;
         DateTime nextPurge = DateTime.MinValue;
+        DateTime nextLeftOpen = DateTime.MinValue;
 
         try
         {
@@ -50,10 +51,15 @@ public class KioskSessionHostedService(
                     if (recheck)
                     {
                         nextRecheck = now.Add(RecheckInterval);
-                        leftOpenClosed = leftOpenClosed || await sessions.CloseLeftOpenAsync(stoppingToken);
                     }
 
                     await sessions.SweepAsync(recheck, stoppingToken);
+
+                    if (now >= nextLeftOpen)
+                    {
+                        nextLeftOpen = now.Add(LeftOpenInterval);
+                        await sessions.CloseLeftOpenAsync(stoppingToken);
+                    }
 
                     if (now >= nextPurge)
                     {

@@ -10,7 +10,7 @@ public static class ClockInPinCheck
 {
     public static async Task<Result<bool>> CheckAsync(
         IClockInPinService pins, ITerminalEphemeralTokenService tokens, DateTime nowUtc, ILogger logger,
-        string userId, string pin, string place, bool canScanInstead, Action? onWrongPin = null)
+        string userId, string pin, string place, bool canScanInstead, Action? onWrongPin = null, Func<DateTime?>? screenLockedUntil = null)
     {
         if (tokens.PinLockedUntil(userId) is DateTime lockedUntil)
         {
@@ -43,14 +43,15 @@ public static class ClockInPinCheck
                 logger.LogWarning("PIN locked for {UserId} after repeated wrong PINs at {Place}", userId, place);
             }
 
-            return Result<bool>.Fail(nowLockedUntil is DateTime until
+            return Result<bool>.Fail((nowLockedUntil ?? screenLockedUntil?.Invoke()) is DateTime until
                 ? TooManyWrongPins(until, nowUtc, canScanInstead)
                 : "That PIN isn't right. Try again.");
         }
 
         // Wrong tries sent at the same moment may have locked them out while this one was being
-        // checked. Then the right PIN was a guess among many, so it doesn't count.
-        if (tokens.PinLockedUntil(userId) is DateTime lockedMeanwhile)
+        // checked. Then the right PIN was a guess among many, so it doesn't count, and the answer is
+        // the one a wrong PIN gets: a different one would give the right PIN away.
+        if ((tokens.PinLockedUntil(userId) ?? screenLockedUntil?.Invoke()) is DateTime lockedMeanwhile)
         {
             return Result<bool>.Fail(TooManyWrongPins(lockedMeanwhile, nowUtc, canScanInstead));
         }

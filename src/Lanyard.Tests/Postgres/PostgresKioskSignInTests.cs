@@ -25,7 +25,7 @@ public class PostgresKioskSignInTests
         KioskPage page = f.Page();
 
         Result<KioskSession>[] results = await Task.WhenAll(Enumerable.Range(0, 10).Select(i =>
-            f.Sessions.StartAsync(page, f.Token, i % 2 == 0 ? f.Amy.Id : f.Ben.Id, KioskSignInMethod.Pin)));
+            f.Sessions.StartAsync(page, i % 2 == 0 ? f.Amy.Id : f.Ben.Id, KioskSignInMethod.Pin)));
 
         Assert.IsTrue(results.All(x => x.IsSuccess), string.Join("; ", results.Select(x => x.Error)));
 

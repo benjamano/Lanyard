@@ -49,9 +49,9 @@ public class KioskSessionServiceTests
     public async Task Start_WithoutTheKiosksToken_IsRefused(string? token)
     {
         KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
-        KioskPage page = f.Page();
+        KioskPage page = f.Sessions.OpenPage(f.KioskId, 0, token);
 
-        Result<KioskSession> result = await f.Sessions.StartAsync(page, token, f.Amy.Id, KioskSignInMethod.Pin);
+        Result<KioskSession> result = await f.Sessions.StartAsync(page, f.Amy.Id, KioskSignInMethod.Pin);
 
         Assert.IsFalse(result.IsSuccess);
         Assert.IsNull(f.Sessions.Current(page));
@@ -63,7 +63,9 @@ public class KioskSessionServiceTests
     {
         KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
 
-        Result<KioskSession> result = await f.Sessions.StartAsync(f.Page(), f.ViewerTokens.IssueViewerToken(Guid.NewGuid()), f.Amy.Id, KioskSignInMethod.Pin);
+        KioskPage page = f.Sessions.OpenPage(f.KioskId, 0, f.ViewerTokens.IssueViewerToken(Guid.NewGuid()));
+
+        Result<KioskSession> result = await f.Sessions.StartAsync(page, f.Amy.Id, KioskSignInMethod.Pin);
 
         Assert.IsFalse(result.IsSuccess);
     }
@@ -117,8 +119,8 @@ public class KioskSessionServiceTests
             (await ctx.ClientProjectionSettings.SingleAsync(x => x.DisplayIndex == 0)).HasInput = false;
         });
         KioskPage page = f.Page();
-        Assert.IsFalse((await f.Sessions.StartAsync(page, f.Token, f.Amy.Id, KioskSignInMethod.Pin)).IsSuccess);
-        Assert.IsTrue((await f.Sessions.StartAsync(page, f.Token, f.Amy.Id, KioskSignInMethod.Qr)).IsSuccess);
+        Assert.IsFalse((await f.Sessions.StartAsync(page, f.Amy.Id, KioskSignInMethod.Pin)).IsSuccess);
+        Assert.IsTrue((await f.Sessions.StartAsync(page, f.Amy.Id, KioskSignInMethod.Qr)).IsSuccess);
 
         f.Wait(page, TimeSpan.FromSeconds(100));
         f.Sessions.Touch(page);
@@ -175,7 +177,7 @@ public class KioskSessionServiceTests
 
         Assert.IsNull(f.Sessions.Current(page));
         Assert.IsNull(f.Sessions.Current(f.Page()));
-        Assert.IsFalse((await f.Sessions.StartAsync(page, f.Token, f.Amy.Id, KioskSignInMethod.Pin)).IsSuccess);
+        Assert.IsFalse((await f.Sessions.StartAsync(page, f.Amy.Id, KioskSignInMethod.Pin)).IsSuccess);
         Assert.IsNull(f.Sessions.Current(page));
     }
 
@@ -192,19 +194,57 @@ public class KioskSessionServiceTests
         KioskSessionService restarted = f.Restarted();
 
         Assert.IsNull(restarted.Current(page));
-        Assert.IsNull(restarted.Current(restarted.OpenPage(f.KioskId, 0)));
+        Assert.IsNull(restarted.Current(restarted.OpenPage(f.KioskId, 0, f.Token)));
 
         // Somebody signing in before the old records are closed isn't caught up in it.
         f.Clock.Advance(TimeSpan.FromSeconds(1));
-        KioskPage after = restarted.OpenPage(f.KioskId, 1);
-        Result<KioskSession> ben = await restarted.StartAsync(after, f.Token, f.Ben.Id, KioskSignInMethod.Pin);
+        KioskPage after = restarted.OpenPage(f.KioskId, 1, f.Token);
+        Result<KioskSession> ben = await restarted.StartAsync(after, f.Ben.Id, KioskSignInMethod.Pin);
         Assert.IsTrue(ben.IsSuccess, ben.Error);
-        Assert.IsTrue(await restarted.CloseLeftOpenAsync());
+        await restarted.CloseLeftOpenAsync();
 
         List<KioskSignIn> records = await f.RecordsAsync();
         Assert.AreEqual(KioskSignInEndReason.ServerRestarted, records.Single(x => x.UserId == f.Amy.Id).EndReason);
         Assert.IsNull(records.Single(x => x.UserId == f.Ben.Id).EndedAtUtc);
         Assert.IsNotNull(restarted.Current(after));
+    }
+
+    [TestMethod]
+    public async Task RecordLeftByAnotherServer_IsClosedLater_ButNotOneStillSignedIn()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        KioskPage page = f.Page();
+        await f.SignInAsync(page, f.Amy);
+
+        // Written by the server being replaced, just after this one started.
+        await f.ChangeAsync(ctx =>
+        {
+            ctx.KioskSignIns.Add(new KioskSignIn { Id = Guid.NewGuid(), CompanyId = f.Company.Id, ClientId = f.KioskId, DisplayIndex = 1, UserId = f.Ben.Id, StartedAtUtc = f.Clock.UtcNow });
+            return Task.CompletedTask;
+        });
+
+        f.Wait(page, TimeSpan.FromSeconds(90));
+        await f.Sessions.CloseLeftOpenAsync();
+
+        List<KioskSignIn> records = await f.RecordsAsync();
+        Assert.IsNull(records.Single(x => x.UserId == f.Amy.Id).EndedAtUtc);
+        Assert.AreEqual(KioskSignInEndReason.ServerRestarted, records.Single(x => x.UserId == f.Ben.Id).EndReason);
+    }
+
+    [TestMethod]
+    public async Task KioskLeftOnItsSignInScreenForDays_StillTakesASignIn()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        KioskPage page = f.Page();
+
+        for (int hour = 0; hour < 60; hour++)
+        {
+            f.Clock.Advance(TimeSpan.FromHours(1));
+            f.Sessions.Seen(page);
+        }
+
+        Result<KioskSession> result = await f.Sessions.StartAsync(page, f.Amy.Id, KioskSignInMethod.Pin);
+        Assert.IsTrue(result.IsSuccess, result.Error);
     }
 
     // --- Somebody else, another kiosk, clocking out ---
@@ -269,6 +309,7 @@ public class KioskSessionServiceTests
     [DataRow("kiosk moved", KioskSignInEndReason.KioskChanged)]
     [DataRow("no location", KioskSignInEndReason.KioskChanged)]
     [DataRow("unpaired", KioskSignInEndReason.KioskChanged)]
+    [DataRow("company switched off", KioskSignInEndReason.KioskChanged)]
     public async Task AnythingThatStopsThemSigningIn_EndsIt(string what, KioskSignInEndReason expected)
     {
         foreach (bool sweep in new[] { true, false })
@@ -296,6 +337,7 @@ public class KioskSessionServiceTests
                     case "PIN off": kiosk.SignInWithPin = false; break;
                     case "no location": kiosk.LocationId = null; break;
                     case "unpaired": (await ctx.ClientCredentials.SingleAsync()).IsActive = false; break;
+                    case "company switched off": (await ctx.Companies.SingleAsync(x => x.Id == f.Company.Id)).IsActive = false; break;
                     case "kiosk moved":
                         Location other = new() { CompanyId = f.Company.Id, Name = "Norwich", IsActive = true };
                         ctx.Locations.Add(other);
@@ -327,7 +369,7 @@ public class KioskSessionServiceTests
         KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
         await f.ChangeAsync(async ctx => ctx.UserLocationMemberships.Remove(await ctx.UserLocationMemberships.SingleAsync(x => x.UserId == f.Amy.Id)));
 
-        Result<KioskSession> result = await f.Sessions.StartAsync(f.Page(), f.Token, f.Amy.Id, KioskSignInMethod.Pin);
+        Result<KioskSession> result = await f.Sessions.StartAsync(f.Page(), f.Amy.Id, KioskSignInMethod.Pin);
 
         Assert.AreEqual("You don't work at this location.", result.Error);
     }

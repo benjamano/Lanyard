@@ -8,6 +8,7 @@ using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Tests.Services.Scheduling;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -82,7 +83,7 @@ internal sealed class KioskSignInFixture
         await pins.SetOwnPinAsync(amy.Id, AmyPin);
         await pins.SetOwnPinAsync(ben.Id, BenPin);
 
-        VideoStreamTokenService viewerTokens = new();
+        VideoStreamTokenService viewerTokens = new(new EphemeralDataProtectionProvider(), clock);
         TerminalEphemeralTokenService tokens = new(clock);
         TerminalEventBus bus = new();
         KioskSessionService sessions = new(factory, viewerTokens, bus, clock, NullLogger<KioskSessionService>.Instance);
@@ -103,11 +104,11 @@ internal sealed class KioskSignInFixture
     public KioskSessionService Restarted() =>
         new(SchedulingTestHelpers.GetFactory(Options), ViewerTokens, new TerminalEventBus(), Clock, NullLogger<KioskSessionService>.Instance);
 
-    public KioskPage Page(int display = 0) => Sessions.OpenPage(KioskId, display);
+    public KioskPage Page(int display = 0) => Sessions.OpenPage(KioskId, display, Token);
 
     public async Task<KioskSession> SignInAsync(KioskPage page, UserProfile person)
     {
-        Result<KioskSession> result = await SignIn.SignInWithPinAsync(page, Token, person.Id, person.Id == Amy.Id ? AmyPin : BenPin);
+        Result<KioskSession> result = await SignIn.SignInWithPinAsync(page, person.Id, person.Id == Amy.Id ? AmyPin : BenPin);
         Assert.IsTrue(result.IsSuccess, result.Error);
 
         return result.Data!;

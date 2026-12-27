@@ -14,9 +14,9 @@ namespace Lanyard.Application.Services;
 public interface IKioskSignInService
 {
     // The names to pick from before typing a PIN: today's staff at the kiosk's location.
-    Task<Result<List<TerminalChecklistPerson>>> GetPeopleAsync(KioskPage page, string? viewerToken);
+    Task<Result<List<TerminalChecklistPerson>>> GetPeopleAsync(KioskPage page);
 
-    Task<Result<KioskSession>> SignInWithPinAsync(KioskPage page, string? viewerToken, string userId, string pin);
+    Task<Result<KioskSession>> SignInWithPinAsync(KioskPage page, string userId, string pin);
 }
 
 public class KioskSignInService(
@@ -31,11 +31,11 @@ public class KioskSignInService(
 {
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 
-    public async Task<Result<List<TerminalChecklistPerson>>> GetPeopleAsync(KioskPage page, string? viewerToken)
+    public async Task<Result<List<TerminalChecklistPerson>>> GetPeopleAsync(KioskPage page)
     {
         try
         {
-            Result<KioskSignInScreen> screen = await PinScreenAsync(page, viewerToken);
+            Result<KioskSignInScreen> screen = await PinScreenAsync(page);
 
             return screen.IsSuccess && screen.Data is not null
                 ? Result<List<TerminalChecklistPerson>>.Ok(await PeopleAsync(screen.Data))
@@ -48,11 +48,11 @@ public class KioskSignInService(
         }
     }
 
-    public async Task<Result<KioskSession>> SignInWithPinAsync(KioskPage page, string? viewerToken, string userId, string pin)
+    public async Task<Result<KioskSession>> SignInWithPinAsync(KioskPage page, string userId, string pin)
     {
         try
         {
-            Result<KioskSignInScreen> screen = await PinScreenAsync(page, viewerToken);
+            Result<KioskSignInScreen> screen = await PinScreenAsync(page);
 
             if (!screen.IsSuccess || screen.Data is null)
             {
@@ -73,20 +73,15 @@ public class KioskSignInService(
             Result<bool> checkedPin = await ClockInPinCheck.CheckAsync(
                 pins, tokens, Now, logger, userId, pin,
                 $"kiosk {page.Screen.ClientId} screen {page.Screen.DisplayIndex}", screen.Data.WithQr,
-                onWrongPin: () => throttle.RegisterFailure(page.Screen));
+                onWrongPin: () => throttle.RegisterFailure(page.Screen),
+                screenLockedUntil: () => throttle.LockedUntil(page.Screen));
 
             if (!checkedPin.IsSuccess)
             {
                 return Result<KioskSession>.Fail(checkedPin.Error ?? "Couldn't check your PIN.");
             }
 
-            // The same guard as ClockInPinCheck's: wrong tries that got in alongside this one.
-            if (throttle.LockedUntil(page.Screen) is DateTime lockedMeanwhile)
-            {
-                return Result<KioskSession>.Fail(ClockInPinCheck.TooManyWrongPins(lockedMeanwhile, Now, screen.Data.WithQr));
-            }
-
-            return await sessions.StartAsync(page, viewerToken, userId, KioskSignInMethod.Pin);
+            return await sessions.StartAsync(page, userId, KioskSignInMethod.Pin);
         }
         catch (Exception ex)
         {
@@ -95,10 +90,10 @@ public class KioskSignInService(
         }
     }
 
-    private async Task<Result<KioskSignInScreen>> PinScreenAsync(KioskPage page, string? viewerToken)
+    private async Task<Result<KioskSignInScreen>> PinScreenAsync(KioskPage page)
     {
         // Staff names are only for the kiosk itself, not for anybody holding its address.
-        if (!viewerTokens.ValidateViewerToken(page.Screen.ClientId, viewerToken))
+        if (!viewerTokens.ValidateViewerToken(page.Screen.ClientId, page.ViewerToken))
         {
             return Result<KioskSignInScreen>.Fail("This screen can't be signed in on. Restart the kiosk.");
         }
@@ -114,7 +109,7 @@ public class KioskSignInService(
         {
             null => Result<KioskSignInScreen>.Fail("Sign-in is switched off on this screen."),
             { WithPin: false } or { HasInput: false } => Result<KioskSignInScreen>.Fail("This screen doesn't take PINs."),
-            { LocationId: null } => Result<KioskSignInScreen>.Fail("This kiosk has no location set. Ask an Admin to set one."),
+            { Problem: string problem } => Result<KioskSignInScreen>.Fail(problem),
             KioskSignInScreen ready => Result<KioskSignInScreen>.Ok(ready)
         };
     }
