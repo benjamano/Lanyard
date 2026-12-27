@@ -17,6 +17,9 @@
     [Parameter] public int Volume { get; set; }
     [Parameter] public bool Disabled { get; set; }
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     private const int UnmuteVolume = 25;
 
     private ElementReference _root;
@@ -82,12 +85,20 @@
     [JSInvokable]
     public async Task CommitVolume(int volume)
     {
+        if (!await Access.AllowsAsync())
+        {
+            return;
+        }
+
         _sentVolume = volume;
         Result<bool> result = await _player.SetVolume(ClientId, volume);
         if (!result.IsSuccess)
         {
             _toastService.ShowWarning(result.Error ?? "Couldn't change the volume.");
+            return;
         }
+
+        await Access.DidAsync("Changed the volume", merge: true);
     }
 
     private async Task ToggleMuteAsync()

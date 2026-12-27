@@ -38,6 +38,9 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     private bool _isExecuting;
 
     // The Style chosen in the widget's settings.
@@ -69,6 +72,8 @@
             || await _securityService.IsCurrentUserInRoleAsync("Manager");
     }
 
+    private string Name => string.IsNullOrWhiteSpace(Widget.Label) ? DashboardButtonIcons.For(Widget)?.Label ?? "a button" : Widget.Label;
+
     private async Task HandleClick()
     {
         if (!AllowTrigger || _isExecuting)
@@ -80,26 +85,38 @@
 
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
+            bool done = false;
+
             switch (Widget.ActionType)
             {
                 case ButtonActionType.TriggerProjectionProgram:
-                    await TriggerProjectionProgramAsync();
+                    done = await TriggerProjectionProgramAsync();
                     break;
                 case ButtonActionType.PauseProjectionProgram:
-                    PauseOrResumeProjectionProgram(pause: true);
+                    done = PauseOrResumeProjectionProgram(pause: true);
                     break;
                 case ButtonActionType.ResumeProjectionProgram:
-                    PauseOrResumeProjectionProgram(pause: false);
+                    done = PauseOrResumeProjectionProgram(pause: false);
                     break;
                 case ButtonActionType.SkipProjectionProgramStep:
-                    SkipProjectionProgramStep();
+                    done = SkipProjectionProgramStep();
                     break;
                 case ButtonActionType.StopProjectionProgram:
-                    await StopProjectionProgramAsync();
+                    done = await StopProjectionProgramAsync();
                     break;
                 default:
                     _toastService.ShowWarning("This button has no action configured.");
                     break;
+            }
+
+            if (done)
+            {
+                await Access.DidAsync($"Pressed {Name}");
             }
         }
         finally
@@ -108,20 +125,20 @@
         }
     }
 
-    private async Task TriggerProjectionProgramAsync()
+    private async Task<bool> TriggerProjectionProgramAsync()
     {
         if (!_canTriggerProjection)
         {
             _toastService.ShowError("You do not have permission to start shows.");
 
-            return;
+            return false;
         }
 
         if (Widget.ClientId is not Guid clientId || Widget.ProjectionProgramId is not Guid projectionProgramId)
         {
             _toastService.ShowWarning("This button has no kiosk or show chosen.");
 
-            return;
+            return false;
         }
 
         Result<bool> result = await ProjectionProgramService.TriggerProjectionProgramAsync(projectionProgramId, clientId, Widget.DisplayIndex);
@@ -134,22 +151,24 @@
         {
             _toastService.ShowError($"Couldn't start the show: {result.Error}");
         }
+
+        return result.IsSuccess;
     }
 
-    private void PauseOrResumeProjectionProgram(bool pause)
+    private bool PauseOrResumeProjectionProgram(bool pause)
     {
         if (!_canTriggerProjection)
         {
             _toastService.ShowError("You do not have permission to control shows.");
 
-            return;
+            return false;
         }
 
         if (Widget.ClientId is not Guid clientId)
         {
             _toastService.ShowWarning("This button has no kiosk chosen.");
 
-            return;
+            return false;
         }
 
         int displayIndex = Widget.DisplayIndex ?? 0;
@@ -165,22 +184,24 @@
         {
             _toastService.ShowError(result.Error ?? "Couldn't change whether the show is paused.");
         }
+
+        return result.IsSuccess;
     }
 
-    private void SkipProjectionProgramStep()
+    private bool SkipProjectionProgramStep()
     {
         if (!_canTriggerProjection)
         {
             _toastService.ShowError("You do not have permission to control shows.");
 
-            return;
+            return false;
         }
 
         if (Widget.ClientId is not Guid clientId)
         {
             _toastService.ShowWarning("This button has no kiosk chosen.");
 
-            return;
+            return false;
         }
 
         int displayIndex = Widget.DisplayIndex ?? 0;
@@ -196,22 +217,24 @@
         {
             _toastService.ShowError(result.Error ?? "Couldn't skip the step.");
         }
+
+        return result.IsSuccess;
     }
 
-    private async Task StopProjectionProgramAsync()
+    private async Task<bool> StopProjectionProgramAsync()
     {
         if (!_canTriggerProjection)
         {
             _toastService.ShowError("You do not have permission to control shows.");
 
-            return;
+            return false;
         }
 
         if (Widget.ClientId is not Guid clientId)
         {
             _toastService.ShowWarning("This button has no kiosk chosen.");
 
-            return;
+            return false;
         }
 
         int displayIndex = Widget.DisplayIndex ?? 0;
@@ -233,5 +256,8 @@
         {
             _toastService.ShowError(closeResult.Error ?? "Couldn't close the projection window.");
         }
+
+        // The show has stopped either way.
+        return true;
     }
 }

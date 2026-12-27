@@ -73,6 +73,20 @@ public class DashboardWidget
     public bool HideOnPhone { get; set; }
     public int? PhoneOrder { get; set; }
 
+    // On a kiosk screen staff sign in on, set to show chosen widgets before that. A widget nobody has
+    // chosen shows only once somebody has signed in. UsableSignedOut lets it be used before then too.
+    public KioskWidgetAudience KioskAudience { get; set; }
+    public bool UsableSignedOut { get; set; }
+
+    public bool ShowsOnKiosk(bool signedIn) => KioskAudience switch
+    {
+        KioskWidgetAudience.Always => true,
+        KioskWidgetAudience.SignedOut => !signedIn,
+        _ => signedIn
+    };
+
+    public bool IsUsableOnKiosk(bool signedIn) => signedIn || (UsableSignedOut && ShowsOnKiosk(false));
+
     public bool IsActive { get; set; }
 
     // "Show only when…": conditions (as automation rules use) that must all be true for the widget

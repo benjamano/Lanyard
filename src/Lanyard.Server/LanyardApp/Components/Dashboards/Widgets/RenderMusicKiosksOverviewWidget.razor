@@ -120,6 +120,9 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     // The dashboard's company: a kiosk screen runs signed out, with no company filter of its own.
     [Parameter]
     public int? CompanyId { get; set; }
@@ -295,10 +298,20 @@
         _busy = true;
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
+            bool playing = _snapshots.GetValueOrDefault(kiosk.Id)?.State == PlaybackState.Playing;
             Result<bool> result = await _player.TogglePlay(kiosk.Id);
             if (!result.IsSuccess)
             {
                 ShowMessage($"{kiosk.Name}: {result.Error ?? "couldn't reach the kiosk."}");
+            }
+            else
+            {
+                await Access.DidAsync($"{(playing ? "Paused" : "Played")} the music on {kiosk.Name}");
             }
         }
         finally
@@ -325,6 +338,11 @@
         _busy = true;
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
             RefreshSnapshots();
 
             // Only the kiosks it applies to: playing ones to pause, paused ones (with a song
@@ -351,6 +369,11 @@
 
             _confirming = null;
             ShowMessage(text + ".");
+
+            if (done > 0)
+            {
+                await Access.DidAsync($"{verb} the music on {Plural(done, "kiosk")}");
+            }
         }
         finally
         {

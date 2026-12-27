@@ -13,7 +13,8 @@
                 While kiosk editing is on, the words belong to the kiosk and are shown read-only in the designer.</li>
             <li><strong>Announcements</strong>: live announcements for the viewer's location, pinned first. A kiosk
                 screen has no viewer, so it shows only announcements with <strong>Show on customer screens</strong> on, for the
-                <strong>Location for kiosk screens</strong> chosen in the widget's settings. With none chosen it shows none.</li>
+                <strong>Location for kiosk screens</strong> chosen in the widget's settings. With none chosen it shows none.
+                While somebody is signed in on the kiosk, the location's staff announcements show too.</li>
             <li><strong>My training</strong>: the viewer's own courses.</li>
             <li><strong>My shifts</strong>: the viewer's upcoming shifts, and optionally time off.</li>
             <li><strong>Who's on today</strong>: who's working at a location today, and optionally who's clocked in.</li>
@@ -35,7 +36,8 @@
                 screens show each party's time, type and room, not whose it is. For a screen customers can't see, turn on
                 <strong>Staff-only screen: show names</strong> to add the child's first name, never their surname, age or who booked. It applies to every
                 kiosk that shows the dashboard and is set to the same location as the widget. Names start off again if you copy the
-                widget or its dashboard, or change its location. Turning them off and saving clears a kiosk within five minutes.
+                widget or its dashboard, or change its location. Turning them off and saving clears a kiosk within five minutes. A kiosk
+                staff sign in on shows them only while somebody is signed in.
                 Only Admins and that location's Managers can click through.</li>
             <li><strong>Party day</strong>: what happens next at each of today's parties, with anything late at the top. Turn on
                 <strong>Show the timeline</strong> to see the parties against the clock instead. It updates by itself when staff mark
@@ -45,7 +47,7 @@
                 <strong>Staff-only screen: show allergies</strong> to add the word "Allergies", never what they are. Both are
                 off to begin with, and go off again if you copy the widget or its dashboard, or
                 change its location. A kiosk shows them only if it is set
-                to the same location as the widget, and anyone signed in at another location never sees them.</li>
+                to the same location as the widget and, where staff sign in on it, somebody is signed in. Anyone signed in to Lanyard at another location never sees them.</li>
         </ul>
     </HelpSection>
 
@@ -88,8 +90,8 @@
                 Resolve. Select it in the designer to show only warnings and critical alerts, or hide ones someone has
                 acknowledged. On a kiosk dashboard nobody is signed in, so it shows no alerts.</li>
             <li><strong>Checklist card</strong>: one checklist with its tasks, for a wall screen such as a kiosk. Select it
-                in the designer to choose the checklist and whether it can be ticked on a kiosk, where ticks are recorded as the
-                kiosk. It can hide itself once every task is ticked.</li>
+                in the designer to choose the checklist and whether it can be ticked on a kiosk, where ticks are recorded as
+                the person signed in there, or as the kiosk when nobody is. It can hide itself once every task is ticked.</li>
             <li><strong>Checklists today</strong>: today's checklists where the viewer is working, with how many tasks are done
                 and whether each is overdue. Select it in the designer to hide
                 checklists that are already done. On a kiosk dashboard nobody is signed in, so it asks you to sign in.</li>

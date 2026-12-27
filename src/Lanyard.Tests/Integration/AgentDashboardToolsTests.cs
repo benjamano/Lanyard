@@ -43,6 +43,11 @@ public class AgentDashboardToolsTests : AgentWorkTestBase
         Assert.AreEqual("Music", saved.GetProperty("title").GetString());
         Assert.AreEqual(ours.Id, saved.GetProperty("settings").GetProperty("clientId").GetGuid());
 
+        Assert.AreEqual("SignedIn", saved.GetProperty("onSignInKiosks").GetString());
+        saved = Items(await CallAsync(manager, "lanyard_dashboards_save_widget", new { dashboardId = dashboard, widgetId = widget, onSignInKiosks = "Always", usableBeforeSignIn = true }), "widgets").Single();
+        Assert.AreEqual("Always", saved.GetProperty("onSignInKiosks").GetString());
+        Assert.IsTrue(saved.GetProperty("usableBeforeSignIn").GetBoolean());
+
         StringAssert.Contains(await RefusalAsync(manager, "lanyard_dashboards_save_widget", new { dashboardId = dashboard, widgetId = widget, settings = new { nonsense = 1 } }), "nonsense");
         await RefusalAsync(manager, "lanyard_dashboards_get", new { dashboardId = other.Id });
         await RefusalAsync(manager, "lanyard_dashboards_delete", new { dashboardId = other.Id });

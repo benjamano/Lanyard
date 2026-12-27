@@ -38,6 +38,9 @@
     [Parameter]
     public bool AllowResume { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     private MusicScheduleKioskStatus? status;
     private Guid? loadedClientId;
     private bool isResuming;
@@ -113,7 +116,7 @@
 
     private async Task ResumeAsync()
     {
-        if (ClientId is not Guid clientId)
+        if (ClientId is not Guid clientId || !await Access.AllowsAsync())
         {
             return;
         }
@@ -127,6 +130,8 @@
             _toastService.ShowError($"Couldn't resume the schedule: {result.Error}");
             return;
         }
+
+        await Access.DidAsync("Resumed the music schedule");
 
         await LoadAsync();
     }

@@ -1643,6 +1643,22 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<bool>("SignInEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("SignInIdleMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(2);
+
+                    b.Property<bool>("SignInWithPin")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("SignInWithQr")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("UpdateRing")
                         .HasColumnType("integer");
 
@@ -1982,6 +1998,11 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("DisplayIndex")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("HasInput")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<int?>("Height")
                         .HasColumnType("integer");
 
@@ -2008,6 +2029,9 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<bool>("ShowDebugMode")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("SignInMode")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("Width")
                         .HasColumnType("integer");
@@ -2772,6 +2796,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("KioskAudience")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("PhoneOrder")
                         .HasColumnType("integer");
 
@@ -2786,6 +2813,9 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int>("Type")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("UsableSignedOut")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -3532,6 +3562,93 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasIndex("GameResultId");
 
                     b.ToTable("GameResultPlayerScores");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DisplayIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("KioskSignInId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("What")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("KioskSignInId");
+
+                    b.HasIndex("ClientId", "AtUtc");
+
+                    b.ToTable("KioskActivities");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskSignIn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DisplayIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("EndReason")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("EndedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Method")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("StartedAtUtc");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ClientId", "DisplayIndex")
+                        .IsUnique()
+                        .HasFilter("\"EndedAtUtc\" IS NULL");
+
+                    b.HasIndex("ClientId", "StartedAtUtc");
+
+                    b.ToTable("KioskSignIns");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.LaserGun", b =>
@@ -7955,6 +8072,55 @@ namespace Lanyard.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("GameResult");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskActivity", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.KioskSignIn", "KioskSignIn")
+                        .WithMany()
+                        .HasForeignKey("KioskSignInId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Client");
+
+                    b.Navigation("KioskSignIn");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskSignIn", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.UserProfile", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Client");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.LaserGun", b =>

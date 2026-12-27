@@ -2392,7 +2392,7 @@ public class DashboardServiceTests
         dashboard.RowHeight = 999;
         dashboard.Widgets =
         [
-            new DigitalClockWidget { Id = existing.Id, Title = " Clock ", ShowTitle = true, HideOnPhone = true, PhoneOrder = 2 },
+            new DigitalClockWidget { Id = existing.Id, Title = " Clock ", ShowTitle = true, HideOnPhone = true, PhoneOrder = 2, KioskAudience = KioskWidgetAudience.Always, UsableSignedOut = true },
             new GreetingWidget { Id = Guid.Empty, ShowTitle = true, Title = "Hi", PhoneOrder = 0 }
         ];
 
@@ -2410,11 +2410,14 @@ public class DashboardServiceTests
         Assert.IsTrue(clock.ShowTitle);
         Assert.IsTrue(clock.HideOnPhone);
         Assert.AreEqual(2, clock.PhoneOrder);
+        Assert.AreEqual(KioskWidgetAudience.Always, clock.KioskAudience);
+        Assert.IsTrue(clock.UsableSignedOut);
 
         GreetingWidget greeting = await ctx.DashboardWidgets.OfType<GreetingWidget>().SingleAsync();
         Assert.IsTrue(greeting.ShowTitle);
         Assert.AreEqual(0, greeting.PhoneOrder);
         Assert.IsFalse(greeting.HideOnPhone);
+        Assert.IsTrue(greeting is { KioskAudience: KioskWidgetAudience.SignedIn, UsableSignedOut: false });
     }
 
     [TestMethod]

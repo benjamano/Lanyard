@@ -8,7 +8,7 @@
 @inject TimeProvider _timeProvider
 
 @* One checklist on a dashboard, typically a wall screen such as the laser kiosk. On a kiosk (signed
-   out) the tasks can be ticked only when the card allows it, and the ticks record the kiosk. Anywhere
+   out) the tasks can be ticked only when the card allows it, and a tick records who is signed in there, or the kiosk. Anywhere
    else the card is read-only, with a link to where people tick it. *@
 @if (_hidden)
 {
@@ -39,7 +39,7 @@ else
             else
             {
                 <div class="cl-card-scroll">
-                    <ChecklistRunCard @key="_run.RunId" Run="@ShownRun" Interactive="@_canTick" CurrentUserId="@null"
+                    <ChecklistRunCard @key="_run.RunId" Run="@ShownRun" Interactive="@_canTick" CurrentUserId="@null" CanUndoKioskTicks="true"
                                       OnTick="@TickAsync" OnUndo="@UndoAsync" />
                 </div>
                 @if (!_canTick && Kiosk is null)
@@ -58,6 +58,9 @@ else
     // The dashboard's company: kiosk dashboards run signed out, so nothing else scopes the read.
     [Parameter]
     public int? CompanyId { get; set; }
+
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
 
     // Set when the dashboard is showing on a kiosk (RenderDashboardTemplate).
     [CascadingParameter]
@@ -79,7 +82,7 @@ else
     // on every load, and again on every tick).
     private bool _kioskMayTick;
 
-    private bool _canTick => Kiosk is not null && Widget.ChecklistCardAllowKioskTicking && _kioskMayTick && _run is not null;
+    private bool _canTick => Kiosk is not null && Widget.ChecklistCardAllowKioskTicking && _kioskMayTick && _run is not null && Access?.CanUse != false;
 
     // The card decides ticking (the run read is read-only), so its own message bar stays quiet.
     private ChecklistRunView ShownRun => _run! with { CanTick = _canTick, CantTickReason = null };
@@ -154,11 +157,20 @@ else
             return;
         }
 
-        Result<bool> result = await _runService.CompleteOnKioskAsync(Kiosk.ClientId, Kiosk.ViewerToken, Widget.Id, tick.Item.ItemId, tick.Note, tick.Reading);
+        if (!await Access.AllowsAsync())
+        {
+            return;
+        }
+
+        Result<bool> result = await _runService.CompleteOnKioskAsync(Kiosk.ClientId, Kiosk.ViewerToken, Widget.Id, tick.Item.ItemId, tick.Note, tick.Reading, Access?.Kiosk.Session?.UserId);
 
         if (!result.IsSuccess)
         {
             _toastService.ShowError(result.Error ?? "Couldn't tick that task.");
+        }
+        else
+        {
+            await Access.DidAsync($"Ticked {tick.Item.Title}");
         }
 
         await LoadAsync();
@@ -171,11 +183,20 @@ else
             return;
         }
 
-        Result<bool> result = await _runService.UndoOnKioskAsync(Kiosk.ClientId, Kiosk.ViewerToken, Widget.Id, tick.CompletionId);
+        if (!await Access.AllowsAsync())
+        {
+            return;
+        }
+
+        Result<bool> result = await _runService.UndoOnKioskAsync(Kiosk.ClientId, Kiosk.ViewerToken, Widget.Id, tick.CompletionId, Access?.Kiosk.Session?.UserId);
 
         if (!result.IsSuccess)
         {
             _toastService.ShowError(result.Error ?? "Couldn't take that tick back.");
+        }
+        else
+        {
+            await Access.DidAsync("Took back a tick on a checklist");
         }
 
         await LoadAsync();

@@ -109,7 +109,7 @@ public class PartyDayService(
     // Read from what's saved, never from what the page says.
     private async Task<(bool Names, bool Allergies)> AllowedOnKioskAsync(ApplicationDbContext ctx, PartyDayKiosk? kiosk, int companyId, int locationId)
     {
-        if (kiosk is null)
+        if (kiosk is not { StaffMaySee: true })
         {
             return (false, false);
         }

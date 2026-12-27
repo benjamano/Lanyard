@@ -34,6 +34,11 @@ on:
       - 'src/Lanyard.Server/LanyardApp/Components/Kiosk/**'
       - 'src/Lanyard.Server/LanyardApp/Components/Pages/Staff/Kiosk/**'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/css/showPlayer.css'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/css/kiosk-sign-in.css'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/js/kioskSignIn.js'
+      - 'src/Lanyard.Server/LanyardServices/Services/Scheduling/ClockInPinCheck.cs'
+      - 'src/Lanyard.Server/LanyardServices/Services/Common/RotatingCodes.cs'
+      - 'src/Lanyard.Server/LanyardServices/Services/Scheduling/PeopleAtLocation.cs'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/blazorStart.js'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLaserArenaScreenWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderWhatsOnTodayWidget*'
@@ -70,7 +75,7 @@ concurrency:
 jobs:
   kiosk:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       LANYARD_VIRTUAL_KIOSK_CLIENT: ${{ github.workspace }}\publish
       LANYARD_VIRTUAL_KIOSK_OUTPUT: ${{ github.workspace }}\virtual-kiosk
@@ -97,7 +102,7 @@ jobs:
         run: .github/scripts/virtual-kiosk/prepare-pc.ps1
 
       - name: Run the scenarios
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj -c Release --no-build --filter "TestCategory=VirtualKiosk" --logger "console;verbosity=detailed" --blame-hang-timeout 10m
 
       # Also fails the run if nothing was tested, which dotnet test counts as a pass.

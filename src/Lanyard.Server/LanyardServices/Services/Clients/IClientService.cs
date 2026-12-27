@@ -1,4 +1,5 @@
 ﻿using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.DTO.Dmx;
 using Lanyard.Infrastructure.DTO.VideoDevices;
 using Lanyard.Infrastructure.Models;
@@ -46,8 +47,17 @@ public interface IClientService
     // The party room this kiosk's screen is in, for party live text. Tidied; blank clears it. A
     // running projection program picks it up the next time it starts.
     Task<Result<bool>> SetClientPartyRoomAsync(Guid clientId, string? partyRoom);
+
+    // Whether staff sign in on this kiosk, and what each of its screens shows before they do. A
+    // screen not in the list isn't changed. UpdateClientAsync never writes any of it.
+    Task<Result<bool>> SetClientSignInAsync(Guid clientId, KioskSignInChoices options);
+
     Task<Result<bool>> TriggerProjectionProgramOnClientAsync(Guid clientId, Guid projectionProgramId, int? displayIndex = null);
     Task<Result<bool>> CloseTemporaryProjectionWindowOnClientAsync(Guid clientId, int displayIndex);
+
+    // Only for a temporary show's own page, when sign-in was switched on for its screen while it was
+    // open. Anybody else asking is refused there, as the sign-in page is what would close.
+    Task<Result<bool>> CloseTemporaryWindowBehindSignInAsync(Guid clientId, int displayIndex);
     Task SetClientAvailableDmxDevicesAsync(Guid clientId, IEnumerable<string> dmxDevices);
     Task<Result<bool>> SetClientAvailableVideoDevicesAsync(Guid clientId, IEnumerable<ClientAvailableVideoDeviceDTO> devices);
     Task<Result<IEnumerable<ClientAvailableVideoDevice>>> GetClientAvailableVideoDevicesAsync(Guid clientId);

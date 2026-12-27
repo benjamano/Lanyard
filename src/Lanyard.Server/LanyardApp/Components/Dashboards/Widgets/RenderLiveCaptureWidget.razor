@@ -4,7 +4,11 @@
 @inject IClientService _clientService
 
 <LyWidget Class="ly-widget-camera" AriaLabel="Live capture" Flush="true" Message="@Notice">
-    @if (!AllowTrigger)
+    @if (NobodySignedIn)
+    {
+        @* Only the message. *@
+    }
+    else if (!AllowTrigger)
     {
         @* The designer and its previews: a stand-in, so editing never wakes a kiosk's camera. *@
         <div class="ly-widget-message">
@@ -36,12 +40,20 @@
     [CascadingParameter]
     public KioskScreen? Kiosk { get; set; }
 
+    // Set on a kiosk screen staff sign in on. Who the camera sees isn't for customers, whatever the
+    // widget is set to.
+    [CascadingParameter]
+    public KioskWidgetAccess? SignIn { get; set; }
+
+    private bool NobodySignedIn => SignIn is { Kiosk.SignedIn: false };
+
     private enum Access { Checking, Allowed, Denied }
 
     private Access _access = Access.Checking;
 
     private string? Notice =>
-        Widget.ClientId is null || string.IsNullOrWhiteSpace(Widget.DeviceName) ? "Choose a camera to show"
+        NobodySignedIn ? "Sign in to see this camera"
+        : Widget.ClientId is null || string.IsNullOrWhiteSpace(Widget.DeviceName) ? "Choose a camera to show"
         : AllowTrigger && _access == Access.Checking ? "Starting camera…"
         : AllowTrigger && _access == Access.Denied ? "Live capture is for Admins and Managers"
         : null;
@@ -63,7 +75,7 @@
     protected override async Task OnParametersSetAsync()
     {
         // Only the designer's stand-in names the kiosk.
-        if (!AllowTrigger && Widget.ClientId is Guid clientId && _kioskNameFor != clientId)
+        if (!AllowTrigger && !NobodySignedIn && Widget.ClientId is Guid clientId && _kioskNameFor != clientId)
         {
             Result<Client?> client = await _clientService.GetClientFromIdAsync(clientId);
             _kioskName = client.Data?.Name;

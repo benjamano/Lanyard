@@ -14,18 +14,20 @@
     {
         <p>@(_error ?? "Loading…")</p>
     }
-    else if (_manifest.Displays.Count == 0)
+    else if (!_manifest.HasScreens)
     {
         <p>No shows are set to play on this kiosk.</p>
     }
     else
     {
-        @foreach (KioskOfflineDisplayDTO display in _manifest.Displays)
+        @foreach (KioskOfflineDisplayDTO display in _manifest.Displays.Concat(_manifest.SignInScreens).OrderBy(x => x.DisplayIndex))
         {
+            bool signIn = _manifest.SignInScreens.Contains(display);
+
             <div>
                 <strong>Screen @(display.DisplayIndex + 1): @display.ProgramName</strong>
-                <p>@Describe(display)</p>
-                @if (Skipped(display) is > 0 and int skipped && Playing(display) > 0)
+                <p>@(signIn ? "Says it can't reach Lanyard, as staff sign in on it." : Describe(display))</p>
+                @if (!signIn && Skipped(display) is > 0 and int skipped && Playing(display) > 0)
                 {
                     <p>Skipped while offline: @SceneCount(skipped).</p>
                 }

@@ -102,7 +102,7 @@ public class AnnouncementService(
         }
     }
 
-    public async Task<Result<List<Announcement>>> GetCustomerAnnouncementsAsync(int companyId, int? locationId, int maxItems)
+    public async Task<Result<List<Announcement>>> GetKioskAnnouncementsAsync(int companyId, int? locationId, bool staffMaySee, int maxItems)
     {
         try
         {
@@ -115,14 +115,14 @@ public class AnnouncementService(
 
             DateTime nowUtc = DateTime.UtcNow;
 
-            // Named company, not the tenant: a signed-out screen has none, so nothing else keeps
+            // Named company, not the tenant: a kiosk has none, so nothing else keeps
             // another company's location out.
             List<Announcement> announcements = await ctx.Announcements
                 .AsNoTracking()
-                .TagWith("Live announcements marked for customer screens at one location, for a signed-out kiosk")
+                .TagWith("Live announcements at one location for a kiosk: only those for customer screens unless staff are signed in on it")
                 .TagWithCallSite()
                 .Where(x => x.IsActive
-                    && x.ShowOnCustomerScreens
+                    && (staffMaySee || x.ShowOnCustomerScreens)
                     && x.LocationId == location
                     && x.Location!.CompanyId == companyId
                     && x.Location.IsActive
@@ -136,7 +136,7 @@ public class AnnouncementService(
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to retrieve customer announcements for location {LocationId}", locationId);
+            _logger.LogError(ex, "Failed to retrieve a kiosk's announcements for location {LocationId}", locationId);
 
             return Result<List<Announcement>>.Fail($"Failed to retrieve announcements: {ex.Message}");
         }

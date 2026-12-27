@@ -19,6 +19,7 @@ public record DashboardList(List<DashboardSummaryInfo> Dashboards, Guid? Everyon
 
 public record WidgetInfo(
     Guid Id, string Type, string? Title, bool ShowTitle, int X, int Y, int Width, int Height, bool HideOnPhone, int? PhoneOrder,
+    string OnSignInKiosks, bool UsableBeforeSignIn,
     Dictionary<string, JsonElement> Settings, List<AutomationConditionInfo> OnlyShowWhen);
 
 public record DashboardInfo(Guid Id, string Name, string? Description, bool FitToScreen, int RowHeight, string? LastChanged, List<WidgetInfo> Widgets);
@@ -97,6 +98,7 @@ public class DashboardTools(IDashboardService dashboards, AgentCaller caller)
     internal static DashboardInfo Describe(Dashboard x) => new(x.Id, x.Name, x.Description, x.FitToScreen, x.RowHeight, AgentText.DateAndTime(x.LastUpdateDate),
         [.. x.Widgets.OrderBy(w => w.GridY).ThenBy(w => w.GridX).Select(w => new WidgetInfo(
             w.Id, w.Type.ToString(), w.Title, w.ShowTitle, w.GridX, w.GridY, w.GridW, w.GridH, w.HideOnPhone, w.PhoneOrder,
+            w.KioskAudience.ToString(), w.UsableSignedOut,
             AgentWidgetSettings.Read(w), [.. ConditionRows.From(WidgetShowConditions.Parse(w.ShowConditionsJson)).Select(AutomationTools.Describe)]))]);
 }
 
@@ -193,6 +195,8 @@ public class DashboardDesignerTools(
         [Description("Rows.")] int? height = null,
         [Description("Leave it out on phones.")] bool? hideOnPhone = null,
         [Description("Its place in the phone layout, from 0.")] int? phoneOrder = null,
+        [Description("When it shows on a kiosk screen set to show chosen widgets before staff sign in: SignedIn (what new widgets start as), Always or SignedOut. Other screens ignore it.")] string? onSignInKiosks = null,
+        [Description("Let anyone use it there before sign-in. Otherwise it is only to look at, and pressing it asks for sign-in.")] bool? usableBeforeSignIn = null,
         [Description("The widget's own settings, by name. Only the ones you pass change.")] Dictionary<string, JsonElement>? settings = null,
         [Description("Only show the widget while all of these are true. An empty list removes them.")] AutomationConditionInfo[]? onlyShowWhen = null)
     {
@@ -242,6 +246,8 @@ public class DashboardDesignerTools(
         widget.ShowTitle = showTitle ?? widget.ShowTitle;
         widget.HideOnPhone = hideOnPhone ?? widget.HideOnPhone;
         widget.PhoneOrder = phoneOrder ?? widget.PhoneOrder;
+        widget.KioskAudience = onSignInKiosks is null ? widget.KioskAudience : AgentCaller.ParseEnum<KioskWidgetAudience>(onSignInKiosks, "onSignInKiosks");
+        widget.UsableSignedOut = usableBeforeSignIn ?? widget.UsableSignedOut;
 
         List<WidgetRect> layout = Layout(dashboard);
 

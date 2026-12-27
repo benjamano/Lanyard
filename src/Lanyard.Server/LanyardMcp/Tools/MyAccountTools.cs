@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Gdpr;
 using Lanyard.Application.Services.Scheduling;
@@ -86,26 +87,46 @@ public class MyAccountTools(
     }
 }
 
-// The clock-in PIN and calendar cards of the account page, for companies that use the rota.
+// The PIN card of the account page: for the clock-in tablet, and for kiosks staff sign in on.
 [McpServerToolType]
 [Authorize]
-[RequiresFeature(CompanyFeature.StaffScheduling)]
-public class MyClockInTools(IClockInPinService pins, ICalendarFeedService calendar, AgentCaller caller)
+public class MyPinTools(IClockInPinService pins, IKioskSignInService kiosks, AgentLookups lookups, AgentCaller caller)
 {
     [McpServerTool(Name = "lanyard_my_pin_status", Title = "Whether I have a clock-in PIN", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Whether your user has a clock-in PIN. The PIN itself can't be read.")]
-    public async Task<PinStatus> PinAsync() => TimesheetTools.Describe(AgentCaller.Unwrap(await pins.GetStatusAsync(await caller.GetUserIdAsync())));
+    public async Task<PinStatus> PinAsync()
+    {
+        await RequireUseAsync();
+
+        return TimesheetTools.Describe(AgentCaller.Unwrap(await pins.GetStatusAsync(await caller.GetUserIdAsync())));
+    }
 
     [McpServerTool(Name = "lanyard_my_pin_set", Title = "Set or remove my clock-in PIN", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Sets the PIN your user clocks in with on the venue's tablet, or removes it.")]
+    [Description("Sets the PIN your user clocks in with on the venue's tablet and signs in with on its kiosks, or removes it.")]
     public async Task<PinStatus> SetPinAsync([Description("4 to 6 digits. An empty string removes the PIN.")] string pin)
     {
+        await RequireUseAsync();
         string userId = await caller.GetUserIdAsync();
         AgentCaller.Unwrap(string.IsNullOrWhiteSpace(pin) ? await pins.ClearOwnPinAsync(userId) : await pins.SetOwnPinAsync(userId, pin));
 
         return await PinAsync();
     }
 
+    private async Task RequireUseAsync()
+    {
+        if (!await lookups.IsFeatureOnAsync(CompanyFeature.StaffScheduling) && !AgentCaller.Unwrap(await kiosks.AreKioskPinsUsedAsync()))
+        {
+            throw new McpException("Your company doesn't use PINs: staff scheduling is off and no kiosk asks for one.");
+        }
+    }
+}
+
+// The calendar card of the account page, for companies that use the rota.
+[McpServerToolType]
+[Authorize]
+[RequiresFeature(CompanyFeature.StaffScheduling)]
+public class MyCalendarTools(ICalendarFeedService calendar, AgentCaller caller)
+{
     [McpServerTool(Name = "lanyard_my_calendar_link_status", Title = "My calendar link", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Whether your user has a link that puts their shifts in a calendar app. The link is private, so it's made and copied on their account page.")]
     public async Task<CalendarLinkStatus> CalendarAsync()

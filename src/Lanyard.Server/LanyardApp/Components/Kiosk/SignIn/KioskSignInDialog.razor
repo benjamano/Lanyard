@@ -1,0 +1,238 @@
+@using Lanyard.Infrastructure.DTO.Checklists
+@using Lanyard.Infrastructure.DTO.Clients
+
+@inject IKioskSignInService _signIn
+
+@* Pick your name, then type your PIN, or scan the code with your phone. The digits stay on the server and only dots are drawn. *@
+
+<div class="ks-scrim" @onclick="CloseAsync">
+    <div class="ks-dialog @(_person is null && WithPin && WithQr ? "ks-dialog--both" : null)" role="dialog" aria-modal="true" aria-label="Sign in" tabindex="-1" @ref="_dialog"
+         @onclick:stopPropagation="true" @onkeydown="OnKeyDownAsync">
+        @if (_person is null)
+        {
+            @if (WithPin)
+            {
+                <section class="ks-pick">
+                    <div class="ks-dialog-head">
+                        <h2>Sign in</h2>
+                        @if (!WithQr)
+                        {
+                            @Close
+                        }
+                    </div>
+
+                    @if (_problem is not null)
+                    {
+                        <p class="ks-message" role="alert">@_problem</p>
+                        <button type="button" class="ks-btn" @onclick="LoadAsync">Try again</button>
+                    }
+                    else if (_people is null)
+                    {
+                        <p class="ks-message">Loading…</p>
+                    }
+                    else if (_people.Count == 0)
+                    {
+                        <p class="ks-message">Nobody is on shift or clocked in here today.</p>
+                    }
+                    else
+                    {
+                        <div class="ks-names">
+                            @foreach (TerminalChecklistPerson person in _people)
+                            {
+                                <button type="button" class="ks-name" disabled="@(!person.HasPin)" @onclick="@(() => Choose(person))">
+                                    <LyAvatar Name="@person.DisplayName" Size="32" />@person.DisplayName
+                                    @if (!person.HasPin)
+                                    {
+                                        <span class="ks-muted">No PIN set</span>
+                                    }
+                                </button>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+            @if (WithQr)
+            {
+                <section class="ks-phone">
+                    <div class="ks-dialog-head">
+                        <h2>Scan with your phone</h2>
+                        @Close
+                    </div>
+                    <KioskQrCode Page="Page" />
+                </section>
+            }
+        }
+        else
+        {
+            <div class="ks-dialog-head">
+                <button type="button" class="ks-btn ks-btn--bare" disabled="@_checking" @onclick="Back"><LyIcon Name="arrow-left" Size="18" />Back</button>
+                <button type="button" class="ks-btn ks-btn--bare ks-btn--icon" aria-label="Close" @onclick="CloseAsync"><LyIcon Name="x" Size="18" /></button>
+            </div>
+            <div class="ks-person"><LyAvatar Name="@_person.DisplayName" Size="32" />@_person.DisplayName</div>
+            <p class="ks-prompt @(_problem is null ? null : "ks-prompt--error")" role="@(_problem is null ? null : "alert")">@(_problem ?? "Enter your PIN")</p>
+            <div class="ks-dots" role="img" aria-label="@($"{_digits.Length} digits entered")">
+                @for (int i = 0; i < MaxDigits; i++)
+                {
+                    <i class="@(i < _digits.Length ? "ks-dot--full" : i >= MinDigits ? "ks-dot--optional" : null)"></i>
+                }
+            </div>
+            <div class="ks-keys">
+                @foreach (char key in "123456789")
+                {
+                    <button type="button" disabled="@_checking" @onclick="@(() => Add(key))">@key</button>
+                }
+                <button type="button" class="ks-key--small" disabled="@_checking" @onclick="Clear">Clear</button>
+                <button type="button" disabled="@_checking" @onclick="@(() => Add('0'))">0</button>
+                <button type="button" class="ks-key--small" disabled="@_checking" aria-label="Delete last digit" @onclick="DeleteLast"><LyIcon Name="delete" Size="22" /></button>
+            </div>
+            <button type="button" class="ks-btn ks-btn--primary ks-btn--large" disabled="@(_checking || _digits.Length < MinDigits)" @onclick="SignInAsync">Sign in</button>
+        }
+    </div>
+</div>
+
+@code {
+    private const int MinDigits = 4;
+    private const int MaxDigits = 6;
+
+    [Parameter, EditorRequired] public KioskPage Page { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSignedIn { get; set; }
+
+    [Parameter] public bool WithPin { get; set; } = true;
+    [Parameter] public bool WithQr { get; set; }
+
+    private RenderFragment Close => @<button type="button" class="ks-btn ks-btn--bare ks-btn--icon" aria-label="Close" @onclick="CloseAsync"><LyIcon Name="x" Size="18" /></button>;
+
+    private List<TerminalChecklistPerson>? _people;
+    private TerminalChecklistPerson? _person;
+    private string _digits = string.Empty;
+    private string? _problem;
+    private bool _checking;
+    private ElementReference _dialog;
+
+    protected override Task OnInitializedAsync() => WithPin ? LoadAsync() : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await FocusAsync();
+        }
+    }
+
+    // On the dialog itself, so a keyboard or number pad types into it wherever was pressed last.
+    private async Task FocusAsync()
+    {
+        try
+        {
+            await _dialog.FocusAsync();
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task LoadAsync()
+    {
+        _problem = null;
+        _people = null;
+        Result<List<TerminalChecklistPerson>> people = await _signIn.GetPeopleAsync(Page);
+        _people = people.Data;
+        _problem = people.IsSuccess ? null : people.Error ?? "Couldn't load the names.";
+    }
+
+    private async Task Choose(TerminalChecklistPerson person)
+    {
+        _person = person;
+        Clear();
+        await FocusAsync();
+    }
+
+    private async Task Back()
+    {
+        _person = null;
+        Clear();
+        await FocusAsync();
+    }
+
+    private void Add(char digit)
+    {
+        if (_checking)
+        {
+            return;
+        }
+
+        _problem = null;
+
+        if (_digits.Length < MaxDigits)
+        {
+            _digits += digit;
+        }
+    }
+
+    private void DeleteLast() => _digits = _digits.Length > 0 ? _digits[..^1] : _digits;
+
+    private void Clear()
+    {
+        _digits = string.Empty;
+        _problem = null;
+    }
+
+    private async Task SignInAsync()
+    {
+        if (_checking || _person is null || _digits.Length < MinDigits)
+        {
+            return;
+        }
+
+        _checking = true;
+
+        try
+        {
+            string pin = _digits;
+            _digits = string.Empty;
+            Result<KioskSession> result = await _signIn.SignInWithPinAsync(Page, _person.UserId, pin);
+
+            if (result.IsSuccess)
+            {
+                await OnSignedIn.InvokeAsync();
+            }
+            else
+            {
+                _problem = result.Error ?? "Couldn't sign you in. Try again.";
+
+                // The Sign in button that was pressed is disabled now, which drops the keyboard with it.
+                await FocusAsync();
+            }
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await CloseAsync();
+        }
+        else if (_person is null || _checking)
+        {
+            return;
+        }
+        else if (e.Key.Length == 1 && char.IsAsciiDigit(e.Key[0]))
+        {
+            Add(e.Key[0]);
+        }
+        else if (e.Key == "Backspace")
+        {
+            DeleteLast();
+        }
+        else if (e.Key == "Enter")
+        {
+            await SignInAsync();
+        }
+    }
+}

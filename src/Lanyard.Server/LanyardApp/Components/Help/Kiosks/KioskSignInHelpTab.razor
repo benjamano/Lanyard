@@ -1,0 +1,101 @@
+<HelpTab>
+    <FluentText>
+        A kiosk can ask staff to sign in before it shows its show, or some of the widgets in it. It's off until you turn it on for a kiosk, and
+        signing in on a kiosk never signs anyone in to Lanyard itself.
+    </FluentText>
+
+    <HelpSection Title="Turning it on">
+        <ol>
+            <li>Open the kiosk's <strong>Settings</strong> and go to <strong>Sign-in</strong>. It needs a
+                <strong>Location</strong> and a screen with a show first. It's in the new look only.</li>
+            <li>Turn on <strong>Staff sign in on this kiosk</strong>.</li>
+            <li>Choose <strong>Name and PIN</strong>, <strong>QR code</strong> or both. Use <strong>QR code</strong> on its
+                own where customers can reach the screen, so staff names aren't listed on it.</li>
+            <li>Under <strong>Screens</strong>, set <strong>Before sign-in</strong> to <strong>Hide everything</strong>
+                or <strong>Show chosen widgets</strong> on each screen that should ask. Leave it on <strong>No sign-in on this screen</strong> for a screen
+                customers watch.</li>
+            <li>Set <strong>Touchscreen or mouse</strong> to <strong>No</strong> on a screen that has neither. It then shows
+                its QR code all the time.</li>
+            <li>Choose <strong>Sign out when not used for</strong>, from 1 to 30 minutes, and
+                <strong>Save changes</strong>. The kiosk changes straight away.</li>
+        </ol>
+        <FluentText>
+            The kiosk needs version 1.0.56 or later.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Showing some widgets before sign-in">
+        <ol>
+            <li>Open the dashboard in <a href="/manage/dashboards">Dashboards</a> and select a widget.</li>
+            <li>Under <strong>On kiosks with sign-in</strong>, choose <strong>Always</strong> or
+                <strong>Signed out</strong>. A widget left on <strong>Signed in</strong> stays hidden until somebody signs in.</li>
+            <li>Before sign-in a widget is only to look at, and pressing it opens <strong>Sign in</strong>. If anybody may use
+                it, such as a button that plays a briefing on another screen, turn on <strong>Can be used before sign-in</strong>.</li>
+            <li>Save the dashboard, and set the kiosk's screen to <strong>Show chosen widgets</strong>.</li>
+        </ol>
+        <FluentText>
+            A show's pictures, videos and text play as usual before sign-in, but live cameras don't. Children's names and
+            staff announcements only show while somebody is signed in.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Signing in with your PIN">
+        <ol>
+            <li>Press <strong>Sign in</strong> on the kiosk and choose your name. The list is everyone with a shift there
+                today, anyone clocked in there now, and the location's managers.</li>
+            <li>Type your clock-in PIN and press <strong>Sign in</strong>. A keyboard or number pad works too. Someone
+                marked <strong>No PIN set</strong> sets one on their <a href="/account/manage">account page</a>.</li>
+            <li>The screen's show appears under a bar with your name. Press <strong>Sign out</strong> when you've
+                finished.</li>
+        </ol>
+        <FluentText>
+            Signing in on a kiosk doesn't clock you in or out. Too many wrong PINs lock your PIN for a while, on the
+            kiosk and the clock-in tablet together, and too many on one screen lock that screen.
+            While your PIN is locked you can still clock in and out by scanning the tablet's QR code with your phone.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Signing in with your phone">
+        <ol>
+            <li>Press <strong>Sign in</strong> on the kiosk, if it has the button, and scan the QR code with your phone's
+                camera. The code changes every 30 seconds and works once.</li>
+            <li>Sign in to Lanyard on your phone if it asks.</li>
+            <li>Check it names the right kiosk and press <strong>Sign in</strong>. Your phone can sign you out again too.</li>
+        </ol>
+        <FluentText>
+            On a screen with no touchscreen or mouse you're signed in for the time an Admin chose. Press
+            <strong>Stay signed in</strong> on your phone to start it again.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="When it signs you out">
+        <ul>
+            <li>When the screen hasn't been used for the time you chose. For the last 10 seconds it counts down; press
+                <strong>Stay signed in</strong>, or touch the screen, to carry on.</li>
+            <li>When somebody else signs in there, or you sign in on another kiosk.</li>
+            <li>When you clock out, or after 12 hours.</li>
+            <li>When the kiosk or Lanyard restarts, or an Admin turns sign-in off.</li>
+            <li>When it can't reach Lanyard. The screen is covered with <strong>Can't reach Lanyard</strong> after a few
+                seconds. If the connection comes back quickly you're still signed in; otherwise sign in again.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="Seeing who signed in">
+        <FluentText>
+            The kiosk's <strong>Sign-in</strong> settings list who is <strong>Signed in</strong> now, with a
+            <strong>Sign out</strong> button, and <strong>Recent</strong>: who signed in and out, and what they did there, such
+            as pausing the music or changing the notes. What was typed isn't kept. Something done with a widget that anybody can use shows as
+            <strong>Nobody signed in</strong>. Only Admins can see this, and it's deleted after 90 days.
+        </FluentText>
+        <FluentText>
+            A checklist task ticked on a kiosk while somebody is signed in is recorded with their name.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Shows on a screen that asks">
+        <ul>
+            <li>A button or automation can't play a different show on it. Choose another screen for that.</li>
+            <li><strong>Keep screens playing</strong> leaves it out, so nothing from it is shown without the server.</li>
+        </ul>
+    </HelpSection>
+</HelpTab>

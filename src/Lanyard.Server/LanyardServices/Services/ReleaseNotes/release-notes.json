@@ -1717,7 +1717,13 @@
       "Fixed: the dashboard clock could be an hour behind in summer. It now always shows the time at the venue.",
       "Announcements have a Show on customer screens switch, off to start with. A kiosk's Announcements widget shows the ones with it on, for the location chosen in the widget's settings.",
       "What's on today has a Staff-only screen: show names switch for kiosk screens customers can't see. It adds the child's first name, never their surname, age or who booked, and is off to start with.",
-      "Fixed: after a restart, a kiosk's dashboard could refuse music, soundboard, note and checklist buttons, and leave out live capture from another kiosk, until it was restarted again. This needs kiosk client 1.0.56 or later, and so do names and allergies on kiosk screens."
+      "Fixed: after a restart, a kiosk's dashboard could refuse music, soundboard, note and checklist buttons, and leave out live capture from another kiosk, until it was restarted again. This needs kiosk client 1.0.56 or later, and so do names and allergies on kiosk screens.",
+      "A kiosk can ask staff to sign in before it shows anything: they choose their name and type their clock-in PIN. It signs them out when it isn't used for a while. Turn it on under Sign-in in the kiosk's settings; it's off to start with, and other kiosks don't change. This needs kiosk client 1.0.56 or later.",
+      "Staff can also sign in on a kiosk by scanning a QR code with their phone. Turn on QR code for screens customers can reach, so no names are listed there, and for screens with no touchscreen or mouse.",
+      "A kiosk screen staff sign in on can show some widgets before that. Set the screen to Show chosen widgets, then choose which under On kiosks with sign-in in the dashboard's designer. They are only to look at unless you turn on Can be used before sign-in.",
+      "On a kiosk screen with sign-in, children's names and staff announcements only show while somebody is signed in.",
+      "A kiosk's Sign-in settings show who is signed in now, with a Sign out button, and who did what there in the last 90 days. A checklist task ticked on the kiosk is recorded with the name of whoever is signed in.",
+      "AI agents can turn kiosk sign-in on and off, choose the ways to sign in and which screens ask for it, and which widgets show before that."
     ]
   }
 ]

@@ -78,7 +78,7 @@
             string inputId = $"item-{current.ItemId:N}";
             string statusId = $"status-{current.ItemId:N}";
             bool ticked = current.Tick is not null;
-            bool canUndo = ticked && Interactive && IsToday && (current.Tick!.UserId == CurrentUserId || CanUndoAnyone);
+            bool canUndo = ticked && Interactive && IsToday && (current.Tick!.UserId == CurrentUserId || CanUndoAnyone || (CanUndoKioskTicks && current.Tick.Method == ChecklistCompletionMethod.Kiosk));
             bool canTick = !ticked && Interactive && Run.CanTick && !busy.Contains(current.ItemId);
 
             <li class="run-item @(ticked ? "is-ticked" : "")">
@@ -205,6 +205,10 @@
     [Parameter]
     public EventCallback<ChecklistTickView> OnUndo { get; set; }
 
+    /// <summary>Ticks made on a kiosk can be taken back, whoever was signed in there.</summary>
+    [Parameter]
+    public bool CanUndoKioskTicks { get; set; }
+
     // Where a ticked reading links to its task's readings history; null hides the link (staff,
     // terminal and kiosk screens).
     [Parameter]
@@ -281,7 +285,7 @@
         string where = tick.Method == ChecklistCompletionMethod.Terminal ? " on the terminal" : string.Empty;
         string reading = tick.Reading is decimal value ? $": {value.ToString("0.##", RotaFormat.Uk)}{(string.IsNullOrEmpty(item.Unit) ? "" : " " + item.Unit)}" : string.Empty;
 
-        return tick.Method == ChecklistCompletionMethod.Kiosk
+        return tick is { Method: ChecklistCompletionMethod.Kiosk, UserId: null }
             ? $"Ticked on {tick.Name} at {when}{reading}"
             : $"Ticked by {tick.Name} at {when}{where}{reading}";
     }
