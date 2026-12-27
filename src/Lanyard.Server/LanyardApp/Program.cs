@@ -259,6 +259,9 @@ builder.Services.AddHostedService<AllergyRetentionHostedService>();
 builder.Services.AddScoped<IWhatsOnSource, PartyWhatsOnSource>();
 builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
 builder.Services.AddScoped<IKioskPlaceService, KioskPlaceService>();
+builder.Services.AddSingleton<IKioskSessionService, KioskSessionService>();
+builder.Services.AddSingleton<IKioskPinThrottle, KioskPinThrottle>();
+builder.Services.AddScoped<IKioskSignInService, KioskSignInService>();
 builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
 builder.Services.AddScoped<Lanyard.Application.Services.LaserGames.ILaserGameShareService, Lanyard.Application.Services.LaserGames.LaserGameShareService>();
 builder.Services.AddScoped<IHomeDayService, HomeDayService>();
@@ -420,6 +423,8 @@ builder.Services.Configure<AutomationExecutionLogOptions>(builder.Configuration.
 builder.Services.AddHostedService<AutomationExecutionRetentionHostedService>();
 builder.Services.Configure<KioskSelfTestOptions>(builder.Configuration.GetSection(KioskSelfTestOptions.SectionName));
 builder.Services.AddHostedService<KioskSelfTestRetentionHostedService>();
+builder.Services.Configure<KioskSignInOptions>(builder.Configuration.GetSection(KioskSignInOptions.SectionName));
+builder.Services.AddHostedService<KioskSessionHostedService>();
 builder.Services.AddHostedService<IdleTriggerHostedService>();
 builder.Services.AddHostedService<ScheduledTriggerHostedService>();
 builder.Services.AddHostedService<PartyTriggerHostedService>();

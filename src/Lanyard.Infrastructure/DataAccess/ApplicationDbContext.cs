@@ -70,6 +70,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<ClientEnrolmentRequest> ClientEnrolmentRequests { get; set; }
         public DbSet<ClientSelfTestRun> ClientSelfTestRuns { get; set; }
         public DbSet<ClientSelfTestCheck> ClientSelfTestChecks { get; set; }
+        public DbSet<KioskSignIn> KioskSignIns { get; set; }
         public DbSet<ProjectionProgram> ProjectionPrograms { get; set; }
         public DbSet<ProjectionProgramStep> ProjectionProgramSteps { get; set; }
         public DbSet<ClientAvailableScreen> ClientAvailableScreens { get; set; }
@@ -279,6 +280,34 @@ namespace Lanyard.Infrastructure.DataAccess
                     .WithOne(x => x.Run)
                     .HasForeignKey(x => x.RunId)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // Existing kiosks and screens get the same defaults as new ones, all of them "no sign-in".
+            modelBuilder.Entity<Client>().Property(x => x.SignInWithPin).HasDefaultValue(true).HasSentinel(true);
+            modelBuilder.Entity<Client>().Property(x => x.SignInIdleMinutes).HasDefaultValue(2).HasSentinel(2);
+            modelBuilder.Entity<ClientProjectionSettings>().Property(x => x.HasInput).HasDefaultValue(true).HasSentinel(true);
+
+            modelBuilder.Entity<KioskSignIn>(entity =>
+            {
+                entity.HasOne(x => x.Client)
+                    .WithMany()
+                    .HasForeignKey(x => x.ClientId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(x => x.User)
+                    .WithMany()
+                    .HasForeignKey(x => x.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                // One person at a time on a screen, whatever two sign-ins at once do.
+                entity.HasIndex(x => new { x.ClientId, x.DisplayIndex })
+                    .IsUnique()
+                    .HasFilter("\"EndedAtUtc\" IS NULL");
+
+                entity.HasIndex(x => new { x.ClientId, x.StartedAtUtc });
+
+                // The retention sweep deletes by age across every kiosk.
+                entity.HasIndex(x => x.StartedAtUtc);
             });
 
             modelBuilder.Entity<OperationsAlert>(entity =>

@@ -692,70 +692,9 @@ public class ChecklistRunService(
                 return Result<List<TerminalChecklistPerson>>.Fail(session.Error ?? "This device has been unpaired.");
             }
 
-            int locationId = session.Data.LocationId;
-            DateOnly today = RotaTime.Today(Now);
-            DateTime start = RotaTime.StartOfDayUtc(today);
-            DateTime end = RotaTime.StartOfDayUtc(today.AddDays(1));
-
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            // The same people ChecklistRunStore.ViewerAsync counts as on the rota - a published shift
-            // here starting today, or clocked in here now - plus the location's Managers. Unlike the
-            // clock-in roster, nobody drops off once their clock-in window has passed.
-            List<string> onRota = await ctx.Shifts
-                .AsNoTracking()
-                .TagWith("Staff with a published shift at the location in the day window, for the terminal people list")
-                .TagWithCallSite()
-                .Where(x => x.IsActive && x.PublishedDateUtc != null && x.UserId != null && x.LocationId == locationId
-                    && x.StartUtc >= start && x.StartUtc < end)
-                .Select(x => x.UserId!)
-                .ToListAsync();
-
-            List<string> clockedIn = await ctx.TimeEntries
-                .AsNoTracking()
-                .TagWith("Staff currently clocked in at the location, for the terminal people list")
-                .TagWithCallSite()
-                .Where(x => x.IsActive && x.LocationId == locationId && x.ClockOutUtc == null)
-                .Select(x => x.UserId)
-                .ToListAsync();
-
-            List<string> managers = await SchedulingRecipients.ManagersOfLocationAsync(ctx, locationId);
-
-            List<string> candidates = [.. onRota.Concat(clockedIn).Concat(managers)
-                .Where(x => x != ApplicationDbContext.SystemDeletedUserPlaceholderId)
-                .Distinct()];
-
-            // Only the location's own people: the PIN check (VerifyTerminalPinAsync) and clocking in
-            // both need membership, so anyone else listed here could never get past their PIN.
-            List<string> userIds = await ctx.UserLocationMemberships
-                .AsNoTracking()
-                .TagWith("Candidates who are members of the location, for the terminal people list")
-                .TagWithCallSite()
-                .Where(x => x.LocationId == locationId && candidates.Contains(x.UserId))
-                .Select(x => x.UserId)
-                .Distinct()
-                .ToListAsync();
-
-            DateTimeOffset nowOffset = new(Now, TimeSpan.Zero);
-
-            List<UserProfile> users = await ctx.Users
-                .AsNoTracking()
-                .TagWith("Candidate accounts that are not locked out, for the terminal people list")
-                .TagWithCallSite()
-                .Where(x => userIds.Contains(x.Id) && (x.LockoutEnd == null || x.LockoutEnd < nowOffset))
-                .ToListAsync();
-
-            HashSet<string> withPin = [.. await ctx.UserClockInPins
-                .AsNoTracking()
-                .TagWith("Which of the candidates have a clock-in PIN set, for the terminal people list")
-                .TagWithCallSite()
-                .Where(x => userIds.Contains(x.UserId))
-                .Select(x => x.UserId)
-                .ToListAsync()];
-
-            return Result<List<TerminalChecklistPerson>>.Ok([.. users
-                .Select(x => new TerminalChecklistPerson(x.Id, RotaNames.Public(x), withPin.Contains(x.Id)))
-                .OrderBy(x => x.DisplayName)]);
+            return Result<List<TerminalChecklistPerson>>.Ok(await PeopleAtLocation.TodayAsync(ctx, session.Data.LocationId, Now));
         }
         catch (Exception ex)
         {

@@ -86,6 +86,16 @@ public class Client : ICompanyOwned
     // per-kiosk credentials shipped. Only SignalRControlHub.OnConnectedAsync writes it.
     public ClientAuthMethod? LastAuthMethod { get; set; }
 
+    // Staff signing in on this kiosk's screens. Off until an Admin switches it on; which screens ask
+    // for it is ClientProjectionSettings.SignInMode. A stale Client written back by
+    // UpdateClientAsync can't undo these.
+    public bool SignInEnabled { get; set; }
+    public bool SignInWithPin { get; set; } = true;
+    public bool SignInWithQr { get; set; }
+
+    // Signed out after this long without a touch, mouse move or key press.
+    public int SignInIdleMinutes { get; set; } = 2;
+
     public List<ClientCredential> Credentials { get; set; } = [];
 }
 
@@ -317,6 +327,13 @@ public class ClientProjectionSettings
     public int? Height { get; set; }
 
     public bool IsActive { get; set; }
+
+    // What this screen shows with nobody signed in. Off (no sign-in) unless an Admin chooses otherwise.
+    public KioskSignInMode SignInMode { get; set; } = KioskSignInMode.Off;
+
+    // Whether somebody standing at the screen can press things on it. Without a touchscreen or
+    // mouse there is no typing a PIN and no seeing whether the screen is in use.
+    public bool HasInput { get; set; } = true;
 
     // The display's channel: ProjectionProgramId is the show it plays when no slot covers the time.
     public virtual List<ClientProjectionScheduleSlot> ScheduleSlots { get; set; } = [];

@@ -178,6 +178,12 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             // And the party room, owned by SetClientPartyRoomAsync.
             entry.Property(x => x.PartyRoom).IsModified = false;
 
+            // And who may sign in on its screens, which a page holding an older copy must not undo.
+            entry.Property(x => x.SignInEnabled).IsModified = false;
+            entry.Property(x => x.SignInWithPin).IsModified = false;
+            entry.Property(x => x.SignInWithQr).IsModified = false;
+            entry.Property(x => x.SignInIdleMinutes).IsModified = false;
+
             // And the equaliser, owned by SetClientEqualiserAsync: the Music page changes it live
             // while a settings dialog may be holding an older copy of the client.
             entry.Property(x => x.EqBassDb).IsModified = false;
