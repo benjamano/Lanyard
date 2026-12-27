@@ -180,6 +180,9 @@ body[data-theme="dark"] .ks-idle .ks-btn { background: rgba(0, 0, 0, 0.09); }
 }
 
 .ks-cover::backdrop { background: #000; }
+
+/* The cover says it. Lanyard's own box opens later, so it would sit on top. It stays for what needs a button. */
+#components-reconnect-modal:is(.components-reconnect-show, .components-reconnect-retrying) { display: none; }
 .ks-lost { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 8px; font-size: 16px; }
 .ks-lost b { font-size: 20px; font-weight: 600; }
 
