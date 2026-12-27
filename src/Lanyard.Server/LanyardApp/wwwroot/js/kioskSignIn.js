@@ -6,6 +6,8 @@
 const SeenEveryMs = 2000;
 const GiveUpOnAnswerMs = 4000;   // an unanswered call may have gone down with the connection
 const CoverAfterMs = 7000;       // since the last answer, so about five seconds of no connection
+const LostAfterMs = 30000;        // no answer for this long, and the page's own connection may never come back
+const TryServerEveryMs = 10000;
 const WarnMs = 10000;
 const NamesUpForMs = 30000;
 const CodeUpForMs = 90000;        // long enough to find a phone, as scanning never touches the screen
@@ -35,6 +37,8 @@ export function start(root, page) {
     let timeUpAsked = 0;
     let pointer = '';
     let warningUntil = 0;
+    let triedServer = 0;
+    let serverAnswered = 0;
 
     // Blazor's calls throw straight away when it knows it's disconnected, and may never answer when it doesn't.
     async function call(method) {
@@ -81,6 +85,22 @@ export function start(root, page) {
         if (done && cover.open) cover.close();
     }
 
+    // Blazor reconnects by itself, but not when its side of the page has failed on the server: then the
+    // cover would stay up for good. The server answering twice in a row while the page can't is a sign of that.
+    async function reloadIfLost(now) {
+        triedServer = now;
+        const unanswered = lastAnswer;
+        let ok = false;
+        try {
+            ok = (await fetch(location.href, { cache: 'no-store', signal: AbortSignal.timeout(TryServerEveryMs / 2) })).ok;
+        } catch {
+            // Still no network.
+        }
+
+        serverAnswered = ok && lastAnswer === unanswered ? serverAnswered + 1 : 0;
+        if (serverAnswered >= 2 && stopRunning) location.reload();
+    }
+
     async function timeUp(now) {
         timeUpAsked = now;
         root.setAttribute('data-over', '');
@@ -107,6 +127,8 @@ export function start(root, page) {
 
         if (now - askedAt >= (waiting ? GiveUpOnAnswerMs : SeenEveryMs)) askSeen(now);
         if (now - lastAnswer > CoverAfterMs && !cover.open) cover.showModal();
+        if (now - lastAnswer <= LostAfterMs) serverAnswered = 0;
+        else if (now - triedServer >= TryServerEveryMs) reloadIfLost(now);
 
         const signedIn = root.querySelector('.ks-in');
         const number = signedIn?.dataset.session ?? null;
