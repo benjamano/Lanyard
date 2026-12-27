@@ -1722,6 +1722,7 @@
       "Staff can also sign in on a kiosk by scanning a QR code with their phone. Turn on QR code for screens customers can reach, so no names are listed there, and for screens with no touchscreen or mouse.",
       "A kiosk screen staff sign in on can show some widgets before that. Set the screen to Show chosen widgets, then choose which under On kiosks with sign-in in the dashboard's designer. They are only to look at unless you turn on Can be used before sign-in.",
       "On a kiosk screen with sign-in, children's names and staff announcements only show while somebody is signed in.",
+      "A kiosk's Sign-in settings show who is signed in now, with a Sign out button, and who did what there in the last 90 days. A checklist task ticked on the kiosk is recorded with the name of whoever is signed in.",
       "AI agents can turn kiosk sign-in on and off, choose the ways to sign in and which screens ask for it, and which widgets show before that."
     ]
   }

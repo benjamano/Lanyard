@@ -49,19 +49,19 @@
                     <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowPrevious())"
                                   Appearance="@ButtonAppearance.Transparent"
                                   Tooltip="Previous scene"
-                                  OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToPreviousStep(clientId, DisplayIndex)))" />
+                                  OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToPreviousStep(clientId, DisplayIndex), "Went back a scene"))" />
 
                     <FluentButton IconStart="@(_run.IsPaused ? new Icons.Regular.Size20.Play() : new Icons.Regular.Size20.Pause())"
                                   Appearance="@ButtonAppearance.Primary"
                                   Tooltip="@(_run.IsPaused ? "Resume" : "Pause")"
                                   OnClick="@(() => HandleAuthorized(() => _run.IsPaused
                                                 ? ProgramRunner.Resume(clientId, DisplayIndex)
-                                                : ProgramRunner.Pause(clientId, DisplayIndex)))" />
+                                                : ProgramRunner.Pause(clientId, DisplayIndex), _run.IsPaused ? "Resumed the show" : "Paused the show"))" />
 
                     <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowNext())"
                                   Appearance="@ButtonAppearance.Transparent"
                                   Tooltip="Next scene"
-                                  OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToNextStep(clientId, DisplayIndex)))" />
+                                  OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToNextStep(clientId, DisplayIndex), "Skipped a scene"))" />
 
                     <FluentButton IconStart="@(new Icons.Filled.Size20.Stop())"
                                   Appearance="@ButtonAppearance.Transparent"
@@ -140,7 +140,7 @@
 
     // The controls are only rendered when _canControlProjection is true, but this re-checks
     // before every call as defense in depth rather than trusting the markup alone.
-    private async Task HandleAuthorized(Func<Result<bool>> action)
+    private async Task HandleAuthorized(Func<Result<bool>> action, string what)
     {
         if (!_canControlProjection)
         {
@@ -154,7 +154,13 @@
             return;
         }
 
-        Handle(action());
+        Result<bool> result = action();
+        Handle(result);
+
+        if (result.IsSuccess)
+        {
+            await Access.DidAsync(what);
+        }
     }
 
     private void Handle(Result<bool> result)
@@ -203,6 +209,7 @@
             return;
         }
 
+        await Access.DidAsync("Stopped the show");
         Reload();
 
         await InvokeAsync(StateHasChanged);

@@ -95,7 +95,10 @@
         if (!result.IsSuccess)
         {
             _toastService.ShowWarning(result.Error ?? "Couldn't change the volume.");
+            return;
         }
+
+        await Access.DidAsync("Changed the volume", merge: true);
     }
 
     private async Task ToggleMuteAsync()

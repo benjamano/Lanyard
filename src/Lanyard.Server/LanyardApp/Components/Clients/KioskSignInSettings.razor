@@ -72,7 +72,16 @@
                     }
                 </div>
             }
+            @if (View.Screens.Any(x => ModeOf(x) == KioskSignInMode.ChosenWidgets))
+            {
+                <div class="kiosk-sign-in-choose"><LyButton Href="/manage/dashboards" Icon="layout-dashboard">Choose widgets</LyButton></div>
+            }
         </LyCard>
+    }
+
+    @if (HasSignIn)
+    {
+        <KioskSignInRecord ClientId="ClientId" ManyScreens="@(View.Screens.Count(x => ModeOf(x) != KioskSignInMode.Off) > 1)" />
     }
 </div>
 
@@ -80,6 +89,11 @@
     private static readonly KioskSignInMode[] Modes = [KioskSignInMode.Off, KioskSignInMode.HideEverything, KioskSignInMode.ChosenWidgets];
 
     private static readonly bool[] YesNo = [true, false];
+
+    [Parameter, EditorRequired] public Guid ClientId { get; set; }
+
+    /// <summary>Sign-in is on as saved, so there can be somebody signed in.</summary>
+    [Parameter] public bool HasSignIn { get; set; }
 
     [Parameter, EditorRequired] public KioskSettingsView View { get; set; } = default!;
     [Parameter, EditorRequired] public KioskSettingsValues Values { get; set; } = default!;

@@ -160,7 +160,7 @@ public class ChecklistRunService(
     // A kiosk tick (userId null, kioskId set) has nobody to check the rota or position rule against:
     // the caller has already checked the kiosk and that a Checklist card lets it tick.
     private async Task<Result<bool>> TickAsync(ApplicationDbContext ctx, ChecklistRunItem item, string? userId, bool isManagerAtLocation,
-        ChecklistCompletionMethod method, Guid? terminalId, string? note, decimal? reading, DateTime now, Guid? kioskId = null)
+        ChecklistCompletionMethod method, Guid? terminalId, string? note, decimal? reading, DateTime now, Guid? kioskId = null, string? kioskUserId = null)
     {
         ChecklistRun run = item.Run!;
 
@@ -201,7 +201,8 @@ public class ChecklistRunService(
         ChecklistCompletion completion = new()
         {
             RunItemId = item.Id,
-            UserId = userId,
+            // The card is what lets anybody tick on a kiosk, so who is signed in there is only for the record.
+            UserId = userId ?? kioskUserId,
             ClientId = kioskId,
             CompletedUtc = now,
             Method = method,
@@ -221,7 +222,7 @@ public class ChecklistRunService(
             return Result<bool>.Fail(conflict);
         }
 
-        _logger.LogInformation("Checklist task {RunItemId} ticked by {UserId} ({Method})", item.Id, userId, method);
+        _logger.LogInformation("Checklist task {RunItemId} ticked by {UserId} ({Method})", item.Id, completion.UserId, method);
 
         if (completion.Reading is decimal saved
             && await ReadingAlertAsync(ctx, item, completion, saved) is { IsSuccess: false } alert)
@@ -889,7 +890,7 @@ public class ChecklistRunService(
         }
     }
 
-    public async Task<Result<bool>> CompleteOnKioskAsync(Guid clientId, string? viewerToken, Guid widgetId, Guid runItemId, string? note, decimal? reading)
+    public async Task<Result<bool>> CompleteOnKioskAsync(Guid clientId, string? viewerToken, Guid widgetId, Guid runItemId, string? note, decimal? reading, string? signedInUserId = null)
     {
         try
         {
@@ -917,7 +918,7 @@ public class ChecklistRunService(
                 return Result<bool>.Fail(refused);
             }
 
-            return await TickAsync(ctx, item, null, false, ChecklistCompletionMethod.Kiosk, null, note, reading, now, clientId);
+            return await TickAsync(ctx, item, null, false, ChecklistCompletionMethod.Kiosk, null, note, reading, now, clientId, signedInUserId);
         }
         catch (Exception ex)
         {
@@ -963,7 +964,7 @@ public class ChecklistRunService(
         }
     }
 
-    public async Task<Result<bool>> UndoOnKioskAsync(Guid clientId, string? viewerToken, Guid widgetId, Guid completionId)
+    public async Task<Result<bool>> UndoOnKioskAsync(Guid clientId, string? viewerToken, Guid widgetId, Guid completionId, string? signedInUserId = null)
     {
         try
         {
@@ -1010,6 +1011,7 @@ public class ChecklistRunService(
 
             completion.IsActive = false;
             completion.UndoneUtc = now;
+            completion.UndoneByUserId = signedInUserId;
 
             await ctx.SaveChangesAsync();
 

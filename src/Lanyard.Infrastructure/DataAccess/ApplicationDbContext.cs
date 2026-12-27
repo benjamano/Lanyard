@@ -71,6 +71,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<ClientSelfTestRun> ClientSelfTestRuns { get; set; }
         public DbSet<ClientSelfTestCheck> ClientSelfTestChecks { get; set; }
         public DbSet<KioskSignIn> KioskSignIns { get; set; }
+        public DbSet<KioskActivity> KioskActivities { get; set; }
         public DbSet<ProjectionProgram> ProjectionPrograms { get; set; }
         public DbSet<ProjectionProgramStep> ProjectionProgramSteps { get; set; }
         public DbSet<ClientAvailableScreen> ClientAvailableScreens { get; set; }
@@ -308,6 +309,15 @@ namespace Lanyard.Infrastructure.DataAccess
 
                 // The retention sweep deletes by age across every kiosk.
                 entity.HasIndex(x => x.StartedAtUtc);
+            });
+
+            modelBuilder.Entity<KioskActivity>(entity =>
+            {
+                entity.Property(x => x.What).HasMaxLength(KioskActivity.WhatMaxLength);
+                entity.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.KioskSignIn).WithMany().HasForeignKey(x => x.KioskSignInId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(x => new { x.ClientId, x.AtUtc });
+                entity.HasIndex(x => x.AtUtc);
             });
 
             modelBuilder.Entity<OperationsAlert>(entity =>

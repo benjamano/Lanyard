@@ -1,0 +1,162 @@
+@using Lanyard.Infrastructure.DTO.Clients
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@implements IDisposable
+
+@inject IKioskSignInLogService _log
+@inject IKioskSessionService _sessions
+
+@* Who is signed in on a kiosk now, and what was done there lately. *@
+@if (_error is not null)
+{
+    <LyAlert Tone="LyTone.Danger">@_error</LyAlert>
+}
+else if (_view is KioskSignInLog view)
+{
+    @if (view.SignedIn.Count > 0)
+    {
+        <LyCard Title="Signed in">
+            @foreach (KioskSession session in view.SignedIn)
+            {
+                <div class="record" @key="session.SignInId">
+                    <LyAvatar Name="@session.DisplayName" Size="32" />
+                    <div>
+                        <b>@session.DisplayName</b>
+                        <small>Screen @(session.Screen.DisplayIndex + 1), @(session.Method == KioskSignInMethod.Qr ? "QR code" : "PIN"), since @When(session.StartedAtUtc)</small>
+                    </div>
+                    <LyButton Size="LySize.Small" Icon="log-out" Disabled="@_signingOut" OnClick="@(() => SignOutAsync(session))">Sign out</LyButton>
+                </div>
+            }
+        </LyCard>
+    }
+
+    <LyCard Title="Recent">
+        @if (view.Recent.Count == 0)
+        {
+            <span class="none">Nobody has signed in on this kiosk yet.</span>
+        }
+        @foreach (KioskLogEntry entry in view.Recent)
+        {
+            <div class="record">
+                @if (entry.Name is string name)
+                {
+                    <LyAvatar Name="@name" Size="32" />
+                }
+                else
+                {
+                    <span class="nobody"><LyIcon Name="user" Size="16" /></span>
+                }
+                <div>
+                    <b>@(entry.Name ?? "Nobody signed in")</b>
+                    <small>@entry.What@(ManyScreens ? $", screen {entry.DisplayIndex + 1}" : null)</small>
+                </div>
+                <time class="ly-num">@When(entry.AtUtc)</time>
+            </div>
+        }
+        @if (view.HasMore && _take < KioskSignInLogService.MaxTake)
+        {
+            <div class="more"><LyButton Size="LySize.Small" OnClick="MoreAsync">Show more</LyButton></div>
+        }
+    </LyCard>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid ClientId { get; set; }
+    [Parameter] public bool ManyScreens { get; set; }
+
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(20);
+
+    private const int FirstTake = 10;
+    private const int MoreEachTime = 50;
+
+    private readonly CancellationTokenSource _closed = new();
+    private KioskSignInLog? _view;
+    private string? _error;
+    private int _take = FirstTake;
+    private bool _signingOut;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sessions.OnChanged += OnSessionChanged;
+        await LoadAsync();
+        _ = RefreshLoopAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Result<KioskSignInLog> result = await _log.GetAsync(ClientId, _take);
+
+        // What is already there stays when one refresh fails.
+        _error = result.IsSuccess || _view is not null ? null : result.Error;
+        _view = result.Data ?? _view;
+    }
+
+    private async Task RefreshLoopAsync()
+    {
+        using PeriodicTimer timer = new(RefreshEvery);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_closed.Token))
+            {
+                await RefreshAsync();
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page closed.
+        }
+    }
+
+    private Task RefreshAsync() => InvokeAsync(async () =>
+    {
+        if (!_closed.IsCancellationRequested)
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }
+    });
+
+    private void OnSessionChanged(KioskScreenKey screen)
+    {
+        if (screen.ClientId == ClientId)
+        {
+            _ = RefreshAsync();
+        }
+    }
+
+    private Task MoreAsync()
+    {
+        _take = Math.Min(_take + MoreEachTime, KioskSignInLogService.MaxTake);
+
+        return LoadAsync();
+    }
+
+    private async Task SignOutAsync(KioskSession session)
+    {
+        _signingOut = true;
+        Result<bool> result = await _log.SignOutAsync(ClientId, session.SignInId);
+        _signingOut = false;
+
+        if (!result.IsSuccess)
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't sign them out. Try again.");
+        }
+
+        await LoadAsync();
+    }
+
+    private static string When(DateTime utc)
+    {
+        DateTime local = RotaTime.ToVenueLocal(utc);
+
+        return local.ToString(DateOnly.FromDateTime(local) == RotaTime.Today(DateTime.UtcNow) ? "HH:mm" : "ddd d MMM, HH:mm", RotaFormat.Uk);
+    }
+
+    public void Dispose()
+    {
+        _sessions.OnChanged -= OnSessionChanged;
+        _closed.Cancel();
+        _closed.Dispose();
+    }
+}

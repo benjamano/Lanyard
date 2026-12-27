@@ -50,6 +50,12 @@ public record KioskHealthInfo(
     double? DiskFreeGb, bool? DmxOpen, bool? AudioDevicePresent, bool? LaserCaptureRunning, int? ScreensPlaying,
     bool? OfflineReady, int? OfflineVideosMissing, string? LastWentOffline, string? LastCameBack);
 
+public record KioskPersonSignedIn(Guid SignInId, int Display, string Name, string With, string Since);
+
+public record KioskActivityEntry(string At, int Display, [property: Description("Empty when nobody was signed in.")] string? Name, string What);
+
+public record KioskPeople(IReadOnlyList<KioskPersonSignedIn> SignedIn, IReadOnlyList<KioskActivityEntry> Recent, bool HasMore);
+
 public record KioskSignInEntry(string Source, string Created, string? LastUsed, bool Active, string? Retired, string? Reason);
 
 public record KioskDetails(KioskSettingsInfo Settings, bool Connected, KioskHealthInfo? Health, IReadOnlyList<KioskSignInEntry> SignInHistory, IReadOnlyList<string> Cameras);

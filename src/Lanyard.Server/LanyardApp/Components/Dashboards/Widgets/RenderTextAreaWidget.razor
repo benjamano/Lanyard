@@ -99,6 +99,9 @@
     // timer below saves whatever has changed (and again when focus leaves the box).
     private bool KioskAutoSaving => CanEditOnKiosk && Widget.KioskAutoSave;
 
+    // Never what was typed.
+    private string Changed => $"Changed {(string.IsNullOrWhiteSpace(Widget.Title) ? "the notes" : Widget.Title)}";
+
     private string? _lastKioskSaved;
     private string? _lastKioskFailed;
     private DateTime? _kioskSavedAt;
@@ -150,6 +153,7 @@
 
             Widget.Content = html;
             _editingOnKiosk = false;
+            await Access.DidAsync(Changed, merge: true);
         }
         catch (Microsoft.JSInterop.JSException)
         {
@@ -343,6 +347,7 @@
             _kioskSavedAt = DateTime.UtcNow;
             _kioskError = null;
             Widget.Content = html;
+            await Access.DidAsync(Changed, merge: true);
         }
         else
         {

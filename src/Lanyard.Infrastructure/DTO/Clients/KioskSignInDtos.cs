@@ -60,3 +60,9 @@ public sealed record KioskSession(
     KioskSignInMethod Method,
     DateTime StartedAtUtc,
     DateTime IdleEndsAtUtc);
+
+// Somebody signing in or out on a kiosk, or something they did there. Name is null when nobody was signed in.
+public sealed record KioskLogEntry(DateTime AtUtc, int DisplayIndex, string? Name, string What);
+
+// A kiosk's Sign-in page: who is signed in now, and what happened lately, newest first.
+public sealed record KioskSignInLog(IReadOnlyList<KioskSession> SignedIn, IReadOnlyList<KioskLogEntry> Recent, bool HasMore);

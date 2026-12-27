@@ -152,7 +152,7 @@
         </LySection>
 
         <LySection Id="@SignIn" Label="Sign-in" Icon="@(new Icons.Regular.Size16.Key())" Deferred="true">
-            <KioskSignInSettings View="@_view" Values="@_values" ValuesChanged="@(v => Set(v))" ErrorFor="@ErrorFor" OnChooseLocation="@(() => _section = General)" />
+            <KioskSignInSettings ClientId="@ClientId" HasSignIn="@(_saved?.SignIn == true)" View="@_view" Values="@_values" ValuesChanged="@(v => Set(v))" ErrorFor="@ErrorFor" OnChooseLocation="@(() => _section = General)" />
         </LySection>
 
         <LySection Id="@Music" Label="Music" Icon="@(new Icons.Regular.Size16.MusicNote2())" Deferred="true">

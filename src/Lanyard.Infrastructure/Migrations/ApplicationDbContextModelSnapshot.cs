@@ -3564,6 +3564,45 @@ namespace Lanyard.Infrastructure.Migrations
                     b.ToTable("GameResultPlayerScores");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DisplayIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("KioskSignInId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("What")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("KioskSignInId");
+
+                    b.HasIndex("ClientId", "AtUtc");
+
+                    b.ToTable("KioskActivities");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskSignIn", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8033,6 +8072,30 @@ namespace Lanyard.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("GameResult");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskActivity", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.KioskSignIn", "KioskSignIn")
+                        .WithMany()
+                        .HasForeignKey("KioskSignInId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Client");
+
+                    b.Navigation("KioskSignIn");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskSignIn", b =>

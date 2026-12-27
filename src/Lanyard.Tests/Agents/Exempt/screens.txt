@@ -125,6 +125,8 @@ IPublicPartyPageService.GetInvitationAsync | draws the signed-out invitation a g
 IPublicPartyPageService.ConfirmAsync | a parent answering on their own page. lanyard_parties_update changes the same numbers.
 IPartyPageService.IsOnAsync | whether a page shows its Parent page card. The tools are only offered where it's on.
 IPartyPageService.GetPreviewAsync | draws the preview page in the browser. lanyard_party_page_settings gives what it says.
+IKioskSessionService.OnKiosk | read through IKioskSignInLogService: lanyard_kiosks_sign_ins
+IKioskSessionService.SignOutByAdminAsync | done through IKioskSignInLogService: lanyard_kiosks_sign_out
 IKioskSessionService.CheckAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.CloseLeftOpenAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.ClosePageAsync | keeps track of who is signed in on a kiosk's own screen
@@ -141,6 +143,7 @@ IKioskSessionService.SignOutPersonAsync | the person's own phone, for a kiosk th
 IKioskSessionService.StartAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.SweepAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.Touch | keeps track of who is signed in on a kiosk's own screen
+IKioskSignInLogService.RecordAsync | written by a kiosk's own screen when something is done on it
 IKioskSignInService.GetPeopleAsync | the names on a kiosk's own sign-in screen
 IKioskSignInService.GetPhoneSignInAsync | the person's own phone, for a kiosk they are standing at
 IKioskSignInService.GetQrPlaceAsync | the person has to be standing at the kiosk

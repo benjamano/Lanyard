@@ -303,10 +303,15 @@
                 return;
             }
 
+            bool playing = _snapshots.GetValueOrDefault(kiosk.Id)?.State == PlaybackState.Playing;
             Result<bool> result = await _player.TogglePlay(kiosk.Id);
             if (!result.IsSuccess)
             {
                 ShowMessage($"{kiosk.Name}: {result.Error ?? "couldn't reach the kiosk."}");
+            }
+            else
+            {
+                await Access.DidAsync($"{(playing ? "Paused" : "Played")} the music on {kiosk.Name}");
             }
         }
         finally
@@ -364,6 +369,11 @@
 
             _confirming = null;
             ShowMessage(text + ".");
+
+            if (done > 0)
+            {
+                await Access.DidAsync($"{verb} the music on {Plural(done, "kiosk")}");
+            }
         }
         finally
         {

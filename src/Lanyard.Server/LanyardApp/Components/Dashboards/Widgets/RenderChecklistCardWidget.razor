@@ -162,11 +162,15 @@ else
             return;
         }
 
-        Result<bool> result = await _runService.CompleteOnKioskAsync(Kiosk.ClientId, Kiosk.ViewerToken, Widget.Id, tick.Item.ItemId, tick.Note, tick.Reading);
+        Result<bool> result = await _runService.CompleteOnKioskAsync(Kiosk.ClientId, Kiosk.ViewerToken, Widget.Id, tick.Item.ItemId, tick.Note, tick.Reading, Access?.Kiosk.Session?.UserId);
 
         if (!result.IsSuccess)
         {
             _toastService.ShowError(result.Error ?? "Couldn't tick that task.");
+        }
+        else
+        {
+            await Access.DidAsync($"Ticked {tick.Item.Title}");
         }
 
         await LoadAsync();
@@ -184,11 +188,15 @@ else
             return;
         }
 
-        Result<bool> result = await _runService.UndoOnKioskAsync(Kiosk.ClientId, Kiosk.ViewerToken, Widget.Id, tick.CompletionId);
+        Result<bool> result = await _runService.UndoOnKioskAsync(Kiosk.ClientId, Kiosk.ViewerToken, Widget.Id, tick.CompletionId, Access?.Kiosk.Session?.UserId);
 
         if (!result.IsSuccess)
         {
             _toastService.ShowError(result.Error ?? "Couldn't take that tick back.");
+        }
+        else
+        {
+            await Access.DidAsync("Took back a tick on a checklist");
         }
 
         await LoadAsync();

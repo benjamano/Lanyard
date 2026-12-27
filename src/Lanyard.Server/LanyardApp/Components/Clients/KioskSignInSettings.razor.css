@@ -32,6 +32,9 @@
 .kiosk-sign-in-screen b { display: block; font-weight: 600; }
 .kiosk-sign-in-screen small { font-size: var(--ly-text-sm); color: var(--ly-text-2); }
 
+/* Below the last screen, which isn't the last thing in the card then. */
+.kiosk-sign-in-choose { padding-top: 16px; }
+
 @media (min-width: 700px) {
     .kiosk-sign-in-screen { grid-template-columns: 1fr 230px 170px; align-items: center; }
 }

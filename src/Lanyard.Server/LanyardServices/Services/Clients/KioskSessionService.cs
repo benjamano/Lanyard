@@ -365,6 +365,29 @@ public class KioskSessionService : IKioskSessionService
         await FinishAsync(ended);
     }
 
+    public IReadOnlyList<KioskSession> OnKiosk(Guid clientId)
+    {
+        lock (_sync)
+        {
+            return [.. _live.Values.Select(x => x.Snapshot()).Where(x => x.Screen.ClientId == clientId).OrderBy(x => x.Screen.DisplayIndex)];
+        }
+    }
+
+    public async Task SignOutByAdminAsync(Guid clientId, Guid signInId)
+    {
+        EndedSession? ended = null;
+
+        lock (_sync)
+        {
+            if (_live.Values.FirstOrDefault(x => x.Session.SignInId == signInId && x.Session.Screen.ClientId == clientId) is LiveSession live)
+            {
+                ended = Remove(live.Session.Screen, KioskSignInEndReason.SignedOutByAdmin);
+            }
+        }
+
+        await FinishAsync(ended);
+    }
+
     public async Task SettingsChangedAsync(Guid clientId)
     {
         List<KioskSession> sessions;

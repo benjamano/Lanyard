@@ -60,6 +60,10 @@ public interface IKioskSessionService
     // Starts the time without use again. The only way to on a screen with no touchscreen or mouse.
     KioskSession? KeepPersonSignedIn(string userId, Guid signInId);
 
+    // Everybody signed in on the kiosk's screens, for an Admin to see and sign out.
+    IReadOnlyList<KioskSession> OnKiosk(Guid clientId);
+    Task SignOutByAdminAsync(Guid clientId, Guid signInId);
+
     // An Admin changed the kiosk's settings: ends what they no longer allow, straight away.
     Task SettingsChangedAsync(Guid clientId);
 

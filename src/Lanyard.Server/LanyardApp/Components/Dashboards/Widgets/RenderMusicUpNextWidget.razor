@@ -204,7 +204,7 @@
     {
         if (Widget.ClientId is Guid clientId && await Access.AllowsAsync())
         {
-            Report(_player.MoveInQueue(clientId, from, to, item.Song.Id));
+            await ReportAsync(_player.MoveInQueue(clientId, from, to, item.Song.Id), "Changed the order of the queue");
         }
     }
 
@@ -212,7 +212,7 @@
     {
         if (Widget.ClientId is Guid clientId && await Access.AllowsAsync())
         {
-            Report(_player.RemoveFromQueue(clientId, index, item.Song.Id));
+            await ReportAsync(_player.RemoveFromQueue(clientId, index, item.Song.Id), $"Took {item.Song.Name} off the queue");
         }
     }
 
@@ -224,18 +224,21 @@
         if (CanEdit && parts.Length == 2 && int.TryParse(parts[0], out int from) && Guid.TryParse(parts[1], out Guid songId)
             && Widget.ClientId is Guid clientId && await Access.AllowsAsync())
         {
-            Report(_player.MoveInQueue(clientId, from, index, songId));
+            await ReportAsync(_player.MoveInQueue(clientId, from, index, songId), "Changed the order of the queue");
         }
     }
 
-    private void Report(Result<bool> result)
+    private async Task ReportAsync(Result<bool> result, string what)
     {
         if (!result.IsSuccess)
         {
             _toastService.ShowWarning(result.Error ?? "Couldn't change the queue.");
             Refresh();
             StateHasChanged();
+            return;
         }
+
+        await Access.DidAsync(what, merge: true);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

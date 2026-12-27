@@ -17,15 +17,15 @@
         <div class="ly-widget-music-row">
             <div class="ly-widget-music-buttons">
                 <button type="button" class="ly-widget-music-button" aria-label="Previous" title="Previous (restarts the song if it's more than 3 seconds in)"
-                        disabled="@(!CanControl)" @onclick="() => Run(() => _player.RestartOrPrevious(clientId))">
+                        disabled="@(!CanControl)" @onclick="@(() => Run(() => _player.RestartOrPrevious(clientId), "Went back a song"))">
                     <LyIcon Name="skip-back" Size="18" />
                 </button>
                 <button type="button" class="ly-widget-music-button ly-widget-music-button--play" aria-label="@(IsPlaying ? "Pause" : "Play")" title="@(IsPlaying ? "Pause" : "Play")"
-                        disabled="@(!CanControl)" @onclick="() => Run(() => _player.TogglePlay(clientId))">
+                        disabled="@(!CanControl)" @onclick="@(() => Run(() => _player.TogglePlay(clientId), _snapshot.State == PlaybackState.Playing ? "Paused the music" : "Played the music"))">
                     <LyIcon Name="@(IsPlaying ? "pause" : "play")" Size="18" />
                 </button>
                 <button type="button" class="ly-widget-music-button" aria-label="Next" title="Next"
-                        disabled="@(!CanControl)" @onclick="() => Run(() => _player.Next(clientId))">
+                        disabled="@(!CanControl)" @onclick="@(() => Run(() => _player.Next(clientId), "Skipped a song"))">
                     <LyIcon Name="skip-forward" Size="18" />
                 </button>
             </div>
@@ -118,7 +118,7 @@
         });
     }
 
-    private async Task Run(Func<Task<Result<bool>>> command)
+    private async Task Run(Func<Task<Result<bool>>> command, string what)
     {
         if (!await Access.AllowsAsync())
         {
@@ -129,7 +129,10 @@
         if (!result.IsSuccess)
         {
             _toastService.ShowWarning(result.Error ?? "Couldn't reach the kiosk.");
+            return;
         }
+
+        await Access.DidAsync(what);
     }
 
     public void Dispose()

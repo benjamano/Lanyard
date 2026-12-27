@@ -11,7 +11,7 @@ public class KioskSignInOptions
 {
     public const string SectionName = "Kiosks:SignIn";
 
-    /// <summary>How long the record of who signed in on kiosks is kept. Zero or negative disables the purge.</summary>
+    /// <summary>How long the record of who signed in on kiosks, and what was done there, is kept. Zero or negative disables the purge.</summary>
     public int RetentionDays { get; set; } = 90;
 }
 
@@ -80,7 +80,7 @@ public class KioskSessionHostedService(
         }
     }
 
-    /// <summary>Deletes sign-ins older than the retention window. Returns the number removed.</summary>
+    /// <summary>Deletes sign-ins, and what was done on kiosks, older than the retention window. Returns the number removed.</summary>
     public async Task<int> PurgeAsync(DateTime utcNow, CancellationToken cancellationToken)
     {
         int retentionDays = options.Value.RetentionDays;
@@ -100,7 +100,14 @@ public class KioskSessionHostedService(
             return 0;
         }
 
-        int deleted = await ctx.KioskSignIns
+        // Done after the cutoff in a sign-in from before it goes with the sign-in.
+        int deleted = await ctx.KioskActivities
+            .TagWith("Delete records of what was done on kiosks older than the retention cutoff")
+            .TagWithCallSite()
+            .Where(x => x.AtUtc < cutoff)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        deleted += await ctx.KioskSignIns
             .TagWith("Delete kiosk sign-in records older than the retention cutoff")
             .TagWithCallSite()
             .Where(x => x.StartedAtUtc < cutoff)

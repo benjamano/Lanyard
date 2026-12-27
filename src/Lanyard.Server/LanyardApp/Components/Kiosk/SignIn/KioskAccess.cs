@@ -8,13 +8,15 @@ namespace Lanyard.App.Components.Kiosk.SignIn;
 /// Who is signed in on the kiosk screen this is drawn on. KioskSignInShell cascades a new one each time
 /// that changes. Null everywhere else, a kiosk screen without sign-in included, and nothing is held back there.
 /// </summary>
-public sealed class KioskAccess(KioskSignInScreen screen, KioskPage? page, KioskSession? session, IKioskSessionService sessions, Action openSignIn, Action? onCheckFailed = null)
+public sealed class KioskAccess(KioskSignInScreen screen, KioskPage? page, KioskSession? session, IKioskSessionService sessions, Action openSignIn, Action? onCheckFailed = null, IKioskSignInLogService? log = null)
 {
     public KioskSignInScreen Screen => screen;
 
     public KioskSession? Session => session;
 
     public bool SignedIn => session is not null;
+
+    internal Task RecordAsync(string what, bool merge) => log?.RecordAsync(screen.Key, screen.CompanyId, session?.SignInId, what, merge) ?? Task.CompletedTask;
 
     public void OpenSignIn() => openSignIn();
 
@@ -62,6 +64,12 @@ public static class KioskAccessExtensions
     /// kiosk any more, or the widget is only to look at. Always true away from a screen staff sign in on.
     /// </summary>
     public static async Task<bool> AllowsAsync(this KioskWidgetAccess? access) => access is null || await access.CheckAsync();
+
+    /// <summary>
+    /// Say what was done, once it has worked, as it reads after a name: "Paused the music". Use merge for
+    /// what happens many times over, such as a volume being dragged. Does nothing away from a screen staff sign in on.
+    /// </summary>
+    public static Task DidAsync(this KioskWidgetAccess? access, string what, bool merge = false) => access?.Kiosk.RecordAsync(what, merge) ?? Task.CompletedTask;
 
     /// <summary>Whether what is only for staff may be read now. See the names switch on What's on today.</summary>
     public static async Task<bool> StaffMaySeeAsync(this KioskWidgetAccess? access) => access is null || await access.Kiosk.CheckAsync() is not null;

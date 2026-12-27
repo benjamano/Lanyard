@@ -55,14 +55,41 @@ public class PostgresKioskSignInTests
     {
         await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
         KioskSignInFixture f = await KioskSignInFixture.CreateAsync(db.Options);
-        await f.SignInAsync(f.Page(), f.Amy);
+        KioskSession amy = await f.SignInAsync(f.Page(), f.Amy);
+
+        // A day later than the other two, and nobody's.
+        KioskSignInLogService log = KioskSignInLogServiceTests.Service(f);
+        await log.RecordAsync(amy.Screen, f.Company.Id, amy.SignInId, "Paused the music");
+        await log.RecordAsync(amy.Screen, f.Company.Id, null, "Played Briefing");
+        f.Clock.UtcNow = f.Clock.UtcNow.AddDays(1);
+        await log.RecordAsync(amy.Screen, f.Company.Id, null, "Played Rules");
+        f.Clock.UtcNow = f.Clock.UtcNow.AddDays(-1);
 
         KioskSessionHostedService service = new(f.Sessions, SchedulingTestHelpers.GetFactory(db.Options),
             Options.Create(new KioskSignInOptions()), f.Clock, NullLogger<KioskSessionHostedService>.Instance);
 
         Assert.AreEqual(0, await service.PurgeAsync(f.Clock.UtcNow.AddDays(90), CancellationToken.None));
-        Assert.AreEqual(1, await service.PurgeAsync(f.Clock.UtcNow.AddDays(90).AddSeconds(1), CancellationToken.None));
+        Assert.AreEqual(3, await service.PurgeAsync(f.Clock.UtcNow.AddDays(90).AddSeconds(1), CancellationToken.None));
         Assert.IsEmpty(await f.RecordsAsync());
+
+        await using ApplicationDbContext ctx = db.CreateContext();
+        Assert.AreEqual("Played Rules", (await ctx.KioskActivities.SingleAsync()).What);
+    }
+
+    [TestMethod]
+    public async Task DeletingASignIn_AsErasingSomebodyDoes_TakesWhatTheyDidWithIt()
+    {
+        await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync(db.Options);
+        KioskSession amy = await f.SignInAsync(f.Page(), f.Amy);
+        KioskSignInLogService log = KioskSignInLogServiceTests.Service(f);
+        await log.RecordAsync(amy.Screen, f.Company.Id, amy.SignInId, "Paused the music");
+        await log.RecordAsync(amy.Screen, f.Company.Id, null, "Played Briefing");
+
+        await f.ChangeAsync(async ctx => ctx.KioskSignIns.RemoveRange(await ctx.KioskSignIns.ToListAsync()));
+
+        await using ApplicationDbContext after = db.CreateContext();
+        Assert.AreEqual("Played Briefing", (await after.KioskActivities.SingleAsync()).What);
     }
 
     // What a kiosk and screen that were there before the migration get: no sign-in.

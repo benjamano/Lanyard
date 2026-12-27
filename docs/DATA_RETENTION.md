@@ -16,7 +16,7 @@
 | Client device records (IP/MAC) | While the device is in service + `6 months` | Operations & troubleshooting |
 | Application/security logs | `90 days` | Security monitoring; data minimisation |
 | Kiosk hardware self-test results | `90 days` | Diagnosing venue hardware; links to the Admin who ran it |
-| Who signed in on a kiosk, when and how | `90 days` | Knowing who was using a shared screen; security |
+| Who signed in on a kiosk, when and how, and what was done there | `90 days` | Knowing who was using a shared screen; security |
 | Chat messages | `2 years` from sending (pinned posts: until unpinned) | Workplace messaging; data minimisation |
 | Chat reports | `2 years` after they were resolved | Evidence for disputes and repeat behaviour |
 | Operations alerts | `90 days` after they were resolved (unresolved alerts are kept until they resolve) | Showing managers what went wrong recently; some alerts name a staff member |

@@ -109,7 +109,10 @@
         if (!result.IsSuccess)
         {
             _toastService.ShowWarning(result.Error ?? "Couldn't move to that point in the song.");
+            return;
         }
+
+        await Access.DidAsync("Moved to another point in the song", merge: true);
     }
 
     public async ValueTask DisposeAsync()

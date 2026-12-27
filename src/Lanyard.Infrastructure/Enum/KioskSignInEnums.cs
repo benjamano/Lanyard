@@ -49,5 +49,7 @@ public enum KioskSignInEndReason
     AccountChanged = 8,
 
     // The kiosk's sign-in settings or location changed, or it was unpaired.
-    KioskChanged = 9
+    KioskChanged = 9,
+
+    SignedOutByAdmin = 10
 }

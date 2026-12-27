@@ -162,6 +162,10 @@
             {
                 _toastService.ShowWarning(playResult.Error ?? "Couldn't play that playlist.");
             }
+            else
+            {
+                await Access.DidAsync($"Played {_playlists?.FirstOrDefault(x => x.Id == playlistId)?.Name ?? "a playlist"}");
+            }
         }
         finally
         {

@@ -4,6 +4,7 @@
 @implements IAsyncDisposable
 
 @inject IKioskSessionService _sessions
+@inject IKioskSignInLogService _log
 @inject IJSRuntime JS
 @inject TimeProvider _time
 @inject ILogger<KioskSignInShell> _logger
@@ -171,7 +172,7 @@
         }
     }
 
-    private void UpdateAccess() => _access = new KioskAccess(Screen, _page, _session, _sessions, OpenSignIn, SayCheckFailed);
+    private void UpdateAccess() => _access = new KioskAccess(Screen, _page, _session, _sessions, OpenSignIn, SayCheckFailed, _log);
 
     private static readonly TimeSpan CheckFailedShowsFor = TimeSpan.FromSeconds(5);
 

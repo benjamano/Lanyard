@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Security.Claims;
 using Lanyard.Application.Services.Clients;
 using Lanyard.Application.Services;
+using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Kiosk;
@@ -20,11 +21,11 @@ public record SelfTestCheck(string Group, string Check, string Outcome, string? 
 
 public record SelfTestRun(Guid Id, string StartedAt, string? RunBy, string Status, string? Error, string? Version, bool FlashedLights, List<SelfTestCheck> Checks);
 
-// The Diagnostics and Self-test dialogs on the Kiosks page: Admin only.
+// The Diagnostics and Self-test dialogs on the Kiosks page, and who signed in on a kiosk: Admin only.
 [McpServerToolType]
 [Authorize(Roles = "Admin")]
 public class KioskDiagnosticsTools(
-    IClientDiagnosticsService diagnostics, IKioskSelfTestService selfTest, AgentKiosks kiosks)
+    IClientDiagnosticsService diagnostics, IKioskSelfTestService selfTest, IKioskSignInLogService signIns, AgentKiosks kiosks)
 {
     [McpServerTool(Name = "lanyard_kiosks_log", Title = "Read a kiosk's log", Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("The latest lines of a kiosk's log, oldest first. It must be connected, unless you only want the copy fetched last.")]
@@ -90,6 +91,37 @@ public class KioskDiagnosticsTools(
         await kiosks.RequireAsync(kioskId);
 
         return [.. AgentCaller.Unwrap(await selfTest.GetHistoryAsync(kioskId, Math.Clamp(take, 1, 50))).Select(Describe)];
+    }
+
+    [McpServerTool(Name = "lanyard_kiosks_sign_ins", Title = "Who signed in on a kiosk", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Who is signed in on a kiosk's own screens now, and who signed in and what was done there lately, newest first. Kept for 90 days. "
+        + "Turn staff sign-in on with lanyard_kiosks_update.")]
+    public async Task<KioskPeople> SignInsAsync(Guid kioskId, [Description("1 to 200")] int take = 50)
+    {
+        await kiosks.RequireAsync(kioskId);
+
+        KioskSignInLog log = AgentCaller.Unwrap(await signIns.GetAsync(kioskId, take));
+
+        return new KioskPeople(
+            [.. log.SignedIn.Select(x => new KioskPersonSignedIn(x.SignInId, x.Screen.DisplayIndex, x.DisplayName, x.Method.ToString(), AgentKiosks.Local(x.StartedAtUtc)))],
+            [.. log.Recent.Select(x => new KioskActivityEntry(AgentKiosks.Local(x.AtUtc), x.DisplayIndex, x.Name, x.What))],
+            log.HasMore);
+    }
+
+    [McpServerTool(Name = "lanyard_kiosks_sign_out", Title = "Sign someone out of a kiosk", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Signs somebody out of a kiosk's own screen, straight away. They can sign in again. For the sign-in's id, see lanyard_kiosks_sign_ins.")]
+    public async Task<KioskPeople> SignOutAsync(Guid kioskId, Guid signInId)
+    {
+        await kiosks.RequireAsync(kioskId);
+
+        if (AgentCaller.Unwrap(await signIns.GetAsync(kioskId, 1)).SignedIn.All(x => x.SignInId != signInId))
+        {
+            throw new McpException("Nobody is signed in with that id. See lanyard_kiosks_sign_ins.");
+        }
+
+        AgentCaller.Unwrap(await signIns.SignOutAsync(kioskId, signInId));
+
+        return await SignInsAsync(kioskId);
     }
 
     private static string RequestedBy(ClaimsPrincipal user) => user.Identity?.Name ?? "An Admin";
