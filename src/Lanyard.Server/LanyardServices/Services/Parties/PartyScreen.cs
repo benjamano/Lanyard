@@ -49,7 +49,8 @@ public static partial class PartyScreen
 
     /// <summary>
     /// The child's first name only: "Ava Smith" gives "Ava", "Ava and Leo Smith" gives "Ava &amp; Leo"
-    /// (twins share a party). Null when there's nothing to show.
+    /// (twins share a party). Null when there's nothing to show, or when it isn't clear which word is
+    /// the first name ("Smith, Ava", "Miss Smith", "Smith family"), because it could be the surname.
     /// </summary>
     public static string? FirstName(string? childName)
     {
@@ -65,11 +66,13 @@ public static partial class PartyScreen
             clean.Append(char.IsControl(c) ? ' ' : c);
         }
 
-        List<string> firstNames = [.. AndSplitter().Split(clean.ToString())
-            .Select(part => part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault())
-            .OfType<string>()];
+        List<string[]> people = [.. AndSplitter().Split(clean.ToString())
+            .Select(part => part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .Where(words => words.Length > 0)];
 
-        if (firstNames.Count == 0)
+        List<string> firstNames = [.. people.Select(words => words[0])];
+
+        if (firstNames.Count == 0 || people.Any(MayStartWithSurname))
         {
             return null;
         }
@@ -78,6 +81,22 @@ public static partial class PartyScreen
 
         return joined.Length > MaxNameLength ? joined[..MaxNameLength].TrimEnd() : joined;
     }
+
+    private static bool MayStartWithSurname(string[] words) =>
+        words[0].Contains(',')
+        || (words.Length > 1 && words[1].StartsWith(','))
+        || NotFirstNames.Contains(words[0].TrimEnd('.'))
+        || GroupWords.Contains(words[^1]);
+
+    private static readonly HashSet<string> NotFirstNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Mr", "Mrs", "Ms", "Miss", "Mx", "Master", "Dr", "The"
+    };
+
+    private static readonly HashSet<string> GroupWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "family", "party"
+    };
 
     /// <summary>"Happy 7th birthday, Ava!", or "Happy birthday, Ava!" without an age.</summary>
     public static string? Welcome(PartySlot party)
