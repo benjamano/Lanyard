@@ -199,6 +199,7 @@
         }
 
         ProgramRunner.Stop(clientId, DisplayIndex);
+        await Access.DidAsync("Stopped the show");
 
         Result<bool> closeResult = await ClientService.CloseTemporaryProjectionWindowOnClientAsync(clientId, DisplayIndex);
 
@@ -209,7 +210,6 @@
             return;
         }
 
-        await Access.DidAsync("Stopped the show");
         Reload();
 
         await InvokeAsync(StateHasChanged);

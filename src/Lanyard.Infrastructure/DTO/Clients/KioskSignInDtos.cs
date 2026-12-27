@@ -62,7 +62,28 @@ public sealed record KioskSession(
     DateTime IdleEndsAtUtc);
 
 // Somebody signing in or out on a kiosk, or something they did there. Name is null when nobody was signed in.
-public sealed record KioskLogEntry(DateTime AtUtc, int DisplayIndex, string? Name, string What);
+public sealed record KioskLogEntry(string Id, DateTime AtUtc, int DisplayIndex, string? Name, string What);
 
 // A kiosk's Sign-in page: who is signed in now, and what happened lately, newest first.
-public sealed record KioskSignInLog(IReadOnlyList<KioskSession> SignedIn, IReadOnlyList<KioskLogEntry> Recent, bool HasMore);
+public sealed record KioskSignInLog(IReadOnlyList<KioskSession> SignedIn, IReadOnlyList<KioskLogEntry> Recent, bool HasMore)
+{
+    // The newest entries, read again, on top of what was already listed.
+    public KioskSignInLog WithNewest(KioskSignInLog newest)
+    {
+        HashSet<string> ids = [.. newest.Recent.Select(x => x.Id)];
+        List<KioskLogEntry> older = [.. Recent.Where(x => !ids.Contains(x.Id))];
+
+        // With nothing in common, there may be others in between that neither has.
+        return !newest.HasMore || older.Count == 0 || older.Count == Recent.Count
+            ? newest
+            : newest with { Recent = [.. newest.Recent, .. older], HasMore = HasMore };
+    }
+
+    // The next page down. It can start with entries already listed, as several can share a time.
+    public KioskSignInLog WithOlder(KioskSignInLog older)
+    {
+        HashSet<string> ids = [.. Recent.Select(x => x.Id)];
+
+        return this with { Recent = [.. Recent, .. older.Recent.Where(x => !ids.Contains(x.Id))], HasMore = older.HasMore };
+    }
+}

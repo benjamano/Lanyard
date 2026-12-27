@@ -7,7 +7,7 @@
 @inject IKioskSessionService _sessions
 
 @* Who is signed in on a kiosk now, and what was done there lately. *@
-@if (_error is not null)
+@if (_error is not null && HasSignIn)
 {
     <LyAlert Tone="LyTone.Danger">@_error</LyAlert>
 }
@@ -30,41 +30,51 @@ else if (_view is KioskSignInLog view)
         </LyCard>
     }
 
-    <LyCard Title="Recent">
-        @if (view.Recent.Count == 0)
-        {
-            <span class="none">Nobody has signed in on this kiosk yet.</span>
-        }
-        @foreach (KioskLogEntry entry in view.Recent)
-        {
-            <div class="record">
-                @if (entry.Name is string name)
-                {
-                    <LyAvatar Name="@name" Size="32" />
-                }
-                else
-                {
-                    <span class="nobody"><LyIcon Name="user" Size="16" /></span>
-                }
-                <div>
-                    <b>@(entry.Name ?? "Nobody signed in")</b>
-                    <small>@entry.What@(ManyScreens ? $", screen {entry.DisplayIndex + 1}" : null)</small>
+    @if (HasSignIn || view.Recent.Count > 0)
+    {
+        <LyCard Title="Recent">
+            @if (view.Recent.Count == 0)
+            {
+                <span class="none">Nobody has signed in on this kiosk yet.</span>
+            }
+            @foreach (KioskLogEntry entry in view.Recent)
+            {
+                <div class="record" @key="entry.Id">
+                    @if (entry.Name is string name)
+                    {
+                        <LyAvatar Name="@name" Size="32" />
+                    }
+                    else
+                    {
+                        <span class="nobody"><LyIcon Name="user" Size="16" /></span>
+                    }
+                    <div>
+                        <b>@(entry.Name ?? "Nobody signed in")</b>
+                        <small>@entry.What@(ManyScreens ? $", screen {entry.DisplayIndex + 1}" : null)</small>
+                    </div>
+                    <time class="ly-num">@When(entry.AtUtc)</time>
                 </div>
-                <time class="ly-num">@When(entry.AtUtc)</time>
-            </div>
-        }
-        @if (view.HasMore && _take < KioskSignInLogService.MaxTake)
-        {
-            <div class="more"><LyButton Size="LySize.Small" OnClick="MoreAsync">Show more</LyButton></div>
-        }
-    </LyCard>
+            }
+            @if (view.HasMore)
+            {
+                <div class="more"><LyButton Size="LySize.Small" Disabled="@_loadingMore" OnClick="MoreAsync">Show more</LyButton></div>
+            }
+        </LyCard>
+    }
 }
 
 @code {
     [Parameter, EditorRequired] public Guid ClientId { get; set; }
+
+    /// <summary>With sign-in off, only what is already recorded shows.</summary>
+    [Parameter] public bool HasSignIn { get; set; }
+
     [Parameter] public bool ManyScreens { get; set; }
 
     private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(20);
+
+    // Somebody's end is saved just after the screen says they've gone.
+    private static readonly TimeSpan SavedAfter = TimeSpan.FromSeconds(1);
 
     private const int FirstTake = 10;
     private const int MoreEachTime = 50;
@@ -72,7 +82,8 @@ else if (_view is KioskSignInLog view)
     private readonly CancellationTokenSource _closed = new();
     private KioskSignInLog? _view;
     private string? _error;
-    private int _take = FirstTake;
+    private int _newestLoad;
+    private bool _loadingMore;
     private bool _signingOut;
 
     protected override async Task OnInitializedAsync()
@@ -84,11 +95,22 @@ else if (_view is KioskSignInLog view)
 
     private async Task LoadAsync()
     {
-        Result<KioskSignInLog> result = await _log.GetAsync(ClientId, _take);
+        int load = ++_newestLoad;
+        Result<KioskSignInLog> result = await _log.GetAsync(ClientId, FirstTake);
+
+        // A slow answer mustn't replace one asked for after it.
+        if (load != _newestLoad)
+        {
+            return;
+        }
 
         // What is already there stays when one refresh fails.
         _error = result.IsSuccess || _view is not null ? null : result.Error;
-        _view = result.Data ?? _view;
+
+        if (result.Data is KioskSignInLog newest)
+        {
+            _view = _view?.WithNewest(newest) ?? newest;
+        }
     }
 
     private async Task RefreshLoopAsync()
@@ -121,15 +143,43 @@ else if (_view is KioskSignInLog view)
     {
         if (screen.ClientId == ClientId)
         {
-            _ = RefreshAsync();
+            _ = RefreshTwiceAsync();
         }
     }
 
-    private Task MoreAsync()
+    private async Task RefreshTwiceAsync()
     {
-        _take = Math.Min(_take + MoreEachTime, KioskSignInLogService.MaxTake);
+        try
+        {
+            await RefreshAsync();
+            await Task.Delay(SavedAfter, _closed.Token);
+            await RefreshAsync();
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page closed.
+        }
+    }
 
-        return LoadAsync();
+    private async Task MoreAsync()
+    {
+        if (_view?.Recent.LastOrDefault() is not KioskLogEntry last)
+        {
+            return;
+        }
+
+        _loadingMore = true;
+        Result<KioskSignInLog> result = await _log.GetAsync(ClientId, MoreEachTime, last.AtUtc);
+        _loadingMore = false;
+
+        if (!result.IsSuccess)
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't load more. Try again.");
+        }
+        else if (_view.Recent.LastOrDefault() == last)
+        {
+            _view = _view.WithOlder(result.Data!);
+        }
     }
 
     private async Task SignOutAsync(KioskSession session)

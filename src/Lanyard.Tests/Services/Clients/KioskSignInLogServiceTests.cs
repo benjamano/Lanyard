@@ -103,6 +103,68 @@ public class KioskSignInLogServiceTests
     }
 
     [TestMethod]
+    public async Task OnePersonTakingOver_IsListedAfterTheOtherIsSignedOut()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        KioskPage page = f.Page();
+        KioskSession amy = await f.SignInAsync(page, f.Amy);
+        f.Wait(page, TimeSpan.FromSeconds(10));
+        await f.SignInAsync(page, f.Ben);
+        await f.EndedRecordAsync(amy.SignInId);
+
+        CollectionAssert.AreEqual(
+            new[] { "Signed in with PIN", "Signed out, somebody else signed in", "Signed in with PIN" },
+            (await LogAsync(f)).Recent.Select(x => x.What).ToArray());
+    }
+
+    [TestMethod]
+    public async Task OlderEntries_ArePagedThrough_WithNoneMissedOrTwice()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        KioskScreenKey screen = new(f.KioskId, 0);
+        KioskSignInLogService log = Service(f);
+
+        // Three at a time share a moment, so a page can end in the middle of one.
+        for (int i = 0; i < 30; i++)
+        {
+            await log.RecordAsync(screen, f.Company.Id, null, $"Did {i}");
+
+            if (i % 3 == 2)
+            {
+                f.Clock.UtcNow = f.Clock.UtcNow.AddMinutes(1);
+            }
+        }
+
+        KioskSignInLog view = await LogAsync(f, take: 7);
+
+        for (int pages = 0; view.HasMore && pages < 20; pages++)
+        {
+            view = view.WithOlder((await log.GetAsync(f.KioskId, 7, view.Recent[^1].AtUtc)).Data!);
+        }
+
+        Assert.IsFalse(view.HasMore);
+        CollectionAssert.AreEquivalent(Enumerable.Range(0, 30).Select(x => $"Did {x}").ToArray(), view.Recent.Select(x => x.What).ToArray());
+    }
+
+    [TestMethod]
+    public void Refreshing_KeepsOlderEntries_UnlessSomeInBetweenCouldBeMissing()
+    {
+        static KioskSignInLog Log(bool hasMore, params int[] ids) =>
+            new([], [.. ids.Select(x => new KioskLogEntry($"{x}", DateTime.UnixEpoch.AddMinutes(x), 0, null, $"Did {x}"))], hasMore);
+        static string Ids(KioskSignInLog log) => string.Join(",", log.Recent.Select(x => x.Id));
+
+        KioskSignInLog listed = Log(false, 5, 4, 3, 2, 1);
+        KioskSignInLog refreshed = listed.WithNewest(Log(true, 6, 5, 4));
+
+        Assert.AreEqual("6,5,4,3,2,1", Ids(refreshed));
+        Assert.IsFalse(refreshed.HasMore, "All the older ones are already listed.");
+
+        refreshed = listed.WithNewest(Log(true, 9, 8, 7));
+        Assert.AreEqual("9,8,7", Ids(refreshed), "6 would be missing.");
+        Assert.IsTrue(refreshed.HasMore);
+    }
+
+    [TestMethod]
     public async Task ALongDescription_IsCutToFit()
     {
         KioskSignInFixture f = await KioskSignInFixture.CreateAsync();

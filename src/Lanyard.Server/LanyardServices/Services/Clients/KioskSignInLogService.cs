@@ -68,7 +68,7 @@ public class KioskSignInLogService(
         }
     }
 
-    public async Task<Result<KioskSignInLog>> GetAsync(Guid clientId, int take = 10)
+    public async Task<Result<KioskSignInLog>> GetAsync(Guid clientId, int take = 10, DateTime? atOrBeforeUtc = null)
     {
         try
         {
@@ -86,13 +86,15 @@ public class KioskSignInLogService(
                 return Result<KioskSignInLog>.Fail(NotFound);
             }
 
+            DateTime until = atOrBeforeUtc ?? DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc);
+
             // One more than asked for of each, which is enough to know there is more.
             List<KioskSignIn> started = await ctx.KioskSignIns
                 .AsNoTracking()
                 .TagWith("A kiosk's latest sign-ins, for its Sign-in page")
                 .TagWithCallSite()
                 .Include(x => x.User)
-                .Where(x => x.ClientId == clientId)
+                .Where(x => x.ClientId == clientId && x.StartedAtUtc <= until)
                 .OrderByDescending(x => x.StartedAtUtc)
                 .Take(take + 1)
                 .ToListAsync();
@@ -102,7 +104,7 @@ public class KioskSignInLogService(
                 .TagWith("A kiosk's latest sign-outs, for its Sign-in page")
                 .TagWithCallSite()
                 .Include(x => x.User)
-                .Where(x => x.ClientId == clientId && x.EndedAtUtc != null)
+                .Where(x => x.ClientId == clientId && x.EndedAtUtc != null && x.EndedAtUtc <= until)
                 .OrderByDescending(x => x.EndedAtUtc)
                 .Take(take + 1)
                 .ToListAsync();
@@ -113,17 +115,20 @@ public class KioskSignInLogService(
                 .TagWithCallSite()
                 .Include(x => x.KioskSignIn)
                 .ThenInclude(x => x!.User)
-                .Where(x => x.ClientId == clientId)
+                .Where(x => x.ClientId == clientId && x.AtUtc <= until)
                 .OrderByDescending(x => x.AtUtc)
                 .Take(take + 1)
                 .ToListAsync();
 
-            // At the same moment, somebody signs in, then does things, then signs out.
+            // At the same moment, somebody signs in, then does things, then signs out. Taking over from
+            // somebody signs them out first.
+            int EndOrder(KioskSignIn ending) => started.Any(x => x.Id != ending.Id && x.StartedAtUtc == ending.EndedAtUtc) ? -1 : 2;
+
             List<KioskLogEntry> recent =
             [
-                .. ended.Select(x => (Order: 2, Entry: new KioskLogEntry(x.EndedAtUtc!.Value, x.DisplayIndex, RotaNames.Public(x.User), HowEnded(x.EndReason))))
-                    .Concat(done.Select(x => (Order: 1, Entry: new KioskLogEntry(x.AtUtc, x.DisplayIndex, x.KioskSignInId is null ? null : RotaNames.Public(x.KioskSignIn?.User), x.What))))
-                    .Concat(started.Select(x => (Order: 0, Entry: new KioskLogEntry(x.StartedAtUtc, x.DisplayIndex, RotaNames.Public(x.User), x.Method == KioskSignInMethod.Qr ? "Signed in with QR code" : "Signed in with PIN"))))
+                .. ended.Select(x => (Order: EndOrder(x), Entry: new KioskLogEntry($"out-{x.Id}", x.EndedAtUtc!.Value, x.DisplayIndex, RotaNames.Public(x.User), HowEnded(x.EndReason))))
+                    .Concat(done.Select(x => (Order: 1, Entry: new KioskLogEntry($"did-{x.Id}", x.AtUtc, x.DisplayIndex, x.KioskSignInId is null ? null : RotaNames.Public(x.KioskSignIn?.User), x.What))))
+                    .Concat(started.Select(x => (Order: 0, Entry: new KioskLogEntry($"in-{x.Id}", x.StartedAtUtc, x.DisplayIndex, RotaNames.Public(x.User), x.Method == KioskSignInMethod.Qr ? "Signed in with QR code" : "Signed in with PIN"))))
                     .OrderByDescending(x => x.Entry.AtUtc)
                     .ThenByDescending(x => x.Order)
                     .Select(x => x.Entry)

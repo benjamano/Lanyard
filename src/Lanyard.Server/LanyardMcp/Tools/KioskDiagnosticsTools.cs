@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Security.Claims;
 using Lanyard.Application.Services.Clients;
 using Lanyard.Application.Services;
@@ -96,11 +97,12 @@ public class KioskDiagnosticsTools(
     [McpServerTool(Name = "lanyard_kiosks_sign_ins", Title = "Who signed in on a kiosk", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Who is signed in on a kiosk's own screens now, and who signed in and what was done there lately, newest first. Kept for 90 days. "
         + "Turn staff sign-in on with lanyard_kiosks_update.")]
-    public async Task<KioskPeople> SignInsAsync(Guid kioskId, [Description("1 to 200")] int take = 50)
+    public async Task<KioskPeople> SignInsAsync(Guid kioskId, [Description("1 to 200")] int take = 50,
+        [Description("Only up to this minute, like 2027-01-31 14:30. For older entries, give the time of the last one you have; entries from that minute come again.")] string? until = null)
     {
         await kiosks.RequireAsync(kioskId);
 
-        KioskSignInLog log = AgentCaller.Unwrap(await signIns.GetAsync(kioskId, take));
+        KioskSignInLog log = AgentCaller.Unwrap(await signIns.GetAsync(kioskId, take, until is null ? null : EndOfMinuteUtc(until)));
 
         return new KioskPeople(
             [.. log.SignedIn.Select(x => new KioskPersonSignedIn(x.SignInId, x.Screen.DisplayIndex, x.DisplayName, x.Method.ToString(), AgentKiosks.Local(x.StartedAtUtc)))],
@@ -122,6 +124,16 @@ public class KioskDiagnosticsTools(
         AgentCaller.Unwrap(await signIns.SignOutAsync(kioskId, signInId));
 
         return await SignInsAsync(kioskId);
+    }
+
+    private static DateTime EndOfMinuteUtc(string value)
+    {
+        if (!DateTime.TryParseExact(value, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
+        {
+            throw new McpException("until must be a date and time like 2027-01-31 14:30.");
+        }
+
+        return RotaTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local)).AddMinutes(1).AddTicks(-1);
     }
 
     private static string RequestedBy(ClaimsPrincipal user) => user.Identity?.Name ?? "An Admin";

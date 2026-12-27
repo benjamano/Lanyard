@@ -25,7 +25,7 @@
 
 Most records are soft-deleted (`DeleteDate` / `IsActive` flags), and there is no general
 sweeper enforcing the retention periods above; the exceptions with their own purge job (chat,
-kiosk self-tests, kiosk sign-ins) are described below.
+kiosk self-tests, kiosk sign-ins and activity) are described below.
 
 An erasure ("right to be forgotten") request **can** be satisfied in-app: an Admin erases a
 person from their user page, which runs `GdprService.EraseUserDataAsync`. It writes a
@@ -245,6 +245,13 @@ why it ended. Rows are **purged after 90 days** (`Kiosks:SignIn:RetentionDays`),
 kiosk, and deleted when the person is erased. Wrong PINs are only counted in server memory and
 noted in the server log; PINs themselves are never logged.
 
+What is done on such a kiosk is stored too (`KioskActivities`): a short line such as "Paused the
+music" or "Ticked Check the fridge", the kiosk and screen, the time, and the sign-in it was done
+under (none when nobody was signed in). Text people type is never stored there. Rows are purged
+after the same 90 days, and deleted with the sign-in, the kiosk or, when erased, the person.
+A checklist tick made while signed in also carries the person, and follows the rules for
+checklist ticks above.
+
 Announcements typed on the Announce page (`/announce`) aren't saved as clips. Their words are kept
 on the play (`AudioClipPlay.AnnouncementText`, with `TriggeredByUserId`) for **30 days**, so
 managers can see who announced what, then blanked by `LiveAnnouncementRetentionHostedService`
@@ -254,7 +261,7 @@ deleted by the kiosk after playing. A GDPR erasure clears `TriggeredByUserId` on
 ## Required follow-up work (tracked separately)
 
 1. **Retention sweeper** — a scheduled job that hard-deletes or anonymises records past their
-   retention period (chat, kiosk self-tests and kiosk sign-ins already have one).
+   retention period (chat, kiosk self-tests, kiosk sign-ins and what was done on kiosks already have one).
 2. **Subject Access Request (SAR) export** — there is no in-app export yet. Until there is, a SAR
    is answered manually (below).
 
@@ -262,6 +269,6 @@ deleted by the kiosk after playing. A GDPR erasure clears `TriggeredByUserId` on
 
 An administrator with database access gathers the person's records (account, attendance,
 staff documents and their files, training, time off, chat, feedback, notification settings and
-kiosk sign-ins)
+kiosk sign-ins with what was done under them)
 and sends them within one month of the request. Erasure no longer needs this: use the in-app
 erasure above.

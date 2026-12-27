@@ -232,7 +232,8 @@ public class KioskSessionService : IKioskSessionService
 
                 if (Remove(screen, KioskSignInEndReason.SomebodyElseSignedIn) is EndedSession here)
                 {
-                    ended.Add(here.Session.UserId == userId ? here with { Reason = KioskSignInEndReason.SignedOut } : here);
+                    // The moment the next one starts, so the two are never listed the wrong way round.
+                    ended.Add(here with { EndedAtUtc = now, Reason = here.Session.UserId == userId ? KioskSignInEndReason.SignedOut : here.Reason });
                 }
 
                 foreach (KioskScreenKey other in _live.Where(x => x.Value.Session.UserId == userId).Select(x => x.Key).ToList())

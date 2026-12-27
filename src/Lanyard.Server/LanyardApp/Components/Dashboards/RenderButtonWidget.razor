@@ -257,6 +257,7 @@
             _toastService.ShowError(closeResult.Error ?? "Couldn't close the projection window.");
         }
 
-        return closeResult.IsSuccess;
+        // The show has stopped either way.
+        return true;
     }
 }

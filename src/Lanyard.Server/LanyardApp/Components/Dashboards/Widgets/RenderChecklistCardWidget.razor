@@ -8,7 +8,7 @@
 @inject TimeProvider _timeProvider
 
 @* One checklist on a dashboard, typically a wall screen such as the laser kiosk. On a kiosk (signed
-   out) the tasks can be ticked only when the card allows it, and the ticks record the kiosk. Anywhere
+   out) the tasks can be ticked only when the card allows it, and a tick records who is signed in there, or the kiosk. Anywhere
    else the card is read-only, with a link to where people tick it. *@
 @if (_hidden)
 {
@@ -39,7 +39,7 @@ else
             else
             {
                 <div class="cl-card-scroll">
-                    <ChecklistRunCard @key="_run.RunId" Run="@ShownRun" Interactive="@_canTick" CurrentUserId="@null"
+                    <ChecklistRunCard @key="_run.RunId" Run="@ShownRun" Interactive="@_canTick" CurrentUserId="@null" CanUndoKioskTicks="true"
                                       OnTick="@TickAsync" OnUndo="@UndoAsync" />
                 </div>
                 @if (!_canTick && Kiosk is null)

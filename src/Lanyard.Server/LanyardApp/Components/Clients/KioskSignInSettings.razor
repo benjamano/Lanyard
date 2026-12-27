@@ -79,10 +79,7 @@
         </LyCard>
     }
 
-    @if (HasSignIn)
-    {
-        <KioskSignInRecord ClientId="ClientId" ManyScreens="@(View.Screens.Count(x => ModeOf(x) != KioskSignInMode.Off) > 1)" />
-    }
+    <KioskSignInRecord ClientId="ClientId" HasSignIn="HasSignIn" ManyScreens="@(View.Screens.Count(x => ModeOf(x) != KioskSignInMode.Off) > 1)" />
 </div>
 
 @code {

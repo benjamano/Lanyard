@@ -11,8 +11,8 @@ public interface IKioskSignInLogService
     // written again when it was the last thing done there a few minutes ago (a volume being dragged).
     Task RecordAsync(KioskScreenKey screen, int companyId, Guid? signInId, string what, bool merge = false);
 
-    // For an Admin of the kiosk's company.
-    Task<Result<KioskSignInLog>> GetAsync(Guid clientId, int take = 10);
+    // For an Admin of the kiosk's company. With atOrBeforeUtc, what happened up to then.
+    Task<Result<KioskSignInLog>> GetAsync(Guid clientId, int take = 10, DateTime? atOrBeforeUtc = null);
 
     // Signs out whoever the Admin saw signed in. Fine if they have gone since.
     Task<Result<bool>> SignOutAsync(Guid clientId, Guid signInId);

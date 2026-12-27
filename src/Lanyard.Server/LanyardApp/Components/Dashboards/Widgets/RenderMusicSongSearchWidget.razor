@@ -241,10 +241,8 @@
         Result<bool> skipped = added.Data == 0 ? Result<bool>.Ok(true) : await _player.Next(clientId);
         ShowMessage(skipped.IsSuccess ? $"Playing {song.Name}." : skipped.Error ?? "Couldn't play that song.", !skipped.IsSuccess);
 
-        if (skipped.IsSuccess)
-        {
-            await Access.DidAsync($"Played {song.Name}");
-        }
+        // Without the skip it's still next in the queue.
+        await Access.DidAsync(skipped.IsSuccess ? $"Played {song.Name}" : $"Added {song.Name} to the queue");
     });
 
     private Task Queue(LibrarySong song, bool playNext) => RunAsync(async clientId =>

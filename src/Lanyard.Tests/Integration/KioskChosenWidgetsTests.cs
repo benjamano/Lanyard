@@ -1,12 +1,16 @@
 using System.Security.Claims;
 using Lanyard.App.Components.Dashboards;
+using Lanyard.App.Components.Dashboards.Widgets;
+using Lanyard.App.Components.Kiosk;
 using Lanyard.App.Components.Kiosk.Show;
 using Lanyard.App.Components.Kiosk.SignIn;
 using Lanyard.Application.Services;
+using Lanyard.Application.Services.Checklists;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Checklists;
 using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
@@ -45,6 +49,44 @@ public class KioskChosenWidgetsTests
         KioskSignInScreen screen = (await f.Sessions.GetScreenAsync(f.KioskId, 0)).Data! with { Mode = mode, HasInput = hasInput };
 
         return new KioskAccess(screen, page, f.Sessions.Current(page), f.Sessions, () => { });
+    }
+
+    private sealed class WithService(IServiceProvider rest, object service, Type type) : IServiceProvider
+    {
+        public object? GetService(Type wanted) => wanted == type ? service : rest.GetService(wanted);
+    }
+
+    // What somebody ticked while signed in can be unticked there, by whoever is at the screen next.
+    [TestMethod]
+    [DataRow(ChecklistCompletionMethod.Kiosk, true)]
+    [DataRow(ChecklistCompletionMethod.Phone, false)]
+    public async Task AChecklistCard_LetsAPersonsTickBeTakenBack_WhenItWasMadeOnAKiosk(ChecklistCompletionMethod method, bool canUndo)
+    {
+        ChecklistTickView tick = new(Guid.NewGuid(), "amy", "Amy F.", DateTime.UtcNow, method, null, null);
+        ChecklistRunView run = new(Guid.NewGuid(), Guid.NewGuid(), "Opening", null, DateOnly.FromDateTime(DateTime.UtcNow), null, default, 1, 1, true, null,
+            [new ChecklistItemView(Guid.NewGuid(), "Check the fridge", null, default, null, tick)]);
+        Mock<IChecklistRunService> runs = new();
+        runs.Setup(x => x.GetCardAsync(It.IsAny<Guid>(), It.IsAny<int>())).ReturnsAsync(Result<ChecklistRunView?>.Ok(run));
+        runs.Setup(x => x.CanTickOnKioskAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid>())).ReturnsAsync(Result<bool>.Ok(true));
+
+        await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(new WithService(scope.ServiceProvider, runs.Object, typeof(IChecklistRunService)), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        ChecklistCardWidget widget = new() { ChecklistCardChecklistId = Guid.NewGuid(), ChecklistCardAllowKioskTicking = true };
+
+        string html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<CascadingValue<KioskViewContext>>(ParameterView.FromDictionary(new Dictionary<string, object?>
+        {
+            ["Value"] = new KioskViewContext(Guid.NewGuid(), "token"),
+            ["ChildContent"] = (RenderFragment)(builder =>
+            {
+                builder.OpenComponent<RenderChecklistCardWidget>(0);
+                builder.AddAttribute(1, nameof(RenderChecklistCardWidget.Widget), widget);
+                builder.AddAttribute(2, nameof(RenderChecklistCardWidget.CompanyId), (int?)ApplicationDbContext.SeedPlay2DayCompanyId);
+                builder.CloseComponent();
+            })
+        }))).ToHtmlString());
+
+        StringAssert.Contains(html, "Ticked by Amy F.");
+        Assert.AreEqual(canUndo, !System.Text.RegularExpressions.Regex.IsMatch(html, "<input[^>]*type=\"checkbox\"[^>]*disabled"), html);
     }
 
     private static TextAreaWidget Text(string content, KioskWidgetAudience audience, bool usable = false) =>
