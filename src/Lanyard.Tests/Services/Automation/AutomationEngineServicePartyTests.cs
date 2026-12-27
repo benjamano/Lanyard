@@ -65,10 +65,10 @@ public class AutomationEngineServicePartyTests
             TimeProvider.System, NullLogger<AutomationEngineService>.Instance, schedule);
     }
 
-    private static async Task SeedEngineEnabledAsync(DbContextOptions<ApplicationDbContext> options)
+    private static async Task SeedEngineEnabledAsync(DbContextOptions<ApplicationDbContext> options, int companyId = CompanyId)
     {
         await using ApplicationDbContext ctx = new(options);
-        ctx.AppSettings.Add(new AppSetting { Id = Guid.NewGuid(), Key = "AutomationEngine.Enabled", Value = "true" });
+        ctx.AppSettings.Add(new AppSetting { Id = Guid.NewGuid(), CompanyId = companyId, Key = "AutomationEngine.Enabled", Value = "true" });
         await ctx.SaveChangesAsync();
     }
 
@@ -441,7 +441,7 @@ public class AutomationEngineServicePartyTests
     public async Task AnotherCompanysParties_NeverFireARule()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
-        await SeedEngineEnabledAsync(options);
+        await SeedEngineEnabledAsync(options, companyId: 2);
         await SeedPartyRuleAsync(options, PartyMilestone.Start, 0, companyId: 2);
 
         FakePartySchedule schedule = new();

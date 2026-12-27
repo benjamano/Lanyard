@@ -114,6 +114,39 @@ public class KioskOfflineManifestServiceTests
         return seed;
     }
 
+    // Otherwise the kiosk would play the show to anybody once it lost the server.
+    [TestMethod]
+    [DataRow(true, 0)]
+    [DataRow(false, 1)]
+    public async Task BuildManifestAsync_LeavesOutScreensThatAskForSignIn(bool enabled, int screens)
+    {
+        var options = GetInMemoryOptions();
+        Seed seed = await SeedAsync(options);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            (await ctx.Clients.SingleAsync(x => x.Id == seed.ClientId)).SignInEnabled = enabled;
+            (await ctx.ClientProjectionSettings.SingleAsync()).SignInMode = Lanyard.Infrastructure.Enum.KioskSignInMode.HideEverything;
+            await ctx.SaveChangesAsync();
+        }
+
+        KioskOfflineManifestDTO manifest = (await GetService(options).BuildManifestAsync(seed.ClientId)).Data!;
+
+        Assert.AreEqual(screens, manifest.Displays.Count);
+        Assert.IsTrue(manifest.HasScreens, "a kiosk with only a sign-in screen still goes offline, for its music");
+
+        if (enabled)
+        {
+            KioskOfflineSceneDTO cover = manifest.SignInScreens.Single().Scenes.Single();
+            StringAssert.StartsWith(cover.Layers.Single().Text, "Can't reach Lanyard");
+            Assert.AreEqual(0, manifest.Media.Count + manifest.SignInScreens.Single().Steps.Count);
+        }
+        else
+        {
+            Assert.AreEqual(0, manifest.SignInScreens.Count);
+        }
+    }
+
     [TestMethod]
     public async Task BuildManifestAsync_KeepsOnlyStepsThatCanPlayOffline_InOrder()
     {

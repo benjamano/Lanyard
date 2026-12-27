@@ -11,12 +11,15 @@
 <nav class="ly-tabbar" aria-label="Quick navigation">
     @{
         IReadOnlyList<NavItem> tabs = PhoneTabs.Resolve(Chosen, Shell.AllLinks().Select(x => x.Item).ToList());
-        NavItem? current = PhoneTabs.Current(tabs, CurrentPath, Shell.Locate(CurrentPath)?.Item.Href);
+        NavLocation? location = Shell.Locate(CurrentPath);
+        NavItem? current = PhoneTabs.Current(tabs, CurrentPath, location?.Item.Href, location?.SetUp?.Href);
     }
     @foreach (NavItem tab in tabs)
     {
         bool active = tab == current;
-        <a href="@tab.Href" class="ly-tab @(active ? "active" : null)" aria-current="@(active ? "page" : null)">
+        // "true", not "page", when the tab is lit for a page behind it on a Settings page.
+        string? ariaCurrent = !active ? null : tab.Href == location?.SetUp?.Href ? "true" : "page";
+        <a href="@tab.Href" class="ly-tab @(active ? "active" : null)" aria-current="@ariaCurrent">
             <LyIcon Name="@tab.Icon" Size="22" StrokeWidth="@(active ? 2 : 1.6)" />
             <span class="ly-tab-label" data-long="@(tab.Label.Length > PhoneTabs.OneLine)">@tab.Label</span>
             @if (tab.Count > 0)

@@ -124,23 +124,7 @@
 
 /* Preview look ------------------------------------------------------------------------------ */
 
-.today-filterbar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.today-filterbar ::deep fluent-field {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
-.today-stepper {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
+.today-date ::deep fluent-field { margin-top: 0; margin-bottom: 0; }
 
 html[data-look="new"] .checklists-today {
     gap: 18px;

@@ -28,4 +28,12 @@
   <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Lanyard.Reach'">
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
   </PropertyGroup>
+
+  <!--
+    RZ10012: a component tag Razor can't find, usually because the file lacks its @using. It would
+    compile and draw nothing but an unknown HTML tag, so the build stops instead.
+  -->
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);RZ10012</WarningsAsErrors>
+  </PropertyGroup>
 </Project>

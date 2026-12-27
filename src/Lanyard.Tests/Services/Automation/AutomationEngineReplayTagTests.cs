@@ -35,7 +35,7 @@ public class AutomationEngineReplayTagTests
 
         await using (ApplicationDbContext ctx = new(options))
         {
-            ctx.AppSettings.Add(new AppSetting { Id = Guid.NewGuid(), Key = "AutomationEngine.Enabled", Value = "true", CreateDate = DateTime.UtcNow });
+            ctx.AppSettings.Add(new AppSetting { Id = Guid.NewGuid(), CompanyId = 4, Key = "AutomationEngine.Enabled", Value = "true", CreateDate = DateTime.UtcNow });
             ctx.Clients.Add(new Client { Id = clientId, CompanyId = 4, Name = "Arena PC", LocationId = 7 });
             ctx.AutomationRules.Add(new AutomationRule
             {

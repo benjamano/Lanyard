@@ -217,6 +217,19 @@ public class WidgetDispatchCoverageTests
         Assert.IsEmpty(problems, string.Join('\n', problems));
     }
 
+    // Names on a screen are a decision about that one screen. Undo puts back what was there, though.
+    [TestMethod]
+    public void DuplicatingWhatsOnToday_StartsWithNamesOff()
+    {
+        WhatsOnTodayWidget original = new() { ShowNames = true, LocationId = 7 };
+
+        WhatsOnTodayWidget copy = (WhatsOnTodayWidget)Lanyard.App.Components.Dashboards.Designer.DashboardWidgetCloner.Clone(original);
+
+        Assert.IsNull(copy.ShowNames);
+        Assert.AreEqual(7, copy.LocationId);
+        Assert.IsTrue(((WhatsOnTodayWidget)Lanyard.App.Components.Dashboards.Designer.DashboardWidgetCloner.CloneExact(original)).ShowNames);
+    }
+
     // Buttons and controls only act on a live dashboard whose controls are on - never in the
     // designer, nor in its Phone and TV previews.
     [TestMethod]
@@ -327,7 +340,8 @@ public class WidgetDispatchCoverageTests
         WidgetType.MusicSongSearch,
         WidgetType.MusicKiosksOverview,
         WidgetType.MusicScheduleToday,
-        WidgetType.MusicBeatPulse
+        WidgetType.MusicBeatPulse,
+        WidgetType.LaserArenaScreen
     ];
 
     [TestMethod]

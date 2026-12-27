@@ -50,6 +50,10 @@ public record RotaRangeView(
     // Shifts in the range with nobody on them yet (including open drafts).
     public List<Shift> OpenShifts { get; init; } = [];
 
+    // How many people have asked for each open shift and are waiting for an answer, keyed by shift
+    // id. Only shifts somebody has asked for are present.
+    public Dictionary<Guid, int> OpenShiftRequests { get; init; } = [];
+
     // Of UnpublishedChangeCount, how many are open shifts (they affect no one person).
     public int UnpublishedOpenShiftCount { get; init; }
 

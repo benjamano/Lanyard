@@ -17,7 +17,11 @@ the classic look never sees any of this. Pages are shared; only these differ:
 | Sign in | `NewLogin`, `AuthPageShell` | `ClassicLogin`, `ClassicAuthPageShell` |
 
 **A new page or menu item needs adding to both menus** (`Shell/AppSidebar.razor` and `NavMenu.razor`).
+A Rota or People page that is set up once goes in `Shell/SetUpPages.cs` instead of `AppSidebar.razor`, which puts it on
+that area's Settings page. Never one that carries a count.
 Until the classic look goes, shared pages must not use `Ly*` components: their styles aren't loaded there.
+The exception is `LyWidget`, the frame for dashboard widgets. Its styles are in `css/dashboard-widgets.css`, which every
+page loads, kiosk pages included. Inside it, only `LyBadge` and `LyIcon` are styled as well.
 To retire it, delete the Classic column, `UiPreference` and the `Look.IsNew` branches.
 
 ## Principles
@@ -56,6 +60,8 @@ theme service) and `html[data-app-theme]` (set before first paint by `bootCloak.
 | `LyIcon` | A Lucide icon by name, inheriting text colour. |
 | `LyCard` | A surface. `Title`, `Description`, `Actions`, `Footer`; `Flush` for lists and tables; `Href` to make the card a link. |
 | `LyPageHeader` | The top of a page: `Title`, `Description`, `Actions`, and `Context` (a back link, or the page name when the title is data). |
+| `LyPageBar` | The top of a manager's page in one row: dates or title, filters (`View`), a "..." menu of `LyBarItem`s with Help last, and one main button. The filters open as a sheet on a phone and sit in the row from 1100px. |
+| `LyPendingBar` | One thing waiting to be finished ("37 unpublished changes", Publish), above the tab bar. Below 1100px only: on a wide screen put the same button in `LyPageBar`'s `Extra`. |
 | `LyStat` | One number with its label and hint. |
 | `LyBadge` | Short status text. `Tone`, `Dot`. |
 | `LyAlert` | An inline message. `Tone`, `Title`. |
@@ -201,7 +207,8 @@ do anything.
 **The bar says a thing once.** Below desktop width, a page with a `.ly-page-title` (every
 `LyPageHeader`) has the company in the top bar instead of the page's name; when the title scrolls
 off the top, its text is written into the bar and a tap on it scrolls back up. A page without a
-title keeps its menu name in the bar. Nothing to do per page.
+title keeps its menu name in the bar. A page behind a Settings page has a link back to it in the
+company's place. Nothing to do per page.
 
 **Pull to refresh.** Pulling the content down from its top brings the badge down on its cord
 (`.ly-pull` in `MainLayout`); letting go past the mark calls `MainLayout.Refresh`, which navigates

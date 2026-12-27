@@ -20,5 +20,14 @@ public static class WhatsOnFormat
         return item.Adults is int adults ? $"{people} · {adults} {(adults == 1 ? "adult" : "adults")}" : people;
     }
 
+    // The line under an entry in the widget: "18 children · 6 adults, Party room 1", or on a public
+    // screen "Play + Laser, Party room 1" without repeating a type that's already the title.
+    public static string WidgetDetail(this WhatsOnItem item, bool isPublic)
+    {
+        string? first = isPublic ? item.Subtitle == item.Title ? null : item.Subtitle : item.Headcount();
+
+        return string.Join(", ", new[] { first, item.Room }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    }
+
     public static string Plural(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
 }

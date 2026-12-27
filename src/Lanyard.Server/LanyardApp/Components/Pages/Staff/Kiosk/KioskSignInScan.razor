@@ -1,0 +1,256 @@
+@page "/kiosk-sign-in/{Code}"
+@* Where the QR code on a kiosk leads. Anonymous only so a signed-out phone keeps its code while it signs
+   in, as on /rota/scan: it sees nothing but the login page, which brings it back here. *@
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+
+@using Lanyard.Application.Services.Common
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.DTO.Clients
+@using Microsoft.AspNetCore.Http
+
+@implements IDisposable
+
+@inject IKioskSignInService _signIn
+@inject IKioskSessionService _sessions
+
+<PageTitle>Kiosk sign-in</PageTitle>
+
+<div class="kiosk-scan">
+    @if (_loading)
+    {
+        <div class="kiosk-scan-loading" role="status" aria-label="Loading"></div>
+    }
+    else if (_userId is null)
+    {
+        <div class="kiosk-scan-icon is-danger"><LyIcon Name="circle-exclamation-point" Size="28" /></div>
+        <h1>We couldn't confirm who you are</h1>
+        <a class="kiosk-scan-btn" href="@SignInAgainUrl">Sign in again</a>
+    }
+    else if (_place is KioskQrPlace place)
+    {
+        <div class="kiosk-scan-icon"><LyIcon Name="monitor" Size="28" /></div>
+        <h1>Sign in to @place.KioskName?</h1>
+        <p>@(place.LocationName is null ? $"As {_name}" : $"{place.LocationName}, as {_name}")</p>
+        <button type="button" class="kiosk-scan-btn is-primary" disabled="@_busy" @onclick="SignInAsync">Sign in</button>
+        <button type="button" class="kiosk-scan-btn" disabled="@_busy" @onclick="CancelAsync">Cancel</button>
+    }
+    else if (_signedIn is KioskPhoneSignIn signedIn)
+    {
+        <div class="kiosk-scan-icon is-success"><LyIcon Name="circle-check" Size="28" /></div>
+        <h1>You're signed in to @signedIn.KioskName</h1>
+        @if (_error is not null)
+        {
+            <p role="alert">@_error</p>
+        }
+        <p>
+            @if (signedIn.HasInput)
+            {
+                <span>Since @RotaFormat.LocalTime(signedIn.StartedAtUtc)</span>
+            }
+            else
+            {
+                <span>Until @RotaFormat.LocalTime(signedIn.IdleEndsAtUtc)</span>
+            }
+        </p>
+        @if (!signedIn.HasInput)
+        {
+            <button type="button" class="kiosk-scan-btn is-primary" disabled="@_busy" @onclick="StaySignedInAsync">Stay signed in</button>
+        }
+        <button type="button" class="kiosk-scan-btn" disabled="@_busy" @onclick="SignOutAsync"><LyIcon Name="log-out" />Sign out</button>
+    }
+    else if (_error is not null)
+    {
+        <div class="kiosk-scan-icon is-danger"><LyIcon Name="circle-exclamation-point" Size="28" /></div>
+        <h1>Couldn't sign you in</h1>
+        <p role="alert">@_error</p>
+    }
+    else if (_wasSignedIn)
+    {
+        <div class="kiosk-scan-icon"><LyIcon Name="log-out" Size="28" /></div>
+        <h1>You're signed out</h1>
+        <p>@_wasOn</p>
+    }
+    else if (_cancelled)
+    {
+        <div class="kiosk-scan-icon"><LyIcon Name="monitor" Size="28" /></div>
+        <h1>You're not signed in</h1>
+        <p>Scan the code on the kiosk to sign in</p>
+    }
+    else
+    {
+        <div class="kiosk-scan-icon is-warning"><LyIcon Name="hourglass" Size="28" /></div>
+        <h1>This code has expired</h1>
+        <p>Scan the code on the kiosk again</p>
+    }
+</div>
+
+@code {
+    [Parameter] public string Code { get; set; } = string.Empty;
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    // Only set on the prerender pass, which is the one that can read and write cookies.
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    // The key to a code held while this phone signed in, read while prerendering and carried to the circuit.
+    [PersistentState] public string? HoldKey { get; set; }
+
+    private const string HoldCookieName = "lanyard-kiosk-qr-hold";
+
+    private bool _loading = true;
+    private bool _busy;
+    private string? _userId;
+    private string _name = string.Empty;
+    private KioskQrPlace? _place;
+    private KioskPhoneSignIn? _signedIn;
+    private string? _error;
+
+    // They were signed in while this page was open, and now aren't.
+    private bool _wasSignedIn;
+    private string? _wasOn;
+    private bool _cancelled;
+    private bool _disposed;
+
+    private string SignInAgainUrl => $"/logout?returnUrl={Uri.EscapeDataString($"/kiosk-sign-in/{Code}")}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState? auth = AuthenticationStateTask is null ? null : await AuthenticationStateTask;
+
+        if (auth?.User.Identity?.IsAuthenticated != true)
+        {
+            // Tied to this browser by a cookie, so the address on its own is still only good for the code's usual minute.
+            if (HttpContext is { Response.HasStarted: false } && _signIn.HoldQrCode(Code) is string holdKey)
+            {
+                HttpContext.Response.Cookies.Append(HoldCookieName, holdKey, new CookieOptions
+                {
+                    HttpOnly = true,
+                    Secure = HttpContext.Request.IsHttps,
+                    SameSite = SameSiteMode.Lax,
+                    Path = "/kiosk-sign-in",
+                    MaxAge = RotatingCodes<KioskPage>.SignInHold
+                });
+            }
+
+            string returnUrl = Uri.EscapeDataString("/" + _navigationManager.ToBaseRelativePath(_navigationManager.Uri));
+            _navigationManager.NavigateTo($"/HandleLogin?ReturnUrl={returnUrl}", forceLoad: true);
+            return;
+        }
+
+        if (HttpContext is not null)
+        {
+            HoldKey = HttpContext.Request.Cookies[HoldCookieName];
+        }
+
+        Result<UserProfile> user = await _securityService.GetCurrentUserProfileAsync();
+
+        if (user.Data is UserProfile person)
+        {
+            _userId = person.Id;
+            _name = $"{person.FirstName} {person.LastName}".Trim();
+
+            // Only looked at here: the code is used up when they press Sign in.
+            Result<KioskQrPlace?> place = await _signIn.GetQrPlaceAsync(Code, HoldKey);
+            _place = place.Data;
+            _error = place.IsSuccess ? null : place.Error;
+
+            await ReadSignInAsync();
+            _sessions.OnChanged += OnSessionChanged;
+        }
+
+        _loading = false;
+    }
+
+    private async Task SignInAsync()
+    {
+        _busy = true;
+        Result<KioskPhoneSignIn> result = await _signIn.SignInWithQrAsync(Code, HoldKey, _userId!);
+        _busy = false;
+
+        // Used up either way.
+        _place = null;
+        _error = result.IsSuccess ? null : result.Error;
+
+        if (result.Data is KioskPhoneSignIn signedIn)
+        {
+            _signedIn = signedIn;
+        }
+        else
+        {
+            // They may still be signed in somewhere, and this can be the only thing that signs them out.
+            await ReadSignInAsync();
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        _place = null;
+        _cancelled = true;
+        await ReadSignInAsync();
+    }
+
+    private async Task StaySignedInAsync()
+    {
+        if (_signedIn is KioskPhoneSignIn signedIn)
+        {
+            _error = null;
+            _sessions.KeepPersonSignedIn(_userId!, signedIn.SignInId);
+            await ReadSignInAsync();
+        }
+    }
+
+    private async Task SignOutAsync()
+    {
+        if (_signedIn is KioskPhoneSignIn signedIn)
+        {
+            _busy = true;
+            _error = null;
+            await _sessions.SignOutPersonAsync(_userId!, signedIn.SignInId);
+            await ReadSignInAsync();
+            _busy = false;
+        }
+    }
+
+    private async Task ReadSignInAsync()
+    {
+        Result<KioskPhoneSignIn?> now = await _signIn.GetPhoneSignInAsync(_userId!);
+
+        // Couldn't read it: leave what's there, and pressing something says what is wrong.
+        if (!now.IsSuccess)
+        {
+            return;
+        }
+
+        if (now.Data is null && _signedIn is not null)
+        {
+            _wasSignedIn = true;
+            _wasOn = _signedIn.KioskName;
+        }
+
+        _signedIn = now.Data;
+    }
+
+    // Signed out at the kiosk, or because nobody used it.
+    private void OnSessionChanged(KioskScreenKey screen)
+    {
+        if (_signedIn?.Screen != screen)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(async () =>
+        {
+            if (!_disposed && !_busy)
+            {
+                await ReadSignInAsync();
+                StateHasChanged();
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _sessions.OnChanged -= OnSessionChanged;
+    }
+}

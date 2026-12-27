@@ -290,8 +290,9 @@ public static class InsightsRules
 
         if (cell.GamesPerStaffHour is not decimal rate)
         {
-            // Games with nobody (or barely anybody) clocked in.
-            return cell.RateGames >= MinCellGames ? StaffingFlag.Understaffed : StaffingFlag.None;
+            // Games with nobody (or barely anybody) clocked in. Not called understaffed: it may be a
+            // missed clock-in, and the figures can't tell the two apart.
+            return cell.RateGames >= MinCellGames ? StaffingFlag.NoClockIns : StaffingFlag.None;
         }
 
         if (median is not decimal typical || typical <= 0)
@@ -321,9 +322,11 @@ public static class InsightsRules
         IReadOnlyCollection<LocationOpeningHours> openingHours,
         IReadOnlyCollection<MusicDaypart> dayparts,
         IReadOnlyCollection<PartyFact>? parties = null,
-        int? laserTagOffsetMinutes = null)
+        int? laserTagOffsetMinutes = null,
+        IReadOnlySet<DateOnly>? closedDays = null)
     {
         parties ??= [];
+        closedDays ??= new HashSet<DateOnly>();
 
         DateTime rangeStartUtc = RotaTime.StartOfDayUtc(from);
         DateTime rangeEndUtc = RotaTime.StartOfDayUtc(to.AddDays(1));
@@ -423,6 +426,17 @@ public static class InsightsRules
         bool hasOpeningHours = activeHours.Count > 0;
         List<MusicDaypart> activeDayparts = [.. dayparts.Where(x => x.IsActive)];
 
+        // Early hours can belong to the night before, so a closed day takes away its own opening hours
+        // and leaves the previous night's to finish.
+        List<LocationOpeningHours> HoursFor(DateOnly date)
+        {
+            DateOnly dayBefore = date.AddDays(-1);
+            bool closed = closedDays.Contains(date), closedBefore = closedDays.Contains(dayBefore);
+
+            return !closed && !closedBefore ? activeHours : [.. activeHours.Where(x =>
+                !(closed && x.DayOfWeek == date.DayOfWeek) && !(closedBefore && x.DayOfWeek == dayBefore.DayOfWeek))];
+        }
+
         List<InsightsSlot> slots = [];
 
         // Kept unrounded so the totals add up exactly; the page and the export round for display.
@@ -433,7 +447,11 @@ public static class InsightsRules
             bool hasActivity = t.Games > 0 || t.Clocked > 0 || t.Rota > 0;
 
             // With no opening hours set, any hour something happened in is taken as open.
-            bool isOpen = hasOpeningHours ? OpeningHoursRules.IsOpen(activeHours, local) : hasActivity;
+            // A day marked Closed isn't open, so it stays out of the averages; anything that did
+            // happen on it still counts in the totals.
+            bool isOpen = hasOpeningHours
+                ? OpeningHoursRules.IsOpen(HoursFor(key.Date), local)
+                : hasActivity && !closedDays.Contains(key.Date);
             string? daypart = activeDayparts.Count > 0 ? MusicDaypartRules.Resolve(activeDayparts, local)?.Daypart.Name : null;
 
             slots.Add(new InsightsSlot(key.Date, key.Hour, isOpen, daypart, t.Games, t.Players, t.Clocked, t.Rota,
@@ -457,7 +475,8 @@ public static class InsightsRules
                 g.Sum(x => x.ExpectedChildren),
                 g.Count(x => !x.HasParty),
                 g.Where(x => !x.HasParty).Sum(x => x.Games),
-                g.Where(x => !x.HasParty).Sum(x => x.ClockedHours)))
+                g.Where(x => !x.HasParty).Sum(x => x.ClockedHours),
+                g.Where(x => !x.HasParty).Sum(x => x.RotaHours)))
             .OrderBy(x => ((int)x.Day + 6) % 7)
             .ThenBy(x => x.Hour)];
 

@@ -36,16 +36,6 @@ public class TimeEntryService(
 
     private DateTime Now => _timeProvider.GetUtcNow().UtcDateTime;
 
-    private string TooManyWrongPins(DateTime lockedUntilUtc)
-    {
-        TimeSpan wait = lockedUntilUtc - Now;
-        string when = wait <= TimeSpan.FromSeconds(60)
-            ? $"{Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))} seconds"
-            : $"{(int)Math.Ceiling(wait.TotalMinutes)} minutes";
-
-        return $"Too many wrong PINs. Try again in {when}, or scan the QR code with your phone.";
-    }
-
     public async Task<Result<List<TerminalRosterEntry>>> GetTerminalRosterAsync(Guid terminalId)
     {
         try
@@ -271,7 +261,7 @@ public class TimeEntryService(
     }
 
     // The terminal is live, the person isn't locked out and the PIN is theirs. Shared by clocking in
-    // and by signing in to tick checklists, so both count towards the same escalating lockout.
+    // and by signing in to tick checklists; ClockInPinCheck keeps one lockout for every PIN pad.
     private async Task<Result<TerminalSession>> CheckPinAsync(Guid terminalId, string userId, string pin)
     {
         Result<TerminalSession> session = await _terminalService.GetActiveSessionAsync(terminalId);
@@ -281,42 +271,12 @@ public class TimeEntryService(
             return Result<TerminalSession>.Fail(session.Error ?? "This device has been unpaired.");
         }
 
-        if (_tokenService.PinLockedUntil(userId) is DateTime lockedUntil)
-        {
-            return Result<TerminalSession>.Fail(TooManyWrongPins(lockedUntil));
-        }
+        Result<bool> pinChecked = await ClockInPinCheck.CheckAsync(
+            _pinService, _tokenService, Now, _logger, userId, pin, $"terminal {terminalId}", canScanInstead: true);
 
-        Result<ClockInPinStatus> status = await _pinService.GetStatusAsync(userId);
-
-        if (status.IsSuccess && status.Data is { HasPin: false })
-        {
-            return Result<TerminalSession>.Fail("You haven't set a clock-in PIN yet. Scan the QR code with your phone instead, or ask a manager to set one.");
-        }
-
-        Result<bool> verified = await _pinService.VerifyPinAsync(userId, pin);
-
-        if (!verified.IsSuccess)
-        {
-            return Result<TerminalSession>.Fail(verified.Error ?? "Couldn't check your PIN.");
-        }
-
-        if (!verified.Data)
-        {
-            DateTime? nowLockedUntil = _tokenService.RegisterPinFailure(userId);
-
-            if (nowLockedUntil is not null)
-            {
-                _logger.LogWarning("PIN locked for {UserId} after repeated wrong PINs at terminal {TerminalId}", userId, terminalId);
-            }
-
-            return Result<TerminalSession>.Fail(nowLockedUntil is DateTime until
-                ? TooManyWrongPins(until)
-                : "That PIN isn't right. Try again.");
-        }
-
-        _tokenService.ClearPinFailures(userId);
-
-        return session;
+        return pinChecked.IsSuccess
+            ? session
+            : Result<TerminalSession>.Fail(pinChecked.Error ?? "Couldn't check your PIN.");
     }
 
     public async Task<Result<ClockActionResult>> ClockByQrAsync(string nonce, string userId, string? holdKey = null)
@@ -471,7 +431,7 @@ public class TimeEntryService(
     {
         ClockActionResult result = new(user.GetGreetingName(), direction, atUtc, shiftSummary, clockedHours);
 
-        _eventBus.Publish(new TerminalClockEvent(session.TerminalId, result.GreetingName, direction, atUtc, method, session.LocationId));
+        _eventBus.Publish(new TerminalClockEvent(session.TerminalId, result.GreetingName, direction, atUtc, method, session.LocationId, user.Id));
 
         return result;
     }

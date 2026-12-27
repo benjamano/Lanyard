@@ -25,6 +25,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public const string SeedCanPostAnnouncementsRoleId = "dev-role-can-post-announcements";
         public const string SeedCanPlayAudioClipsRoleId = "dev-role-can-play-audio-clips";
         public const string SeedCanManagePlaylistsRoleId = "dev-role-can-manage-playlists";
+        public const string SeedCanUseAiAgentsRoleId = "dev-role-can-use-ai-agents";
         public const string SeedPlatformAdminRoleId = "dev-role-platform-admin";
         public const string SystemDeletedUserPlaceholderId = "system-deleted-user-placeholder";
         public const int SeedPlay2DayCompanyId = 1;
@@ -69,6 +70,8 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<ClientEnrolmentRequest> ClientEnrolmentRequests { get; set; }
         public DbSet<ClientSelfTestRun> ClientSelfTestRuns { get; set; }
         public DbSet<ClientSelfTestCheck> ClientSelfTestChecks { get; set; }
+        public DbSet<KioskSignIn> KioskSignIns { get; set; }
+        public DbSet<KioskActivity> KioskActivities { get; set; }
         public DbSet<ProjectionProgram> ProjectionPrograms { get; set; }
         public DbSet<ProjectionProgramStep> ProjectionProgramSteps { get; set; }
         public DbSet<ClientAvailableScreen> ClientAvailableScreens { get; set; }
@@ -148,6 +151,9 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<Shift> Shifts { get; set; }
         public DbSet<ClockInTerminal> ClockInTerminals { get; set; }
         public DbSet<CalendarFeedToken> CalendarFeedTokens { get; set; }
+        public DbSet<AgentAccessKey> AgentAccessKeys { get; set; }
+        public DbSet<AgentOAuthToken> AgentOAuthTokens { get; set; }
+        public DbSet<AgentOAuthClient> AgentOAuthClients { get; set; }
         public DbSet<TimeEntry> TimeEntries { get; set; }
         public DbSet<TimeOffType> TimeOffTypes { get; set; }
         public DbSet<TimeOffAllowance> TimeOffAllowances { get; set; }
@@ -160,13 +166,17 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<MusicSchedule> MusicSchedules { get; set; }
         public DbSet<MusicDaypart> MusicDayparts { get; set; }
         public DbSet<LocationOpeningHours> LocationOpeningHours { get; set; }
+        public DbSet<LaserGun> LaserGuns { get; set; }
         public DbSet<AudioClip> AudioClips { get; set; }
         public DbSet<AudioClipPlay> AudioClipPlays { get; set; }
         public DbSet<AudioClipSchedule> AudioClipSchedules { get; set; }
         public DbSet<VoicePreset> VoicePresets { get; set; }
         public DbSet<PartyBooking> PartyBookings { get; set; }
+        public DbSet<PartyDayStep> PartyDaySteps { get; set; }
+        public DbSet<PartyParentLink> PartyParentLinks { get; set; }
         public DbSet<PartyLocationSettings> PartyLocationSettings { get; set; }
         public DbSet<PartyMenuItem> PartyMenuItems { get; set; }
+        public DbSet<PartyRoom> PartyRooms { get; set; }
         public DbSet<PartyDocumentTemplate> PartyDocumentTemplates { get; set; }
         public DbSet<BookingImportSettings> BookingImportSettings { get; set; }
         public DbSet<BookingImportRun> BookingImportRuns { get; set; }
@@ -273,6 +283,43 @@ namespace Lanyard.Infrastructure.DataAccess
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+            // Existing kiosks and screens get the same defaults as new ones, all of them "no sign-in".
+            modelBuilder.Entity<Client>().Property(x => x.SignInWithPin).HasDefaultValue(true).HasSentinel(true);
+            modelBuilder.Entity<Client>().Property(x => x.SignInIdleMinutes).HasDefaultValue(2).HasSentinel(2);
+            modelBuilder.Entity<ClientProjectionSettings>().Property(x => x.HasInput).HasDefaultValue(true).HasSentinel(true);
+
+            modelBuilder.Entity<KioskSignIn>(entity =>
+            {
+                entity.HasOne(x => x.Client)
+                    .WithMany()
+                    .HasForeignKey(x => x.ClientId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(x => x.User)
+                    .WithMany()
+                    .HasForeignKey(x => x.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                // One person at a time on a screen, whatever two sign-ins at once do.
+                entity.HasIndex(x => new { x.ClientId, x.DisplayIndex })
+                    .IsUnique()
+                    .HasFilter("\"EndedAtUtc\" IS NULL");
+
+                entity.HasIndex(x => new { x.ClientId, x.StartedAtUtc });
+
+                // The retention sweep deletes by age across every kiosk.
+                entity.HasIndex(x => x.StartedAtUtc);
+            });
+
+            modelBuilder.Entity<KioskActivity>(entity =>
+            {
+                entity.Property(x => x.What).HasMaxLength(KioskActivity.WhatMaxLength);
+                entity.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.KioskSignIn).WithMany().HasForeignKey(x => x.KioskSignInId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(x => new { x.ClientId, x.AtUtc });
+                entity.HasIndex(x => x.AtUtc);
+            });
+
             modelBuilder.Entity<OperationsAlert>(entity =>
             {
                 // At most one unresolved alert per problem in a company: raising it again refreshes
@@ -332,7 +379,9 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasValue<AudioClipSoundboardWidget>(WidgetType.AudioClipSoundboard)
                 .HasValue<MusicKiosksOverviewWidget>(WidgetType.MusicKiosksOverview)
                 .HasValue<MusicScheduleTodayWidget>(WidgetType.MusicScheduleToday)
-                .HasValue<MusicBeatPulseWidget>(WidgetType.MusicBeatPulse);
+                .HasValue<MusicBeatPulseWidget>(WidgetType.MusicBeatPulse)
+                .HasValue<LaserArenaScreenWidget>(WidgetType.LaserArenaScreen)
+                .HasValue<PartyDayWidget>(WidgetType.PartyDay);
 
             // Sibling widget types share a ClientId property in the TPH table; pin the
             // column names so EF's automatic uniquification cannot rename existing columns.
@@ -370,6 +419,10 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<AnnouncementsWidget>()
                 .Property(x => x.MaxItems)
                 .HasColumnName("AnnouncementsWidget_MaxItems");
+
+            modelBuilder.Entity<AnnouncementsWidget>()
+                .Property(x => x.LocationId)
+                .HasColumnName("AnnouncementsWidget_LocationId");
 
             // The scheduling widgets share names with siblings too (MaxItems above; LocationId is
             // new but pinned up front for the same reason), so each gets its own column.
@@ -491,6 +544,34 @@ namespace Lanyard.Infrastructure.DataAccess
                 .Property(x => x.ShowBpm)
                 .HasColumnName("MusicBeatPulseWidget_ShowBpm");
 
+            modelBuilder.Entity<LaserArenaScreenWidget>()
+                .Property(x => x.ClientId)
+                .HasColumnName("LaserArenaScreenWidget_ClientId");
+
+            modelBuilder.Entity<LaserArenaScreenWidget>()
+                .Property(x => x.Period)
+                .HasColumnName("LaserArenaScreenWidget_Period");
+
+            modelBuilder.Entity<LaserArenaScreenWidget>()
+                .Property(x => x.ShowParties)
+                .HasColumnName("LaserArenaScreenWidget_ShowParties");
+
+            modelBuilder.Entity<PartyDayWidget>()
+                .Property(x => x.LocationId)
+                .HasColumnName("PartyDayWidget_LocationId");
+
+            modelBuilder.Entity<PartyDayWidget>()
+                .Property(x => x.ShowTimeline)
+                .HasColumnName("PartyDayWidget_ShowTimeline");
+
+            modelBuilder.Entity<PartyDayWidget>()
+                .Property(x => x.ShowNames)
+                .HasColumnName("PartyDayWidget_ShowNames");
+
+            modelBuilder.Entity<PartyDayWidget>()
+                .Property(x => x.ShowAllergies)
+                .HasColumnName("PartyDayWidget_ShowAllergies");
+
             modelBuilder.Entity<WhatsOnTodayWidget>()
                 .Property(x => x.LocationId)
                 .HasColumnName("WhatsOnTodayWidget_LocationId");
@@ -498,6 +579,10 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<WhatsOnTodayWidget>()
                 .Property(x => x.MaxItems)
                 .HasColumnName("WhatsOnTodayWidget_MaxItems");
+
+            modelBuilder.Entity<WhatsOnTodayWidget>()
+                .Property(x => x.ShowNames)
+                .HasColumnName("WhatsOnTodayWidget_ShowNames");
 
             // A song may be backed by an uploaded file. When that file row is hard-deleted,
             // null the link rather than cascade-deleting the song (it is soft-deleted instead).
@@ -547,6 +632,15 @@ namespace Lanyard.Infrastructure.DataAccess
 
             modelBuilder.Entity<GameResult>()
                 .HasIndex(x => new { x.ClientId, x.PlayedAtUtc });
+
+            // How a player's phone finds a game.
+            modelBuilder.Entity<GameResult>()
+                .HasIndex(x => x.ShareToken)
+                .IsUnique();
+
+            modelBuilder.Entity<GameResult>()
+                .Property(x => x.ShareToken)
+                .HasMaxLength(32);
 
             // The Clients page lists a company's recordings newest first.
             modelBuilder.Entity<PacketRecording>()
@@ -766,6 +860,17 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<ShiftTemplate>()
                 .HasIndex(x => new { x.LocationId, x.DayOfWeek });
 
+            // One row per gun: clearing a name turns it off, and naming the gun again reuses it.
+            modelBuilder.Entity<LaserGun>()
+                .HasIndex(x => new { x.LocationId, x.GunNumber })
+                .IsUnique();
+
+            modelBuilder.Entity<LaserGun>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             modelBuilder.Entity<ShiftTemplate>()
                 .HasOne(x => x.Location)
                 .WithMany()
@@ -977,6 +1082,45 @@ namespace Lanyard.Infrastructure.DataAccess
                 .Property(x => x.DepositAmount)
                 .HasPrecision(10, 2);
 
+            // One live mark per step: two people pressing the same button at once leave one.
+            modelBuilder.Entity<PartyDayStep>()
+                .HasIndex(x => new { x.PartyBookingId, x.Day, x.Step })
+                .IsUnique()
+                .HasFilter("\"IsActive\"");
+
+            modelBuilder.Entity<PartyDayStep>()
+                .HasOne(x => x.PartyBooking)
+                .WithMany()
+                .HasForeignKey(x => x.PartyBookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<PartyParentLink>()
+                .HasIndex(x => x.PartyBookingId)
+                .IsUnique()
+                .HasFilter("\"IsActive\"");
+
+            modelBuilder.Entity<PartyParentLink>()
+                .HasIndex(x => x.ParentToken)
+                .IsUnique();
+
+            modelBuilder.Entity<PartyParentLink>()
+                .HasIndex(x => x.InviteToken)
+                .IsUnique();
+
+            modelBuilder.Entity<PartyParentLink>()
+                .Property(x => x.ParentToken)
+                .HasMaxLength(32);
+
+            modelBuilder.Entity<PartyParentLink>()
+                .Property(x => x.InviteToken)
+                .HasMaxLength(32);
+
+            modelBuilder.Entity<PartyParentLink>()
+                .HasOne(x => x.PartyBooking)
+                .WithMany()
+                .HasForeignKey(x => x.PartyBookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             modelBuilder.Entity<PartyLocationSettings>()
                 .HasIndex(x => x.LocationId)
                 .IsUnique();
@@ -1015,6 +1159,19 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<PartyMenuItem>()
                 .HasIndex(x => new { x.LocationId, x.Kind, x.SortOrder });
 
+            modelBuilder.Entity<PartyRoom>()
+                .HasIndex(x => new { x.LocationId, x.SortOrder });
+
+            modelBuilder.Entity<PartyRoom>()
+                .Property(x => x.Name)
+                .HasMaxLength(100);
+
+            modelBuilder.Entity<PartyRoom>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             modelBuilder.Entity<PartyDocumentTemplate>()
                 .HasIndex(x => new { x.CompanyId, x.Document })
                 .IsUnique();
@@ -1040,6 +1197,21 @@ namespace Lanyard.Infrastructure.DataAccess
 
             modelBuilder.Entity<ClockInTerminal>()
                 .HasIndex(x => x.LocationId);
+
+            // An AI agent's key goes with the person or the location it acts at.
+            modelBuilder.Entity<AgentAccessKey>(entity =>
+            {
+                entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(x => new { x.UserId, x.IsActive });
+            });
+
+            modelBuilder.Entity<AgentOAuthToken>(entity =>
+            {
+                entity.HasOne(x => x.Key).WithMany().HasForeignKey(x => x.KeyId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(x => x.TokenHash).IsUnique();
+            });
 
             // A calendar feed is found by the hash of the token in its URL on every poll.
             modelBuilder.Entity<CalendarFeedToken>()
@@ -1659,6 +1831,7 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<TimeOffRequest>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<PartyLocationSettings>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<PartyMenuItem>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
+            modelBuilder.Entity<PartyRoom>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<LocationSchedulingSettings>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<MusicSchedule>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.LocationId && l.CompanyId == TenantCompanyId));
             modelBuilder.Entity<MusicDaypart>().HasQueryFilter(x => TenantFilterDisabled || Locations.Any(l => l.Id == x.MusicSchedule!.LocationId && l.CompanyId == TenantCompanyId));

@@ -337,6 +337,33 @@ public class GdprServiceTests
     }
 
     [TestMethod]
+    public async Task EraseUserDataAsync_DeletesTheirKioskSignIns_KeepsOtherPeoples()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        UserManager<UserProfile> userManager = BuildUserManager(options);
+
+        UserProfile admin = await SeedUserAsync(userManager, "Ada", "Min", "admin@example.com");
+        UserProfile target = await SeedUserAsync(userManager);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.KioskSignIns.AddRange(new[] { admin, target }.Select(x => new KioskSignIn
+            {
+                Id = Guid.NewGuid(), ClientId = Guid.NewGuid(), UserId = x.Id, StartedAtUtc = DateTime.UtcNow
+            }));
+
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<bool> result = await BuildService(options, userManager, BuildSecurityServiceMock(isAdmin: true, admin)).EraseUserDataAsync(target.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using ApplicationDbContext verifyCtx = new(options);
+        Assert.AreEqual(admin.Id, (await verifyCtx.KioskSignIns.SingleAsync()).UserId);
+    }
+
+    [TestMethod]
     public async Task EraseUserDataAsync_DeletesAlertsAboutThePerson_KeepsAlertsTheyHandledWithoutTheirName()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();

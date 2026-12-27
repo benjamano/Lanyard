@@ -10,7 +10,13 @@
     @if (Look.IsNew)
     {
         <LyPageHeader>
-            <Title>Printouts</Title>
+            <Context>
+                @if (Editing is not null)
+                {
+                    <a class="ly-back printouts-back" href="/manage/parties/printouts"><LyIcon Name="arrow-left" Size="14" />Printouts</a>
+                }
+            </Context>
+            <Title>@(Editing?.Name ?? "Printouts")</Title>
             <Actions>
                 <HelpButton AreaKey="@HelpRegistry.Parties" Topic="settings" />
             </Actions>
@@ -35,6 +41,17 @@
     {
         <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@loadError</FluentMessageBar>
     }
+    else if (Look.IsNew && scope is not null && companyId is int own)
+    {
+        @if (Editing is PartyPrintoutCards.Printout printout)
+        {
+            <PartyTemplateEditor @key="printout.Document" Scope="@scope" CompanyId="@own" Document="@printout.Document" Title="@printout.Name" />
+        }
+        else
+        {
+            <PartyPrintoutCards Scope="@scope" CompanyId="@own" />
+        }
+    }
     else if (scope is not null && companyId is int company)
     {
         <PartyTemplateEditor Scope="@scope" CompanyId="@company" Document="PartyArtworkDocument.ReservedCard" Title="Reserved table card"
@@ -51,6 +68,11 @@
 @code {
     [CascadingParameter]
     private UiPreference Look { get; set; } = new(false);
+
+    [SupplyParameterFromQuery(Name = "edit")]
+    public string? EditQuery { get; set; }
+
+    private PartyPrintoutCards.Printout? Editing => PartyPrintoutCards.Printouts.FirstOrDefault(x => x.Key == EditQuery);
 
     private LocationScope? scope;
     private int? companyId;

@@ -36,3 +36,5 @@
 .printouts-new ::deep .ly-page-header {
     margin-bottom: 0;
 }
+
+.printouts-back { display: inline-flex; align-items: center; gap: 6px; }

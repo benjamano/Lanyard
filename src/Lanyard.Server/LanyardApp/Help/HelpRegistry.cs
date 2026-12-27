@@ -61,6 +61,7 @@ public sealed record HelpArea(
 // a page means adding its entry - see the help-pages skill.
 public static class HelpRegistry
 {
+    public const string Home = "home";
     public const string ManageTraining = "training";
     public const string MyTraining = "my-training";
     public const string Rota = "rota";
@@ -86,6 +87,7 @@ public static class HelpRegistry
     public const string Insights = "insights";
     public const string WhatsOn = "whats-on";
     public const string Parties = "parties";
+    public const string PartyDay = "party-day";
     public const string BookingImport = "booking-import";
     public const string Feedback = "feedback";
 
@@ -104,6 +106,17 @@ public static class HelpRegistry
                 new("new-look", "The new look")
             ],
             ["/get-started", "/welcome"]),
+
+        new(Home,
+            "Home",
+            "What Home shows when you sign in: your shift and what to do, or today at your location.",
+            HelpAudience.Everyone,
+            () => new Icons.Regular.Size20.Home(),
+            [
+                new("staff", "For staff"),
+                new("managers", "For managers")
+            ],
+            ["/"]),
 
         new(MyTraining,
             "My training",
@@ -128,6 +141,17 @@ public static class HelpRegistry
             ],
             ["/checklists"],
             Feature: CompanyFeature.Checklists),
+
+        new(PartyDay,
+            "Party day",
+            "Today's parties as they happen: who has arrived, what's next, what's late, and running a party later.",
+            HelpAudience.Everyone,
+            () => new Icons.Regular.Size20.Balloon(),
+            [
+                new("overview", "Running today's parties")
+            ],
+            ["/party-day"],
+            Feature: CompanyFeature.Parties),
 
         new(MyShifts,
             "My shifts",
@@ -163,15 +187,16 @@ public static class HelpRegistry
 
         new(Account,
             "Your account",
-            "Your details, notifications, password, Face ID or fingerprint sign-in and two-factor authentication.",
+            "Your details, notifications, password, Face ID or fingerprint sign-in and two-factor authentication, and AI agents.",
             HelpAudience.Everyone,
             () => new Icons.Regular.Size20.Person(),
             [
                 new("details", "Your details"),
                 new("notifications", "Notifications"),
-                new("sign-in", "Signing in securely")
+                new("sign-in", "Signing in securely"),
+                new("ai-agents", "AI agents")
             ],
-            ["/account"]),
+            ["/account", "/oauth/authorize", "/kiosk-sign-in"]),
 
         new(Chat,
             "Chat",
@@ -293,12 +318,13 @@ public static class HelpRegistry
 
         new(Kiosks,
             "Kiosks",
-            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, recording and replaying laser games, and software updates.",
+            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, staff sign-in, recording and replaying laser games, and software updates.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Laptop(),
             [
                 new("overview", "Kiosks & health"),
                 new("settings", "Kiosk settings"),
+                new("sign-in", "Staff sign-in"),
                 new("recording", "Recording & replay"),
                 new("updates", "Updates & releases")
             ],
@@ -321,7 +347,7 @@ public static class HelpRegistry
 
         new(WhatsOn,
             "What's on",
-            "A day timeline and a week view of the parties booked at a location, with totals and who's on the rota.",
+            "The classic look's day timeline and week view of the parties at a location. In the new look they're part of Parties.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.CalendarAgenda(),
             [
@@ -335,11 +361,13 @@ public static class HelpRegistry
 
         new(Parties,
             "Parties",
-            "Booking parties, deposits and payments, printing the party documents, and the menus and printouts behind them.",
+            "The party diary, booking parties, the page parents confirm on, deposits and payments, printing the party documents, and the menus and printouts behind them.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.Balloon(),
             [
+                new("diary", "The diary"),
                 new("bookings", "Booking a party"),
+                new("parent-page", "Parent page"),
                 new("payments", "Payments & cancelling"),
                 new("printing", "Printing"),
                 new("settings", "Settings & printouts")
@@ -385,7 +413,7 @@ public static class HelpRegistry
                 new("security", "Sign-in & security"),
                 new("staff-setup", "Staff set-up")
             ],
-            ["/manage/users", "/manage/roles", "/manage/companies-locations", "/manage/staff-setup"],
+            ["/manage/users", "/manage/people", "/manage/roles", "/manage/companies-locations", "/manage/staff-setup"],
             Roles: "Admin,Manager"),
 
         new(ManageChecklists,

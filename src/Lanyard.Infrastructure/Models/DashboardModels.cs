@@ -73,6 +73,20 @@ public class DashboardWidget
     public bool HideOnPhone { get; set; }
     public int? PhoneOrder { get; set; }
 
+    // On a kiosk screen staff sign in on, set to show chosen widgets before that. A widget nobody has
+    // chosen shows only once somebody has signed in. UsableSignedOut lets it be used before then too.
+    public KioskWidgetAudience KioskAudience { get; set; }
+    public bool UsableSignedOut { get; set; }
+
+    public bool ShowsOnKiosk(bool signedIn) => KioskAudience switch
+    {
+        KioskWidgetAudience.Always => true,
+        KioskWidgetAudience.SignedOut => !signedIn,
+        _ => signedIn
+    };
+
+    public bool IsUsableOnKiosk(bool signedIn) => signedIn || (UsableSignedOut && ShowsOnKiosk(false));
+
     public bool IsActive { get; set; }
 
     // "Show only when…": conditions (as automation rules use) that must all be true for the widget
@@ -187,9 +201,9 @@ public class ButtonWidget : DashboardWidget
     public string? Label { get; set; }
     public ButtonAppearance Appearance { get; set; } = ButtonAppearance.Primary;
 
-    // Key into the app's DashboardButtonIcons catalogue; null shows the label alone. Stored as a
-    // short name rather than the icon itself so a key the catalogue no longer knows just renders
-    // no icon instead of failing.
+    // Key into the app's DashboardButtonIcons catalogue, or "none" when somebody chose no icon. Null
+    // means nobody has chosen. Stored as a short name rather than the icon itself so a key the
+    // catalogue no longer knows just renders no icon instead of failing.
     [MaxLength(64)]
     public string? Icon { get; set; }
 
@@ -497,6 +511,31 @@ public class AutomationRuleStatusWidget : DashboardWidget
     public Guid? AutomationRuleId { get; set; }
 }
 
+// The public screen in the arena: the live game, the winner when it ends, and the Hall of Fame until
+// the next one. Made to fill a TV on its own, though it fits a smaller space too.
+public class LaserArenaScreenWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public LaserArenaScreenWidget()
+    {
+        Type = WidgetType.LaserArenaScreen;
+
+        GridW = 12;
+        GridH = 6;
+
+        Period = HallOfFamePeriod.ThisWeek;
+        ShowParties = true;
+    }
+
+    public Guid? ClientId { get; set; }
+
+    // Which scores the Hall of Fame shows between games.
+    public HallOfFamePeriod Period { get; set; } = HallOfFamePeriod.ThisWeek;
+
+    // Today's parties still to come, by type, time and room.
+    public bool ShowParties { get; set; } = true;
+}
+
 // Leaderboard of the best results recorded by GameResultService over a rolling period. Unlike the
 // live scoreboard widget next door, this reads persisted history rather than the in-memory store,
 // so it survives a restart and can look further back than the current game.
@@ -608,6 +647,10 @@ public class AnnouncementsWidget : DashboardWidget
     }
 
     public int MaxItems { get; set; }
+
+    // Whose announcements a screen nobody is signed in to shows. None picked means it shows none.
+    // Anyone signed in sees their own location's whatever this says.
+    public int? LocationId { get; set; }
 }
 
 // The viewer's own upcoming shifts, and optionally their time off. Per-viewer like
@@ -742,6 +785,51 @@ public class WhatsOnTodayWidget : DashboardWidget
 
     public int MaxItems { get; set; }
     public int? LocationId { get; set; }
+
+    // Puts children's names on a kiosk screen, for screens only staff can see. Null is off, and a
+    // copy of the widget always starts off (see StartOff).
+    public bool? ShowNames { get; set; }
+
+    // For a widget that's a copy of another: whoever copies it hasn't said that the new screen is
+    // one customers can't see.
+    public static void StartOff(DashboardWidget copy)
+    {
+        if (copy is WhatsOnTodayWidget whatsOn)
+        {
+            whatsOn.ShowNames = null;
+        }
+        else if (copy is PartyDayWidget partyDay)
+        {
+            partyDay.ShowNames = false;
+            partyDay.ShowAllergies = false;
+        }
+    }
+}
+
+// Today's parties as they happen at one location, view-only, for a staff screen among other widgets.
+// Shown on signed-out kiosk screens too, so IPartyDayService.GetScreenAsync takes out what a passer-by
+// shouldn't read. LocationId null means the company's only location.
+public class PartyDayWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public PartyDayWidget()
+    {
+        Type = WidgetType.PartyDay;
+
+        GridW = 5;
+        GridH = 4;
+    }
+
+    public int? LocationId { get; set; }
+
+    // The timeline rather than the list.
+    public bool ShowTimeline { get; set; }
+
+    // Both off unless somebody chooses them, because anyone near the screen can read it. Names have
+    // their own switch here rather than following ShowPartyNamesOnScreens, which is for the
+    // customers' screens and may well be on.
+    public bool ShowNames { get; set; }
+    public bool ShowAllergies { get; set; }
 }
 
 // A kiosk's camera or capture card, live, streamed over the same WebRTC path as the projection

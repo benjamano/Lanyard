@@ -49,6 +49,7 @@ public class RouteAuthorizationCoverageTests
             ("/manage/announcements", CompanyFeature.Announcements),
             ("/manage/insights", CompanyFeature.Insights),
             ("/manage/parties", CompanyFeature.Parties),
+            ("/party-day", CompanyFeature.Parties),
             ("/manage/audio-clips", CompanyFeature.AudioClips),
             ("/checklists", CompanyFeature.Checklists),
             ("/manage/checklists", CompanyFeature.Checklists)

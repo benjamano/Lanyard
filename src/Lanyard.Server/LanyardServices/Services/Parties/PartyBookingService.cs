@@ -20,6 +20,7 @@ public class PartyBookingService(
     IPartyStaffingWatch? staffingWatch = null) : IPartyBookingService
 {
     private const string NoAccess = "You can only manage parties at your own location.";
+    private const string ParentHasConfirmed = "The parent has confirmed numbers or allergies since you opened this. Reload the page, then make your change.";
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IPartyScheduleProvider? _partySchedule = partySchedule;
@@ -129,7 +130,15 @@ public class PartyBookingService(
                     .TagWithCallSite()
                     .AnyAsync(x => x.UserId == hostId && x.LocationId == booking.LocationId);
 
-                if (!hostWorksHere)
+                // Someone who has left since can stay on a party they were already down for, or nothing
+                // else about it could be changed.
+                bool alreadyHost = !hostWorksHere && booking.Id != Guid.Empty && await ctx.PartyBookings
+                    .AsNoTracking()
+                    .TagWith("Whether the party already has this host at this location")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Id == booking.Id && x.PartyHostUserId == hostId && x.LocationId == booking.LocationId);
+
+                if (!hostWorksHere && !alreadyHost)
                 {
                     return Result<PartyBooking>.Fail("The party host must be a member of staff at this location.");
                 }
@@ -174,6 +183,17 @@ public class PartyBookingService(
                 if (!SchedulingAccess.CanManageLocation(scope, existing.LocationId))
                 {
                     return Result<PartyBooking>.Fail(NoAccess);
+                }
+
+                // The form was filled in before the parent answered, so saving it would put back the
+                // old numbers and lose their allergies.
+                if (await ctx.PartyParentLinks
+                    .AsNoTracking()
+                    .TagWith("Whether the parent has confirmed since this booking form was opened")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.PartyBookingId == existing.Id && x.ConfirmedUtc != null && x.ConfirmedUtc > (booking.UpdateDate ?? DateTime.MinValue)))
+                {
+                    return Result<PartyBooking>.Fail(ParentHasConfirmed);
                 }
 
                 previousLocationId = existing.LocationId;
@@ -283,6 +303,16 @@ public class PartyBookingService(
                 x.DepositPaidUtc ??= x.BalancePaidUtc;
             }
         });
+
+    public async Task<Result<PartyBooking>> SetRoomAsync(LocationScope scope, Guid bookingId, string? room, string actingUserId)
+    {
+        if (room is not null && room.Trim().Length > PartyRooms.MaxLength)
+        {
+            return Result<PartyBooking>.Fail($"The room can be at most {PartyRooms.MaxLength} characters.");
+        }
+
+        return await UpdateAsync(scope, bookingId, actingUserId, "change the room", x => x.Room = PartyRooms.Normalise(room));
+    }
 
     public async Task<Result<List<string>>> GetPartyTypeSuggestionsAsync(LocationScope scope, int locationId)
     {

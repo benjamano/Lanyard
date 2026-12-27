@@ -1,10 +1,11 @@
 @using Lanyard.Infrastructure.DTO.Training
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+@inherits CourseRunnerBase
 
-<div class="take-course-wizard-host" @ref="wizardHostRef">
-    <FluentWizard @ref="wizardRef" @bind-Value="currentWizardStepIndex" StepperPosition="@stepperPosition"
-                  Height="@wizardHeight" OnFinish="HandleFinishAsync">
+@* The course player in the classic look: Fluent's wizard. The new look's is CoursePlayer. *@
+
+<div class="take-course-wizard-host" @ref="hostRef">
+    <FluentWizard @ref="wizardRef" @bind-Value="currentStepIndex" StepperPosition="@stepperPosition"
+                  Height="@wizardHeight" OnFinish="SubmitQuizAsync">
         <Steps>
             @for (int sectionIndex = 0; sectionIndex < Course.Sections.Count; sectionIndex++)
             {
@@ -17,9 +18,7 @@
                         <span class="take-course-section-count">Section @sectionNumber of @Course.Sections.Count</span>
                         <h2 class="take-course-section-title">@courseSection.Title</h2>
                     </div>
-                    <div class="take-course-section-body ql-editor">
-                        @((MarkupString)SafeBody(courseSection))
-                    </div>
+                    <CourseSectionBody Section="courseSection" />
                 </FluentWizardStep>
             }
             <FluentWizardStep Label="Quiz" IconPrevious="@(new Icons.Filled.Size20.QuestionCircle())"
@@ -129,7 +128,7 @@
                 }
             </div>
             <FluentSpacer />
-            @if (EnableScrollGate && stepIndex < Course.Sections.Count && !readSections.Contains(stepIndex))
+            @if (IsLocked(stepIndex))
             {
                 @* Why Next is off. In words on the bar: a tooltip never shows on a phone. *@
                 <span id="take-course-next-reason">Scroll to the end of the section to continue.</span>
@@ -156,8 +155,8 @@
                 {
                     <FluentButton Id="take-course-next-button"
                                   Appearance="ButtonAppearance.Primary"
-                                  DisabledFocusable="@(EnableScrollGate && !readSections.Contains(stepIndex))"
-                                  aria-describedby="@(EnableScrollGate && !readSections.Contains(stepIndex) ? "take-course-next-reason" : null)"
+                                  DisabledFocusable="@(IsLocked(stepIndex))"
+                                  aria-describedby="@(IsLocked(stepIndex) ? "take-course-next-reason" : null)"
                                   OnClick="@(() => HandleContentNextAsync(stepIndex))">Next</FluentButton>
                 }
             </div>
@@ -170,94 +169,15 @@
                    PassMarkPercent="Course.PassMarkPercent" OnFinished="@(() => StateHasChanged())" />
 
 @code {
-    // Sections are cleaned when they're saved; this also covers ones saved before that, and is
-    // cached per section so stepping through the wizard doesn't re-sanitise on every render.
-    private readonly Dictionary<(Guid Id, string Html), string> safeBodies = [];
-
-    private string SafeBody(CourseSection section)
-    {
-        if (!safeBodies.TryGetValue((section.Id, section.BodyHtml), out string? safe))
-        {
-            safe = Lanyard.Application.Services.Training.CourseHtml.Clean(section.BodyHtml);
-            safeBodies[(section.Id, section.BodyHtml)] = safe;
-        }
-
-        return safe;
-    }
-
-    [Parameter, EditorRequired]
-    public Course Course { get; set; } = null!;
-
-    [Parameter]
-    public bool EnableScrollGate { get; set; } = true;
-
-    // Where to open, and which sections have already been read to the end, for someone coming back
-    // to a course they left part way (CourseResume works both out). Read once, when the player starts.
-    [Parameter]
-    public int StartStepIndex { get; set; }
-
-    [Parameter]
-    public IReadOnlyCollection<int>? ReadStepIndexes { get; set; }
-
-    // Set for a course that is already finished: shown on the last step in place of the quiz, with
-    // no Done button, so re-reading it can't submit another attempt.
-    [Parameter]
-    public RenderFragment? CompletedContent { get; set; }
-
-    [Parameter, EditorRequired]
-    public Func<Dictionary<Guid, Guid>, Task<QuizGradeResult?>> GradeQuizAsync { get; set; } = null!;
-
-    [Parameter]
-    public EventCallback<QuizGradeResult> OnPassed { get; set; }
-
-    // (departedSectionId, arrivedSectionId, transitionTimeUtc). Null when the caller doesn't
-    // care about timing (e.g. PreviewCourse.razor never sets this) - no separate "is preview"
-    // flag is needed anywhere, the hook simply never fires. The timestamp is captured here, at
-    // the moment the transition is detected, rather than later inside whatever DB write the
-    // caller queues it behind - otherwise queued/serialized writes would record when the write
-    // finally ran, not when the learner actually moved to the next section.
-    [Parameter]
-    public Action<Guid?, Guid?, DateTime>? OnSectionTransition { get; set; }
-
-    private CourseWalkthrough? walkthroughRef;
-
-    // The tour only ever opens from the page's How this works button.
-    public void StartWalkthrough()
-    {
-        walkthroughRef?.Start();
-        StateHasChanged();
-    }
-
-    protected StepperPosition stepperPosition = StepperPosition.Left;
+    private StepperPosition stepperPosition = StepperPosition.Left;
+    private FluentWizard? wizardRef;
+    private DotNetObjectReference<CourseWizardRunner>? _viewportRef;
 
     // On mobile the stepper moves to the Top and the page itself scrolls, so there's no "side"
     // stepper affordance to keep a constant height for - a fixed calc(100vh - ...) height there
-    // just clips content taller than the viewport instead of letting the card grow with it.
-    private string wizardHeight => stepperPosition == StepperPosition.Top ? "auto" : $"calc(100vh - {ChromeHeight}px)";
-
-    // How much of the window sits above and below the player on a desktop (top bar, page title,
-    // padding), so the side stepper and its Next button fit on screen without scrolling.
-    [Parameter]
-    public int ChromeHeight { get; set; } = 180;
-
-    private readonly Dictionary<Guid, Guid> selectedAnswers = [];
-    private bool quizSubmitted;
-    private QuizGradeResult? lastGradeResult;
-    private int currentQuestionIndex;
-    private FluentWizard? wizardRef;
-    private readonly Dictionary<Guid, List<CourseQuestionOption>> shuffledOptionsByQuestionId = [];
-    private readonly Random optionShuffleRandom = new();
-
-    private DotNetObjectReference<CourseWizardRunner>? _viewportRef;
-
-    private ElementReference wizardHostRef;
-    private int currentWizardStepIndex;
-    private int lastCheckedStepIndex = -1;
-    private bool scrollGateAttached;
-    private readonly HashSet<int> readSections = [];
-    private DotNetObjectReference<CourseWizardRunner>? _scrollGateRef;
-    private IJSObjectReference? _scrollGateModule;
-    private int lastTrackedStepIndexForTiming = -1;
+    // just clips content taller than the viewport instead of letting the card grow with it. The
+    // 180px is what sits above and below the player on a desktop (top bar, page title, padding).
+    private string wizardHeight => stepperPosition == StepperPosition.Top ? "auto" : "calc(100vh - 180px)";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -267,38 +187,7 @@
             await JS.InvokeVoidAsync("viewportWatcher.init", _viewportRef, 768);
         }
 
-        if (currentWizardStepIndex != lastTrackedStepIndexForTiming)
-        {
-            Guid? departedSectionId = SectionIdForStep(lastTrackedStepIndexForTiming);
-            Guid? arrivedSectionId = SectionIdForStep(currentWizardStepIndex);
-            lastTrackedStepIndexForTiming = currentWizardStepIndex;
-
-            if (departedSectionId.HasValue || arrivedSectionId.HasValue)
-            {
-                OnSectionTransition?.Invoke(departedSectionId, arrivedSectionId, DateTime.UtcNow);
-            }
-        }
-
-        if (!EnableScrollGate)
-        {
-            return;
-        }
-
-        if (!scrollGateAttached && Course is not null)
-        {
-            scrollGateAttached = true;
-            _scrollGateRef = DotNetObjectReference.Create(this);
-            _scrollGateModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/trainingScrollGate.js");
-            await _scrollGateModule.InvokeVoidAsync("trainingScrollGate.attach", wizardHostRef, _scrollGateRef, currentWizardStepIndex);
-            lastCheckedStepIndex = currentWizardStepIndex;
-            return;
-        }
-
-        if (scrollGateAttached && _scrollGateModule is not null && currentWizardStepIndex != lastCheckedStepIndex)
-        {
-            lastCheckedStepIndex = currentWizardStepIndex;
-            await _scrollGateModule.InvokeVoidAsync("trainingScrollGate.resetForStep", currentWizardStepIndex);
-        }
+        await base.OnAfterRenderAsync(firstRender);
     }
 
     [JSInvokable]
@@ -308,28 +197,7 @@
         InvokeAsync(StateHasChanged);
     }
 
-    // stepIndex is the step the JS module measured for. When the wizard swaps in a
-    // shorter section the browser clamps scrollTop and fires a scroll event that
-    // genuinely reads "at bottom" - but for the section the user is leaving, not the
-    // one arriving. Discarding any report that doesn't match the step this component
-    // currently believes is active stops that clamp from unlocking an unread section.
-    [JSInvokable]
-    public void OnScrollGateChanged(int stepIndex, bool isAtBottom)
-    {
-        if (stepIndex != currentWizardStepIndex || !isAtBottom)
-        {
-            return;
-        }
-
-        bool isContentStep = currentWizardStepIndex < Course.Sections.Count;
-
-        if (isContentStep && readSections.Add(currentWizardStepIndex))
-        {
-            InvokeAsync(StateHasChanged);
-        }
-    }
-
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         try
         {
@@ -338,50 +206,8 @@
         catch (Microsoft.JSInterop.JSDisconnectedException) { }
         catch (InvalidOperationException) { }
 
-        if (_scrollGateModule is not null)
-        {
-            try
-            {
-                await _scrollGateModule.InvokeVoidAsync("trainingScrollGate.dispose");
-                await _scrollGateModule.DisposeAsync();
-            }
-            catch (Microsoft.JSInterop.JSDisconnectedException) { }
-            catch (InvalidOperationException) { }
-        }
-
+        await base.DisposeAsync();
         _viewportRef?.Dispose();
-        _scrollGateRef?.Dispose();
-    }
-
-    private async Task HandleFinishAsync()
-    {
-        QuizGradeResult? result = await GradeQuizAsync(selectedAnswers);
-
-        if (result is null)
-        {
-            return;
-        }
-
-        lastGradeResult = result;
-        quizSubmitted = true;
-
-        if (lastGradeResult.Passed)
-        {
-            await OnPassed.InvokeAsync(lastGradeResult);
-        }
-    }
-
-    // The right answers stay; the wrong ones are cleared and the first of them is opened.
-    private void RetryQuiz()
-    {
-        if (lastGradeResult is not null)
-        {
-            QuizRetry.ClearIncorrect(selectedAnswers, lastGradeResult);
-        }
-
-        quizSubmitted = false;
-        lastGradeResult = null;
-        currentQuestionIndex = QuizRetry.FirstUnansweredIndex([.. Course.Questions.Select(x => x.Id)], selectedAnswers);
     }
 
     // Whether Previous goes back a question rather than a section. Not once the course is finished:
@@ -405,7 +231,7 @@
 
     private async Task HandleContentNextAsync(int stepIndex)
     {
-        if ((EnableScrollGate && !readSections.Contains(stepIndex)) || wizardRef is null)
+        if (IsLocked(stepIndex) || wizardRef is null)
         {
             return;
         }
@@ -420,48 +246,4 @@
             currentQuestionIndex++;
         }
     }
-
-    private List<CourseQuestionOption> GetDisplayOptions(CourseQuestion question)
-    {
-        if (!shuffledOptionsByQuestionId.TryGetValue(question.Id, out List<CourseQuestionOption>? options))
-        {
-            options = [.. question.Options];
-
-            for (int i = options.Count - 1; i > 0; i--)
-            {
-                int j = optionShuffleRandom.Next(i + 1);
-                (options[i], options[j]) = (options[j], options[i]);
-            }
-
-            shuffledOptionsByQuestionId[question.Id] = options;
-        }
-
-        return options;
-    }
-
-    private Guid GetSelectedOptionId(Guid questionId) =>
-        selectedAnswers.TryGetValue(questionId, out Guid optionId) ? optionId : Guid.Empty;
-
-    private void SetSelectedOptionId(Guid questionId, Guid optionId)
-    {
-        selectedAnswers[questionId] = optionId;
-    }
-
-    private static string QuestionElementId(Guid questionId) => $"quiz-question-{questionId:N}";
-
-    protected override void OnInitialized()
-    {
-        currentWizardStepIndex = Math.Clamp(StartStepIndex, 0, Course.Sections.Count);
-
-        foreach (int index in ReadStepIndexes ?? [])
-        {
-            readSections.Add(index);
-        }
-    }
-
-    private bool WasQuestionCorrect(Guid questionId) =>
-        lastGradeResult?.QuestionResults.FirstOrDefault(x => x.QuestionId == questionId)?.WasCorrect ?? false;
-
-    private Guid? SectionIdForStep(int stepIndex) =>
-        stepIndex >= 0 && stepIndex < Course.Sections.Count ? Course.Sections[stepIndex].Id : null;
 }

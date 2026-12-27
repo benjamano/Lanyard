@@ -70,16 +70,9 @@
 
     private sealed record RankedScore(int Rank, int GunId, string? GunName, int Score);
 
-    // The kiosk only reports gun numbers (GunName is never filled in by the packet pipeline),
-    // so label by number like the Hall of Fame does, and sort numerically rather than "Gun 10" < "Gun 2".
+    // Sorted by number rather than by label, so "Gun 10" doesn't come before "Gun 2".
     private static readonly GridSort<PlayerScoreDTO> _sortByGun = GridSort<PlayerScoreDTO>.ByAscending(x => x.GunId);
     private static readonly GridSort<RankedScore> _sortRankedByGun = GridSort<RankedScore>.ByAscending(x => x.GunId);
-
-    private static string GunLabel(PlayerScoreDTO score) =>
-        GunLabel(score.GunId, score.GunName);
-
-    private static string GunLabel(int gunId, string? gunName) =>
-        string.IsNullOrWhiteSpace(gunName) ? $"Gun {gunId}" : gunName;
 
     // One status message arrives per hit; paint at most ~10 times a second.
     private RenderCoalescer? _renderCoalescer;
@@ -161,7 +154,7 @@
                         TGridItem="PlayerScoreDTO"
                         StripedRows="true">
             <ChildContent>
-                <TemplateColumn Title="Name" Sortable="true" SortBy="@_sortByGun">@GunLabel(context)</TemplateColumn>
+                <TemplateColumn Title="Name" Sortable="true" SortBy="@_sortByGun">@GunLabel.For(context.GunId, context.GunName)</TemplateColumn>
                 <PropertyColumn Title="Score"
                                 Property="x => x.Score"
                                 Sortable="true"
@@ -180,7 +173,7 @@
                         StripedRows="true">
             <ChildContent>
                 <PropertyColumn Title="#" Property="x => x.Rank" Width="60px" />
-                <TemplateColumn Title="Name" Sortable="true" SortBy="@_sortRankedByGun">@GunLabel(context.GunId, context.GunName)</TemplateColumn>
+                <TemplateColumn Title="Name" Sortable="true" SortBy="@_sortRankedByGun">@GunLabel.For(context.GunId, context.GunName)</TemplateColumn>
                 <PropertyColumn Title="Score"
                                 Property="x => x.Score"
                                 Sortable="true"

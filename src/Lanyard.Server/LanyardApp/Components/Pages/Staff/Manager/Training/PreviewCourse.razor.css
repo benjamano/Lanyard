@@ -1,0 +1,5 @@
+/* The new look only: the same width as the course has for staff. */
+.course-preview {
+    max-width: 980px;
+    margin: 0 auto;
+}

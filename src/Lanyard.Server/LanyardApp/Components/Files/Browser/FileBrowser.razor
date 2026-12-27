@@ -15,6 +15,55 @@
    sheet from the bottom. Managers see everything and can change it; other staff see folders shared
    with staff, read-only. Where it is lives in the address bar (see FilesLocation). *@
 <div class="files @(_details is not null ? "has-details" : "") @(SelectionCount > 0 ? "has-selection" : "")" @ref="_root">
+    @if (Look.IsNew)
+    {
+        <LyPageBar Name="@(CanManage ? "File manager" : "Shared files")" Filtered="@(Location.View is not (FilesView.Folder or FilesView.Search))" HelpArea="@HelpRegistry.Files"
+                   MainLabel="@(CanManage && Location.View == FilesView.Folder ? "Upload" : null)" MainIcon="upload" OnMain="@UploadAsync">
+            <Under>
+                <div class="ly-control">
+                    <LyIcon Name="search" Size="16" />
+                    <input class="ly-input" type="search" placeholder="@(CanManage ? "Search all files" : "Search shared files")" aria-label="Search files"
+                           autocomplete="off" value="@_searchText" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown" />
+                    @if (!string.IsNullOrEmpty(_searchText))
+                    {
+                        <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="x" Class="ly-bar-clear" AriaLabel="Clear search" Title="Clear search" OnClick="@ClearSearchAsync" />
+                    }
+                </div>
+            </Under>
+            <View>
+                <div class="ly-bar-narrow">
+                    <LySelect TItem="(string Url, string Label)" Label="Show" Items="@Places" OptionText="@(x => x.Label)" OptionValue="@(x => x.Url)"
+                              SelectedValue="@PlaceValue" SelectedValueChanged="@GoToPlace" />
+                </div>
+                @if (Location.View is not (FilesView.Recent or FilesView.Bin))
+                {
+                    <LySelect TItem="(string Value, string Label)" Label="Sort by" Items="@SortOptions" OptionValue="@(o => o.Value)" OptionText="@(o => o.Label)"
+                              SelectedValue="@SortValue" SelectedValueChanged="@ApplySortAsync" />
+                }
+                @if (Location.View != FilesView.Bin)
+                {
+                    <LySegmented TValue="bool" Options="@Layouts" Value="@_grid" ValueChanged="@SetGridAsync" AriaLabel="View" />
+                }
+            </View>
+            <More>
+                @if (CanManage && Location.View == FilesView.Folder)
+                {
+                    <LyBarItem Icon="folder" Label="New folder" NarrowOnly="true" OnClick="@NewFolderAsync" />
+                }
+                @if (CanManage && Location.View == FilesView.Bin && _bin?.Count > 0)
+                {
+                    <LyBarItem Icon="trash" Label="Empty bin" OnClick="@EmptyBinAsync" />
+                }
+            </More>
+            <Extra>
+                @if (CanManage && Location.View == FilesView.Folder)
+                {
+                    <LyButton Icon="folder" OnClick="@NewFolderAsync">New folder</LyButton>
+                }
+            </Extra>
+        </LyPageBar>
+    }
+
     <aside class="files-rail" aria-label="Files navigation">
         <nav class="files-quick" aria-label="Quick access">
             @QuickLink(FilesLocation.Home, CanManage ? "All files" : "Shared files", new Icons.Regular.Size20.Folder(), Location.View == FilesView.Folder && Location.FolderId is null)
@@ -67,6 +116,8 @@
     </aside>
 
     <section class="files-main" aria-label="@Heading">
+        @if (!Look.IsNew)
+        {
         <header class="files-toolbar">
             <div class="files-search">
                 <FluentIcon Value="@(new Icons.Regular.Size20.Search())" Color="Color.Default" />
@@ -107,7 +158,16 @@
                 @Chip(new FilesLocation(FilesView.Bin), BinLabel, Location.View == FilesView.Bin)
             }
         </nav>
+        }
 
+        @if (Look.IsNew && Location.View is not (FilesView.Folder or FilesView.Search))
+        {
+            <div class="ly-bar-chips files-place">
+                <button type="button" class="ly-bar-chip" @onclick="() => GoAsync(FilesLocation.Home)"><span class="ly-sr-only">Remove filter: </span>@Heading<LyIcon Name="x" Size="14" /></button>
+            </div>
+        }
+        else if (!Look.IsNew || (Location.View == FilesView.Folder && Location.FolderId is not null))
+        {
         <div class="files-heading-row">
             @if (Location.View == FilesView.Folder)
             {
@@ -159,20 +219,10 @@
                 <h1 class="files-heading">@Heading</h1>
             }
 
-            @if (Location.View != FilesView.Bin)
+            @if (Location.View != FilesView.Bin && !Look.IsNew)
             {
                 <div class="files-view-controls">
                     @if (Location.View != FilesView.Recent)
-                    {
-                    @if (Look.IsNew)
-                    {
-                        <div class="files-sort-new">
-                            <LySelect TItem="(string Value, string Label)" Items="@SortOptions"
-                                      OptionValue="@(o => o.Value)" OptionText="@(o => o.Label)"
-                                      SelectedValue="@SortValue" SelectedValueChanged="@ApplySortAsync" aria-label="Sort by" />
-                        </div>
-                    }
-                    else
                     {
                     <label class="files-sort">
                         <span class="files-visually-hidden">Sort by</span>
@@ -183,7 +233,6 @@
                             }
                         </select>
                     </label>
-                    }
                     }
                     <div class="files-view-toggle" role="group" aria-label="View">
                         <button type="button" class="files-icon-button @(_grid ? "is-on" : "")" aria-pressed="@(_grid ? "true" : "false")" title="Grid" aria-label="Grid view" @onclick="() => SetGridAsync(true)">
@@ -196,6 +245,8 @@
                 </div>
             }
         </div>
+
+        }
 
         @if (SelectionCount > 0)
         {
@@ -405,6 +456,40 @@
         ("type", "Type"),
     ];
 
+    private static readonly (bool Grid, string Label, string? Icon)[] Layouts = [(false, "List", null), (true, "Grid", null)];
+
+    // Quick access as one list, for the sheet on a phone. Whatever is open is listed, so the box can say so.
+    private List<(string Url, string Label)> Places
+    {
+        get
+        {
+            List<(string, string)> places =
+            [
+                (FilesLocation.Home.ToUrl(), CanManage ? "All files" : "Shared files"),
+                (new FilesLocation(FilesView.Recent).ToUrl(), "Recent"),
+                .. QuickGroups.Select(x => (new FilesLocation(FilesView.Type, Type: x).ToUrl(), FileBrowserFormat.GroupLabel(x)))
+            ];
+
+            if (CanManage)
+            {
+                places.Add((new FilesLocation(FilesView.Bin).ToUrl(), BinLabel));
+            }
+
+            return places;
+        }
+    }
+
+    // What was just chosen, until the address catches up: going back to the old one first leaves the box on it.
+    private string? _chosenPlace;
+
+    private void GoToPlace(string? url)
+    {
+        _chosenPlace = url;
+        _navigation.NavigateTo(url ?? FilesLocation.Home.ToUrl());
+    }
+
+    private string PlaceValue => _chosenPlace ?? (Location.View is FilesView.Folder or FilesView.Search ? FilesLocation.Home.ToUrl() : Location.ToUrl());
+
     private string SortValue => (_sort, _descending) switch
     {
         (FileSort.Name, true) => "name-desc",
@@ -438,8 +523,13 @@
         StateHasChanged();
     }
 
+    // The new look starts as a list, which fits more on a phone.
+    protected override void OnInitialized() => _grid = !Look.IsNew;
+
     protected override async Task OnParametersSetAsync()
     {
+        _chosenPlace = null;
+
         // Take the box's text from the address only when the change came from somewhere else
         // (Back, a link, Quick access). After the box's own search, the address holds trimmed
         // text, and copying it back would eat a space or letters typed meanwhile.
@@ -656,7 +746,7 @@
             string? view = await _js.InvokeAsync<string?>("localStorage.getItem", "lanyard.files.view");
             string? sort = await _js.InvokeAsync<string?>("localStorage.getItem", "lanyard.files.sort");
 
-            _grid = view != "list";
+            _grid = Look.IsNew ? view == "grid" : view != "list";
 
             if (sort is not null)
                 await OnSortChangedSilently(sort);
@@ -1537,6 +1627,10 @@
                     <span class="files-item-name">@folder.Name</span>
                     <span class="files-item-meta">
                         @FileBrowserFormat.FolderSummary(folder)
+                        @if (Look.IsNew && !_grid && CanManage && folder.IsSharedEffective)
+                        {
+                            <span>, shared with staff</span>
+                        }
                         @if (Location.View == FilesView.Search && folder.ParentFolderId is not null)
                         {
                             <span class="files-item-path">, in @(_tree?.FirstOrDefault(x => x.Id == folder.ParentFolderId)?.Name)</span>
@@ -1670,10 +1764,13 @@
             return;
         }
 
-        <p class="files-bin-intro">
-            <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Color="Color.Default" />
-            Deleted files and folders stay here for 30 days, then they're removed permanently. Anything still in use is kept until nothing uses it.
-        </p>
+        if (!Look.IsNew)
+        {
+            <p class="files-bin-intro">
+                <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Color="Color.Default" />
+                Deleted files and folders stay here for 30 days, then they're removed permanently. Anything still in use is kept until nothing uses it.
+            </p>
+        }
 
         if (_bin.Count == 0)
         {

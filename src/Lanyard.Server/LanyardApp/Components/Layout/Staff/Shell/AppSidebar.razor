@@ -20,6 +20,7 @@
 @inject ShellNavState Shell
 @inject AppInfo AppInfo
 @inject FeedbackPanelState FeedbackPanel
+@inject Lanyard.App.Services.IPrerenderHandoff Handoff
 
 @* The staff navigation. On a desktop it's the column down the left; on a phone the same element
    slides in as a drawer from the top bar's menu button (see .ly-sidebar in lanyard-ui.css). *@
@@ -28,10 +29,10 @@
     @* Lanyard's own name on the company's colour, as the classic header has it, with the company
        and location the person signed in to underneath. *@
     @* The faint λ in the corner shows only when the company has no logo, so the two never compete. *@
-    <div class="ly-brand @(Shell.LogoUrl is null && !IsChristmas ? "has-mark" : null)">
-        @if (IsChristmas)
+    <div class="ly-brand @(Shell.LogoUrl is null && !HasScene ? "has-mark" : null)">
+        @if (HasScene)
         {
-            <Lanyard.App.Components.Seasonal.ChristmasScene Menu="true" LongText="HasLongBrandText" />
+            <Lanyard.App.Components.Seasonal.SeasonScene Season="Shell.Season" Menu="true" LongText="HasLongBrandText" />
         }
         <div class="ly-brand-top">
             <a href="/" class="ly-wordmark" aria-label="Lanyard home">Lan<LyMark Class="ly-wordmark-l" />ard</a>
@@ -146,9 +147,9 @@
 </aside>
 
 @code {
-    private bool IsChristmas => Shell.Season == SeasonalTheme.Christmas;
+    private bool HasScene => Lanyard.App.Components.Seasonal.SeasonPage.IsDrawnFor(Shell.Season);
 
-    // Roughly as many letters as fit before the last tree in the Christmas scene; a logo takes some
+    // Roughly as many letters as fit before the last tree or house in the seasonal scene; a logo takes some
     // of the room.
     private bool HasLongBrandText =>
         Math.Max(Shell.CompanyName?.Length ?? 0, Shell.LocationName?.Length ?? 0) > (Shell.LogoUrl is null ? 22 : 17);
@@ -200,6 +201,13 @@
     private IReadOnlySet<CompanyFeature> _hiddenFeatures = new HashSet<CompanyFeature>();
 
     private bool Has(CompanyFeature feature) => !_hiddenFeatures.Contains(feature);
+
+    // What the menu was drawn from in the first HTML, so it's all there the moment the page goes live.
+    private sealed record MenuData(IReadOnlySet<CompanyFeature> HiddenFeatures, bool HasSharedFiles, string? DisplayName,
+        int UnreadChat, int PendingTimeOff, int PendingShiftRequests, int OpenAlerts, int OpenChatReports, int UnreviewedFeedback);
+
+    [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
+    public string? MenuKey { get; set; }
 
     private MusicNavLinks MusicLinks =>
         MusicNavLinks.For(_canControlMusic, _canPlayAudioClips, Has(CompanyFeature.AudioClips), _isManager);
@@ -260,6 +268,24 @@
         _canPostAnnouncements = _isAdmin || user.IsInRole("CanPostAnnouncements");
         _canPlayAudioClips = _isManager || user.IsInRole("CanPlayAudioClips");
 
+        MenuData? drawn = Handoff.Take<MenuData>(user, MenuKey);
+
+        if (drawn is not null)
+        {
+            _hiddenFeatures = drawn.HiddenFeatures;
+            _hasSharedFiles = drawn.HasSharedFiles;
+            _displayName = drawn.DisplayName;
+            _pendingTimeOff = drawn.PendingTimeOff;
+            _pendingShiftRequests = drawn.PendingShiftRequests;
+            _openAlerts = drawn.OpenAlerts;
+            _openChatReports = drawn.OpenChatReports;
+            _unreviewedFeedback = drawn.UnreviewedFeedback;
+            ChatUnread.StartFrom(drawn.UnreadChat);
+
+            // The counts are still read again below, in case one changed before this was listening.
+            Publish();
+        }
+
         if (_isAuthenticated)
         {
             _hiddenFeatures = await CompanyFeatures.GetHiddenFeaturesForCurrentUserAsync();
@@ -270,13 +296,16 @@
                 await ChatUnread.StartAsync();
             }
 
-            if (!_canManageFiles)
+            if (!_canManageFiles && drawn is null)
             {
                 Result<IReadOnlyList<Lanyard.Infrastructure.DTO.Files.FolderNode>> shared = await FileLibrary.GetTreeAsync(sharedOnly: true, CancellationToken.None);
                 _hasSharedFiles = shared.Data?.Count > 0;
             }
 
-            _displayName = await SecurityService.GetCurrentUserName();
+            if (drawn is null)
+            {
+                _displayName = await SecurityService.GetCurrentUserName();
+            }
 
             if (_isManager)
             {
@@ -316,6 +345,12 @@
                 Result<int> unreviewed = await Feedback.CountUnreviewedAsync();
                 _unreviewedFeedback = unreviewed.IsSuccess ? unreviewed.Data : 0;
             }
+        }
+
+        if (!RendererInfo.IsInteractive)
+        {
+            MenuKey = Handoff.Leave(user, new MenuData(_hiddenFeatures, _hasSharedFiles, _displayName, ChatUnread.Count,
+                _pendingTimeOff, _pendingShiftRequests, _openAlerts, _openChatReports, _unreviewedFeedback));
         }
 
         Publish();
@@ -371,6 +406,12 @@
             mine.Add(new("Checklists", "/checklists", "list-checks", NavLinkMatch.All, Keywords: "tasks opening closing"));
         }
 
+        // Managers find it with the rest of Parties.
+        if (Has(CompanyFeature.Parties) && !_isManager)
+        {
+            mine.Add(new("Party day", "/party-day", "party-popper", Keywords: "parties today late food laser"));
+        }
+
         // Managers find Announcements under Communication; this is for people who can post
         // without being a manager.
         if (ShowOwnAnnouncementsLink)
@@ -410,11 +451,6 @@
         {
             List<NavItem> management = [];
 
-            if (Has(CompanyFeature.Parties))
-            {
-                management.Add(new("What's on", "/manage/whats-on", "calendar-days", Keywords: "today bookings"));
-            }
-
             if (Has(CompanyFeature.OperationsAlerts))
             {
                 management.Add(new("Operations alerts", "/manage/alerts", "bell", NavLinkMatch.All, Count: _openAlerts,
@@ -433,28 +469,21 @@
 
             if (Has(CompanyFeature.StaffScheduling))
             {
-                // Day-to-day pages first, then the set-up pages.
+                // Day-to-day pages; the ones set up once are behind Settings (SetUpPages).
                 List<NavItem> rota =
                 [
                     new("Rota builder", "/manage/rota", "calendar", NavLinkMatch.All, Keywords: "schedule shifts"),
                     new("Shift requests", "/manage/rota/requests", "calendar", NavLinkMatch.All, Count: _pendingShiftRequests, CountLabel: ShiftRequestsTooltip, Keywords: "swaps pick-ups"),
                     new("Time off requests", "/manage/rota/time-off", "calendar", NavLinkMatch.All, Count: _pendingTimeOff, CountLabel: PendingTooltip, Keywords: "holiday approve"),
-                    new("Timesheets", "/manage/rota/timesheets", "calendar", Keywords: "hours payroll"),
-                    new("Staff", "/manage/rota/staff", "calendar"),
-                    new("Positions", "/manage/rota/positions", "calendar"),
-                    new("Shift templates", "/manage/rota/templates", "calendar")
+                    new("Timesheets", "/manage/rota/timesheets", "calendar", Keywords: "hours payroll")
                 ];
 
                 if (Has(CompanyFeature.Checklists))
                 {
                     rota.Add(new("Checklists today", "/manage/checklists/today", "calendar"));
-                    rota.Add(new("Checklists", "/manage/checklists", "calendar", NavLinkMatch.All));
                 }
 
-                rota.Add(new("Holidays", "/manage/rota/holidays", "calendar", Keywords: "bank holidays closed"));
-                rota.Add(new("Time off types", "/manage/rota/time-off/types", "calendar"));
-                rota.Add(new("Clock-in terminals", "/manage/rota/terminals", "calendar"));
-                rota.Add(new("Rota settings", "/manage/rota/settings", "calendar"));
+                rota.Add(SetUpPages.Rota(_hiddenFeatures));
 
                 management.Add(new("Rota", "group:rota", "calendar-clock", Children: rota, CountLabel: RotaTooltip));
             }
@@ -463,7 +492,8 @@
             {
                 List<NavItem> parties =
                 [
-                    new("Parties", "/manage/parties", "party-popper", NavLinkMatch.All, Keywords: "bookings"),
+                    new("Parties", "/manage/parties", "party-popper", NavLinkMatch.All, Keywords: "bookings what's on today diary"),
+                    new("Party day", "/party-day", "party-popper", Keywords: "today late food laser running"),
                     new("Book a party", "/manage/parties/new", "party-popper"),
                     new("Printouts", "/manage/parties/printouts", "party-popper", Keywords: "print cards")
                 ];
@@ -480,21 +510,15 @@
 
             List<NavItem> people =
             [
-                new("Users", "/manage/users", "users", Keywords: "accounts staff"),
-                new("Roles", "/manage/roles", "users", Keywords: "permissions"),
-                new("Staff set-up", "/manage/staff-setup", "users")
+                new("Users", "/manage/users", "users", Keywords: "accounts staff")
             ];
-
-            if (Has(CompanyFeature.Onboarding))
-            {
-                people.Add(new("Onboarding", "/manage/onboarding", "users"));
-                people.Add(new("Staff document types", "/manage/staff-documents/types", "users"));
-            }
 
             if (Has(CompanyFeature.Training) || Has(CompanyFeature.Onboarding))
             {
                 people.Add(new("Compliance", "/manage/compliance", "users"));
             }
+
+            people.Add(SetUpPages.People(_hiddenFeatures));
 
             management.Add(new("People", "group:people", "users", Children: people));
 
@@ -580,7 +604,8 @@
     private RenderFragment Link(NavItem item, bool icon) => __builder =>
     {
         bool active = IsActive(item);
-        <a href="@item.Href" @onclick="OnClose" class="ly-nav-link @(active ? "active" : null)" aria-current="@(active ? "page" : null)" title="@item.CountLabel">
+        bool behind = !active && Shell.Locate(CurrentPath)?.SetUp?.Href == item.Href;
+        <a href="@item.Href" @onclick="OnClose" class="ly-nav-link @(active || behind ? "active" : null)" aria-current="@(active ? "page" : behind ? "true" : null)" title="@item.CountLabel">
             @if (icon)
             {
                 <LyIcon Name="@item.Icon" Size="16" />

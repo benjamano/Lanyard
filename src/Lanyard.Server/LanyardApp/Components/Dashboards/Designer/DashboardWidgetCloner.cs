@@ -29,6 +29,7 @@ public static class DashboardWidgetCloner
         }
 
         copy.IsActive = true;
+        WhatsOnTodayWidget.StartOff(copy);
 
         return copy;
     }

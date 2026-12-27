@@ -36,20 +36,20 @@ else if (isLoading || course is null)
 }
 else if (Look.IsNew)
 {
-    <LyPageHeader>
-        <Context>Course preview, last saved version</Context>
-        <Title>@course.Name</Title>
-        <Actions>
-            @* The same tour staff open from the course. *@
-            <LyButton Icon="circle-question-mark" OnClick="@(() => runnerRef?.StartWalkthrough())">How this works</LyButton>
-            <LyButton Icon="arrow-left" Href="@($"/manage/training/courses/{CourseId}")">Back to editor</LyButton>
-        </Actions>
-    </LyPageHeader>
+    <div class="course-preview">
+        <LyPageHeader>
+            <Context>Course preview, last saved version</Context>
+            <Title>@course.Name</Title>
+            <Actions>
+                @* The same tour staff open from the course. *@
+                <LyButton Icon="circle-question-mark" OnClick="@(() => runnerRef?.StartWalkthrough())">How this works</LyButton>
+                <LyButton Icon="arrow-left" Href="@($"/manage/training/courses/{CourseId}")">Back to editor</LyButton>
+            </Actions>
+        </LyPageHeader>
 
-    <LyCard>
-        <CourseWizardRunner @ref="runnerRef" Course="course" EnableScrollGate="false" ChromeHeight="380"
-                             GradeQuizAsync="GradeLocallyAsync" OnPassed="HandlePreviewPassedAsync" />
-    </LyCard>
+        <CoursePlayer @ref="runnerRef" Course="course" EnableScrollGate="false"
+                      GradeQuizAsync="GradeLocallyAsync" OnPassed="HandlePreviewPassedAsync" />
+    </div>
 }
 else
 {
@@ -84,7 +84,7 @@ else
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
-    private CourseWizardRunner? runnerRef;
+    private CourseRunnerBase? runnerRef;
 
     [Parameter]
     public Guid CourseId { get; set; }

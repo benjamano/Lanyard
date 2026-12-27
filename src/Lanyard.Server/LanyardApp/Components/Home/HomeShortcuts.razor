@@ -1,0 +1,20 @@
+@* A short list of plain links to the pages someone uses most. *@
+
+@if (Links.Count > 0)
+{
+    <nav aria-labelledby="home-shortcuts">
+        <h2 id="home-shortcuts">Shortcuts</h2>
+        <ul>
+            @foreach (Shortcut link in Links)
+            {
+                <li><a href="@link.Href"><LyIcon Name="@link.Icon" Size="16" />@link.Label</a></li>
+            }
+        </ul>
+    </nav>
+}
+
+@code {
+    public sealed record Shortcut(string Label, string Href, string Icon);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Shortcut> Links { get; set; } = [];
+}

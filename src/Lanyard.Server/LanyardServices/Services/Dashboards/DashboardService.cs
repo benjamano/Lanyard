@@ -189,6 +189,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             foreach (DashboardWidget widget in source.Widgets)
             {
                 widget.Id = Guid.Empty;
+                WhatsOnTodayWidget.StartOff(widget);
                 ctx.DashboardWidgets.Add(CreateWidgetCopy(widget, copy.Id));
             }
 
@@ -486,6 +487,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             existingWidget.Title = widget.Title?.Trim();
             existingWidget.ShowConditionsJson = widget.ShowConditionsJson;
             existingWidget.ShowTitle = widget.ShowTitle;
+            existingWidget.KioskAudience = widget.KioskAudience;
+            existingWidget.UsableSignedOut = widget.UsableSignedOut;
 
             if (existingWidget.GetType() != widget.GetType())
             {
@@ -575,6 +578,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingCard.ChecklistCardAllowKioskTicking = incomingCard.ChecklistCardAllowKioskTicking;
                     existingCard.ChecklistCardHideWhenDone = incomingCard.ChecklistCardHideWhenDone;
                     break;
+                case LaserArenaScreenWidget existingArena when widget is LaserArenaScreenWidget incomingArena:
+                    existingArena.ClientId = incomingArena.ClientId;
+                    existingArena.Period = incomingArena.Period;
+                    existingArena.ShowParties = incomingArena.ShowParties;
+                    break;
                 case HallOfFameWidget existingHallOfFame when widget is HallOfFameWidget incomingHallOfFame:
                     existingHallOfFame.Period = incomingHallOfFame.Period;
                     existingHallOfFame.ShowTopScore = incomingHallOfFame.ShowTopScore;
@@ -599,6 +607,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     break;
                 case AnnouncementsWidget existingAnnouncements when widget is AnnouncementsWidget incomingAnnouncements:
                     existingAnnouncements.MaxItems = incomingAnnouncements.MaxItems;
+                    existingAnnouncements.LocationId = incomingAnnouncements.LocationId;
                     break;
                 case MyShiftsWidget existingMyShifts when widget is MyShiftsWidget incomingMyShifts:
                     existingMyShifts.MaxItems = incomingMyShifts.MaxItems;
@@ -621,9 +630,16 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingDemand.RangeDays = incomingDemand.RangeDays;
                     existingDemand.LocationId = incomingDemand.LocationId;
                     break;
+                case PartyDayWidget existingPartyDay when widget is PartyDayWidget incomingPartyDay:
+                    existingPartyDay.LocationId = incomingPartyDay.LocationId;
+                    existingPartyDay.ShowTimeline = incomingPartyDay.ShowTimeline;
+                    existingPartyDay.ShowNames = incomingPartyDay.ShowNames;
+                    existingPartyDay.ShowAllergies = incomingPartyDay.ShowAllergies;
+                    break;
                 case WhatsOnTodayWidget existingWhatsOn when widget is WhatsOnTodayWidget incomingWhatsOn:
                     existingWhatsOn.MaxItems = incomingWhatsOn.MaxItems;
                     existingWhatsOn.LocationId = incomingWhatsOn.LocationId;
+                    existingWhatsOn.ShowNames = incomingWhatsOn.ShowNames;
                     break;
             }
 
@@ -1027,6 +1043,12 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 ChecklistCardAllowKioskTicking = cardWidget.ChecklistCardAllowKioskTicking,
                 ChecklistCardHideWhenDone = cardWidget.ChecklistCardHideWhenDone
             },
+            LaserArenaScreenWidget arenaWidget => new LaserArenaScreenWidget
+            {
+                ClientId = arenaWidget.ClientId,
+                Period = arenaWidget.Period,
+                ShowParties = arenaWidget.ShowParties
+            },
             HallOfFameWidget hallOfFameWidget => new HallOfFameWidget
             {
                 Period = hallOfFameWidget.Period,
@@ -1059,7 +1081,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             },
             AnnouncementsWidget announcementsWidget => new AnnouncementsWidget
             {
-                MaxItems = announcementsWidget.MaxItems
+                MaxItems = announcementsWidget.MaxItems,
+                LocationId = announcementsWidget.LocationId
             },
             MyShiftsWidget myShiftsWidget => new MyShiftsWidget
             {
@@ -1087,10 +1110,18 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 RangeDays = demandWidget.RangeDays,
                 LocationId = demandWidget.LocationId
             },
+            PartyDayWidget partyDayWidget => new PartyDayWidget
+            {
+                LocationId = partyDayWidget.LocationId,
+                ShowTimeline = partyDayWidget.ShowTimeline,
+                ShowNames = partyDayWidget.ShowNames,
+                ShowAllergies = partyDayWidget.ShowAllergies
+            },
             WhatsOnTodayWidget whatsOnWidget => new WhatsOnTodayWidget
             {
                 MaxItems = whatsOnWidget.MaxItems,
-                LocationId = whatsOnWidget.LocationId
+                LocationId = whatsOnWidget.LocationId,
+                ShowNames = whatsOnWidget.ShowNames
             },
             _ => throw new InvalidOperationException("Unsupported widget type.")
         };
@@ -1115,6 +1146,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         target.GridW = source.GridW;
         target.GridH = source.GridH;
         target.HideOnPhone = source.HideOnPhone;
+        target.KioskAudience = source.KioskAudience;
+        target.UsableSignedOut = source.UsableSignedOut;
         target.PhoneOrder = source.PhoneOrder;
     }
 
@@ -1260,6 +1293,14 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             return;
         }
 
+        if (target is LaserArenaScreenWidget targetArena && source is LaserArenaScreenWidget sourceArena)
+        {
+            targetArena.ClientId = sourceArena.ClientId;
+            targetArena.Period = sourceArena.Period;
+            targetArena.ShowParties = sourceArena.ShowParties;
+            return;
+        }
+
         if (target is HallOfFameWidget targetHallOfFame && source is HallOfFameWidget sourceHallOfFame)
         {
             targetHallOfFame.Period = sourceHallOfFame.Period;
@@ -1280,6 +1321,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         if (target is AnnouncementsWidget targetAnnouncements && source is AnnouncementsWidget sourceAnnouncements)
         {
             targetAnnouncements.MaxItems = sourceAnnouncements.MaxItems;
+            targetAnnouncements.LocationId = sourceAnnouncements.LocationId;
         }
 
         if (target is MyShiftsWidget targetMyShifts && source is MyShiftsWidget sourceMyShifts)
@@ -1313,10 +1355,20 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetDemand.LocationId = sourceDemand.LocationId;
         }
 
+        if (target is PartyDayWidget targetPartyDay && source is PartyDayWidget sourcePartyDay)
+        {
+            targetPartyDay.LocationId = sourcePartyDay.LocationId;
+            targetPartyDay.ShowTimeline = sourcePartyDay.ShowTimeline;
+            targetPartyDay.ShowNames = sourcePartyDay.ShowNames;
+            targetPartyDay.ShowAllergies = sourcePartyDay.ShowAllergies;
+            return;
+        }
+
         if (target is WhatsOnTodayWidget targetWhatsOn && source is WhatsOnTodayWidget sourceWhatsOn)
         {
             targetWhatsOn.MaxItems = sourceWhatsOn.MaxItems;
             targetWhatsOn.LocationId = sourceWhatsOn.LocationId;
+            targetWhatsOn.ShowNames = sourceWhatsOn.ShowNames;
         }
 
         if (target is ProjectionStatusWidget targetProjectionStatus && source is ProjectionStatusWidget sourceProjectionStatus)

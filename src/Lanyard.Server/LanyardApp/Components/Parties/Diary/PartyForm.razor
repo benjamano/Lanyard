@@ -1,0 +1,419 @@
+@* The boxes of a booking, showing only the parts asked for. Loads what the location offers (rooms,
+   staff, party types, timings) and the day's other parties, so each room can say whether it's free. *@
+
+@inject IPartyBookingService _partyBookingService
+@inject IPartyRoomService _partyRoomService
+@inject IPartySettingsService _partySettingsService
+
+<div class="pf">
+    @if (Shows(PartyPart.Kind))
+    {
+        <LySegmented TValue="bool" Options="@KindOptions" Value="@Draft.Hire" ValueChanged="@SetHireAsync" AriaLabel="What's booked" Fill="true" />
+
+        @if (Draft.HireKind is PrivateHireKind kind)
+        {
+            <div class="pf-group" role="group" aria-label="Hire for">
+                <span class="ly-label" aria-hidden="true">Hire for</span>
+                <div class="pf-chips">
+                    @foreach (PrivateHireKind option in PrivateHireKindExtensions.All)
+                    {
+                        <button type="button" aria-pressed="@Pressed(kind == option)" @onclick="@(() => SetAsync(() => Draft.HireKind = option))">@option.Label()</button>
+                    }
+                </div>
+            </div>
+        }
+    }
+
+    @if (Shows(PartyPart.Child) && !Draft.Hire)
+    {
+        <div class="pf-pair pf-pair--name">
+            <LyTextField Label="Child's name" Value="@Draft.ChildName" ValueChanged="@(v => SetAsync(() => Draft.ChildName = v ?? string.Empty))" Error="@Error(nameof(Draft.ChildName))" maxlength="100" autocomplete="off" />
+            <LyTextField Label="Turning" Type="number" min="0" max="99" inputmode="numeric" Value="@Draft.Turning?.ToString()" ValueChanged="@(v => SetAsync(() => Draft.Turning = Number(v)))" Error="@Error(nameof(Draft.Turning))" />
+        </div>
+    }
+
+    @if (Shows(PartyPart.Guests))
+    {
+        <div class="pf-pair">
+            <LyTextField Label="@(Draft.Hire ? "Guests coming" : "Children coming")" Type="number" min="1" max="500" inputmode="numeric" Value="@Draft.Children?.ToString()"
+                         ValueChanged="@(v => SetAsync(() => Draft.Children = Number(v)))" Error="@Error(nameof(Draft.Children))" />
+            <LyTextField Label="Adults (optional)" Type="number" min="0" max="500" inputmode="numeric" Value="@Draft.Adults?.ToString()"
+                         ValueChanged="@(v => SetAsync(() => Draft.Adults = Number(v)))" Error="@Error(nameof(Draft.Adults))" />
+        </div>
+    }
+
+    @if (Shows(PartyPart.When))
+    {
+        @if (Locations.Count > 1)
+        {
+            <LySelect TItem="PartyLocationOption" Label="Location" Items="@Locations" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                      SelectedValue="@Draft.LocationId.ToString()" SelectedValueChanged="@SetLocationAsync" />
+        }
+        <div class="pf-pair">
+            <LyTextField Label="Date" Type="date" Value="@(Draft.Date?.ToString("yyyy-MM-dd") ?? _typedDate)" ValueChanged="@SetDateAsync" Error="@Error(nameof(Draft.Date))" />
+            <LyTextField Label="Arrival" Type="time" Value="@(Draft.StartCleared ? null : PartyDraft.TimeText(Draft.Start))" ValueChanged="@(v => SetTimeAsync(v, Draft.SetStart, Draft.ClearStart))" Error="@Error(nameof(Draft.Start))" />
+        </div>
+        <div class="pf-group" role="group" aria-label="Finish">
+            <span class="ly-label" aria-hidden="true">Finish</span>
+            <div class="pf-chips">
+                @foreach (TimeOnly end in Draft.EndChoices)
+                {
+                    <button type="button" aria-pressed="@Pressed(!OtherEnd && end == Draft.End)" @onclick="@(() => ChooseEndAsync(end))">@PartyDraft.TimeText(end)</button>
+                }
+                <button type="button" aria-pressed="@Pressed(OtherEnd)" @onclick="@(() => _typingEnd = true)">Other</button>
+            </div>
+            @if (OtherEnd)
+            {
+                <LyTextField Label="Finish time" Type="time" Value="@(Draft.EndCleared ? null : PartyDraft.TimeText(Draft.End))" ValueChanged="@(v => SetTimeAsync(v, Draft.SetEnd, Draft.ClearEnd))" Error="@Error(nameof(Draft.End))" />
+            }
+        </div>
+    }
+
+    @if (Shows(PartyPart.Times) && !Draft.Hire)
+    {
+        <div class="pf-pair">
+            <LyTextField Label="Laser tag time" Type="time" Value="@Time(Draft.Laser)" ValueChanged="@(v => SetAsync(() => Draft.SetLaser(PartyDraft.ParseTime(v))))" Error="@Error(nameof(Draft.Laser))" />
+            <LyTextField Label="Eating time" Type="time" Value="@Time(Draft.Eat)" ValueChanged="@(v => SetAsync(() => Draft.SetEat(PartyDraft.ParseTime(v))))" Error="@Error(nameof(Draft.Eat))" />
+        </div>
+    }
+
+    @if (Shows(PartyPart.Room))
+    {
+        @if (AllRooms.Count == 0)
+        {
+            <LyTextField Label="Room or table (optional)" Value="@Draft.Room" ValueChanged="@(v => SetAsync(() => Draft.Room = PartyRooms.Normalise(v)))" maxlength="@PartyRooms.MaxLength" />
+        }
+        else
+        {
+            <div class="pf-group">
+                <span class="ly-label" aria-hidden="true">Room or table</span>
+                <PartyRoomPicker Rooms="@AllRooms" Items="@_items" StartUtc="@StartUtc" EndUtc="@EndUtc" Except="@Except" ShowAvailability="@(_dayReady && Draft.End > Draft.Start)"
+                                 Value="@Draft.Room" ValueChanged="@(room => SetAsync(() => Draft.Room = room))" AllowOther="true" />
+            </div>
+        }
+
+        @if (_dayFailed)
+        {
+            <div class="pf-warning" role="alert">
+                <span>Couldn't check which rooms are free</span>
+                <LyButton Size="LySize.Small" OnClick="@RetryDayAsync">Try again</LyButton>
+            </div>
+        }
+        else if (VenueClash is string clash)
+        {
+            <div class="pf-warning" role="status"><LyIcon Name="triangle-exclamation-point" Size="16" /><span>@clash</span></div>
+        }
+    }
+
+    @if (Shows(PartyPart.Type) && !Draft.Hire)
+    {
+        @if (_types.Count == 0)
+        {
+            <LyTextField Label="Party type" Value="@Draft.PartyType" ValueChanged="@(v => SetAsync(() => Draft.PartyType = v ?? string.Empty))" maxlength="100" />
+        }
+        else
+        {
+            <div class="pf-group" role="group" aria-label="Party type">
+                <span class="ly-label" aria-hidden="true">Party type</span>
+                <div class="pf-chips">
+                    @foreach (string type in _types)
+                    {
+                        <button type="button" aria-pressed="@Pressed(!OtherType && type == Draft.PartyType)" @onclick="@(() => ChooseTypeAsync(type))">@type</button>
+                    }
+                    <button type="button" aria-pressed="@Pressed(OtherType)" @onclick="@StartTypingType">Other</button>
+                </div>
+                @if (OtherType)
+                {
+                    <LyTextField Label="Other party type" Value="@Draft.PartyType" ValueChanged="@(v => SetAsync(() => Draft.PartyType = v ?? string.Empty))" maxlength="100" />
+                }
+            </div>
+        }
+    }
+
+    @if (Shows(PartyPart.Food) && !Draft.Hire)
+    {
+        <div class="pf-group">
+            <span class="ly-label" aria-hidden="true">Food</span>
+            <LySegmented TValue="PartyMenuType" Options="@FoodOptions" Value="@Draft.Menu" ValueChanged="@(menu => SetAsync(() => Draft.Menu = menu))" AriaLabel="Food" Fill="true" />
+        </div>
+    }
+
+    @if (Shows(PartyPart.Contact))
+    {
+        <LyTextField Label="@(Draft.Hire ? "Booked by" : "Parent or guardian")" Value="@Draft.ContactName" ValueChanged="@(v => SetAsync(() => Draft.ContactName = v ?? string.Empty))" Error="@Error(nameof(Draft.ContactName))" maxlength="100" autocomplete="off" />
+        <LyTextField Label="Phone" Type="tel" Value="@Draft.ContactPhone" ValueChanged="@(v => SetAsync(() => Draft.ContactPhone = v ?? string.Empty))" Error="@Error(nameof(Draft.ContactPhone))" maxlength="40" autocomplete="off" />
+        <LyTextField Label="Email (optional)" Type="email" Value="@Draft.ContactEmail" ValueChanged="@(v => SetAsync(() => Draft.ContactEmail = v))" Error="@Error(nameof(Draft.ContactEmail))" maxlength="200" autocomplete="off" />
+    }
+
+    @if (Shows(PartyPart.Allergies) && !Draft.Hire)
+    {
+        @Area("Allergies or dietary needs", Draft.Allergies, 1000, v => Draft.Allergies = v)
+    }
+
+    @if (Shows(PartyPart.Host))
+    {
+        <LySelect TItem="HostOption" Label="@(Draft.Hire ? "Host" : "Party host")" Items="@_hosts" OptionText="@(x => x.Name)" OptionValue="@(x => x.UserId)"
+                  SelectedValue="@(Draft.HostUserId ?? NoHost)" SelectedValueChanged="@(v => SetAsync(() => Draft.HostUserId = string.IsNullOrEmpty(v) ? null : v))" />
+    }
+
+    @if (Shows(PartyPart.Price))
+    {
+        <div class="pf-pair">
+            <LyTextField Label="Total price (£)" Type="number" min="0" step="0.01" inputmode="decimal" Value="@Money(Draft.Price)" ValueChanged="@(v => SetAsync(() => Draft.Price = Amount(v)))" Error="@Error(nameof(Draft.Price))" />
+            <LyTextField Label="Deposit (£)" Type="number" min="0" step="0.01" inputmode="decimal" Value="@Money(Draft.Deposit)" ValueChanged="@(v => SetAsync(() => Draft.Deposit = Amount(v)))" Error="@Error(nameof(Draft.Deposit))" />
+        </div>
+        @if (Draft.IsNew)
+        {
+            <LyCheckbox Label="Deposit paid" Value="@Draft.DepositPaid" ValueChanged="@(v => SetAsync(() => Draft.DepositPaid = v))" />
+        }
+        <LyTextField Label="Payment notes" Placeholder="e.g. Paid by card over the phone" Value="@Draft.PaymentNotes" ValueChanged="@(v => SetAsync(() => Draft.PaymentNotes = v))" maxlength="500" />
+    }
+
+    @if (Shows(PartyPart.Notes))
+    {
+        @Area(Shows(PartyPart.Allergies) && !Draft.Hire ? "Other notes" : "Notes", Draft.Notes, 2000, v => Draft.Notes = v)
+    }
+</div>
+
+@code {
+    private const string NoHost = "";
+
+    // Enough for the ones a venue really uses without filling the form with old ones.
+    private const int TypesShown = 6;
+
+    private record HostOption(string UserId, string Name);
+
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public PartyDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public PartyPart Parts { get; set; }
+    [Parameter] public IReadOnlyList<PartyLocationOption> Locations { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, string>? Errors { get; set; }
+
+    /// <summary>The party being edited, so its room isn't taken by itself and its host stays on the list.</summary>
+    [Parameter] public PartyBooking? Saved { get; set; }
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> KindOptions = [(false, "Kids' party", null), (true, "Private hire", null)];
+
+    private static readonly IReadOnlyList<(PartyMenuType Value, string Label, string? Icon)> FoodOptions =
+        [(PartyMenuType.Hot, "Hot food", null), (PartyMenuType.Cold, "Cold food", null)];
+
+    private List<string> _rooms = [];
+    private List<string> _types = [];
+    private List<HostOption> _hosts = [new(NoHost, "No host yet")];
+    private List<WhatsOnItem> _items = [];
+    private int _loadedLocation;
+    private (int Location, DateOnly? Date) _loadedDay;
+    // A date still being typed, or one that isn't a date yet.
+    private string? _typedDate;
+
+    // Whether _items is that day's parties, rather than none because they aren't here yet.
+    private bool _dayReady;
+    private bool _dayFailed;
+
+    private bool _typingEnd;
+    private bool _typingType;
+
+    private Guid? Except => Saved?.Id;
+
+    private List<string> AllRooms => PartyDiaryLayout.AllRooms(_rooms, _items);
+
+    private DateTime StartUtc => Draft.Date is DateOnly day ? RotaTime.ToUtc(day, Draft.Start) : default;
+
+    private DateTime EndUtc => Draft.Date is DateOnly day ? RotaTime.ToUtc(day, Draft.End) : default;
+
+    private bool OtherEnd => _typingEnd || Draft.EndCleared || !Draft.EndChoices.Contains(Draft.End);
+
+    private bool OtherType => _typingType || (Draft.PartyType.Length > 0 && !_types.Contains(Draft.PartyType));
+
+    // Hiring the whole venue has no room button to say what it lands on, and nor does a party with no
+    // room yet on a day someone else has it all.
+    private string? VenueClash
+    {
+        get
+        {
+            if (!_dayReady || Draft.ToItem() is not WhatsOnItem draft)
+            {
+                return null;
+            }
+
+            List<WhatsOnItem> on = [.. _items.Where(x => x.Id != Except && !x.IsCancelled && x.StartUtc < draft.EndUtc && x.EndUtc > draft.StartUtc)];
+
+            if (draft.TakesWholeVenue)
+            {
+                return on.Count switch { 0 => null, 1 => "Another booking is on at this time", int count => $"{count} other bookings are on at this time" };
+            }
+
+            return PartyRooms.Normalise(Draft.Room) is null && on.Any(x => x.TakesWholeVenue) ? "The whole venue is hired at this time" : null;
+        }
+    }
+
+    private bool Shows(PartyPart part) => Parts.HasFlag(part);
+
+    private string? Error(string field) => Errors?.GetValueOrDefault(field);
+
+    private static string Pressed(bool on) => on ? "true" : "false";
+
+    private static string? Time(TimeOnly? time) => time is TimeOnly at ? PartyDraft.TimeText(at) : null;
+
+    private static int? Number(string? value) => int.TryParse(value, out int number) ? number : null;
+
+    // The browser sends and expects a plain 252.00 whatever the page's language is.
+    private static decimal? Amount(string? value) =>
+        decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal amount) ? amount : null;
+
+    private static string? Money(decimal? amount) => amount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+
+    private RenderFragment Area(string label, string? value, int length, Action<string?> set) => __builder =>
+    {
+        <label class="ly-field">
+            <span class="ly-label">@label</span>
+            <textarea class="ly-input pf-area" rows="3" maxlength="@length" value="@value" @onchange="@(e => SetAsync(() => set(e.Value?.ToString())))"></textarea>
+        </label>
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedLocation != Draft.LocationId)
+        {
+            _loadedLocation = Draft.LocationId;
+            await LoadLocationAsync();
+        }
+
+        await LoadDayAsync();
+    }
+
+    private async Task LoadLocationAsync()
+    {
+        int location = Draft.LocationId;
+
+        Result<List<PartyRoom>> rooms = await _partyRoomService.GetRoomsAsync(Scope, location);
+        Result<List<UserProfile>> staff = await _companyLocationService.GetUsersInLocationAsync(location);
+        Result<List<string>> types = await _partyBookingService.GetPartyTypeSuggestionsAsync(Scope, location);
+        Result<PartyLocationSettings> timings = await _partySettingsService.GetSettingsAsync(Scope, location);
+
+        if (location != Draft.LocationId)
+        {
+            return;
+        }
+
+        if (new[] { rooms.Error, staff.Error, types.Error, timings.Error }.FirstOrDefault(x => x is not null) is string error)
+        {
+            _toastService.ShowError($"Some of the choices couldn't be loaded: {error}");
+        }
+
+        _rooms = [.. (rooms.Data ?? []).Select(x => x.Name)];
+        _types = [.. (types.Data ?? []).Take(TypesShown)];
+        _hosts = [new(NoHost, "No host yet"), .. (staff.Data ?? []).OrderBy(x => x.GetName()).Select(x => new HostOption(x.Id, x.GetName()))];
+
+        // A host who has since left the location still shows on their old parties.
+        if (Saved?.PartyHost is UserProfile host && Saved.LocationId == location && _hosts.All(x => x.UserId != host.Id))
+        {
+            _hosts.Add(new HostOption(host.Id, host.GetName()));
+        }
+
+        if (staff.IsSuccess && Draft.HostUserId is string chosen && _hosts.All(x => x.UserId != chosen))
+        {
+            Draft.HostUserId = null;
+        }
+
+        if (timings.Data is not null)
+        {
+            Draft.UseTimings(timings.Data);
+        }
+
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task LoadDayAsync()
+    {
+        (int location, DateOnly? date) = (Draft.LocationId, Draft.Date);
+
+        if (!Shows(PartyPart.Room) || _loadedDay == (location, date))
+        {
+            return;
+        }
+
+        _loadedDay = (location, date);
+
+        // Another day's parties would say the wrong rooms are free while this one loads.
+        (_items, _dayReady, _dayFailed) = ([], false, false);
+
+        if (date is not DateOnly day)
+        {
+            return;
+        }
+
+        Result<List<PartyBooking>> parties = await _partyBookingService.GetBookingsAsync(Scope, location, day, day, includeCancelled: false);
+
+        if (_loadedDay == (location, date))
+        {
+            _items = [.. (parties.Data ?? []).Select(PartyWhatsOnSource.ToItem)];
+            _dayReady = parties.IsSuccess;
+            _dayFailed = !parties.IsSuccess;
+        }
+    }
+
+    private Task RetryDayAsync()
+    {
+        _loadedDay = default;
+
+        return LoadDayAsync();
+    }
+
+    private async Task SetAsync(Action change)
+    {
+        change();
+        await OnChanged.InvokeAsync();
+    }
+
+    private Task SetHireAsync(bool hire) => SetAsync(() => Draft.HireKind = hire ? Draft.HireKind ?? PrivateHireKind.LaserTagAndPlay : null);
+
+    private async Task SetLocationAsync(string? value)
+    {
+        if (!int.TryParse(value, out int id) || id == Draft.LocationId)
+        {
+            return;
+        }
+
+        // The other location's rooms are different rooms.
+        Draft.Room = null;
+        Draft.LocationId = id;
+        _loadedLocation = id;
+        await LoadLocationAsync();
+        await LoadDayAsync();
+    }
+
+    private async Task SetDateAsync(string? value)
+    {
+        Draft.Date = PartyDiaryText.ParseDay(value);
+        _typedDate = value;
+        await OnChanged.InvokeAsync();
+        await LoadDayAsync();
+    }
+
+    // A party always has an arrival and a finish, so an emptied box has to be filled in again.
+    private Task SetTimeAsync(string? value, Action<TimeOnly> set, Action clear) =>
+        SetAsync(PartyDraft.ParseTime(value) is TimeOnly time ? () => set(time) : clear);
+
+    private Task ChooseEndAsync(TimeOnly end)
+    {
+        _typingEnd = false;
+
+        return SetAsync(() => Draft.SetEnd(end));
+    }
+
+    private Task ChooseTypeAsync(string type)
+    {
+        _typingType = false;
+
+        return SetAsync(() => Draft.PartyType = type);
+    }
+
+    private void StartTypingType()
+    {
+        _typingType = true;
+        Draft.PartyType = _types.Contains(Draft.PartyType) ? string.Empty : Draft.PartyType;
+    }
+}

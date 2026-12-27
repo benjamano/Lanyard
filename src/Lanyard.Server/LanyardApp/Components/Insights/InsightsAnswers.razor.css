@@ -1,0 +1,259 @@
+.answers,
+.answers-early {
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    min-width: 0;
+}
+
+.answers {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.answers > section {
+    min-width: 0;
+    padding: 16px;
+}
+
+.answers > section + section {
+    border-top: 1px solid var(--ly-border);
+}
+
+.answers p,
+.answers ul,
+.answers h2,
+.answers h3,
+.answers-early p,
+.answers-early ul,
+.answers-early h2 {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.answers-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.answers .answers-title.is-second {
+    margin-top: 18px;
+}
+
+.answers-big {
+    font-family: var(--ly-font-display);
+    font-size: 1.625rem;
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+.answers .answers-big,
+.answers .answers-sum,
+.answers .answers-sub,
+.answers-early .answers-sub {
+    margin-top: 6px;
+}
+
+.answers-sum {
+    font-family: var(--ly-font-display);
+    font-size: 1.3125rem;
+    font-weight: 620;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+}
+
+.answers-sub {
+    color: var(--ly-text-2);
+}
+
+.answers-sub b {
+    color: var(--ly-text);
+    font-weight: 600;
+}
+
+.answers .answers-left-out {
+    margin-top: 6px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+/* Each week as a pair of bars: this period above, the one before below. */
+.weeks {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    margin-top: 18px;
+}
+
+.weeks.is-tight {
+    row-gap: 8px;
+}
+
+.weeks-date {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+    white-space: nowrap;
+}
+
+.weeks-bars {
+    display: block;
+    width: 100%;
+    height: 22px;
+    overflow: visible;
+}
+
+.weeks-bars rect.is-now { fill: var(--ly-text); }
+.weeks-bars rect.is-before { fill: var(--ly-text-disabled); }
+
+.weeks-bars text {
+    font-size: var(--ly-text-xs);
+    font-variant-numeric: tabular-nums;
+    fill: var(--ly-text-3);
+}
+
+.weeks-bars text.is-now {
+    font-weight: 600;
+    fill: var(--ly-text);
+}
+
+.answers-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 14px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.answers-key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.answers-key i {
+    width: 12px;
+    height: 9px;
+    border-radius: 2px;
+}
+
+.answers-key i.is-now { background: var(--ly-text); }
+.answers-key i.is-before { background: var(--ly-text-disabled); }
+
+.answers .blocks {
+    margin-top: 12px;
+}
+
+.blocks li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.blocks b,
+.blocks span {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.blocks small {
+    grid-column: 1 / -1;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.answers-more {
+    appearance: none;
+    min-height: 32px;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    color: var(--ly-accent-text);
+    font: inherit;
+    font-weight: 550;
+    cursor: pointer;
+}
+
+.answers-more:hover {
+    text-decoration: underline;
+}
+
+.answers-early {
+    padding: 16px;
+}
+
+.answers-early ul {
+    max-width: 620px;
+    margin-top: 14px;
+}
+
+.answers-early li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.answers-early li span {
+    flex: 1;
+    min-width: 0;
+}
+
+.answers-early li small {
+    display: block;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.answers-early li b {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+    .answers-more {
+        min-height: 44px;
+    }
+}
+
+@media (min-width: 768px) {
+    .answers-big {
+        font-size: var(--ly-text-3xl);
+    }
+
+    .answers > section,
+    .answers-early {
+        padding: 22px 24px;
+    }
+}
+
+@media (min-width: 1024px) {
+    .answers {
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .answers.is-pair {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .answers.is-single {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .answers > section + section {
+        border-top: 0;
+        border-left: 1px solid var(--ly-border);
+    }
+}

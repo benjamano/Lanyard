@@ -12,6 +12,7 @@ public static class WidgetSetup
     {
         ClientZoneLaserScoreboardWidget w => w.ClientId is null,
         ClientZoneLaserGameStatusWidget w => w.ClientId is null,
+        LaserArenaScreenWidget w => w.ClientId is null,
         MusicTimelineWidget w => w.ClientId is null,
         MusicUpNextWidget w => w.ClientId is null,
         MusicSongSearchWidget w => w.ClientId is null,

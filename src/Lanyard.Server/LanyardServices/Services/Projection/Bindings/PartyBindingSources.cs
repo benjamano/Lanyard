@@ -19,7 +19,7 @@ public abstract class PartyBindingSource(IPartyScheduleProvider schedule, ISyste
     public abstract string Key { get; }
 
     /// <summary>Whether this source shows the child's name, and so needs the company's say-so.</summary>
-    protected abstract bool ShowsName { get; }
+    public abstract bool ShowsName { get; }
 
     protected abstract string? Describe(PartySlot party, DateTime nowUtc);
 
@@ -78,7 +78,7 @@ public abstract class PartyBindingSource(IPartyScheduleProvider schedule, ISyste
 public sealed class PartyWelcomeBindingSource(IPartyScheduleProvider schedule, ISystemDbContextFactory factory) : PartyBindingSource(schedule, factory)
 {
     public override string Key => ProjectionBindingKeys.PartyWelcome;
-    protected override bool ShowsName => true;
+    public override bool ShowsName => true;
     protected override string? Describe(PartySlot party, DateTime nowUtc) => PartyScreen.Welcome(party);
 }
 
@@ -86,7 +86,7 @@ public sealed class PartyWelcomeBindingSource(IPartyScheduleProvider schedule, I
 public sealed class PartyChildNameBindingSource(IPartyScheduleProvider schedule, ISystemDbContextFactory factory) : PartyBindingSource(schedule, factory)
 {
     public override string Key => ProjectionBindingKeys.PartyChildName;
-    protected override bool ShowsName => true;
+    public override bool ShowsName => true;
     protected override string? Describe(PartySlot party, DateTime nowUtc) => PartyScreen.FirstName(party.ChildName);
 }
 
@@ -94,6 +94,6 @@ public sealed class PartyChildNameBindingSource(IPartyScheduleProvider schedule,
 public sealed class PartyNextUpBindingSource(IPartyScheduleProvider schedule, ISystemDbContextFactory factory) : PartyBindingSource(schedule, factory)
 {
     public override string Key => ProjectionBindingKeys.PartyNextUp;
-    protected override bool ShowsName => false;
+    public override bool ShowsName => false;
     protected override string? Describe(PartySlot party, DateTime nowUtc) => PartyScreen.NextUp(party, nowUtc);
 }

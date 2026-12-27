@@ -1,0 +1,4 @@
+/* Fills a phone, but isn't stretched across a wide screen. */
+.course-picker-host {
+    max-width: 400px;
+}

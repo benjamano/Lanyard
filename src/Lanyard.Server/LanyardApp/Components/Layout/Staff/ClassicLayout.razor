@@ -203,6 +203,9 @@
     // 3-unit content margin (used everywhere else) would otherwise leave a visible gap around it.
     private bool IsLoginPage => NavigationManager.Uri.Contains("/login");
 
+    // Asking whether an AI app may connect (ConnectApp.razor) stays plain too.
+    private bool IsConnectPage => new Uri(NavigationManager.Uri).AbsolutePath.StartsWith(Lanyard.Mcp.AgentOAuthEndpoints.AuthorizePath, StringComparison.OrdinalIgnoreCase);
+
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
@@ -443,7 +446,7 @@
     {
         // Login and 2FA (both under /login) stay plain. The public homepage is signed-out only, and a
         // signed-out visitor always resolves to None; kiosk/terminal pages never use this layout.
-        SeasonalTheme season = IsLoginPage ? SeasonalTheme.None : _season;
+        SeasonalTheme season = IsLoginPage || IsConnectPage ? SeasonalTheme.None : _season;
 
         string name = season.ToString().ToLowerInvariant();
 

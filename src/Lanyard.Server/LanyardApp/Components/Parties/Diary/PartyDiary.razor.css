@@ -1,0 +1,70 @@
+.pd {
+    display: flex;
+    flex-direction: column;
+    max-width: 1400px;
+    margin: 0 auto;
+    color: var(--ly-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.pd-error { margin: 0 0 8px; }
+.pd ::deep .pd-warning { margin-bottom: 12px; }
+
+.pd-totals { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 14px; }
+.pd-totals > div { display: flex; flex-direction: row-reverse; gap: 5px; }
+.pd-totals dt { font-weight: 450; color: var(--ly-text-2); text-transform: lowercase; }
+.pd-totals dd { margin: 0; font-weight: 620; }
+
+.pd-staff {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.pd-staff:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: 3px; border-radius: 3px; }
+
+.pd-clash {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 8px 8px 8px 14px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+}
+
+.pd-clash > ::deep .ly-icon { flex: none; color: var(--ly-warning); }
+.pd-clash > span { flex: 1; min-width: 0; }
+.pd-clash b { font-weight: 620; }
+
+.pd-rooms { margin: 14px 0 0; }
+
+/* Beside an open party the diary gives up the space, so both can be used. */
+@media (min-width: 1100px) {
+    .pd.has-panel { padding-right: 424px; }
+
+    /* A date and five filters don't fit in one row, so the filters and the search box have the next. */
+    .pd ::deep .ly-bar { flex-wrap: wrap; row-gap: 0; }
+    .pd ::deep .ly-bar::after { content: ''; order: 1; flex: 0 0 100%; height: 10px; }
+    .pd ::deep :is(.ly-bar-view, .ly-bar-under) { order: 2; }
+    .pd ::deep .ly-bar-title { max-width: 70%; }
+    .pd ::deep .ly-bar-view > .ly-bar-sheet { flex-wrap: wrap; }
+}
+
+@media (max-width: 767.98px) {
+    /* Under the diary, one above the other: on top they would push it off a small screen. */
+    .pd-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; order: 1; margin: 0; padding: 18px 0; }
+    .pd-totals > div { flex-direction: column; gap: 0; }
+    .pd-totals dt { font-size: var(--ly-text-sm); color: var(--ly-text-3); text-transform: none; }
+    .pd-totals dd { font-size: 16px; }
+    .pd-staff { min-height: 32px; }
+
+    .pd-clash { padding: 8px 8px 8px 10px; font-size: var(--ly-text-sm); }
+}

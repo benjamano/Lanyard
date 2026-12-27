@@ -16,7 +16,7 @@
                     {
                         <span class="tabs-preview-tab">
                             <LyIcon Name="@tab.Icon" Size="20" />
-                            <span>@PhoneTabs.ShortLabel(tab.Label)</span>
+                            <span>@PhoneTabs.ShortLabel(tab.NameOnItsOwn)</span>
                         </span>
                     }
                     @for (int i = Picked.Count; i < PhoneTabs.Max; i++)
@@ -43,7 +43,7 @@
                                 disabled="@(!on && _picked.Count >= PhoneTabs.Max)" @onclick="() => Toggle(choice.Item.Href)">
                             <LyIcon Name="@choice.Item.Icon" Size="18" />
                             <span class="tabs-choice-text">
-                                <span class="tabs-choice-label">@choice.Item.Label</span>
+                                <span class="tabs-choice-label">@choice.Item.NameOnItsOwn</span>
                                 @if (choice.Where is not null)
                                 {
                                     <span class="tabs-choice-where">@choice.Where</span>

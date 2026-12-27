@@ -8,15 +8,20 @@
 @* One printout's artwork and boxes. The drawing on the left is the artwork at its real proportions
    with every box on it, so positions can be checked as they're typed; Preview prints the saved
    version with a made-up party. Drawn as SVG so the boxes are placed with attributes, not styles. *@
-<section class="tpl-card @(Look.IsNew ? "tpl-new" : null)">
-    <div class="tpl-heading">
-        <h2>@Title</h2>
-        @* The preview look keeps section blurbs out of the page; these facts are in the Parties help. *@
-        @if (!Look.IsNew)
-        {
+<section class="tpl-card @(Look.IsNew ? "tpl-new" : null)" aria-label="@Title">
+    @* In the new look each printout has a page of its own, whose title says this. *@
+    @if (!Look.IsNew)
+    {
+        <div class="tpl-heading">
+            <h2>@Title</h2>
             <p>@Intro</p>
-        }
-    </div>
+        </div>
+    }
+
+    @if (Look.IsNew)
+    {
+        <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" />
+    }
 
     @if (loadError is not null)
     {
@@ -247,6 +252,13 @@
     private bool isUploading;
     private string? loadError;
 
+    private string saved = string.Empty;
+
+    private bool IsDirty => template is not null && (isUploading || Snapshot() != saved);
+
+    private string Snapshot() => template is null ? string.Empty : string.Join('|', template.ArtworkFileId, Mm(template.WidthMm), Mm(template.HeightMm),
+        template.Font, template.VoucherValidityMonths, PartyTemplateFields.Serialize(fields));
+
     private string ViewBox => template is null ? "0 0 1 1" : $"0 0 {Mm(template.WidthMm)} {Mm(template.HeightMm)}";
 
     private string PreviewHref => $"/api/parties/printouts/{Document switch
@@ -300,6 +312,7 @@
 
         template = result.Data;
         fields = PartyTemplateFields.Parse(template.FieldsJson);
+        saved = Snapshot();
         selected = -1;
     }
 
@@ -381,6 +394,7 @@
 
             template = result.Data;
             fields = PartyTemplateFields.Parse(template.FieldsJson);
+            saved = Snapshot();
             _toastService.ShowSuccess($"{Title} saved.");
         }
         finally

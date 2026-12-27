@@ -60,6 +60,11 @@ public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompa
             Kind = WhatsOnKind.Party,
             Id = party.Id,
             Title = title,
+            ShortTitle = party.IsPrivateHire
+                ? string.IsNullOrWhiteSpace(party.ContactName) ? "Private hire" : party.ContactName
+                : string.IsNullOrWhiteSpace(party.ChildName) ? "Party"
+                : party.ChildAgeTurning is int turning ? $"{party.ChildName}, {turning}" : party.ChildName,
+            ChildName = party.IsPrivateHire || string.IsNullOrWhiteSpace(party.ChildName) ? null : party.ChildName.Trim(),
             Subtitle = subtitle,
             Href = $"/manage/parties/{party.Id}",
             StartUtc = party.StartUtc,
@@ -68,6 +73,7 @@ public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompa
             Children = party.ExpectedChildren,
             Adults = party.ExpectedAdults,
             CountsGuests = party.IsPrivateHire,
+            TakesWholeVenue = party.HireKind == PrivateHireKind.LaserTagAndPlay && string.IsNullOrWhiteSpace(party.Room),
             Room = string.IsNullOrWhiteSpace(party.Room) ? null : party.Room,
             HostName = party.PartyHost is null ? null : RotaNames.For(party.PartyHost),
             AllergyNotes = string.IsNullOrWhiteSpace(party.AllergyNotes) ? null : party.AllergyNotes,

@@ -66,13 +66,10 @@ public static class DashboardTemplates
                 At(new KioskHealthWidget(), 3, 3, 5, 3)
             ]),
 
-        new("scoreboard-tv", "Arena scoreboard TV", "Full-screen for a kiosk TV: the live game, the scores and today's best.",
+        new("scoreboard-tv", "Arena scoreboard TV", "Full-screen for a kiosk TV: the live game, the winner and the Hall of Fame.",
             () => new Icons.Regular.Size20.Games(), () =>
             [
-                At(new ClientZoneLaserGameStatusWidget(), 0, 0, 4, 2),
-                At(new ClientZoneLaserScoreboardWidget(), 4, 0, 8, 4),
-                At(new HallOfFameWidget(), 0, 2, 4, 4),
-                At(new DigitalClockWidget(), 4, 4, 8, 2)
+                At(new LaserArenaScreenWidget(), 0, 0, 12, 6)
             ],
             FitToScreen: true)
     ];

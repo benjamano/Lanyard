@@ -101,26 +101,14 @@
 
 /* Preview look ------------------------------------------------------------------------------ */
 
-.time-off-filterbar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.time-off-filterbar ::deep fluent-field {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
 html[data-look="new"] .time-off-page {
-    gap: 14px;
+    gap: 0;
     padding: 0;
 }
 
 html[data-look="new"] .request-card {
-    gap: 10px;
-    padding: 16px 18px;
+    gap: 6px;
+    padding: 12px;
     border-color: var(--ly-border);
     border-radius: var(--ly-r-lg);
     background: var(--ly-surface);
@@ -139,15 +127,13 @@ html[data-look="new"] .request-dates {
 }
 
 html[data-look="new"] .request-facts,
-html[data-look="new"] .request-others {
+html[data-look="new"] .request-others,
+html[data-look="new"] .request-asked {
     color: var(--ly-text-3);
     font-size: var(--ly-text-sm);
 }
 
 html[data-look="new"] .request-note {
-    padding: 10px 12px;
-    border-radius: var(--ly-r-md);
-    background: var(--ly-surface-sunken);
     color: var(--ly-text-2);
     font-size: var(--ly-text-sm);
 }
@@ -158,17 +144,16 @@ html[data-look="new"] .request-card ::deep .request-own {
     font-size: var(--ly-text-sm);
 }
 
-html[data-look="new"] .request-actions {
-    margin-top: 2px;
+/* When it was asked for, with the buttons at the other end. The classic look keeps them apart. */
+.request-foot { display: contents; }
+
+html[data-look="new"] .request-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 12px;
+    margin-top: auto;
 }
 
-/* The location list fills the row on a phone, where a fixed width wrapped long names. */
-.location-select {
-    display: grid;
-    flex: 0 1 280px;
-    min-width: 0;
-}
-
-@media (max-width: 767.98px) {
-    .location-select { flex-basis: 100%; }
-}
+html[data-look="new"] .request-foot > :first-child { margin-right: auto; }

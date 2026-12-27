@@ -14,85 +14,50 @@
 
 @if (Look.IsNew)
 {
-    <LyPageHeader>
-        <Title>Courses</Title>
-        <Actions>
-            <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="courses" />
-            <LyButton Variant="LyVariant.Primary" Icon="plus" Disabled="@scopeFailed" OnClick="CreateCourseAsync">New course</LyButton>
-        </Actions>
-    </LyPageHeader>
+    <LyPageBar Name="Courses" Filtered="@allLocations" HelpArea="@HelpRegistry.ManageTraining" HelpTopic="courses"
+               View="@(currentScope?.IsAdmin == true ? Filters : null)"
+               MainLabel="New course" MainShort="New" MainIcon="plus" MainDisabled="@scopeFailed" OnMain="@CreateCourseAsync" />
 
-    <div class="co-new">
-        @if (scopeFailed)
-        {
-            <LyAlert Tone="LyTone.Danger" Title="Couldn't work out your location">
-                Your courses can't be listed until it's known. Try again, or sign out and back in.
-                <div class="co-retry">
-                    <LyButton Size="LySize.Small" Icon="refresh-cw" OnClick="LoadCoursesAsync">Reload</LyButton>
-                </div>
-            </LyAlert>
-        }
-        else if (isLoading)
-        {
-            <div class="co-loading" aria-busy="true" aria-label="Loading courses"></div>
-        }
-        else
-        {
-            @* Admins are the only role that can read across locations, so the switch is theirs alone. *@
-            @if (currentScope?.IsAdmin == true)
+    @if (scopeFailed || loadFailed)
+    {
+        <LyLoadError Message="@loadError"
+                     OnRetry="@LoadCoursesAsync" />
+    }
+    else if (isLoading)
+    {
+        <LyLoading Shape="LySkeletonShape.Table" Count="4" Card="true" />
+    }
+    else if (courses.Count == 0)
+    {
+        <LyCard>
+            <LyEmptyState Icon="graduation-cap"
+                          Title="@(currentScope?.IsAdmin == true && !allLocations ? $"No courses at {currentScope.LocationDisplayName ?? "this location"}" : "No courses yet")" />
+        </LyCard>
+    }
+    else
+    {
+        <ul class="ly-rows" aria-label="Courses">
+            @foreach (Course course in courses)
             {
-                <LyCheckbox Switch="true" Value="@allLocations" ValueChanged="@SetAllLocationsAsync"
-                            Label="Show all locations" Class="co-switch" />
+                <LyRow @key="course.Id" Title="@course.Name" Detail="@Summary(course)" Href="@($"/manage/training/courses/{course.Id}")">
+                    <Lead><LyIcon Name="graduation-cap" Size="18" /></Lead>
+                    <Badge>
+                        @if (course.AutoAssignOnUserCreation)
+                        {
+                            <LyBadge Tone="LyTone.Accent" title="Given to everyone new automatically">Auto-assign</LyBadge>
+                        }
+                    </Badge>
+                    <Actions>
+                        @if (CanWrite(course))
+                        {
+                            <LyButton Variant="LyVariant.Ghost" Icon="trash" Title="Delete course" AriaLabel="@($"Delete {course.Name}")"
+                                      OnClick="@(() => DeleteCourseAsync(course.Id, course.Name))" />
+                        }
+                    </Actions>
+                </LyRow>
             }
-
-            <LyCard Flush="true">
-                <ChildContent>
-                    @if (courses.Count == 0)
-                    {
-                        <LyEmptyState Icon="graduation-cap"
-                                      Title="@(currentScope?.IsAdmin == true && !allLocations ? $"No courses at {currentScope.LocationDisplayName ?? "this location"}" : "No courses yet")">
-                            <Actions>
-                                <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="CreateCourseAsync">New course</LyButton>
-                            </Actions>
-                        </LyEmptyState>
-                    }
-                    else
-                    {
-                        <ul class="ly-list">
-                            @foreach (Course course in courses)
-                            {
-                                bool canWrite = CanWrite(course);
-
-                                <li class="ly-list-row co-row" @key="course.Id">
-                                    <span class="co-icon" aria-hidden="true"><LyIcon Name="graduation-cap" Size="18" /></span>
-                                    <div class="ly-list-main">
-                                        <span class="ly-list-title co-wrap">@course.Name</span>
-                                        <span class="ly-list-meta co-wrap">
-                                            Pass mark @course.PassMarkPercent%,
-                                            @(course.Location == null ? "Unassigned" : course.Location.GetDisplayName())
-                                        </span>
-                                    </div>
-                                    @if (course.AutoAssignOnUserCreation)
-                                    {
-                                        <LyBadge Tone="LyTone.Accent" title="Given to everyone new automatically">Auto-assign</LyBadge>
-                                    }
-                                    <div class="co-actions">
-                                        <LyButton Size="LySize.Small" Icon="@(canWrite ? "pencil" : "eye")"
-                                                  AriaLabel="@($"{(canWrite ? "Edit" : "View")} {course.Name}")"
-                                                  OnClick="@(() => EditCourse(course.Id))">@(canWrite ? "Edit" : "View")</LyButton>
-                                        <LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="trash"
-                                                  Title="@(canWrite ? "Delete course" : "This course belongs to another location")"
-                                                  AriaLabel="@($"Delete {course.Name}")" Disabled="@(!canWrite)"
-                                                  OnClick="@(() => DeleteCourseAsync(course.Id, course.Name))" />
-                                    </div>
-                                </li>
-                            }
-                        </ul>
-                    }
-                </ChildContent>
-            </LyCard>
-        }
-    </div>
+        </ul>
+    }
 }
 else
 {
@@ -204,6 +169,13 @@ else
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
+    private RenderFragment Filters =>
+        @<LyCheckbox Switch="true" Value="@allLocations" ValueChanged="@SetAllLocationsAsync" Label="Show all locations" />;
+
+    // One shared from another location opens to look at only.
+    private string Summary(Course course) =>
+        $"Pass mark {course.PassMarkPercent}%, {(course.Location is null ? "Unassigned" : course.Location.GetDisplayName())}{(CanWrite(course) ? "" : ", view only")}";
+
     private async Task SetAllLocationsAsync(bool value)
     {
         allLocations = value;
@@ -213,6 +185,8 @@ else
     private List<Course> courses = [];
     private bool isLoading;
     private bool scopeFailed;
+    private bool loadFailed;
+    private string loadError = string.Empty;
     private bool allLocations;
     private int loadSequence;
     private LocationScope? currentScope;
@@ -229,13 +203,20 @@ else
         await LoadCoursesAsync();
     }
 
-    private async Task<LocationScope?> ResolveScopeAsync()
+    private async Task<LocationScope?> ResolveScopeAsync(bool loading = false)
     {
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
 
         if (!scopeResult.IsSuccess)
         {
-            _toastService.ShowError(scopeResult.Error!);
+            loadError = scopeResult.Error!;
+
+            // The new look says so on the page when it was the list that couldn't load.
+            if (!Look.IsNew || !loading)
+            {
+                _toastService.ShowError(scopeResult.Error!);
+            }
+
             // The toast auto-dismisses. Without this flag the list would just render as
             // permanently empty, indistinguishable from genuinely having no courses.
             scopeFailed = true;
@@ -256,7 +237,7 @@ else
 
         isLoading = true;
 
-        LocationScope? scope = await ResolveScopeAsync();
+        LocationScope? scope = await ResolveScopeAsync(loading: true);
 
         if (sequence != loadSequence)
         {
@@ -277,9 +258,17 @@ else
             return;
         }
 
+        loadFailed = !result.IsSuccess || result.Data is null;
+
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Couldn't load courses: {result.Error}");
+            loadError = $"Couldn't load the courses: {result.Error}";
+
+            if (!Look.IsNew)
+            {
+                _toastService.ShowError($"Couldn't load courses: {result.Error}");
+            }
+
             courses = [];
         }
         else

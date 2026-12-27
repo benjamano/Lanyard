@@ -4,14 +4,17 @@
     <HelpSection Title="For everyone">
         <ul>
             <li><strong>Greeting</strong>: says hello to whoever is signed in.</li>
-            <li><strong>Clock</strong>: 24-hour, date and milliseconds options.</li>
+            <li><strong>Clock</strong>: the time at the venue, with 24-hour, date and milliseconds options.</li>
             <li><strong>Text</strong>: your own formatted text, typed in the widget's settings. It's read-only on home
                 screens and kiosks, unless you turn on <strong>Can be edited on the kiosk screen</strong>: then a kiosk
                 showing it gets an <strong>Edit</strong> button, so staff can update a notice board at the screen itself
                 and press <strong>Save</strong>. Turn on <strong>Save automatically as people type</strong> as well, and the
                 kiosk shows the text ready to type into, saving a moment after typing stops, with no Edit or Save button.
                 While kiosk editing is on, the words belong to the kiosk and are shown read-only in the designer.</li>
-            <li><strong>Announcements</strong>: live announcements for the viewer's location, pinned first.</li>
+            <li><strong>Announcements</strong>: live announcements for the viewer's location, pinned first. A kiosk
+                screen has no viewer, so it shows only announcements with <strong>Show on customer screens</strong> on, for the
+                <strong>Location for kiosk screens</strong> chosen in the widget's settings. With none chosen it shows none.
+                While somebody is signed in on the kiosk, the location's staff announcements show too.</li>
             <li><strong>My training</strong>: the viewer's own courses.</li>
             <li><strong>My shifts</strong>: the viewer's upcoming shifts, and optionally time off.</li>
             <li><strong>Who's on today</strong>: who's working at a location today, and optionally who's clocked in.</li>
@@ -28,15 +31,30 @@
             <li><strong>What's on today</strong>: today's parties, children and staff on, and the parties still to come. The list
                 scrolls to the party that started most recently (scroll up for earlier ones still running, marked
                 <strong>On now</strong>). Click
-                one to open it, or <strong>View the day</strong> to open <a href="/manage/whats-on">What's on</a>. Select it in the designer
-                to set how many to list from the party on now (earlier parties still running are listed above it as well) and, for Admins, which location. Everyone who can see the dashboard sees it, kiosk
-                screens included; only Admins and that location's Managers can click through.</li>
+                one to open it, or <strong>View the day</strong> to open <a href="/manage/whats-on">What's on</a> (the day in Parties in the new look). Select it in the designer
+                to set how many to list from the party on now (earlier parties still running are listed above it as well) and, for Admins, which location. Everyone who can see the dashboard sees it. Kiosk
+                screens show each party's time, type and room, not whose it is. For a screen customers can't see, turn on
+                <strong>Staff-only screen: show names</strong> to add the child's first name, never their surname, age or who booked. It applies to every
+                kiosk that shows the dashboard and is set to the same location as the widget. Names start off again if you copy the
+                widget or its dashboard, or change its location. Turning them off and saving clears a kiosk within five minutes. A kiosk
+                staff sign in on shows them only while somebody is signed in.
+                Only Admins and that location's Managers can click through.</li>
+            <li><strong>Party day</strong>: what happens next at each of today's parties, with anything late at the top. Turn on
+                <strong>Show the timeline</strong> to see the parties against the clock instead. It updates by itself when staff mark
+                something on <a href="/party-day">Party day</a>, but nothing can be pressed on it. If there isn't room for every
+                party, it says how many more there are. For a screen customers can't see, turn on
+                <strong>Staff-only screen: show names</strong> to add the child's first name and age, or
+                <strong>Staff-only screen: show allergies</strong> to add the word "Allergies", never what they are. Both are
+                off to begin with, and go off again if you copy the widget or its dashboard, or
+                change its location. A kiosk shows them only if it is set
+                to the same location as the widget and, where staff sign in on it, somebody is signed in. Anyone signed in to Lanyard at another location never sees them.</li>
         </ul>
     </HelpSection>
 
     <HelpSection Title="Venue technology">
         <ul>
             <li><strong>Laser game status</strong> and <strong>Laser scoreboard</strong>: the current game for a kiosk.
+                Guns show by name once they have one, under <strong>Laser tag</strong> in the kiosk's settings.
                 The scoreboard shows a <strong>Red Team</strong> and a <strong>Green Team</strong> list for team games,
                 and switches to a single blue <strong>Solo</strong> list, ranked by score, when the game is a solo mode.
                 Turn on <strong>Show past games</strong> in Laser Game Status's settings to list that kiosk's last few
@@ -44,10 +62,14 @@
                 shows when it started, who won, both teams' scores (the winner's in bold) and how many players there
                 were. A new game appears as soon as it finishes. The team with the highest total wins, and equal totals
                 show <strong>Draw</strong>. In a solo game, or if nobody was on a team, the gun with the top score wins
-                and the row shows <strong>Solo</strong> with that score instead of team totals. A start time with
+                and the row shows <strong>Solo</strong> with that score beside the name instead of team scores. A start time with
                 ≈ in front of it is worked out from the game's length, for games played before start times were saved.
-                Make the card taller to fit more games; if it's too short, the list scrolls.</li>
-            <li><strong>Hall of Fame</strong>: top scores, best accuracy and team totals for a period.</li>
+                Make the card taller to fit more games; if it's too short, the list scrolls. A narrow card, such as
+                on a phone, leaves out the number of players, and a very narrow one the scores: point at who won to see them.</li>
+            <li><strong>Arena screen</strong>: the live game, the result and the Hall of Fame, made for a TV. See
+                <strong>Arena screen</strong> below.</li>
+            <li><strong>Hall of Fame</strong>: top scores, best accuracy and team totals for a period. Players are
+                listed by the name of their gun, or its number if it has no name.</li>
             <li><strong>Playlist picker</strong>, <strong>Now playing</strong>, <strong>Up next</strong>,
                 <strong>Song search</strong>, <strong>Soundboard</strong>, <strong>All kiosks' music</strong>,
                 <strong>Music schedule today</strong> and <strong>Beat pulse</strong>: the music widgets. See <strong>Music widgets</strong> below.</li>
@@ -58,8 +80,9 @@
                 below.</li>
             <li><strong>Button</strong>: starts, pauses, skips or stops a show. Only
                 Admins and Managers can press it. Choose an <strong>Icon</strong> in its settings to show one with the
-                label (or on its own, if you clear the label), or <strong>None</strong> for text only. On a short button
-                the icon sits beside the label; on a taller one it sits above it.</li>
+                label (or on its own, if you clear the label), or <strong>None</strong> for text only. A
+                button that starts a show has a play icon until you choose. The icon sits beside the label, or above
+                it on a narrow button.</li>
             <li><strong>Automation rule status</strong>: whether a rule is on and when it last ran. Admins can turn it on
                 or off.</li>
             <li><strong>Kiosk health</strong>: which kiosks are online, struggling or offline.</li>
@@ -67,8 +90,8 @@
                 Resolve. Select it in the designer to show only warnings and critical alerts, or hide ones someone has
                 acknowledged. On a kiosk dashboard nobody is signed in, so it shows no alerts.</li>
             <li><strong>Checklist card</strong>: one checklist with its tasks, for a wall screen such as a kiosk. Select it
-                in the designer to choose the checklist and whether it can be ticked on a kiosk, where ticks are recorded as the
-                kiosk. It can hide itself once every task is ticked.</li>
+                in the designer to choose the checklist and whether it can be ticked on a kiosk, where ticks are recorded as
+                the person signed in there, or as the kiosk when nobody is. It can hide itself once every task is ticked.</li>
             <li><strong>Checklists today</strong>: today's checklists where the viewer is working, with how many tasks are done
                 and whether each is overdue. Select it in the designer to hide
                 checklists that are already done. On a kiosk dashboard nobody is signed in, so it asks you to sign in.</li>
@@ -131,6 +154,40 @@
                 is known (from the file's tags) it says <strong>Timing approximate</strong>: the speed is right but the
                 light may not land exactly on the beat. Screens set to reduce motion show the BPM without the pulse.</li>
         </ul>
+    </HelpSection>
+
+    <HelpSection Title="Arena screen">
+        <FluentText>
+            One widget for a TV that players watch. It changes by itself as each laser game starts and ends.
+        </FluentText>
+        <ol>
+            <li>Make a dashboard from the <strong>Arena scoreboard TV</strong> layout, or add <strong>Arena screen</strong>
+                from <strong>Venue &amp; games</strong> to one you have.</li>
+            <li>Select it and choose the <strong>Laser game kiosk</strong>, which is the kiosk connected to the laser
+                system.</li>
+            <li>Choose the <strong>Hall of Fame period</strong>: today, this week, this month or all time.</li>
+            <li>Leave <strong>Show the next parties</strong> on to list the next parties between games, or turn it off.</li>
+            <li>Add the dashboard to a show, and give that show to the TV's kiosk.</li>
+        </ol>
+        <ul>
+            <li><strong>Before a game</strong>, it says <strong>Get ready</strong>.</li>
+            <li><strong>During a game</strong>, it shows the time left, both teams' totals, and every gun in order of
+                score. Up to 10 guns on a wide TV are columns, and more than that are a list. Red has square shapes and Green
+                has round ones. A solo game is blue and has no teams. A gun with a name shows its name, and one without
+                shows its number.</li>
+            <li><strong>After a game</strong>, it shows the winner, the top three, and then the final scores. Equal
+                team totals show <strong>Draw</strong>.</li>
+            <li><strong>Scan for your score</strong> comes next where <strong>Phone results</strong> is switched on for the
+                kiosk's location. A code fills the screen for a minute, then stays beside the Hall of Fame until the next
+                game. Players scan it and choose their gun to see their place, score and accuracy. Nobody signs in or types
+                a name. The link works for 12 months. If a game wasn't saved there is no code.</li>
+            <li><strong>Between games</strong>, it takes turns showing the Hall of Fame, the best accuracy and the next
+                parties. A party shows its time, type and room, never a child's name or who booked it.</li>
+        </ul>
+        <HelpNote>
+            If the scores stop arriving during a game, the screen says so and keeps the last ones. After about a minute
+            it goes back to the Hall of Fame. A replayed recording says <strong>Not a real game</strong> on every screen.
+        </HelpNote>
     </HelpSection>
 
     <HelpSection Title="Live capture">

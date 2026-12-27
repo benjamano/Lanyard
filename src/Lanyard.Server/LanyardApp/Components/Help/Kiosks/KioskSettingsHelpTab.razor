@@ -32,14 +32,23 @@
             least 256 MB; any that don't fit are left out while offline. A scene is skipped while offline if it waits for a
             laser game, has "show only when" conditions, or only shows dashboards or live cameras. See
             <a href="/help/projection">Shows help</a> for what plays offline.</li>
+        <li><strong>Sign-in</strong>: whether staff sign in on the kiosk, which of its screens ask, and how long before it
+            signs them out (see Staff sign-in in the list of topics). Sign-in isn't in the classic look.</li>
         <li><strong>Music</strong>: the <strong>Default audio output</strong>. The kiosk checks every minute and switches back
             to it, so a TV or projector that reconnects can't take over the sound. If that output isn't plugged in, the kiosk goes back to it as soon as it is. Also the music cache limit, and the
             <strong>Equaliser</strong>: Bass, Mid and Treble sliders and presets for this kiosk's music. Audio clips aren't affected. Staff can change the same equaliser live from the <strong>EQ</strong> button on the
             Music page. <strong>Get list</strong> beside <strong>Saved songs</strong> shows the songs the kiosk has kept to
             play without a connection.</li>
         <li><strong>Lighting</strong>: which DMX device the kiosk sends lighting to. Automatic uses the first one it has.</li>
-        <li><strong>Laser tag</strong>: the network settings for reading the laser game's scores. The
-            <strong>Source IP</strong> is the laser game control box, and the <strong>Destination IP</strong> is where it
+        <li><strong>Laser tag</strong>: the names of the guns, and how the kiosk reads the laser game's scores.
+            <strong>Gun names</strong> lists the guns that have played at the kiosk's location. Type a name beside a gun's
+            number, up to 12 characters, and press Enter to go to the next one. <strong>Add gun</strong> adds one that
+            isn't listed. Two guns can't have the same name, and a gun with no name shows as its number, such as Gun 9.
+            The names show on the scoreboard, the Hall of Fame, past games, and live text such as Last game winner. They
+            belong to the location, so every kiosk there uses the same ones, and renaming a gun renames it on its old
+            scores too. With more than one location, set the kiosk's <strong>Location</strong> first. Gun names aren't in
+            the classic look.
+            Under <strong>Connection</strong>, the <strong>Source IP</strong> is the laser game control box, and the <strong>Destination IP</strong> is where it
             sends to, usually a broadcast address like 192.168.0.255. Pick the network card that's plugged into the
             game's network.
             <ul>

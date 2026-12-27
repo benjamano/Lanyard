@@ -9,7 +9,7 @@
                   Items="@_options"
                   OptionText="@(x => x.Name)"
                   OptionValue="@(x => x.Value)"
-                  Label="Location"
+                  Label="@Label"
                   Value="@(Value?.ToString() ?? NoneValue)"
                   ValueChanged="OnChangedAsync"
                   Width="100%" />
@@ -30,6 +30,9 @@
     // a Manager gets no picker at all, because the widget always shows them their own location.
     [Parameter]
     public bool ManagersPickTheirOwn { get; set; }
+
+    [Parameter]
+    public string Label { get; set; } = "Location";
 
     private const string NoneValue = "none";
 

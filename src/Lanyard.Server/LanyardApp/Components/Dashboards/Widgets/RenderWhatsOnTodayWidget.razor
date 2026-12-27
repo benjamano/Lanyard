@@ -6,105 +6,72 @@
 
 @inject IWhatsOnService _whatsOnService
 @inject IJSRuntime JS
+@inject ILogger<RenderWhatsOnTodayWidget> Logger
 
 @* Today at one location: the day's totals and what's still to come. Shown to anyone who can see
-   the dashboard, signed-out kiosk screens included. Entries only open for an Admin, or a Manager
-   at that location, since the party pages are theirs. *@
+   the dashboard, signed-out kiosk screens included, which only get party type, time and room
+   (see PublicWhatsOn), plus the child's first name on a kiosk where the widget's "show names" is on.
+   Entries only open for an Admin, or a Manager at that location, since the party pages are theirs. *@
 
-<FluentCard Height="100%">
-    <div class="sw-body">
-        <div class="sw-header">
-            <span class="sw-title">@(Widget.Title ?? "What's on today")</span>
-            @if (_state == State.Ready && _locationName is not null)
-            {
-                <span class="sw-count">@_locationName</span>
-            }
-        </div>
+@{
+    ListWindow? window = _rendered = _state == State.Ready ? Window : null;
+}
 
-        @switch (_state)
+<LyWidget Title="@(Widget.Title ?? "What's on today")" Message="@StateMessage" IsError="@(_state == State.Failed)">
+    <Aside>
+        @if (_state == State.Ready)
         {
-            case State.Loading:
-                <div class="sw-empty"><FluentSpinner /></div>
-                break;
-            case State.Failed:
-                <div class="sw-empty" title="@_error">
-                    <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Danger">Couldn't load what's on</FluentBadge>
-                </div>
-                break;
-            case State.NoLocation:
-                <div class="sw-empty">
-                    <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Subtle">Pick a location in the widget settings</FluentBadge>
-                </div>
-                break;
-            default:
-                WhatsOnDay day = _day!;
-
-                <div class="wot-kpis">
-                    <div class="wot-kpi">
-                        <span class="wot-kpi-value">@day.Totals.Items</span>
-                        <span class="wot-kpi-label">@(day.Totals.Items == 1 ? "party" : "parties")</span>
-                    </div>
-                    <div class="wot-kpi">
-                        <span class="wot-kpi-value">@day.Totals.Children</span>
-                        <span class="wot-kpi-label">children</span>
-                    </div>
-                    <div class="wot-kpi">
-                        <span class="wot-kpi-value">@day.Staff.Select(x => x.UserId).Distinct().Count()</span>
-                        <span class="wot-kpi-label">staff on</span>
-                    </div>
-                </div>
-
-                ListWindow window = _rendered = Window;
-
-                <div class="sw-list" @ref="_listRef">
-                    @if (window.Items.Count == 0)
-                    {
-                        <div class="sw-empty">
-                            <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Subtle">
-                                @(day.Totals.Items == 0 ? "Nothing booked today" : "Nothing else on today")
-                            </FluentBadge>
-                        </div>
-                    }
-                    else
-                    {
-                        @foreach (WhatsOnItem item in window.Items)
-                        {
-                            bool onNow = item.StartUtc <= window.NowUtc;
-
-                            <button type="button" class="@(onNow ? "sw-row wot-now" : "sw-row")" disabled="@(!CanOpen)" @onclick="@(() => Open(item.Href))"
-                                    title="@($"{item.TimeRange()}, {item.Title}, {item.Headcount()}")">
-                                <span class="wot-time">@RotaFormat.LocalTime(item.StartUtc)</span>
-                                <span class="sw-text">
-                                    <span class="sw-primary">@item.Title</span>
-                                    <span class="sw-secondary">@item.Headcount()@(item.Room is not null ? $", {item.Room}" : string.Empty)</span>
-                                </span>
-                                @if (onNow)
-                                {
-                                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">On now</FluentBadge>
-                                }
-                                @if (item.IsProvisional)
-                                {
-                                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">Provisional</FluentBadge>
-                                }
-                            </button>
-                        }
-                        @if (window.Hidden > 0)
-                        {
-                            <span class="wot-more">and @window.Hidden more</span>
-                        }
-                    }
-                </div>
-
-                @if (CanOpen)
-                {
-                    <FluentButton Appearance="ButtonAppearance.Transparent" IconEnd="@(new Icons.Regular.Size16.ArrowRight())" OnClick="@(() => Open(DayHref))">
-                        View the day
-                    </FluentButton>
-                }
-                break;
+            @_locationName
         }
-    </div>
-</FluentCard>
+    </Aside>
+    <ChildContent>
+        @if (_day is WhatsOnDay day && window is not null)
+        {
+            <div class="ly-widget-muted ly-widget-small">
+                @WhatsOnFormat.Plural(day.Totals.Items, "party", "parties"), @WhatsOnFormat.Plural(day.Totals.Children, "child", "children"), @day.StaffCount staff on
+            </div>
+
+            <div class="ly-widget-rows ly-widget-parties" @ref="_listRef">
+                @if (window.Items.Count == 0)
+                {
+                    <div class="ly-widget-message">@(day.Totals.Items == 0 ? "Nothing booked today" : "Nothing else on today")</div>
+                }
+                @foreach (WhatsOnItem item in window.Items)
+                {
+                    string detail = item.WidgetDetail(day.IsPublic);
+
+                    <button type="button" class="ly-widget-row" disabled="@(!CanOpen)" @onclick="@(() => Open(item.Href))"
+                            title="@($"{item.TimeRange()}, {item.Title}{(detail.Length > 0 ? $", {detail}" : string.Empty)}")">
+                        <span class="ly-widget-party-time">@RotaFormat.LocalTime(item.StartUtc)</span>
+                        <span class="ly-widget-party-text">
+                            <span class="ly-widget-party-title">@item.Title</span>
+                            <span class="ly-widget-muted ly-widget-small">
+                                @detail<span class="ly-widget-wide-only">@(detail.Length > 0 ? ", until" : "Until") @RotaFormat.LocalTime(item.EndUtc)</span>
+                            </span>
+                        </span>
+                        @if (item.StartUtc <= window.NowUtc)
+                        {
+                            <LyBadge Tone="LyTone.Success" Dot>On now</LyBadge>
+                        }
+                        @if (item.IsProvisional)
+                        {
+                            <LyBadge Tone="LyTone.Warning">Provisional</LyBadge>
+                        }
+                    </button>
+                }
+                @if (window.Hidden > 0)
+                {
+                    <div class="ly-widget-row ly-widget-muted ly-widget-small">and @window.Hidden more</div>
+                }
+            </div>
+
+            @if (CanOpen)
+            {
+                <button type="button" class="ly-widget-action ly-widget-action--plain" @onclick="@(() => Open(DayHref))">View the day</button>
+            }
+        }
+    </ChildContent>
+</LyWidget>
 
 @code {
     [Parameter]
@@ -117,17 +84,26 @@
     [Parameter]
     public int? CompanyId { get; set; }
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
+    // Set when the dashboard is shown on a kiosk (see KioskScreen).
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
+    [CascadingParameter]
+    public SignedOutPreview? Preview { get; set; }
+
     // Keeps "still to come" honest on a screen left open all day.
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
 
     private enum State { Loading, Failed, NoLocation, Ready }
 
     private State _state = State.Loading;
-    private string? _error;
     private WhatsOnDay? _day;
     private int? _locationId;
     private string? _locationName;
-    private (int? LocationId, int? CompanyId)? _loadedFor;
+    private (int? LocationId, int? CompanyId, bool? ShowNames)? _loadedFor;
     private bool _viewerManagesLocation;
     private PeriodicTimer? _refreshTimer;
     private CancellationTokenSource? _refreshCancellation;
@@ -142,6 +118,14 @@
     // own scrolling, and the list the scroll watcher is attached to.
     private (Guid Id, int Index)? _scrolledTo;
     private ElementReference? _watchedList;
+
+    private string? StateMessage => _state switch
+    {
+        State.Loading => "Loading…",
+        State.Failed => "Couldn't load what's on",
+        State.NoLocation => "Pick a location in the widget settings",
+        _ => null
+    };
 
     private int MaxItems => Math.Clamp(Widget.MaxItems, 1, WhatsOnTodayWidget.MaxSupportedItems);
 
@@ -237,7 +221,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_state != State.Loading && _loadedFor == (Widget.LocationId, CompanyId))
+        if (_state != State.Loading && _loadedFor == (Widget.LocationId, CompanyId, Widget.ShowNames))
         {
             return;
         }
@@ -247,11 +231,12 @@
 
     private async Task LoadAsync()
     {
-        _loadedFor = (Widget.LocationId, CompanyId);
+        _loadedFor = (Widget.LocationId, CompanyId, Widget.ShowNames);
 
-        // Signed out (a kiosk screen) there's no scope; the dashboard's company stands in for it.
+        // Signed out (a kiosk screen) there's no scope; the dashboard's company stands in for it. On a screen
+        // staff sign in on, names go by who is signed in there, never by a Lanyard login in its browser.
         Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
-        LocationScope? viewer = scope.IsSuccess ? scope.Data : null;
+        LocationScope? viewer = Access is null && scope.IsSuccess ? scope.Data : null;
 
         int? companyId = CompanyId ?? viewer?.CompanyId;
 
@@ -264,12 +249,15 @@
         Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync(dashboardCompanyId);
         List<Location> companyLocations = locations.Data ?? [];
 
+        // Whose location it falls back to: nobody's when it's previewed as a signed-out screen.
+        LocationScope? shownTo = Preview is null ? viewer : null;
+
         // A Manager always sees where they signed in; everyone else the widget's location, then
         // their own. A company with one location gets no picker, so a kiosk falls back to it.
-        bool isManagerOnly = viewer is { IsAdmin: false, IsManager: true };
-        _locationId = (isManagerOnly ? viewer!.LocationId : null)
+        bool isManagerOnly = shownTo is { IsAdmin: false, IsManager: true };
+        _locationId = (isManagerOnly ? shownTo!.LocationId : null)
             ?? Widget.LocationId
-            ?? viewer?.LocationId
+            ?? shownTo?.LocationId
             ?? (companyLocations.Count == 1 ? companyLocations[0].Id : null);
 
         if (_locationId is not int locationId)
@@ -281,16 +269,18 @@
         _viewerManagesLocation = viewer is not null && (viewer.IsAdmin || (viewer.IsManager && viewer.LocationId == locationId));
 
         DateOnly today = RotaTime.Today(DateTime.UtcNow);
-        Result<WhatsOnDay> result = await _whatsOnService.GetDashboardDayAsync(dashboardCompanyId, locationId, today);
+        Result<WhatsOnDay> result = viewer is null && Kiosk is not null
+            ? await _whatsOnService.GetKioskDayAsync(new WhatsOnScreen(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken, await Access.StaffMaySeeAsync()), dashboardCompanyId, locationId, today)
+            : await _whatsOnService.GetDashboardDayAsync(viewer, dashboardCompanyId, locationId, today);
 
         if (!result.IsSuccess || result.Data is not WhatsOnDay day)
         {
-            _error = result.Error;
+            Logger.LogWarning("Failed to load What's on today for location {LocationId}: {Error}", locationId, result.Error);
             _state = State.Failed;
             return;
         }
 
-        _day = day;
+        _day = Preview is not null && !day.IsPublic ? PublicWhatsOn.For(day, Widget.ShowNames == true && !Preview.BeforeSignIn) : day;
         _locationName = companyLocations.FirstOrDefault(x => x.Id == locationId)?.Name;
 
         _state = State.Ready;

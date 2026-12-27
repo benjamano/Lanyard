@@ -39,5 +39,15 @@ public enum CompanyFeature
     // Opening, closing and other location checklists: the setup and today/history pages, ticking
     // tasks on a phone or the clock-in terminal, missed-checklist alerts and the Checklists widget.
     // Also needs StaffScheduling, whose rota decides who can tick.
-    Checklists = 11
+    Checklists = 11,
+
+    // Laser tag results on players' phones: the QR code on the Arena screen and the page it opens.
+    // Players are mostly children, so a location's privacy check comes before switching it on. The
+    // seeders and the "All on" button leave it off for that reason.
+    PhoneResults = 12,
+
+    // A party's parent page and guest invitation, opened from a private link. They show a child's
+    // first name and collect allergies, so they're only ever switched on by themselves. Also needs
+    // Parties.
+    PartyPages = 13
 }

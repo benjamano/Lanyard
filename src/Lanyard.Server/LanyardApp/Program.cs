@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Lanyard.App;
 using Lanyard.App.Components;
+using Lanyard.Mcp;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Feedback;
 using Lanyard.Application.Services.Themes;
@@ -24,6 +25,7 @@ using Lanyard.Application.Services.Insights;
 using Lanyard.Application.Services.Onboarding;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Application.Services.Parties;
+using Lanyard.Application.Services.Home;
 using Lanyard.Application.Services.WhatsOn;
 using Lanyard.Application.Services.BookingImport;
 using Lanyard.Application.Services.Scheduling;
@@ -32,6 +34,8 @@ using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Application.Services.Tenancy;
 using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.Time;
+using Lanyard.Application.Services.LaserGuns;
+using Lanyard.Application.Services.LaserArena;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Application.Services.Projection.Shows;
@@ -95,7 +99,8 @@ var openTelemetry = builder.Services.AddOpenTelemetry()
         serviceVersion: Environment.GetEnvironmentVariable("OTEL_SERVICE_VERSION") ?? typeof(Program).Assembly.GetName().Version?.ToString(),
         serviceInstanceId: Environment.MachineName))
     .WithTracing(tracing => tracing
-        .AddAspNetCoreInstrumentation()
+        // A party page's address is its key, so it's never exported.
+        .AddAspNetCoreInstrumentation(options => options.Filter = context => !Lanyard.App.PartyPages.PartyPageEndpoints.IsPartyPage(context.Request.Path))
         .AddHttpClientInstrumentation()
         // Kiosk hub calls get their own trace, with the database work they do nested under them.
         .AddSource(TraceNoiseFilterProcessor.SignalRServerSourceName)
@@ -158,7 +163,7 @@ if (!builder.Environment.IsDevelopment())
 {
     builder.Services.AddSingleton<IAmazonS3>(_ => S3StorageClientFactory.CreateFromEnvironment());
 }
-builder.Services.AddScoped<ApplicationRolesService>();
+builder.Services.AddScoped<IApplicationRolesService, ApplicationRolesService>();
 builder.Services.AddScoped<IPlaylistService, PlaylistService>();
 builder.Services.AddSingleton<IMusicLibraryEvents, MusicLibraryEvents>();
 builder.Services.AddScoped<IMusicScheduleService, MusicScheduleService>();
@@ -191,6 +196,8 @@ builder.Services.AddScoped<IDisplayIdentifyService, DisplayIdentifyService>();
 builder.Services.AddScoped<IPacketCaptureService, PacketCaptureService>();
 builder.Services.AddScoped<IPacketRecordingUploadService, PacketRecordingUploadService>();
 builder.Services.AddScoped<ILaserGameStatusIngestService, LaserGameStatusIngestService>();
+builder.Services.AddSingleton<ILiveGunNames, LiveGunNames>();
+builder.Services.AddScoped<IGunNameService, GunNameService>();
 builder.Services.AddScoped<IKioskHealthService, KioskHealthService>();
 builder.Services.AddScoped<IKioskClientListService, KioskClientListService>();
 builder.Services.AddScoped<IKioskSettingsService, KioskSettingsService>();
@@ -240,11 +247,26 @@ builder.Services.AddScoped<IRotaHolidayService, RotaHolidayService>();
 builder.Services.AddScoped<ITemplateLearningService, TemplateLearningService>();
 builder.Services.AddScoped<IPartyBookingService, PartyBookingService>();
 builder.Services.AddScoped<IPartySettingsService, PartySettingsService>();
+builder.Services.AddScoped<IPartyRoomService, PartyRoomService>();
 builder.Services.AddScoped<IPartyStaffingService, PartyStaffingService>();
 builder.Services.AddScoped<IPartyTemplateService, PartyTemplateService>();
 builder.Services.AddScoped<IPartyDocumentService, PartyDocumentService>();
+builder.Services.AddScoped<IPartyDayService, PartyDayService>();
+builder.Services.AddSingleton<IPartyDayEventBus, PartyDayEventBus>();
+builder.Services.AddScoped<IPartyPageService, PartyPageService>();
+builder.Services.AddScoped<IPublicPartyPageService, PublicPartyPageService>();
+builder.Services.AddHostedService<AllergyRetentionHostedService>();
 builder.Services.AddScoped<IWhatsOnSource, PartyWhatsOnSource>();
 builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
+builder.Services.AddScoped<IKioskPlaceService, KioskPlaceService>();
+builder.Services.AddSingleton<IKioskSessionService, KioskSessionService>();
+builder.Services.AddScoped<IKioskSignInLogService, KioskSignInLogService>();
+builder.Services.AddSingleton<IKioskPinThrottle, KioskPinThrottle>();
+builder.Services.AddSingleton<IKioskQrCodes, KioskQrCodes>();
+builder.Services.AddScoped<IKioskSignInService, KioskSignInService>();
+builder.Services.AddScoped<IArenaScreenService, ArenaScreenService>();
+builder.Services.AddScoped<Lanyard.Application.Services.LaserGames.ILaserGameShareService, Lanyard.Application.Services.LaserGames.LaserGameShareService>();
+builder.Services.AddScoped<IHomeDayService, HomeDayService>();
 
 // Just Step Online booking import. The client drives the login + report by hand, so its HTTP
 // handler keeps cookies and redirects off; the service and the two background jobs do the rest.
@@ -290,6 +312,7 @@ builder.Services.AddHostedService<ChatRetentionHostedService>();
 builder.Services.AddHostedService<TemplateSuggestionHostedService>();
 builder.Services.AddHostedService<YoungWorkerCleanupHostedService>();
 builder.Services.AddScoped<ChatUnreadTracker>();
+builder.Services.AddSingleton<Lanyard.App.Services.IPrerenderHandoff, Lanyard.App.Services.PrerenderHandoff>();
 // What the staff app shell (sidebar, top bar, search, tab bar) shows - one per circuit.
 builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.Shell.ShellNavState>();
 // "Deleted. Undo" in place of "Are you sure?" (see IUndoService) - one per circuit. What's held back
@@ -402,6 +425,8 @@ builder.Services.Configure<AutomationExecutionLogOptions>(builder.Configuration.
 builder.Services.AddHostedService<AutomationExecutionRetentionHostedService>();
 builder.Services.Configure<KioskSelfTestOptions>(builder.Configuration.GetSection(KioskSelfTestOptions.SectionName));
 builder.Services.AddHostedService<KioskSelfTestRetentionHostedService>();
+builder.Services.Configure<KioskSignInOptions>(builder.Configuration.GetSection(KioskSignInOptions.SectionName));
+builder.Services.AddHostedService<KioskSessionHostedService>();
 builder.Services.AddHostedService<IdleTriggerHostedService>();
 builder.Services.AddHostedService<ScheduledTriggerHostedService>();
 builder.Services.AddHostedService<PartyTriggerHostedService>();
@@ -687,6 +712,34 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
+    // A whole game of players scans the same code at once from the venue's wifi, so they share an
+    // address. High enough for several games' worth, low enough to stop one address hammering it.
+    options.AddPolicy(Lanyard.App.LaserGames.SharedGameEndpoint.RateLimitPolicy, httpContext =>
+    {
+        string ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 300,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
+    // Nobody can guess a link's code; this only stops one address hammering the pages. Guests at one
+    // school or on one phone network can share an address.
+    options.AddPolicy(Lanyard.App.PartyPages.PartyPageEndpoints.RateLimitPolicy, httpContext =>
+    {
+        string ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 120,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
     // Per feed, not per address: Google and Apple poll every subscriber's calendar from a shared
     // pool of addresses. A real calendar app polls at most a few times an hour.
     options.AddPolicy(Lanyard.API.Controllers.CalendarFeedController.RateLimitPolicy, httpContext =>
@@ -705,6 +758,9 @@ builder.Services.AddRateLimiter(options =>
         await context.HttpContext.Response.WriteAsync("Too many requests.", token);
     };
 });
+
+// AI agents: /mcp, signed in to with a person's access key. Set Mcp__Enabled=false to switch it off.
+builder.Services.AddLanyardMcp();
 
 builder.Services.AddDataProtection()
     .PersistKeysToDbContext<ApplicationDbContext>();
@@ -763,6 +819,7 @@ app.Use(async (context, next) =>
 });
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseBareMcpStatusCodes();
 app.UseStaticFiles();
 
 app.UseAuthentication();
@@ -796,8 +853,16 @@ app.MapHub<SignalRControlHub>("/websocket")
 // kiosk warming its song cache burns through 25 requests in seconds.
 app.MapControllers();
 
+if (app.Configuration.IsLanyardMcpEnabled())
+{
+    app.MapLanyardMcp();
+}
+
 // The training help's old address, kept so bookmarks and links in emails still work.
 app.MapGet("/manage/training/help", () => Results.Redirect("/help/training")).AllowAnonymous();
+
+Lanyard.App.LaserGames.SharedGameEndpoint.Map(app);
+Lanyard.App.PartyPages.PartyPageEndpoints.Map(app);
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

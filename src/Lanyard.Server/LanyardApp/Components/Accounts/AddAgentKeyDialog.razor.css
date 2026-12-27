@@ -1,0 +1,40 @@
+.agent-key-form {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.agent-key-label {
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 550;
+}
+
+/* Fills the dialog like the fields around it, instead of stopping at a page's width. */
+.agent-key-form ::deep .agent-key-access {
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+    box-sizing: border-box;
+}
+
+/* The key is one long word: it wraps anywhere, and one click selects it if copying is blocked. */
+.agent-key-code {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 10px 10px 12px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 8px;
+    background: var(--colorNeutralBackground2);
+}
+
+.agent-key-code code {
+    flex: 1;
+    min-width: 0;
+    font: 12.5px/1.5 ui-monospace, monospace;
+    color: var(--colorNeutralForeground1);
+    background: none;
+    overflow-wrap: anywhere;
+    user-select: all;
+}

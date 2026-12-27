@@ -1,4 +1,5 @@
 using Lanyard.Application.Services.Chat;
+using Lanyard.Application.Services.Features;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.Enum;
@@ -11,13 +12,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Lanyard.Application.Services.Demo;
 
 // Builds the public demo company: a made-up two-site entertainment venue with staff, a published
-// rota, time off, training, announcements, chat, dashboards and (hardware-less) venue controls.
+// rota, parties, checklists, time off, training, announcements, chat, dashboards and
+// (hardware-less) venue controls. Parties and checklists are in DemoSeeder.Venue.cs.
 // Everything is dated relative to "today" so the demo always looks current.
 //
 // Runs after DemoDataWiper has emptied the company, so it only ever inserts. The company, its two
 // locations and the people's accounts keep fixed identities across resets, which is what lets a
 // visitor's open session survive the nightly reset.
-public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, UserManager<UserProfile> userManager, TimeProvider timeProvider)
+public sealed partial class DemoSeeder(DbContextOptions<ApplicationDbContext> options, UserManager<UserProfile> userManager, TimeProvider timeProvider)
 {
     public const string CompanyName = "Starlight Leisure";
     private const string ThemeColorHex = "#6D28D9";
@@ -99,6 +101,9 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         company.ThemeColorHex = ThemeColorHex;
         company.LogoFileId = null;
         company.BackgroundImageFileId = null;
+        company.ShowPartyNamesOnScreens = false;
+        company.SpeakPartyNamesAloud = false;
+        company.SeasonalThemeSetting = SeasonalThemeSetting.Automatic;
         company.UpdateDate = Now;
 
         List<int> locationIds = await ctx.Locations.TagWith("Demo reset: ids of the demo company's locations").TagWithCallSite().Where(x => x.CompanyId == companyId).Select(x => x.Id).ToListAsync(ct);
@@ -134,7 +139,7 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
 
         foreach (int locationId in keptLocationIds)
         {
-            foreach (CompanyFeature feature in System.Enum.GetValues<CompanyFeature>())
+            foreach (CompanyFeature feature in CompanyFeatureCatalog.All.Where(x => x.InAllOn).Select(x => x.Feature))
             {
                 ctx.LocationFeatureSettings.Add(new LocationFeatureSetting { LocationId = locationId, Feature = feature, IsEnabled = true, UpdateDate = Now });
             }
@@ -229,6 +234,8 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         await ctx.SaveChangesAsync(ct);
 
         SeedRota(ctx, locations, positions, random);
+        SeedParties(ctx, companyId, locations);
+        SeedChecklists(ctx, companyId, locations, positions);
         SeedTimeOff(ctx, companyId, locations);
         SeedTraining(ctx, locations, positions);
         SeedAnnouncements(ctx, locations);
@@ -330,7 +337,8 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
 
         List<(Shift Shift, bool Worked)> worked = [];
 
-        const int historyDays = 28;
+        // Nine weeks, so Insights always has four whole weeks and the four before them to compare.
+        const int historyDays = 63;
 
         for (int day = -historyDays; day < 21; day++)
         {
@@ -774,6 +782,10 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         cafe.LocationId = riverside.Id;
         ctx.Clients.AddRange(arena, cafe);
 
+        // One for each gun SeedGame can use.
+        string[] guns = ["Alpha", "Blaze", "Comet", "Dragon", "Eagle", "Falcon", "Ghost", "Hawk", "Inferno", "Viper"];
+        ctx.LaserGuns.AddRange(guns.Select((name, i) => new LaserGun { Id = Guid.NewGuid(), LocationId = riverside.Id, GunNumber = i + 1, Name = name, CreateDate = Now.AddDays(-90), UpdateDate = Now.AddDays(-90) }));
+
         return (arena, cafe);
     }
 
@@ -875,14 +887,14 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         ctx.AutomationRules.Add(rule);
     }
 
-    // A month of laser tag games in the arena during opening hours, for the Hall of Fame widget and
+    // Two months of laser tag games in the arena during opening hours, for the Hall of Fame widget and
     // the Insights page: quiet weekday mornings, busier after school, and busiest on weekend
     // afternoons, with Saturday afternoon deliberately busier than the rota allows for.
     private void SeedGameResults(ApplicationDbContext ctx, Client arena, Random random)
     {
         DateOnly today = RotaTime.Today(Now);
 
-        for (int day = 0; day < 30; day++)
+        for (int day = 0; day <= 58; day++)
         {
             DateOnly date = today.AddDays(-day);
             bool weekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
@@ -906,6 +918,13 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
                     (false, < 20) => 4,
                     _ => 1
                 };
+
+                // Weekday afternoons and evenings have picked up since, for Insights to show.
+                if (day > 28 && !weekend && hour >= 12)
+                {
+                    busy--;
+                }
+
                 int games = Math.Max(0, busy + random.Next(-1, 2));
 
                 for (int g = 0; g < games; g++)
@@ -944,27 +963,25 @@ public sealed class DemoSeeder(DbContextOptions<ApplicationDbContext> options, U
         ctx.GameResults.Add(result);
     }
 
-    // The company's home screen: set as the organisation default, so every demo account lands on it.
+    // Neither is set as anyone's home screen, so every demo account opens on the standard Home.
     private void SeedDashboards(ApplicationDbContext ctx, Client arena, Client cafe)
     {
-        Dashboard home = new() { Id = Guid.NewGuid(), Name = "Team home", Description = "What everyone sees when they sign in.", IsActive = true, CreateDate = Now.AddDays(-30) };
-        home.Widgets.Add(Place(new GreetingWidget(), 0, 0, 8, 1));
-        home.Widgets.Add(Place(new DigitalClockWidget(), 8, 0, 4, 1));
-        home.Widgets.Add(Place(new MyShiftsWidget { Title = "My shifts" }, 0, 1, 4, 4));
-        home.Widgets.Add(Place(new WhoIsOnTodayWidget { Title = "Who's on today" }, 4, 1, 4, 4));
-        home.Widgets.Add(Place(new AnnouncementsWidget { Title = "Announcements" }, 8, 1, 4, 4));
-        home.Widgets.Add(Place(new MyTrainingWidget { Title = "My training" }, 0, 5, 4, 3));
-        home.Widgets.Add(Place(new HallOfFameWidget { Title = "Hall of fame", Period = HallOfFamePeriod.ThisMonth, ClientId = arena.Id }, 4, 5, 4, 3));
-        home.Widgets.Add(Place(new PendingTimeOffWidget { Title = "Time off to approve" }, 8, 5, 4, 3));
+        Dashboard team = new() { Id = Guid.NewGuid(), Name = "Team board", Description = "Shifts, announcements and training for the team.", IsActive = true, CreateDate = Now.AddDays(-30) };
+        team.Widgets.Add(Place(new GreetingWidget(), 0, 0, 8, 1));
+        team.Widgets.Add(Place(new DigitalClockWidget(), 8, 0, 4, 1));
+        team.Widgets.Add(Place(new MyShiftsWidget { Title = "My shifts" }, 0, 1, 4, 4));
+        team.Widgets.Add(Place(new WhoIsOnTodayWidget { Title = "Who's on today" }, 4, 1, 4, 4));
+        team.Widgets.Add(Place(new AnnouncementsWidget { Title = "Announcements" }, 8, 1, 4, 4));
+        team.Widgets.Add(Place(new MyTrainingWidget { Title = "My training" }, 0, 5, 4, 3));
+        team.Widgets.Add(Place(new HallOfFameWidget { Title = "Hall of fame", Period = HallOfFamePeriod.ThisMonth, ClientId = arena.Id }, 4, 5, 4, 3));
+        team.Widgets.Add(Place(new PendingTimeOffWidget { Title = "Time off to approve" }, 8, 5, 4, 3));
 
         Dashboard venue = new() { Id = Guid.NewGuid(), Name = "Venue control", Description = "Music, lighting and kiosks at Riverside.", IsActive = true, CreateDate = Now.AddDays(-30) };
         venue.Widgets.Add(Place(new KioskHealthWidget { Title = "Kiosks" }, 0, 0, 6, 3));
         venue.Widgets.Add(Place(new MusicPlaylistSelectorWidget { Title = "Café music", ClientId = cafe.Id }, 6, 0, 6, 3));
         venue.Widgets.Add(Place(new MusicTimelineWidget { Title = "Arena music", ClientId = arena.Id }, 0, 3, 12, 2));
 
-        ctx.Dashboards.AddRange(home, venue);
-
-        ctx.AppSettings.Add(new AppSetting { Id = Guid.NewGuid(), Key = "Dashboard.OrganisationDefaultDashboardId", Value = home.Id.ToString(), CreateDate = Now });
+        ctx.Dashboards.AddRange(team, venue);
     }
 
     private static DashboardWidget Place(DashboardWidget widget, int x, int y, int w, int h)

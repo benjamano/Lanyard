@@ -1,3 +1,4 @@
+using Lanyard.Infrastructure.DTO.Checklists;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -49,6 +50,18 @@ public static class ChecklistDisplay
         ChecklistRunStatus.Missed => isToday ? "Overdue" : "Missed",
         _ => "Not started"
     };
+
+    // Whether a day's page first shows a checklist as its heading alone: it's done with every reading in range, or nobody has started it
+    // and it isn't due for a while yet. Anything started, overdue or due soon is open.
+    public static bool StartsFolded(ChecklistRunView run, bool isToday, DateTime nowUtc) => run.Status switch
+    {
+        ChecklistRunStatus.Complete => !run.Items.Any(x => x.Tick?.Reading is decimal reading
+            && ChecklistRules.IsOutOfRange(ChecklistRules.Check(reading, x.MinReading, x.MaxReading))),
+        ChecklistRunStatus.NotStarted => isToday && (run.DueUtc is not DateTime due || due - nowUtc > DueSoon),
+        _ => false
+    };
+
+    private static readonly TimeSpan DueSoon = TimeSpan.FromHours(2);
 
     public static BadgeColor StatusColor(ChecklistRunStatus status) => status switch
     {

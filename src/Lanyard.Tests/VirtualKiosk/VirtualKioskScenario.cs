@@ -214,7 +214,84 @@ public abstract class VirtualKioskScenario
     }
 
     // Gives the kiosk's main screen a show, as assigning one on the Clients page does.
-    private protected async Task ShowAsync(Guid clientId, params TestScene[] scenes)
+    private protected Task ShowAsync(Guid clientId, params TestScene[] scenes) =>
+        ShowScenesAsync(clientId, ScenesFrom(scenes));
+
+    // A show the kiosk could be given, without giving it. Returns its id.
+    private protected Task<Guid> SaveShowAsync(params TestScene[] scenes) => SaveShowAsync(ScenesFrom(scenes));
+
+    private static List<ShowScene> ScenesFrom(TestScene[] scenes) =>
+        [.. scenes.Select((scene, index) => new ShowScene
+        {
+            SortOrder = index,
+            Name = scene.Title,
+            Layout = SceneLayout.Full,
+            BackgroundKind = SceneBackgroundKind.Colour,
+            BackgroundColour = DesktopScreenshot.Describe(scene.Colour),
+            Transition = SceneTransition.Cut,
+            AdvanceKind = SceneAdvanceKind.AfterTime,
+            DurationMilliseconds = (int)scene.Length.TotalMilliseconds,
+            Layers =
+            [
+                new ShowSceneLayer
+                {
+                    Kind = SceneLayerKind.Title,
+                    SettingsJson = SceneLayerSettingsJson.Serialize(new TitleLayerSettings { Title = scene.Title, Subtitle = "Lanyard's virtual kiosk", Colour = "#ffffff" })
+                }
+            ]
+        })];
+
+    // The same as ShowAsync, with one scene that's a dashboard, filling the screen for good.
+    private protected async Task ShowDashboardAsync(Guid clientId, params DashboardWidget[] widgets)
+    {
+        Dashboard dashboard = new()
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = await KioskTestSupport.GetSeedCompanyIdAsync(Server),
+            Name = "Virtual kiosk dashboard",
+            IsActive = true,
+            FitToScreen = true,
+            CreateDate = DateTime.UtcNow,
+            Widgets = [.. widgets]
+        };
+
+        await using (ApplicationDbContext db = await Server.OpenDatabaseAsync())
+        {
+            db.Add(dashboard);
+            await db.SaveChangesAsync();
+        }
+
+        await ShowScenesAsync(clientId, [new ShowScene
+        {
+            Name = dashboard.Name,
+            Layout = SceneLayout.Full,
+            BackgroundKind = SceneBackgroundKind.Colour,
+            BackgroundColour = "#ffffff",
+            Transition = SceneTransition.Cut,
+            AdvanceKind = SceneAdvanceKind.AfterTime,
+            DurationMilliseconds = (int)TimeSpan.FromMinutes(10).TotalMilliseconds,
+            Layers =
+            [
+                new ShowSceneLayer
+                {
+                    Kind = SceneLayerKind.Dashboard,
+                    SettingsJson = SceneLayerSettingsJson.Serialize(new DashboardLayerSettings { DashboardId = dashboard.Id })
+                }
+            ]
+        }]);
+    }
+
+    private async Task ShowScenesAsync(Guid clientId, List<ShowScene> scenes)
+    {
+        Guid programId = await SaveShowAsync(scenes);
+
+        Result<Guid> assigned = await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().AddClientProjectionAsync(
+            new ClientProjectionSettings { ClientId = clientId, ProjectionProgramId = programId, DisplayIndex = 0, Width = 1920, Height = 1080 }));
+
+        Require(assigned, "Giving the kiosk its show");
+    }
+
+    private async Task<Guid> SaveShowAsync(List<ShowScene> scenes)
     {
         DateTime now = DateTime.UtcNow;
 
@@ -233,25 +310,7 @@ public abstract class VirtualKioskScenario
                     CreatedUtc = now,
                     UpdatedUtc = now,
                     PublishedUtc = now,
-                    Scenes = [.. scenes.Select((scene, index) => new ShowScene
-                    {
-                        SortOrder = index,
-                        Name = scene.Title,
-                        Layout = SceneLayout.Full,
-                        BackgroundKind = SceneBackgroundKind.Colour,
-                        BackgroundColour = DesktopScreenshot.Describe(scene.Colour),
-                        Transition = SceneTransition.Cut,
-                        AdvanceKind = SceneAdvanceKind.AfterTime,
-                        DurationMilliseconds = (int)scene.Length.TotalMilliseconds,
-                        Layers =
-                        [
-                            new ShowSceneLayer
-                            {
-                                Kind = SceneLayerKind.Title,
-                                SettingsJson = SceneLayerSettingsJson.Serialize(new TitleLayerSettings { Title = scene.Title, Subtitle = "Lanyard's virtual kiosk", Colour = "#ffffff" })
-                            }
-                        ]
-                    })]
+                    Scenes = scenes
                 }
             ]
         };
@@ -262,10 +321,7 @@ public abstract class VirtualKioskScenario
             await db.SaveChangesAsync();
         }
 
-        Result<Guid> assigned = await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().AddClientProjectionAsync(
-            new ClientProjectionSettings { ClientId = clientId, ProjectionProgramId = program.Id, DisplayIndex = 0, Width = 1920, Height = 1080 }));
-
-        Require(assigned, "Giving the kiosk its show");
+        return program.Id;
     }
 
     // Makes a playlist of steady tones, one song each, and presses play on it.
@@ -368,6 +424,51 @@ public abstract class VirtualKioskScenario
 
     private protected static string NameOf(OpenWindow window) =>
         window.Words.Contains(LogWindowTitle, StringComparison.OrdinalIgnoreCase) ? "the kiosk app's own log window" : window.ToString();
+
+    private protected async Task ChangeAsync(Func<ApplicationDbContext, Task> change)
+    {
+        await using ApplicationDbContext db = await Server.OpenDatabaseAsync();
+        await change(db);
+        await db.SaveChangesAsync();
+    }
+
+    // A widget only looks again every so often; a kiosk that has just started looks straight away.
+    private protected async Task<KioskProcess> RestartAsync(KioskProcess kiosk, Guid clientId)
+    {
+        await kiosk.KillAsync();
+        await WaitUntilAsync("the server to notice the kiosk has gone", TimeSpan.FromSeconds(60), async () =>
+            !(await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().IsClientConnectedAsync(clientId))).Data);
+        KioskProcess next = StartKiosk();
+        await WaitUntilConnectedAsync(clientId);
+
+        return next;
+    }
+
+    // Up, with nothing in front of it, and still the same a few seconds later. The caller disposes it.
+    private protected async Task<DesktopScreenshot> SeeCardAsync(string caption)
+    {
+        DesktopScreenshot last = Desktop.TakeScreenshot();
+        DateTime? sameSince = null;
+
+        await WaitUntilAsync($"\"{caption}\"", TimeSpan.FromSeconds(90), async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            DesktopScreenshot next = Desktop.TakeScreenshot();
+            bool same = next.ShareDifferentFrom(last) == 0 && HasTheCardOn(next) && Desktop.InFrontOf(KioskProfile.ClientProcessName) is null;
+            last.Dispose();
+            last = next;
+            sameSince = same ? sameSince ?? DateTime.UtcNow : null;
+
+            return DateTime.UtcNow - sameSince > TimeSpan.FromSeconds(5);
+        });
+
+        KeepPicture(last, caption);
+
+        return last;
+    }
+
+    // Mostly white with a little of something on it. Before the page has loaded it is all one colour.
+    private static bool HasTheCardOn(DesktopScreenshot screen) => screen.ShareOf(SKColors.White) is > 0.5 and < 0.998;
 
     private protected void KeepPicture(DesktopScreenshot screen, string caption)
     {

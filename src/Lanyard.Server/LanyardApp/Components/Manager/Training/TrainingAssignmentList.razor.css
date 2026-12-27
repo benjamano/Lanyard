@@ -1,0 +1,4 @@
+.tal-item { display: flex; flex-direction: column; gap: 8px; }
+.tal-item + .tal-item { padding-top: 12px; border-top: 1px solid var(--ly-border-subtle); }
+.tal-attempts { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.tal-attempts li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; max-width: 460px; padding: 3px 0; }

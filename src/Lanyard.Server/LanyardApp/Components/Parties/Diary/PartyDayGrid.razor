@@ -1,0 +1,244 @@
+@* One day of the diary: hours down the side, a column for each room, and anything that fits in the
+   gaps still to be booked. PartyDiaryLayout decides where things go; this only draws them. *@
+
+<div class="pdg @(Day.Columns.Count > 6 ? "is-many" : null)" style="--cols:@ColumnSizes(phone: false); --cols-phone:@ColumnSizes(phone: true); --count:@Day.Columns.Count">
+    <div class="pdg-head">
+        <span></span>
+        @foreach (PartyDiaryLayout.Column column in Day.Columns)
+        {
+            <div class="@(IsLoose(column) ? "is-loose" : null)">
+                <h2>
+                    <span class="pdg-long">@ColumnName(column)</span>
+                    <span class="pdg-short">@(column.Room is string room ? PartyDiaryText.ShortRoom(room) : ColumnName(column))</span>
+                </h2>
+                <p>@ColumnCount(column)</p>
+            </div>
+        }
+    </div>
+
+    <div class="pdg-body" style="height:@(Px(Day.Window.EndMinute) + 14)px">
+        <div class="pdg-hours" aria-hidden="true">
+            @foreach (int hour in Day.Window.Hours)
+            {
+                if (NowMinute is int now && Math.Abs(hour * 60 - now) < 16)
+                {
+                    continue;
+                }
+
+                <span style="top:@Px(hour * 60)px">@($"{hour % 24:00}:00")</span>
+            }
+            @if (ShownNow is int nowMinute)
+            {
+                <time style="top:@Px(nowMinute)px">@Clock(nowMinute)</time>
+            }
+        </div>
+
+        <div class="pdg-area" style="--hour:@(HourHeight)px">
+            @foreach (PartyDiaryLayout.Column column in Day.Columns)
+            {
+                <div class="pdg-col @(IsLoose(column) ? "is-loose" : null)">
+                    @foreach (PartyDiaryLayout.Gap gap in column.Gaps)
+                    {
+                        <a class="pdg-gap" style="top:@Px(gap.Start)px;height:@(Px(gap.End) - Px(gap.Start) - 3)px" href="@GapHref(column.Room, gap)"
+                           aria-label="@(Booking ? $"Use {column.Room ?? "this time"} from {Clock(gap.Start)}" : $"Book {column.Room ?? "a party"} from {Clock(gap.Start)}")"
+                           @onclick="@(() => GapAsync(column.Room, gap))" @onclick:preventDefault="@Booking">
+                            <LyIcon Name="plus" Size="14" />
+                            <span>Free @Clock(gap.Start) – @Clock(gap.End)</span>
+                        </a>
+                    }
+                    @foreach (PartyDiaryLayout.Block block in column.Blocks)
+                    {
+                        @Entry(block)
+                    }
+                </div>
+            }
+            @if (Day.Whole.Count > 0)
+            {
+                <div class="pdg-whole">
+                    @foreach (PartyDiaryLayout.Block block in Day.Whole)
+                    {
+                        @Entry(block)
+                    }
+                </div>
+            }
+            @if (ShownNow is int line)
+            {
+                <i class="pdg-now" style="top:@Px(line)px" aria-hidden="true"></i>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PartyDiaryLayout.Day Day { get; set; } = default!;
+
+    /// <summary>Minutes past midnight, on today's page only.</summary>
+    [Parameter] public int? NowMinute { get; set; }
+
+    [Parameter] public Guid? Selected { get; set; }
+
+    [Parameter] public EventCallback<WhatsOnItem> OnPick { get; set; }
+
+    [Parameter, EditorRequired] public Func<string?, PartyDiaryLayout.Gap, string> GapHref { get; set; } = default!;
+
+    /// <summary>A party is being booked beside the diary: a free space fills in its time and room, and
+    /// the parties already there can't be opened.</summary>
+    [Parameter] public bool Booking { get; set; }
+
+    [Parameter] public EventCallback<(string? Room, int Minute)> OnGap { get; set; }
+
+    private const int HourHeight = 68;
+
+    // A line of text in a block, and where the first one starts.
+    private const int LineHeight = 19;
+    private const int FirstLine = 6;
+
+    private Task GapAsync(string? room, PartyDiaryLayout.Gap gap) => Booking ? OnGap.InvokeAsync((room, gap.Start)) : Task.CompletedTask;
+
+    private int? ShownNow => NowMinute is int now && now >= Day.Window.StartMinute && now <= Day.Window.EndMinute ? now : null;
+
+    private int Px(int minute) => (int)Math.Round((minute - Day.Window.StartMinute) * HourHeight / 60.0);
+
+    private static string Clock(int minute) => $"{minute / 60 % 24:00}:{minute % 60:00}";
+
+    private bool IsLoose(PartyDiaryLayout.Column column) =>
+        column.Kind == PartyDiaryColumnKind.Unplaced && Day.Columns.Any(x => x.Kind == PartyDiaryColumnKind.Room);
+
+    private string ColumnName(PartyDiaryLayout.Column column) => column.Kind switch
+    {
+        PartyDiaryColumnKind.Unplaced => IsLoose(column) ? "No room" : "Parties",
+        PartyDiaryColumnKind.Hire => "Private hire",
+        _ => column.Room ?? string.Empty
+    };
+
+    private string ColumnCount(PartyDiaryLayout.Column column)
+    {
+        if (column.Count == 0)
+        {
+            return column.Gaps is [{ } only] && only.Start == Day.Window.StartMinute && only.End == Day.Window.EndMinute ? "Free all day" : "No parties";
+        }
+
+        // Without a list of rooms there is nowhere to place them.
+        return IsLoose(column) ? $"{column.Count} to place"
+            : column.Kind == PartyDiaryColumnKind.Hire ? WhatsOnFormat.Plural(column.Count, "hire", "hires")
+            : WhatsOnFormat.Plural(column.Count, "party", "parties");
+    }
+
+    // The column of parties without a room widens to fit the ones side by side in it.
+    private string ColumnSizes(bool phone) => string.Join(' ', Day.Columns.Select(column =>
+    {
+        double size = column.Room is not null ? 1 : phone ? Math.Min(4, 1 + (column.Lanes - 1) * 1.1) : 1 + (column.Lanes - 1) * 0.45;
+
+        return FormattableString.Invariant($"minmax(0,{size:0.##}fr)");
+    }));
+
+    private RenderFragment Entry(PartyDiaryLayout.Block block) => __builder =>
+    {
+        WhatsOnItem item = block.Item;
+        bool isNew = item.Id == Guid.Empty;
+        int top = Px(block.Start);
+        int height = Px(block.End) - top - 3;
+        bool over = NowMinute is int now && block.End <= now;
+
+        string classes = string.Join(' ', new[]
+        {
+            "pdg-item",
+            item.IsCancelled ? "is-cancelled" : null,
+            isNew ? "is-new" : null,
+            item.IsProvisional ? "is-provisional" : null,
+            item.CountsGuests && !isNew ? "is-hire" : null,
+            block.Overlaps ? "is-clash" : null,
+            block.Inset ? "is-inset" : null,
+            block.Lanes > 1 ? "is-shared" : null,
+            over ? "is-over" : null,
+            Selected == item.Id && !isNew ? "is-selected" : null
+        }.Where(x => x is not null));
+
+        string style = FormattableString.Invariant(
+            $"top:{top}px;height:{height}px;--lane:{block.Lane};--lanes:{block.Lanes}");
+
+        <button type="button" class="@classes" style="@style" disabled="@(isNew || Booking)" aria-label="@Spoken(item)"
+                aria-pressed="@(isNew ? null : Selected == item.Id ? "true" : "false")" @onclick="@(() => OnPick.InvokeAsync(item))" @key="item.Id">
+            @{
+                // Where a line of text would sit on the time line, it steps down past it.
+                int? line = ShownNow is int at && at > block.Start && at < block.End ? Px(at) - top : null;
+                int y = FirstLine;
+            }
+            @foreach (RenderFragment text in Lines(item))
+            {
+                if (line is int l && y + LineHeight > l && y < l + 5)
+                {
+                    <s style="height:@(l + 5 - y)px"></s>
+                    y = l + 5;
+                }
+
+                @text
+                y += LineHeight;
+            }
+            @foreach (WhatsOnMarker marker in item.Markers.Where(x => TimelineLayout.MinutesOn(x.AtUtc, Day.Date) > block.Start + 50))
+            {
+                <i class="pdg-tick" style="top:@(Px(TimelineLayout.MinutesOn(marker.AtUtc, Day.Date)) - top)px">
+                    <span><b>@(marker.Label == "Eat" && item.MenuType is PartyMenuType menu ? menu.Label() : marker.Label)</b><b class="pdg-tick-short">@marker.Label</b> <span class="pdg-tick-time">@RotaFormat.LocalTime(marker.AtUtc)</span></span>
+                </i>
+            }
+        </button>
+    };
+
+    private IEnumerable<RenderFragment> Lines(WhatsOnItem item)
+    {
+        yield return @<span class="pdg-time"><span class="pdg-wide">@item.TimeRange()</span><span class="pdg-narrow">@RotaFormat.LocalTime(item.StartUtc)</span></span>;
+        yield return @<strong><span class="pdg-wide">@item.Title</span><span class="pdg-narrow">@(item.ShortTitle ?? item.Title)</span></strong>;
+
+        if (item.Children > 0)
+        {
+            yield return @<span class="pdg-people"><span class="pdg-wide">@PartyDiaryText.People(item)</span><span class="pdg-narrow">@item.Children<LyIcon Name="users" Size="11" /></span></span>;
+        }
+
+        if (item.TakesWholeVenue)
+        {
+            yield return @<span class="pdg-wide">@item.Subtitle, whole venue</span>;
+        }
+
+        if (item.IsCancelled)
+        {
+            yield return @<em>Cancelled</em>;
+        }
+
+        if (item.IsProvisional)
+        {
+            yield return @<em><span class="pdg-wide">Provisional</span><span class="pdg-narrow">Prov.</span></em>;
+        }
+
+        if (item.AllergyNotes is not null)
+        {
+            yield return @<em class="is-warning"><LyIcon Name="triangle-exclamation-point" Size="12" /><span class="pdg-wide">@item.AllergyNotes</span><span class="pdg-narrow">Allergy</span></em>;
+        }
+
+        if (!item.IsCancelled && PartyDiaryText.ToPay(item) is string due)
+        {
+            yield return @<em class="pdg-wide">@due</em>;
+        }
+    }
+
+    private static string Spoken(WhatsOnItem item)
+    {
+        List<string> parts = [item.TimeRange(), item.Title, .. item.Children > 0 ? new[] { PartyDiaryText.People(item) } : [], PartyRooms.Normalise(item.Room) ?? (item.TakesWholeVenue ? "whole venue" : "no room")];
+
+        if (item.IsCancelled)
+        {
+            parts.Add("cancelled");
+        }
+
+        if (item.IsProvisional)
+        {
+            parts.Add("provisional");
+        }
+
+        if (item.AllergyNotes is not null)
+        {
+            parts.Add($"allergies: {item.AllergyNotes}");
+        }
+
+        return string.Join(", ", parts);
+    }
+}

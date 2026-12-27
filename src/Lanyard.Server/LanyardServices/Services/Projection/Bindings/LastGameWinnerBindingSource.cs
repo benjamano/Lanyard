@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
@@ -35,6 +36,8 @@ public class LastGameWinnerBindingSource(ISystemDbContextFactory factory) : IPro
             {
                 return Result<string?>.Ok(null);
             }
+
+            (await GunNameLookup.LoadAsync(ctx, [game.ClientId], cancellationToken)).Fill(game.ClientId, game.PlayerScores);
 
             return Result<string?>.Ok(DescribeWinner(game.PlayerScores, GameResultService.IsSoloGame(game.GameMode, game.PlayerScores.Select(s => s.Team))));
         }

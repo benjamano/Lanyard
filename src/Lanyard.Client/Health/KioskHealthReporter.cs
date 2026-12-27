@@ -133,7 +133,7 @@ public class KioskHealthReporter(
     // programs are assigned, or the kiosk hasn't synced a copy yet.
     private bool? OfflineFallbackReady(KioskOfflineManifestDTO? manifest)
     {
-        if (manifest is not { OfflineFallbackEnabled: true } || manifest.Displays.Count == 0)
+        if (manifest is not { OfflineFallbackEnabled: true, HasScreens: true })
         {
             return null;
         }

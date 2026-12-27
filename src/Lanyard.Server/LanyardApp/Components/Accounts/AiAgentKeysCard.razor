@@ -1,0 +1,187 @@
+@using System.Globalization
+@using Lanyard.App.Components.Dialogs
+@using Lanyard.Application.Services.Agents
+@using Lanyard.Mcp
+
+@inject IAgentAccessKeyService _agentAccessKeyService
+@inject IJSRuntime JS
+
+@* The person's own connected AI apps and AI agent keys. The "Add a key" button is the page's, beside the section's name. *@
+
+<div class="agent-address">
+    <div class="agent-key-main">
+        <div class="agent-key-meta">Address for connecting apps</div>
+        <code data-testid="agent-address">@Address</code>
+    </div>
+    @if (Look.IsNew)
+    {
+        <LyButton Size="LySize.Small" AriaLabel="Copy address" OnClick="CopyAddressAsync">Copy</LyButton>
+    }
+    else
+    {
+        <FluentButton Appearance="ButtonAppearance.Outline" aria-label="Copy address" OnClick="CopyAddressAsync">Copy</FluentButton>
+    }
+</div>
+
+@if (keys is null)
+{
+    <div class="agent-keys-empty">
+        <LyLoading Shape="LySkeletonShape.Rows" Count="2">
+            <FluentSpinner />
+        </LyLoading>
+    </div>
+}
+else if (loadError is not null)
+{
+    <div class="agent-keys-empty" role="alert">@loadError</div>
+}
+else if (keys.Count == 0)
+{
+    <div class="agent-keys-empty">No apps or keys yet</div>
+}
+else
+{
+    @foreach ((string title, List<AgentAccessKeySummary> group) in Groups.Where(x => x.Keys.Count > 0))
+    {
+        <h3 class="agent-keys-title">@title</h3>
+        <ul class="agent-keys" data-ly-flow aria-label="@title">
+            @foreach (AgentAccessKeySummary key in group)
+            {
+                <li @key="key.Id" class="agent-key">
+                    <div class="agent-key-main">
+                        <div class="agent-key-title">
+                            <span class="agent-key-name">@key.Name</span>
+                            @if (Look.IsNew)
+                            {
+                                <LyBadge Tone="@(key.IsReadOnly ? LyTone.Neutral : LyTone.Warning)">@AccessLabel(key.IsReadOnly)</LyBadge>
+                            }
+                            else
+                            {
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(key.IsReadOnly ? BadgeColor.Subtle : BadgeColor.Warning)">@AccessLabel(key.IsReadOnly)</FluentBadge>
+                            }
+                        </div>
+                        <div class="agent-key-meta">
+                            @if (key.AppHost is not null)
+                            {
+                                <span>@(AgentRedirectUri.IsLoopbackHost(key.AppHost) ? "On a computer" : key.AppHost)</span><text> · </text>
+                            }
+                            <span>@key.LocationName</span> · <span>@LastUsed(key.LastUsedUtc)</span> · <span>Expires @Day(key.ExpiresUtc)</span>
+                        </div>
+                    </div>
+                    @if (Look.IsNew)
+                    {
+                        <LyButton Size="LySize.Small" Disabled="@busy" AriaLabel="@($"Remove {key.Name}")" OnClick="@(() => RemoveAsync(key))">Remove</LyButton>
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@busy" aria-label="@($"Remove {key.Name}")" OnClick="@(() => RemoveAsync(key))">Remove</FluentButton>
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private static readonly CultureInfo Uk = CultureInfo.GetCultureInfo("en-GB");
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private List<AgentAccessKeySummary>? keys;
+    private string? loadError;
+    private bool busy;
+
+    private string Address => new Uri(_navigationManager.BaseUri).GetLeftPart(UriPartial.Authority) + McpServiceCollectionExtensions.Path;
+
+    private (string Title, List<AgentAccessKeySummary> Keys)[] Groups =>
+    [
+        ("Connected apps", [.. keys!.Where(x => x.AppHost is not null)]),
+        ("Keys", [.. keys!.Where(x => x.AppHost is null)])
+    ];
+
+    public static string AccessLabel(bool isReadOnly) => isReadOnly ? "Read only" : "Can make changes";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    public async Task AddAsync()
+    {
+        await _dialogService.ShowDialogAsync<AddAgentKeyDialog>(options =>
+        {
+            options.Header.Title = "Add a key";
+            options.Width = "480px";
+            options.Modal = true;
+        });
+
+        // Whichever way it was closed: the key exists as soon as the dialog shows it.
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task CopyAddressAsync()
+    {
+        if (await JS.TryCopyToClipboardAsync(Address))
+        {
+            _toastService.ShowSuccess("Address copied.");
+        }
+        else
+        {
+            _toastService.ShowError("Couldn't copy it. Your browser may be blocking clipboard access - select it and copy it instead.");
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        Result<List<AgentAccessKeySummary>> result = await _agentAccessKeyService.GetMyKeysAsync();
+
+        loadError = result.IsSuccess ? null : "Couldn't load your keys. Try reloading the page.";
+        keys = result.Data ?? [];
+    }
+
+    private async Task RemoveAsync(AgentAccessKeySummary key)
+    {
+        DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = key.AppHost is null ? "Remove key" : "Remove app";
+            options.Width = "420px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), key.AppHost is null
+                ? $"Remove {key.Name}? Anything using this key stops working straight away."
+                : $"Remove {key.Name}? It stops working in Lanyard straight away.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Remove");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
+        });
+
+        if (confirm.Cancelled || confirm.Value is not true)
+        {
+            return;
+        }
+
+        busy = true;
+
+        try
+        {
+            Result<bool> result = await _agentAccessKeyService.RevokeMyKeyAsync(key.Id);
+
+            if (result.IsSuccess)
+            {
+                _toastService.ShowSuccess($"Removed {key.Name}.");
+            }
+            else
+            {
+                _toastService.ShowError($"Couldn't remove {key.Name}: {result.Error}");
+            }
+
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string Day(DateTime utc) => RotaTime.ToVenueLocal(utc).ToString("d MMM yyyy", Uk);
+
+    private static string LastUsed(DateTime? utc) => utc is not DateTime used
+        ? "Never used"
+        : RotaTime.LocalDate(used) == RotaTime.LocalDate(DateTime.UtcNow) ? "Last used today" : $"Last used {Day(used)}";
+}

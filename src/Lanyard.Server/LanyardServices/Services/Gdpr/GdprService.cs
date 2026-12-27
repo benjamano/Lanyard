@@ -720,6 +720,14 @@ public class GdprService : IGdprService
 
             ctx.UserClockInPins.RemoveRange(pins);
 
+            List<KioskSignIn> kioskSignIns = await ctx.KioskSignIns
+                .TagWith("The user's sign-ins on kiosks, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId)
+                .ToListAsync();
+
+            ctx.KioskSignIns.RemoveRange(kioskSignIns);
+
             List<ContractRequirement> personalContracts = await ctx.ContractRequirements
                 .TagWith("The user's personal contract requirements, to delete on erasure")
                 .TagWithCallSite()
@@ -803,6 +811,11 @@ public class GdprService : IGdprService
             // eraser's - the whole account is going.
             ctx.CalendarFeedTokens.RemoveRange(await ctx.CalendarFeedTokens.IgnoreQueryFilters()
                 .TagWith("The user's calendar feed tokens, in every company, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
+
+            ctx.AgentAccessKeys.RemoveRange(await ctx.AgentAccessKeys.IgnoreQueryFilters()
+                .TagWith("The user's AI agent keys, in every company, to delete on erasure")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId).ToListAsync());
 

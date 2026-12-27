@@ -21,15 +21,45 @@ on:
       - 'src/Lanyard.Server/LanyardServices/Services/Authentication/*Kiosk*'
       - 'src/Lanyard.Server/LanyardServices/Services/ClientReleases/**'
       - 'src/Lanyard.Server/LanyardServices/Services/Clients/**'
+      - 'src/Lanyard.Server/LanyardServices/Services/LaserArena/**'
       - 'src/Lanyard.Server/LanyardServices/Services/MusicPlayer/**'
       - 'src/Lanyard.Server/LanyardServices/Services/Projection/**'
+      - 'src/Lanyard.Server/LanyardServices/Services/WhatsOn/**'
+      - 'src/Lanyard.Infrastructure/DTO/WhatsOn/**'
+      - 'src/Lanyard.Server/LanyardServices/Services/Parties/*PartyDay*'
+      - 'src/Lanyard.Server/LanyardServices/Services/Parties/PartyScreen.cs'
+      - 'src/Lanyard.Infrastructure/DTO/Parties/PartyDayModels.cs'
       - 'src/Lanyard.Server/LanyardServices/SignalR/**'
       # The pages it shows
       - 'src/Lanyard.Server/LanyardApp/Components/Kiosk/**'
       - 'src/Lanyard.Server/LanyardApp/Components/Pages/Staff/Kiosk/**'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/css/showPlayer.css'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/css/kiosk-sign-in.css'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/js/kioskSignIn.js'
+      - 'src/Lanyard.Server/LanyardServices/Services/Scheduling/ClockInPinCheck.cs'
+      - 'src/Lanyard.Server/LanyardServices/Services/Common/RotatingCodes.cs'
+      - 'src/Lanyard.Server/LanyardServices/Services/Scheduling/PeopleAtLocation.cs'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/blazorStart.js'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLaserArenaScreenWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderWhatsOnTodayWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderPartyDayWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Parties/OnTheDay/PartyDayText.cs'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderAnnouncementsWidget*'
+      - 'src/Lanyard.Server/LanyardServices/Services/Announcements/**'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderDigitalClockWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLiveCaptureWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderTextAreaWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderClientZoneLaserGameStatusWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderMusicTimelineWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/RenderButtonWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/DashboardGrid*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Home/DigitalClock.razor'
+      - 'src/Lanyard.Server/LanyardApp/Components/UI/LyWidget.razor'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/css/dashboard-widgets.css'
+      - 'src/Lanyard.Server/LanyardApp/Components/WhatsOn/WhatsOnFormat.cs'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/js/laserArena.js'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/showPlayer.js'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/js/partyDayWidget.js'
       # The virtual kiosk itself
       - 'src/Lanyard.Tests/VirtualKiosk/**'
       - '.github/scripts/virtual-kiosk/**'
@@ -45,7 +75,7 @@ concurrency:
 jobs:
   kiosk:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       LANYARD_VIRTUAL_KIOSK_CLIENT: ${{ github.workspace }}\publish
       LANYARD_VIRTUAL_KIOSK_OUTPUT: ${{ github.workspace }}\virtual-kiosk
@@ -72,7 +102,7 @@ jobs:
         run: .github/scripts/virtual-kiosk/prepare-pc.ps1
 
       - name: Run the scenarios
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj -c Release --no-build --filter "TestCategory=VirtualKiosk" --logger "console;verbosity=detailed" --blame-hang-timeout 10m
 
       # Also fails the run if nothing was tested, which dotnet test counts as a pass.

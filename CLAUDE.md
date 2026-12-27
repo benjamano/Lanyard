@@ -120,6 +120,9 @@ If a change would be noticeable to a user (new feature, behaviour change, visibl
 ### Help pages — add or update one whenever a feature changes
 Every area of the app has a help page (the `/help` hub lists them). When you add a page, or change what users see or do in an area, add or update that area's help in the same piece of work: the tab content under `Components/Help/<Area>/`, the page at `/help/<key>` in `Components/Pages/Help/`, the area's `HelpRegistry` entry (`LanyardApp/Help/HelpRegistry.cs`), and a `HelpButton` on the area's main pages. Write it from the real UI: name the buttons and fields people actually see, and never describe behaviour the code doesn't have. `HelpCoverageTests` fails for any routed page that no help area covers. Details are in the `help-pages` skill.
 
+### AI agent tools — add or update one whenever a feature changes
+An AI agent signed in through the MCP server (`/mcp`) must be able to do everything the person it works as can do. When you add or change something people can do, add or update its tool in `src/Lanyard.Server/LanyardMcp/Tools/` in the same piece of work. `AgentToolCoverageTests` fails for any service method that has no tool and no reason in `src/Lanyard.Tests/Agents/Exempt/`. Never add a line to `Pending/`. Logic that lives only in a page can't be seen by that test, so put it in a service. Details are in the `mcp-tools` skill.
+
 ### UI screenshots go on the PR
 
 If a change is user-noticeable UI, its PR must carry the screenshots — phone (390x844) and desktop (1440x900). Publish them with `.claude/scripts/publish-screenshots.sh`; see the `verify` skill for the capture-and-publish loop.
@@ -127,6 +130,11 @@ If a change is user-noticeable UI, its PR must carry the screenshots — phone (
 Inline-only screenshots are not enough. An image attached in chat lives solely in the transcript, and the transcript loses images — they disappear permanently, which is exactly the problem this script exists to solve.
 
 If the PR adds or changes UI, it also needs a **narrated walkthrough video**: a recording with a voice-over and subtitles that explains the feature and goes through the steps to use it. Make it with the `walkthrough-video` skill and publish it through the same manifest as the screenshots.
+
+### Virtual kiosk — add or update a scenario whenever a kiosk change isn't covered
+CI's "Virtual kiosk" check runs the real kiosk app on a Windows PC against the branch's own server and judges it by what its screen shows and what its speakers play. When a change alters what a kiosk shows, plays or does (the kiosk app in `src/Lanyard.Client`, its Watchdog, pairing, shows, music, offline mode, restarts, or the server code that drives a kiosk) and no scenario already checks it, add one under `src/Lanyard.Tests/VirtualKiosk/` or extend the closest one, in the same piece of work. Don't wait to be asked. See it fail once with your change taken out, so you know it checks something.
+
+The scenarios skip themselves anywhere but a Windows PC set up for them, so a passing `dotnet test` doesn't mean they ran. The proof is the "Virtual kiosk" check on the PR and the comment with pictures it leaves there. It isn't a required check, so a red one doesn't block merging: wait for it, read the comment, and fix what's red before calling the work done. Write "not tried on a real kiosk" in a PR only for what the virtual kiosk can't see. That list, and how to write a scenario, are in the `virtual-kiosk` skill.
 
 ### Merge authority -- dev yes, main never
 The installed Claude GitHub App (triggered by an `@claude` mention on a PR/issue comment) is allowed to merge a pull request into `dev` on its own, but ONLY once the required CI checks (`build-and-test`, `docker-build`) are passing -- that's enforced by a separate ruleset ("Dev Requires CI To Pass") the App has no bypass on, so it cannot merge a red PR regardless of what it believes about the change.
@@ -142,4 +150,4 @@ Every `@page` needs `@attribute [Authorize]`/`[Authorize(Roles = "...")]` or `@a
 
 ## Deep-Dive Skills
 
-Topic deep-dives (DMX, automation, dashboards, routes, charts, Fluent UI, testing, client release, help pages) live in `.claude/skills/` and load on demand — check the skill list before touching those areas.
+Topic deep-dives (DMX, automation, dashboards, routes, charts, Fluent UI, testing, the virtual kiosk, client release, help pages, AI agent tools) live in `.claude/skills/` and load on demand — check the skill list before touching those areas.

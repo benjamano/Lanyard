@@ -2392,7 +2392,7 @@ public class DashboardServiceTests
         dashboard.RowHeight = 999;
         dashboard.Widgets =
         [
-            new DigitalClockWidget { Id = existing.Id, Title = " Clock ", ShowTitle = true, HideOnPhone = true, PhoneOrder = 2 },
+            new DigitalClockWidget { Id = existing.Id, Title = " Clock ", ShowTitle = true, HideOnPhone = true, PhoneOrder = 2, KioskAudience = KioskWidgetAudience.Always, UsableSignedOut = true },
             new GreetingWidget { Id = Guid.Empty, ShowTitle = true, Title = "Hi", PhoneOrder = 0 }
         ];
 
@@ -2410,11 +2410,14 @@ public class DashboardServiceTests
         Assert.IsTrue(clock.ShowTitle);
         Assert.IsTrue(clock.HideOnPhone);
         Assert.AreEqual(2, clock.PhoneOrder);
+        Assert.AreEqual(KioskWidgetAudience.Always, clock.KioskAudience);
+        Assert.IsTrue(clock.UsableSignedOut);
 
         GreetingWidget greeting = await ctx.DashboardWidgets.OfType<GreetingWidget>().SingleAsync();
         Assert.IsTrue(greeting.ShowTitle);
         Assert.AreEqual(0, greeting.PhoneOrder);
         Assert.IsFalse(greeting.HideOnPhone);
+        Assert.IsTrue(greeting is { KioskAudience: KioskWidgetAudience.SignedIn, UsableSignedOut: false });
     }
 
     [TestMethod]
@@ -2501,6 +2504,49 @@ public class DashboardServiceTests
 
         // The original is untouched.
         Assert.AreEqual(3, await ctx.DashboardWidgets.CountAsync(x => x.DashboardId == source.Id && x.IsActive));
+    }
+
+    [TestMethod]
+    public async Task DashboardService_ScreenChoices_AreSaved_ButACopyStartsWithNamesOff()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options, "Manager");
+        Dashboard source = await SeedDashboardAsync(options, "Front desk");
+        WhatsOnTodayWidget whatsOn = new() { Id = Guid.NewGuid(), DashboardId = source.Id };
+        AnnouncementsWidget announcements = new() { Id = Guid.NewGuid(), DashboardId = source.Id };
+
+        // Added by saving the whole dashboard, as the designer does, then changed the same way.
+        source.Widgets = [new WhatsOnTodayWidget { Id = whatsOn.Id }, new AnnouncementsWidget { Id = announcements.Id }];
+        Assert.IsTrue((await service.SaveDashboardAsync(source, overwrite: true)).IsSuccess);
+        Assert.IsNull((await StoredAsync(source.Id)).WhatsOn.ShowNames);
+
+        source.Widgets = [new WhatsOnTodayWidget { Id = whatsOn.Id, ShowNames = true, LocationId = 1 }, new AnnouncementsWidget { Id = announcements.Id, LocationId = 1 }];
+        Assert.IsTrue((await service.SaveDashboardAsync(source, overwrite: true)).IsSuccess);
+        Assert.IsTrue((await StoredAsync(source.Id)).WhatsOn.ShowNames);
+        Assert.AreEqual(1, (await StoredAsync(source.Id)).Announcements.LocationId);
+
+        Result<Guid> copy = await service.DuplicateDashboardAsync(source.Id);
+        (WhatsOnTodayWidget copiedWhatsOn, AnnouncementsWidget copiedAnnouncements) = await StoredAsync(copy.Data);
+        Assert.IsNull(copiedWhatsOn.ShowNames);
+        Assert.AreEqual(1, copiedWhatsOn.LocationId);
+        Assert.AreEqual(1, copiedAnnouncements.LocationId);
+        Assert.IsTrue((await StoredAsync(source.Id)).WhatsOn.ShowNames, "The original keeps its choice.");
+
+        // One widget at a time, as an agent does.
+        whatsOn.ShowNames = false;
+        announcements.LocationId = 2;
+        Assert.IsTrue((await service.SaveWidgetAsync(whatsOn)).IsSuccess);
+        Assert.IsTrue((await service.SaveWidgetAsync(announcements)).IsSuccess);
+        Assert.IsFalse((await StoredAsync(source.Id)).WhatsOn.ShowNames);
+        Assert.AreEqual(2, (await StoredAsync(source.Id)).Announcements.LocationId);
+
+        async Task<(WhatsOnTodayWidget WhatsOn, AnnouncementsWidget Announcements)> StoredAsync(Guid dashboardId)
+        {
+            await using ApplicationDbContext ctx = new(options);
+            List<DashboardWidget> widgets = await ctx.DashboardWidgets.Where(x => x.DashboardId == dashboardId).ToListAsync();
+
+            return (widgets.OfType<WhatsOnTodayWidget>().Single(), widgets.OfType<AnnouncementsWidget>().Single());
+        }
     }
 
     [TestMethod]

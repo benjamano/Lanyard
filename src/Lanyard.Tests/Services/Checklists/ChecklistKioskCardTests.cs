@@ -178,6 +178,27 @@ public class ChecklistKioskCardTests
     }
 
     [TestMethod]
+    public async Task ATickWhileSomebodyIsSignedInOnTheKiosk_HasTheirName_AndCanBeTakenBackThere()
+    {
+        World w = await SeedAsync();
+        string token = w.Tokens.IssueViewerToken(w.LaserKiosk.Id);
+        ChecklistRunView card = await CardAsync(w);
+
+        Result<bool> ticked = await w.Service.CompleteOnKioskAsync(w.LaserKiosk.Id, token, w.Card.Id, card.Items[1].ItemId, null, null, w.Amy.Id);
+        Assert.IsTrue(ticked.IsSuccess, ticked.Error);
+
+        ChecklistTickView tick = (await CardAsync(w)).Items[1].Tick!;
+        Assert.AreEqual(w.Amy.Id, tick.UserId);
+        Assert.AreEqual(ChecklistCompletionMethod.Kiosk, tick.Method);
+
+        Result<bool> undone = await w.Service.UndoOnKioskAsync(w.LaserKiosk.Id, token, w.Card.Id, tick.CompletionId, w.Amy.Id);
+        Assert.IsTrue(undone.IsSuccess, undone.Error);
+
+        await using ApplicationDbContext ctx = new(w.Options);
+        Assert.AreEqual(w.Amy.Id, (await ctx.ChecklistCompletions.SingleAsync()).UndoneByUserId);
+    }
+
+    [TestMethod]
     public async Task WrongMissingOrAnotherKiosksToken_IsRefused()
     {
         World w = await SeedAsync();

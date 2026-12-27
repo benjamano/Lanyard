@@ -4,39 +4,43 @@
 
 @using Microsoft.AspNetCore.Authorization
 @using Lanyard.App.Components.Manager.Training
+@using Microsoft.AspNetCore.Components.Sections
 
 <PageTitle>Training dashboard</PageTitle>
 
 @if (Look.IsNew)
 {
-    <LyPageHeader>
-        <Title>Training dashboard</Title>
-        <Actions>
-            <HelpButton AreaKey="@HelpRegistry.ManageTraining" Topic="@HelpTopicForActiveTab" />
-        </Actions>
-    </LyPageHeader>
+    <LyPageBar Name="Training dashboard" HelpArea="@HelpRegistry.ManageTraining" HelpTopic="@HelpTopicForActiveTab"
+               MainLabel="@(activeTabId == "dash-by-course" ? "Bulk assign" : null)" MainShort="Assign" MainIcon="user-plus" OnMain="@BulkAssignAsync">
+        <Under>
+            <div class="ly-bar-picks">
+                <LySelect TItem="KeyValuePair<string, string>" Label="Report" Items="@Reports" OptionText="@(x => x.Value)" OptionValue="@(x => x.Key)"
+                          SelectedValue="@activeTabId" SelectedValueChanged="@OnTabChangedAsync" />
+                <SectionOutlet SectionId="@TrainingDashboardView.PickerSlot" />
+            </div>
+        </Under>
+    </LyPageBar>
 
-    <LyCard Class="td-card">
-        <div class="training-tabs-host">
-            <LySections Value="@activeTabId" ValueChanged="@OnTabChangedAsync" AriaLabel="Training reports" Across="true">
-                <LySection Id="dash-by-course" Label="By course" Icon="@(new Icons.Regular.Size16.Board())">
-                    <ByCourseTrainingTab />
-                </LySection>
-                <LySection Id="dash-by-person" Label="By person" Icon="@(new Icons.Regular.Size16.Person())" Deferred="true">
-                    <ByPersonTrainingTab />
-                </LySection>
-                <LySection Id="dash-auto-assign" Label="Auto-assign rules" Icon="@(new Icons.Regular.Size16.ArrowClockwise())" Deferred="true">
-                    <AutoAssignRulesTab />
-                </LySection>
-                <LySection Id="dash-timing" Label="Timing" Icon="@(new Icons.Regular.Size16.Timer())" Deferred="true">
-                    <TimingReportsTab />
-                </LySection>
-                <LySection Id="dash-analytics" Label="Analytics" Icon="@(new Icons.Regular.Size16.ChartMultiple())" Deferred="true">
-                    <AnalyticsReportsTab />
-                </LySection>
-            </LySections>
-        </div>
-    </LyCard>
+    <CascadingValue Value="@dashboard" IsFixed="true">
+        @switch (activeTabId)
+        {
+            case "dash-by-person":
+                <ByPersonTrainingTab />
+                break;
+            case "dash-auto-assign":
+                <LyCard><AutoAssignRulesTab /></LyCard>
+                break;
+            case "dash-timing":
+                <LyCard><TimingReportsTab /></LyCard>
+                break;
+            case "dash-analytics":
+                <AnalyticsReportsTab />
+                break;
+            default:
+                <ByCourseTrainingTab />
+                break;
+        }
+    </CascadingValue>
 }
 else
 {
@@ -72,6 +76,19 @@ else
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
+    private readonly TrainingDashboardView dashboard = new();
+
+    private static readonly KeyValuePair<string, string>[] Reports =
+    [
+        new("dash-by-course", "By course"),
+        new("dash-by-person", "By person"),
+        new("dash-auto-assign", "Auto-assign rules"),
+        new("dash-timing", "Timing"),
+        new("dash-analytics", "Analytics")
+    ];
+
+    private Task BulkAssignAsync() => dashboard.BulkAssign?.Invoke() ?? Task.CompletedTask;
+
     // Lets a link land on a tab, e.g. the compliance widget's overdue-training names.
     [SupplyParameterFromQuery(Name = "tab")]
     public string? Tab { get; set; }
@@ -95,8 +112,8 @@ else
     // Undo toast is settled before they do. Changing tab isn't a navigation, which would settle it.
     private async Task OnTabChangedAsync(string? id)
     {
-        activeTabId = id;
         await _undoService.FlushAsync();
+        activeTabId = id;
     }
 
     // Maps each dashboard tab to the Training Help topic that documents it.

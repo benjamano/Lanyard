@@ -2,6 +2,7 @@ using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Tests.Services.LaserGuns;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -18,6 +19,7 @@ public class LaserGameStatusIngestServiceTests
     private static readonly AutomationRunTag Tag = new("admin-1", "Sam Admin");
 
     private Guid _clientId;
+    private Guid _gameId;
     private LaserGameStatusStore _statusStore = null!;
     private PacketCaptureStore _captureStore = null!;
     private Mock<IAutomationEngineService> _engine = null!;
@@ -30,6 +32,7 @@ public class LaserGameStatusIngestServiceTests
     public void SetUp()
     {
         _clientId = Guid.NewGuid();
+        _gameId = Guid.NewGuid();
         _statusStore = new LaserGameStatusStore();
         _captureStore = new PacketCaptureStore(TimeProvider.System);
         _engine = new Mock<IAutomationEngineService>();
@@ -40,9 +43,11 @@ public class LaserGameStatusIngestServiceTests
             .Callback((Guid _, GameStatus status, LaserGameStatusDTO? _, AutomationRunTag? tag) => _transitions.Add((status, tag)));
 
         _results.Setup(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(_gameId));
+        _results.Setup(r => r.UpdateLateScoresAsync(_gameId, It.IsAny<LaserGameStatusDTO>()))
             .ReturnsAsync(Result<bool>.Ok(true));
 
-        _ingest = new LaserGameStatusIngestService(_statusStore, _engine.Object, _results.Object, _captureStore, NullLogger<LaserGameStatusIngestService>.Instance);
+        _ingest = new LaserGameStatusIngestService(_statusStore, _engine.Object, _results.Object, _captureStore, NoGunNames.Instance, NullLogger<LaserGameStatusIngestService>.Instance);
     }
 
     private static LaserGameStatusDTO Status(GameStatus status, bool replay = false) => new()
@@ -59,6 +64,19 @@ public class LaserGameStatusIngestServiceTests
     private void AssertNoGameRecorded() => _results.Verify(r => r.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()), Times.Never);
 
     [TestMethod]
+    public async Task Scores_GetTheirLocationsGunNames_WhateverTheKioskSent()
+    {
+        GunNameTestData data = await GunNameTestData.CreateAsync();
+        LaserGameStatusIngestService ingest = new(_statusStore, _engine.Object, _results.Object, _captureStore, data.Live(), NullLogger<LaserGameStatusIngestService>.Instance);
+        LaserGameStatusDTO status = Status(GameStatus.InGame);
+        status.PlayerScores = [new PlayerScoreDTO { GunId = 4, GunName = "Sent" }, new PlayerScoreDTO { GunId = 5, GunName = "Sent" }];
+
+        await ingest.IngestAsync(data.RiversideKiosk, status);
+
+        CollectionAssert.AreEqual(new[] { "Viper", null }, status.PlayerScores.Select(x => x.GunName).ToArray());
+    }
+
+    [TestMethod]
     public async Task ARealGame_IsRecorded_AndDrivesAutomation()
     {
         await Publish(GameStatus.InGame);
@@ -67,6 +85,106 @@ public class LaserGameStatusIngestServiceTests
         _results.Verify(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()), Times.Once);
         CollectionAssert.AreEqual(new (GameStatus, AutomationRunTag?)[] { (GameStatus.InGame, null), (GameStatus.NotStarted, null) }, _transitions);
         _engine.Verify(e => e.EnqueueGameData(_clientId, It.IsAny<LaserGameStatusDTO>(), null), Times.Exactly(2));
+    }
+
+    private Task PublishScore(GameStatus status, int score, bool replay = false)
+    {
+        LaserGameStatusDTO publish = Status(status, replay);
+        publish.PlayerScores[0].Score = score;
+
+        return _ingest.IngestAsync(_clientId, publish);
+    }
+
+    private void AssertLateScores(Times times) => _results.Verify(r => r.UpdateLateScoresAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()), times);
+
+    [TestMethod]
+    public async Task ScoresThatChangeAfterTheEnd_CorrectTheSavedGame_AndTellTheScreens()
+    {
+        int told = 0;
+        _statusStore.OnGameRecorded += _ => told++;
+
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+        await PublishScore(GameStatus.NotStarted, 45);
+
+        _results.Verify(r => r.UpdateLateScoresAsync(_gameId, It.Is<LaserGameStatusDTO>(x => x.PlayerScores[0].Score == 45)), Times.Once);
+        _results.Verify(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()), Times.Once);
+        Assert.AreEqual(2, told);
+    }
+
+    [TestMethod]
+    public async Task TheSameScoresRepeatedAfterTheEnd_ChangeNothing()
+    {
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+
+        AssertLateScores(Times.Never());
+    }
+
+    [TestMethod]
+    public async Task ScoresThatChangeDuringAGame_AreNotLateScores()
+    {
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.InGame, 45);
+
+        AssertLateScores(Times.Never());
+    }
+
+    [TestMethod]
+    public async Task ScoresAfterAGameThatWasntSaved_DontGoToTheOneBefore()
+    {
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+
+        _results.Setup(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(null));
+        await PublishScore(GameStatus.InGame, 0);
+        await PublishScore(GameStatus.NotStarted, 0);
+        await PublishScore(GameStatus.NotStarted, 20);
+
+        AssertLateScores(Times.Never());
+    }
+
+    [TestMethod]
+    public async Task ALateScoreThatComesWithAReconnect_IsStillSaved()
+    {
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+        _statusStore.RemoveStatus(_clientId);
+        await PublishScore(GameStatus.NotStarted, 45);
+
+        AssertLateScores(Times.Once());
+    }
+
+    [TestMethod]
+    public async Task ALateScoreThatCouldntBeSaved_IsTriedAgain_ThenLeftAlone()
+    {
+        _results.SetupSequence(r => r.UpdateLateScoresAsync(_gameId, It.IsAny<LaserGameStatusDTO>()))
+            .ReturnsAsync(Result<bool>.Fail("Timed out"))
+            .ReturnsAsync(Result<bool>.Ok(true));
+
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+        await PublishScore(GameStatus.NotStarted, 45);
+        await PublishScore(GameStatus.NotStarted, 45);
+        await PublishScore(GameStatus.NotStarted, 45);
+
+        AssertLateScores(Times.Exactly(2));
+    }
+
+    [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    public async Task AReplaysScores_NeverCorrectASavedGame(bool replayBefore, bool replayNow)
+    {
+        await PublishScore(GameStatus.InGame, 30);
+        await PublishScore(GameStatus.NotStarted, 30);
+        await PublishScore(GameStatus.NotStarted, 30, replayBefore);
+        await PublishScore(GameStatus.NotStarted, 45, replayNow);
+
+        AssertLateScores(Times.Never());
     }
 
     [TestMethod]

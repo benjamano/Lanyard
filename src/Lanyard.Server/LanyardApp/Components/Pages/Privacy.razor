@@ -32,9 +32,29 @@
         <li>Customer bookings: for venues that take bookings through Lanyard, the booking contact's name, phone
             number and email address, the birthday child's name and age, allergy and dietary notes, and the
             details of the booking. Staff use the allergy and dietary notes to prepare the food and run the party.</li>
+        <li>Laser tag scores: each gun's score, accuracy and team, and when the game was played. We don't know who
+            had which gun. Where a venue switches on phone results, a code on its screen opens one game's scores on
+            your phone. You choose a gun and type nothing, and the page sets no cookies. Your choice isn't saved with
+            the game, but like any page you visit, its address (which includes the gun number) can appear in the
+            security logs below. Anyone with the link can open that game's scores for 12 months.</li>
+        <li>Party pages: where a venue switches them on, it can send the parent who booked a private link to their
+            party's page. The page shows the child's first name, the date, time and place, and the number of guests.
+            The parent can confirm the numbers and tell the venue about allergies or food needs. The page then shows
+            only that they were given, not what they are. Staff at that venue and the company's administrators can
+            see them. Anyone the parent forwards the private link to can see the page and change the answers until
+            the venue's deadline. The parent can also share a separate invitation, which shows the child's first
+            name, the date, time and place, and what to bring, and can't change anything. Neither page sets cookies,
+            and both stop working the day after the party. Like any page you visit, their addresses can appear in the
+            security logs below.</li>
+        <li>Allergies and food needs are health information. We use them only to prepare the food and keep guests
+            safe at the party, and only with consent. On a party page, the person filling it in ticks a box to agree.
+            When staff write them down for a parent, they ask first. Anyone giving another child's details should
+            check with that child's parent. To change or remove them, use the party page until the venue's deadline,
+            or ask the venue.</li>
         <li>Devices and notifications: the devices you turn notifications on for (a device name and the address
             or token your browser or phone gives us to deliver them), and, for venue kiosk devices, their IP and
             network interface addresses.</li>
+        <li>When you sign in on a kiosk: who signed in, when, and what was done there. We keep this for 90 days.</li>
         <li>Security logs, which may include IP addresses.</li>
     </ul>
 
@@ -78,7 +98,8 @@
     <p>
         We keep personal data only as long as necessary for these purposes and to meet legal obligations.
         Retention periods are set out in our internal data-retention policy. Shift and timesheet records are kept
-        for at least six years; if your account is deleted they stay without your name.
+        for at least six years; if your account is deleted they stay without your name. Allergy and dietary notes on a party booking are deleted from Lanyard 30 days
+        after the party.
     </p>
 
     <h2>Your rights</h2>
@@ -116,5 +137,5 @@
 </div>
 
 @code {
-    private DateTime lastUpdated = new DateTime(2026, 12, 15);
+    private DateTime lastUpdated = new DateTime(2026, 12, 27);
 }

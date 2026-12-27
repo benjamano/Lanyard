@@ -148,7 +148,7 @@ public class ClockInTerminalService(
 
             if (terminal is null || !terminal.IsActive || terminal.Location is not { IsActive: true })
             {
-                return Result<TerminalSession>.Fail("This device has been unpaired. A manager can pair it again from Rota > Clock-in terminals in the menu.");
+                return Result<TerminalSession>.Fail("This device has been unpaired. A manager can pair it again from the Clock-in terminals page.");
             }
 
             if (!await CompanyFeatureQueries.IsEnabledForLocationAsync(ctx, terminal.LocationId, CompanyFeature.StaffScheduling))

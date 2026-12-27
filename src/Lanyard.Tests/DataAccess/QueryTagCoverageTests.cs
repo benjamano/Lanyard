@@ -23,6 +23,7 @@ public class QueryTagCoverageTests
         "src/Lanyard.Infrastructure",
         "src/Lanyard.Server/LanyardServices",
         "src/Lanyard.Server/LanyardAPI",
+        "src/Lanyard.Server/LanyardMcp",
         "src/Lanyard.Server/LanyardApp"
     ];
 

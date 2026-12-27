@@ -25,8 +25,9 @@ public class InsightsRulesTests
         IReadOnlyCollection<LocationOpeningHours>? hours = null,
         IReadOnlyCollection<MusicDaypart>? dayparts = null,
         IReadOnlyCollection<PartyFact>? parties = null,
-        int? laserTagOffsetMinutes = null) =>
-        InsightsRules.Calculate(from, to, games ?? [], clocked ?? [], rota ?? [], hours ?? [], dayparts ?? [], parties, laserTagOffsetMinutes);
+        int? laserTagOffsetMinutes = null,
+        IReadOnlySet<DateOnly>? closedDays = null) =>
+        InsightsRules.Calculate(from, to, games ?? [], clocked ?? [], rota ?? [], hours ?? [], dayparts ?? [], parties, laserTagOffsetMinutes, closedDays);
 
     // A ten-minute game that started at the given time (games are recorded when they end).
     private static GameFact GameStarting(DateTime startUtc, int players = 6) => new(startUtc.AddMinutes(10), 600, players);
@@ -49,7 +50,7 @@ public class InsightsRulesTests
     // A cell with no party hours: its rate basis is the whole cell.
     private static InsightsCell Cell(int samples, int games, decimal clocked, int partySamples = 0) =>
         new(DayOfWeek.Saturday, 14, samples, games, games * 6, clocked, clocked, StaffingFlag.None,
-            0, partySamples, 0, samples - partySamples, games, clocked);
+            0, partySamples, 0, samples - partySamples, games, clocked, clocked);
 
     // ---- Splitting time into hours ----
 
@@ -259,6 +260,58 @@ public class InsightsRulesTests
         Assert.AreEqual(1, figures.Dayparts.Single().Games);
     }
 
+    // ---- Days marked Closed on the rota ----
+
+    [TestMethod]
+    public void Calculate_LeavesAClosedDayOutOfTheAverages()
+    {
+        // Four Mondays, six games at 14:00 on each one the venue opened. The second was closed.
+        DateOnly closed = Monday.AddDays(7);
+        List<GameFact> games = [.. new[] { 0, 14, 21 }.SelectMany(d => Enumerable.Range(0, 6).Select(i => GameStarting(Local(Monday.AddDays(d), 14, i * 5))))];
+
+        InsightsFigures figures = Calculate(Monday, Monday.AddDays(27), games: games, hours: EveryDay(10, 18), closedDays: new HashSet<DateOnly> { closed });
+
+        InsightsCell cell = figures.Cells.Single(x => x.Day == DayOfWeek.Monday && x.Hour == 14);
+        Assert.AreEqual(3, cell.Samples);
+        Assert.AreEqual(6m, cell.AverageGames);
+        Assert.AreEqual(0, figures.Days.Single(x => x.Date == closed).OpenHours);
+        Assert.AreEqual(8, figures.Days.Single(x => x.Date == closed.AddDays(1)).OpenHours);
+    }
+
+    [TestMethod]
+    public void Calculate_KeepsTheTotalsOfAClosedDay()
+    {
+        // Someone came in to do maintenance: the hours are still clocked hours, just not open ones.
+        InsightsFigures figures = Calculate(Monday, Monday, clocked: [new WorkSpan(Local(Monday, 10), Local(Monday, 12))],
+            hours: EveryDay(10, 18), closedDays: new HashSet<DateOnly> { Monday });
+
+        Assert.AreEqual(2m, figures.Totals.ClockedHours);
+        Assert.AreEqual(0m, figures.Totals.ClockedHoursWhileOpen);
+        Assert.IsTrue(figures.Slots.All(x => !x.IsOpen));
+        Assert.AreEqual(0, figures.Cells.Count);
+    }
+
+    [TestMethod]
+    public void Calculate_LeavesAClosedDayOut_WithNoOpeningHoursSet()
+    {
+        InsightsFigures figures = Calculate(Monday, Monday, clocked: [new WorkSpan(Local(Monday, 10), Local(Monday, 12))],
+            closedDays: new HashSet<DateOnly> { Monday });
+
+        Assert.AreEqual(0, figures.Cells.Count);
+    }
+
+    [TestMethod]
+    public void Calculate_AClosedDayTakesItsOwnLateNight_NotTheNightBefores()
+    {
+        // Open 18:00-02:00 every night, closed on Tuesday: Monday's trading still runs to 02:00 on
+        // Tuesday, and Tuesday's own late night, into Wednesday, is what goes.
+        DateOnly tuesday = Monday.AddDays(1);
+        InsightsFigures figures = Calculate(Monday, Monday.AddDays(2), hours: EveryDay(18, 2), closedDays: new HashSet<DateOnly> { tuesday });
+
+        CollectionAssert.AreEqual(new[] { 0, 1 }, figures.Slots.Where(x => x.Date == tuesday && x.IsOpen).Select(x => x.Hour).ToArray());
+        CollectionAssert.AreEqual(new[] { 18, 19, 20, 21, 22, 23 }, figures.Slots.Where(x => x.Date == tuesday.AddDays(1) && x.IsOpen).Select(x => x.Hour).ToArray());
+    }
+
     // ---- Median and flags ----
 
     [TestMethod]
@@ -284,9 +337,9 @@ public class InsightsRulesTests
     }
 
     [TestMethod]
-    public void Flag_CallsGamesWithNobodyClockedInUnderstaffed()
+    public void Flag_KeepsGamesWithNobodyClockedInApartFromUnderstaffed()
     {
-        Assert.AreEqual(StaffingFlag.Understaffed, InsightsRules.Flag(Cell(4, InsightsRules.MinCellGames, 0m), 2m));
+        Assert.AreEqual(StaffingFlag.NoClockIns, InsightsRules.Flag(Cell(4, InsightsRules.MinCellGames, 0m), 2m));
         Assert.AreEqual(StaffingFlag.None, InsightsRules.Flag(Cell(4, InsightsRules.MinCellGames - 1, 0m), 2m));
     }
 
@@ -297,7 +350,7 @@ public class InsightsRulesTests
         InsightsCell cell = Cell(4, 10, 0.4m);
 
         Assert.IsNull(cell.GamesPerStaffHour);
-        Assert.AreEqual(StaffingFlag.Understaffed, InsightsRules.Flag(cell, 2m));
+        Assert.AreEqual(StaffingFlag.NoClockIns, InsightsRules.Flag(cell, 2m));
         Assert.IsFalse(InsightsRules.IsTypicalRateSample(cell));
     }
 

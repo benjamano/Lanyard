@@ -7,15 +7,21 @@
 
 @if (Look.IsNew)
 {
-    <div class="ly-container people-page">
-        <LyPageHeader>
-            <Title>Users</Title>
-            <Actions>
-                <HelpButton AreaKey="@HelpRegistry.Users" />
-                <LyButton Variant="LyVariant.Secondary" Icon="shield-check" OnClick="OpenTwoFactorPolicyDialog">Two-factor settings</LyButton>
-                <LyButton Variant="LyVariant.Primary" Icon="user-plus" OnClick="OpenRegisterUserDialog">Add a user</LyButton>
-            </Actions>
-        </LyPageHeader>
+    <div class="people-page">
+        <LyPageBar Name="Users" Count="@(loaded && loadError is null ? filteredUsers.Count() : null)" CountLabel="people"
+                   HelpArea="@HelpRegistry.Users"
+                   MainLabel="Add a user" MainShort="Add" MainIcon="user-plus" OnMain="@OpenRegisterUserDialog">
+            <Under>
+                <div class="ly-control">
+                    <LyIcon Name="search" Size="16" />
+                    <input class="ly-input" type="search" placeholder="Search by name or email" aria-label="Search people" autocomplete="off"
+                           @bind="searchValue" @bind:event="oninput" @bind:after="HandleSearchInput" />
+                </div>
+            </Under>
+            <More>
+                <LyBarItem Icon="shield-check" Label="Two-factor settings" OnClick="@OpenTwoFactorPolicyDialog" />
+            </More>
+        </LyPageBar>
 
         @if (deletionRequests.Count > 0)
         {
@@ -30,16 +36,11 @@
             </LyAlert>
         }
 
-        <div class="people-toolbar">
-            <div class="ly-control people-search">
-                <LyIcon Name="search" Size="16" />
-                <input class="ly-input" type="search" placeholder="Search by name or email" aria-label="Search people" autocomplete="off"
-                       @bind="searchValue" @bind:event="oninput" @bind:after="HandleSearchInput" />
-            </div>
-            <span class="people-count">@PeopleCountText</span>
-        </div>
-
-        @if (!loaded)
+        @if (loadError is not null)
+        {
+            <LyLoadError Message="@loadError" OnRetry="@GetUsers" />
+        }
+        else if (!loaded)
         {
             <LyCard>
                 <span class="ly-skeleton people-skeleton"></span>
@@ -49,32 +50,24 @@
         }
         else if (!filteredUsers.Any())
         {
-            <LyEmptyState Icon="users" Title="@(string.IsNullOrEmpty(searchValue) ? "Nobody here yet" : "Nobody matches that search")" />
+            <LyCard><LyEmptyState Icon="users" Title="@(string.IsNullOrEmpty(searchValue) ? "Nobody here yet" : "Nobody matches that search")" /></LyCard>
         }
         else
         {
-            <LyCard Flush="true">
-                <div class="ly-list" role="list">
-                    @foreach (UserProfile person in filteredUsers.OrderBy(u => u.GetName()).Take(shownCount))
-                    {
-                        (string statusText, LyTone statusTone) = Status(person);
-                        <div role="listitem">
-                            <a class="ly-list-row people-row" href="@($"/manage/users/{person.Id}")">
-                                <LyAvatar Name="@person.GetName()" Size="36" />
-                                <span class="ly-list-main">
-                                    <span class="ly-list-title">@person.GetName()</span>
-                                    <span class="ly-list-meta">@(person.Email ?? person.UserName)</span>
-                                </span>
-                                @if (statusTone != LyTone.Neutral)
-                                {
-                                    <LyBadge Tone="@statusTone">@statusText</LyBadge>
-                                }
-                                <LyIcon Name="chevron-right" Size="16" />
-                            </a>
-                        </div>
-                    }
-                </div>
-            </LyCard>
+            <ul class="ly-rows" aria-label="Users">
+                @foreach (UserProfile person in filteredUsers.OrderBy(u => u.GetName()).Take(shownCount))
+                {
+                    <LyRow @key="person.Id" Title="@person.GetName()" Detail="@(person.Email ?? person.UserName)" Href="@($"/manage/users/{person.Id}")">
+                        <Lead><LyAvatar Name="@person.GetName()" Size="30" /></Lead>
+                        <Badge>
+                            @if (Status(person) is (string text, not LyTone.Neutral) status)
+                            {
+                                <LyBadge Tone="@status.Tone">@text</LyBadge>
+                            }
+                        </Badge>
+                    </LyRow>
+                }
+            </ul>
 
             @if (filteredUsers.Count() > shownCount)
             {
@@ -158,19 +151,7 @@ else
     private const int PageSize = 50;
     private int shownCount = PageSize;
     private bool loaded;
-
-    private string PeopleCountText
-    {
-        get
-        {
-            int total = users.Count();
-            int shown = filteredUsers.Count();
-
-            return string.IsNullOrEmpty(searchValue)
-                ? (total == 1 ? "1 person" : $"{total} people")
-                : $"{shown} of {total}";
-        }
-    }
+    private string? loadError;
 
     // Active people need no badge; only the states someone has to act on are called out.
     private (string Text, LyTone Tone) Status(UserProfile user) =>
@@ -201,12 +182,19 @@ else
 
         if (!scopeResult.IsSuccess || scopeResult.Data!.LocationId is null)
         {
-            _toastService.ShowError(scopeResult.Error
-                ?? "We couldn't work out which location you're in - try signing out and back in.");
+            loadError = scopeResult.Error ?? "Couldn't work out which location you're in. Try signing out and back in.";
+
+            // The new look says so on the page.
+            if (!Look.IsNew)
+            {
+                _toastService.ShowError(loadError);
+            }
+
             users = [];
         }
         else
         {
+            loadError = null;
             users = await _securityService.GetActiveUsersInLocationAsync(scopeResult.Data.LocationId.Value);
         }
 

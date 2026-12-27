@@ -5,11 +5,18 @@
 @using Lanyard.App.Components.Manager
 @using Lanyard.App.Components.Rota
 
-<PageTitle>Rota settings</PageTitle>
+<PageTitle>@Title</PageTitle>
 
-<CompanySettingsPage Title="Rota settings">
+<CompanySettingsPage Title="@Title">
     <Actions><HelpButton AreaKey="@HelpRegistry.Rota" Topic="setup" /></Actions>
     <ChildContent Context="company">
         <SchedulingSettingsManager CompanyId="@company.Id" />
     </ChildContent>
 </CompanySettingsPage>
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    // The new menu's "Rota settings" is the list this page is on (SetUpPages).
+    private string Title => Look.IsNew ? "General rota settings" : "Rota settings";
+}

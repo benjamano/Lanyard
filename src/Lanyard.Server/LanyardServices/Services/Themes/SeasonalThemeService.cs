@@ -21,11 +21,12 @@ public class SeasonalThemeService(
     private readonly ILogger<SeasonalThemeService> _logger = logger;
 
     // Inclusive month/day windows in venue-local time. A new season is one line here plus its
-    // CSS/JS; windows must not cross the new year (none do yet).
+    // CSS/JS. New Year starts the day after Christmas ends and runs over the end of the year.
     private static readonly (SeasonalTheme Theme, int StartMonth, int StartDay, int EndMonth, int EndDay)[] Windows =
     [
         (SeasonalTheme.Halloween, 10, 24, 10, 31),
         (SeasonalTheme.Christmas, 12, 1, 12, 26),
+        (SeasonalTheme.NewYear, 12, 27, 1, 2),
     ];
 
     public SeasonalTheme ResolveForDate(DateTime utcNow)
@@ -34,10 +35,12 @@ public class SeasonalThemeService(
 
         foreach ((SeasonalTheme theme, int startMonth, int startDay, int endMonth, int endDay) in Windows)
         {
-            DateOnly start = new(today.Year, startMonth, startDay);
-            DateOnly end = new(today.Year, endMonth, endDay);
+            (int, int) day = (today.Month, today.Day);
+            bool hasStarted = day.CompareTo((startMonth, startDay)) >= 0;
+            bool hasNotEnded = day.CompareTo((endMonth, endDay)) <= 0;
+            bool crossesNewYear = startMonth > endMonth;
 
-            if (today >= start && today <= end)
+            if (crossesNewYear ? hasStarted || hasNotEnded : hasStarted && hasNotEnded)
             {
                 return theme;
             }
@@ -58,6 +61,7 @@ public class SeasonalThemeService(
             SeasonalThemeSetting.Off => SeasonalTheme.None,
             SeasonalThemeSetting.Christmas => SeasonalTheme.Christmas,
             SeasonalThemeSetting.Halloween => SeasonalTheme.Halloween,
+            SeasonalThemeSetting.NewYear => SeasonalTheme.NewYear,
             _ => ResolveForDate(utcNow),
         };
     }

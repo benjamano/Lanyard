@@ -67,7 +67,7 @@
             }
             @if (CanOpenLink && !string.IsNullOrWhiteSpace(Alert.LinkUrl))
             {
-                <a class="ops-alert-link" href="@Alert.LinkUrl">@LinkLabel(Alert.Type)</a>
+                <a class="ops-alert-link" href="@Alert.LinkUrl">@OperationsAlertFormat.LinkLabel(Alert.Type)</a>
             }
         </div>
     }
@@ -84,16 +84,11 @@
     [Parameter]
     public bool ShowLocation { get; set; }
 
-    // Admins can open every linked page. The kiosk and automation pages are Admin-only, so a
-    // Manager only gets the link for staff alerts (Timesheets and Compliance are theirs too), and
-    // for checklists and party staffing (their own Checklists and Rota pages).
+    // Whether the viewer is an Admin, who can open every linked page (OperationsAlertFormat.CanOpenLink).
     [Parameter]
     public bool ShowLink { get; set; }
 
-    private bool CanOpenLink => ShowLink || Alert.Type is OperationsAlertType.MissedClockIn
-        or OperationsAlertType.TrainingOverdue or OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired
-        or OperationsAlertType.ChecklistMissed or OperationsAlertType.ChecklistReadingOutOfRange
-        or OperationsAlertType.PartyStaffingOutOfDate;
+    private bool CanOpenLink => OperationsAlertFormat.CanOpenLink(Alert.Type, ShowLink);
 
     [Parameter]
     public bool Compact { get; set; }
@@ -106,17 +101,4 @@
 
     [Parameter]
     public EventCallback<OperationsAlertView> OnResolve { get; set; }
-
-    private static string LinkLabel(OperationsAlertType type) => type switch
-    {
-        OperationsAlertType.KioskOffline or OperationsAlertType.KioskNeedsAttention => "Open clients",
-        OperationsAlertType.AutomationRuleFailed => "Open automation",
-        OperationsAlertType.MissedClockIn => "Open timesheets",
-        OperationsAlertType.TrainingOverdue or OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired => "Open compliance",
-        OperationsAlertType.ChecklistMissed or OperationsAlertType.ChecklistReadingOutOfRange => "Open today's checklists",
-        OperationsAlertType.PartyBookingImportFailed => "Open booking import",
-        OperationsAlertType.PartyStaffingOutOfDate => "Rerun Auto-build for that day",
-        OperationsAlertType.AccountDeletionRequested => "Open their account",
-        _ => "Open"
-    };
 }

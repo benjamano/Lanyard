@@ -16,13 +16,21 @@
 <div class="compliance-page @(Look.IsNew ? "ly-container compliance-new" : null)">
     @if (Look.IsNew)
     {
-        @* A non-breaking space holds the line until the name is known, so the filters don't jump. *@
-        <LyPageHeader Summary="@(_summary?.LocationName ?? "\u00A0")">
-            <Title>Compliance</Title>
-            <Actions>
-                <HelpButton AreaKey="@HelpRegistry.Compliance" />
-            </Actions>
-        </LyPageHeader>
+        <LyPageBar Name="Compliance" Place="@(_isAdmin ? _summary?.LocationName ?? "\u00A0" : null)" Filtered="@(_locationId is not null || _days != ComplianceQuery.DefaultExpiryWindowDays)" HelpArea="@HelpRegistry.Compliance">
+            <View>
+                @if (_isAdmin)
+                {
+                    <LySelect TItem="LocationOption" Label="Location" Items="@_locationOptions" OptionText="@(x => x.Name)" OptionValue="@(x => x.Value)"
+                              SelectedValue="@(_locationId?.ToString() ?? AllLocationsValue)" SelectedValueChanged="@OnLocationChangedAsync" />
+                }
+                <label class="ly-bar-inline">
+                    Documents expiring within
+                    <input class="ly-input" type="number" inputmode="numeric" min="@ComplianceQuery.MinExpiryWindowDays" max="@ComplianceQuery.MaxExpiryWindowDays"
+                           @bind="_days" @bind:after="@(() => OnDaysChangedAsync(_days))" />
+                    days
+                </label>
+            </View>
+        </LyPageBar>
     }
     else
     {
@@ -34,6 +42,8 @@
         </div>
     }
 
+    @if (!Look.IsNew)
+    {
     <div class="compliance-toolbar">
         @if (_isAdmin)
         {
@@ -46,15 +56,17 @@
                            Min="ComplianceQuery.MinExpiryWindowDays" Max="ComplianceQuery.MaxExpiryWindowDays"
                            Label="Documents expiring within (days)" />
 
-        @if (!Look.IsNew)
-        {
-            <div class="compliance-help">
-                <HelpButton AreaKey="@HelpRegistry.Compliance" />
-            </div>
-        }
+        <div class="compliance-help">
+            <HelpButton AreaKey="@HelpRegistry.Compliance" />
+        </div>
     </div>
+    }
 
-    @if (_error is not null)
+    @if (_error is not null && Look.IsNew)
+    {
+        <LyLoadError Message="@_error" CanRetry="@(_scope is not null)" OnRetry="@LoadAsync" />
+    }
+    else if (_error is not null)
     {
         <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
     }
@@ -211,7 +223,14 @@
             return;
         }
 
-        Result<ComplianceSummary> result = await _complianceService.GetSummaryAsync(_scope, new ComplianceQuery(_locationId, _days));
+        ComplianceQuery asked = new(_locationId, _days);
+        Result<ComplianceSummary> result = await _complianceService.GetSummaryAsync(_scope, asked);
+
+        // Another location or number of days was asked for meanwhile.
+        if (asked != new ComplianceQuery(_locationId, _days))
+        {
+            return;
+        }
 
         _error = result.IsSuccess ? null : result.Error;
         _summary = result.IsSuccess ? result.Data : null;

@@ -13,6 +13,11 @@ public interface IAnnouncementService
     // What the dashboard widget calls: live announcements for the viewer's own location only.
     Task<Result<List<Announcement>>> GetActiveAnnouncementsAsync(LocationScope scope, int maxItems);
 
+    // What the widget shows on a kiosk: live announcements marked "Show on customer screens", at the
+    // one location chosen on the widget. No location means none. With staffMaySee the staff ones too:
+    // only for somebody just checked to be signed in on a kiosk at that location.
+    Task<Result<List<Announcement>>> GetKioskAnnouncementsAsync(int companyId, int? locationId, bool staffMaySee, int maxItems);
+
     Task<Result<Announcement>> SaveAnnouncementAsync(Announcement announcement, LocationScope scope);
 
     // Emails (and pushes, per each person's notification settings) the announcement to everyone at

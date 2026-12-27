@@ -2,6 +2,7 @@ using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Parties;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -227,6 +228,61 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
             return Result<PartyLocationSettings>.Fail($"Failed to save party settings: {ex.Message}");
         }
     }
+
+    public async Task<Result<PartyPageSettings>> SavePageSettingsAsync(LocationScope scope, int locationId, PartyPageSettings page, string actingUserId)
+    {
+        try
+        {
+            if (!SchedulingAccess.CanManageLocation(scope, locationId))
+            {
+                return Result<PartyPageSettings>.Fail(NoAccess);
+            }
+
+            string? phone = Trimmed(page.Phone);
+            string? address = Trimmed(page.Address);
+            string? bring = Trimmed(page.WhatToBring);
+
+            if (page.ChangesDaysBefore is < 0 or > PartyPageRules.MaxDaysBefore)
+            {
+                return Result<PartyPageSettings>.Fail($"Choose between 0 and {PartyPageRules.MaxDaysBefore} days before the party.");
+            }
+
+            if (phone?.Length > 30 || address?.Length > 300 || bring?.Length > 300)
+            {
+                return Result<PartyPageSettings>.Fail("Keep the phone number under 30 characters, and the address and what to bring under 300.");
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            PartyLocationSettings? settings = await ctx.PartyLocationSettings
+                .TagWith("A location's party settings, tracked to change what its party pages say")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.LocationId == locationId);
+
+            if (settings is null)
+            {
+                settings = new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = locationId };
+                ctx.PartyLocationSettings.Add(settings);
+            }
+
+            settings.ParentChangesDaysBefore = page.ChangesDaysBefore;
+            settings.VenuePhone = phone;
+            settings.VenueAddress = address;
+            settings.WhatToBring = bring;
+            settings.UpdateDate = DateTime.UtcNow;
+            settings.UpdatedByUserId = actingUserId;
+
+            await ctx.SaveChangesAsync();
+
+            return Result<PartyPageSettings>.Ok(new PartyPageSettings(page.ChangesDaysBefore, phone, address, bring));
+        }
+        catch (Exception ex)
+        {
+            return Result<PartyPageSettings>.Fail($"Failed to save the parent page settings: {ex.Message}");
+        }
+    }
+
+    private static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public async Task<Result<List<PartyMenuItem>>> GetMenuAsync(LocationScope scope, int locationId)
     {

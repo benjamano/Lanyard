@@ -122,6 +122,31 @@ public class RotaServiceTests
         Assert.AreEqual("CSA", row.PrimaryPosition!.StaffPosition!.Name);
     }
 
+    [TestMethod]
+    public async Task GetRangeViewAsync_CountsOnlyWaitingRequestsForAnOpenShift()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        UserProfile amy = await SchedulingTestHelpers.SeedUserAsync(options, location, "Amy");
+        UserProfile tom = await SchedulingTestHelpers.SeedUserAsync(options, location, "Tom");
+        Shift open = ShiftFor(location, amy, Monday, 10, 16);
+        open.UserId = null;
+        await SeedShiftAsync(options, open);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.ShiftClaims.AddRange(
+                new ShiftClaim { Id = Guid.NewGuid(), ShiftId = open.Id, UserId = amy.Id, Kind = ShiftClaimKind.Pickup, Status = ShiftClaimStatus.Pending },
+                new ShiftClaim { Id = Guid.NewGuid(), ShiftId = open.Id, UserId = tom.Id, Kind = ShiftClaimKind.Pickup, Status = ShiftClaimStatus.Rejected });
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<RotaRangeView> result = await GetService(options).GetRangeViewAsync(SchedulingTestHelpers.ManagerScopeFor(location), location.Id, Monday, Sunday);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual(1, result.Data!.OpenShiftRequests[open.Id]);
+    }
+
     private static async Task MarkUnder18Async(DbContextOptions<ApplicationDbContext> options, Company company, UserProfile user)
     {
         await using ApplicationDbContext ctx = new(options);

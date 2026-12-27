@@ -1,0 +1,18 @@
+@page "/manage/people/set-up"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
+
+@using Lanyard.App.Components.Layout.Staff.Shell
+
+@inject ICompanyFeatureService CompanyFeatures
+
+@if (_setUp is not null)
+{
+    <SetUpList SetUp="_setUp" ClassicHref="/manage/users" HelpArea="@HelpRegistry.Users" HelpTopic="overview" />
+}
+
+@code {
+    private NavItem? _setUp;
+
+    protected override async Task OnInitializedAsync() =>
+        _setUp = SetUpPages.People(await CompanyFeatures.GetHiddenFeaturesForCurrentUserAsync());
+}

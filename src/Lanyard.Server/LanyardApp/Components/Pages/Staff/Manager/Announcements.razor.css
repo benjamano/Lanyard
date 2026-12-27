@@ -3,44 +3,4 @@
     overflow-x: auto;
 }
 
-/* Preview look ------------------------------------------------------------------------------ */
-
-.ann-page {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.ann-filterbar ::deep fluent-field {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
-.ann-row {
-    gap: 10px;
-}
-
-.ann-row.is-expired .ly-list-title {
-    color: var(--ly-text-3);
-}
-
-.ann-row ::deep .ann-pin {
-    flex: none;
-    color: var(--ly-accent-text);
-}
-
-.ann-actions {
-    display: flex;
-    flex: none;
-    gap: 2px;
-}
-
-@media (max-width: 600px) {
-    .ann-row {
-        flex-wrap: wrap;
-    }
-
-    .ann-row .ly-list-main {
-        flex-basis: calc(100% - 40px);
-    }
-}
+.ann-page ::deep .ann-pin { color: var(--ly-accent-text); }

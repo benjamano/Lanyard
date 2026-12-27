@@ -20,30 +20,16 @@
 <div class="requests-page">
     @if (Look.IsNew)
     {
-        <LyPageHeader Summary="@NewLookSummary">
-            <Title>Shift requests</Title>
-            <Actions>
-                <HelpButton AreaKey="@HelpRegistry.Rota" Topic="requests" />
-            </Actions>
-        </LyPageHeader>
-
-        <div class="requests-filterbar">
-            @if (locationOptions.Count > 1)
-            {
-                <div class="location-select">
-                    <FluentSelect TOption="TerminalLocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
-                                  AriaLabel="Location" Title="Location" Width="100%" />
-                </div>
-            }
-            @if (review is not null)
-            {
-                <div class="requests-setting">
-                    <FluentSwitch Value="@review.ClaimsNeedApproval" ValueChanged="@SetApprovalAsync"
-                                  Label="Pick-ups and swaps need a manager's approval" />
-                </div>
-            }
-        </div>
+        <LyPageBar Name="Shift requests" Count="@review?.Count" CountLabel="waiting" Place="@LocationName" View="@(locationOptions.Count > 1 ? LocationFilter : null)"
+                   HelpArea="@HelpRegistry.Rota" HelpTopic="requests">
+            <More>
+                @if (review is not null)
+                {
+                    <LyBarItem Icon="shield-check" Label="Pick-ups and swaps need a manager's approval" Switch="true"
+                               On="@review.ClaimsNeedApproval" OnChanged="@SetApprovalAsync" />
+                }
+            </More>
+        </LyPageBar>
     }
     else
     {
@@ -73,7 +59,7 @@
     {
         @if (Look.IsNew)
         {
-            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+            <LyLoadError Message="@loadError" CanRetry="@(locationId is not null)" OnRetry="@LoadAsync" />
         }
         else
         {
@@ -128,10 +114,12 @@
                             {
                                 <div class="request-note">“@note”</div>
                             }
-                            <div class="request-meta">Asked @RequestedLabel(item.Claim)</div>
-                            <Actions Item="@item"
-                                     OnApprove="@(() => DecideAsync(item, true, "Approve call-off", "The shift becomes open, and everyone who could work it is told."))"
-                                     OnReject="@(() => DecideAsync(item, false, "Reject call-off", "They stay on the shift."))" />
+                            <div class="request-foot">
+                                <div class="request-meta">Asked @RequestedLabel(item.Claim)</div>
+                                <Actions Item="@item"
+                                         OnApprove="@(() => DecideAsync(item, true, "Approve call-off", "The shift becomes open, and everyone who could work it is told."))"
+                                         OnReject="@(() => DecideAsync(item, false, "Reject call-off", "They stay on the shift."))" />
+                            </div>
                         </section>
                     }
                 </div>
@@ -198,9 +186,11 @@
                             {
                                 <div class="request-note">“@note”</div>
                             }
-                            <Actions Item="@item"
-                                     OnApprove="@(() => DecideAsync(item, true, "Approve swap", "Both shifts change hands now, and both people are told."))"
-                                     OnReject="@(() => DecideAsync(item, false, "Reject swap", "They keep their own shifts."))" />
+                            <div class="request-foot">
+                                <Actions Item="@item"
+                                         OnApprove="@(() => DecideAsync(item, true, "Approve swap", "Both shifts change hands now, and both people are told."))"
+                                         OnReject="@(() => DecideAsync(item, false, "Reject swap", "They keep their own shifts."))" />
+                            </div>
                         </section>
                     }
                 </div>
@@ -212,14 +202,11 @@
 @code {
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
-    private string? NewLookSummary => review is null
-        ? null
-        : review.Count switch
-        {
-            0 => "Nothing waiting for you.",
-            1 => "1 request waiting for you.",
-            _ => $"{review.Count} requests waiting for you."
-        };
+    private RenderFragment LocationFilter => @<LySelect TItem="TerminalLocationOption" Label="Location" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                                       OptionValue="@(x => x.Id.ToString())" SelectedValue="@locationId?.ToString()"
+                                                       SelectedValueChanged="@OnLocationChanged" />;
+
+    private string? LocationName => locationOptions.Count > 1 ? locationOptions.FirstOrDefault(l => l.Id == locationId)?.Name : null;
 
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
@@ -279,7 +266,7 @@
             return;
         }
 
-        if (locationId != loadedLocationId)
+        if (locationId != loadedLocationId || review is null)
         {
             await LoadAsync();
         }
@@ -292,9 +279,21 @@
             return;
         }
 
+        // Another location's count and approval switch must not stay up while this one loads, or if it can't.
+        if (location != loadedLocationId)
+        {
+            review = null;
+            loadError = null;
+        }
+
         loadedLocationId = location;
 
         Result<ShiftClaimReview> result = await _shiftClaimService.GetReviewAsync(scope, location, currentUserId);
+
+        if (location != locationId)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {

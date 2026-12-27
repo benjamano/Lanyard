@@ -1,4 +1,5 @@
 using Lanyard.Application.Services.ClientReleases;
+using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
@@ -20,6 +21,8 @@ public class KioskSettingsService(
     IClientZoneScoreboardService laser,
     IClientUpdatePolicyService updates,
     IClientReleaseCatalogService releases,
+    IGunNameService gunNames,
+    IKioskSessionService sessions,
     ILogger<KioskSettingsService> logger) : IKioskSettingsService
 {
     public const int MinMusicCacheMb = 50;
@@ -30,6 +33,8 @@ public class KioskSettingsService(
     private readonly IClientZoneScoreboardService _laser = laser;
     private readonly IClientUpdatePolicyService _updates = updates;
     private readonly IClientReleaseCatalogService _releases = releases;
+    private readonly IGunNameService _gunNames = gunNames;
+    private readonly IKioskSessionService _sessions = sessions;
     private readonly ILogger<KioskSettingsService> _logger = logger;
 
     public async Task<Result<KioskSettingsView>> GetAsync(Guid clientId)
@@ -62,6 +67,11 @@ public class KioskSettingsService(
             Result<ClientUpdateTargetDTO> target = await _updates.GetTargetAsync(clientId);
             Result<IReadOnlyList<ClientRelease>> releaseList = await _releases.GetReleasesAsync();
 
+            Result<IEnumerable<ClientProjectionSettings>> screens = await _clients.GetClientProjectionSettingsAsync(clientId);
+            List<ClientProjectionSettings> screenRows = [.. (screens.Data ?? []).OrderBy(x => x.DisplayIndex)];
+
+            Result<GunNameSheet> gunNames = await _gunNames.GetForKioskAsync(clientId);
+
             ZoneScoreboardSettings? savedLaser = laserSettings.Data;
             List<ClientAvailableDmxDevice> dmxDevices = [.. dmx.Data ?? []];
 
@@ -81,11 +91,17 @@ public class KioskSettingsService(
                 AudioDeviceId = string.IsNullOrEmpty(client.PreferredAudioDeviceId) ? null : client.PreferredAudioDeviceId,
                 Equaliser = new MusicEqualiserSettings(client.EqBassDb, client.EqMidDb, client.EqTrebleDb),
                 DmxDeviceId = dmxDevices.FirstOrDefault(x => x.IsPrimaryDevice)?.Id,
+                SignIn = client.SignInEnabled,
+                SignInWithPin = client.SignInWithPin,
+                SignInWithQr = client.SignInWithQr,
+                SignInIdleMinutes = client.SignInIdleMinutes,
+                SignInScreens = screenRows.Aggregate(KioskScreenSignIns.None, (result, x) => result.With(new KioskScreenSignIn(x.DisplayIndex, x.SignInMode, x.HasInput))),
                 LaserSourceIp = savedLaser?.SourceIp ?? string.Empty,
                 LaserDestinationIp = savedLaser?.DestinationIp ?? string.Empty,
                 LaserNetworkCard = string.IsNullOrEmpty(savedLaser?.PreferredDeviceMacAddress) ? null : savedLaser.PreferredDeviceMacAddress,
                 LaserCaptureFilter = savedLaser?.UseCaptureFilter ?? false,
                 LaserPromiscuous = savedLaser?.PromiscuousCapture ?? true,
+                GunNames = gunNames.Data ?? GunNameSheet.None,
                 UpdateRing = client.UpdateRing,
                 PinnedVersion = client.UpdateRing == ClientUpdateRing.Pinned ? client.PinnedClientVersion : null
             };
@@ -108,11 +124,14 @@ public class KioskSettingsService(
                 NetworkCards = WithSaved(
                     (networkCards.Data ?? []).Select(x => new KioskSettingsOption(x.MacAddress.ToString(), x.Name)),
                     values.LaserNetworkCard, values.LaserNetworkCard ?? string.Empty),
+                Screens = [.. screenRows.DistinctBy(x => x.DisplayIndex).Select(x => new KioskSettingsScreen(x.DisplayIndex, x.ProjectionProgram?.Name ?? string.Empty))],
                 Releases = [.. (releaseList.Data ?? []).Where(x => x.WithdrawnAt == null)],
                 UpdateTarget = target.IsSuccess && releaseList.IsSuccess ? target.Data : null,
                 AudioProblem = audio.IsSuccess ? null : audio.Error,
                 LightingProblem = dmx.IsSuccess ? null : dmx.Error,
                 LaserProblem = !laserSettings.IsSuccess ? laserSettings.Error : networkCards.IsSuccess ? null : networkCards.Error,
+                SignInProblem = screens.IsSuccess ? null : screens.Error,
+                GunNamesProblem = gunNames.IsSuccess ? null : gunNames.Error,
                 UpdatesProblem = !target.IsSuccess ? target.Error : releaseList.IsSuccess ? null : releaseList.Error
             });
         }
@@ -169,8 +188,22 @@ public class KioskSettingsService(
             }
         }
 
+        // Before the location, as they are the names of the guns where the kiosk is now.
+        await PartAsync("Gun names", now with { GunNames = wanted.GunNames },
+            async () => ErrorOf(await _gunNames.SaveAsync(clientId, saved.GunNames, wanted.GunNames)));
+
         await PartAsync("Location", now with { LocationId = wanted.LocationId },
-            async () => ErrorOf(await _clients.SetClientLocationAsync(clientId, wanted.LocationId)));
+            async () =>
+            {
+                string? error = ErrorOf(await _clients.SetClientLocationAsync(clientId, wanted.LocationId));
+
+                if (error is null)
+                {
+                    _gunNames.KioskMoved();
+                }
+
+                return error;
+            });
 
         await PartAsync("Party room", now with { PartyRoom = wanted.PartyRoom },
             async () => ErrorOf(await _clients.SetClientPartyRoomAsync(clientId, wanted.PartyRoom)));
@@ -194,6 +227,22 @@ public class KioskSettingsService(
             notes.Add(saved.MusicCacheMb == wanted.MusicCacheMb
                 ? "The restart schedule applies when the kiosk next restarts."
                 : "Some changes apply when the kiosk next restarts.");
+        }
+
+        await PartAsync("Sign-in", now with
+        {
+            SignIn = wanted.SignIn,
+            SignInWithPin = wanted.SignInWithPin,
+            SignInWithQr = wanted.SignInWithQr,
+            SignInIdleMinutes = wanted.SignInIdleMinutes,
+            SignInScreens = wanted.SignInScreens
+        },
+            async () => await SaveSignInAsync(clientId, saved, wanted));
+
+        // What an open kiosk page shows of these, and whether somebody may stay signed in on it.
+        if ((now.Name, now.LocationId, SignInOf(now)) != (saved.Name, saved.LocationId, SignInOf(saved)))
+        {
+            await _sessions.SettingsChangedAsync(clientId);
         }
 
         await PartAsync("Audio output", now with { AudioDeviceId = wanted.AudioDeviceId }, async () =>
@@ -290,8 +339,22 @@ public class KioskSettingsService(
             wanted = wanted with { OfflineAfterSeconds = saved.OfflineAfterSeconds, OfflineCacheMb = saved.OfflineCacheMb };
         }
 
+        if (!wanted.SignIn)
+        {
+            wanted = wanted with
+            {
+                SignInWithPin = saved.SignInWithPin,
+                SignInWithQr = saved.SignInWithQr,
+                SignInIdleMinutes = saved.SignInIdleMinutes,
+                SignInScreens = saved.SignInScreens
+            };
+        }
+
         return wanted;
     }
+
+    private static (bool, bool, bool, int, KioskScreenSignIns) SignInOf(KioskSettingsValues x) =>
+        (x.SignIn, x.SignInWithPin, x.SignInWithQr, x.SignInIdleMinutes, x.SignInScreens);
 
     // Only what changed is checked: an old kiosk can hold a limit from before the current minimum,
     // which shouldn't stop someone renaming it.
@@ -328,6 +391,34 @@ public class KioskSettingsService(
             }
         }
 
+        // Moving a kiosk out of its location counts: nobody could sign in on it any more.
+        if (wanted.SignIn && (wanted.LocationId, SignInOf(wanted)) != (saved.LocationId, SignInOf(saved)))
+        {
+            if (wanted.LocationId is null)
+            {
+                errors[nameof(KioskSettingsValues.SignIn)] = "Choose this kiosk's location first.";
+            }
+
+            if (!view.Screens.Any(x => wanted.SignInScreens.ModeOf(x.DisplayIndex) != KioskSignInMode.Off))
+            {
+                errors[nameof(KioskSettingsValues.SignInScreens)] = "Choose at least one screen.";
+            }
+
+            if (!wanted.SignInWithPin && !wanted.SignInWithQr)
+            {
+                errors[nameof(KioskSettingsValues.SignInWithPin)] = "Choose Name and PIN, QR code or both.";
+            }
+            else if (!wanted.SignInWithQr && wanted.SignInScreens.NeedsQr)
+            {
+                errors[nameof(KioskSettingsValues.SignInWithQr)] = "Turn on QR code. A screen with no touchscreen or mouse needs it.";
+            }
+
+            if (!KioskSignInScreen.IdleChoices.Contains(wanted.SignInIdleMinutes))
+            {
+                errors[nameof(KioskSettingsValues.SignInIdleMinutes)] = $"Choose {string.Join(", ", KioskSignInScreen.IdleChoices)} minutes.";
+            }
+        }
+
         if (wanted.MusicCacheMb != saved.MusicCacheMb && !InRange(wanted.MusicCacheMb, MinMusicCacheMb, int.MaxValue))
         {
             errors[nameof(KioskSettingsValues.MusicCacheMb)] = $"Enter {MinMusicCacheMb} MB or more.";
@@ -345,6 +436,12 @@ public class KioskSettingsService(
             {
                 errors[nameof(KioskSettingsValues.LaserDestinationIp)] = "Enter an IP address, like 192.168.0.255.";
             }
+        }
+
+        // The page says which guns and why, from the same rules.
+        if (wanted.GunNames != saved.GunNames && GunNameRules.Problems(wanted.GunNames.Guns).Count > 0)
+        {
+            errors[nameof(KioskSettingsValues.GunNames)] = "Check the gun names.";
         }
 
         if (wanted.UpdateRing == ClientUpdateRing.Pinned
@@ -423,6 +520,24 @@ public class KioskSettingsService(
         }
 
         return ErrorOf(await _clients.UpdateClientAsync(client));
+    }
+
+    // Only what was changed here, so somebody else's change since the page opened isn't undone.
+    private async Task<string?> SaveSignInAsync(Guid clientId, KioskSettingsValues saved, KioskSettingsValues wanted)
+    {
+        Result<Client?> fresh = await _clients.GetClientFromIdAsync(clientId);
+
+        if (!fresh.IsSuccess || fresh.Data is not Client client)
+        {
+            return fresh.Error ?? "That kiosk doesn't exist any more.";
+        }
+
+        return ErrorOf(await _clients.SetClientSignInAsync(clientId, new KioskSignInChoices(
+            Changed(saved.SignIn, wanted.SignIn, client.SignInEnabled),
+            Changed(saved.SignInWithPin, wanted.SignInWithPin, client.SignInWithPin),
+            Changed(saved.SignInWithQr, wanted.SignInWithQr, client.SignInWithQr),
+            Changed(saved.SignInIdleMinutes, wanted.SignInIdleMinutes, client.SignInIdleMinutes),
+            wanted.SignInScreens.ChangedSince(saved.SignInScreens))));
     }
 
     private async Task<string?> SaveOfflineAsync(Guid clientId, KioskSettingsValues saved, KioskSettingsValues wanted)

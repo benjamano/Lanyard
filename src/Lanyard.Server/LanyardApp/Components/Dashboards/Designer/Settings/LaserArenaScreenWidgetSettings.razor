@@ -1,0 +1,21 @@
+@inherits WidgetSettingsBase<LaserArenaScreenWidget>
+
+<div class="widget-settings">
+    <KioskPicker Value="@W.ClientId" ValueChanged="@(v => SetAsync(() => { W.ClientId = v; }, "Chose a kiosk"))" Label="Laser game kiosk" LaserGameKiosksOnly="true" />
+    <FluentSelect TOption="HallOfFamePeriod" TValue="string" Items="@Periods"
+                  OptionText="@(p => Describe(p))" OptionValue="@(p => p.ToString())"
+                  Label="Hall of Fame period" Value="@W.Period.ToString()" Width="100%"
+                  ValueChanged="@((string? v) => SetAsync(() => W.Period = Enum.TryParse(v, out HallOfFamePeriod p) ? p : HallOfFamePeriod.ThisWeek, "Changed the Hall of Fame period"))" />
+    <FluentSwitch Value="@W.ShowParties" ValueChanged="@(v => SetAsync(() => W.ShowParties = v, v ? "Showed the next parties" : "Hid the next parties"))" Label="Show the next parties" />
+</div>
+@code {
+    private static readonly HallOfFamePeriod[] Periods = [HallOfFamePeriod.Today, HallOfFamePeriod.ThisWeek, HallOfFamePeriod.ThisMonth, HallOfFamePeriod.AllTime];
+
+    private static string Describe(HallOfFamePeriod period) => period switch
+    {
+        HallOfFamePeriod.Today => "Today",
+        HallOfFamePeriod.ThisWeek => "This week",
+        HallOfFamePeriod.ThisMonth => "This month",
+        _ => "All time"
+    };
+}

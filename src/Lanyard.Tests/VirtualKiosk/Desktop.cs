@@ -30,6 +30,8 @@ internal static class Desktop
     private const int ExtendedStyle = -20;
     private const int AlwaysOnTopStyle = 0x0008;
     private const uint MouseMoved = 0x0001;
+    private const uint LeftButtonDown = 0x0002;
+    private const uint LeftButtonUp = 0x0004;
     private static readonly nint PerMonitorAwareV2 = -4;
 
     // How far apart to look, in pixels: no window worth worrying about fits in between.
@@ -229,6 +231,18 @@ internal static class Desktop
         }
     }
 
+    // Somebody pressing the left button on whatever is at this place on the screen.
+    public static void Click(int x, int y)
+    {
+        bool moved = InRealPixels(() => SetCursorPos(x, y));
+        Input[] press = [Press(LeftButtonDown), Press(LeftButtonUp)];
+
+        if (!moved || SendInput((uint)press.Length, press, Marshal.SizeOf<Input>()) != press.Length)
+        {
+            throw new VirtualKioskException("Windows wouldn't take a click from the test, so it couldn't act as somebody using the PC.");
+        }
+    }
+
     // How long since anybody used this PC's keyboard or mouse.
     public static TimeSpan SinceLastUsed()
     {
@@ -239,6 +253,8 @@ internal static class Desktop
     }
 
     private static Input Nudge(int right) => new() { Type = 0, Mouse = new MouseInput { X = right, Flags = MouseMoved } };
+
+    private static Input Press(uint button) => new() { Type = 0, Mouse = new MouseInput { Flags = button } };
 
     // Without this, Windows tells the test host about a smaller screen when text is scaled up.
     private static T InRealPixels<T>(Func<T> look)
@@ -354,6 +370,10 @@ internal static class Desktop
         public uint Size;
         public uint Time;
     }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetCursorPos(int x, int y);
 
     [DllImport("user32.dll")]
     private static extern uint SendInput(uint count, [In] Input[] inputs, int size);

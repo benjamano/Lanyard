@@ -28,6 +28,12 @@ public partial class ProjectionWindow : Window
     /// <summary>A message the offline player sent back (a video's length, or that it ended). Raised on the dispatcher thread.</summary>
     public event Action<JsonElement>? OfflineMessageReceived;
 
+    /// <summary>
+    /// False until the page has loaded, and while the browser shows its own error page instead
+    /// because the server couldn't be reached.
+    /// </summary>
+    public bool HasPage { get; private set; }
+
     /// <summary>True when this window shows the offline player rather than the server's kiosk page.</summary>
     public bool IsOffline { get; private set; }
 
@@ -216,6 +222,8 @@ public partial class ProjectionWindow : Window
     // backoff as the SignalR connect loop. Runs on the dispatcher, so the await resumes there too.
     private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
+        HasPage = e.IsSuccess;
+
         if (e.IsSuccess)
         {
             _failedNavigations = 0;

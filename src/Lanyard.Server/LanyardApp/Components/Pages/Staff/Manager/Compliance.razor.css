@@ -150,11 +150,7 @@
    the warning colour for documents expiring soon, the danger colour for anything overdue or expired. */
 .compliance-new {
     padding: 0;
-    gap: 20px;
-}
-
-.compliance-new ::deep .ly-page-header {
-    margin-bottom: 0;
+    gap: 0;
 }
 
 .compliance-new .compliance-section {

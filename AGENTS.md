@@ -30,6 +30,8 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
   HTTP API controllers for auth, music, and file management endpoints.
 - `src/Lanyard.Server/LanyardServices` (csproj `Lanyard.Services.csproj`):
   Business logic and orchestration layer used by app/API.
+- `src/Lanyard.Server/LanyardMcp` (csproj `Lanyard.Mcp.csproj`):
+  MCP server at `/mcp`, hosted by the app, where AI agents act as the person whose access key they have.
 - `src/Lanyard.Infrastructure`:
   EF Core data access, entity models, and migrations.
 - `src/Lanyard.Shared`:
@@ -82,6 +84,7 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 - UI page/component behavior: `src/Lanyard.Server/LanyardApp/Components/...`
 - API endpoint: `src/Lanyard.Server/LanyardAPI/Controllers/...`
 - Business logic: `src/Lanyard.Server/LanyardServices/Services/...`
+- AI agent tool: `src/Lanyard.Server/LanyardMcp/Tools/...`. Give it the same `[Authorize(Roles)]` as the page it mirrors, because many services leave role checks to the page.
 - Entity schema/migrations: `src/Lanyard.Infrastructure/Models` and `src/Lanyard.Infrastructure/Migrations`
 - Shared contract needed by server + client: `src/Lanyard.Shared/...`
 - Kiosk runtime behavior: `src/Lanyard.Client/...`
@@ -125,7 +128,7 @@ Lanyard is a .NET 10 solution (`LanyardApp.sln` at repo root) with a layered arc
 ### 5a) The new look (Lanyard UI) and the classic one
 
 - Lanyard has two looks: the new one (the default since 1.5.0) and the classic Fluent one, which a browser can still choose with **Use the classic look**. Read `src/Lanyard.Server/LanyardApp/Components/UI/README.md` before changing menus, layouts, the home page or sign-in.
-- **A new page or menu item goes in both menus**: `Layout/Staff/NavMenu.razor` and `Layout/Staff/Shell/AppSidebar.razor`.
+- **A new page or menu item goes in both menus**: `Layout/Staff/NavMenu.razor` and `Layout/Staff/Shell/AppSidebar.razor`. A Rota or People page that is set up once goes in `Layout/Staff/Shell/SetUpPages.cs` instead of `AppSidebar.razor`.
 - Pages shared by both looks keep using Fluent. `Ly*` components only work inside the new look, as their styles aren't loaded in the classic one.
 - To see the classic look in a browser test, set the cookie `lanyard.look=classic`. Pages a kiosk opens by itself (`/kiosk/...`, `/video-publisher/...`) stay classic unless the cookie is `new`.
 

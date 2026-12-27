@@ -28,7 +28,11 @@ public class SeasonalThemeServiceTests
     [DataRow(2026, 11, 30, 23, 59, SeasonalTheme.None, DisplayName = "Last minute of November")]
     [DataRow(2026, 12, 1, 0, 0, SeasonalTheme.Christmas, DisplayName = "First minute of December")]
     [DataRow(2026, 12, 26, 23, 59, SeasonalTheme.Christmas, DisplayName = "Last minute of Boxing Day")]
-    [DataRow(2026, 12, 27, 0, 0, SeasonalTheme.None, DisplayName = "27 December")]
+    [DataRow(2026, 12, 27, 0, 0, SeasonalTheme.NewYear, DisplayName = "First minute of 27 December: straight on from Christmas")]
+    [DataRow(2026, 12, 31, 23, 59, SeasonalTheme.NewYear, DisplayName = "Last minute of the year")]
+    [DataRow(2027, 1, 1, 0, 0, SeasonalTheme.NewYear, DisplayName = "First minute of the year")]
+    [DataRow(2027, 1, 2, 23, 59, SeasonalTheme.NewYear, DisplayName = "Last minute of 2 January")]
+    [DataRow(2027, 1, 3, 0, 0, SeasonalTheme.None, DisplayName = "3 January")]
     [DataRow(2026, 10, 23, 22, 59, SeasonalTheme.None, DisplayName = "23:59 BST on 23 October")]
     [DataRow(2026, 10, 23, 23, 30, SeasonalTheme.Halloween, DisplayName = "00:30 BST on 24 October (still 23 Oct in UTC)")]
     [DataRow(2026, 10, 31, 23, 59, SeasonalTheme.Halloween, DisplayName = "Halloween night (GMT after clocks go back)")]
@@ -38,6 +42,30 @@ public class SeasonalThemeServiceTests
         DateTime utc = new(year, month, day, hour, minute, 0, DateTimeKind.Utc);
 
         Assert.AreEqual(expected, Service().ResolveForDate(utc));
+    }
+
+    // Every day of two years, one of them a leap year: one season at a time, and none missing.
+    [TestMethod]
+    public void ResolveForDate_GivesEachSeasonItsDaysAndNoOthers()
+    {
+        SeasonalThemeService service = Service();
+        Dictionary<SeasonalTheme, int> days = Enumerable.Range(0, 366 + 365)
+            .Select(day => new DateTime(2027, 6, 1, 12, 0, 0, DateTimeKind.Utc).AddDays(day))
+            .GroupBy(service.ResolveForDate)
+            .ToDictionary(x => x.Key, x => x.Count());
+
+        Assert.AreEqual(2 * 26, days[SeasonalTheme.Christmas]);
+        Assert.AreEqual(2 * 7, days[SeasonalTheme.NewYear]);
+        Assert.AreEqual(2 * 8, days[SeasonalTheme.Halloween]);
+    }
+
+    // Saved in the database, so these can never change.
+    [TestMethod]
+    public void SettingNumbers_StayAsTheyAreStored()
+    {
+        CollectionAssert.AreEqual(
+            new[] { "Automatic=0", "Off=1", "Christmas=2", "Halloween=3", "NewYear=4" },
+            Enum.GetValues<SeasonalThemeSetting>().Select(x => $"{x}={(int)x}").ToArray());
     }
 
     [TestMethod]
@@ -59,6 +87,7 @@ public class SeasonalThemeServiceTests
     [TestMethod]
     [DataRow(SeasonalThemeSetting.Christmas, SeasonalTheme.Christmas)]
     [DataRow(SeasonalThemeSetting.Halloween, SeasonalTheme.Halloween)]
+    [DataRow(SeasonalThemeSetting.NewYear, SeasonalTheme.NewYear)]
     public void Resolve_ForcedSeason_ShowsOutsideItsWindow(SeasonalThemeSetting setting, SeasonalTheme expected)
     {
         Assert.AreEqual(expected, Service().Resolve(setting, true, November));

@@ -113,7 +113,7 @@ public class ChecklistPageAuthorizationIntegrationTests
         string board = await GetPageAsAsync("checkliststaff", "/manage/checklists/today");
         string own = await GetPageAsAsync("checkliststaff", "/checklists");
 
-        Assert.IsFalse(board.Contains("class=\"today-filterbar\""), "The manager's board rendered for a plain staff member.");
+        Assert.IsFalse(board.Contains("ly-bar--period"), "The manager's board rendered for a plain staff member.");
         StringAssert.Contains(own, "class=\"my-checklists\"");
     }
 
@@ -122,7 +122,7 @@ public class ChecklistPageAuthorizationIntegrationTests
     {
         string html = await GetPageAsAsync("checklistmanager", "/manage/checklists/today");
 
-        StringAssert.Contains(html, "class=\"today-filterbar\"");
+        StringAssert.Contains(html, "ly-bar--period");
     }
 
     [TestMethod]

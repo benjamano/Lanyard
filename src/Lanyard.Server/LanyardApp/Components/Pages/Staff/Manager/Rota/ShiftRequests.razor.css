@@ -124,26 +124,21 @@
 
 /* Preview look ------------------------------------------------------------------------------ */
 
-.requests-filterbar {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px 24px;
-    flex-wrap: wrap;
-}
-
-.requests-filterbar ::deep fluent-field {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
 html[data-look="new"] .requests-page {
     gap: 18px;
     padding: 0;
 }
 
+/* The page's own gap is the space under the bar. */
+html[data-look="new"] .requests-page ::deep .ly-bar { margin-bottom: 0; }
+
+@media (max-width: 1099.98px) {
+    html[data-look="new"] .requests-page ::deep .ly-bar { margin-bottom: -8px; }
+}
+
 html[data-look="new"] .request-card {
-    gap: 10px;
-    padding: 16px 18px;
+    gap: 6px;
+    padding: 12px;
     border-color: var(--ly-border);
     border-radius: var(--ly-r-lg);
     background: var(--ly-surface);
@@ -168,9 +163,6 @@ html[data-look="new"] .swap-who {
 }
 
 html[data-look="new"] .request-note {
-    padding: 10px 12px;
-    border-radius: var(--ly-r-md);
-    background: var(--ly-surface-sunken);
     color: var(--ly-text-2);
     font-size: var(--ly-text-sm);
 }
@@ -179,13 +171,20 @@ html[data-look="new"] .request-people li + li {
     border-top-color: var(--ly-border-subtle);
 }
 
-/* The location list fills the row on a phone, where a fixed width wrapped long names. */
-.location-select {
-    display: grid;
-    flex: 0 1 280px;
-    min-width: 0;
+/* When it was asked for, with the buttons at the other end. The classic look keeps them apart. */
+.request-foot { display: contents; }
+
+html[data-look="new"] .request-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 12px;
+    margin-top: auto;
 }
 
-@media (max-width: 767.98px) {
-    .location-select { flex-basis: 100%; }
-}
+html[data-look="new"] .request-foot > .request-meta { margin-right: auto; }
+
+/* Under each name when several people want one shift: the buttons at the end, as on the other cards. */
+html[data-look="new"] .request-people ::deep .claim-actions { justify-content: flex-end; }
+html[data-look="new"] .request-people li:last-child { padding-bottom: 0; }
