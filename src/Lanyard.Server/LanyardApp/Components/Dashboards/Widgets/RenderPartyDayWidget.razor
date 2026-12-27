@@ -141,7 +141,8 @@
     private async Task LoadAsync()
     {
         int load = ++_load;
-        LocationScope? viewer = (await _currentLocationContext.GetScopeAsync()).Data;
+        // On a screen staff sign in on, names go by who is signed in there, never by a Lanyard login in its browser.
+        LocationScope? viewer = Access is null ? (await _currentLocationContext.GetScopeAsync()).Data : null;
 
         // Previewed as a kiosk's screen, there is no viewer's location to fall back to.
         LocationScope? shownTo = Preview is not null && Widget.LocationId is null && viewer is not null ? viewer with { LocationId = null } : viewer;

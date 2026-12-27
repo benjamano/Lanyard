@@ -6,12 +6,17 @@ using Lanyard.App.Components.Kiosk.Show;
 using Lanyard.App.Components.Kiosk.SignIn;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Checklists;
+using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.Parties;
 using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.WhatsOn;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Checklists;
 using Lanyard.Infrastructure.DTO.Clients;
+using Lanyard.Infrastructure.DTO.Parties;
+using Lanyard.Infrastructure.DTO.WhatsOn;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Projection.Shows;
@@ -51,9 +56,41 @@ public class KioskChosenWidgetsTests
         return new KioskAccess(screen, page, f.Sessions.Current(page), f.Sessions, () => { });
     }
 
-    private sealed class WithService(IServiceProvider rest, object service, Type type) : IServiceProvider
+    private sealed class WithServices(IServiceProvider rest, params (Type Type, object Service)[] services) : IServiceProvider
     {
-        public object? GetService(Type wanted) => wanted == type ? service : rest.GetService(wanted);
+        public object? GetService(Type wanted) => services.FirstOrDefault(x => x.Type == wanted).Service ?? rest.GetService(wanted);
+    }
+
+    // Somebody logged in to Lanyard in the kiosk's browser isn't somebody signed in on the kiosk.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ChildrensNames_GoByTheKiosksSignIn_NotALanyardLogin(bool staffSignInOnIt)
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        KioskAccess? access = staffSignInOnIt ? await AccessAsync(f, f.Page()) : null;
+        Mock<ICurrentLocationContext> admin = new();
+        admin.Setup(x => x.GetScopeAsync()).ReturnsAsync(Result<LocationScope>.Ok(new LocationScope(true, null, ApplicationDbContext.SeedPlay2DayCompanyId, null)));
+        Mock<IPartyDayService> parties = new();
+        parties.Setup(x => x.GetScreenAsync(It.IsAny<LocationScope?>(), It.IsAny<PartyDayKiosk?>(), It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>()))
+            .ReturnsAsync(Result<PartyDayScreen>.Fail("Not needed here."));
+        Mock<IWhatsOnService> whatsOn = new();
+        whatsOn.Setup(x => x.GetDashboardDayAsync(It.IsAny<LocationScope?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateOnly>())).ReturnsAsync(Result<WhatsOnDay>.Fail("Not needed here."));
+        whatsOn.Setup(x => x.GetKioskDayAsync(It.IsAny<WhatsOnScreen>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateOnly>())).ReturnsAsync(Result<WhatsOnDay>.Fail("Not needed here."));
+
+        await RenderAsync(access, null,
+            [(typeof(ICurrentLocationContext), admin.Object), (typeof(IPartyDayService), parties.Object), (typeof(IWhatsOnService), whatsOn.Object)],
+            new PartyDayWidget { LocationId = 1, ShowNames = true, GridW = 4, GridH = 2, KioskAudience = KioskWidgetAudience.Always },
+            new WhatsOnTodayWidget { LocationId = 1, ShowNames = true, GridW = 4, GridH = 2, KioskAudience = KioskWidgetAudience.Always });
+
+        Times asKiosk = staffSignInOnIt ? Times.Once() : Times.Never();
+        Times asAdmin = staffSignInOnIt ? Times.Never() : Times.Once();
+        parties.Verify(x => x.GetScreenAsync(null, It.Is<PartyDayKiosk?>(k => !k!.StaffMaySee), It.IsAny<int>(), 1, true, It.IsAny<bool>()), asKiosk);
+        parties.Verify(x => x.GetScreenAsync(It.IsNotNull<LocationScope>(), It.IsAny<PartyDayKiosk?>(), It.IsAny<int>(), 1, true, It.IsAny<bool>()), asAdmin);
+        whatsOn.Verify(x => x.GetKioskDayAsync(It.Is<WhatsOnScreen>(k => !k.StaffMaySee), It.IsAny<int>(), 1, It.IsAny<DateOnly>()), asKiosk);
+        whatsOn.Verify(x => x.GetDashboardDayAsync(It.IsNotNull<LocationScope>(), It.IsAny<int>(), 1, It.IsAny<DateOnly>()), asAdmin);
+
+
     }
 
     // What somebody ticked while signed in can be unticked there, by whoever is at the screen next.
@@ -70,7 +107,7 @@ public class KioskChosenWidgetsTests
         runs.Setup(x => x.CanTickOnKioskAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid>())).ReturnsAsync(Result<bool>.Ok(true));
 
         await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
-        await using HtmlRenderer renderer = new(new WithService(scope.ServiceProvider, runs.Object, typeof(IChecklistRunService)), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        await using HtmlRenderer renderer = new(new WithServices(scope.ServiceProvider, (typeof(IChecklistRunService), runs.Object)), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
         ChecklistCardWidget widget = new() { ChecklistCardChecklistId = Guid.NewGuid(), ChecklistCardAllowKioskTicking = true };
 
         string html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<CascadingValue<KioskViewContext>>(ParameterView.FromDictionary(new Dictionary<string, object?>
@@ -92,12 +129,14 @@ public class KioskChosenWidgetsTests
     private static TextAreaWidget Text(string content, KioskWidgetAudience audience, bool usable = false) =>
         new() { Content = content, GridW = 4, GridH = 2, KioskAudience = audience, UsableSignedOut = usable, EditableOnKiosk = true };
 
-    private static async Task<string> RenderAsync(KioskAccess? access, bool? preview, params DashboardWidget[] widgets)
+    private static Task<string> RenderAsync(KioskAccess? access, bool? preview, params DashboardWidget[] widgets) => RenderAsync(access, preview, [], widgets);
+
+    private static async Task<string> RenderAsync(KioskAccess? access, bool? preview, (Type, object)[] services, params DashboardWidget[] widgets)
     {
         await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
         ((IHostEnvironmentAuthenticationStateProvider)scope.ServiceProvider.GetRequiredService<AuthenticationStateProvider>())
             .SetAuthenticationState(Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()))));
-        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        await using HtmlRenderer renderer = new(new WithServices(scope.ServiceProvider, services), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
 
         RenderFragment grid = builder =>
         {
