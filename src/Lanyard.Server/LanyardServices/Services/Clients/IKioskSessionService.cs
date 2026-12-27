@@ -18,8 +18,10 @@ public interface IKioskSessionService
     // Raised after an Admin saves the kiosk's settings, for its open pages to read them again.
     event Action<Guid>? OnSettingsChanged;
 
-    // How sign-in is set up on the screen, or null when the screen doesn't ask for it.
-    Task<Result<KioskSignInScreen?>> GetScreenAsync(Guid clientId, int displayIndex);
+    // How sign-in is set up on the screen, or null when the screen doesn't ask for it. With the show
+    // the page is about to draw, also a screen with a Problem (so nothing is drawn) when that show
+    // belongs on a screen staff sign in on and this isn't it.
+    Task<Result<KioskSignInScreen?>> GetScreenAsync(Guid clientId, int displayIndex, Guid? showId = null, bool isTemporary = false);
 
     KioskPage OpenPage(Guid clientId, int displayIndex, string? viewerToken);
 

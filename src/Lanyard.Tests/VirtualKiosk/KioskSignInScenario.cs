@@ -117,8 +117,30 @@ public class KioskSignInScenario : VirtualKioskScenario
         await TypePinAsync(Pin);
         await SeeShowUnderTheBarAsync("Signed in on the new server");
 
-        await RestartAsync(kiosk, clientId);
+        kiosk = await RestartAsync(kiosk, clientId);
         await SeeSignInAsync("The kiosk app restarted: signed out");
+
+        // Its sign-in page can't open without the server, so there is nothing to cover itself.
+        Cable.Unplug();
+        await kiosk.KillAsync();
+        kiosk = StartKiosk();
+        await kiosk.Output.WaitForAsync("playing cached content", TimeSpan.FromSeconds(90));
+        await WaitUntilAsync("the saved cover", TimeSpan.FromSeconds(30), () =>
+        {
+            using DesktopScreenshot screen = Desktop.TakeScreenshot();
+
+            return Task.FromResult(screen.ShareOf(SKColors.White) > 0.8 && screen.ShareOf(Show) < NoneOfIt
+                && Desktop.InFrontOf(KioskProfile.ClientProcessName) is null);
+        });
+
+        using (DesktopScreenshot started = Desktop.TakeScreenshot())
+        {
+            KeepPicture(started, "Started while the network is down: says it can't reach Lanyard, with no desktop showing");
+        }
+
+        Cable.PlugIn();
+        await WaitUntilConnectedAsync(clientId);
+        await SeeSignInAsync("Network back: ready to sign in");
     });
 
     // Turns sign-in on for the kiosk's screen, as its settings page does, with somebody clocked in

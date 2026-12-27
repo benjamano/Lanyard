@@ -134,8 +134,29 @@ public class KioskSettingsServiceTests
 
         Assert.AreEqual(0, result.FieldErrors.Count + result.Problems.Count);
         _clients.Verify(x => x.SetClientSignInAsync(KioskId, true, 5,
-            It.Is<IReadOnlyList<KioskScreenSignIn>>(s => s.SequenceEqual(new KioskScreenSignIn[] { new(0, KioskSignInMode.HideEverything), new(1, KioskSignInMode.Off) }))), Times.Once);
+            It.Is<IReadOnlyList<KioskScreenSignIn>>(s => s.SequenceEqual(new KioskScreenSignIn[] { new(0, KioskSignInMode.HideEverything) }))), Times.Once);
         _sessions.Verify(x => x.SettingsChangedAsync(KioskId), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task Save_SignIn_KeepsWhatSomebodyElseChangedSinceThePageOpened()
+    {
+        int minutes = 2;
+        _clients.Setup(x => x.GetClientFromIdAsync(KioskId)).ReturnsAsync(() =>
+        {
+            Client now = _row();
+            now.SignInEnabled = true;
+            now.SignInIdleMinutes = minutes;
+            return Result<Client?>.Ok(now);
+        });
+
+        KioskSettingsView view = await LoadAsync();
+        minutes = 15;
+
+        await Service().SaveAsync(KioskId, view, view.Values, view.Values with { SignInScreens = view.Values.SignInScreens.With(1, KioskSignInMode.HideEverything) });
+
+        _clients.Verify(x => x.SetClientSignInAsync(KioskId, true, 15,
+            It.Is<IReadOnlyList<KioskScreenSignIn>>(s => s.SequenceEqual(new KioskScreenSignIn[] { new(1, KioskSignInMode.HideEverything) }))), Times.Once);
     }
 
     [TestMethod]

@@ -67,7 +67,8 @@ public record OfflineScreen(int Display, string Show, int Scenes, int ScenesLeft
 
 public record OfflineFile(string Name, double SizeMb);
 
-public record OfflineContent(bool On, int AfterSeconds, int CacheMb, List<OfflineScreen> Screens, List<OfflineFile> Files, double TotalMb);
+public record OfflineContent(bool On, int AfterSeconds, int CacheMb, List<OfflineScreen> Screens, List<OfflineFile> Files, double TotalMb,
+    [property: Description("Staff sign in on these, so they only say they can't reach Lanyard.")] List<int> SignInDisplays);
 
 // The Kiosks pages: Admin only, and only the Admin's own company's kiosks.
 [McpServerToolType]
@@ -270,7 +271,8 @@ public class KioskTools(
         return new OfflineContent(manifest.OfflineFallbackEnabled, manifest.OfflineAfterSeconds, manifest.CacheLimitMb,
             [.. manifest.Displays.Select(x => new OfflineScreen(x.DisplayIndex, x.ProgramName, x.Scenes.Count, x.SkippedStepCount))],
             [.. manifest.Media.Select(x => new OfflineFile(x.FileName, Mb(x.SizeBytes)))],
-            Mb(manifest.Media.Sum(x => x.SizeBytes)));
+            Mb(manifest.Media.Sum(x => x.SizeBytes)),
+            [.. manifest.SignInScreens.Select(x => x.DisplayIndex)]);
     }
 
     [McpServerTool(Name = "lanyard_kiosks_find_pairing", Title = "Look up a pairing code", Destructive = false, OpenWorld = false, UseStructuredContent = true)]

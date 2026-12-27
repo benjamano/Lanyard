@@ -2044,6 +2044,55 @@ namespace Lanyard.Tests.Services.Clients
             Assert.AreNotEqual("Staff sign in on that screen, so a show can't be played on it.", (await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid(), 1)).Error);
         }
 
+        // The kiosk has one screen, so a command for display 5 lands on the one staff sign in on.
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(5)]
+        public async Task PlayAndClose_OnAScreenStaffSignInOn_AreRefused_WhicheverNumberIsUsed(int display)
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+            Guid staffShow = Guid.NewGuid();
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                (await ctx.Clients.SingleAsync()).MostRecentConnectionId = "connection-1";
+                ctx.ClientAvailableScreens.Add(new() { Id = Guid.NewGuid(), ClientId = clientId, Name = "Screen 1", Index = 0, IsActive = true });
+                await ctx.SaveChangesAsync();
+            }
+
+            await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = staffShow, DisplayIndex = 0, Width = 1920, Height = 1080 });
+            await service.SetClientSignInAsync(clientId, true, 2, [new(0, KioskSignInMode.HideEverything)]);
+
+            StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid(), display)).Error, "Staff sign in on that screen");
+            StringAssert.Contains((await service.CloseTemporaryProjectionWindowOnClientAsync(clientId, display)).Error, "Staff sign in on that screen");
+            Assert.AreNotEqual("Staff sign in on that screen, so it stays open.", (await service.CloseTemporaryWindowBehindSignInAsync(clientId, display)).Error);
+
+            await service.SetClientSignInAsync(clientId, false, 2, []);
+            Assert.AreNotEqual("Staff sign in on that screen, so it stays open.", (await service.CloseTemporaryProjectionWindowOnClientAsync(clientId, display)).Error);
+        }
+
+        [TestMethod]
+        public async Task TriggerShow_ThatStaffSignInToSee_OnAnotherScreen_IsRefused()
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+            Guid staffShow = Guid.NewGuid();
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                (await ctx.Clients.SingleAsync()).MostRecentConnectionId = "connection-1";
+                await ctx.SaveChangesAsync();
+            }
+
+            await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = staffShow, DisplayIndex = 0, Width = 1920, Height = 1080 });
+            await service.SetClientSignInAsync(clientId, true, 2, [new(0, KioskSignInMode.HideEverything)]);
+
+            StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, staffShow, 1)).Error, "can't be played on another one");
+        }
+
         [TestMethod]
         [DataRow(true, KioskSignInMode.HideEverything, true)]
         [DataRow(true, KioskSignInMode.Off, false)]

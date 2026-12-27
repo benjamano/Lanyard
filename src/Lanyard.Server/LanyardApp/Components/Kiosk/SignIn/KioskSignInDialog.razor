@@ -124,10 +124,11 @@
         await FocusAsync();
     }
 
-    private void Back()
+    private async Task Back()
     {
         _person = null;
         Clear();
+        await FocusAsync();
     }
 
     private void Add(char digit)
@@ -175,6 +176,9 @@
             else
             {
                 _problem = result.Error ?? "Couldn't sign you in. Try again.";
+
+                // The Sign in button that was pressed is disabled now, which drops the keyboard with it.
+                await FocusAsync();
             }
         }
         finally

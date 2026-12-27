@@ -130,7 +130,21 @@ public class KioskOfflineManifestServiceTests
             await ctx.SaveChangesAsync();
         }
 
-        Assert.AreEqual(screens, (await GetService(options).BuildManifestAsync(seed.ClientId)).Data!.Displays.Count);
+        KioskOfflineManifestDTO manifest = (await GetService(options).BuildManifestAsync(seed.ClientId)).Data!;
+
+        Assert.AreEqual(screens, manifest.Displays.Count);
+        Assert.IsTrue(manifest.HasScreens, "a kiosk with only a sign-in screen still goes offline, for its music");
+
+        if (enabled)
+        {
+            KioskOfflineSceneDTO cover = manifest.SignInScreens.Single().Scenes.Single();
+            StringAssert.StartsWith(cover.Layers.Single().Text, "Can't reach Lanyard");
+            Assert.AreEqual(0, manifest.Media.Count + manifest.SignInScreens.Single().Steps.Count);
+        }
+        else
+        {
+            Assert.AreEqual(0, manifest.SignInScreens.Count);
+        }
     }
 
     [TestMethod]

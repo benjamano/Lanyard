@@ -228,7 +228,7 @@ public class KioskSettingsService(
         }
 
         await PartAsync("Sign-in", now with { SignIn = wanted.SignIn, SignInIdleMinutes = wanted.SignInIdleMinutes, SignInScreens = wanted.SignInScreens },
-            async () => ErrorOf(await _clients.SetClientSignInAsync(clientId, wanted.SignIn, wanted.SignInIdleMinutes, wanted.SignInScreens.Screens)));
+            async () => await SaveSignInAsync(clientId, saved, wanted));
 
         // What an open kiosk page shows of these, and whether somebody may stay signed in on it.
         if ((now.Name, now.LocationId, SignInOf(now)) != (saved.Name, saved.LocationId, SignInOf(saved)))
@@ -495,6 +495,22 @@ public class KioskSettingsService(
         }
 
         return ErrorOf(await _clients.UpdateClientAsync(client));
+    }
+
+    // Only what was changed here, so somebody else's change since the page opened isn't undone.
+    private async Task<string?> SaveSignInAsync(Guid clientId, KioskSettingsValues saved, KioskSettingsValues wanted)
+    {
+        Result<Client?> fresh = await _clients.GetClientFromIdAsync(clientId);
+
+        if (!fresh.IsSuccess || fresh.Data is not Client client)
+        {
+            return fresh.Error ?? "That kiosk doesn't exist any more.";
+        }
+
+        return ErrorOf(await _clients.SetClientSignInAsync(clientId,
+            Changed(saved.SignIn, wanted.SignIn, client.SignInEnabled),
+            Changed(saved.SignInIdleMinutes, wanted.SignInIdleMinutes, client.SignInIdleMinutes),
+            [.. wanted.SignInScreens.Screens.Where(x => x.Mode != saved.SignInScreens.ModeOf(x.DisplayIndex))]));
     }
 
     private async Task<string?> SaveOfflineAsync(Guid clientId, KioskSettingsValues saved, KioskSettingsValues wanted)

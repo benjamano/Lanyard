@@ -175,7 +175,7 @@ public class KioskConnectivityMonitor(
     {
         KioskOfflineManifestDTO? manifest = _offlineCache.Manifest;
 
-        return manifest is { OfflineFallbackEnabled: true } && manifest.Displays.Count > 0;
+        return manifest is { OfflineFallbackEnabled: true, HasScreens: true };
     }
 
     private async Task GoOfflineAsync()

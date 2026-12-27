@@ -83,13 +83,22 @@ public class KioskSessionService : IKioskSessionService
 
     private sealed record Refused(string Message, KioskSignInEndReason Reason);
 
-    public async Task<Result<KioskSignInScreen?>> GetScreenAsync(Guid clientId, int displayIndex)
+    public async Task<Result<KioskSignInScreen?>> GetScreenAsync(Guid clientId, int displayIndex, Guid? showId = null, bool isTemporary = false)
     {
         try
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            return Result<KioskSignInScreen?>.Ok(await LoadScreenAsync(ctx, new KioskScreenKey(clientId, displayIndex), CancellationToken.None));
+            KioskScreenKey key = new(clientId, displayIndex);
+            KioskSignInScreen? screen = await LoadScreenAsync(ctx, key, CancellationToken.None);
+
+            if (screen is null && showId is Guid show && await KioskSignInRows.OnlyBehindSignInAsync(ctx, clientId, displayIndex, show, isTemporary))
+            {
+                screen = new KioskSignInScreen(key, "Kiosk", null, 0, null, KioskSignInMode.HideEverything, false, false, KioskSignInScreen.IdleChoices[0], false,
+                    "This show isn't set up on this screen.");
+            }
+
+            return Result<KioskSignInScreen?>.Ok(screen);
         }
         catch (Exception ex)
         {

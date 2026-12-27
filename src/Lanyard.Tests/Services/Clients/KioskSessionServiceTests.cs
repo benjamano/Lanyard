@@ -1,3 +1,4 @@
+using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
@@ -408,6 +409,54 @@ public class KioskSessionServiceTests
 
         await f.ChangeAsync(async ctx => (await ctx.Clients.SingleAsync()).SignInEnabled = false);
         Assert.IsNull((await f.Sessions.GetScreenAsync(f.KioskId, 0)).Data);
+    }
+
+    // Somebody who copied the kiosk's address can change any part of it.
+    [TestMethod]
+    public async Task GetScreen_ForAShowStaffSignInToSee_HidesItWhereverElseItIsAskedFor()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        Guid show;
+
+        await using (ApplicationDbContext ctx = new(f.Options))
+        {
+            List<ClientProjectionSettings> rows = await ctx.ClientProjectionSettings.OrderBy(x => x.DisplayIndex).ToListAsync();
+            show = rows[0].ProjectionProgramId;
+            rows[1].SignInMode = KioskSignInMode.Off;
+            await ctx.SaveChangesAsync();
+        }
+
+        async Task<string?> ProblemAsync(Guid kiosk, int display, bool temporary = false, Guid? of = null) =>
+            (await f.Sessions.GetScreenAsync(kiosk, display, of ?? show, temporary)).Data?.Problem;
+        const string Hidden = "This show isn't set up on this screen.";
+
+        Assert.AreEqual(Hidden, await ProblemAsync(f.KioskId, 7));
+        Assert.AreEqual(Hidden, await ProblemAsync(f.KioskId, 7, temporary: true));
+        Assert.AreEqual(Hidden, await ProblemAsync(Guid.NewGuid(), 0), "another kiosk's id");
+        Assert.IsNull((await f.Sessions.GetScreenAsync(f.KioskId, 1, show)).Data, "set up there without sign-in");
+        Assert.IsNull((await f.Sessions.GetScreenAsync(f.KioskId, 7, Guid.NewGuid())).Data, "another show");
+
+        // Removed from the screens, in a page or a copied address that is still open.
+        await using (ApplicationDbContext ctx = new(f.Options))
+        {
+            foreach (ClientProjectionSettings row in await ctx.ClientProjectionSettings.ToListAsync())
+            {
+                row.IsActive = false;
+            }
+
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.AreEqual(Hidden, await ProblemAsync(f.KioskId, 0));
+        Assert.IsNull((await f.Sessions.GetScreenAsync(f.KioskId, 1, show, isTemporary: true)).Data, "played there on purpose");
+
+        await using (ApplicationDbContext ctx = new(f.Options))
+        {
+            (await ctx.Clients.SingleAsync(x => x.Id == f.KioskId)).SignInEnabled = false;
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.IsNull((await f.Sessions.GetScreenAsync(f.KioskId, 0, show)).Data, "sign-in is off");
     }
 
     [TestMethod]

@@ -1008,15 +1008,18 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             {
                 await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-                bool asksForSignIn = await ctx.ClientProjectionSettings
-                    .AsNoTracking()
-                    .TagWith("Whether staff sign in on the screen a show is about to be played on")
-                    .TagWithCallSite()
-                    .AnyAsync(x => x.ClientId == clientId && x.DisplayIndex == (displayIndex ?? 0) && x.IsActive && x.SignInMode != KioskSignInMode.Off);
-
-                if (asksForSignIn)
+                if (await KioskSignInRows.OnScreenAsync(ctx, clientId, displayIndex ?? 0))
                 {
                     return Result<bool>.Fail("Staff sign in on that screen, so a show can't be played on it.");
+                }
+            }
+
+            await using (ApplicationDbContext ctx = await _factory.CreateDbContextAsync())
+            {
+                // The page would only say the show isn't set up there.
+                if (await KioskSignInRows.OnlyBehindSignInAsync(ctx, clientId, displayIndex ?? 0, projectionProgramId, isTemporary: true))
+                {
+                    return Result<bool>.Fail("That show is on a screen staff sign in on, so it can't be played on another one.");
                 }
             }
 
@@ -1036,7 +1039,13 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
     /// closing the window is what makes the client report ProjectionProgramCompleted, which
     /// restores that client's ambient projection settings.
     /// </summary>
-    public async Task<Result<bool>> CloseTemporaryProjectionWindowOnClientAsync(Guid clientId, int displayIndex)
+    public Task<Result<bool>> CloseTemporaryProjectionWindowOnClientAsync(Guid clientId, int displayIndex) =>
+        CloseWindowAsync(clientId, displayIndex, behindSignIn: false);
+
+    public Task<Result<bool>> CloseTemporaryWindowBehindSignInAsync(Guid clientId, int displayIndex) =>
+        CloseWindowAsync(clientId, displayIndex, behindSignIn: true);
+
+    private async Task<Result<bool>> CloseWindowAsync(Guid clientId, int displayIndex, bool behindSignIn)
     {
         try
         {
@@ -1052,6 +1061,18 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             if (string.IsNullOrEmpty(connectionId))
             {
                 return Result<bool>.Fail("Client has no active connection.");
+            }
+
+            // The kiosk closes whatever is open there. On a screen staff sign in on that is the sign-in
+            // page itself, which would sign its person out and leave the Windows desktop.
+            if (getResult.Data.SignInEnabled && !behindSignIn)
+            {
+                await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+                if (await KioskSignInRows.OnScreenAsync(ctx, clientId, displayIndex))
+                {
+                    return Result<bool>.Fail("Staff sign in on that screen, so it stays open.");
+                }
             }
 
             _logger.LogInformation("Telling client {ClientId} to close its temporary projection window on display {DisplayIndex}", clientId, displayIndex);

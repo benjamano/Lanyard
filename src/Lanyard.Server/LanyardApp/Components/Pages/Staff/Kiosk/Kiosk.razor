@@ -15,7 +15,11 @@
 
 <PageTitle>Kiosk</PageTitle>
 
-@if (errorMessage == null && (projectionProgram == null || clientProjectionSettings == null))
+@if (_signInUnknown)
+{
+    @* Nothing at all: whether what was here may be seen isn't known. *@
+}
+else if (errorMessage == null && (projectionProgram == null || clientProjectionSettings == null))
 {
     <FluentCard Height="auto">
         <FluentStack Orientation="@Orientation.Vertical"
@@ -161,17 +165,11 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
         // The program and the client's settings are independent reads; overlap them.
         Task<Result<ProjectionProgram>> programTask = _projectionProgramService.GetProjectionProgramAsync(projectionProgramGuid);
         Task<Result<IEnumerable<ClientProjectionSettings>>> settingsTask = _clientService.GetClientProjectionSettingsAsync(clientGuid);
-        Task<Result<KioskSignInScreen?>> signInTask = _kioskSessions.GetScreenAsync(clientGuid, ResolvedDisplayIndex);
+        Task<Result<KioskSignInScreen?>> signInTask = _kioskSessions.GetScreenAsync(clientGuid, ResolvedDisplayIndex, projectionProgramGuid, Temporary == true);
         await Task.WhenAll(programTask, settingsTask, signInTask);
 
-        // Not knowing whether the screen should be hidden, it's hidden.
-        if (!signInTask.Result.IsSuccess)
-        {
-            errorMessage = signInTask.Result.Error;
-
-            return;
-        }
-
+        // Not knowing whether the screen should be hidden, it's hidden until a later read says.
+        _signInUnknown = !signInTask.Result.IsSuccess;
         _signIn = signInTask.Result.Data;
 
         Result<ProjectionProgram> getResult = programTask.Result;
@@ -217,6 +215,7 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
         if (firstRender)
         {
             _kioskSessions.OnSettingsChanged += HandleSettingsChanged;
+            _ = KeepSignInCurrentAsync();
         }
 
         if (_signIn is not null && Temporary == true && !_closing)
@@ -224,7 +223,7 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
             // Sign-in was switched on while this was opening. Nobody can see it, so it would never
             // finish and give the screen back.
             _closing = true;
-            await _clientService.CloseTemporaryProjectionWindowOnClientAsync(clientGuid, ResolvedDisplayIndex);
+            await _clientService.CloseTemporaryWindowBehindSignInAsync(clientGuid, ResolvedDisplayIndex);
         }
 
         await StartShowAsync();
@@ -250,20 +249,65 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
     {
         if (changed == clientGuid && errorMessage is null)
         {
-            _ = InvokeAsync(async () =>
-            {
-                Result<KioskSignInScreen?> signIn = await _kioskSessions.GetScreenAsync(clientGuid, ResolvedDisplayIndex);
-
-                if (signIn.IsSuccess)
-                {
-                    _signIn = signIn.Data;
-                    StateHasChanged();
-                }
-            });
+            _ = InvokeAsync(ReadSignInAsync);
         }
     }
 
-    public void Dispose() => _kioskSessions.OnSettingsChanged -= HandleSettingsChanged;
+    // Set when it couldn't be read whether staff sign in here, on a screen that had no sign-in until then.
+    // One that had it already is safe as it is: its sign-in is checked again before anything is shown.
+    private bool _signInUnknown;
+
+    private int _signInReads;
+
+    private readonly CancellationTokenSource _disposed = new();
+
+    private async Task ReadSignInAsync()
+    {
+        int read = ++_signInReads;
+        Result<KioskSignInScreen?> signIn = await _kioskSessions.GetScreenAsync(clientGuid, ResolvedDisplayIndex, projectionProgram?.Id, Temporary == true);
+
+        // A later read has the newer answer.
+        if (read != _signInReads || _disposed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        KioskSignInScreen? now = signIn.IsSuccess ? signIn.Data : _signIn;
+        bool unknown = !signIn.IsSuccess && _signIn is null;
+
+        if (now != _signIn || unknown != _signInUnknown)
+        {
+            _signIn = now;
+            _signInUnknown = unknown;
+            StateHasChanged();
+        }
+    }
+
+    // A sign-in screen's kiosk can be renamed, moved, closed or paired again from elsewhere.
+    private async Task KeepSignInCurrentAsync()
+    {
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(5));
+
+        try
+        {
+            for (int tick = 1; await timer.WaitForNextTickAsync(_disposed.Token); tick++)
+            {
+                if (errorMessage is null && (_signInUnknown || (_signIn is not null && tick % 6 == 0)))
+                {
+                    await InvokeAsync(ReadSignInAsync);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    public void Dispose()
+    {
+        _kioskSessions.OnSettingsChanged -= HandleSettingsChanged;
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
 
     private void HandleSceneChanged(ProjectionRunState? run)
     {

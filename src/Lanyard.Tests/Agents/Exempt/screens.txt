@@ -4,6 +4,7 @@ IPartyDayService.GetScreenAsync | draws the signed-out Party day screen; lanyard
 IKioskPlaceService.IsAtAsync | decides whether a kiosk screen may show names and allergies
 IClientReleaseCatalogService.GetFeedForVersionAsync | the update feed the kiosk app downloads from
 IClientReleaseCatalogService.GetReleasesAsync | given by lanyard_kiosks_get (versions to pin) and lanyard_releases_list
+IClientService.CloseTemporaryWindowBehindSignInAsync | a temporary show closing itself
 IClientService.ConvertIntoClientProjectionSettingsDTO | shapes screen settings for the kiosk app
 IClientService.CreateClientAsync | kiosks are made by pairing: lanyard_kiosks_pair
 IClientService.GetAllActiveVideoDeviceNamesAsync | given with the kiosk names by lanyard_shows_cameras
