@@ -242,6 +242,69 @@ public class PartyRoomRulesTests
     }
 
     [TestMethod]
+    public void Plan_OnTheDay_APartyMovedOrReinstatedGivesWayToTheOneInTheRoom()
+    {
+        PartyBooking there = Auto(Play, "15:00", "17:00", One);
+        PartyBooking reinstated = Auto(Play, "15:00", "17:00", One);
+
+        Dictionary<Guid, string?> plan = Plan([there, reinstated], moved: [reinstated], now: At("09:30"));
+
+        Assert.AreEqual(One, RoomOf(there, plan));
+        Assert.IsNull(RoomOf(reinstated, plan));
+    }
+
+    [TestMethod]
+    public void Plan_OnTheDay_APartyMovedKeepsItsRoomWhileItsFree()
+    {
+        PartyBooking laser = Auto(Laser, "15:00", "17:00", One);
+
+        Assert.AreEqual(One, RoomOf(laser, Plan([laser], moved: [laser], now: At("09:30"))));
+    }
+
+    [TestMethod]
+    public void Plan_OnTheDay_APartyChangedToAWholeVenueHireTakesEveryRoom()
+    {
+        PartyBooking hire = Auto("", "15:00", "17:00", Two);
+        hire.HireKind = PrivateHireKind.LaserTagAndPlay;
+        PartyBooking play = Party(Play, "15:00", "17:00");
+
+        Dictionary<Guid, string?> plan = Plan([hire, play], now: At("09:30"));
+
+        Assert.IsNull(RoomOf(hire, plan));
+        Assert.IsNull(plan[play.Id]);
+        Assert.IsNull(Plan([hire, play], now: At("15:00").AddMinutes(-1))[play.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_AWholeVenueHireThatHasStartedStillTakesEveryRoom()
+    {
+        PartyBooking hire = Auto("", "09:00", "17:00", Two);
+        hire.HireKind = PrivateHireKind.LaserTagAndPlay;
+        PartyBooking play = Party(Play, "15:00", "17:00");
+
+        Assert.IsNull(Plan([hire, play], now: At("09:30"))[play.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_LeavesARoomThatHasBeenRemoved()
+    {
+        PartyBooking play = Auto(Play, "15:00", "17:00", Three);
+
+        Assert.AreEqual(One, Plan([play])[play.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_APartyRunningLateNeedsTheRoomUntilItsNewFinish()
+    {
+        PartyBooking late = Party(Play, "12:00", "14:00");
+        late.DelayMinutes = 90;
+        late.DelayStartUtc = late.StartUtc;
+        PartyBooking next = Party(Play, "15:00", "17:00", One, PartyRoomSource.Person);
+
+        Assert.IsNull(Plan([late, next], now: At("10:00"))[late.Id]);
+    }
+
+    [TestMethod]
     public void Plan_ForNewBookingsOnly_LeavesOlderPartiesAlone()
     {
         PartyBooking older = Party(Laser, "10:30", "12:30", bookedDay: 3);

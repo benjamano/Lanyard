@@ -1,8 +1,10 @@
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace Lanyard.Application.Services.Parties;
@@ -12,49 +14,119 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
     private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<PartyRoomAssigner> _logger = logger;
 
-    public async Task ApplyAsync(ApplicationDbContext ctx, int locationId, IReadOnlyCollection<DateOnly> days, CancellationToken cancellationToken = default)
+    // Any number of our own: it keeps these locks apart from any others in the database.
+    private const int RoomsLock = 7401;
+
+    public async Task SaveAsync(ApplicationDbContext ctx, IReadOnlyCollection<PartyRoomDays> changed, CancellationToken cancellationToken = default)
     {
-        if (days.Count == 0)
+        List<(PartyRoomDays Changed, PartyRoomRule Rule)> ruled = await LoadRulesAsync(ctx, changed, cancellationToken);
+
+        if (ruled.Count == 0)
         {
+            await ctx.SaveChangesAsync(cancellationToken);
             return;
         }
 
+        IDbContextTransaction? transaction = await ShowDb.BeginTransactionIfSupportedAsync(ctx, cancellationToken);
+
         try
         {
-            if (await LoadRuleAsync(ctx, locationId, cancellationToken) is not PartyRoomRule rule)
+            try
             {
-                return;
-            }
-
-            List<PartyBooking> bookings = await LoadBookingsAsync(ctx, locationId, days, cancellationToken);
-            HashSet<Guid> moved = [.. bookings.Where(x => HasMoved(ctx.Entry(x))).Select(x => x.Id)];
-            Dictionary<Guid, string?> plan = PartyRoomRules.Plan(rule, bookings, days.ToHashSet(), moved, _timeProvider.GetUtcNow().UtcDateTime);
-            int changed = 0;
-
-            foreach (PartyBooking booking in bookings)
-            {
-                if (!plan.TryGetValue(booking.Id, out string? room) || (PartyRooms.Normalise(booking.Room) is string now ? room is not null && PartyRooms.Matches(now, room) : room is null))
+                if (transaction is not null)
                 {
-                    continue;
+                    // In order, so two saves that both need two locations can't wait on each other. Held until the commit.
+                    foreach (int locationId in ruled.Select(x => x.Changed.LocationId).Distinct().Order())
+                    {
+                        await ctx.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({RoomsLock}, {locationId})", cancellationToken);
+                    }
                 }
 
-                // UpdateDate stays as it is: it says when someone last changed the booking, and a form
-                // that's open on it would otherwise look out of date.
-                booking.Room = room;
-                booking.RoomSource = room is null ? PartyRoomSource.NotChosen : PartyRoomSource.Automatic;
-                changed++;
+                foreach ((PartyRoomDays days, PartyRoomRule rule) in ruled)
+                {
+                    await SetRoomsAsync(ctx, days, rule, cancellationToken);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Couldn't set party rooms automatically at location {LocationId}", ruled[0].Changed.LocationId);
+
+                // Postgres refuses everything else in a transaction that has had an error.
+                if (transaction is not null)
+                {
+                    await transaction.DisposeAsync();
+                    transaction = null;
+                }
             }
 
-            if (changed > 0)
+            await ctx.SaveChangesAsync(cancellationToken);
+
+            if (transaction is not null)
             {
-                _logger.LogInformation("Set {Count} party room(s) automatically at location {LocationId}", changed, locationId);
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
+    }
+
+    private async Task<List<(PartyRoomDays Changed, PartyRoomRule Rule)>> LoadRulesAsync(ApplicationDbContext ctx, IReadOnlyCollection<PartyRoomDays> changed, CancellationToken cancellationToken)
+    {
+        List<(PartyRoomDays Changed, PartyRoomRule Rule)> ruled = [];
+
+        try
+        {
+            foreach (PartyRoomDays days in changed.Where(x => x.Days.Count > 0))
+            {
+                if (await LoadRuleAsync(ctx, days.LocationId, cancellationToken) is PartyRoomRule rule)
+                {
+                    ruled.Add((days, rule));
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Couldn't set party rooms automatically at location {LocationId}", locationId);
+            _logger.LogError(ex, "Couldn't load the automatic party rooms setting");
+        }
+
+        return ruled;
+    }
+
+    private async Task SetRoomsAsync(ApplicationDbContext ctx, PartyRoomDays changed, PartyRoomRule rule, CancellationToken cancellationToken)
+    {
+        List<PartyBooking> bookings = await LoadBookingsAsync(ctx, changed.LocationId, changed.Days, cancellationToken);
+        HashSet<Guid> moved = [.. bookings.Where(x => HasMoved(ctx.Entry(x))).Select(x => x.Id)];
+        Dictionary<Guid, string?> plan = PartyRoomRules.Plan(rule, bookings, changed.Days.ToHashSet(), moved, _timeProvider.GetUtcNow().UtcDateTime);
+        int count = 0;
+
+        foreach (PartyBooking booking in bookings)
+        {
+            if (!plan.TryGetValue(booking.Id, out string? room) || IsSame(PartyRooms.Normalise(booking.Room), room))
+            {
+                continue;
+            }
+
+            // UpdateDate stays as it is: it says when someone last changed the booking, and a form
+            // that's open on it would otherwise look out of date. A party that loses its room is still
+            // marked automatic, so it gets the next one that's free.
+            booking.Room = room;
+            booking.RoomSource = PartyRoomSource.Automatic;
+            count++;
+        }
+
+        if (count > 0)
+        {
+            _logger.LogInformation("Set {Count} party room(s) automatically at location {LocationId}", count, changed.LocationId);
         }
     }
+
+    private static bool IsSame(string? now, string? planned) =>
+        now is null || planned is null ? now == planned : PartyRooms.Matches(now, planned);
 
     // Null while it's switched off, has nothing to go by, or its room has been removed.
     private static async Task<PartyRoomRule?> LoadRuleAsync(ApplicationDbContext ctx, int locationId, CancellationToken cancellationToken)
@@ -90,14 +162,58 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         DateTime fromUtc = RotaTime.StartOfDayUtc(days.Min().AddDays(-1));
         DateTime toUtc = RotaTime.StartOfDayUtc(days.Max().AddDays(2));
 
-        await ctx.PartyBookings
-            .TagWith("Parties around the days whose rooms are being set, tracked so their room can change")
+        List<Guid> loaded = [.. ctx.PartyBookings.Local.Select(x => x.Id)];
+
+        List<PartyBooking> latest = await ctx.PartyBookings
+            .AsNoTracking()
+            .TagWith("Parties around the days whose rooms are being set, as they are now that no other save can set them")
             .TagWithCallSite()
-            .Where(x => x.LocationId == locationId && x.StartUtc >= fromUtc && x.StartUtc < toUtc)
-            .LoadAsync(cancellationToken);
+            .Where(x => (x.LocationId == locationId && x.StartUtc >= fromUtc && x.StartUtc < toUtc) || loaded.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+
+        Dictionary<Guid, PartyBooking> tracked = ctx.PartyBookings.Local.ToDictionary(x => x.Id);
+
+        foreach (PartyBooking booking in latest)
+        {
+            if (tracked.TryGetValue(booking.Id, out PartyBooking? known))
+            {
+                CatchUp(ctx.Entry(known), ctx.Entry(booking));
+            }
+            else
+            {
+                ctx.Attach(booking);
+            }
+        }
 
         // Local holds what hasn't been saved yet as well: new parties, and ones moved to these days.
         return [.. ctx.PartyBookings.Local.Where(x => x.LocationId == locationId && x.StartUtc >= fromUtc && x.StartUtc < toUtc)];
+    }
+
+    // The caller loaded its parties before it was this save's turn, so someone may have changed them since.
+    // What the caller is changing stays; the rest is brought up to date.
+    private static void CatchUp(EntityEntry<PartyBooking> known, EntityEntry<PartyBooking> latest)
+    {
+        PropertyEntry room = known.Property(x => x.Room);
+        PropertyEntry source = known.Property(x => x.RoomSource);
+
+        // The two go together, and a party that's changing location doesn't take on a room from the old one.
+        bool keepRoom = room.IsModified || source.IsModified || known.Property(x => x.LocationId).IsModified;
+
+        foreach (PropertyEntry property in known.Properties.Where(x => !x.IsModified && !x.Metadata.IsPrimaryKey()))
+        {
+            if (keepRoom && (property.Metadata == room.Metadata || property.Metadata == source.Metadata))
+            {
+                continue;
+            }
+
+            property.OriginalValue = property.CurrentValue = latest.Property(property.Metadata).CurrentValue;
+            property.IsModified = false;
+        }
+
+        if (keepRoom)
+        {
+            room.IsModified = source.IsModified = true;
+        }
     }
 
     // New, put at another time or location, or reinstated.

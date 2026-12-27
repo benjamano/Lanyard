@@ -158,7 +158,30 @@ public class PartyRoomAssignerTests
 
         await Bookings(options).SetCancelledAsync(SchedulingTestHelpers.AdminScope, first.Id, false, ActingUser);
         await ExpectAsync(options, second.Id, One, PartyRoomSource.Automatic);
-        await ExpectAsync(options, first.Id, null, PartyRoomSource.NotChosen);
+        await ExpectAsync(options, first.Id, null, PartyRoomSource.Automatic);
+    }
+
+    // Switched on for new bookings only, after both were placed. Losing a room mustn't make one look old.
+    [TestMethod]
+    public async Task APartyThatLosesItsRoom_GetsTheNextFreeOne()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking first = await SaveAsync(options, NewParty(location, "Play", 10));
+        PartyBooking second = await SaveAsync(options, NewParty(location, "Play", 14));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            (await ctx.PartyLocationSettings.SingleAsync()).AutoRoomSinceUtc = DateTime.UtcNow.AddDays(1);
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyBooking moved = await ReadAsync(options, second.Id);
+        (moved.StartUtc, moved.EndUtc) = (first.StartUtc, first.EndUtc);
+        await SaveAsync(options, moved);
+        await ExpectAsync(options, second.Id, null, PartyRoomSource.Automatic);
+
+        await Bookings(options).SetCancelledAsync(SchedulingTestHelpers.AdminScope, first.Id, true, ActingUser);
+        await ExpectAsync(options, second.Id, One, PartyRoomSource.Automatic);
     }
 
     [TestMethod]
@@ -209,7 +232,7 @@ public class PartyRoomAssignerTests
         PartyBooking moved = await ReadAsync(options, laser.Id);
         moved.LocationId = plain.Id;
         await SaveAsync(options, moved);
-        await ExpectAsync(options, laser.Id, null, PartyRoomSource.NotChosen);
+        await ExpectAsync(options, laser.Id, null, PartyRoomSource.Automatic);
 
         // The form blanks the room when the location changes, which isn't someone choosing no room.
         PartyBooking back = await ReadAsync(options, laser.Id);

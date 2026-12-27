@@ -216,8 +216,7 @@ public class PartyBookingService(
                 saved = existing;
             }
 
-            await AssignRoomsAsync(ctx, saved.LocationId, saved.StartUtc, previousLocationId, previousStartUtc);
-            await ctx.SaveChangesAsync();
+            await SaveWithRoomsAsync(ctx, saved.LocationId, saved.StartUtc, previousLocationId, previousStartUtc);
 
             _partySchedule?.Invalidate(saved.LocationId);
 
@@ -413,12 +412,7 @@ public class PartyBookingService(
             booking.UpdateDate = DateTime.UtcNow;
             booking.UpdateByUserId = actingUserId;
 
-            if (affectsRooms)
-            {
-                await AssignRoomsAsync(ctx, booking.LocationId, booking.StartUtc);
-            }
-
-            await ctx.SaveChangesAsync();
+            await (affectsRooms ? SaveWithRoomsAsync(ctx, booking.LocationId, booking.StartUtc) : ctx.SaveChangesAsync());
 
             _partySchedule?.Invalidate(booking.LocationId);
 
@@ -457,33 +451,24 @@ public class PartyBookingService(
         await _staffingWatch.CheckDaysAsync(locationId, [day], actingUserId);
     }
 
-    // The rooms on the party's day, and on the day and at the location it was moved from.
-    private async Task AssignRoomsAsync(ApplicationDbContext ctx, int locationId, DateTime startUtc, int? previousLocationId = null, DateTime? previousStartUtc = null)
+    // Sets the rooms on the party's day, and on the day and at the location it was moved from.
+    private Task SaveWithRoomsAsync(ApplicationDbContext ctx, int locationId, DateTime startUtc, int? previousLocationId = null, DateTime? previousStartUtc = null)
     {
-        if (_roomAssigner is null)
-        {
-            return;
-        }
+        HashSet<(int LocationId, DateOnly Day)> changed =
+        [
+            (previousLocationId ?? locationId, RotaTime.LocalDate(previousStartUtc ?? startUtc)),
+            (locationId, RotaTime.LocalDate(startUtc))
+        ];
 
-        DateOnly day = RotaTime.LocalDate(startUtc);
-        DateOnly oldDay = RotaTime.LocalDate(previousStartUtc ?? startUtc);
-
-        if (previousLocationId is int oldLocation && oldLocation != locationId)
-        {
-            await _roomAssigner.ApplyAsync(ctx, oldLocation, [oldDay]);
-            oldDay = day;
-        }
-
-        foreach (DateOnly each in new HashSet<DateOnly> { oldDay, day })
-        {
-            await _roomAssigner.ApplyAsync(ctx, locationId, [each]);
-        }
+        return _roomAssigner?.SaveAsync(ctx, [.. changed.Select(x => new PartyRoomDays(x.LocationId, [x.Day]))]) ?? ctx.SaveChangesAsync();
     }
 
     // A form that's been open a while shows the room the party had then. Its room only counts if someone
     // chose it there, or a room set automatically since would be lost.
     private static void SetRoom(PartyBooking from, PartyBooking to, bool movedLocation)
     {
+        PartyRoomSource source = to.RoomSource == PartyRoomSource.Automatic ? PartyRoomSource.Automatic : PartyRoomSource.NotChosen;
+
         if (from.RoomSource == PartyRoomSource.Person || (from.RoomSource == PartyRoomSource.NotChosen && from.Room is not null))
         {
             (to.Room, to.RoomSource) = (from.Room, PartyRoomSource.Person);
@@ -493,7 +478,7 @@ public class PartyBookingService(
         // the blank that moving it leaves count as choosing no room.
         if (movedLocation && (to.RoomSource == PartyRoomSource.Automatic || to.Room is null))
         {
-            (to.Room, to.RoomSource) = (null, PartyRoomSource.NotChosen);
+            (to.Room, to.RoomSource) = (null, source);
         }
     }
 

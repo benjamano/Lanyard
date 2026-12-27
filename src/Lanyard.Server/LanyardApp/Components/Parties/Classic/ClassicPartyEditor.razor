@@ -587,10 +587,9 @@
 
         DateOnly day = DateOnly.FromDateTime(picked);
 
-        if (PartyRooms.Normalise(booking.Room) != PartyRooms.Normalise(existing?.Room))
-        {
-            booking.RoomSource = PartyRoomSource.Person;
-        }
+        booking.RoomSource = PartyRooms.Normalise(booking.Room) == PartyRooms.Normalise(existing?.Room)
+            ? existing?.RoomSource ?? PartyRoomSource.NotChosen
+            : PartyRoomSource.Person;
 
         booking.LocationId = location;
         booking.StartUtc = RotaTime.ToUtc(day, startTime);

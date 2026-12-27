@@ -507,12 +507,7 @@ public sealed class BookingImportService : IBookingImportService
         touchedDays.UnionWith(cancelled.Select(x => RotaTime.LocalDate(x.StartUtc)));
 
         // Once everything the run changed is in place, so it sees new, moved and cancelled parties together.
-        if (_roomAssigner is not null)
-        {
-            await _roomAssigner.ApplyAsync(ctx, locationId, touchedDays, ct);
-        }
-
-        await ctx.SaveChangesAsync(ct);
+        await (_roomAssigner?.SaveAsync(ctx, [new PartyRoomDays(locationId, touchedDays)], ct) ?? ctx.SaveChangesAsync(ct));
 
         return touchedDays;
     }

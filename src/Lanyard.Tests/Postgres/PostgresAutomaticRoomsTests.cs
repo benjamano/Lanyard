@@ -3,6 +3,7 @@ using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -64,18 +65,31 @@ public class PostgresAutomaticRoomsTests
         Assert.AreEqual(PartyRoomSource.NotChosen, sources[none.Id]);
     }
 
+    private static PartyRoomAssigner Assigner() => new(TimeProvider.System, NullLogger<PartyRoomAssigner>.Instance);
+
+    private static async Task<Location> SwitchOnAsync(ApplicationDbContext ctx)
+    {
+        Location location = await SeedAsync(ctx);
+        PartyRoom two = new() { Id = Guid.NewGuid(), LocationId = location.Id, Name = "Party Room 2", SortOrder = 1, CreateDate = DateTime.UtcNow };
+        ctx.PartyRooms.AddRange(new PartyRoom { Id = Guid.NewGuid(), LocationId = location.Id, Name = "Party Room 1", CreateDate = DateTime.UtcNow }, two);
+        ctx.PartyLocationSettings.Add(new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = location.Id, AutoRoomEnabled = true, AutoRoomWords = "laser", AutoRoomId = two.Id, UpdateDate = DateTime.UtcNow });
+        await ctx.SaveChangesAsync();
+
+        return location;
+    }
+
+    private static Task SaveAsync(ApplicationDbContext ctx, PartyBooking party) =>
+        Assigner().SaveAsync(ctx, [new PartyRoomDays(party.LocationId, [RotaTime.LocalDate(party.StartUtc)])]);
+
     [TestMethod]
-    public async Task Assigner_SeesSavedAndUnsavedPartiesTogether()
+    public async Task Save_SeesSavedAndUnsavedPartiesTogether()
     {
         await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
         PartyBooking saved, added;
 
         await using (ApplicationDbContext ctx = db.CreateContext())
         {
-            Location location = await SeedAsync(ctx);
-            PartyRoom two = new() { Id = Guid.NewGuid(), LocationId = location.Id, Name = "Party Room 2", SortOrder = 1, CreateDate = DateTime.UtcNow };
-            ctx.PartyRooms.AddRange(new PartyRoom { Id = Guid.NewGuid(), LocationId = location.Id, Name = "Party Room 1", CreateDate = DateTime.UtcNow }, two);
-            ctx.PartyLocationSettings.Add(new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = location.Id, AutoRoomEnabled = true, AutoRoomWords = "laser", AutoRoomId = two.Id, UpdateDate = DateTime.UtcNow });
+            Location location = await SwitchOnAsync(ctx);
             saved = Party(location, "Laser + Play");
             added = Party(location, "Laser + Play");
             ctx.PartyBookings.Add(saved);
@@ -85,13 +99,86 @@ public class PostgresAutomaticRoomsTests
         await using (ApplicationDbContext ctx = db.CreateContext())
         {
             ctx.PartyBookings.Add(added);
-            await new PartyRoomAssigner(TimeProvider.System, NullLogger<PartyRoomAssigner>.Instance)
-                .ApplyAsync(ctx, saved.LocationId, [RotaTime.LocalDate(saved.StartUtc)]);
-            await ctx.SaveChangesAsync();
+            await SaveAsync(ctx, added);
         }
 
         await using ApplicationDbContext after = db.CreateContext();
         Assert.AreEqual("Party Room 2", (await after.PartyBookings.SingleAsync(x => x.Id == saved.Id)).Room);
         Assert.AreEqual("Party Room 1", (await after.PartyBookings.SingleAsync(x => x.Id == added.Id)).Room);
+    }
+
+    // One save is held until the other is waiting for it, so they overlap every time.
+    [TestMethod]
+    public async Task Save_TwoAtOnceDoNotShareARoom()
+    {
+        await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
+        await using ApplicationDbContext first = db.CreateContext();
+        Location location = await SwitchOnAsync(first);
+        PartyBooking a = Party(location, "Laser + Play");
+        PartyBooking b = Party(location, "Laser + Play");
+        HeldSave held = new();
+
+        await using ApplicationDbContext second = new(new DbContextOptionsBuilder<ApplicationDbContext>(db.Options).AddInterceptors(held).Options);
+        second.PartyBookings.Add(b);
+        Task secondSave = SaveAsync(second, b);
+        await held.Reached;
+
+        first.PartyBookings.Add(a);
+        Task firstSave = SaveAsync(first, a);
+        await Task.WhenAny(firstSave, Task.Delay(TimeSpan.FromSeconds(1)));
+        Assert.IsFalse(firstSave.IsCompleted, "it waits its turn");
+
+        held.Release();
+        await Task.WhenAll(firstSave, secondSave);
+
+        await using ApplicationDbContext after = db.CreateContext();
+        Assert.AreEqual("Party Room 2", (await after.PartyBookings.SingleAsync(x => x.Id == b.Id)).Room);
+        Assert.AreEqual("Party Room 1", (await after.PartyBookings.SingleAsync(x => x.Id == a.Id)).Room);
+    }
+
+    [TestMethod]
+    public async Task Save_KeepsARoomSomeoneChoseAfterThePartyWasLoaded()
+    {
+        await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
+        await using ApplicationDbContext import = db.CreateContext();
+        PartyBooking party = Party(await SwitchOnAsync(import), "Laser + Play");
+        import.PartyBookings.Add(party);
+        await SaveAsync(import, party);
+        Assert.AreEqual("Party Room 2", party.Room);
+
+        await using (ApplicationDbContext manager = db.CreateContext())
+        {
+            PartyBooking same = await manager.PartyBookings.SingleAsync(x => x.Id == party.Id);
+            (same.Room, same.RoomSource) = ("Party Room 1", PartyRoomSource.Person);
+            await SaveAsync(manager, same);
+        }
+
+        party.ContactName = "Changed by the import";
+        party.StartUtc = party.StartUtc.AddMinutes(30);
+        await SaveAsync(import, party);
+
+        await using ApplicationDbContext after = db.CreateContext();
+        PartyBooking saved = await after.PartyBookings.SingleAsync(x => x.Id == party.Id);
+        Assert.AreEqual("Party Room 1", saved.Room);
+        Assert.AreEqual(PartyRoomSource.Person, saved.RoomSource);
+        Assert.AreEqual("Changed by the import", saved.ContactName);
+    }
+
+    private sealed class HeldSave : SaveChangesInterceptor
+    {
+        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Reached => _reached.Task;
+
+        public void Release() => _released.TrySetResult();
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            _reached.TrySetResult();
+            await _released.Task.WaitAsync(cancellationToken);
+
+            return result;
+        }
     }
 }
