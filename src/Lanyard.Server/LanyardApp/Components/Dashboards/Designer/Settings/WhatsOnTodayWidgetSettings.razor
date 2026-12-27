@@ -10,7 +10,7 @@
     @if (W.ShowNames == true)
     {
         <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-            Every kiosk at this location that shows this dashboard will show the children's names, and anyone near it can read them. Only use this if customers can't see any of those screens. The kiosk must be set to the same location as this widget.
+            Every kiosk at this location that shows this dashboard will show the children's first names, and anyone near it can read them. Only use this if customers can't see any of those screens. The kiosk must be set to the same location as this widget.
         </FluentMessageBar>
     }
     <FluentNumberInput TValue="int" Value="@W.MaxItems" ValueChanged="@(v => SetAsync(() => W.MaxItems = Math.Clamp(v, 1, WhatsOnTodayWidget.MaxSupportedItems), "Changed how many entries show"))"
