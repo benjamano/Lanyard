@@ -9,7 +9,8 @@ namespace Lanyard.Tests.VirtualKiosk;
 // Whose party it is stays off the What's on today card, even with names allowed on screens. The
 // harness can't read words, so this changes who the party is for and looks for any difference at all
 // on the screen, then moves the party to another room to show a difference would have been seen.
-// Last, names are switched on for the widget, which is the one way they get there.
+// Last, names are switched on for the widget, which is the one way they get there, and only the
+// first name does: changing the surname, age and booker mustn't change the screen.
 [TestClass]
 [TestCategory(Category)]
 public class WhatsOnNamesScenario : VirtualKioskScenario
@@ -77,10 +78,23 @@ public class WhatsOnNamesScenario : VirtualKioskScenario
             (await db.DashboardWidgets.OfType<WhatsOnTodayWidget>().SingleAsync()).ShowNames = true;
             (await db.Clients.SingleAsync(x => x.Id == clientId)).LocationId = locationId;
         });
-        await RestartAsync(kiosk, clientId);
-        using DesktopScreenshot named = await SeeCardAsync("Staff-only screen: show names is on, so the child is named, with no age or booker");
+        kiosk = await RestartAsync(kiosk, clientId);
+        using DesktopScreenshot named = await SeeCardAsync("Staff-only screen: show names is on, so the child's first name shows, with no surname, age or booker");
 
         Assert.IsTrue(named.ShareDifferentFrom(moved) > 0.00005, "Switching names on changed nothing on the screen.");
+
+        await ChangeAsync(async db =>
+        {
+            PartyBooking party = await db.PartyBookings.SingleAsync();
+            party.ChildName = "Bartholomew Smith";
+            party.ChildAgeTurning = 7;
+            party.ContactName = "Sam Smith";
+        });
+        await RestartAsync(kiosk, clientId);
+        using DesktopScreenshot surname = await SeeCardAsync("A child with the same first name and another surname, which looks no different");
+
+        double leaked = surname.ShareDifferentFrom(named);
+        Assert.IsTrue(leaked < 0.00001, $"Changing the surname, age and booker changed {leaked * 100:0.000}% of the screen, so more than the first name is showing.");
     });
 
     [TestMethod(DisplayName = "Shows customers only the announcements marked for them")]
