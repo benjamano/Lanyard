@@ -233,9 +233,10 @@
     {
         _loadedFor = (Widget.LocationId, CompanyId, Widget.ShowNames);
 
-        // Signed out (a kiosk screen) there's no scope; the dashboard's company stands in for it.
+        // Signed out (a kiosk screen) there's no scope; the dashboard's company stands in for it. On a screen
+        // staff sign in on, names go by who is signed in there, never by a Lanyard login in its browser.
         Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
-        LocationScope? viewer = scope.IsSuccess ? scope.Data : null;
+        LocationScope? viewer = Access is null && scope.IsSuccess ? scope.Data : null;
 
         int? companyId = CompanyId ?? viewer?.CompanyId;
 
