@@ -1,0 +1,93 @@
+using System.Diagnostics;
+using System.Text;
+using Lanyard.Application.Services.VideoStreaming;
+using Microsoft.Extensions.DependencyInjection;
+using SkiaSharp;
+
+namespace Lanyard.Tests.VirtualKiosk;
+
+// This PC has no camera, and Edge only pretends to have one when it's started with a flag the kiosk
+// app doesn't pass. So this opens the kiosk's video publisher page itself, with that flag, in place of
+// the hidden window the app would open. Everything after that is real: the page, WebRTC and the server.
+// It isn't part of the kiosk app, so it carries on through a restart of it.
+internal sealed class FakeCamera : IAsyncDisposable
+{
+    // Plain grey, which comes out the same whichever way a browser turns video into colours.
+    public static readonly SKColor Colour = SKColor.Parse("#808080");
+
+    private const string Edge = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
+
+    private readonly Process _process;
+
+    private FakeCamera(Process process)
+    {
+        _process = process;
+    }
+
+    public static FakeCamera Start(VirtualKioskServer server, Guid clientId)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "LanyardFakeCamera", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string picture = Path.Combine(folder, "picture.y4m");
+        WritePicture(picture);
+
+        // Straight to the server rather than through the cable, so it's the kiosk that loses touch.
+        string token = server.Services.GetRequiredService<IVideoStreamTokenService>().IssuePublisherToken(clientId);
+        string url = $"http://localhost:{server.Port}/video-publisher/{clientId}?token={Uri.EscapeDataString(token)}";
+
+        ProcessStartInfo start = new(Edge) { UseShellExecute = false };
+
+        foreach (string argument in new[]
+        {
+            $"--app={url}",
+            $"--user-data-dir={Path.Combine(folder, "browser")}",
+            "--use-fake-device-for-media-stream",
+            $"--use-file-for-fake-video-capture={picture}",
+            "--use-fake-ui-for-media-stream",
+            "--window-position=-32000,-32000",
+            "--window-size=480,360",
+            "--no-first-run",
+            "--disable-features=WebRtcHideLocalIpsWithMdns",
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding"
+        })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        return new FakeCamera(Process.Start(start)!);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_process.HasExited)
+        {
+            _process.Kill(entireProcessTree: true);
+            await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        }
+
+        _process.Dispose();
+    }
+
+    // A few frames of raw video, which Edge plays over and over.
+    private static void WritePicture(string path)
+    {
+        const int width = 1280;
+        const int height = 720;
+        byte[] brightness = new byte[width * height];
+        byte[] colour = new byte[width * height / 2];
+        Array.Fill(brightness, (byte)126);
+        Array.Fill(colour, (byte)128);
+
+        using FileStream file = File.Create(path);
+        file.Write(Encoding.ASCII.GetBytes($"YUV4MPEG2 W{width} H{height} F30:1 Ip A1:1 C420\n"));
+
+        for (int frame = 0; frame < 5; frame++)
+        {
+            file.Write("FRAME\n"u8);
+            file.Write(brightness);
+            file.Write(colour);
+        }
+    }
+}

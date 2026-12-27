@@ -158,6 +158,16 @@ public abstract class VirtualKioskScenario
         return kiosk;
     }
 
+    // A camera plugged into this kiosk (see FakeCamera), ready before anything asks to show it.
+    private protected async Task<FakeCamera> PlugInCameraAsync(Guid clientId)
+    {
+        FakeCamera camera = FakeCamera.Start(Server, clientId);
+        _started.Add(camera);
+        await _logs["server"].WaitForAsync($"Video publisher registered for client {clientId}", TimeSpan.FromSeconds(60));
+
+        return camera;
+    }
+
     // What a release does to a kiosk: every connection drops at once, there's no server while the new
     // version starts, and it remembers nothing about what was playing or showing. (Both servers run
     // in this process, so a static field would survive. The only one that matters to a kiosk is the
