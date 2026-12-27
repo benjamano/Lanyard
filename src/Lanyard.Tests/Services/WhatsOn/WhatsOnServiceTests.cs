@@ -336,17 +336,17 @@ public class WhatsOnServiceTests
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.IsTrue(result.Data!.IsPublic);
-        AssertNeverSends(result.Data, "97", "Marguerite", "Hostina", "Sesame", "/manage/", "53");
+        AssertNeverSends(result.Data, "Quill", "97", "Marguerite", "Hostina", "Sesame", "/manage/", "53");
 
         return result.Data;
     }
 
     [TestMethod]
-    public async Task GetKioskDayAsync_AddsOnlyTheChildsName_WhenTheWidgetSaysSo()
+    public async Task GetKioskDayAsync_AddsOnlyTheChildsFirstName_WhenTheWidgetSaysSo()
     {
         WhatsOnDay day = await LoadForKioskAsync();
 
-        CollectionAssert.AreEqual(new[] { "Zebedee Quill", "Private hire" }, day.Items.Select(x => x.Title).ToArray());
+        CollectionAssert.AreEqual(new[] { "Zebedee", "Private hire" }, day.Items.Select(x => x.Title).ToArray());
         Assert.AreEqual("Play + Laser", day.Items[0].Subtitle);
         Assert.AreEqual("Party room 1", day.Items[0].Room);
     }
@@ -356,7 +356,7 @@ public class WhatsOnServiceTests
     {
         WhatsOnDay day = await LoadForKioskAsync((widget, _, kiosk, _) => (widget.LocationId, kiosk.LocationId) = (null, null), oneLocation: true);
 
-        Assert.AreEqual("Zebedee Quill", day.Items[0].Title);
+        Assert.AreEqual("Zebedee", day.Items[0].Title);
     }
 
     [TestMethod]
@@ -383,6 +383,22 @@ public class WhatsOnServiceTests
 
         Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(token: null)).Items[0].Title, "Named a child to a screen with no kiosk token.");
         Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(token: "guess")).Items[0].Title, "Named a child to a screen with a wrong token.");
+    }
+
+    [TestMethod]
+    [DataRow("Amy Smith & Ben Jones", "Amy & Ben")]
+    [DataRow("Smith, Amy", "Play + Laser")]
+    [DataRow("Mrs Smith", "Play + Laser")]
+    [DataRow("  ", "Play + Laser")]
+    [DataRow(null, "Play + Laser")]
+    public void PublicWhatsOn_ShowsThePartyType_WhenTheFirstNameIsntClear(string? childName, string title)
+    {
+        WhatsOnItem party = Item(RotaTime.ToUtc(Day, new TimeOnly(10, 0))) with { ChildName = childName, Subtitle = "Play + Laser" };
+        WhatsOnItem sent = PublicWhatsOn.For(new WhatsOnDay(Day, [party], [], WhatsOnTotals.Empty), showNames: true).Items.Single();
+
+        Assert.AreEqual(title, sent.Title);
+        Assert.AreEqual(title, sent.ShortTitle);
+        Assert.IsNull(sent.ChildName);
     }
 
     // The Arena screen leaves out cancelled and unconfirmed parties, so it has to be told.
