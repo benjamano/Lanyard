@@ -233,4 +233,38 @@ public class PartyDraftTests
         Assert.IsFalse(draft.IsDirty);
         Assert.AreEqual(0, draft.Check(PartyPart.When).Count);
     }
+
+    [TestMethod]
+    public void ToBooking_SaysWhoChoseTheRoom()
+    {
+        Assert.AreEqual(PartyRoomSource.NotChosen, NewDraft().ToBooking().RoomSource);
+        Assert.AreEqual(PartyRoomSource.Person, NewDraft(room: "Party Room 1").ToBooking().RoomSource);
+
+        PartyBooking saved = Saved();
+        (saved.Room, saved.RoomSource) = ("Party Room 2", PartyRoomSource.Automatic);
+        PartyDraft draft = PartyDraft.From(saved);
+        Assert.AreEqual(PartyRoomSource.Automatic, draft.ToBooking().RoomSource);
+
+        draft.Room = null;
+        Assert.AreEqual(PartyRoomSource.Person, draft.ToBooking().RoomSource);
+    }
+
+    [TestMethod]
+    public void Onto_KeepsARoomSetSinceTheFormWasOpened_UnlessOneWasChosenOnIt()
+    {
+        PartyBooking opened = Saved();
+        PartyDraft untouched = PartyDraft.From(opened);
+        PartyDraft chosen = PartyDraft.From(opened);
+        chosen.Room = "Party Room 1";
+        PartyBooking latest = Saved();
+        (latest.Room, latest.RoomSource) = ("Party Room 2", PartyRoomSource.Automatic);
+
+        PartyBooking kept = untouched.Onto(latest, PartyPart.Room).ToBooking();
+        PartyBooking changed = chosen.Onto(latest, PartyPart.Room).ToBooking();
+
+        Assert.AreEqual("Party Room 2", kept.Room);
+        Assert.AreEqual(PartyRoomSource.Automatic, kept.RoomSource);
+        Assert.AreEqual("Party Room 1", changed.Room);
+        Assert.AreEqual(PartyRoomSource.Person, changed.RoomSource);
+    }
 }

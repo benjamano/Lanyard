@@ -1,0 +1,287 @@
+using Lanyard.Application.Services.BookingImport;
+using Lanyard.Application.Services.OperationsAlerts;
+using Lanyard.Application.Services.Parties;
+using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
+using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Enum;
+using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Services.Scheduling;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
+
+namespace Lanyard.Tests.Services.Parties;
+
+// Automatic rooms through the real booking service and the real import, which share one assigner.
+[TestClass]
+public class PartyRoomAssignerTests
+{
+    private const string One = "Party Room 1";
+    private const string Two = "Party Room 2";
+    private const string ActingUser = "acting-user";
+    private static readonly DateOnly Day = RotaTime.Today(DateTime.UtcNow).AddDays(30);
+
+    private sealed class PassThroughProtector : IDataProtector, IDataProtectionProvider
+    {
+        public IDataProtector CreateProtector(string purpose) => this;
+        public byte[] Protect(byte[] plaintext) => plaintext;
+        public byte[] Unprotect(byte[] protectedData) => protectedData;
+    }
+
+    private static PartyRoomAssigner Assigner() => new(TimeProvider.System, NullLogger<PartyRoomAssigner>.Instance);
+
+    private static PartyBookingService Bookings(DbContextOptions<ApplicationDbContext> options) =>
+        new(SchedulingTestHelpers.GetFactory(options), roomAssigner: Assigner());
+
+    private static async Task<(DbContextOptions<ApplicationDbContext> Options, Location Location)> SeedAsync(bool on = true)
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        await SwitchOnAsync(options, location, on);
+
+        return (options, location);
+    }
+
+    private static async Task SwitchOnAsync(DbContextOptions<ApplicationDbContext> options, Location location, bool on = true)
+    {
+        await using ApplicationDbContext ctx = new(options);
+        PartyRoom two = new() { Id = Guid.NewGuid(), LocationId = location.Id, Name = Two, SortOrder = 1 };
+        ctx.PartyRooms.AddRange(new PartyRoom { Id = Guid.NewGuid(), LocationId = location.Id, Name = One }, two);
+        ctx.PartyLocationSettings.Add(new PartyLocationSettings
+        {
+            Id = Guid.NewGuid(),
+            LocationId = location.Id,
+            AutoRoomEnabled = on,
+            AutoRoomWords = PartyRoomRules.DefaultWords,
+            AutoRoomId = two.Id
+        });
+        await ctx.SaveChangesAsync();
+    }
+
+    private static PartyBooking NewParty(Location location, string type, int hour, Action<PartyBooking>? configure = null)
+    {
+        PartyBooking booking = new()
+        {
+            CompanyId = location.CompanyId,
+            LocationId = location.Id,
+            StartUtc = RotaTime.ToUtc(Day, new TimeOnly(hour, 0)),
+            EndUtc = RotaTime.ToUtc(Day, new TimeOnly(hour + 2, 0)),
+            PartyType = type,
+            ChildName = "Lily",
+            ContactName = "Sam Parent",
+            ContactPhone = "07700 900123",
+            ExpectedChildren = 15
+        };
+        configure?.Invoke(booking);
+
+        return booking;
+    }
+
+    private static async Task<PartyBooking> SaveAsync(DbContextOptions<ApplicationDbContext> options, PartyBooking booking)
+    {
+        Result<PartyBooking> result = await Bookings(options).SaveBookingAsync(SchedulingTestHelpers.AdminScope, booking, ActingUser);
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        return result.Data!;
+    }
+
+    private static async Task<PartyBooking> ReadAsync(DbContextOptions<ApplicationDbContext> options, Guid id)
+    {
+        await using ApplicationDbContext ctx = new(options);
+
+        return await ctx.PartyBookings.AsNoTracking().SingleAsync(x => x.Id == id);
+    }
+
+    private static async Task ExpectAsync(DbContextOptions<ApplicationDbContext> options, Guid id, string? room, PartyRoomSource source)
+    {
+        PartyBooking booking = await ReadAsync(options, id);
+        Assert.AreEqual(room, booking.Room);
+        Assert.AreEqual(source, booking.RoomSource);
+    }
+
+    [TestMethod]
+    public async Task SwitchedOff_NothingIsPlaced()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync(on: false);
+
+        PartyBooking saved = await SaveAsync(options, NewParty(location, "Laser + Play", 10));
+
+        await ExpectAsync(options, saved.Id, null, PartyRoomSource.NotChosen);
+    }
+
+    [TestMethod]
+    public async Task NewBookings_GoWhereTheRuleSays_UnlessSomeoneChoseARoom()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+
+        PartyBooking laser = await SaveAsync(options, NewParty(location, "Laser + Play", 10));
+        PartyBooking play = await SaveAsync(options, NewParty(location, "Play", 10));
+        PartyBooking chosen = await SaveAsync(options, NewParty(location, "Play", 14, x => x.Room = Two));
+
+        await ExpectAsync(options, laser.Id, Two, PartyRoomSource.Automatic);
+        await ExpectAsync(options, play.Id, One, PartyRoomSource.Automatic);
+        await ExpectAsync(options, chosen.Id, Two, PartyRoomSource.Person);
+    }
+
+    [TestMethod]
+    public async Task SetRoom_StaysAsChosen_AndAnAutomaticPartyMakesWay()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking laser = await SaveAsync(options, NewParty(location, "Laser + Play", 10));
+        PartyBooking play = await SaveAsync(options, NewParty(location, "Play", 10));
+
+        await Bookings(options).SetRoomAsync(SchedulingTestHelpers.AdminScope, play.Id, Two, ActingUser);
+
+        await ExpectAsync(options, play.Id, Two, PartyRoomSource.Person);
+        await ExpectAsync(options, laser.Id, One, PartyRoomSource.Automatic);
+
+        await Bookings(options).SetRoomAsync(SchedulingTestHelpers.AdminScope, play.Id, null, ActingUser);
+        await SaveAsync(options, NewParty(location, "Play", 14));
+
+        await ExpectAsync(options, play.Id, null, PartyRoomSource.Person);
+        await ExpectAsync(options, laser.Id, Two, PartyRoomSource.Automatic);
+    }
+
+    [TestMethod]
+    public async Task Cancelling_FreesTheRoom_AndReinstatingGivesWay()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking first = await SaveAsync(options, NewParty(location, "Play", 10));
+        PartyBooking second = await SaveAsync(options, NewParty(location, "Play", 11));
+        await ExpectAsync(options, second.Id, null, PartyRoomSource.NotChosen);
+
+        await Bookings(options).SetCancelledAsync(SchedulingTestHelpers.AdminScope, first.Id, true, ActingUser);
+        await ExpectAsync(options, second.Id, One, PartyRoomSource.Automatic);
+
+        await Bookings(options).SetCancelledAsync(SchedulingTestHelpers.AdminScope, first.Id, false, ActingUser);
+        await ExpectAsync(options, second.Id, One, PartyRoomSource.Automatic);
+        await ExpectAsync(options, first.Id, null, PartyRoomSource.NotChosen);
+    }
+
+    [TestMethod]
+    public async Task MovingAPartyToAnotherDay_FreesItsRoomForTheOneWaiting()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking first = await SaveAsync(options, NewParty(location, "Play", 10));
+        PartyBooking waiting = await SaveAsync(options, NewParty(location, "Play", 10));
+
+        PartyBooking moved = await ReadAsync(options, first.Id);
+        moved.StartUtc = moved.StartUtc.AddDays(7);
+        moved.EndUtc = moved.EndUtc.AddDays(7);
+        await SaveAsync(options, moved);
+
+        await ExpectAsync(options, first.Id, One, PartyRoomSource.Automatic);
+        await ExpectAsync(options, waiting.Id, One, PartyRoomSource.Automatic);
+    }
+
+    [TestMethod]
+    public async Task AFormOpenedBeforeTheRoomWasSet_DoesNotTakeItOff()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking first = await SaveAsync(options, NewParty(location, "Play", 10));
+        PartyBooking second = await SaveAsync(options, NewParty(location, "Play", 10));
+        PartyBooking form = await ReadAsync(options, second.Id);
+        await Bookings(options).SetCancelledAsync(SchedulingTestHelpers.AdminScope, first.Id, true, ActingUser);
+
+        form.Notes = "Bringing a cake";
+        await SaveAsync(options, form);
+
+        await ExpectAsync(options, second.Id, One, PartyRoomSource.Automatic);
+    }
+
+    [TestMethod]
+    public async Task MovingToAnotherLocation_UsesTheRoomsThere()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        Location plain;
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            plain = new Location { CompanyId = location.CompanyId, Name = "Wisbech", IsActive = true };
+            ctx.Locations.Add(plain);
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyBooking laser = await SaveAsync(options, NewParty(location, "Laser + Play", 10));
+        PartyBooking moved = await ReadAsync(options, laser.Id);
+        moved.LocationId = plain.Id;
+        await SaveAsync(options, moved);
+        await ExpectAsync(options, laser.Id, null, PartyRoomSource.NotChosen);
+
+        // The form blanks the room when the location changes, which isn't someone choosing no room.
+        PartyBooking back = await ReadAsync(options, laser.Id);
+        (back.LocationId, back.Room, back.RoomSource) = (location.Id, null, PartyRoomSource.Person);
+        await SaveAsync(options, back);
+        await ExpectAsync(options, laser.Id, Two, PartyRoomSource.Automatic);
+    }
+
+    [TestMethod]
+    public async Task ARemovedLaserRoom_StopsTheRuleAndLeavesRoomsAlone()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking laser = await SaveAsync(options, NewParty(location, "Laser + Play", 10));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            (await ctx.PartyRooms.SingleAsync(x => x.Name == Two)).IsActive = false;
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyBooking later = await SaveAsync(options, NewParty(location, "Play", 10));
+
+        await ExpectAsync(options, laser.Id, Two, PartyRoomSource.Automatic);
+        await ExpectAsync(options, later.Id, null, PartyRoomSource.NotChosen);
+    }
+
+    [TestMethod]
+    public async Task Import_PlacesPartiesTogether_FollowsMoves_AndLeavesAnUnchangedRunAlone()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        await SwitchOnAsync(options, location);
+        ISystemDbContextFactory factory = SchedulingTestHelpers.GetFactory(options);
+        Mock<IJustStepClient> client = new();
+        BookingImportService import = new(factory, factory, client.Object, new Mock<IOperationsAlertWriter>().Object, new PassThroughProtector(),
+            TimeProvider.System, NullLogger<BookingImportService>.Instance, roomAssigner: Assigner());
+        Result<BookingImportSettingsView> saved = await import.SaveSettingsAsync(SchedulingTestHelpers.AdminScope,
+            new BookingImportSettingsInput(location.Id, true, "venue@example.com", "secret-password", 1, 7, 23), ActingUser);
+        Assert.IsTrue(saved.IsSuccess, saved.Error);
+
+        ExternalBookingDto Row(string reference, int hour, string type) => new(reference, Day, new TimeOnly(hour, 0), new TimeOnly(hour + 2, 0),
+            type, "Contact", "07000000000", "Child", Day.AddYears(-7), 10, 180m, 50m, 130m, false);
+
+        async Task<BookingImportRunView> RunAsync(params ExternalBookingDto[] rows)
+        {
+            client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Ok(rows));
+
+            return await import.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
+        }
+
+        async Task<string?> RoomAsync(string reference)
+        {
+            await using ApplicationDbContext ctx = new(options);
+
+            return (await ctx.PartyBookings.AsNoTracking().SingleAsync(x => x.ExternalRef == reference)).Room;
+        }
+
+        await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("slide", 11, "1 Hour Shoot & Slide Private hire"));
+
+        Assert.AreEqual(Two, await RoomAsync("laser"));
+        Assert.AreEqual(One, await RoomAsync("slide"), "the laser room is taken, so the next free one");
+        Assert.IsNull(await RoomAsync("play"));
+
+        BookingImportRunView moved = await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("slide", 15, "1 Hour Shoot & Slide Private hire"));
+
+        Assert.AreEqual(1, moved.Updated, "rooms don't count as changes from Just Step");
+        Assert.AreEqual(Two, await RoomAsync("slide"));
+        Assert.AreEqual(One, await RoomAsync("play"));
+
+        BookingImportRunView same = await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("slide", 15, "1 Hour Shoot & Slide Private hire"));
+
+        Assert.AreEqual(BookingImportRunStatus.NoChanges, same.Status);
+    }
+}

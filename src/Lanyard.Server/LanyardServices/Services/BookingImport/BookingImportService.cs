@@ -47,6 +47,9 @@ public sealed class BookingImportService : IBookingImportService
     // longer matches an already-built rota.
     private readonly IPartyStaffingWatch? _staffingWatch;
 
+    // Optional only so tests can leave it out.
+    private readonly IPartyRoomAssigner? _roomAssigner;
+
     public BookingImportService(
         IDbContextFactory<ApplicationDbContext> factory,
         ISystemDbContextFactory systemFactory,
@@ -56,10 +59,12 @@ public sealed class BookingImportService : IBookingImportService
         TimeProvider timeProvider,
         ILogger<BookingImportService> logger,
         IPartyScheduleProvider? partySchedule = null,
-        IPartyStaffingWatch? staffingWatch = null)
+        IPartyStaffingWatch? staffingWatch = null,
+        IPartyRoomAssigner? roomAssigner = null)
     {
         _partySchedule = partySchedule;
         _staffingWatch = staffingWatch;
+        _roomAssigner = roomAssigner;
         _factory = factory;
         _systemFactory = systemFactory;
         _client = client;
@@ -500,6 +505,12 @@ public sealed class BookingImportService : IBookingImportService
         List<PartyBooking> cancelled = await CancelDroppedBookingsAsync(ctx, locationId, refs, from, to, now, ct);
         run.Updated += cancelled.Count;
         touchedDays.UnionWith(cancelled.Select(x => RotaTime.LocalDate(x.StartUtc)));
+
+        // Once everything the run changed is in place, so it sees new, moved and cancelled parties together.
+        if (_roomAssigner is not null)
+        {
+            await _roomAssigner.ApplyAsync(ctx, locationId, touchedDays, ct);
+        }
 
         await ctx.SaveChangesAsync(ct);
 

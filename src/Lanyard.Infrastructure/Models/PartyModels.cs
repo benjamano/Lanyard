@@ -44,6 +44,7 @@ namespace Lanyard.Infrastructure.Models
         public int? ExpectedAdults { get; set; }
 
         public string? Room { get; set; }
+        public PartyRoomSource RoomSource { get; set; }
 
         public PartyMenuType MenuType { get; set; }
 
@@ -204,6 +205,15 @@ namespace Lanyard.Infrastructure.Models
         public int DefaultLengthMinutes { get; set; } = 120;
         public int? EatTimeOffsetMinutes { get; set; }
         public int? LaserTagOffsetMinutes { get; set; }
+
+        // Automatic rooms (PartyRoomRules): parties whose type has one of these words go in the laser
+        // room, everyone else in the other rooms. AutoRoomSinceUtc is when it was switched on for new
+        // bookings only, so parties booked before then are left alone; null covers them all.
+        public bool AutoRoomEnabled { get; set; }
+        public string? AutoRoomWords { get; set; }
+        public Guid? AutoRoomId { get; set; }
+        public PartyRoom? AutoRoom { get; set; }
+        public DateTime? AutoRoomSinceUtc { get; set; }
 
         // What the parent page and invitation say about the venue. A parent can change their answers
         // until 18:00 this many days before the party.

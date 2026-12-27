@@ -174,7 +174,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         booking.ChildAgeTurning = ageTurning ?? booking.ChildAgeTurning;
         booking.PartyType = partyType ?? booking.PartyType;
         booking.HireKind = privateHireKind is null ? booking.HireKind : ParseHireKind(privateHireKind);
-        booking.Room = room is null ? booking.Room : PartyRooms.Normalise(room);
+        (booking.Room, booking.RoomSource) = room is null ? (booking.Room, booking.RoomSource) : (PartyRooms.Normalise(room), PartyRoomSource.Person);
         booking.MenuType = menu is null ? booking.MenuType : AgentCaller.ParseEnum<PartyMenuType>(menu, nameof(menu));
         booking.AllergyNotes = AddAllergy(allergyNotes ?? booking.AllergyNotes, addAllergy);
         booking.Notes = notes ?? booking.Notes;

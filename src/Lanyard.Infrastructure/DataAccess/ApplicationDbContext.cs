@@ -1125,6 +1125,16 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasIndex(x => x.LocationId)
                 .IsUnique();
 
+            modelBuilder.Entity<PartyLocationSettings>()
+                .Property(x => x.AutoRoomWords)
+                .HasMaxLength(200);
+
+            modelBuilder.Entity<PartyLocationSettings>()
+                .HasOne(x => x.AutoRoom)
+                .WithMany()
+                .HasForeignKey(x => x.AutoRoomId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             // A re-import matches an existing booking on (location, source, ref), so that pair is
             // unique among imported rows. Hand-entered parties have a null ExternalRef and are
             // exempt via the filtered index.

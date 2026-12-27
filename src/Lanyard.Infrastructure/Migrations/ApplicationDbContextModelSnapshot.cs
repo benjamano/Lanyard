@@ -4184,6 +4184,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<string>("Room")
                         .HasColumnType("text");
 
+                    b.Property<int>("RoomSource")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("StartUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -4312,6 +4315,19 @@ namespace Lanyard.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AutoRoomEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("AutoRoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AutoRoomSinceUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AutoRoomWords")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("DefaultLengthMinutes")
                         .HasColumnType("integer");
 
@@ -4343,6 +4359,8 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AutoRoomId");
 
                     b.HasIndex("LocationId")
                         .IsUnique();
@@ -8344,11 +8362,18 @@ namespace Lanyard.Infrastructure.Migrations
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyLocationSettings", b =>
                 {
+                    b.HasOne("Lanyard.Infrastructure.Models.PartyRoom", "AutoRoom")
+                        .WithMany()
+                        .HasForeignKey("AutoRoomId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Lanyard.Infrastructure.Models.Location", "Location")
                         .WithMany()
                         .HasForeignKey("LocationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("AutoRoom");
 
                     b.Navigation("Location");
                 });
