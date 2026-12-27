@@ -1,0 +1,52 @@
+using Lanyard.Application.Services;
+using Lanyard.Infrastructure.DTO.Clients;
+using Lanyard.Infrastructure.Models;
+
+namespace Lanyard.App.Components.Kiosk.SignIn;
+
+/// <summary>
+/// Who is signed in on the kiosk screen this is drawn on. KioskSignInShell cascades a new one each time
+/// that changes. Null everywhere else, a kiosk screen without sign-in included, and nothing is held back there.
+/// </summary>
+public sealed class KioskAccess(KioskSignInScreen screen, KioskPage? page, KioskSession? session, IKioskSessionService sessions, Action openSignIn)
+{
+    public KioskSignInScreen Screen => screen;
+
+    public KioskSession? Session => session;
+
+    public bool SignedIn => session is not null;
+
+    public void OpenSignIn() => openSignIn();
+
+    /// <summary>Who is signed in, with their account and the kiosk's settings checked again. Null means nobody.</summary>
+    public async Task<KioskSession?> CheckAsync()
+    {
+        KioskSession? now = page is null || session is null ? null : await sessions.CheckAsync(page);
+
+        // Somebody else may have signed in since this was drawn.
+        return now?.SignInId == session?.SignInId ? now : null;
+    }
+}
+
+/// <summary>The same for one widget. DashboardGrid cascades it, so whatever the widget is made of can ask before it acts.</summary>
+public sealed class KioskWidgetAccess(KioskAccess kiosk, DashboardWidget widget)
+{
+    public KioskAccess Kiosk => kiosk;
+
+    /// <summary>For what to draw. Not enough to act on: see <see cref="KioskAccessExtensions.AllowsAsync"/>.</summary>
+    public bool CanUse => widget.IsUsableOnKiosk(kiosk.SignedIn);
+
+    internal async Task<bool> CheckAsync() => kiosk.SignedIn ? await kiosk.CheckAsync() is not null : CanUse;
+}
+
+public static class KioskAccessExtensions
+{
+    /// <summary>
+    /// Ask at the start of anything a widget does when it is pressed. False when nobody is signed in on the
+    /// kiosk any more, or the widget is only to look at. Always true away from a screen staff sign in on.
+    /// </summary>
+    public static async Task<bool> AllowsAsync(this KioskWidgetAccess? access) => access is null || await access.CheckAsync();
+
+    /// <summary>Whether what is only for staff may be read now. See the names switch on What's on today.</summary>
+    public static async Task<bool> StaffMaySeeAsync(this KioskWidgetAccess? access) => access is null || await access.Kiosk.CheckAsync() is not null;
+}

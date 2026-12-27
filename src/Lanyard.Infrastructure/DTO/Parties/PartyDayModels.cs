@@ -74,5 +74,6 @@ public record PartyDayScreen(string LocationName, PartyDayBoard Board);
 public record PartyDayRoom(string Name, PartyDayParty? Current, PartyDayParty? Next, bool IsTight);
 
 // The kiosk a Party day widget is showing on. ViewerToken is its proof that it really is that kiosk,
-// not somebody who opened the address.
-public record PartyDayKiosk(Guid WidgetId, Guid ClientId, string? ViewerToken);
+// not somebody who opened the address. StaffMaySee is false on a screen staff sign in on while nobody
+// just checked is signed in, which leaves names and allergies out whatever the widget says.
+public record PartyDayKiosk(Guid WidgetId, Guid ClientId, string? ViewerToken, bool StaffMaySee);

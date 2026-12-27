@@ -1,5 +1,6 @@
 ﻿@using Lanyard.Application.Services.Announcements
 @using Lanyard.Application.Services.Locations
+@using Lanyard.Infrastructure.DTO.Clients
 
 @using Microsoft.AspNetCore.Components.Authorization
 @inject IAnnouncementService _announcementService
@@ -8,9 +9,10 @@
 @implements IDisposable
 
 @* Per-viewer, not per-dashboard: the announcements shown are those for the viewer's own location,
-   so the same shared dashboard shows each site its own notices. A kiosk has nobody signed in, so it
-   shows only announcements marked "Show on customer screens", for the location chosen on the
-   widget. With none chosen it shows none, never every site's. *@
+   so the same shared dashboard shows each site its own notices. A kiosk has nobody signed in to
+   Lanyard, so it shows only announcements marked "Show on customer screens", for the location chosen
+   on the widget. With none chosen it shows none, never every site's. While somebody is signed in on
+   the kiosk's own screen, the staff ones for its location show too. *@
 
 <FluentCard Height="100%">
     <div class="announcements-body">
@@ -103,6 +105,9 @@
     public int? CompanyId { get; set; }
 
     [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
+    [CascadingParameter]
     public SignedOutPreview? Preview { get; set; }
 
     // A kiosk is left running for days. Without this it would keep showing announcements that have
@@ -172,11 +177,13 @@
         if (Preview is not null || !signedIn)
         {
             int? companyId = CompanyId ?? scopeResult.Data?.CompanyId;
-            _nonePicked = Widget.LocationId is null || companyId is null;
+            KioskSession? staff = Access is null ? null : await Access.Kiosk.CheckAsync();
+            int? locationId = Widget.LocationId ?? staff?.LocationId;
+            _nonePicked = locationId is null || companyId is null;
 
             Show(_nonePicked
                 ? Result<List<Announcement>>.Ok([])
-                : await _announcementService.GetCustomerAnnouncementsAsync(companyId!.Value, Widget.LocationId, AnnouncementsWidget.MaxSupportedItems));
+                : await _announcementService.GetKioskAnnouncementsAsync(companyId!.Value, locationId, staff?.LocationId == locationId, AnnouncementsWidget.MaxSupportedItems));
 
             return;
         }

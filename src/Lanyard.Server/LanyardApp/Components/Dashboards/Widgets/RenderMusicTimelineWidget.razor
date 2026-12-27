@@ -17,15 +17,15 @@
         <div class="ly-widget-music-row">
             <div class="ly-widget-music-buttons">
                 <button type="button" class="ly-widget-music-button" aria-label="Previous" title="Previous (restarts the song if it's more than 3 seconds in)"
-                        disabled="@(!CanControl)" @onclick="() => Run(_player.RestartOrPrevious(clientId))">
+                        disabled="@(!CanControl)" @onclick="() => Run(() => _player.RestartOrPrevious(clientId))">
                     <LyIcon Name="skip-back" Size="18" />
                 </button>
                 <button type="button" class="ly-widget-music-button ly-widget-music-button--play" aria-label="@(IsPlaying ? "Pause" : "Play")" title="@(IsPlaying ? "Pause" : "Play")"
-                        disabled="@(!CanControl)" @onclick="() => Run(_player.TogglePlay(clientId))">
+                        disabled="@(!CanControl)" @onclick="() => Run(() => _player.TogglePlay(clientId))">
                     <LyIcon Name="@(IsPlaying ? "pause" : "play")" Size="18" />
                 </button>
                 <button type="button" class="ly-widget-music-button" aria-label="Next" title="Next"
-                        disabled="@(!CanControl)" @onclick="() => Run(_player.Next(clientId))">
+                        disabled="@(!CanControl)" @onclick="() => Run(() => _player.Next(clientId))">
                     <LyIcon Name="skip-forward" Size="18" />
                 </button>
             </div>
@@ -66,6 +66,9 @@
 
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
+
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
 
     // Set when the dashboard is shown on a kiosk (see KioskScreen).
     [CascadingParameter]
@@ -115,9 +118,14 @@
         });
     }
 
-    private async Task Run(Task<Result<bool>> command)
+    private async Task Run(Func<Task<Result<bool>>> command)
     {
-        Result<bool> result = await command;
+        if (!await Access.AllowsAsync())
+        {
+            return;
+        }
+
+        Result<bool> result = await command();
         if (!result.IsSuccess)
         {
             _toastService.ShowWarning(result.Error ?? "Couldn't reach the kiosk.");

@@ -77,7 +77,7 @@
 </div>
 
 @code {
-    private static readonly KioskSignInMode[] Modes = [KioskSignInMode.Off, KioskSignInMode.HideEverything];
+    private static readonly KioskSignInMode[] Modes = [KioskSignInMode.Off, KioskSignInMode.HideEverything, KioskSignInMode.ChosenWidgets];
 
     private static readonly bool[] YesNo = [true, false];
 
@@ -92,10 +92,14 @@
     // One set some other way stays chosen, so the box shows what is saved.
     private IEnumerable<int> Minutes => KioskSignInScreen.IdleChoices.Append(Values.SignInIdleMinutes).Distinct().Order();
 
-    private KioskSignInMode ModeOf(KioskSettingsScreen screen) =>
-        Values.SignInScreens.ModeOf(screen.DisplayIndex) == KioskSignInMode.Off ? KioskSignInMode.Off : KioskSignInMode.HideEverything;
+    private KioskSignInMode ModeOf(KioskSettingsScreen screen) => Values.SignInScreens.ModeOf(screen.DisplayIndex);
 
-    private static string ModeLabel(KioskSignInMode mode) => mode == KioskSignInMode.Off ? "No sign-in on this screen" : "Hide everything";
+    private static string ModeLabel(KioskSignInMode mode) => mode switch
+    {
+        KioskSignInMode.Off => "No sign-in on this screen",
+        KioskSignInMode.ChosenWidgets => "Show chosen widgets",
+        _ => "Hide everything"
+    };
 
     private Task SwitchAsync(bool on)
     {

@@ -38,6 +38,9 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     private bool _isExecuting;
 
     // The Style chosen in the widget's settings.
@@ -80,6 +83,11 @@
 
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
             switch (Widget.ActionType)
             {
                 case ButtonActionType.TriggerProjectionProgram:

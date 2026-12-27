@@ -1,3 +1,4 @@
+@using Lanyard.App.Components.Dashboards.Designer
 @using Lanyard.Infrastructure.DTO.Clients
 
 @implements IAsyncDisposable
@@ -7,28 +8,65 @@
 @inject TimeProvider _time
 @inject ILogger<KioskSignInShell> _logger
 
-@* A kiosk screen staff sign in on. The show is only drawn, and so only sent to the browser, while
-   somebody is signed in. kioskSignIn.js does what can't wait for the server or has to work without
+@* A kiosk screen staff sign in on. With everything hidden, the show is only drawn, and so only sent to
+   the browser, while somebody is signed in. With chosen widgets it always plays, and DashboardGrid
+   leaves out the widgets that aren't for whoever is there. kioskSignIn.js does what can't wait for the server or has to work without
    it: covering the screen when the connection drops, and noticing the screen isn't being used. *@
 
 @* Not in HeadContent: only the last one on a page counts, and the show has its own. *@
 <link rel="stylesheet" href="css/kiosk-sign-in.css" />
 
 <div class="ks" @ref="_root" data-zone="@RotaTime.VenueZone.Id">
-    @if (_session is KioskSession session)
+    @if (_session is not null || ShowsSignedOut)
     {
-        <div class="ks-in" data-session="@_sessionNumber" data-idle-seconds="@(Screen.IdleMinutes * 60)"
-             data-ends="@(Screen.HasInput ? null : session.IdleEndsAtUtc.Ticks)" data-left-ms="@(Screen.HasInput ? null : (long)IdleTime(session).TotalMilliseconds)">
-            <header class="ks-bar">
-                <b>@Screen.KioskName</b>
-                <span class="ks-muted">@Screen.LocationName</span>
-                <span class="ks-who"><LyAvatar Name="@session.DisplayName" Size="28" />@session.DisplayName</span>
-                @if (Screen.HasInput)
-                {
-                    <button type="button" class="ks-btn" @onclick="SignOutAsync"><LyIcon Name="log-out" />Sign out</button>
-                }
-            </header>
-            <div class="ks-show">@ChildContent</div>
+        KioskSession? session = _session;
+
+        @* data-session is what says somebody is signed in. The show stays where it is in here, so it carries on when that changes. *@
+        <div class="ks-in" inert="@_signingIn" data-session="@(session is null ? null : _sessionNumber)" data-idle-seconds="@(Screen.IdleMinutes * 60)"
+             data-ends="@(session is null || Screen.HasInput ? null : session.IdleEndsAtUtc.Ticks)" data-left-ms="@(session is null || Screen.HasInput ? null : (long)IdleTime(session).TotalMilliseconds)">
+            @if (session is not null || Screen.HasInput)
+            {
+                <header class="ks-bar">
+                    <b>@Screen.KioskName</b>
+                    <span class="ks-muted">@Screen.LocationName</span>
+                    <span class="ks-who">
+                        @if (session is not null)
+                        {
+                            <LyAvatar Name="@session.DisplayName" Size="28" />@session.DisplayName
+                        }
+                        else if (Problem is string problem)
+                        {
+                            <span class="ks-muted" role="status">@problem</span>
+                        }
+                    </span>
+                    @if (session is null)
+                    {
+                        <button type="button" class="ks-btn ks-btn--primary" disabled="@(_page is null || Problem is not null)" @onclick="OpenSignIn"><LyIcon Name="log-in" />Sign in</button>
+                    }
+                    else if (Screen.HasInput)
+                    {
+                        <button type="button" class="ks-btn" @onclick="SignOutAsync"><LyIcon Name="log-out" />Sign out</button>
+                    }
+                </header>
+            }
+            <div class="ks-show"><CascadingValue Value="_access"><CascadingValue Value="_typed" IsFixed="true">@ChildContent</CascadingValue></CascadingValue></div>
+            @if (session is null && !Screen.HasInput)
+            {
+                <div class="ks-strip">
+                    @if (Problem is string problem)
+                    {
+                        <span role="status">@problem</span>
+                    }
+                    else
+                    {
+                        @if (_page is not null)
+                        {
+                            <KioskQrCode Page="_page" />
+                        }
+                        <span>Scan with your phone to sign in</span>
+                    }
+                </div>
+            }
             <div class="ks-idle" role="alert" hidden>
                 <span>Signing out in <span data-seconds></span></span>
                 @if (Screen.HasInput)
@@ -58,17 +96,17 @@
             }
             else
             {
-                <button type="button" class="ks-btn ks-btn--primary ks-btn--large" disabled="@(_page is null)" @onclick="@(() => _signingIn = true)">
+                <button type="button" class="ks-btn ks-btn--primary ks-btn--large" disabled="@(_page is null)" @onclick="OpenSignIn">
                     <LyIcon Name="log-in" Size="18" />Sign in
                 </button>
             }
             <div class="ks-place">@Screen.Place</div>
         </div>
+    }
 
-        @if (_signingIn && _page is not null && Problem is null)
-        {
-            <KioskSignInDialog Page="_page" WithPin="@Screen.WithPin" WithQr="@Screen.WithQr" OnClose="@(() => _signingIn = false)" OnSignedIn="Refresh" />
-        }
+    @if (_session is null && _signingIn && _page is not null && Problem is null)
+    {
+        <KioskSignInDialog Page="_page" WithPin="@Screen.WithPin" WithQr="@Screen.WithQr" OnClose="@(() => _signingIn = false)" OnSignedIn="Refresh" />
     }
 
     @* A real dialog so it opens on top of everything, Blazor's own reconnecting box included. *@
@@ -90,7 +128,7 @@
     [Parameter, EditorRequired] public KioskSignInScreen Screen { get; set; } = default!;
     [Parameter] public string? ViewerToken { get; set; }
 
-    /// <summary>The show, drawn only while somebody is signed in.</summary>
+    /// <summary>The show. With everything hidden, drawn only while somebody is signed in.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>Somebody has signed in and the show is now on the page.</summary>
@@ -105,6 +143,10 @@
     private int _shownNumber;
     private bool _signingIn;
     private bool _fromKiosk = true;
+    private KioskAccess _access = default!;
+
+    // Not with a problem of the screen's own: that includes a show that only belongs behind sign-in elsewhere.
+    private bool ShowsSignedOut => Screen is { Mode: KioskSignInMode.ChosenWidgets, Problem: null };
 
     private ElementReference _root;
     private IJSObjectReference? _module;
@@ -116,6 +158,25 @@
         : Screen.Problem ?? (Screen is { HasInput: false, WithQr: false } ? "This screen needs QR code sign-in. Ask an Admin to turn it on." : null);
 
     private TimeSpan IdleTime(KioskSession session) => session.IdleEndsAtUtc - _time.GetUtcNow().UtcDateTime;
+
+    protected override void OnParametersSet()
+    {
+        if (_access?.Screen != Screen)
+        {
+            UpdateAccess();
+        }
+    }
+
+    private void UpdateAccess() => _access = new KioskAccess(Screen, _page, _session, _sessions, OpenSignIn);
+
+    private void OpenSignIn()
+    {
+        if (Screen.HasInput && _session is null && _page is not null && Problem is null)
+        {
+            _signingIn = true;
+            StateHasChanged();
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -133,6 +194,7 @@
         _page = _sessions.OpenPage(Screen.Key.ClientId, Screen.Key.DisplayIndex, ViewerToken);
         _fromKiosk = _sessions.IsFromKiosk(_page);
         _sessions.OnChanged += OnSessionChanged;
+        UpdateAccess();
 
         if (!_fromKiosk)
         {
@@ -195,11 +257,18 @@
         _session = now;
         _signingIn = false;
         _sessionNumber++;
+        UpdateAccess();
         StateHasChanged();
     }
 
+    private static readonly TimeSpan SaveWithin = TimeSpan.FromSeconds(2);
+
+    private readonly TextEditorFlusher _typed = new();
+
     private async Task SignOutAsync()
     {
+        // Signing out straight after typing is quicker than the notes save themselves.
+        await Task.WhenAny(_typed.FlushAsync(), Task.Delay(SaveWithin));
         await _sessions.SignOutAsync(_page!);
         Refresh();
     }

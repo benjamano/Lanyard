@@ -82,6 +82,9 @@
     [Parameter]
     public bool PreviewMode { get; set; }
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     // Set when the dashboard is on a kiosk. With the widget's "Can be edited on the kiosk
     // screen" setting on, the kiosk gets an Edit button and saves straight away (see
     // KioskTextWidgetService); everywhere else the text is read-only.
@@ -90,7 +93,7 @@
 
     // A kiosk window opened by the kiosk app carries a token; without one (someone opening the
     // kiosk address in a browser) the server would refuse the save, so don't offer it.
-    private bool CanEditOnKiosk => PreviewMode && Widget.EditableOnKiosk && !string.IsNullOrEmpty(Kiosk?.ViewerToken);
+    private bool CanEditOnKiosk => PreviewMode && Widget.EditableOnKiosk && !string.IsNullOrEmpty(Kiosk?.ViewerToken) && Access?.CanUse != false;
 
     // "Save automatically as people type": the editor is always on the kiosk screen, and the
     // timer below saves whatever has changed (and again when focus leaves the box).
@@ -131,6 +134,11 @@
 
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
             string html = await _editor.GetHTML();
             Result<bool> result = await KioskText.SaveTextFromKioskAsync(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken, html);
 
@@ -170,7 +178,8 @@
     private bool _disposed;
     private IDisposable? _flushRegistration;
 
-    // The designer's, so it can make this editor hand over what's typed before it saves.
+    // The designer's, so it can make this editor hand over what's typed before it saves, or that of a
+    // kiosk screen staff sign in on, so signing out doesn't lose the last words.
     [CascadingParameter]
     public Lanyard.App.Components.Dashboards.Designer.TextEditorFlusher? Flusher { get; set; }
 
@@ -180,6 +189,21 @@
         {
             _flushRegistration = Flusher.Register(SyncContentAsync);
         }
+        else if (KioskAutoSaving && Flusher is not null)
+        {
+            _flushRegistration = Flusher.Register(FinishSavingOnKioskAsync);
+        }
+    }
+
+    private async Task FinishSavingOnKioskAsync()
+    {
+        // One already being saved may be older than what's in the box now.
+        while (_kioskSaving && !_disposed)
+        {
+            await Task.Delay(50);
+        }
+
+        await AutoSaveOnKioskAsync();
     }
     private IJSObjectReference? _editorModule;
 
@@ -300,6 +324,12 @@
 
         _kioskSaving = true;
         StateHasChanged();
+
+        if (!await Access.AllowsAsync())
+        {
+            _kioskSaving = false;
+            return;
+        }
 
         Result<bool> result = await KioskText.SaveTextFromKioskAsync(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken, html);
 

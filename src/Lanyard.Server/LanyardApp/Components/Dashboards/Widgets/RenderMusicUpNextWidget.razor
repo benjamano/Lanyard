@@ -111,6 +111,9 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     // Set when the dashboard is shown on a kiosk (see KioskScreen).
     [CascadingParameter]
     public KioskScreen? Kiosk { get; set; }
@@ -197,17 +200,17 @@
         });
     }
 
-    private void Move(MusicUpNextItem item, int from, int to)
+    private async Task Move(MusicUpNextItem item, int from, int to)
     {
-        if (Widget.ClientId is Guid clientId)
+        if (Widget.ClientId is Guid clientId && await Access.AllowsAsync())
         {
             Report(_player.MoveInQueue(clientId, from, to, item.Song.Id));
         }
     }
 
-    private void Remove(MusicUpNextItem item, int index)
+    private async Task Remove(MusicUpNextItem item, int index)
     {
-        if (Widget.ClientId is Guid clientId)
+        if (Widget.ClientId is Guid clientId && await Access.AllowsAsync())
         {
             Report(_player.RemoveFromQueue(clientId, index, item.Song.Id));
         }
@@ -215,16 +218,14 @@
 
     // From musicPlayer.js's drag-to-reorder: the row's "index|songId" key and where it was dropped.
     [JSInvokable]
-    public Task MoveSongTo(string rowKey, int index)
+    public async Task MoveSongTo(string rowKey, int index)
     {
         string[] parts = rowKey.Split('|');
         if (CanEdit && parts.Length == 2 && int.TryParse(parts[0], out int from) && Guid.TryParse(parts[1], out Guid songId)
-            && Widget.ClientId is Guid clientId)
+            && Widget.ClientId is Guid clientId && await Access.AllowsAsync())
         {
             Report(_player.MoveInQueue(clientId, from, index, songId));
         }
-
-        return Task.CompletedTask;
     }
 
     private void Report(Result<bool> result)

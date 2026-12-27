@@ -32,7 +32,7 @@ public record KioskEqualiser(int BassDb, int MidDb, int TrebleDb);
 
 public record KioskLaser(string BoxIp, string SendsToIp, string? NetworkCardId, bool CaptureFilter, bool Promiscuous);
 
-public record KioskScreenBeforeSignIn(int Display, [property: Description("None (no sign-in on this screen) or HideEverything")] string BeforeSignIn,
+public record KioskScreenBeforeSignIn(int Display, [property: Description("None (no sign-in on this screen), HideEverything, or ChosenWidgets (its dashboards show only the widgets whose onSignInKiosks is Always or SignedOut)")] string BeforeSignIn,
     [property: Description("Whether the screen has one. Without, people can only sign in there with their phone, which needs signInWithQr. Leave out to keep it.")] bool? HasTouchscreenOrMouse = null);
 
 public record KioskStaffSignIn(bool On, bool WithPin, bool WithQr, int SignOutAfterMinutes, IReadOnlyList<KioskScreenBeforeSignIn> Screens);
@@ -385,7 +385,8 @@ public class KioskTools(
     {
         "none" => KioskSignInMode.Off,
         "hideeverything" => KioskSignInMode.HideEverything,
-        _ => throw new McpException("beforeSignIn must be None or HideEverything.")
+        "chosenwidgets" => KioskSignInMode.ChosenWidgets,
+        _ => throw new McpException("beforeSignIn must be None, HideEverything or ChosenWidgets.")
     };
 
     private static int Db(int? wanted, int saved, string name) =>
@@ -404,7 +405,7 @@ public class KioskTools(
             new KioskOffline(x.OfflineEnabled, x.OfflineAfterSeconds, x.OfflineCacheMb), x.MusicCacheMb, x.AudioDeviceId,
             new KioskEqualiser(x.Equaliser.BassDb, x.Equaliser.MidDb, x.Equaliser.TrebleDb), x.DmxDeviceId?.ToString(),
             new KioskStaffSignIn(x.SignIn, x.SignInWithPin, x.SignInWithQr, x.SignInIdleMinutes,
-                [.. view.Screens.Select(s => new KioskScreenBeforeSignIn(s.DisplayIndex, x.SignInScreens.ModeOf(s.DisplayIndex) == KioskSignInMode.Off ? "None" : "HideEverything",
+                [.. view.Screens.Select(s => new KioskScreenBeforeSignIn(s.DisplayIndex, x.SignInScreens.ModeOf(s.DisplayIndex) is KioskSignInMode mode and not KioskSignInMode.Off ? mode.ToString() : "None",
                     x.SignInScreens.Of(s.DisplayIndex).HasInput))]),
             new KioskLaser(x.LaserSourceIp, x.LaserDestinationIp, x.LaserNetworkCard, x.LaserCaptureFilter, x.LaserPromiscuous),
             new KioskUpdates(x.UpdateRing.ToString(), x.PinnedVersion, view.ReportedVersion, view.UpdateTarget?.TargetVersion, view.UpdateTarget?.Problem),

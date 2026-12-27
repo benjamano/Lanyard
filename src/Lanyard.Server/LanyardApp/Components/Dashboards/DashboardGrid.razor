@@ -5,6 +5,8 @@
    order and leaving out widgets hidden on phones. It's a container query rather than a media
    query, so the designer's phone preview collapses the same way inside a narrow frame. *@
 
+@using Lanyard.App.Components.Kiosk.SignIn
+
 @inject ICompanyFeatureService CompanyFeatures
 @inject IWidgetVisibilityService WidgetVisibilityService
 @inject ILaserGameStatusStore LaserGameStatusStore
@@ -15,12 +17,26 @@
         @foreach ((DashboardWidget widget, int phoneOrder) in OrderedWidgets())
         {
             @* @key keeps each widget's component (and its live state) attached to the same widget
-               when moving one changes the render order. *@
-            <div @key="widget.Id"
+               when moving one changes the render order. On a kiosk staff sign in on, each person gets
+               new ones, so nothing one of them typed or was shown is left for the next. *@
+            <div @key="(widget.Id, Kiosk?.Session?.SignInId)"
                  class="dashboard-grid-item @(widget.HideOnPhone ? "hide-on-phone" : null)"
                  id="@($"widget-{widget.Id}")"
                  style="@GetWidgetStyle(widget, phoneOrder)">
-                <DashboardWidgetHost Widget="widget" Live="PreviewMode" CompanyId="CompanyId" ControlsEnabled="ControlsEnabled" />
+                @if (Kiosk is KioskAccess kiosk)
+                {
+                    <CascadingValue Value="@(new KioskWidgetAccess(kiosk, widget))">
+                        <DashboardWidgetHost Widget="widget" Live="PreviewMode" CompanyId="CompanyId" ControlsEnabled="@(ControlsEnabled && widget.IsUsableOnKiosk(kiosk.SignedIn))" />
+                    </CascadingValue>
+                    @if (kiosk.Screen.HasInput && !widget.IsUsableOnKiosk(kiosk.SignedIn))
+                    {
+                        <button type="button" class="ks-look" aria-label="Sign in" @onclick="kiosk.OpenSignIn"></button>
+                    }
+                }
+                else
+                {
+                    <DashboardWidgetHost Widget="widget" Live="PreviewMode" CompanyId="CompanyId" ControlsEnabled="ControlsEnabled" />
+                }
             </div>
         }
     </div>
@@ -39,6 +55,13 @@
     // See DashboardWidgetHost.ControlsEnabled: off for previews that aren't meant to act.
     [Parameter]
     public bool ControlsEnabled { get; set; } = true;
+
+    [CascadingParameter]
+    public KioskAccess? Kiosk { get; set; }
+
+    // Draws it as a kiosk staff sign in on would, signed in or not: the designer's TV view.
+    [Parameter]
+    public bool? KioskSignedIn { get; set; }
 
     // The company that owns the dashboard. Kiosk displays render without a signed-in user, so
     // nothing filters their data by company - widgets that read company data scope to this.
@@ -83,7 +106,8 @@
 
     // Checklists resolves the viewer's working location from their open time entry; its service applies that location's feature switch.
     private IEnumerable<DashboardWidget> VisibleWidgets => PreviewMode
-        ? Widgets.Where(w => WidgetVisibilityService.IsShown(w, CompanyId ?? -1, _visibilityLookups, _visibilityNowUtc)
+        ? Widgets.Where(w => ((Kiosk?.SignedIn ?? KioskSignedIn) is not bool signedIn || w.ShowsOnKiosk(signedIn))
+            && WidgetVisibilityService.IsShown(w, CompanyId ?? -1, _visibilityLookups, _visibilityNowUtc)
             && (w is ChecklistsTodayWidget
             || CompanyFeatureCatalog.ForWidget(w.Type) is not CompanyFeature feature
             || !_hiddenFeatures.Contains(feature)))

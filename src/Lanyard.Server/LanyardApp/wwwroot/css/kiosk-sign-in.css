@@ -73,7 +73,7 @@ body[data-theme="dark"] :is(.ks-bar, .ks-dialog) .ly-avatar {
 
 .ks-muted { color: var(--ly-text-3); font-weight: 400; }
 
-/* Signed in ------------------------------------------------------------------------------- */
+/* The show, and who is signed in ------------------------------------------------------------------------------- */
 
 .ks-in {
     position: absolute;
@@ -146,7 +146,29 @@ body[data-theme="dark"] :is(.ks-bar, .ks-dialog) .ly-avatar {
 .ks-idle .ks-btn { border-color: transparent; background: rgba(255, 255, 255, 0.14); color: inherit; }
 body[data-theme="dark"] .ks-idle .ks-btn { background: rgba(0, 0, 0, 0.09); }
 
-/* Signed out ------------------------------------------------------------------------------ */
+/* A widget that is only to look at until somebody signs in: pressing it anywhere asks who they are. */
+.ks .dashboard-grid-item { position: relative; }
+.ks-look { position: absolute; inset: 0; z-index: 5; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+
+/* The code to sign in with, on a screen with nothing to press it with. */
+.ks-strip {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    height: 168px;
+    padding: 0 24px;
+    border-top: 1px solid var(--ly-border);
+    background: var(--ly-surface);
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.ks-strip .ks-qr { --ks-qr: 132px; gap: 6px; }
+.ks-strip .ks-qr-none { font-size: 13px; font-weight: 400; }
+.ks-in:has(> .ks-strip) > .ks-show { --dashboard-fit-height: calc(100dvh - 168px); }
+
+/* Signed out, with everything hidden ------------------------------------------------------ */
 
 .ks-rest {
     position: absolute;

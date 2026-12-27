@@ -72,6 +72,58 @@ public class KioskSignInScenario : VirtualKioskScenario
         Assert.IsGreaterThan(45, alone.Elapsed.TotalSeconds, "It signed out long before the minute was up.");
     });
 
+    // Two widgets of one colour each, side by side: one chosen to show before sign-in, and one nobody chose.
+    [TestMethod(DisplayName = "Shows only the chosen widgets before sign-in, and pressing one asks who it is")]
+    public Task ChosenWidgets() => RunAsync(async () =>
+    {
+        SKColor everybody = SKColor.Parse("#C4560A");
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        await ShowDashboardAsync(clientId, Band(everybody, 0, KioskWidgetAudience.Always), Band(Show, 6, KioskWidgetAudience.SignedIn));
+        await SeeWidgetsAsync("Sign-in off: both widgets, as on any kiosk", everybody, staffToo: true);
+
+        await AskForSignInAsync(clientId, mode: KioskSignInMode.ChosenWidgets);
+        await SeeWidgetsAsync("Signed out: only the chosen widget, under a bar with Sign in", everybody, staffToo: false);
+        await Task.Delay(TimeSpan.FromSeconds(4));
+
+        using (DesktopScreenshot screen = Desktop.TakeScreenshot())
+        {
+            Desktop.Click(screen.Width / 4, 120);
+        }
+
+        await ChooseNameAsync(isOpen: true);
+        await TypePinAsync(Pin);
+        await SeeWidgetsAsync("Signed in by pressing the widget: both", everybody, staffToo: true);
+
+        using (DesktopScreenshot screen = Desktop.TakeScreenshot())
+        {
+            Desktop.Click(screen.Width - 60, 24);
+        }
+
+        await SeeWidgetsAsync("Signed out again: only the chosen one", everybody, staffToo: false);
+    });
+
+    private static TextAreaWidget Band(SKColor colour, int x, KioskWidgetAudience audience) => new()
+    {
+        Content = $"<p style=\"background-color:{DesktopScreenshot.Describe(colour)};font-size:300px\">&nbsp;</p>",
+        GridX = x, GridY = 0, GridW = 6, GridH = 6, KioskAudience = audience
+    };
+
+    private async Task SeeWidgetsAsync(string caption, SKColor everybody, bool staffToo)
+    {
+        await WaitUntilAsync($"\"{caption}\"", TimeSpan.FromSeconds(60), () =>
+        {
+            using DesktopScreenshot screen = Desktop.TakeScreenshot();
+            double staff = screen.ShareOf(Show);
+
+            return Task.FromResult(screen.ShareOf(everybody) > 0.05 && (staffToo ? staff > 0.05 : staff < NoneOfIt)
+                && Desktop.InFrontOf(KioskProfile.ClientProcessName) is null);
+        });
+
+        using DesktopScreenshot seen = Desktop.TakeScreenshot();
+        KeepPicture(seen, caption);
+    }
+
     // Nothing is pressed on the screen here: the test is the phone, and reads the code off the picture.
     [TestMethod(DisplayName = "Signs in with a phone on a screen with no touchscreen or mouse")]
     public Task Phone() => RunAsync(async () =>
@@ -176,7 +228,7 @@ public class KioskSignInScenario : VirtualKioskScenario
 
     // Turns sign-in on for the kiosk's screen, as its settings page does, with somebody clocked in
     // who has a PIN.
-    private async Task AskForSignInAsync(Guid clientId, bool withPhone = false)
+    private async Task AskForSignInAsync(Guid clientId, bool withPhone = false, KioskSignInMode mode = KioskSignInMode.HideEverything)
     {
         int locationId = ApplicationDbContext.SeedIpswichLocationId;
 
@@ -198,7 +250,7 @@ public class KioskSignInScenario : VirtualKioskScenario
 
         Require(await Server.AsAdminAsync(services => services.GetRequiredService<IClockInPinService>().SetOwnPinAsync("kiosk-amy", Pin)), "Setting the PIN");
         Require(await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().SetClientSignInAsync(
-            clientId, new(Enabled: true, WithPin: !withPhone, WithQr: withPhone, IdleMinutes: 1, [new KioskScreenSignIn(0, KioskSignInMode.HideEverything, HasInput: !withPhone)]))), "Turning sign-in on");
+            clientId, new(Enabled: true, WithPin: !withPhone, WithQr: withPhone, IdleMinutes: 1, [new KioskScreenSignIn(0, mode, HasInput: !withPhone)]))), "Turning sign-in on");
         await Server.Services.GetRequiredService<IKioskSessionService>().SettingsChangedAsync(clientId);
     }
 
@@ -227,9 +279,13 @@ public class KioskSignInScenario : VirtualKioskScenario
         return result;
     });
 
-    private async Task ChooseNameAsync()
+    private async Task ChooseNameAsync(bool isOpen = false)
     {
-        PressFromTheMiddle(0, 33);
+        if (!isOpen)
+        {
+            PressFromTheMiddle(0, 33);
+        }
+
         await Task.Delay(TimeSpan.FromSeconds(2));
 
         // The list is centred too, so where a name is depends on how many there are.

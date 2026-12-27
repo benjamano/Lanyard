@@ -71,6 +71,11 @@ public class WhatsOnService(
     // Read from what's saved, never from what the page says. Every doubt means no names.
     private async Task<bool> MayShowNamesAsync(WhatsOnScreen screen, int companyId, int locationId)
     {
+        if (!screen.StaffMaySee)
+        {
+            return false;
+        }
+
         try
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();

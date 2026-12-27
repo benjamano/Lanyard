@@ -108,24 +108,28 @@ public class AnnouncementServiceTests
     }
 
     [TestMethod]
-    public async Task GetCustomerAnnouncements_ShowsOnlyMarkedLiveOnes_AtTheChosenLocation()
+    public async Task GetKioskAnnouncements_ShowsOnlyMarkedLiveOnes_AtTheChosenLocation()
     {
         AnnouncementService service = GetService(await SeedCustomerScreensAsync());
 
-        Result<List<Announcement>> result = await service.GetCustomerAnnouncementsAsync(1, HomeLocationId, 50);
+        Result<List<Announcement>> result = await service.GetKioskAnnouncementsAsync(1, HomeLocationId, staffMaySee: false, 50);
 
         CollectionAssert.AreEqual(new[] { "Late opening Friday" }, result.Data!.Select(x => x.Title).ToArray());
+
+        result = await service.GetKioskAnnouncementsAsync(1, HomeLocationId, staffMaySee: true, 50);
+
+        CollectionAssert.AreEquivalent(new[] { "Late opening Friday", "Staff meeting" }, result.Data!.Select(x => x.Title).ToArray());
     }
 
     [TestMethod]
     [DataRow(null, true, DisplayName = "No location chosen")]
     [DataRow(3, true, DisplayName = "Another company's location")]
     [DataRow(HomeLocationId, false, DisplayName = "Announcements switched off there")]
-    public async Task GetCustomerAnnouncements_ShowsNone(int? locationId, bool featureOn)
+    public async Task GetKioskAnnouncements_ShowsNone(int? locationId, bool featureOn)
     {
         AnnouncementService service = GetService(await SeedCustomerScreensAsync(), featureOn: featureOn);
 
-        Result<List<Announcement>> result = await service.GetCustomerAnnouncementsAsync(1, locationId, 50);
+        Result<List<Announcement>> result = await service.GetKioskAnnouncementsAsync(1, locationId, staffMaySee: true, 50);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.IsEmpty(result.Data!);

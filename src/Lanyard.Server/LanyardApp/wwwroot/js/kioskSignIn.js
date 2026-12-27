@@ -90,7 +90,7 @@ export function start(root, page) {
 
         if (done.answer !== null) {
             // The server heard of a use this page didn't count.
-            const idle = root.querySelector('.ks-in');
+            const idle = root.querySelector('.ks-in[data-session]');
             if (idle) lastUsed = Date.now() - (idle.dataset.idleSeconds * 1000 - done.answer * 1000);
         }
 
@@ -108,7 +108,8 @@ export function start(root, page) {
         if (now - askedAt >= (waiting ? GiveUpOnAnswerMs : SeenEveryMs)) askSeen(now);
         if (now - lastAnswer > CoverAfterMs && !cover.open) cover.showModal();
 
-        const signedIn = root.querySelector('.ks-in');
+        // Chosen widgets can be there with nobody signed in.
+        const signedIn = root.querySelector('.ks-in[data-session]');
         const number = signedIn?.dataset.session ?? null;
 
         if (number !== session) {

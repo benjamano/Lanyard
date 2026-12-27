@@ -83,6 +83,9 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     // The dashboard's company: a kiosk screen runs signed out, with no company filter of its own.
     [Parameter]
     public int? CompanyId { get; set; }
@@ -239,6 +242,11 @@
         _busy = true;
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
             int? companyId = EffectiveCompanyId ?? clip.CompanyId;
             string? userId = null;
             if (Kiosk is null)
@@ -289,6 +297,11 @@
         _busy = true;
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
             int companyId = EffectiveCompanyId ?? _clips.FirstOrDefault()?.CompanyId ?? 0;
             Result<bool> result = await _playback.StopAsync(clientId, companyId);
             if (!result.IsSuccess)

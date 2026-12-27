@@ -15,12 +15,18 @@
                 ? "Rows stretch so the whole dashboard fits a TV with no scrolling."
                 : "Rows keep their height. Anything below the bottom of the TV won't be seen.")
         </span>
+        @if (SignedIn is bool signedIn)
+        {
+            <LySegmented TValue="bool" Class="tv-preview-sign-in" Options="@SignInViews" Value="@signedIn" ValueChanged="@(v => _signedIn = v)" AriaLabel="On kiosks with sign-in" />
+        }
     </div>
 
     <div class="tv-preview-stage" @ref="_stageRef">
         <div class="tv-preview-screen" @ref="_screenRef" style="--dashboard-fit-height: @(TvHeight - 24)px;">
-            <CascadingValue Value="_signedOut" IsFixed="true">
-                <DashboardGrid Widgets="Dashboard.Widgets"
+            @* Keyed: the widgets load again for the other view, as they do on the kiosk. *@
+            <CascadingValue @key="SignedIn" Value="@(new SignedOutPreview(SignedIn == false))" IsFixed="true">
+                <DashboardGrid KioskSignedIn="SignedIn"
+                               Widgets="Dashboard.Widgets"
                                CompanyId="Dashboard.CompanyId"
                                RowHeight="Dashboard.RowHeight"
                                FitToScreen="Dashboard.FitToScreen"
@@ -40,7 +46,12 @@
     [Parameter]
     public EventCallback<string> OnChanged { get; set; }
 
-    private readonly SignedOutPreview _signedOut = new();
+    private static readonly (bool, string, string?)[] SignInViews = [(true, "Signed in", null), (false, "Signed out", null)];
+
+    private bool _signedIn = true;
+
+    // Null when no widget has been chosen to show before sign-in, so the dashboard has only one view.
+    private bool? SignedIn => Dashboard.Widgets.Any(x => x.KioskAudience != KioskWidgetAudience.SignedIn) ? _signedIn : null;
 
     private const int TvWidth = 1920;
     private const int TvHeight = 1080;

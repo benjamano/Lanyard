@@ -110,6 +110,9 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     // The dashboard's company: a kiosk screen runs signed out, with no company filter of its own.
     [Parameter]
     public int? CompanyId { get; set; }
@@ -255,7 +258,10 @@
         _busy = true;
         try
         {
-            await action(clientId);
+            if (await Access.AllowsAsync())
+            {
+                await action(clientId);
+            }
         }
         finally
         {

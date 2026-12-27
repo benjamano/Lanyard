@@ -127,6 +127,10 @@
                         </div>
                         break;
 
+                    // Staff sign in on this screen and nobody has: who the camera sees isn't for customers.
+                    case SceneLayerKind.Camera when Access is { SignedIn: false }:
+                        break;
+
                     case SceneLayerKind.Camera:
                         CameraLayerSettings camera = SceneLayerSettingsJson.Deserialize<CameraLayerSettings>(layer.SettingsJson);
                         <div class="show-camera">
@@ -144,6 +148,10 @@
 </div>
 
 @code {
+    // Set on a kiosk screen staff sign in on.
+    [CascadingParameter]
+    public KioskAccess? Access { get; set; }
+
     [Parameter, EditorRequired]
     public ShowScene Scene { get; set; } = default!;
 

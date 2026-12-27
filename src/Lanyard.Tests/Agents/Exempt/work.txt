@@ -71,7 +71,7 @@ IFeedbackService.RecordPromptAsync | Notes that the app asked someone for feedba
 
 # Everything else
 IOperationsAlertService.GetViewerAsync | Decides whether the menu and page show alerts. The alert tools check it for themselves.
-IAnnouncementService.GetCustomerAnnouncementsAsync | Feeds the widget on a signed-out kiosk. lanyard_announcements_list says which ones it shows.
+IAnnouncementService.GetKioskAnnouncementsAsync | Feeds the widget on a kiosk. lanyard_announcements_list says which ones it shows.
 IWhatsOnService.GetKioskDayAsync | The same day for a signed-out kiosk. lanyard_whats_on gives the day.
 IWhatsOnService.GetDashboardDayAsync | Feeds the What's on widget and TV screens. lanyard_whats_on gives the day.
 IDemandInsightsService.GetSummaryAsync | Feeds the Insights widget. lanyard_insights_report includes it.

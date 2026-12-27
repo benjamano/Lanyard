@@ -84,6 +84,9 @@
     [Parameter]
     public int? CompanyId { get; set; }
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     // Set when the dashboard is shown on a kiosk (see KioskScreen).
     [CascadingParameter]
     public KioskScreen? Kiosk { get; set; }
@@ -266,7 +269,7 @@
 
         DateOnly today = RotaTime.Today(DateTime.UtcNow);
         Result<WhatsOnDay> result = viewer is null && Kiosk is not null
-            ? await _whatsOnService.GetKioskDayAsync(new WhatsOnScreen(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken), dashboardCompanyId, locationId, today)
+            ? await _whatsOnService.GetKioskDayAsync(new WhatsOnScreen(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken, await Access.StaffMaySeeAsync()), dashboardCompanyId, locationId, today)
             : await _whatsOnService.GetDashboardDayAsync(viewer, dashboardCompanyId, locationId, today);
 
         if (!result.IsSuccess || result.Data is not WhatsOnDay day)
@@ -276,7 +279,7 @@
             return;
         }
 
-        _day = Preview is not null && !day.IsPublic ? PublicWhatsOn.For(day, Widget.ShowNames == true) : day;
+        _day = Preview is not null && !day.IsPublic ? PublicWhatsOn.For(day, Widget.ShowNames == true && !Preview.BeforeSignIn) : day;
         _locationName = companyLocations.FirstOrDefault(x => x.Id == locationId)?.Name;
 
         _state = State.Ready;

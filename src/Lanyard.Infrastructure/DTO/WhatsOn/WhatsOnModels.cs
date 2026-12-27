@@ -100,8 +100,9 @@ public record WhatsOnTotals(int Items, int Children, int Adults, int HotFood, in
 }
 
 // The kiosk a What's on today widget is showing on. ViewerToken is its proof that it really is that
-// kiosk, not somebody who opened the address.
-public record WhatsOnScreen(Guid WidgetId, Guid ClientId, string? ViewerToken);
+// kiosk, not somebody who opened the address. StaffMaySee is false on a screen staff sign in on while
+// nobody just checked is signed in, which leaves names out whatever the widget says.
+public record WhatsOnScreen(Guid WidgetId, Guid ClientId, string? ViewerToken, bool StaffMaySee);
 
 public record WhatsOnDay(DateOnly Date, List<WhatsOnItem> Items, List<WhatsOnStaff> Staff, WhatsOnTotals Totals)
 {

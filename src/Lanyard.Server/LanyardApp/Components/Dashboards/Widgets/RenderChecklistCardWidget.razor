@@ -59,6 +59,9 @@ else
     [Parameter]
     public int? CompanyId { get; set; }
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     // Set when the dashboard is showing on a kiosk (RenderDashboardTemplate).
     [CascadingParameter]
     public KioskViewContext? Kiosk { get; set; }
@@ -79,7 +82,7 @@ else
     // on every load, and again on every tick).
     private bool _kioskMayTick;
 
-    private bool _canTick => Kiosk is not null && Widget.ChecklistCardAllowKioskTicking && _kioskMayTick && _run is not null;
+    private bool _canTick => Kiosk is not null && Widget.ChecklistCardAllowKioskTicking && _kioskMayTick && _run is not null && Access?.CanUse != false;
 
     // The card decides ticking (the run read is read-only), so its own message bar stays quiet.
     private ChecklistRunView ShownRun => _run! with { CanTick = _canTick, CantTickReason = null };
@@ -154,6 +157,11 @@ else
             return;
         }
 
+        if (!await Access.AllowsAsync())
+        {
+            return;
+        }
+
         Result<bool> result = await _runService.CompleteOnKioskAsync(Kiosk.ClientId, Kiosk.ViewerToken, Widget.Id, tick.Item.ItemId, tick.Note, tick.Reading);
 
         if (!result.IsSuccess)
@@ -167,6 +175,11 @@ else
     private async Task UndoAsync(ChecklistTickView tick)
     {
         if (Kiosk is null)
+        {
+            return;
+        }
+
+        if (!await Access.AllowsAsync())
         {
             return;
         }

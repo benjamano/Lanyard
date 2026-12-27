@@ -530,7 +530,7 @@ public class PartyDayServiceTests
 
     // A kiosk that may show both, unless the test changes something about it. The company has two
     // locations, so none can be assumed.
-    private async Task<PartyDayParty> LoadForKioskAsync(Action<PartyDayWidget, Dashboard, Client, Location>? change = null, string? token = "good", bool oneLocation = false)
+    private async Task<PartyDayParty> LoadForKioskAsync(Action<PartyDayWidget, Dashboard, Client, Location>? change = null, string? token = "good", bool oneLocation = false, bool staffMaySee = true)
     {
         _options = SchedulingTestHelpers.GetInMemoryOptions();
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
@@ -549,7 +549,7 @@ public class PartyDayServiceTests
             await ctx.SaveChangesAsync();
         }
 
-        PartyDayParty party = Ok(await Service().GetScreenAsync(null, new PartyDayKiosk(widget.Id, kiosk.Id, token), location.CompanyId, location.Id, showNames: true, showAllergies: true)).Board.Parties.Single();
+        PartyDayParty party = Ok(await Service().GetScreenAsync(null, new PartyDayKiosk(widget.Id, kiosk.Id, token, staffMaySee), location.CompanyId, location.Id, showNames: true, showAllergies: true)).Board.Parties.Single();
         Assert.IsNull(party.AllergyNotes);
 
         return party;
@@ -603,6 +603,7 @@ public class PartyDayServiceTests
 
         AssertNeither(await LoadForKioskAsync(token: null), "the screen has no kiosk token");
         AssertNeither(await LoadForKioskAsync(token: "guess"), "the kiosk token is wrong");
+        AssertNeither(await LoadForKioskAsync(staffMaySee: false), "nobody has signed in");
     }
 
     private static void AssertNeither(PartyDayParty party, string why)

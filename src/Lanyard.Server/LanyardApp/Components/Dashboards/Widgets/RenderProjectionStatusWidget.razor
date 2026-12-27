@@ -42,7 +42,7 @@
 
             <FluentProgressBar Min="0" Max="100" Value="@ShowRunText.Progress(_run)" Width="100%" />
 
-            @if (Widget.ShowControls && _canControlProjection)
+            @if (Widget.ShowControls && _canControlProjection && Access?.CanUse != false)
             {
                 <FluentStack Orientation="@Orientation.Horizontal" HorizontalGap="4"
                              HorizontalAlignment="@HorizontalAlignment.Center" Width="100%">
@@ -76,6 +76,9 @@
 @code {
     [Parameter]
     public required ProjectionStatusWidget Widget { get; set; }
+
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
 
     private ProjectionRunState? _run;
 
@@ -137,12 +140,17 @@
 
     // The controls are only rendered when _canControlProjection is true, but this re-checks
     // before every call as defense in depth rather than trusting the markup alone.
-    private void HandleAuthorized(Func<Result<bool>> action)
+    private async Task HandleAuthorized(Func<Result<bool>> action)
     {
         if (!_canControlProjection)
         {
             _toastService.ShowError("You do not have permission to control shows.");
 
+            return;
+        }
+
+        if (!await Access.AllowsAsync())
+        {
             return;
         }
 
@@ -176,6 +184,11 @@
         {
             _toastService.ShowError("You do not have permission to control shows.");
 
+            return;
+        }
+
+        if (!await Access.AllowsAsync())
+        {
             return;
         }
 

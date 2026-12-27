@@ -88,6 +88,9 @@
     [Parameter]
     public int? CompanyId { get; set; }
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     // Set when the dashboard is shown on a kiosk (see KioskScreen).
     [CascadingParameter]
     public KioskScreen? Kiosk { get; set; }
@@ -142,9 +145,10 @@
 
         // Previewed as a kiosk's screen, there is no viewer's location to fall back to.
         LocationScope? shownTo = Preview is not null && Widget.LocationId is null && viewer is not null ? viewer with { LocationId = null } : viewer;
-        PartyDayKiosk? kiosk = Kiosk is null ? null : new(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken);
+        PartyDayKiosk? kiosk = Kiosk is null ? null : new(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken, await Access.StaffMaySeeAsync());
         Result<PartyDayScreen> result = (CompanyId ?? viewer?.CompanyId) is int company
-            ? await PartyDay.GetScreenAsync(shownTo, kiosk, company, Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies)
+            ? await PartyDay.GetScreenAsync(shownTo, kiosk, company, Widget.LocationId,
+                Widget.ShowNames && Preview?.BeforeSignIn != true, Widget.ShowAllergies && Preview?.BeforeSignIn != true)
             : Result<PartyDayScreen>.Fail("Choose a location for this screen.");
 
         // A later load has its own answer, and this one is out of date.

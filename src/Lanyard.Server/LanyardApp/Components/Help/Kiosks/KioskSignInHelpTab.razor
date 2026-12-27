@@ -1,6 +1,6 @@
 <HelpTab>
     <FluentText>
-        A kiosk can ask staff to sign in before it shows anything. It's off until you turn it on for a kiosk, and
+        A kiosk can ask staff to sign in before it shows its show, or some of the widgets in it. It's off until you turn it on for a kiosk, and
         signing in on a kiosk never signs anyone in to Lanyard itself.
     </FluentText>
 
@@ -12,7 +12,7 @@
             <li>Choose <strong>Name and PIN</strong>, <strong>QR code</strong> or both. Use <strong>QR code</strong> on its
                 own where customers can reach the screen, so staff names aren't listed on it.</li>
             <li>Under <strong>Screens</strong>, set <strong>Before sign-in</strong> to <strong>Hide everything</strong>
-                on each screen that should ask. Leave it on <strong>No sign-in on this screen</strong> for a screen
+                or <strong>Show chosen widgets</strong> on each screen that should ask. Leave it on <strong>No sign-in on this screen</strong> for a screen
                 customers watch.</li>
             <li>Set <strong>Touchscreen or mouse</strong> to <strong>No</strong> on a screen that has neither. It then shows
                 its QR code all the time.</li>
@@ -21,6 +21,21 @@
         </ol>
         <FluentText>
             The kiosk needs version 1.0.56 or later.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Showing some widgets before sign-in">
+        <ol>
+            <li>Open the dashboard in <a href="/manage/dashboards">Dashboards</a> and select a widget.</li>
+            <li>Under <strong>On kiosks with sign-in</strong>, choose <strong>Always</strong> or
+                <strong>Signed out</strong>. A widget left on <strong>Signed in</strong> stays hidden until somebody signs in.</li>
+            <li>Before sign-in a widget is only to look at, and pressing it opens <strong>Sign in</strong>. If anybody may use
+                it, such as a button that plays a briefing, turn on <strong>Can be used before sign-in</strong>.</li>
+            <li>Save the dashboard, and set the kiosk's screen to <strong>Show chosen widgets</strong>.</li>
+        </ol>
+        <FluentText>
+            A show's pictures, videos and text play as usual before sign-in, but its live cameras don't. Children's names and
+            staff announcements only show while somebody is signed in.
         </FluentText>
     </HelpSection>
 

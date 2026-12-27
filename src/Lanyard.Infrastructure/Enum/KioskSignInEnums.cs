@@ -13,6 +13,14 @@ public enum KioskSignInMode
     ChosenWidgets = 2
 }
 
+// When a widget shows on a kiosk screen that uses KioskSignInMode.ChosenWidgets. Nowhere else.
+public enum KioskWidgetAudience
+{
+    SignedIn = 0,
+    Always = 1,
+    SignedOut = 2
+}
+
 public enum KioskSignInMethod
 {
     Pin = 0,

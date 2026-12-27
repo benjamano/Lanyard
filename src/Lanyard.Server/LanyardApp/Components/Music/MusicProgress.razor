@@ -29,6 +29,9 @@
     /// <summary>Shows progress without letting anyone seek.</summary>
     [Parameter] public bool ReadOnly { get; set; }
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     private ElementReference _root;
     private IJSObjectReference? _module;
     private DotNetObjectReference<MusicProgress>? _ref;
@@ -97,7 +100,7 @@
     [JSInvokable]
     public async Task SeekTo(double seconds)
     {
-        if (ReadOnly)
+        if (ReadOnly || !await Access.AllowsAsync())
         {
             return;
         }

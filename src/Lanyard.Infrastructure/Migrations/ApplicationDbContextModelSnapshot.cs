@@ -2796,6 +2796,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("KioskAudience")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("PhoneOrder")
                         .HasColumnType("integer");
 
@@ -2810,6 +2813,9 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int>("Type")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("UsableSignedOut")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 

@@ -487,6 +487,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             existingWidget.Title = widget.Title?.Trim();
             existingWidget.ShowConditionsJson = widget.ShowConditionsJson;
             existingWidget.ShowTitle = widget.ShowTitle;
+            existingWidget.KioskAudience = widget.KioskAudience;
+            existingWidget.UsableSignedOut = widget.UsableSignedOut;
 
             if (existingWidget.GetType() != widget.GetType())
             {
@@ -1144,6 +1146,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         target.GridW = source.GridW;
         target.GridH = source.GridH;
         target.HideOnPhone = source.HideOnPhone;
+        target.KioskAudience = source.KioskAudience;
+        target.UsableSignedOut = source.UsableSignedOut;
         target.PhoneOrder = source.PhoneOrder;
     }
 

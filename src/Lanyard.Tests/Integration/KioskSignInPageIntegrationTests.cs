@@ -43,13 +43,22 @@ public class KioskSignInPageIntegrationTests
         return await response.Content.ReadAsStringAsync();
     }
 
+    // Its dashboards leave out what isn't for whoever is there: KioskChosenWidgetsTests.
     [TestMethod]
-    // Choosing widgets isn't built yet, so it hides everything too.
-    [DataRow(KioskSignInMode.HideEverything)]
-    [DataRow(KioskSignInMode.ChosenWidgets)]
-    public async Task SignedOut_TheShowIsntInThePage(KioskSignInMode mode)
+    public async Task ChosenWidgets_TheShowIsThereSignedOut_WithSignInAboveIt()
     {
-        string html = await OpenAsync(enabled: true, mode);
+        string html = await OpenAsync(enabled: true, KioskSignInMode.ChosenWidgets);
+
+        StringAssert.Contains(html, "class=\"ks-bar\"");
+        StringAssert.Contains(html, "class=\"show-player\"");
+        Assert.IsFalse(html.Contains("data-session"), "The page would count down to signing out.");
+        Assert.IsFalse(html.Contains("Sign out") || html.Contains("ks-names"));
+    }
+
+    [TestMethod]
+    public async Task SignedOut_TheShowIsntInThePage()
+    {
+        string html = await OpenAsync(enabled: true, KioskSignInMode.HideEverything);
 
         StringAssert.Contains(html, "Arena PC, ");
         StringAssert.Contains(html, "ks-rest");

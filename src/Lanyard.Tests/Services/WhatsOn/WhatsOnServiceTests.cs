@@ -305,7 +305,7 @@ public class WhatsOnServiceTests
     // A kiosk that may show names, unless the test changes something about it. The company has two
     // locations, so none can be assumed.
     private static async Task<WhatsOnDay> LoadForKioskAsync(
-        Action<WhatsOnTodayWidget, Dashboard, Client, Location>? change = null, string? token = GoodToken, bool oneLocation = false)
+        Action<WhatsOnTodayWidget, Dashboard, Client, Location>? change = null, string? token = GoodToken, bool oneLocation = false, bool staffMaySee = true)
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
         (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
@@ -332,7 +332,7 @@ public class WhatsOnServiceTests
         hire.HireKind = PrivateHireKind.LaserTagAndPlay;
 
         Result<WhatsOnDay> result = await GetService(options, Source(PartyWhatsOnSource.ToItem(birthday), PartyWhatsOnSource.ToItem(hire)))
-            .GetKioskDayAsync(new WhatsOnScreen(widget.Id, KioskId, token), company.Id, location.Id, Day);
+            .GetKioskDayAsync(new WhatsOnScreen(widget.Id, KioskId, token, staffMaySee), company.Id, location.Id, Day);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.IsTrue(result.Data!.IsPublic);
@@ -383,6 +383,7 @@ public class WhatsOnServiceTests
 
         Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(token: null)).Items[0].Title, "Named a child to a screen with no kiosk token.");
         Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(token: "guess")).Items[0].Title, "Named a child to a screen with a wrong token.");
+        Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(staffMaySee: false)).Items[0].Title, "Named a child before anybody had signed in.");
     }
 
     // The Arena screen leaves out cancelled and unconfirmed parties, so it has to be told.

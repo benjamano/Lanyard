@@ -175,6 +175,9 @@ public class AgentKioskToolsTests : AgentMcpTestBase
         Assert.IsTrue(signIn.GetProperty("on").GetBoolean());
         Assert.AreEqual("HideEverything", signIn.GetProperty("screens")[0].GetProperty("beforeSignIn").GetString());
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, signOutAfterMinutes = 3 }), "signOutAfterMinutes");
+        JsonElement chosen = (await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, screensBeforeSignIn = new[] { new { display = 1, beforeSignIn = "ChosenWidgets" } } })).GetProperty("settings").GetProperty("staffSignIn");
+        Assert.AreEqual("ChosenWidgets", chosen.GetProperty("screens")[0].GetProperty("beforeSignIn").GetString());
+
         object[] noInput = [new { display = 1, beforeSignIn = "HideEverything", hasTouchscreenOrMouse = false }];
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, screensBeforeSignIn = noInput }), "signInWithQr");
         signIn = (await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, screensBeforeSignIn = noInput, signInWithQr = true })).GetProperty("settings").GetProperty("staffSignIn");
