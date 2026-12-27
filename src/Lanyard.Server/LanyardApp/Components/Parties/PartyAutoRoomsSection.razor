@@ -1,0 +1,214 @@
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+
+@inject IPartyAutoRoomService _partyAutoRoomService
+@inject IPartyRoomService _partyRoomService
+
+@* Whether parties are put in rooms automatically, and which room laser parties go in. *@
+<section class="par">
+    <h2>Automatic rooms</h2>
+
+    @if (_error is not null)
+    {
+        <LyAlert Tone="LyTone.Danger">@_error</LyAlert>
+    }
+    else if (_saved is null)
+    {
+        <LySkeleton Shape="LySkeletonShape.Fields" Count="1" />
+    }
+    else
+    {
+        <LyCheckbox Switch="true" Value="@_on" ValueChanged="@SwitchAsync" disabled="@_busy" Label="Set party rooms automatically" />
+
+        @if (_on)
+        {
+            <form class="par-form" @onsubmit="@SaveAsync" @onsubmit:preventDefault="true">
+                <LyTextField Label="Laser party types contain" @bind-Value="_words" Error="@_wordsError" maxlength="200" />
+                <LySelect TItem="PartyRoom" Label="Laser room" Placeholder="Choose a room" Items="@_rooms" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                          SelectedValue="@_roomId?.ToString()" SelectedValueChanged="@ChooseRoom" Error="@RoomError" />
+                <div><LyButton Type="submit" Variant="LyVariant.Primary" Loading="@_busy">@(_saved.IsOn ? "Save" : "Turn on")</LyButton></div>
+            </form>
+        }
+
+        @if (_saved.NeedRoom.Count > 0)
+        {
+            <h3>Need a room</h3>
+            <ul data-ly-flow>
+                @foreach (PartyNeedingRoom party in _saved.NeedRoom)
+                {
+                    <li @key="party.Id">
+                        <span><b>@party.Name</b> <span>@PartyAutoRoomsDialog.When(party)</span></span>
+                        <LyButton Size="LySize.Small" AriaLabel="@($"Choose a room for {party.Name}")" Href="@DiaryHref(party)">Choose room</LyButton>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public int LocationId { get; set; }
+
+    private AutoRooms? _saved;
+    private List<PartyRoom> _rooms = [];
+    private string? _error;
+    private int _loadedFor;
+    private bool _busy;
+
+    private bool _on;
+    private string? _words;
+    private Guid? _roomId;
+    private string? _wordsError;
+    private string? _roomError;
+
+    private string? RoomError => _roomError ?? (_saved is { LaserRoomRemoved: true } && _roomId is null
+        ? _saved.LaserRoomName is string name ? $"{name} was removed. Choose another room." : "The laser room was removed. Choose another room."
+        : null);
+
+    private string DiaryHref(PartyNeedingRoom party) =>
+        $"/manage/parties?date={RotaTime.LocalDate(party.StartUtc):yyyy-MM-dd}&location={LocationId}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == LocationId)
+        {
+            return;
+        }
+
+        _loadedFor = LocationId;
+        _saved = null;
+        await ReloadAsync();
+    }
+
+    /// <summary>The list of rooms has changed. Keeps anything being typed.</summary>
+    public async Task RoomsChangedAsync()
+    {
+        (bool on, string? words, Guid? room) = (_on, _words, _roomId);
+        await ReloadAsync();
+        (_on, _words) = (on, words);
+        _roomId = _rooms.Any(x => x.Id == room) ? room : null;
+        StateHasChanged();
+    }
+
+    private async Task ReloadAsync()
+    {
+        int location = LocationId;
+        Result<List<PartyRoom>> rooms = await _partyRoomService.GetRoomsAsync(Scope, location);
+        Result<AutoRooms> saved = await _partyAutoRoomService.GetAsync(Scope, location);
+
+        if (location != LocationId)
+        {
+            return;
+        }
+
+        _error = rooms.Error ?? saved.Error;
+        _rooms = rooms.Data ?? [];
+
+        if (saved.Data is not null)
+        {
+            Show(saved.Data);
+        }
+    }
+
+    private void Show(AutoRooms saved)
+    {
+        _saved = saved;
+        (_on, _words, _roomId) = (saved.IsOn, saved.LaserWords, saved.LaserRoomId);
+        (_wordsError, _roomError) = (null, null);
+    }
+
+    private void ChooseRoom(string? id)
+    {
+        _roomId = Guid.TryParse(id, out Guid room) ? room : null;
+        _roomError = null;
+    }
+
+    // Off takes effect at once. On needs to know the laser room first, so it waits for the button.
+    private async Task SwitchAsync(bool on)
+    {
+        _on = on;
+
+        if (!on && _saved is { IsOn: true })
+        {
+            await SaveAsync(new AutoRoomsInput(false, null, null), "Party rooms are no longer set automatically.");
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _wordsError = PartyRoomRules.ParseWords(_words).Count == 0 ? "Enter at least one word." : null;
+        _roomError = _roomId is null && _saved is { LaserRoomRemoved: false } ? "Choose a room." : null;
+
+        if (_wordsError is not null || _roomId is not Guid room || _saved is null)
+        {
+            return;
+        }
+
+        bool includeBooked = false;
+
+        if (!_saved.IsOn)
+        {
+            DialogResult answer = await _dialogService.ShowDialogAsync<PartyAutoRoomsDialog>(options =>
+            {
+                options.Header.Title = "Set party rooms automatically?";
+                options.Width = "460px";
+                options.Modal = true;
+                options.Parameters.Add(nameof(PartyAutoRoomsDialog.Scope), Scope);
+                options.Parameters.Add(nameof(PartyAutoRoomsDialog.LocationId), LocationId);
+                options.Parameters.Add(nameof(PartyAutoRoomsDialog.LaserWords), _words);
+                options.Parameters.Add(nameof(PartyAutoRoomsDialog.LaserRoomId), room);
+            });
+
+            if (answer.Cancelled || answer.Value is not bool chosen)
+            {
+                return;
+            }
+
+            includeBooked = chosen;
+        }
+
+        await SaveAsync(new AutoRoomsInput(true, _words, room, includeBooked), _saved.IsOn ? "Automatic rooms saved." : "Party rooms are now set automatically.");
+    }
+
+    private async Task SaveAsync(AutoRoomsInput input, string success)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            // A room on its way out can't be the laser room.
+            await _undoService.FlushAsync();
+
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+            if (!actingUser.IsSuccess || actingUser.Data is null)
+            {
+                _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
+                _on = _saved?.IsOn == true;
+                return;
+            }
+
+            Result<AutoRooms> result = await _partyAutoRoomService.SaveAsync(Scope, LocationId, input, actingUser.Data);
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save automatic rooms.");
+                _on = input.IsOn || _saved?.IsOn == true;
+                return;
+            }
+
+            Show(result.Data);
+            _toastService.ShowSuccess(success);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

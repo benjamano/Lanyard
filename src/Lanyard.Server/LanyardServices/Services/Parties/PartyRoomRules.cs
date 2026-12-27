@@ -101,10 +101,15 @@ public static class PartyRoomRules
         return Room(party) is null || RotaTime.LocalDate(party.StartUtc) != today || moved.Contains(party.Id) || TakesEveryRoom(party);
     }
 
+    /// <summary>Whether the rule looks after this party and found it no room.</summary>
+    public static bool NeedsRoom(PartyBooking party, DateTime? sinceUtc) =>
+        party.Status == PartyBookingStatus.Booked && Room(party) is null && !TakesEveryRoom(party)
+        && (party.RoomSource == PartyRoomSource.Automatic || (party.RoomSource == PartyRoomSource.NotChosen && !(party.CreateDate < sinceUtc)));
+
     private static string? Room(PartyBooking party) => PartyRooms.Normalise(party.Room);
 
     // The same hire the diary draws across every room, before anything automatic gave it one.
-    private static bool TakesEveryRoom(PartyBooking party) =>
+    public static bool TakesEveryRoom(PartyBooking party) =>
         party.HireKind == PrivateHireKind.LaserTagAndPlay && (Room(party) is null || party.RoomSource == PartyRoomSource.Automatic);
 
     private static Occupied Taking(PartyBooking party, string? room) => new(room, party.StartUtc,

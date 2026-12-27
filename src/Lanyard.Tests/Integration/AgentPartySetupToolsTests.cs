@@ -47,6 +47,33 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
     }
 
     [TestMethod]
+    public async Task Manager_PreviewsAndSwitchesOnAutomaticRooms()
+    {
+        (_, McpClient manager) = await SignInAsync("autoroomsmanager", "Manager");
+        await using McpClient _m = manager;
+
+        await CallAsync(manager, "lanyard_party_rooms_save", new { name = "Jungle" });
+        Guid laserRoom = Id(await CallAsync(manager, "lanyard_party_rooms_save", new { name = "Space" }));
+        await CallAsync(manager, "lanyard_parties_add", new { date = "2027-07-10", startTime = "14:00", endTime = "16:00", childName = "Ava", contactName = "Sam", contactPhone = "01234 567890", children = 12, partyType = "Laser" });
+        await RefusalAsync(manager, "lanyard_party_auto_rooms_set", new { on = true });
+
+        JsonElement preview = await CallAsync(manager, "lanyard_party_auto_rooms_preview", new { laserRoomId = laserRoom });
+        Assert.AreEqual(1, Items(preview, "rooms").Single(x => x.GetProperty("room").GetString() == "Space").GetProperty("parties").GetInt32());
+
+        JsonElement on = await CallAsync(manager, "lanyard_party_auto_rooms_set", new { on = true, laserRoomId = laserRoom, includePartiesAlreadyBooked = true });
+        Assert.IsTrue(on.GetProperty("on").GetBoolean());
+
+        JsonElement party = Items(await CallAsync(manager, "lanyard_parties_list", new { from = "2027-07-10" }), "parties").Single();
+        Assert.AreEqual("Space", party.GetProperty("room").GetString());
+        Assert.IsTrue(party.GetProperty("roomSetAutomatically").GetBoolean());
+
+        JsonElement off = await CallAsync(manager, "lanyard_party_auto_rooms_set", new { on = false });
+        Assert.IsFalse(off.GetProperty("on").GetBoolean());
+        Assert.AreEqual("Space", off.GetProperty("laserRoom").GetString());
+        await RefusalAsync(manager, "lanyard_party_auto_rooms_set", new { on = true, locationId = Wisbech });
+    }
+
+    [TestMethod]
     public async Task StaffingLine_IsForAPartyTypeOrAPrivateHire_NeverBoth()
     {
         StaffPosition host = new() { CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, Name = "Party host" };

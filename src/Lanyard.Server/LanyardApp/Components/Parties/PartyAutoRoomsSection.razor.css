@@ -1,0 +1,14 @@
+.par { display: flex; flex-direction: column; gap: 14px; }
+.par h2 { margin: 0; font-size: 16px; font-weight: 620; }
+.par h3 { margin: 8px 0 -8px; font-size: var(--ly-text-md); font-weight: 600; }
+.par-form { display: grid; gap: 14px; max-width: 420px; }
+.par ul { margin: 0; padding: 0; list-style: none; }
+.par li { display: flex; align-items: center; gap: 12px; padding: 10px 0; font-variant-numeric: tabular-nums; }
+.par li + li { border-top: 1px solid var(--ly-border-subtle); }
+.par li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.par li b { display: block; font-weight: 560; }
+.par li span span { color: var(--ly-text-2); }
+
+@media (max-width: 767.98px) {
+    .par ::deep .ly-btn { min-height: 44px; }
+}

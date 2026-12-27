@@ -103,7 +103,16 @@
                         }
                     </ol>
                     <dl class="py-facts">
-                        <div><dt>Room</dt><dd>@(_party.Room ?? "No room yet")</dd></div>
+                        <div>
+                            <dt>Room</dt>
+                            <dd>
+                                @(_party.Room ?? "No room yet")
+                                @if (_party.HasAutomaticRoom)
+                                {
+                                    <LyBadge>Automatic</LyBadge>
+                                }
+                            </dd>
+                        </div>
                         <div><dt>Type</dt><dd>@(_party.HireKind is PrivateHireKind kind ? kind.Label() : _party.PartyType.Length > 0 ? _party.PartyType : "Not set")</dd></div>
                         @if (!_party.IsPrivateHire)
                         {

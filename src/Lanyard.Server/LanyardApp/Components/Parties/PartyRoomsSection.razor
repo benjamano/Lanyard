@@ -79,6 +79,9 @@
     [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
     [Parameter, EditorRequired] public int LocationId { get; set; }
 
+    /// <summary>A room was added, renamed, moved or removed.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
     private List<PartyRoom>? _rooms;
     private List<UnlistedPartyRoom> _unlisted = [];
     private string? _error;
@@ -122,6 +125,12 @@
         _error = rooms.Error;
         _rooms = rooms.Data;
         _unlisted = unlisted.Data ?? [];
+    }
+
+    private async Task ChangedAsync()
+    {
+        await LoadAsync();
+        await OnChanged.InvokeAsync();
     }
 
     private void Edit(Guid id, string name)
@@ -178,9 +187,21 @@
         if (_undoService.Hold(
             $"Removed {room.Name}",
             UndoKey.For<PartyRoom>(room.Id),
-            () => _partyRoomService.RemoveRoomAsync(scope, room.Id, userId),
+            async () =>
+            {
+                Result<bool> removed = await _partyRoomService.RemoveRoomAsync(scope, room.Id, userId);
+
+                // Undo only loads the page again when it's used, or when the removal fails.
+                if (removed.IsSuccess)
+                {
+                    await ChangedAsync();
+                    StateHasChanged();
+                }
+
+                return removed;
+            },
             $"Couldn't remove {room.Name}",
-            EventCallback.Factory.Create(this, LoadAsync)))
+            EventCallback.Factory.Create(this, ChangedAsync)))
         {
             _rooms?.Remove(room);
         }
@@ -216,7 +237,7 @@
                 return false;
             }
 
-            await LoadAsync();
+            await ChangedAsync();
             return true;
         }
         finally

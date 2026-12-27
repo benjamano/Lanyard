@@ -88,7 +88,8 @@
             <div class="pf-group">
                 <span class="ly-label" aria-hidden="true">Room or table</span>
                 <PartyRoomPicker Rooms="@AllRooms" Items="@_items" StartUtc="@StartUtc" EndUtc="@EndUtc" Except="@Except" ShowAvailability="@(_dayReady && Draft.End > Draft.Start)"
-                                 Value="@Draft.Room" ValueChanged="@(room => SetAsync(() => Draft.Room = room))" AllowOther="true" />
+                                 Value="@Draft.Room" ValueChanged="@(room => SetAsync(() => Draft.Room = room))" AllowOther="true"
+                                 NoneLabel="@(Draft.RoomIsAutomatic ? "Automatic" : "No room yet")" />
             </div>
         }
 

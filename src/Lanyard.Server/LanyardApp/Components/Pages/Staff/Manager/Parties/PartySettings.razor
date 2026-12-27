@@ -28,7 +28,8 @@
         {
             <LySections AriaLabel="Party settings">
                 <LySection Id="rooms" Label="Rooms">
-                    <div class="ps-section"><PartyRoomsSection Scope="@scope" LocationId="@location" /></div>
+                    <div class="ps-section"><PartyRoomsSection Scope="@scope" LocationId="@location" OnChanged="@(() => autoRooms?.RoomsChangedAsync() ?? Task.CompletedTask)" /></div>
+                    <div class="ps-section"><PartyAutoRoomsSection @ref="autoRooms" Scope="@scope" LocationId="@location" /></div>
                 </LySection>
                 <LySection Id="timings" Label="Timings">
                     <div class="ps-section">
@@ -218,6 +219,7 @@ else
 }
 
 @code {
+    private PartyAutoRoomsSection? autoRooms;
     [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     private RenderFragment LocationPicker => __builder =>

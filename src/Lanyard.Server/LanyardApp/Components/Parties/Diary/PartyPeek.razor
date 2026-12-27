@@ -33,7 +33,13 @@
 
             @if (Rooms.Count > 0 && _party.Status == PartyBookingStatus.Booked)
             {
-                <h3>Room</h3>
+                <h3>
+                    Room
+                    @if (_party.HasAutomaticRoom)
+                    {
+                        <LyBadge>Automatic</LyBadge>
+                    }
+                </h3>
                 <PartyRoomPicker Rooms="@Rooms" Items="@Items" StartUtc="@_party.StartUtc" EndUtc="@_party.EndUtc" Except="@_party.Id"
                                  Value="@_party.Room" Disabled="@_busy" ValueChanged="@SetRoomAsync" />
             }
