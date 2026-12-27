@@ -20,7 +20,7 @@
 @inject IVideoStreamSignalingService _signalingService
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject ILogger<LiveCameraView> _logger
-@inject Lanyard.App.Services.CircuitConnection _connection
+@inject Lanyard.App.Services.ICircuitConnection _connection
 
 <div class="live-camera @(FixedAspect ? "live-camera-fixed" : "live-camera-fill")">
     <video id="@_videoElementId"
@@ -362,7 +362,15 @@
             }
 
             _sessionId = null;
+            int generation = _generation;
             await StopViewerAsync(sessionId);
+
+            // That can take a minute when the browser is away, and a new start may have taken over.
+            if (generation != _generation)
+            {
+                return;
+            }
+
             await SetLiveAsync(false);
 
             if (!_autoRetried && !_disposeCts.IsCancellationRequested)
@@ -528,6 +536,7 @@
             }
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
 
         _selfRef?.Dispose();
         _disposeCts.Dispose();

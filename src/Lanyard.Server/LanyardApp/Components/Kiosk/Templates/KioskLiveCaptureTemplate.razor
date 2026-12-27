@@ -9,7 +9,7 @@
 @inject IVideoStreamSignalingService _signalingService
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject ILogger<KioskLiveCaptureTemplate> _logger
-@inject Lanyard.App.Services.CircuitConnection _connection
+@inject Lanyard.App.Services.ICircuitConnection _connection
 
 @if (!string.IsNullOrWhiteSpace(_errorMessage))
 {
@@ -170,8 +170,6 @@
             }
 
             _sessionId = sessionResult.Data;
-
-            SetErrorMessage(null);
         }
         catch (JSDisconnectedException)
         {
@@ -224,6 +222,7 @@
         await InvokeAsync(async () =>
         {
             answerSdp = await _videoModule!.InvokeAsync<string>("videoViewer.receiveOffer", VideoElementId, sessionId, sdpOffer, _enableAudio, _selfRef, _videoStreamingOptions.Value.ToIceServersJson());
+            SetErrorMessage(null);
         });
 
         await _signalingService.ViewerSendAnswerAsync(sessionId, answerSdp);
@@ -247,6 +246,7 @@
             }
 
             _sessionId = null;
+            int generation = _startGeneration;
 
             try
             {
@@ -260,8 +260,14 @@
             catch (OperationCanceledException) { }
             catch (InvalidOperationException) { }
 
+            // That can take a minute when the browser is away, and a new start may have taken over.
+            if (generation != _startGeneration)
+            {
+                return;
+            }
+
             SetErrorMessage(error ?? "Video source disconnected.");
-            ScheduleRetry(_startGeneration);
+            ScheduleRetry(generation);
         });
     }
 
@@ -311,6 +317,7 @@
                 }
             }
             catch (JSDisconnectedException) { }
+            catch (OperationCanceledException) { }
             catch (InvalidOperationException) { }
         }
 
@@ -322,6 +329,7 @@
             }
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
         catch (InvalidOperationException) { }
     }
 

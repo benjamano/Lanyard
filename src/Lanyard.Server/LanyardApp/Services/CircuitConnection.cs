@@ -2,9 +2,15 @@ using Microsoft.AspNetCore.Components.Server.Circuits;
 
 namespace Lanyard.App.Services;
 
+public interface ICircuitConnection
+{
+    // Completes at once while the browser is there, else when it's back.
+    Task WhenConnectedAsync(CancellationToken cancellationToken);
+}
+
 // Whether this page's browser is there. When it goes, the server keeps the page running for a few
 // minutes in case it comes back, and calls into the browser hang. One per circuit.
-public sealed class CircuitConnection : CircuitHandler
+public sealed class CircuitConnection : CircuitHandler, ICircuitConnection
 {
     private readonly object _lock = new();
 

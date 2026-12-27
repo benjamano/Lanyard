@@ -444,6 +444,32 @@ namespace Lanyard.Tests.Services.VideoStreaming
             viewerMock.Verify(v => v.SessionEndedAsync(session.Data, It.IsAny<string?>()), Times.Once);
         }
 
+        // Sent milliseconds apart, so when a browser goes they time out together, in either order.
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task OfferAndCandidateBothFail_ViewerIsToldOnce(bool candidateFirst)
+        {
+            Guid clientId = Guid.NewGuid();
+            RegisterPublisherWithToken(CreatePublisherMock(clientId).Object);
+
+            TaskCompletionSource offer = new();
+            TaskCompletionSource candidate = new();
+            Mock<IVideoViewerHandle> viewerMock = new();
+            viewerMock.Setup(v => v.ReceiveOfferAsync(It.IsAny<Guid>(), It.IsAny<string>())).Returns(offer.Task);
+            viewerMock.Setup(v => v.ReceiveIceCandidateAsync(It.IsAny<Guid>(), It.IsAny<string>())).Returns(candidate.Task);
+
+            Result<Guid> session = await CreateSessionAsync(clientId, Guid.NewGuid(), viewerMock.Object);
+            await _service.PublisherSendOfferAsync(session.Data, "offer");
+            Task sendingCandidate = _service.PublisherSendIceCandidateAsync(session.Data, "candidate");
+
+            (candidateFirst ? candidate : offer).SetException(new TaskCanceledException());
+            (candidateFirst ? offer : candidate).SetException(new TaskCanceledException());
+            await sendingCandidate.WaitAsync(TimeSpan.FromSeconds(5));
+
+            viewerMock.Verify(v => v.SessionEndedAsync(session.Data, It.IsAny<string?>()), Times.Once);
+        }
+
         [TestMethod]
         public async Task PublisherReportSessionErrorAsync_DoesNotWaitForAViewerThatNeverAnswers()
         {

@@ -18,10 +18,12 @@ internal sealed class FakeCamera : IAsyncDisposable
     private const string Edge = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
 
     private readonly Process _process;
+    private readonly string _folder;
 
-    private FakeCamera(Process process)
+    private FakeCamera(Process process, string folder)
     {
         _process = process;
+        _folder = folder;
     }
 
     public static FakeCamera Start(VirtualKioskServer server, Guid clientId)
@@ -56,7 +58,7 @@ internal sealed class FakeCamera : IAsyncDisposable
             start.ArgumentList.Add(argument);
         }
 
-        return new FakeCamera(Process.Start(start)!);
+        return new FakeCamera(Process.Start(start)!, folder);
     }
 
     // As somebody pressing its X would, so the page says goodbye to the server on its way out.
@@ -79,6 +81,15 @@ internal sealed class FakeCamera : IAsyncDisposable
         }
 
         _process.Dispose();
+
+        try
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Edge can hold on to a file for a moment. It's only the temp folder.
+        }
     }
 
     // A few frames of raw video, which Edge plays over and over.

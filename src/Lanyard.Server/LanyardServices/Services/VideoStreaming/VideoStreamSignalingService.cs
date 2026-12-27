@@ -233,17 +233,20 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Viewer for video session {SessionId} didn't answer; ending session.", session.SessionId);
+            await EndUnansweredSessionAsync(session);
+        }
+    }
 
-            const string error = "The picture couldn't be started on this screen.";
-            session.FailedWith = error;
+    // CreateSession has usually returned by now, so telling the viewer is how one that is still there
+    // finds out and tries again. Its offer and candidates often fail together: whichever ends the
+    // session tells it.
+    private async Task EndUnansweredSessionAsync(SessionState session)
+    {
+        session.FailedWith ??= "The picture couldn't be started on this screen.";
 
-            if (_sessions.ContainsKey(session.SessionId))
-            {
-                await EndSessionAsync(session.SessionId);
-                // CreateSession has usually returned by now, so this is how a viewer that is still
-                // there finds out and tries again.
-                await NotifyViewerSessionEndedAsync(session, error);
-            }
+        if (await TryEndSessionAsync(session.SessionId))
+        {
+            await NotifyViewerSessionEndedAsync(session, session.FailedWith);
         }
     }
 
@@ -261,7 +264,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Viewer for video session {SessionId} is unreachable; ending session.", sessionId);
-            await EndSessionAsync(sessionId);
+            await EndUnansweredSessionAsync(session);
         }
     }
 
@@ -327,11 +330,14 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         }
     }
 
-    public async Task EndSessionAsync(Guid sessionId)
+    public Task EndSessionAsync(Guid sessionId) => TryEndSessionAsync(sessionId);
+
+    // False when it had already ended.
+    private async Task<bool> TryEndSessionAsync(Guid sessionId)
     {
         if (!_sessions.TryRemove(sessionId, out SessionState? session))
         {
-            return;
+            return false;
         }
 
         _logger.LogInformation("Video session {SessionId} ended", sessionId);
@@ -344,6 +350,8 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         {
             _logger.LogWarning(ex, "Publisher for video session {SessionId} could not be notified of session end.", sessionId);
         }
+
+        return true;
     }
 
     private async Task FailSessionAsync(Guid sessionId, string error)
