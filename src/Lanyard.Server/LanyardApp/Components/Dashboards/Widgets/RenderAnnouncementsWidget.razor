@@ -1,21 +1,22 @@
 ﻿@using Lanyard.Application.Services.Announcements
 @using Lanyard.Application.Services.Locations
 
+@using Microsoft.AspNetCore.Components.Authorization
 @inject IAnnouncementService _announcementService
+@inject AuthenticationStateProvider _authentication
 
 @implements IDisposable
 
 @* Per-viewer, not per-dashboard: the announcements shown are those for the viewer's own location,
-   so the same shared dashboard shows each site its own notices. Dashboards also render on a kiosk
-   projection step (RenderDashboardTemplate) with no signed-in user and therefore no location -
-   hence the explicit "no location" state rather than silently falling back to every site's
-   notices on a wall-mounted screen. *@
+   so the same shared dashboard shows each site its own notices. A kiosk has nobody signed in, so it
+   shows only announcements marked "Show on customer screens", for the location chosen on the
+   widget. With none chosen it shows none, never every site's. *@
 
 <FluentCard Height="100%">
     <div class="announcements-body">
         <div class="announcements-header">
             <span class="announcements-title">@(Widget.Title ?? "Announcements")</span>
-            @if (!_isLoading && !_loadFailed && !_notSignedIn && !_noLocation && _totalCount > _displayed.Count)
+            @if (!_isLoading && !_loadFailed && !_nonePicked && !_noLocation && _totalCount > _displayed.Count)
             {
                 <span class="announcements-count">+@(_totalCount - _displayed.Count) more</span>
             }
@@ -37,11 +38,11 @@
                 </FluentBadge>
             </div>
         }
-        else if (_notSignedIn)
+        else if (_nonePicked)
         {
             <div class="announcements-empty">
                 <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Subtle">
-                    Sign in to see announcements
+                    Pick a location in the widget settings
                 </FluentBadge>
             </div>
         }
@@ -97,6 +98,13 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    // The dashboard's company: a kiosk runs signed out, so nothing else scopes the read.
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    [CascadingParameter]
+    public SignedOutPreview? Preview { get; set; }
+
     // A kiosk is left running for days. Without this it would keep showing announcements that have
     // since expired and never pick up newly posted ones. Same reasoning as GreetingCard's timer.
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
@@ -107,7 +115,10 @@
     private int _totalCount;
     private bool _isLoading = true;
     private bool _loadFailed;
-    private bool _notSignedIn;
+
+    // On a signed-out screen: the widget has no location chosen.
+    private bool _nonePicked;
+    private int? _loadedLocationId;
     private bool _noLocation;
 
     private PeriodicTimer? _refreshTimer;
@@ -119,9 +130,9 @@
 
         _isLoading = false;
 
-        // Only worth polling once there is a location to poll for; the anonymous kiosk and the
-        // no-location admin have nothing that can change without a fresh sign-in.
-        if (_notSignedIn || _noLocation)
+        // Only worth polling once there is a location to poll for; without one, nothing can change
+        // until somebody signs in again or changes the widget.
+        if (_nonePicked || _noLocation)
         {
             return;
         }
@@ -153,11 +164,28 @@
     {
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
 
-        // A failed scope means nobody is signed in - the anonymous kiosk case. That is expected,
-        // not an error, so it gets its own state rather than a red failure badge on a wall display.
+        _loadedLocationId = Widget.LocationId;
+
+        bool signedIn = (await _authentication.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated == true;
+
+        // Nobody signed in is a kiosk, which customers may be able to read.
+        if (Preview is not null || !signedIn)
+        {
+            int? companyId = CompanyId ?? scopeResult.Data?.CompanyId;
+            _nonePicked = Widget.LocationId is null || companyId is null;
+
+            Show(_nonePicked
+                ? Result<List<Announcement>>.Ok([])
+                : await _announcementService.GetCustomerAnnouncementsAsync(companyId!.Value, Widget.LocationId, AnnouncementsWidget.MaxSupportedItems));
+
+            return;
+        }
+
+        // Signed in, but where they work couldn't be read. They mustn't be given the customers'
+        // announcements as if those were all there is.
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
-            _notSignedIn = true;
+            _loadFailed = true;
 
             return;
         }
@@ -171,12 +199,14 @@
             return;
         }
 
-        _notSignedIn = false;
+        _nonePicked = false;
         _noLocation = false;
 
-        Result<List<Announcement>> result =
-            await _announcementService.GetActiveAnnouncementsAsync(scopeResult.Data, AnnouncementsWidget.MaxSupportedItems);
+        Show(await _announcementService.GetActiveAnnouncementsAsync(scopeResult.Data, AnnouncementsWidget.MaxSupportedItems));
+    }
 
+    private void Show(Result<List<Announcement>> result)
+    {
         if (result.IsSuccess && result.Data is not null)
         {
             _all = result.Data;
@@ -194,8 +224,13 @@
 
     // MaxItems can change while the dashboard is open via the config dialog, and it does not
     // affect which rows were fetched - so re-slice rather than re-query.
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
+        if (!_isLoading && _loadedLocationId != Widget.LocationId)
+        {
+            await LoadAsync();
+        }
+
         ApplyFilter();
     }
 

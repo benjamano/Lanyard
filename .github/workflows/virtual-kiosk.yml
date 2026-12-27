@@ -34,6 +34,8 @@ on:
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/blazorStart.js'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLaserArenaScreenWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderWhatsOnTodayWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderAnnouncementsWidget*'
+      - 'src/Lanyard.Server/LanyardServices/Services/Announcements/**'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderDigitalClockWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLiveCaptureWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderTextAreaWidget*'

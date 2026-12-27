@@ -9,7 +9,8 @@
 @inject ILogger<RenderWhatsOnTodayWidget> Logger
 
 @* Today at one location: the day's totals and what's still to come. Shown to anyone who can see
-   the dashboard, signed-out kiosk screens included, which only get party type, time and room (see PublicWhatsOn).
+   the dashboard, signed-out kiosk screens included, which only get party type, time and room
+   (see PublicWhatsOn), plus the child's name on a kiosk where the widget's "show names" is on.
    Entries only open for an Admin, or a Manager at that location, since the party pages are theirs. *@
 
 @{
@@ -83,6 +84,13 @@
     [Parameter]
     public int? CompanyId { get; set; }
 
+    // Set when the dashboard is shown on a kiosk (see KioskScreen).
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
+    [CascadingParameter]
+    public SignedOutPreview? Preview { get; set; }
+
     // Keeps "still to come" honest on a screen left open all day.
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
 
@@ -92,7 +100,7 @@
     private WhatsOnDay? _day;
     private int? _locationId;
     private string? _locationName;
-    private (int? LocationId, int? CompanyId)? _loadedFor;
+    private (int? LocationId, int? CompanyId, bool? ShowNames)? _loadedFor;
     private bool _viewerManagesLocation;
     private PeriodicTimer? _refreshTimer;
     private CancellationTokenSource? _refreshCancellation;
@@ -210,7 +218,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_state != State.Loading && _loadedFor == (Widget.LocationId, CompanyId))
+        if (_state != State.Loading && _loadedFor == (Widget.LocationId, CompanyId, Widget.ShowNames))
         {
             return;
         }
@@ -220,7 +228,7 @@
 
     private async Task LoadAsync()
     {
-        _loadedFor = (Widget.LocationId, CompanyId);
+        _loadedFor = (Widget.LocationId, CompanyId, Widget.ShowNames);
 
         // Signed out (a kiosk screen) there's no scope; the dashboard's company stands in for it.
         Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
@@ -237,12 +245,15 @@
         Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync(dashboardCompanyId);
         List<Location> companyLocations = locations.Data ?? [];
 
+        // Whose location it falls back to: nobody's when it's previewed as a signed-out screen.
+        LocationScope? shownTo = Preview is null ? viewer : null;
+
         // A Manager always sees where they signed in; everyone else the widget's location, then
         // their own. A company with one location gets no picker, so a kiosk falls back to it.
-        bool isManagerOnly = viewer is { IsAdmin: false, IsManager: true };
-        _locationId = (isManagerOnly ? viewer!.LocationId : null)
+        bool isManagerOnly = shownTo is { IsAdmin: false, IsManager: true };
+        _locationId = (isManagerOnly ? shownTo!.LocationId : null)
             ?? Widget.LocationId
-            ?? viewer?.LocationId
+            ?? shownTo?.LocationId
             ?? (companyLocations.Count == 1 ? companyLocations[0].Id : null);
 
         if (_locationId is not int locationId)
@@ -254,7 +265,9 @@
         _viewerManagesLocation = viewer is not null && (viewer.IsAdmin || (viewer.IsManager && viewer.LocationId == locationId));
 
         DateOnly today = RotaTime.Today(DateTime.UtcNow);
-        Result<WhatsOnDay> result = await _whatsOnService.GetDashboardDayAsync(viewer, dashboardCompanyId, locationId, today);
+        Result<WhatsOnDay> result = viewer is null && Kiosk is not null
+            ? await _whatsOnService.GetKioskDayAsync(new WhatsOnScreen(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken), dashboardCompanyId, locationId, today)
+            : await _whatsOnService.GetDashboardDayAsync(viewer, dashboardCompanyId, locationId, today);
 
         if (!result.IsSuccess || result.Data is not WhatsOnDay day)
         {
@@ -263,7 +276,7 @@
             return;
         }
 
-        _day = day;
+        _day = Preview is not null && !day.IsPublic ? PublicWhatsOn.For(day, Widget.ShowNames == true) : day;
         _locationName = companyLocations.FirstOrDefault(x => x.Id == locationId)?.Name;
 
         _state = State.Ready;

@@ -10,7 +10,7 @@ using ModelContextProtocol.Server;
 
 namespace Lanyard.Mcp.Tools;
 
-public record AnnouncementInfo(Guid Id, string Title, string Body, bool Pinned, int? LocationId, string? Location, string Posted, string? LastDay, bool Expired);
+public record AnnouncementInfo(Guid Id, string Title, string Body, bool Pinned, bool ShowOnCustomerScreens, int? LocationId, string? Location, string Posted, string? LastDay, bool Expired);
 
 public record AnnouncementList(List<AnnouncementInfo> Announcements);
 
@@ -31,7 +31,7 @@ public class AnnouncementTools(IAnnouncementService announcements, AgentCaller c
 
     // The day is worked out the way AddEditAnnouncementDialog does, so both show the same one.
     internal static AnnouncementInfo Describe(Announcement x) => new(
-        x.Id, x.Title, x.Body, x.IsPinned, x.LocationId, x.Location?.GetDisplayName(), AgentText.Date(x.CreateDate),
+        x.Id, x.Title, x.Body, x.IsPinned, x.ShowOnCustomerScreens, x.LocationId, x.Location?.GetDisplayName(), AgentText.Date(x.CreateDate),
         x.ExpiryDate is DateTime expiry ? AgentText.Date(DateOnly.FromDateTime(expiry.ToLocalTime().AddDays(-1))) : null,
         x.ExpiryDate <= DateTime.UtcNow);
 }
@@ -55,12 +55,14 @@ public class AnnouncementManagerTools(IAnnouncementService announcements, AgentC
         [Description("Email and notify everyone at the location as well as showing it.")] bool sendToStaff,
         [Description("Keep it at the top.")] bool pinned = false,
         [Description("Last day it shows, yyyy-MM-dd. Leave out to show it until it's deleted.")] string? lastDay = null,
-        [Description("Leave out for your current location.")] int? locationId = null) =>
+        [Description("Leave out for your current location.")] int? locationId = null,
+        [Description("Also show it on kiosk screens nobody is signed in to, which customers can read. Off unless the person asks for it.")] bool showOnCustomerScreens = false) =>
         await SaveAsync(new Announcement
         {
             Title = title,
             Body = body,
             IsPinned = pinned,
+            ShowOnCustomerScreens = showOnCustomerScreens,
             LocationId = await caller.ResolveLocationAsync(locationId),
             ExpiryDate = ReadLastDay(lastDay),
             CreatedByUserId = await caller.GetUserIdAsync()
@@ -75,7 +77,8 @@ public class AnnouncementManagerTools(IAnnouncementService announcements, AgentC
         bool? pinned = null,
         [Description("yyyy-MM-dd. An empty string removes it.")] string? lastDay = null,
         int? locationId = null,
-        bool sendToStaff = false)
+        bool sendToStaff = false,
+        [Description("Whether kiosk screens nobody is signed in to, which customers can read, show it.")] bool? showOnCustomerScreens = null)
     {
         Announcement existing = await LoadAsync(announcementId);
 
@@ -85,6 +88,7 @@ public class AnnouncementManagerTools(IAnnouncementService announcements, AgentC
             Title = title ?? existing.Title,
             Body = body ?? existing.Body,
             IsPinned = pinned ?? existing.IsPinned,
+            ShowOnCustomerScreens = showOnCustomerScreens ?? existing.ShowOnCustomerScreens,
             LocationId = locationId is int location ? await caller.ResolveLocationAsync(location) : existing.LocationId,
             ExpiryDate = lastDay is null ? existing.ExpiryDate : ReadLastDay(lastDay),
             IsActive = existing.IsActive,

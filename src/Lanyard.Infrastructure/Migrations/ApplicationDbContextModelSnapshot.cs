@@ -276,6 +276,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int?>("LocationId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("ShowOnCustomerScreens")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -6205,6 +6208,10 @@ namespace Lanyard.Infrastructure.Migrations
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
 
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("AnnouncementsWidget_LocationId");
+
                     b.Property<int>("MaxItems")
                         .HasColumnType("integer")
                         .HasColumnName("AnnouncementsWidget_MaxItems");
@@ -6692,6 +6699,10 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("MaxItems")
                         .HasColumnType("integer")
                         .HasColumnName("WhatsOnTodayWidget_MaxItems");
+
+                    b.Property<bool?>("ShowNames")
+                        .HasColumnType("boolean")
+                        .HasColumnName("WhatsOnTodayWidget_ShowNames");
 
                     b.HasDiscriminator().HasValue(21);
                 });
