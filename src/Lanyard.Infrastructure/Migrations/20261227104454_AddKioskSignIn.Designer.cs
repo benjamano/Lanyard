@@ -14,7 +14,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Lanyard.Infrastructure.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261227011732_AddKioskSignIn")]
+    [Migration("20261227104454_AddKioskSignIn")]
     partial class AddKioskSignIn
     {
         /// <inheritdoc />
