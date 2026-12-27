@@ -1,0 +1,123 @@
+.party-day {
+    max-width: 1240px;
+    margin: 0 auto;
+    color: var(--ly-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.party-day-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px 10px; margin-bottom: 22px; }
+.party-day-title { display: flex; align-items: baseline; gap: 14px; }
+.party-day-title h1 { margin: 0; }
+.party-day-title time { font-family: var(--ly-font-display); font-size: 22px; font-weight: 600; color: var(--ly-accent-text); }
+.party-day-sum { display: flex; flex-wrap: wrap; gap: 2px 18px; grid-row: 2; margin: 0; color: var(--ly-text-2); }
+.party-day-sum b { font-weight: 620; color: var(--ly-text); }
+.party-day-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; grid-column: 2; grid-row: 1 / span 2; }
+.party-day-help { grid-column: 3; grid-row: 1 / span 2; }
+
+.party-day-choice { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--ly-border); border-radius: 9px; background: var(--ly-surface-sunken); }
+.party-day-choice ::deep .ly-btn { border-color: transparent; background: none; box-shadow: none; color: var(--ly-text-2); }
+.party-day-choice ::deep .ly-btn[aria-pressed="true"] { border-color: var(--ly-border); background: var(--ly-surface); color: var(--ly-text); }
+
+.party-day-place {
+    box-sizing: border-box;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: 8px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+}
+
+.party-day-none { padding: 56px 16px; text-align: center; }
+.party-day-none h2 { margin: 0; font-size: 20px; font-weight: 620; }
+.party-day-none p { margin: 6px 0 0; color: var(--ly-text-2); }
+
+.party-day-toast { position: fixed; bottom: 24px; left: 50%; z-index: 70; transform: translateX(-50%); }
+
+.party-day-toast > div {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 6px 0 16px;
+    border-radius: 10px;
+    background: var(--ly-inverse);
+    box-shadow: var(--ly-shadow-lg);
+    color: var(--ly-on-inverse);
+    white-space: nowrap;
+}
+
+.party-day-toast span { overflow: hidden; max-width: min(70vw, 420px); padding-right: 10px; text-overflow: ellipsis; }
+
+.party-day-toast button {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.party-day-toast button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; border-radius: 6px; }
+
+/* The classic look has none of the new one's colours, so they're given from Fluent's here. */
+.party-day.is-classic {
+    --ly-font-display: inherit;
+    --ly-surface: var(--colorNeutralBackground1);
+    --ly-surface-sunken: var(--colorNeutralBackground3);
+    --ly-hover: var(--colorNeutralBackground1Hover);
+    --ly-border: var(--colorNeutralStroke2);
+    --ly-border-subtle: var(--colorNeutralStroke3);
+    --ly-border-strong: var(--colorNeutralStroke1);
+    --ly-text: var(--colorNeutralForeground1);
+    --ly-text-2: var(--colorNeutralForeground2);
+    --ly-text-3: var(--colorNeutralForeground3);
+    --ly-danger: var(--colorPaletteRedForeground1);
+    --ly-warning: var(--colorPaletteDarkOrangeForeground1);
+    --ly-success: var(--colorPaletteGreenForeground1);
+    --ly-accent: var(--colorBrandBackground);
+    --ly-on-accent: var(--colorNeutralForegroundOnBrand);
+    --ly-accent-text: color-mix(in srgb, var(--colorBrandForeground1) 70%, var(--colorNeutralForeground1));
+    --ly-accent-soft-2: color-mix(in srgb, var(--colorBrandBackground) 20%, var(--colorNeutralBackground1));
+    --ly-inverse: var(--colorNeutralBackgroundInverted);
+    --ly-on-inverse: var(--colorNeutralForegroundInverted);
+    --ly-overlay: var(--colorBackgroundOverlay);
+    --ly-shadow-lg: var(--shadow28);
+    padding: 8px;
+}
+
+.is-classic .party-day-title h1 { font-size: 24px; font-weight: 600; }
+.is-classic .party-day-choice { padding: 0; border: 0; background: none; }
+.is-classic ::deep .ly-icon { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The classic look's header and footer are over the page. */
+@media (min-width: 768px) {
+    .is-classic ::deep .pp { top: 44px; bottom: 60px; }
+}
+
+/* Beside an open party the page gives up the space, so both can be used. */
+@media (min-width: 1100px) {
+    .party-day.has-panel { padding-right: 424px; }
+    .has-panel .party-day-head { grid-template-columns: minmax(0, 1fr) auto; }
+    .has-panel .party-day-controls { grid-column: 1; grid-row: 3; justify-content: flex-start; margin-top: 10px; }
+    .has-panel .party-day-help { grid-column: 2; }
+}
+
+@media (max-width: 767.98px) {
+    .party-day-head { grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 16px; }
+    .party-day-title { grid-column: 1 / -1; justify-content: space-between; }
+    .party-day-help { grid-column: 2; grid-row: 2; }
+    .party-day-title time { font-size: 26px; font-weight: 650; }
+    .party-day-date, .party-day-in { display: none; }
+    .party-day-controls { grid-column: 1 / -1; grid-row: 3; gap: 8px; margin-top: 10px; }
+    .party-day-controls:empty { display: none; }
+    .party-day-choice { flex: 1 1 0; }
+    .party-day-choice ::deep > * { flex: 1 1 auto; min-width: 0; min-height: 40px; padding-inline: 6px; }
+    .party-day-place { flex: 1 1 100%; height: 44px; font-size: 16px; }
+    .party-day-toast { bottom: calc(var(--ly-tabbar-h, 0px) + var(--ly-safe-bottom, 0px) + 12px); }
+}

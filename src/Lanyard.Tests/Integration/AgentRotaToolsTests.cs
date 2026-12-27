@@ -131,7 +131,7 @@ public class AgentRotaToolsTests : AgentStaffTestBase
         (_, McpClient manager) = await ManagerAsync();
         await using McpClient _1 = manager;
 
-        await AssertNotOfferedAsync(manager, "lanyard_rota_get", "lanyard_my_shifts_list", "lanyard_my_pin_set", "lanyard_time_off_list", "lanyard_positions_list", "lanyard_timesheets_get");
+        await AssertNotOfferedAsync(manager, "lanyard_rota_get", "lanyard_my_shifts_list", "lanyard_my_calendar_link_status", "lanyard_time_off_list", "lanyard_positions_list", "lanyard_timesheets_get");
         await RefusalAsync(manager, "lanyard_rota_get", new { from = Date });
     }
 

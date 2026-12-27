@@ -34,7 +34,7 @@ export function dispose(list) {
 }
 
 function apply(list, state) {
-    const row = list.querySelectorAll('.sw-row')[state.index];
+    const row = list.querySelectorAll('.ly-widget-row')[state.index];
 
     if (!row) {
         return;

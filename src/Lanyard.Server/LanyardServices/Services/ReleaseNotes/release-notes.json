@@ -1692,5 +1692,38 @@
       "Fixed: switching automation off for one company stopped it for every company, and after a restart they could all follow one company's switch. Each company's switch now only affects its own rules.",
       "Fixed: deleting someone failed if they had their own contract hours set."
     ]
+  },
+  {
+    "version": "1.5.3",
+    "releaseDate": "2026-12-26",
+    "summary": "Party day: today's parties as they happen, and what's running late. Parents can confirm numbers and allergies on their own page. Allergy notes are now deleted 30 days after each party.",
+    "details": [
+      "Party day is a new page for everyone working at a location with Parties switched on. It lists what happens next at each of today's parties, with anything late at the top, and one button to say it's done.",
+      "It can also show the day as a timeline, with a row for each party and a line at the current time.",
+      "When a party is running behind, open it and move the rest later. You see the new times first, and a warning if the next party needs the room.",
+      "Everyone sees the same thing: when one person marks a party as arrived, it changes on everybody else's screen.",
+      "Party day shows names, guest numbers, rooms, food, allergies and notes, but never prices. The contact's phone number only appears while a party is late to arrive.",
+      "AI agents can look up today's parties, mark what has happened and move a party later.",
+      "Party day is also a dashboard widget, so a kiosk in a staff area can show it every time it starts. Choose the list or the timeline. Children's names and the word Allergies are off until you turn them on, and only show on kiosks set to the same location as the widget. It never says what the allergies are.",
+      "Fixed: the What's on today card on a kiosk screen showed children's names and ages, and who had booked a private hire. It now only shows each party's time, type and room. Staff who are signed in see the same as before.",
+      "Send the parent who booked a private link to their party's page, by text or email, from the party in the new look. They confirm how many are coming and tell you about allergies, and the party in Lanyard is updated straight away.",
+      "They can change their answers until a deadline you choose in Party settings, and share a separate invitation with their guests that can't change anything. Both links stop working the day after the party.",
+      "Party pages are off at every location until a platform admin switches them on in Companies & Locations. All on leaves them off, because the location's privacy check comes first.",
+      "Allergy notes on every party are now deleted 30 days after it, and can't be brought back. The first time this version runs it deletes the notes of all parties that finished more than 30 days ago. Nothing else on a party is deleted.",
+      "Write allergies in the allergies box, not in a party's general notes, which are not cleaned up.",
+      "AI agents can now see that a party has allergies, but not what they are. They can still add to or replace them, and can make and turn off parent page links.",
+      "Fixed: on pages with a list of sections, such as Party settings, filling in a box could jump back to the first section.",
+      "Dashboard widgets have a new look: the clock, buttons, live capture, text, What's on today, laser game status and Now playing. Your dashboards keep their layout and settings.",
+      "Fixed: the dashboard clock could be an hour behind in summer. It now always shows the time at the venue.",
+      "Announcements have a Show on customer screens switch, off to start with. A kiosk's Announcements widget shows the ones with it on, for the location chosen in the widget's settings.",
+      "What's on today has a Staff-only screen: show names switch for kiosk screens customers can't see. It adds the child's first name, never their surname, age or who booked, and is off to start with.",
+      "Fixed: after a restart, a kiosk's dashboard could refuse music, soundboard, note and checklist buttons, and leave out live capture from another kiosk, until it was restarted again. This needs kiosk client 1.0.56 or later, and so do names and allergies on kiosk screens.",
+      "A kiosk can ask staff to sign in before it shows anything: they choose their name and type their clock-in PIN. It signs them out when it isn't used for a while. Turn it on under Sign-in in the kiosk's settings; it's off to start with, and other kiosks don't change. This needs kiosk client 1.0.56 or later.",
+      "Staff can also sign in on a kiosk by scanning a QR code with their phone. Turn on QR code for screens customers can reach, so no names are listed there, and for screens with no touchscreen or mouse.",
+      "A kiosk screen staff sign in on can show some widgets before that. Set the screen to Show chosen widgets, then choose which under On kiosks with sign-in in the dashboard's designer. They are only to look at unless you turn on Can be used before sign-in.",
+      "On a kiosk screen with sign-in, children's names and staff announcements only show while somebody is signed in.",
+      "A kiosk's Sign-in settings show who is signed in now, with a Sign out button, and who did what there in the last 90 days. A checklist task ticked on the kiosk is recorded with the name of whoever is signed in.",
+      "AI agents can turn kiosk sign-in on and off, choose the ways to sign in and which screens ask for it, and which widgets show before that."
+    ]
   }
 ]

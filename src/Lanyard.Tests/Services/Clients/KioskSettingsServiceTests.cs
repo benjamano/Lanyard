@@ -6,6 +6,7 @@ using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.DTO.ZoneScoreboard;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Infrastructure.Models.Dmx;
 using Lanyard.Shared.Audio;
@@ -31,6 +32,7 @@ public class KioskSettingsServiceTests
     private readonly Mock<IClientUpdatePolicyService> _updates = new();
     private readonly Mock<IClientReleaseCatalogService> _releases = new();
     private readonly Mock<IGunNameService> _gunNames = new();
+    private readonly Mock<IKioskSessionService> _sessions = new();
 
     private readonly GunNameSheet _guns = new() { LocationId = 2, LocationName = "Harbour", Guns = [new(1, "Alpha"), new(2, "")] };
 
@@ -59,6 +61,13 @@ public class KioskSettingsServiceTests
         _clients.Setup(x => x.GetClientFromIdAsync(KioskId)).ReturnsAsync(() => Result<Client?>.Ok(_row()));
         _clients.Setup(x => x.GetClientAvailableAudioDevicesAsync(KioskId)).ReturnsAsync(Result<IEnumerable<ClientAvailableAudioDevice>>.Ok([]));
         _clients.Setup(x => x.GetClientAvailableDmxDevicesAsync(KioskId)).ReturnsAsync(Result<IEnumerable<ClientAvailableDmxDevice>>.Ok([]));
+        _clients.Setup(x => x.GetClientProjectionSettingsAsync(KioskId)).ReturnsAsync(Result<IEnumerable<ClientProjectionSettings>>.Ok(
+        [
+            new() { ClientId = KioskId, DisplayIndex = 0, ProjectionProgram = new ProjectionProgram { Name = "Laser desk" } },
+            new() { ClientId = KioskId, DisplayIndex = 1, ProjectionProgram = new ProjectionProgram { Name = "Arena TV" } }
+        ]));
+        _clients.Setup(x => x.SetClientSignInAsync(KioskId, It.IsAny<KioskSignInChoices>())).ReturnsAsync(Result<bool>.Ok(true));
+        _clients.Setup(x => x.SetClientLocationAsync(KioskId, It.IsAny<int?>())).ReturnsAsync(Result<bool>.Ok(true));
         _clients.Setup(x => x.UpdateClientAsync(It.IsAny<Client>()))
             .Callback((Client c) => _written = c)
             .ReturnsAsync((Client c) => Result<Client?>.Ok(c));
@@ -76,7 +85,7 @@ public class KioskSettingsServiceTests
     }
 
     private KioskSettingsService Service() => new(
-        _clients.Object, _locations.Object, _laser.Object, _updates.Object, _releases.Object, _gunNames.Object, NullLogger<KioskSettingsService>.Instance);
+        _clients.Object, _locations.Object, _laser.Object, _updates.Object, _releases.Object, _gunNames.Object, _sessions.Object, NullLogger<KioskSettingsService>.Instance);
 
     private async Task<KioskSettingsView> LoadAsync() => (await Service().GetAsync(KioskId)).Data!;
 
@@ -114,6 +123,105 @@ public class KioskSettingsServiceTests
         Assert.AreEqual("Arena PC", view.Values.Name);
         Assert.IsNull(view.UpdateTarget);
         Assert.AreEqual("GitHub is down", view.UpdatesProblem);
+    }
+
+    private static KioskScreenSignIns HideFirst => KioskScreenSignIns.None.With(0, KioskSignInMode.HideEverything);
+
+    [TestMethod]
+    public async Task Save_SignIn_IsWrittenAndToldToOpenScreens()
+    {
+        KioskSettingsSaveResult result = await SaveAsync(v => v with { SignIn = true, SignInIdleMinutes = 5, SignInScreens = v.SignInScreens.With(0, KioskSignInMode.HideEverything) });
+
+        Assert.AreEqual(0, result.FieldErrors.Count + result.Problems.Count);
+        _clients.Verify(x => x.SetClientSignInAsync(KioskId, It.Is<KioskSignInChoices>(s => s.Enabled && s.WithPin && !s.WithQr && s.IdleMinutes == 5
+            && s.Screens.SequenceEqual(new KioskScreenSignIn[] { new(0, KioskSignInMode.HideEverything, true) }))), Times.Once);
+        _sessions.Verify(x => x.SettingsChangedAsync(KioskId), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task Save_SignIn_KeepsWhatSomebodyElseChangedSinceThePageOpened()
+    {
+        int minutes = 2;
+        _clients.Setup(x => x.GetClientFromIdAsync(KioskId)).ReturnsAsync(() =>
+        {
+            Client now = _row();
+            now.SignInEnabled = true;
+            now.SignInIdleMinutes = minutes;
+            return Result<Client?>.Ok(now);
+        });
+
+        KioskSettingsView view = await LoadAsync();
+        minutes = 15;
+
+        await Service().SaveAsync(KioskId, view, view.Values, view.Values with { SignInScreens = view.Values.SignInScreens.With(1, KioskSignInMode.HideEverything) });
+
+        _clients.Verify(x => x.SetClientSignInAsync(KioskId, It.Is<KioskSignInChoices>(s => s.Enabled && s.IdleMinutes == 15
+            && s.Screens.SequenceEqual(new KioskScreenSignIn[] { new(1, KioskSignInMode.HideEverything, true) }))), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task Save_SomethingElse_LeavesSignInAlone()
+    {
+        await SaveAsync(v => v with { MusicCacheMb = "600" });
+
+        _clients.Verify(x => x.SetClientSignInAsync(It.IsAny<Guid>(), It.IsAny<KioskSignInChoices>()), Times.Never);
+        _sessions.Verify(x => x.SettingsChangedAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    // A screen with nothing to press can only be signed in on with a phone, and every kiosk needs one way in.
+    [TestMethod]
+    [DataRow(true, false, true, null)]
+    [DataRow(false, true, false, null)]
+    [DataRow(true, true, false, null)]
+    [DataRow(false, false, true, nameof(KioskSettingsValues.SignInWithPin))]
+    [DataRow(true, false, false, nameof(KioskSettingsValues.SignInWithQr))]
+    public async Task Save_WaysToSignIn(bool pin, bool qr, bool hasInput, string? wrong)
+    {
+        KioskSettingsSaveResult result = await SaveAsync(v => v with
+        {
+            SignIn = true,
+            SignInWithPin = pin,
+            SignInWithQr = qr,
+            SignInScreens = v.SignInScreens.With(new KioskScreenSignIn(0, KioskSignInMode.HideEverything, hasInput))
+        });
+
+        CollectionAssert.AreEqual(wrong is null ? [] : new[] { wrong }, result.FieldErrors.Keys.ToArray());
+        _clients.Verify(x => x.SetClientSignInAsync(KioskId, It.Is<KioskSignInChoices>(s => s.WithPin == pin && s.WithQr == qr && s.Screens.Single().HasInput == hasInput)),
+            wrong is null ? Times.Once : Times.Never);
+    }
+
+    [TestMethod]
+    [DataRow(true, true, 3, nameof(KioskSettingsValues.SignInIdleMinutes))]
+    [DataRow(true, false, 2, nameof(KioskSettingsValues.SignInScreens))]
+    [DataRow(false, true, 2, nameof(KioskSettingsValues.SignIn))]
+    public async Task Save_SignInThatCouldntWork_SavesNothing(bool hasLocation, bool hasScreen, int minutes, string field)
+    {
+        KioskSettingsSaveResult result = await SaveAsync(v => v with
+        {
+            Name = "Renamed",
+            SignIn = true,
+            SignInIdleMinutes = minutes,
+            LocationId = hasLocation ? v.LocationId : null,
+            SignInScreens = hasScreen ? HideFirst : KioskScreenSignIns.None
+        });
+
+        CollectionAssert.AreEqual(new[] { field }, result.FieldErrors.Keys.ToArray());
+        Assert.IsNull(_written);
+    }
+
+    [TestMethod]
+    public void SignInScreens_ReadAgain_KeepsOnlyTheScreensChangedHere()
+    {
+        KioskSettingsValues saved = new() { SignInScreens = HideFirst };
+        KioskSettingsValues here = saved with { SignInScreens = HideFirst.With(1, KioskSignInMode.HideEverything) };
+        KioskSettingsValues read = saved with { SignInScreens = KioskScreenSignIns.None };
+
+        KioskScreenSignIns result = here.Over(saved, read).SignInScreens;
+
+        Assert.AreEqual(KioskSignInMode.Off, result.ModeOf(0));
+        Assert.AreEqual(KioskSignInMode.HideEverything, result.ModeOf(1));
+        Assert.AreEqual(KioskScreenSignIns.None, KioskScreenSignIns.None.With(2, KioskSignInMode.Off), "No sign-in is the same as not being listed.");
+        Assert.AreNotEqual(KioskScreenSignIns.None, KioskScreenSignIns.None.With(new KioskScreenSignIn(2, KioskSignInMode.Off, HasInput: false)), "Nothing to press is worth saving.");
     }
 
     [TestMethod]

@@ -32,11 +32,16 @@ public record KioskEqualiser(int BassDb, int MidDb, int TrebleDb);
 
 public record KioskLaser(string BoxIp, string SendsToIp, string? NetworkCardId, bool CaptureFilter, bool Promiscuous);
 
+public record KioskScreenBeforeSignIn(int Display, [property: Description("None (no sign-in on this screen), HideEverything, or ChosenWidgets (its dashboards show only the widgets whose onSignInKiosks is Always or SignedOut)")] string BeforeSignIn,
+    [property: Description("Whether the screen has one. Without, people can only sign in there with their phone, which needs signInWithQr. Leave out to keep it.")] bool? HasTouchscreenOrMouse = null);
+
+public record KioskStaffSignIn(bool On, bool WithPin, bool WithQr, int SignOutAfterMinutes, IReadOnlyList<KioskScreenBeforeSignIn> Screens);
+
 public record KioskUpdates(string Ring, string? PinnedVersion, string? RunningVersion, string? TargetVersion, string? Problem);
 
 public record KioskSettingsInfo(
     Guid Id, string Name, int? LocationId, string? PartyRoom, KioskRestartPlan AutoRestart, KioskOffline Offline, string MusicCacheMb,
-    string? AudioDeviceId, KioskEqualiser Equaliser, string? DmxDeviceId, KioskLaser LaserTag, KioskUpdates Updates,
+    string? AudioDeviceId, KioskEqualiser Equaliser, string? DmxDeviceId, KioskStaffSignIn StaffSignIn, KioskLaser LaserTag, KioskUpdates Updates,
     IReadOnlyList<KioskChoice> Locations, IReadOnlyList<KioskChoice> AudioDevices, IReadOnlyList<KioskChoice> DmxDevices, IReadOnlyList<KioskChoice> NetworkCards,
     IReadOnlyList<string> VersionsToPin, List<string> Problems);
 
@@ -44,6 +49,12 @@ public record KioskHealthInfo(
     string Status, IReadOnlyList<string> Reasons, string? LastReport, string? AppStarted, double? CpuPercent, double? MemoryPercent,
     double? DiskFreeGb, bool? DmxOpen, bool? AudioDevicePresent, bool? LaserCaptureRunning, int? ScreensPlaying,
     bool? OfflineReady, int? OfflineVideosMissing, string? LastWentOffline, string? LastCameBack);
+
+public record KioskPersonSignedIn(Guid SignInId, int Display, string Name, string With, string Since);
+
+public record KioskActivityEntry(string At, int Display, [property: Description("Empty when nobody was signed in.")] string? Name, string What);
+
+public record KioskPeople(IReadOnlyList<KioskPersonSignedIn> SignedIn, IReadOnlyList<KioskActivityEntry> Recent, bool HasMore);
 
 public record KioskSignInEntry(string Source, string Created, string? LastUsed, bool Active, string? Retired, string? Reason);
 
@@ -63,7 +74,8 @@ public record OfflineScreen(int Display, string Show, int Scenes, int ScenesLeft
 
 public record OfflineFile(string Name, double SizeMb);
 
-public record OfflineContent(bool On, int AfterSeconds, int CacheMb, List<OfflineScreen> Screens, List<OfflineFile> Files, double TotalMb);
+public record OfflineContent(bool On, int AfterSeconds, int CacheMb, List<OfflineScreen> Screens, List<OfflineFile> Files, double TotalMb,
+    [property: Description("Staff sign in on these, so they only say they can't reach Lanyard.")] List<int> SignInDisplays);
 
 // The Kiosks pages: Admin only, and only the Admin's own company's kiosks.
 [McpServerToolType]
@@ -138,6 +150,11 @@ public class KioskTools(
         [Description("-12 to 12")] int? midDb = null,
         [Description("-12 to 12")] int? trebleDb = null,
         [Description("An empty string uses none.")] string? dmxDeviceId = null,
+        [Description("Staff sign in on the kiosk's own screen. Needs a location and at least one screen.")] bool? staffSignIn = null,
+        [Description("Staff can choose their name and type their clock-in PIN. This, signInWithQr or both.")] bool? signInWithPin = null,
+        [Description("Staff can scan a QR code on the kiosk with their phone.")] bool? signInWithQr = null,
+        [Description("Signs somebody out after this many minutes without use: 1, 2, 5, 10, 15 or 30.")] int? signOutAfterMinutes = null,
+        [Description("What screens show before sign-in. Screens you leave out keep theirs.")] List<KioskScreenBeforeSignIn>? screensBeforeSignIn = null,
         [Description("The address the laser tag control box sends scores from.")] string? laserBoxIp = null,
         [Description("The address it sends them to. An empty string clears it.")] string? laserSendsToIp = null,
         [Description("An empty string lets the kiosk choose.")] string? laserNetworkCardId = null,
@@ -154,6 +171,7 @@ public class KioskTools(
         CheckReadable(view.AudioProblem, audioDeviceId);
         CheckReadable(view.LightingProblem, dmxDeviceId);
         CheckReadable(view.LaserProblem, laserBoxIp, laserSendsToIp, laserNetworkCardId, laserCaptureFilter, laserPromiscuous);
+        CheckReadable(view.SignInProblem, staffSignIn, signInWithPin, signInWithQr, signOutAfterMinutes, screensBeforeSignIn);
         CheckReadable(view.UpdatesProblem, updateRing, pinnedVersion);
 
         KioskSettingsValues wanted = saved with
@@ -173,6 +191,12 @@ public class KioskTools(
             Equaliser = new MusicEqualiserSettings(
                 Db(bassDb, saved.Equaliser.BassDb, nameof(bassDb)), Db(midDb, saved.Equaliser.MidDb, nameof(midDb)), Db(trebleDb, saved.Equaliser.TrebleDb, nameof(trebleDb))),
             DmxDeviceId = dmxDeviceId is null ? saved.DmxDeviceId : dmxDeviceId.Length == 0 ? null : Guid.Parse(Choice(view.DmxDevices, dmxDeviceId, nameof(dmxDeviceId))),
+            SignIn = staffSignIn ?? saved.SignIn,
+            SignInWithPin = signInWithPin ?? saved.SignInWithPin,
+            SignInWithQr = signInWithQr ?? saved.SignInWithQr,
+            SignInIdleMinutes = signOutAfterMinutes ?? saved.SignInIdleMinutes,
+            SignInScreens = (screensBeforeSignIn ?? []).Aggregate(saved.SignInScreens, (result, x) =>
+                result.With(new KioskScreenSignIn(KnownScreen(view, x.Display), Mode(x.BeforeSignIn), x.HasTouchscreenOrMouse ?? result.Of(x.Display).HasInput))),
             LaserSourceIp = laserBoxIp?.Trim() ?? saved.LaserSourceIp,
             LaserDestinationIp = laserSendsToIp?.Trim() ?? saved.LaserDestinationIp,
             LaserNetworkCard = laserNetworkCardId is null ? saved.LaserNetworkCard
@@ -197,6 +221,11 @@ public class KioskTools(
         if (!wanted.OfflineEnabled && (offlineAfterSeconds is not null || offlineCacheMb is not null))
         {
             throw new McpException("Offline playing is off. Pass offlineOn true to change how it works.");
+        }
+
+        if (!wanted.SignIn && (signInWithPin is not null || signInWithQr is not null || signOutAfterMinutes is not null || screensBeforeSignIn is not null))
+        {
+            throw new McpException("Staff sign-in is off. Pass staffSignIn true to change how it works.");
         }
 
         if (wanted.UpdateRing != ClientUpdateRing.Pinned)
@@ -254,7 +283,8 @@ public class KioskTools(
         return new OfflineContent(manifest.OfflineFallbackEnabled, manifest.OfflineAfterSeconds, manifest.CacheLimitMb,
             [.. manifest.Displays.Select(x => new OfflineScreen(x.DisplayIndex, x.ProgramName, x.Scenes.Count, x.SkippedStepCount))],
             [.. manifest.Media.Select(x => new OfflineFile(x.FileName, Mb(x.SizeBytes)))],
-            Mb(manifest.Media.Sum(x => x.SizeBytes)));
+            Mb(manifest.Media.Sum(x => x.SizeBytes)),
+            [.. manifest.SignInScreens.Select(x => x.DisplayIndex)]);
     }
 
     [McpServerTool(Name = "lanyard_kiosks_find_pairing", Title = "Look up a pairing code", Destructive = false, OpenWorld = false, UseStructuredContent = true)]
@@ -334,6 +364,9 @@ public class KioskTools(
     {
         nameof(KioskSettingsValues.LaserSourceIp) => "laserBoxIp",
         nameof(KioskSettingsValues.LaserDestinationIp) => "laserSendsToIp",
+        nameof(KioskSettingsValues.SignIn) => "staffSignIn",
+        nameof(KioskSettingsValues.SignInIdleMinutes) => "signOutAfterMinutes",
+        nameof(KioskSettingsValues.SignInScreens) => "screensBeforeSignIn",
         _ => JsonNamingPolicy.CamelCase.ConvertName(field)
     };
 
@@ -350,6 +383,18 @@ public class KioskTools(
         options.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase))?.Id
             ?? throw new McpException($"{name} isn't one of this kiosk's choices. See lanyard_kiosks_get.");
 
+    private static int KnownScreen(KioskSettingsView view, int display) =>
+        view.Screens.Any(x => x.DisplayIndex == display) ? display
+        : throw new McpException($"The kiosk has no show on display {display}. See lanyard_kiosk_screens_list.");
+
+    private static KioskSignInMode Mode(string beforeSignIn) => beforeSignIn.Trim().ToLowerInvariant() switch
+    {
+        "none" => KioskSignInMode.Off,
+        "hideeverything" => KioskSignInMode.HideEverything,
+        "chosenwidgets" => KioskSignInMode.ChosenWidgets,
+        _ => throw new McpException("beforeSignIn must be None, HideEverything or ChosenWidgets.")
+    };
+
     private static int Db(int? wanted, int saved, string name) =>
         wanted is null ? saved
         : wanted is >= MusicEqualiserSettings.MinDb and <= MusicEqualiserSettings.MaxDb ? wanted.Value
@@ -365,11 +410,14 @@ public class KioskTools(
             new KioskRestartPlan(x.AutoRestart, x.RestartEvery, x.RestartUnit.ToString(), x.RestartTime?.ToString("HH:mm")),
             new KioskOffline(x.OfflineEnabled, x.OfflineAfterSeconds, x.OfflineCacheMb), x.MusicCacheMb, x.AudioDeviceId,
             new KioskEqualiser(x.Equaliser.BassDb, x.Equaliser.MidDb, x.Equaliser.TrebleDb), x.DmxDeviceId?.ToString(),
+            new KioskStaffSignIn(x.SignIn, x.SignInWithPin, x.SignInWithQr, x.SignInIdleMinutes,
+                [.. view.Screens.Select(s => new KioskScreenBeforeSignIn(s.DisplayIndex, x.SignInScreens.ModeOf(s.DisplayIndex) is KioskSignInMode mode and not KioskSignInMode.Off ? mode.ToString() : "None",
+                    x.SignInScreens.Of(s.DisplayIndex).HasInput))]),
             new KioskLaser(x.LaserSourceIp, x.LaserDestinationIp, x.LaserNetworkCard, x.LaserCaptureFilter, x.LaserPromiscuous),
             new KioskUpdates(x.UpdateRing.ToString(), x.PinnedVersion, view.ReportedVersion, view.UpdateTarget?.TargetVersion, view.UpdateTarget?.Problem),
             Choices(view.Locations), Choices(view.AudioDevices), Choices(view.DmxDevices), Choices(view.NetworkCards),
             [.. view.Releases.Select(r => r.Version)],
-            [.. new[] { view.AudioProblem, view.LaserProblem, view.GunNamesProblem, view.LightingProblem, view.UpdatesProblem }.OfType<string>()]);
+            [.. new[] { view.AudioProblem, view.LaserProblem, view.GunNamesProblem, view.LightingProblem, view.SignInProblem, view.UpdatesProblem }.OfType<string>()]);
     }
 
     private static List<KioskChoice> Choices(IReadOnlyList<KioskSettingsOption> options) => [.. options.Select(x => new KioskChoice(x.Id, x.Name, x.IsMissing))];

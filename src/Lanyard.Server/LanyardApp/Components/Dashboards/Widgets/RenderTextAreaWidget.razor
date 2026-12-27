@@ -2,9 +2,7 @@
 @inject IJSRuntime JS
 @inject IKioskTextWidgetService KioskText
 
-<FluentCard Appearance="CardAppearance.Outline"
-            Padding="@Padding.All0"
-            Height="100%">
+<LyWidget Flush Class="ly-widget-notes" AriaLabel="Text">
     @if (PreviewMode && !_editingOnKiosk && !KioskAutoSaving)
     {
         <div class="text-area-widget-display-host">
@@ -14,11 +12,7 @@
             @if (CanEditOnKiosk)
             {
                 <div class="text-area-widget-kiosk-edit">
-                    <FluentButton Appearance="ButtonAppearance.Outline"
-                                  IconStart="@(new Icons.Regular.Size20.Edit())"
-                                  OnClick="StartKioskEdit">
-                        Edit
-                    </FluentButton>
+                    <button type="button" class="ly-widget-action" @onclick="StartKioskEdit">Edit</button>
                 </div>
             }
         </div>
@@ -45,6 +39,10 @@
                                 <FluentIcon Value="@(new Icons.Regular.Size16.LineHorizontal1())" />
                             </button>
                         </span>
+                        @if (KioskAutoSaving)
+                        {
+                            <span class="text-area-widget-kiosk-status" aria-live="polite">@(_kioskError is not null ? null : _kioskSaving ? "Saving…" : _kioskSavedAt is DateTime saved ? $"Saved {RotaTime.ToVenueLocal(saved):HH:mm}" : null)</span>
+                        }
                     </ToolbarContent>
                     <EditorContent></EditorContent>
                 </BlazoredTextEditor>
@@ -53,16 +51,12 @@
 
         @if (KioskAutoSaving)
         {
-            <div class="text-area-widget-kiosk-actions is-auto" aria-live="polite">
-                @if (_kioskError is string autoError)
-                {
+            @if (_kioskError is string autoError)
+            {
+                <div class="text-area-widget-kiosk-actions">
                     <span class="text-area-widget-kiosk-error" role="alert">@autoError</span>
-                }
-                else
-                {
-                    <span class="text-area-widget-kiosk-status">@(_kioskSaving ? "Saving…" : _kioskSavedAt is DateTime saved ? $"Saved {RotaTime.ToVenueLocal(saved):HH:mm}" : "Changes save automatically")</span>
-                }
-            </div>
+                </div>
+            }
         }
         else if (_editingOnKiosk)
         {
@@ -71,13 +65,13 @@
                 {
                     <span class="text-area-widget-kiosk-error" role="alert">@error</span>
                 }
-                <FluentButton Appearance="ButtonAppearance.Primary" Loading="_kioskSaving" OnClick="SaveKioskEditAsync">Save</FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Outline" Disabled="_kioskSaving" OnClick="CancelKioskEdit">Cancel</FluentButton>
+                <button type="button" class="ly-widget-action" disabled="@_kioskSaving" @onclick="CancelKioskEdit">Cancel</button>
+                <button type="button" class="ly-widget-action ly-widget-action--primary" disabled="@_kioskSaving" @onclick="SaveKioskEditAsync">@(_kioskSaving ? "Saving…" : "Save")</button>
             </div>
         }
         </div>
     }
-</FluentCard>
+</LyWidget>
 
 @code {
     [Parameter]
@@ -88,6 +82,9 @@
     [Parameter]
     public bool PreviewMode { get; set; }
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     // Set when the dashboard is on a kiosk. With the widget's "Can be edited on the kiosk
     // screen" setting on, the kiosk gets an Edit button and saves straight away (see
     // KioskTextWidgetService); everywhere else the text is read-only.
@@ -96,11 +93,14 @@
 
     // A kiosk window opened by the kiosk app carries a token; without one (someone opening the
     // kiosk address in a browser) the server would refuse the save, so don't offer it.
-    private bool CanEditOnKiosk => PreviewMode && Widget.EditableOnKiosk && !string.IsNullOrEmpty(Kiosk?.ViewerToken);
+    private bool CanEditOnKiosk => PreviewMode && Widget.EditableOnKiosk && !string.IsNullOrEmpty(Kiosk?.ViewerToken) && Access?.CanUse != false;
 
     // "Save automatically as people type": the editor is always on the kiosk screen, and the
     // timer below saves whatever has changed (and again when focus leaves the box).
     private bool KioskAutoSaving => CanEditOnKiosk && Widget.KioskAutoSave;
+
+    // Never what was typed.
+    private string Changed => $"Changed {(string.IsNullOrWhiteSpace(Widget.Title) ? "the notes" : Widget.Title)}";
 
     private string? _lastKioskSaved;
     private string? _lastKioskFailed;
@@ -137,6 +137,11 @@
 
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
             string html = await _editor.GetHTML();
             Result<bool> result = await KioskText.SaveTextFromKioskAsync(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken, html);
 
@@ -148,6 +153,7 @@
 
             Widget.Content = html;
             _editingOnKiosk = false;
+            await Access.DidAsync(Changed, merge: true);
         }
         catch (Microsoft.JSInterop.JSException)
         {
@@ -176,7 +182,8 @@
     private bool _disposed;
     private IDisposable? _flushRegistration;
 
-    // The designer's, so it can make this editor hand over what's typed before it saves.
+    // The designer's, so it can make this editor hand over what's typed before it saves, or that of a
+    // kiosk screen staff sign in on, so signing out doesn't lose the last words.
     [CascadingParameter]
     public Lanyard.App.Components.Dashboards.Designer.TextEditorFlusher? Flusher { get; set; }
 
@@ -186,6 +193,21 @@
         {
             _flushRegistration = Flusher.Register(SyncContentAsync);
         }
+        else if (KioskAutoSaving && Flusher is not null)
+        {
+            _flushRegistration = Flusher.Register(FinishSavingOnKioskAsync);
+        }
+    }
+
+    private async Task FinishSavingOnKioskAsync()
+    {
+        // One already being saved may be older than what's in the box now.
+        while (_kioskSaving && !_disposed)
+        {
+            await Task.Delay(50);
+        }
+
+        await AutoSaveOnKioskAsync();
     }
     private IJSObjectReference? _editorModule;
 
@@ -307,6 +329,13 @@
         _kioskSaving = true;
         StateHasChanged();
 
+        if (!await Access.AllowsAsync())
+        {
+            _kioskSaving = false;
+            StateHasChanged();
+            return;
+        }
+
         Result<bool> result = await KioskText.SaveTextFromKioskAsync(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken, html);
 
         _kioskSaving = false;
@@ -318,6 +347,7 @@
             _kioskSavedAt = DateTime.UtcNow;
             _kioskError = null;
             Widget.Content = html;
+            await Access.DidAsync(Changed, merge: true);
         }
         else
         {
@@ -362,5 +392,6 @@
             }
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
     }
 }

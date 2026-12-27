@@ -87,6 +87,7 @@ public static class HelpRegistry
     public const string Insights = "insights";
     public const string WhatsOn = "whats-on";
     public const string Parties = "parties";
+    public const string PartyDay = "party-day";
     public const string BookingImport = "booking-import";
     public const string Feedback = "feedback";
 
@@ -141,6 +142,17 @@ public static class HelpRegistry
             ["/checklists"],
             Feature: CompanyFeature.Checklists),
 
+        new(PartyDay,
+            "Party day",
+            "Today's parties as they happen: who has arrived, what's next, what's late, and running a party later.",
+            HelpAudience.Everyone,
+            () => new Icons.Regular.Size20.Balloon(),
+            [
+                new("overview", "Running today's parties")
+            ],
+            ["/party-day"],
+            Feature: CompanyFeature.Parties),
+
         new(MyShifts,
             "My shifts",
             "Your shifts, swapping and picking up shifts, time off, availability and clocking in.",
@@ -184,7 +196,7 @@ public static class HelpRegistry
                 new("sign-in", "Signing in securely"),
                 new("ai-agents", "AI agents")
             ],
-            ["/account", "/oauth/authorize"]),
+            ["/account", "/oauth/authorize", "/kiosk-sign-in"]),
 
         new(Chat,
             "Chat",
@@ -306,12 +318,13 @@ public static class HelpRegistry
 
         new(Kiosks,
             "Kiosks",
-            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, recording and replaying laser games, and software updates.",
+            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, staff sign-in, recording and replaying laser games, and software updates.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Laptop(),
             [
                 new("overview", "Kiosks & health"),
                 new("settings", "Kiosk settings"),
+                new("sign-in", "Staff sign-in"),
                 new("recording", "Recording & replay"),
                 new("updates", "Updates & releases")
             ],
@@ -348,12 +361,13 @@ public static class HelpRegistry
 
         new(Parties,
             "Parties",
-            "The party diary, booking parties, deposits and payments, printing the party documents, and the menus and printouts behind them.",
+            "The party diary, booking parties, the page parents confirm on, deposits and payments, printing the party documents, and the menus and printouts behind them.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.Balloon(),
             [
                 new("diary", "The diary"),
                 new("bookings", "Booking a party"),
+                new("parent-page", "Parent page"),
                 new("payments", "Payments & cancelling"),
                 new("printing", "Printing"),
                 new("settings", "Settings & printouts")

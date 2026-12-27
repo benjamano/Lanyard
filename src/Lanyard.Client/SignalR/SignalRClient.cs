@@ -575,6 +575,10 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
 
     public async Task<string> IssueKioskTokenAsync()
     {
+        // The page keeps the token it opened with, so opening it without one leaves it without
+        // one until the kiosk next restarts.
+        await ConnectingWait.WhileAsync(() => _connection?.State is HubConnectionState.Connecting or HubConnectionState.Reconnecting, ConnectingWait.Max);
+
         if (_connection is null || _connection.State != HubConnectionState.Connected)
         {
             return string.Empty;

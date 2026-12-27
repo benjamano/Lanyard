@@ -1,4 +1,7 @@
+using System.Text.Json;
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Application.Services.WhatsOn;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -20,7 +23,19 @@ public class WhatsOnServiceTests
     private static readonly DateOnly Day = new(2026, 3, 14);
 
     private static WhatsOnService GetService(DbContextOptions<ApplicationDbContext> options, params IWhatsOnSource[] sources) =>
-        new(SchedulingTestHelpers.GetFactory(options), sources, NullLogger<WhatsOnService>.Instance);
+        new(SchedulingTestHelpers.GetFactory(options), sources, new KioskPlaceService(SchedulingTestHelpers.GetFactory(options), Tokens()), NullLogger<WhatsOnService>.Instance);
+
+    private static readonly Guid KioskId = Guid.NewGuid();
+    private const string GoodToken = "good";
+
+    private static IVideoStreamTokenService Tokens()
+    {
+        Mock<IVideoStreamTokenService> tokens = new();
+        tokens.Setup(x => x.ValidateViewerToken(It.IsAny<Guid>(), It.IsAny<string?>()))
+            .Returns((Guid clientId, string? token) => clientId == KioskId && token == GoodToken);
+
+        return tokens.Object;
+    }
 
     private static IWhatsOnSource Source(params WhatsOnItem[] items)
     {
@@ -147,7 +162,7 @@ public class WhatsOnServiceTests
             .Callback<LocationScope, int, int, DateOnly, DateOnly, bool>((scope, _, _, _, _, _) => seen = scope)
             .ReturnsAsync(Result<List<WhatsOnItem>>.Ok([party]));
 
-        Result<WhatsOnDay> result = await GetService(options, source.Object).GetDashboardDayAsync(company.Id, location.Id, Day);
+        Result<WhatsOnDay> result = await GetService(options, source.Object).GetDashboardDayAsync(null, company.Id, location.Id, Day);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.AreEqual(Day, result.Data!.Date);
@@ -172,11 +187,230 @@ public class WhatsOnServiceTests
 
             WhatsOnService service = GetService(options, Source());
 
-            Assert.IsFalse((await service.GetDashboardDayAsync(company.Id, other.Id, Day)).IsSuccess, "Another company's location.");
-            Assert.IsFalse((await service.GetDashboardDayAsync(company.Id, closed.Id, Day)).IsSuccess, "An inactive location.");
-            Assert.IsFalse((await service.GetDashboardDayAsync(company.Id, 999_999, Day)).IsSuccess, "A missing location.");
-            Assert.IsTrue((await service.GetDashboardDayAsync(company.Id, location.Id, Day)).IsSuccess);
+            Assert.IsFalse((await service.GetDashboardDayAsync(null, company.Id, other.Id, Day)).IsSuccess, "Another company's location.");
+            Assert.IsFalse((await service.GetDashboardDayAsync(null, company.Id, closed.Id, Day)).IsSuccess, "An inactive location.");
+            Assert.IsFalse((await service.GetDashboardDayAsync(null, company.Id, 999_999, Day)).IsSuccess, "A missing location.");
+            Assert.IsTrue((await service.GetDashboardDayAsync(null, company.Id, location.Id, Day)).IsSuccess);
         }
+    }
+
+    // What a kiosk is sent for one birthday and one private hire, both with everything filled in.
+    private static async Task<WhatsOnDay> LoadForAsync(Func<Location, LocationScope?> viewer, bool showNames)
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        UserProfile amy = await SchedulingTestHelpers.SeedUserAsync(options, location, "Amy");
+        DateTime ten = RotaTime.ToUtc(Day, new TimeOnly(10, 0));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            (await ctx.Companies.SingleAsync(x => x.Id == company.Id)).ShowPartyNamesOnScreens = showNames;
+            ctx.Shifts.Add(new Shift { LocationId = location.Id, UserId = amy.Id, CreateByUserId = amy.Id, StartUtc = ten, EndUtc = ten.AddHours(6), PublishedDateUtc = ten.AddDays(-7), IsActive = true });
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyBooking birthday = Booking(ten, "Play + Laser");
+        birthday.ChildName = "Zebedee Quill";
+        birthday.ChildAgeTurning = 97;
+        PartyBooking hire = Booking(ten.AddHours(3), string.Empty);
+        hire.HireKind = PrivateHireKind.LaserTagAndPlay;
+
+        Result<WhatsOnDay> result = await GetService(options, Source(PartyWhatsOnSource.ToItem(birthday), PartyWhatsOnSource.ToItem(hire)))
+            .GetDashboardDayAsync(viewer(location), company.Id, location.Id, Day);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        return result.Data!;
+    }
+
+    private static PartyBooking Booking(DateTime startUtc, string partyType) => new()
+    {
+        // Not random: a random id can happen to contain the age the tests look for.
+        Id = new Guid(startUtc.Hour, 0, 0, new byte[8]),
+        CompanyId = 1,
+        LocationId = 1,
+        ChildName = string.Empty,
+        ContactName = "Marguerite Quill",
+        PartyType = partyType,
+        Room = "Party room 1",
+        StartUtc = startUtc,
+        EndUtc = startUtc.AddHours(2),
+        ExpectedChildren = 12,
+        ExpectedAdults = 53,
+        AllergyNotes = "Sesame",
+        DepositPaidUtc = startUtc.AddDays(-9),
+        EatTimeUtc = startUtc.AddHours(1),
+        PartyHost = new UserProfile { FirstName = "Hostina", LastName = "Smith" }
+    };
+
+    // The whole day as text, so a name in any field fails, including one added later.
+    private static void AssertNeverSends(WhatsOnDay day, params string[] secrets)
+    {
+        string sent = JsonSerializer.Serialize(day);
+
+        foreach (string secret in secrets)
+        {
+            Assert.IsFalse(sent.Contains(secret, StringComparison.OrdinalIgnoreCase), $"'{secret}' was sent to a signed-out screen: {sent}");
+        }
+    }
+
+    // The setting lets shows name the birthday child. It doesn't reach this card.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task GetDashboardDayAsync_SignedOut_SendsOnlyTypeTimeAndRoom_WhateverTheNamesSetting(bool showNames)
+    {
+        WhatsOnDay day = await LoadForAsync(_ => null, showNames);
+
+        AssertNeverSends(day, "Zebedee", "Quill", "97", "Marguerite", "Hostina", "Sesame", "Amy", "/manage/", "53");
+        CollectionAssert.AreEqual(new[] { "Play + Laser", "Private hire" }, day.Items.Select(x => x.Title).ToArray());
+        Assert.AreEqual("Party room 1", day.Items[0].Room);
+        Assert.AreEqual(RotaTime.ToUtc(Day, new TimeOnly(10, 0)), day.Items[0].StartUtc);
+        Assert.IsTrue(day.Items.All(x => x.Children == 0 && x.PaymentStatus is null), "Head counts and payments aren't for a public screen.");
+        Assert.AreEqual((2, 24, 1), (day.Totals.Items, day.Totals.Children, day.StaffCount), "The day's head counts name nobody.");
+        Assert.AreEqual(0, day.Totals.Unpaid);
+        Assert.IsTrue(day.IsPublic);
+    }
+
+    [TestMethod]
+    public async Task GetDashboardDayAsync_SignedInStaff_StillGetTheFullTitles()
+    {
+        WhatsOnDay day = await LoadForAsync(SchedulingTestHelpers.StaffScopeFor, showNames: false);
+
+        Assert.IsFalse(day.IsPublic);
+        CollectionAssert.AreEqual(new[] { "Zebedee Quill, turning 97", "Private hire \u00b7 Marguerite Quill" }, day.Items.Select(x => x.Title).ToArray());
+        Assert.AreEqual(12, day.Items[0].Children);
+        Assert.AreEqual(1, day.StaffCount);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task GetDashboardDayAsync_SomebodyFromAnotherCompany_CountsAsSignedOut(bool isAdmin)
+    {
+        WhatsOnDay day = await LoadForAsync(x => new LocationScope(isAdmin, x.Id + 100, x.CompanyId + 100, "Elsewhere", IsManager: true), showNames: false);
+
+        Assert.IsTrue(day.IsPublic);
+        AssertNeverSends(day, "Zebedee", "Marguerite");
+    }
+
+    [TestMethod]
+    public async Task GetDashboardDayAsync_AnAdminSignedInWithoutALocation_StillGetsTheFullTitles()
+    {
+        WhatsOnDay day = await LoadForAsync(_ => SchedulingTestHelpers.AdminScope, showNames: false);
+
+        Assert.IsFalse(day.IsPublic);
+        StringAssert.Contains(day.Items[0].Title, "Zebedee");
+    }
+
+    // A kiosk that may show names, unless the test changes something about it. The company has two
+    // locations, so none can be assumed.
+    private static async Task<WhatsOnDay> LoadForKioskAsync(
+        Action<WhatsOnTodayWidget, Dashboard, Client, Location>? change = null, string? token = GoodToken, bool oneLocation = false, bool staffMaySee = true)
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        Location second = new() { CompanyId = company.Id, Name = "Second", IsActive = !oneLocation };
+        Dashboard dashboard = new() { Id = Guid.NewGuid(), Name = "Front desk", IsActive = true, CompanyId = company.Id };
+        WhatsOnTodayWidget widget = new() { Id = Guid.NewGuid(), DashboardId = dashboard.Id, LocationId = location.Id, ShowNames = true, IsActive = true };
+        Client kiosk = new() { Id = KioskId, Name = "Laser PC", CompanyId = company.Id, LocationId = location.Id };
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Locations.Add(second);
+            await ctx.SaveChangesAsync();
+            change?.Invoke(widget, dashboard, kiosk, second);
+            ctx.AddRange(dashboard, widget, kiosk);
+            await ctx.SaveChangesAsync();
+        }
+
+        DateTime ten = RotaTime.ToUtc(Day, new TimeOnly(10, 0));
+        PartyBooking birthday = Booking(ten, "Play + Laser");
+        birthday.ChildName = "Zebedee Quill";
+        birthday.ChildAgeTurning = 97;
+        PartyBooking hire = Booking(ten.AddHours(3), string.Empty);
+        hire.ChildName = "Zebedee Quill";
+        hire.HireKind = PrivateHireKind.LaserTagAndPlay;
+
+        Result<WhatsOnDay> result = await GetService(options, Source(PartyWhatsOnSource.ToItem(birthday), PartyWhatsOnSource.ToItem(hire)))
+            .GetKioskDayAsync(new WhatsOnScreen(widget.Id, KioskId, token, staffMaySee), company.Id, location.Id, Day);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.IsTrue(result.Data!.IsPublic);
+        AssertNeverSends(result.Data, "Quill", "97", "Marguerite", "Hostina", "Sesame", "/manage/", "53");
+
+        return result.Data;
+    }
+
+    [TestMethod]
+    public async Task GetKioskDayAsync_AddsOnlyTheChildsFirstName_WhenTheWidgetSaysSo()
+    {
+        WhatsOnDay day = await LoadForKioskAsync();
+
+        CollectionAssert.AreEqual(new[] { "Zebedee", "Private hire" }, day.Items.Select(x => x.Title).ToArray());
+        Assert.AreEqual("Play + Laser", day.Items[0].Subtitle);
+        Assert.AreEqual("Party room 1", day.Items[0].Room);
+    }
+
+    [TestMethod]
+    public async Task GetKioskDayAsync_NeedsNoLocationsSet_WhenTheCompanyHasOnlyOne()
+    {
+        WhatsOnDay day = await LoadForKioskAsync((widget, _, kiosk, _) => (widget.LocationId, kiosk.LocationId) = (null, null), oneLocation: true);
+
+        Assert.AreEqual("Zebedee", day.Items[0].Title);
+    }
+
+    [TestMethod]
+    public async Task GetKioskDayAsync_NeverNamesAnyone_OtherwiseOrWhenInDoubt()
+    {
+        (string Why, Action<WhatsOnTodayWidget, Dashboard, Client, Location> Change)[] cases =
+        [
+            ("nobody has chosen", (widget, _, _, _) => widget.ShowNames = null),
+            ("names are off", (widget, _, _, _) => widget.ShowNames = false),
+            ("the widget was removed", (widget, _, _, _) => widget.IsActive = false),
+            ("the dashboard was deleted", (_, dashboard, _, _) => dashboard.IsActive = false),
+            ("the dashboard is another company's", (_, dashboard, _, _) => dashboard.CompanyId += 100),
+            ("the kiosk is another company's", (_, _, kiosk, _) => kiosk.CompanyId += 100),
+            ("the kiosk is at another location", (_, _, kiosk, second) => kiosk.LocationId = second.Id),
+            ("the kiosk has no location", (_, _, kiosk, _) => kiosk.LocationId = null),
+            ("the widget is for another location", (widget, _, _, second) => widget.LocationId = second.Id),
+            ("the widget has no location", (widget, _, _, _) => widget.LocationId = null)
+        ];
+
+        foreach ((string why, Action<WhatsOnTodayWidget, Dashboard, Client, Location> change) in cases)
+        {
+            Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(change)).Items[0].Title, $"Named a child although {why}.");
+        }
+
+        Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(token: null)).Items[0].Title, "Named a child to a screen with no kiosk token.");
+        Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(token: "guess")).Items[0].Title, "Named a child to a screen with a wrong token.");
+        Assert.AreEqual("Play + Laser", (await LoadForKioskAsync(staffMaySee: false)).Items[0].Title, "Named a child before anybody had signed in.");
+    }
+
+    [TestMethod]
+    [DataRow("Amy Smith & Ben Jones", "Amy & Ben")]
+    [DataRow("Smith, Amy", "Play + Laser")]
+    [DataRow("Mrs Smith", "Play + Laser")]
+    [DataRow("  ", "Play + Laser")]
+    [DataRow(null, "Play + Laser")]
+    public void PublicWhatsOn_ShowsThePartyType_WhenTheFirstNameIsntClear(string? childName, string title)
+    {
+        WhatsOnItem party = Item(RotaTime.ToUtc(Day, new TimeOnly(10, 0))) with { ChildName = childName, Subtitle = "Play + Laser" };
+        WhatsOnItem sent = PublicWhatsOn.For(new WhatsOnDay(Day, [party], [], WhatsOnTotals.Empty), showNames: true).Items.Single();
+
+        Assert.AreEqual(title, sent.Title);
+        Assert.AreEqual(title, sent.ShortTitle);
+        Assert.IsNull(sent.ChildName);
+    }
+
+    // The Arena screen leaves out cancelled and unconfirmed parties, so it has to be told.
+    [TestMethod]
+    public void PublicWhatsOn_KeepsWhatTheArenaScreenChoosesBy()
+    {
+        WhatsOnItem party = Item(RotaTime.ToUtc(Day, new TimeOnly(10, 0)), cancelled: true, provisional: true) with { CountsGuests = true };
+        WhatsOnItem sent = PublicWhatsOn.For(new WhatsOnDay(Day, [party], [], WhatsOnTotals.Empty)).Items.Single();
+
+        Assert.IsTrue(sent is { IsCancelled: true, IsProvisional: true, CountsGuests: true });
+        Assert.AreEqual(party.EndUtc, sent.EndUtc);
     }
 
     [TestMethod]

@@ -68,6 +68,9 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     private List<Playlist>? _playlists;
     private Guid? _selectedPlaylistId;
     private Guid? _currentlyPlayingPlaylistId;
@@ -149,10 +152,19 @@
 
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
             Result<bool> playResult = await _player.Play(clientId, playlistId);
             if (!playResult.IsSuccess)
             {
                 _toastService.ShowWarning(playResult.Error ?? "Couldn't play that playlist.");
+            }
+            else
+            {
+                await Access.DidAsync($"Played {_playlists?.FirstOrDefault(x => x.Id == playlistId)?.Name ?? "a playlist"}");
             }
         }
         finally

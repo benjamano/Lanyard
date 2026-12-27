@@ -159,6 +159,6 @@ public class LaserGameShareServiceTests
     }
 
     [TestMethod]
-    public void AllOn_LeavesPhoneResultsOff() =>
-        CollectionAssert.AreEqual(new[] { CompanyFeature.PhoneResults }, CompanyFeatureCatalog.All.Where(x => !x.InAllOn).Select(x => x.Feature).ToArray());
+    public void AllOn_LeavesPhoneResultsAndPartyPagesOff() =>
+        CollectionAssert.AreEqual(new[] { CompanyFeature.PhoneResults, CompanyFeature.PartyPages }, CompanyFeatureCatalog.All.Where(x => !x.InAllOn).Select(x => x.Feature).ToArray());
 }

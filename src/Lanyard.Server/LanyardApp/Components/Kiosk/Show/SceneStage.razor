@@ -1,5 +1,6 @@
 @using Lanyard.App.Components.Kiosk.Templates
 @using Lanyard.Application.Services.Common
+@using Lanyard.Application.Services.Projection.Bindings
 @using Lanyard.Shared.Projection.Shows
 
 @* One scene, drawn into its layout's slots. Video hosts are left empty for showPlayer.js to fill
@@ -31,17 +32,17 @@
                     case SceneLayerKind.Text:
                         TextLayerSettings text = SceneLayerSettingsJson.Deserialize<TextLayerSettings>(layer.SettingsJson);
                         <div class="show-text @SceneText.SizeClass(text.Size) @SceneText.AlignClass(text.Align)" style="@ColourStyle(text.Colour)" data-fit="@(text.Size == SceneTextSize.Auto ? "1" : null)">
-                            <span class="show-text-inner">@SceneText.Render(text.Text, BoundValues)</span>
+                            <span class="show-text-inner">@SceneText.Render(text.Text, Values)</span>
                         </div>
                         break;
 
                     case SceneLayerKind.Title:
                         TitleLayerSettings title = SceneLayerSettingsJson.Deserialize<TitleLayerSettings>(layer.SettingsJson);
                         <div class="show-title @SceneText.AlignClass(title.Align)" style="@ColourStyle(title.Colour)">
-                            <div class="show-title-main" data-fit="1"><span class="show-text-inner">@SceneText.Render(title.Title, BoundValues)</span></div>
+                            <div class="show-title-main" data-fit="1"><span class="show-text-inner">@SceneText.Render(title.Title, Values)</span></div>
                             @if (!string.IsNullOrWhiteSpace(title.Subtitle))
                             {
-                                <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(title.Subtitle, BoundValues)</span></div>
+                                <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(title.Subtitle, Values)</span></div>
                             }
                         </div>
                         break;
@@ -59,7 +60,7 @@
                         <div class="show-title @SceneText.AlignClass(clock.Align)" style="@ColourStyle(clock.Colour)">
                             @if (!string.IsNullOrWhiteSpace(clock.Label))
                             {
-                                <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(clock.Label, BoundValues)</span></div>
+                                <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(clock.Label, Values)</span></div>
                             }
                             <div class="show-title-main" data-fit="1"><span class="show-text-inner show-ticker" data-clock="@ClockFormat(clock.Format)">@ShowTime.Clock(clock.Format)</span></div>
                         </div>
@@ -70,7 +71,7 @@
                         <div class="show-title @SceneText.AlignClass(countdown.Align)" style="@ColourStyle(countdown.Colour)">
                             @if (!string.IsNullOrWhiteSpace(countdown.Label))
                             {
-                                <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(countdown.Label, BoundValues)</span></div>
+                                <div class="show-title-sub" data-fit="1"><span class="show-text-inner">@SceneText.Render(countdown.Label, Values)</span></div>
                             }
                             <div class="show-title-main" data-fit="1">
                                 <span class="show-text-inner show-ticker" data-countdown-to="@ShowTime.TodayAtUnixMs(countdown.Target)" data-countdown-day="@ShowTime.VenueDate()" data-done="@countdown.DoneText">@ShowTime.Countdown(countdown.Target, countdown.DoneText)</span>
@@ -87,7 +88,7 @@
                             }
                             @if (!string.IsNullOrWhiteSpace(qr.Caption))
                             {
-                                <div class="show-qr-caption" data-fit="1"><span class="show-text-inner">@SceneText.Render(qr.Caption, BoundValues)</span></div>
+                                <div class="show-qr-caption" data-fit="1"><span class="show-text-inner">@SceneText.Render(qr.Caption, Values)</span></div>
                             }
                         </div>
                         break;
@@ -127,6 +128,10 @@
                         </div>
                         break;
 
+                    // Staff sign in on this screen and nobody has: who the camera sees isn't for customers.
+                    case SceneLayerKind.Camera when Access is { SignedIn: false }:
+                        break;
+
                     case SceneLayerKind.Camera:
                         CameraLayerSettings camera = SceneLayerSettingsJson.Deserialize<CameraLayerSettings>(layer.SettingsJson);
                         <div class="show-camera">
@@ -144,6 +149,14 @@
 </div>
 
 @code {
+    // Set on a kiosk screen staff sign in on.
+    [CascadingParameter]
+    public KioskAccess? Access { get; set; }
+
+    // Nor are children's names for customers, so until somebody signs in they aren't in the page.
+    private IReadOnlyDictionary<string, string>? Values =>
+        Access is { SignedIn: false } ? ProjectionBindingCatalogue.WithoutNames(BoundValues) : BoundValues;
+
     [Parameter, EditorRequired]
     public ShowScene Scene { get; set; } = default!;
 

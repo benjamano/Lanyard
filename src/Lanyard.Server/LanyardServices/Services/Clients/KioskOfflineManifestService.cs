@@ -5,6 +5,7 @@ using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Kiosk;
@@ -65,6 +66,10 @@ public class KioskOfflineManifestService(
                 .ThenBy(x => x.Id)
                 .ToListAsync(cancellationToken);
 
+            // A saved show would skip the sign-in, so those screens only get something to cover them with.
+            List<ClientProjectionSettings> signInScreens = [.. settings.Where(x => client.SignInEnabled && x.SignInMode != KioskSignInMode.Off)];
+            settings = [.. settings.Except(signInScreens)];
+
             // What each show plays online: its published revision. A show that has never been
             // published has nothing to play offline either.
             HashSet<Guid> showIds = [.. settings.Select(x => x.ProjectionProgramId)];
@@ -110,6 +115,7 @@ public class KioskOfflineManifestService(
                 OfflineAfterSeconds = client.OfflineAfterSeconds,
                 CacheLimitMb = client.ProjectionCacheLimitMb,
                 Displays = displays,
+                SignInScreens = [.. signInScreens.GroupBy(x => x.DisplayIndex).Select(g => BuildCover(g.Last()))],
                 Format = KioskOfflineFormats.Scenes,
                 Media = MediaList(displays, files),
             };
@@ -198,6 +204,30 @@ public class KioskOfflineManifestService(
 
         return media;
     }
+
+    // For a kiosk that starts without the server: its sign-in page, which covers itself, never opened.
+    private static KioskOfflineDisplayDTO BuildCover(ClientProjectionSettings setting) => new()
+    {
+        DisplayIndex = setting.DisplayIndex,
+        Width = setting.Width!.Value,
+        Height = setting.Height!.Value,
+        IsFullScreen = setting.IsFullScreen,
+        IsBorderless = setting.IsBorderless,
+        IsDarkTheme = setting.IsDarkTheme,
+        RepeatInfinitely = true,
+        ProgramId = setting.ProjectionProgramId,
+        ProgramName = setting.ProjectionProgram!.Name,
+        Scenes =
+        [
+            new KioskOfflineSceneDTO
+            {
+                SceneId = setting.Id,
+                Name = "Can't reach Lanyard",
+                DurationMilliseconds = (int)TimeSpan.FromHours(1).TotalMilliseconds,
+                Layers = [new KioskOfflineLayerDTO { Kind = "text", Size = "small", Text = "Can't reach Lanyard\nReconnecting…" }]
+            }
+        ]
+    };
 
     private static KioskOfflineDisplayDTO BuildDisplay(ClientProjectionSettings setting, List<ShowScene> scenes, Dictionary<Guid, FileMetadata> files)
     {
@@ -599,6 +629,7 @@ public class KioskOfflineManifestService(
             manifest.OfflineAfterSeconds,
             manifest.CacheLimitMb,
             manifest.Displays,
+            manifest.SignInScreens,
             manifest.Format,
             manifest.Media,
         };

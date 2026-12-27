@@ -51,6 +51,9 @@
             <FluentSwitch @bind-Value="_announcement.IsPinned"
                           Label="Pin to the top of the widget" />
 
+            <FluentSwitch @bind-Value="_announcement.ShowOnCustomerScreens"
+                          Label="Show on customer screens" />
+
             @* On by default for a new announcement, the moment people most need telling; off
                when editing, so fixing a typo doesn't email everyone a second time. *@
             <FluentSwitch @bind-Value="_notifyStaff"
@@ -106,6 +109,7 @@
                 Title = Content.Title,
                 Body = Content.Body,
                 IsPinned = Content.IsPinned,
+                ShowOnCustomerScreens = Content.ShowOnCustomerScreens,
                 LocationId = Content.LocationId,
                 ExpiryDate = Content.ExpiryDate,
                 IsActive = Content.IsActive,

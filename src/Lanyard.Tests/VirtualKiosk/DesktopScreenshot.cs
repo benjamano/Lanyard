@@ -1,4 +1,6 @@
 using SkiaSharp;
+using ZXing;
+using ZXing.Common;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
@@ -82,6 +84,50 @@ internal sealed class DesktopScreenshot : IDisposable
         }
 
         return (double)matching / looked;
+    }
+
+    // How much of this picture isn't the same as another one, from 0 to 1. Looks at every pixel, as a
+    // changed word on a big screen is a very small part of it.
+    public double ShareDifferentFrom(DesktopScreenshot other)
+    {
+        if (Width != other.Width || Height != other.Height)
+        {
+            return 1;
+        }
+
+        int different = 0;
+
+        for (int y = 0; y < Height; y++)
+        {
+            for (int x = 0; x < Width; x++)
+            {
+                if (!IsClose(_bitmap.GetPixel(x, y), other._bitmap.GetPixel(x, y)))
+                {
+                    different++;
+                }
+            }
+        }
+
+        return (double)different / (Width * Height);
+    }
+
+    // What a phone's camera would read from a QR code on the screen, or null if it couldn't.
+    public string? ReadQrCode()
+    {
+        byte[] pixels = new byte[Width * Height * 4];
+
+        for (int y = 0, i = 0; y < Height; y++)
+        {
+            for (int x = 0; x < Width; x++, i += 4)
+            {
+                SKColor pixel = _bitmap.GetPixel(x, y);
+                (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (pixel.Red, pixel.Green, pixel.Blue, 255);
+            }
+        }
+
+        BarcodeReaderGeneric reader = new() { Options = new DecodingOptions { TryHarder = true, PossibleFormats = [BarcodeFormat.QR_CODE] } };
+
+        return reader.Decode(new RGBLuminanceSource(pixels, Width, Height, RGBLuminanceSource.BitmapFormat.RGBA32))?.Text;
     }
 
     public void SavePng(string path)

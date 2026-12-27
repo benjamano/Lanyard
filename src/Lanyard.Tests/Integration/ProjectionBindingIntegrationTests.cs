@@ -41,6 +41,17 @@ public class ProjectionBindingIntegrationTests
         CollectionAssert.AreEquivalent(ProjectionBindingCatalogue.All.Select(x => x.Key).ToList(), registered);
     }
 
+    // What a kiosk with sign-in keeps back until somebody signs in.
+    [TestMethod]
+    public void WithoutNames_LeavesOutEverySourceThatShowsAName_AndNothingElse()
+    {
+        List<IProjectionBindingSource> sources = [.. _factory.Services.GetServices<IProjectionBindingSource>()];
+        IReadOnlyDictionary<string, string> left = ProjectionBindingCatalogue.WithoutNames(sources.ToDictionary(x => x.Key, _ => "x"))!;
+
+        CollectionAssert.AreEquivalent(sources.Where(x => x is not PartyBindingSource { ShowsName: true }).Select(x => x.Key).ToList(), left.Keys.ToList());
+        Assert.HasCount(sources.Count - 2, left);
+    }
+
     [TestMethod]
     public void RunnerAndResolver_ResolveFromTheContainer()
     {

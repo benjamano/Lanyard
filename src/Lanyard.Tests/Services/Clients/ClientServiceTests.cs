@@ -9,6 +9,7 @@ using Moq;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.VideoDevices;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Audio;
 using Lanyard.Shared.DTO;
@@ -1994,6 +1995,118 @@ namespace Lanyard.Tests.Services.Clients
             }
 
             Assert.IsFalse((await service.SetClientPartyRoomAsync(clientId, new string('x', 101))).IsSuccess);
+        }
+
+        // Changing what a screen plays removes its row and adds another. If the new one forgot, a
+        // screen that hid everything before sign-in would start showing it to customers.
+        [TestMethod]
+        public async Task SignIn_StaysOnAScreenWhenItsShowIsChanged()
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+            ClientProjectionSettings Screen(int display) => new() { ClientId = clientId, ProjectionProgramId = Guid.NewGuid(), DisplayIndex = display, Width = 1920, Height = 1080 };
+
+            Guid first = (await service.AddClientProjectionAsync(Screen(0))).Data;
+            await service.AddClientProjectionAsync(Screen(1));
+            Assert.IsTrue((await service.SetClientSignInAsync(clientId, new(true, true, false, 5, [new(0, KioskSignInMode.HideEverything)]))).IsSuccess);
+
+            await service.DeleteClientProjectionSettingsAsync(first);
+
+            // Saved again while the screen had nothing on it.
+            Assert.IsTrue((await service.SetClientSignInAsync(clientId, new(true, true, false, 10, []))).IsSuccess);
+            await service.AddClientProjectionAsync(Screen(0));
+
+            await using var ctx = new ApplicationDbContext(options);
+            List<ClientProjectionSettings> screens = await ctx.ClientProjectionSettings.Where(x => x.IsActive).OrderBy(x => x.DisplayIndex).ToListAsync();
+            CollectionAssert.AreEqual(new[] { KioskSignInMode.HideEverything, KioskSignInMode.Off }, screens.Select(x => x.SignInMode).ToArray());
+            Assert.AreEqual((true, 10), await ctx.Clients.Where(x => x.Id == clientId).Select(x => new ValueTuple<bool, int>(x.SignInEnabled, x.SignInIdleMinutes)).SingleAsync());
+        }
+
+        // It would open a window of its own over the screen, signing out whoever is using it.
+        [TestMethod]
+        public async Task TriggerShow_OnAScreenStaffSignInOn_IsRefused()
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                (await ctx.Clients.SingleAsync()).MostRecentConnectionId = "connection-1";
+                await ctx.SaveChangesAsync();
+            }
+
+            await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = Guid.NewGuid(), DisplayIndex = 0, Width = 1920, Height = 1080 });
+            await service.SetClientSignInAsync(clientId, new(true, true, false, 2, [new(0, KioskSignInMode.HideEverything)]));
+
+            StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid())).Error, "Staff sign in on that screen");
+            Assert.AreNotEqual("Staff sign in on that screen, so a show can't be played on it.", (await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid(), 1)).Error);
+        }
+
+        // The kiosk has one screen, so a command for display 5 lands on the one staff sign in on.
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(5)]
+        public async Task PlayAndClose_OnAScreenStaffSignInOn_AreRefused_WhicheverNumberIsUsed(int display)
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+            Guid staffShow = Guid.NewGuid();
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                (await ctx.Clients.SingleAsync()).MostRecentConnectionId = "connection-1";
+                ctx.ClientAvailableScreens.Add(new() { Id = Guid.NewGuid(), ClientId = clientId, Name = "Screen 1", Index = 0, IsActive = true });
+                await ctx.SaveChangesAsync();
+            }
+
+            await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = staffShow, DisplayIndex = 0, Width = 1920, Height = 1080 });
+            await service.SetClientSignInAsync(clientId, new(true, true, false, 2, [new(0, KioskSignInMode.HideEverything)]));
+
+            StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid(), display)).Error, "Staff sign in on that screen");
+            StringAssert.Contains((await service.CloseTemporaryProjectionWindowOnClientAsync(clientId, display)).Error, "Staff sign in on that screen");
+            Assert.AreNotEqual("Staff sign in on that screen, so it stays open.", (await service.CloseTemporaryWindowBehindSignInAsync(clientId, display)).Error);
+
+            await service.SetClientSignInAsync(clientId, new(false, true, false, 2, []));
+            Assert.AreNotEqual("Staff sign in on that screen, so it stays open.", (await service.CloseTemporaryProjectionWindowOnClientAsync(clientId, display)).Error);
+        }
+
+        [TestMethod]
+        public async Task TriggerShow_ThatStaffSignInToSee_OnAnotherScreen_IsRefused()
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+            Guid staffShow = Guid.NewGuid();
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                (await ctx.Clients.SingleAsync()).MostRecentConnectionId = "connection-1";
+                await ctx.SaveChangesAsync();
+            }
+
+            await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = staffShow, DisplayIndex = 0, Width = 1920, Height = 1080 });
+            await service.SetClientSignInAsync(clientId, new(true, true, false, 2, [new(0, KioskSignInMode.HideEverything)]));
+
+            StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, staffShow, 1)).Error, "can't be played on another one");
+        }
+
+        [TestMethod]
+        [DataRow(true, KioskSignInMode.HideEverything, true)]
+        [DataRow(true, KioskSignInMode.Off, false)]
+        [DataRow(false, KioskSignInMode.HideEverything, false)]
+        public void Convert_TellsTheKioskWhichWindowsToKeepOffline(bool enabled, KioskSignInMode mode, bool kept)
+        {
+            ClientProjectionSettings screen = new()
+            {
+                DisplayIndex = 0, Width = 1920, Height = 1080, SignInMode = mode,
+                Client = new Client { Name = "Arena PC", SignInEnabled = enabled },
+                ProjectionProgram = new ProjectionProgram { Name = "Show", IsActive = true }
+            };
+
+            Assert.AreEqual(kept, GetService(GetInMemoryOptions()).ConvertIntoClientProjectionSettingsDTO([screen]).Data!.Single().KeepWhenOffline);
         }
 
         [TestMethod]

@@ -11,6 +11,7 @@
 
 @inject INotificationService ToastService
 @inject ICompanyFeatureService _companyFeatureService
+@inject IKioskSignInService _kioskSignInService
 @inject IConfiguration _configuration
 
 <PageTitle>Account management</PageTitle>
@@ -118,7 +119,10 @@
                         <ClockInPinCard />
                     </LySettingsSection>
                 </div>
+            }
 
+            @if (_showCalendar)
+            {
                 <div id="calendar">
                     <LySettingsSection Title="Shift calendar">
                         <CalendarFeedPanel />
@@ -240,7 +244,10 @@ else
                         <ClockInPinCard />
                     </div>
                 </FluentCard>
+            }
 
+            @if (_showCalendar)
+            {
                 <FluentCard Width="100%">
                     <div class="account-manage-section" id="calendar">
                         <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Shift calendar</FluentText>
@@ -270,7 +277,9 @@ else
 @code{
     private YourDetailsCard? yourDetailsCard;
 
-    // Clock-in PINs and the shift calendar only mean anything to a company with shift management.
+    // The shift calendar only means anything to a company with shift management. A PIN is also for
+    // signing in on a kiosk.
+    private bool _showCalendar;
     private bool _showClockInPin;
 
     private bool _passkeysLoaded;
@@ -289,7 +298,8 @@ else
     [
         ("details", "Details"), ("home-screen", "Home screen"), ("look", "Appearance"), ("notifications", "Notifications"), ("security", "Security"),
         .. _showAiAgents ? [("ai-agents", "AI agents")] : Array.Empty<(string, string)>(),
-        .. _showClockInPin ? [("clock-in-pin", "PIN"), ("calendar", "Calendar")] : Array.Empty<(string, string)>(),
+        .. _showClockInPin ? [("clock-in-pin", "PIN")] : Array.Empty<(string, string)>(),
+        .. _showCalendar ? [("calendar", "Calendar")] : Array.Empty<(string, string)>(),
         ("delete-account", "Delete")
     ];
 
@@ -301,7 +311,8 @@ else
             _showAiAgents = AgentAccess.Roles.Split(',').Any(user.IsInRole);
         }
 
-        _showClockInPin = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.StaffScheduling);
+        _showCalendar = await _companyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.StaffScheduling);
+        _showClockInPin = _showCalendar || (await _kioskSignInService.AreKioskPinsUsedAsync()).Data;
     }
 
     private Task AddAgentKey() => aiAgentKeysCard?.AddAsync() ?? Task.CompletedTask;

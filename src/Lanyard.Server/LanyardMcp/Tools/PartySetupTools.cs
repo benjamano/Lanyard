@@ -240,13 +240,13 @@ public class PartySetupTools(
             : new PartyStaffingWarning(false, null, null, null);
 
     [McpServerTool(Name = "lanyard_parties_print", Title = "A party's printouts", ReadOnly = true, OpenWorld = false)]
-    [Description("A PDF to print for a party. It has the child's name and any allergies on it. A voucher is signed with your name.")]
+    [Description("A PDF to print for a party. It has the child's name on it. A food sheet says allergies were given but not what they are, so for the kitchen the person must print it from Lanyard. A voucher is signed with your name.")]
     public async Task<List<ContentBlock>> PrintAsync(
         Guid partyId, [Description("ReservedCard, FoodSheet, Voucher, FeedbackForm, or Pack for all of them.")] string printout, CancellationToken cancellationToken)
     {
         string userId = await caller.GetUserIdAsync();
         PartyDocument document = AgentCaller.Unwrap(await documents.BuildAsync(
-            await caller.GetScopeAsync(), partyId, AgentCaller.ParseEnum<PartyDocumentType>(printout, nameof(printout)), (await lookups.GetNamesAsync()).GetValueOrDefault(userId), cancellationToken));
+            await caller.GetScopeAsync(), partyId, AgentCaller.ParseEnum<PartyDocumentType>(printout, nameof(printout)), (await lookups.GetNamesAsync()).GetValueOrDefault(userId), hideAllergies: true, cancellationToken));
 
         return AgentFile.From(document.FileName, "application/pdf", document.Pdf);
     }

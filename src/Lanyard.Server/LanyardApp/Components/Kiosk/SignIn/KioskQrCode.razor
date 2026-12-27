@@ -1,0 +1,89 @@
+@using Lanyard.Application.Services.Common
+
+@implements IDisposable
+
+@inject IKioskSignInService _signIn
+@inject IKioskQrCodes _codes
+@inject NavigationManager _navigation
+
+@* The code to scan with a phone, changed every half minute and once a phone has taken it. Scanning it signs in on this page only. *@
+
+<div class="ks-qr">
+    @if (_image is not null)
+    {
+        <img src="@_image" alt="QR code for signing in with your phone" />
+        <div class="ks-qr-left" aria-hidden="true"><i @key="_image" style="animation-duration: @(RotatingCodes<KioskPage>.ShownFor.TotalSeconds)s"></i></div>
+    }
+    else
+    {
+        <div class="ks-qr-none" role="status">@_problem</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public KioskPage Page { get; set; } = default!;
+
+    private readonly PeriodicTimer _timer = new(RotatingCodes<KioskPage>.ShownFor);
+    private bool _disposed;
+    private string? _image;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChangeAsync();
+        _codes.OnSpent += OnSpent;
+        _ = KeepChangingAsync();
+    }
+
+    private async Task ChangeAsync()
+    {
+        Result<string> code = await _signIn.IssueQrCodeAsync(Page);
+
+        _image = code.Data is string issued ? QrCodeDataUri.Create($"{_navigation.BaseUri}kiosk-sign-in/{issued}", 8) : null;
+        _problem = code.IsSuccess ? null : code.Error;
+    }
+
+    private async Task KeepChangingAsync()
+    {
+        try
+        {
+            while (await _timer.WaitForNextTickAsync())
+            {
+                await InvokeAsync(ShowNextAsync);
+            }
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task ShowNextAsync()
+    {
+        if (!_disposed)
+        {
+            await ChangeAsync();
+            StateHasChanged();
+        }
+    }
+
+    private void OnSpent(KioskPage page)
+    {
+        if (ReferenceEquals(page, Page))
+        {
+            _ = InvokeAsync(async () =>
+            {
+                if (!_disposed)
+                {
+                    // Setting it starts the half minute again.
+                    _timer.Period = RotatingCodes<KioskPage>.ShownFor;
+                    await ShowNextAsync();
+                }
+            });
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _codes.OnSpent -= OnSpent;
+        _timer.Dispose();
+    }
+}

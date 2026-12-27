@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Lanyard.Shared.DTO;
 
 /// <summary>
@@ -20,6 +22,17 @@ public class KioskOfflineManifestDTO
     public int CacheLimitMb { get; set; }
 
     public List<KioskOfflineDisplayDTO> Displays { get; set; } = [];
+
+    /// <summary>
+    /// Screens staff sign in on, each with a "Can't reach Lanyard" scene in place of its show. Only
+    /// opened when the screen's own page, which covers itself, isn't there to do it. Kiosks before
+    /// 1.0.56 don't know this field.
+    /// </summary>
+    public List<KioskOfflineDisplayDTO> SignInScreens { get; set; } = [];
+
+    /// <summary>Whether there is anything to go offline for.</summary>
+    [JsonIgnore]
+    public bool HasScreens => Displays.Count > 0 || SignInScreens.Count > 0;
 
     /// <summary>
     /// <see cref="KioskOfflineFormats.Scenes"/> when each display's <c>Scenes</c> and this

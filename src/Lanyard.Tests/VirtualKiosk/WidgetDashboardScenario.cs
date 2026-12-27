@@ -1,0 +1,143 @@
+using Lanyard.Application.Services;
+using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.Enum;
+using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.DTO;
+using Lanyard.Shared.Enum;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using NAudio.Wave;
+using SkiaSharp;
+
+namespace Lanyard.Tests.VirtualKiosk;
+
+// A staff kiosk's dashboard: a clock, and a button that starts a show on the same screen. The button's
+// white tile covers most of the screen, and without its stylesheet it would be Windows' button grey.
+[TestClass]
+[TestCategory(Category)]
+public class WidgetDashboardScenario : VirtualKioskScenario
+{
+    [TestMethod(DisplayName = "Starts a show from a button on a dashboard")]
+    public Task Button() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        Guid showId = await SaveShowAsync(new TestScene(SKColors.Teal, "Briefing", TimeSpan.FromMinutes(5)));
+
+        await ShowDashboardAsync(clientId,
+            new ButtonWidget
+            {
+                GridX = 0,
+                GridY = 0,
+                GridW = 12,
+                GridH = 4,
+                Label = "Play Briefing",
+                ActionType = ButtonActionType.TriggerProjectionProgram,
+                ClientId = clientId,
+                ProjectionProgramId = showId,
+                DisplayIndex = 0
+            },
+            new DigitalClockWidget { GridX = 0, GridY = 4, GridW = 12, GridH = 2, Is24HourFormat = true });
+
+        await WaitUntilAsync("the dashboard, with nothing in front of it", TimeSpan.FromSeconds(60), () => Task.FromResult(IsShowingTheWidgets()));
+
+        // The page is drawn before it can be pressed.
+        await Task.Delay(TimeSpan.FromSeconds(5));
+
+        using DesktopScreenshot dashboard = Desktop.TakeScreenshot();
+        KeepPicture(dashboard, "The button and the clock");
+
+        Desktop.Click(dashboard.Width / 2, dashboard.Height / 3);
+        await SeeAsync(SKColors.Teal, "The show, after pressing the button");
+    });
+
+    // The time left is a line across the tile in a grey nothing else that wide is drawn in. The game
+    // is said again each time round, as the kiosk says there's none on while it connects.
+    [TestMethod(DisplayName = "Counts down a laser game on a dashboard")]
+    public Task LaserGame() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        await ShowDashboardAsync(clientId, new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true, ShowGameHistory = true, GridW = 12, GridH = 6 });
+
+        await WaitUntilAsync("the dashboard, with nothing in front of it", TimeSpan.FromSeconds(60), () => Task.FromResult(IsShowingTheWidgets()));
+        Assert.IsFalse(IsCountingDown(), "It was counting down before a game started.");
+
+        await WaitUntilAsync("the time left in the game", TimeSpan.FromSeconds(60), async () =>
+        {
+            await PublishAsync(clientId, GameStatus.InGame);
+            await Task.Delay(TimeSpan.FromSeconds(1));
+
+            return IsCountingDown();
+        });
+
+        using (DesktopScreenshot game = Desktop.TakeScreenshot())
+        {
+            KeepPicture(game, "The time left in the game");
+        }
+
+        await PublishAsync(clientId, GameStatus.NotStarted);
+        await WaitUntilAsync("the countdown to go when the game ends", TimeSpan.FromSeconds(30), () => Task.FromResult(!IsCountingDown()));
+    });
+
+    // Notes over the top half and the music under it. Pressed with the mouse only: the button that adds a
+    // line to the notes, 193 across and 18 down its tile, then pause, 81 across and just above the middle.
+    [TestMethod(DisplayName = "Saves notes and pauses the music from a dashboard")]
+    public Task NotesAndMusic() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        TextAreaWidget notes = new() { Id = Guid.NewGuid(), GridX = 0, GridY = 0, GridW = 12, GridH = 3, Content = "<p>Ghost is away for repair</p>", EditableOnKiosk = true, KioskAutoSave = true };
+
+        await ShowDashboardAsync(clientId, notes, new MusicTimelineWidget { ClientId = clientId, GridX = 0, GridY = 3, GridW = 12, GridH = 3 });
+        await PlayAsync(clientId, TimeSpan.FromMinutes(2), TestSongs.LowTone, TestSongs.HighTone);
+        await WaitUntilAsync("the dashboard, with nothing in front of it", TimeSpan.FromSeconds(60), () => Task.FromResult(IsShowingTheWidgets()));
+        await Task.Delay(TimeSpan.FromSeconds(8));
+
+        Desktop.Click(201, 26);
+        await WaitUntilAsync("the notes to be saved with the line in them", TimeSpan.FromSeconds(20), async () =>
+        {
+            await using ApplicationDbContext db = await Server.OpenDatabaseAsync();
+            string? saved = (await db.Set<DashboardWidget>().OfType<TextAreaWidget>().AsNoTracking().SingleAsync(x => x.Id == notes.Id)).Content;
+
+            return saved?.Contains("<hr") == true && saved.Contains("Ghost is away for repair");
+        });
+
+        IMusicPlayerService music = Server.Services.GetRequiredService<IMusicPlayerService>();
+        await WaitUntilAsync("the music to be playing", TimeSpan.FromSeconds(20), () => Task.FromResult(music.GetSnapshot(clientId).State == PlaybackState.Playing));
+        Desktop.Click(89, 789);
+        await WaitUntilAsync("the kiosk to say the music is paused", TimeSpan.FromSeconds(20), () => Task.FromResult(music.GetSnapshot(clientId).State == PlaybackState.Paused));
+
+        using DesktopScreenshot after = Desktop.TakeScreenshot();
+        KeepPicture(after, "The notes saved, and the music paused");
+    });
+
+    private Task PublishAsync(Guid clientId, GameStatus status) => Server.AsAdminAsync(async services =>
+    {
+        await services.GetRequiredService<ILaserGameStatusIngestService>().IngestAsync(clientId, new LaserGameStatusDTO
+        {
+            ClientId = clientId,
+            Status = status,
+            TotalTimeSeconds = 900,
+            TimeRemainingSeconds = status == GameStatus.InGame ? 880 : 0
+        });
+
+        return true;
+    });
+
+    private static bool IsCountingDown()
+    {
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+
+        return screen.ShareOf(SKColor.Parse("#4a4a52")) > 0.002;
+    }
+
+    // White tiles with something on them. Before the page has loaded it is all one colour.
+    private static bool IsShowingTheWidgets()
+    {
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+
+        return screen.ShareOf(SKColors.White) is > 0.6 and < 0.998 && Desktop.InFrontOf(KioskProfile.ClientProcessName) is null;
+    }
+}

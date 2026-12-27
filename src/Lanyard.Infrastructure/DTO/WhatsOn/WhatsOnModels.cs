@@ -25,6 +25,9 @@ public record WhatsOnItem
     // "Ava, 7" / "Sam Jones", where there isn't room for the title.
     public string? ShortTitle { get; init; }
 
+    // The birthday child's name alone, without the age. Null for a private hire.
+    public string? ChildName { get; init; }
+
     // "Play + Laser" / "Laser tag + Play".
     public string? Subtitle { get; init; }
 
@@ -96,7 +99,19 @@ public record WhatsOnTotals(int Items, int Children, int Adults, int HotFood, in
     }
 }
 
-public record WhatsOnDay(DateOnly Date, List<WhatsOnItem> Items, List<WhatsOnStaff> Staff, WhatsOnTotals Totals);
+// The kiosk a What's on today widget is showing on. ViewerToken is its proof that it really is that
+// kiosk, not somebody who opened the address. StaffMaySee is false on a screen staff sign in on while
+// nobody just checked is signed in, which leaves names out whatever the widget says.
+public record WhatsOnScreen(Guid WidgetId, Guid ClientId, string? ViewerToken, bool StaffMaySee);
+
+public record WhatsOnDay(DateOnly Date, List<WhatsOnItem> Items, List<WhatsOnStaff> Staff, WhatsOnTotals Totals)
+{
+    // People, not shifts. Kept apart from Staff so a public screen can have it without the names.
+    public int StaffCount { get; init; } = Staff.Select(x => x.UserId).Distinct().Count();
+
+    // Cut down for a screen nobody is signed in to: each entry's head count isn't known.
+    public bool IsPublic { get; init; }
+}
 
 // Every venue-local day from From to To inclusive, empty days included. Warnings carry a source
 // that failed to load, so the rest of the page still shows.

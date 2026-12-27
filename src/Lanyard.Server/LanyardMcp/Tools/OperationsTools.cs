@@ -27,7 +27,7 @@ public record AlertDone(string Message);
 
 public record WhatsOnEntry(
     Guid PartyId, string Title, string? What, string Start, string End, List<string> Times, int Children, int? Adults, string? Room, bool WholeVenue, string? Host,
-    string? Allergies, string? Menu, bool Provisional, bool Cancelled, string? Payment, decimal? BalanceDue);
+    [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Menu, bool Provisional, bool Cancelled, string? Payment, decimal? BalanceDue);
 
 public record WhatsOnShift(string Name, string? Position, string Start, string End);
 
@@ -143,7 +143,7 @@ public class WhatsOnTools(IWhatsOnService whatsOn, AgentCaller caller)
     private static WhatsOnDayInfo Describe(WhatsOnDay day) => new(AgentText.Date(day.Date),
         [.. day.Items.Select(x => new WhatsOnEntry(
             x.Id, x.Title, x.Subtitle, AgentText.DateAndTime(x.StartUtc), AgentText.DateAndTime(x.EndUtc),
-            [.. x.Markers.Select(m => $"{m.Label} {RotaTime.LocalTime(m.AtUtc):HH:mm}")], x.Children, x.Adults, x.Room, x.TakesWholeVenue, x.HostName, x.AllergyNotes,
+            [.. x.Markers.Select(m => $"{m.Label} {RotaTime.LocalTime(m.AtUtc):HH:mm}")], x.Children, x.Adults, x.Room, x.TakesWholeVenue, x.HostName, x.AllergyNotes is not null,
             x.MenuType?.ToString(), x.IsProvisional, x.IsCancelled, x.PaymentStatus?.ToString(), x.BalanceDue))],
         [.. day.Staff.Select(x => new WhatsOnShift(x.Name, x.Position, AgentText.DateAndTime(x.StartUtc), AgentText.DateAndTime(x.EndUtc)))],
         day.Totals);

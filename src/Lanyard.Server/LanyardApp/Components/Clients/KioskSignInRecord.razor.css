@@ -1,0 +1,26 @@
+.record {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--ly-border);
+}
+
+.record:first-of-type { padding-top: 0; border-top: 0; }
+.record > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.record b { display: block; font-weight: 600; }
+.record small, .none { font-size: var(--ly-text-sm); color: var(--ly-text-2); }
+.record time { flex: none; color: var(--ly-text-2); }
+
+.nobody {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border: 1px dashed var(--ly-border-strong, var(--ly-border));
+    border-radius: 50%;
+    color: var(--ly-text-2);
+}
+
+.more { padding-top: 12px; }

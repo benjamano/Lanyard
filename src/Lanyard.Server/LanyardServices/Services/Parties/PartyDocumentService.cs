@@ -23,7 +23,7 @@ public class PartyDocumentService(
     private readonly IFileService _fileService = fileService;
     private readonly ILogger<PartyDocumentService> _logger = logger;
 
-    public async Task<Result<PartyDocument>> BuildAsync(LocationScope scope, Guid bookingId, PartyDocumentType type, string? authorisedBy, CancellationToken cancellationToken = default)
+    public async Task<Result<PartyDocument>> BuildAsync(LocationScope scope, Guid bookingId, PartyDocumentType type, string? authorisedBy, bool hideAllergies = false, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -40,6 +40,11 @@ public class PartyDocumentService(
             if (booking.IsPrivateHire)
             {
                 return Result<PartyDocument>.Fail("Private hires don't have party printouts.");
+            }
+
+            if (hideAllergies && booking.AllergyNotes is not null)
+            {
+                booking.AllergyNotes = "GIVEN, BUT NOT SHOWN HERE. Check the party in Lanyard before preparing any food.";
             }
 
             Result<List<PartyMenuItem>> menuResult = await _settingsService.GetMenuAsync(scope, booking.LocationId);

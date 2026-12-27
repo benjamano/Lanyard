@@ -50,8 +50,8 @@ public enum ChecklistCompletionMethod
     // A manager ticked it from the Checklists today page.
     Manager = 3,
 
-    // Ticked on a kiosk's dashboard (a Checklist card that allows it). Nobody signs in, so the tick
-    // records the kiosk rather than a person.
+    // Ticked on a kiosk's dashboard (a Checklist card that allows it), by the person signed in
+    // there, or with nobody signed in by the kiosk itself.
     Kiosk = 4
 }
 

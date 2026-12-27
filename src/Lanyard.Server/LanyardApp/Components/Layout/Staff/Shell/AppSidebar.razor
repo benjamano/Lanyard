@@ -406,6 +406,12 @@
             mine.Add(new("Checklists", "/checklists", "list-checks", NavLinkMatch.All, Keywords: "tasks opening closing"));
         }
 
+        // Managers find it with the rest of Parties.
+        if (Has(CompanyFeature.Parties) && !_isManager)
+        {
+            mine.Add(new("Party day", "/party-day", "party-popper", Keywords: "parties today late food laser"));
+        }
+
         // Managers find Announcements under Communication; this is for people who can post
         // without being a manager.
         if (ShowOwnAnnouncementsLink)
@@ -487,6 +493,7 @@
                 List<NavItem> parties =
                 [
                     new("Parties", "/manage/parties", "party-popper", NavLinkMatch.All, Keywords: "bookings what's on today diary"),
+                    new("Party day", "/party-day", "party-popper", Keywords: "today late food laser running"),
                     new("Book a party", "/manage/parties/new", "party-popper"),
                     new("Printouts", "/manage/parties/printouts", "party-popper", Keywords: "print cards")
                 ];

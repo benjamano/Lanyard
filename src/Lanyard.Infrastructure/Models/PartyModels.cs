@@ -92,6 +92,12 @@ namespace Lanyard.Infrastructure.Models
 
         public DateTime? ExternalLastImportedUtc { get; set; }
 
+        // How far behind the party is running on the day, set from Party day. It moves what's still to
+        // come there and leaves the booked times alone. It only counts while the party still starts at
+        // DelayStartUtc, so a party booked for another time is on time again.
+        public int DelayMinutes { get; set; }
+        public DateTime? DelayStartUtc { get; set; }
+
         public bool IsImported => ExternalSource is not null;
 
         public PartyPaymentStatus PaymentStatus =>
@@ -102,6 +108,31 @@ namespace Lanyard.Infrastructure.Models
         public decimal? BalanceDue =>
             BalancePaidUtc is not null ? 0m
             : TotalPrice is decimal total ? Math.Max(0m, total - (DepositPaidUtc is not null ? DepositAmount ?? 0m : 0m)) : null;
+    }
+
+    // Something that happened at a party on the day ("arrived at 10:41"), marked from Party day. Kept
+    // apart from the booking, which the Just Step import rewrites. Day is the venue-local day it was
+    // marked for, so marks don't follow a party that is moved. Undo sets IsActive to false.
+    public class PartyDayStep : ICompanyOwned
+    {
+        public Guid Id { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public required Guid PartyBookingId { get; set; }
+        public PartyBooking? PartyBooking { get; set; }
+
+        public DateOnly Day { get; set; }
+
+        public PartyDayStepKind Step { get; set; }
+
+        public DateTime DoneUtc { get; set; }
+        public string DoneByUserId { get; set; } = string.Empty;
+
+        public bool IsActive { get; set; } = true;
+        public DateTime? UndoneUtc { get; set; }
+        public string? UndoneByUserId { get; set; }
     }
 
     // How many extra staff a kind of party needs on the rota: "a Lazer + Play party needs 2 more
@@ -174,8 +205,60 @@ namespace Lanyard.Infrastructure.Models
         public int? EatTimeOffsetMinutes { get; set; }
         public int? LaserTagOffsetMinutes { get; set; }
 
+        // What the parent page and invitation say about the venue. A parent can change their answers
+        // until 18:00 this many days before the party.
+        public int ParentChangesDaysBefore { get; set; } = 2;
+        public string? VenuePhone { get; set; }
+        public string? VenueAddress { get; set; }
+        public string? WhatToBring { get; set; }
+
         public DateTime UpdateDate { get; set; }
         public string? UpdatedByUserId { get; set; }
+    }
+
+    // The two private links for one party: the parent's own page, where they confirm numbers and
+    // allergies, and the invitation they send to guests, which can't change anything. Whoever has a
+    // token can open its page, so never log one. Turning a link off sets IsActive to false; a new one
+    // gets new tokens.
+    public class PartyParentLink : ICompanyOwned
+    {
+        public Guid Id { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public required Guid PartyBookingId { get; set; }
+        public PartyBooking? PartyBooking { get; set; }
+
+        public required string ParentToken { get; set; }
+        public required string InviteToken { get; set; }
+
+        public bool IsActive { get; set; } = true;
+        public DateTime? TurnedOffUtc { get; set; }
+        public string? TurnedOffByUserId { get; set; }
+
+        // When staff last sent or copied it.
+        public DateTime SentUtc { get; set; }
+        public string SentByUserId { get; set; } = string.Empty;
+
+        public DateTime? ConfirmedUtc { get; set; }
+
+        // The numbers on the booking before the parent confirmed. Theirs replace them there, so every
+        // screen and printout uses the same ones.
+        public int? BookedChildren { get; set; }
+        public int? BookedAdults { get; set; }
+
+        // What the parent said, which staff or an import can change on the booking afterwards.
+        public int? ConfirmedChildren { get; set; }
+        public int? ConfirmedAdults { get; set; }
+
+        // The parent's own part of PartyBooking.AllergyNotes, kept so changing it never touches what
+        // staff typed. Deleted with the booking's, 30 days after the party.
+        public string? AllergyNotes { get; set; }
+        public bool AllergiesGiven { get; set; }
+
+        // When they ticked the box agreeing to the venue using it.
+        public DateTime? AllergyConsentUtc { get; set; }
     }
 
     // One room (or set of tables) parties are held in at a location, in the order the diary shows them

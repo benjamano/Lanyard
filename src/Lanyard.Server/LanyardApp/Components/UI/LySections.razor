@@ -87,7 +87,14 @@ else
     private async Task ChooseAsync(string? id)
     {
         _wanted = id;
-        _lastValue = id;
+
+        // Only a page that is told can give the choice back in Value. For any other, Value never changes, and
+        // treating that as news would open the first section again the next time the page is drawn.
+        if (ValueChanged.HasDelegate)
+        {
+            _lastValue = id;
+        }
+
         await ValueChanged.InvokeAsync(id);
     }
 }

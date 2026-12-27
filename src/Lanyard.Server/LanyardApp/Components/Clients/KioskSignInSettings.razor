@@ -1,0 +1,138 @@
+@using Lanyard.Infrastructure.DTO.Clients
+
+@* The Sign-in section of a kiosk's page. *@
+<div class="kiosk-sign-in">
+    <LyCard Title="Sign-in">
+        @if (View.SignInProblem is not null)
+        {
+            <LyAlert Tone="LyTone.Danger" Title="Couldn't load the kiosk's screens">@View.SignInProblem</LyAlert>
+        }
+        else
+        {
+            @if (Values.LocationId is null)
+            {
+                <LyAlert Tone="LyTone.Warning" Title="Choose this kiosk's location first" Class="kiosk-sign-in-alert">
+                    <LyButton Size="LySize.Small" OnClick="OnChooseLocation">Go to General</LyButton>
+                </LyAlert>
+            }
+            else if (View.Screens.Count == 0)
+            {
+                <LyAlert Tone="LyTone.Warning" Class="kiosk-sign-in-alert">None of this kiosk's screens has a show yet.</LyAlert>
+            }
+            else if (Values.SignIn && !KioskSignInScreen.IsSupportedBy(View.ReportedVersion))
+            {
+                <LyAlert Tone="LyTone.Warning" Class="kiosk-sign-in-alert">Needs kiosk version @KioskSignInScreen.MinimumClientVersion or later. An older kiosk shows the Windows desktop when it loses the server.</LyAlert>
+            }
+
+            <LyCheckbox Switch="true" Label="Staff sign in on this kiosk" Value="@Values.SignIn" ValueChanged="SwitchAsync"
+                        disabled="@(!Values.SignIn && !CanSwitchOn)" />
+
+            @if (Values.SignIn)
+            {
+                <div class="kiosk-sign-in-ways">
+                    <LyCheckbox Switch="true" Label="Name and PIN" Value="@Values.SignInWithPin" ValueChanged="@(v => ValuesChanged.InvokeAsync(Values with { SignInWithPin = v }))" />
+                    <LyCheckbox Switch="true" Label="QR code" Value="@Values.SignInWithQr" ValueChanged="@(v => ValuesChanged.InvokeAsync(Values with { SignInWithQr = v }))" />
+                    @if ((ErrorFor(nameof(KioskSettingsValues.SignInWithPin)) ?? ErrorFor(nameof(KioskSettingsValues.SignInWithQr))) is string wayError)
+                    {
+                        <LyAlert Tone="LyTone.Danger">@wayError</LyAlert>
+                    }
+                </div>
+                <div class="ly-settings-fields kiosk-sign-in-after">
+                    <LySelect TItem="int" Label="Sign out when not used for" Items="@Minutes" OptionValue="@(x => x.ToString())"
+                              OptionText="@(x => x == 1 ? "1 minute" : $"{x} minutes")" SelectedValue="@Values.SignInIdleMinutes.ToString()"
+                              SelectedValueChanged="@(v => ValuesChanged.InvokeAsync(Values with { SignInIdleMinutes = int.Parse(v!) }))"
+                              Error="@ErrorFor(nameof(KioskSettingsValues.SignInIdleMinutes))" />
+                </div>
+            }
+        }
+    </LyCard>
+
+    @if (Values.SignIn && View.SignInProblem is null)
+    {
+        <LyCard Title="Screens">
+            @if (ErrorFor(nameof(KioskSettingsValues.SignInScreens)) is string error)
+            {
+                <LyAlert Tone="LyTone.Danger" Class="kiosk-sign-in-alert">@error</LyAlert>
+            }
+            @foreach (KioskSettingsScreen screen in View.Screens)
+            {
+                <div class="kiosk-sign-in-screen">
+                    <div>
+                        <b>Screen @(screen.DisplayIndex + 1)</b>
+                        <small>@screen.Show</small>
+                    </div>
+                    <LySelect TItem="KioskSignInMode" Label="Before sign-in" Items="@Modes" OptionValue="@(x => x.ToString())" OptionText="@ModeLabel"
+                              SelectedValue="@ModeOf(screen).ToString()"
+                              SelectedValueChanged="@(v => ChooseAsync(screen, Enum.Parse<KioskSignInMode>(v!)))" />
+                    @if (ModeOf(screen) != KioskSignInMode.Off)
+                    {
+                        <LySelect TItem="bool" Label="Touchscreen or mouse" Items="@YesNo" OptionValue="@(x => x.ToString())" OptionText="@(x => x ? "Yes" : "No")"
+                                  SelectedValue="@Values.SignInScreens.Of(screen.DisplayIndex).HasInput.ToString()"
+                                  SelectedValueChanged="@(v => ChooseInputAsync(screen, bool.Parse(v!)))" />
+                    }
+                </div>
+            }
+            @if (View.Screens.Any(x => ModeOf(x) == KioskSignInMode.ChosenWidgets))
+            {
+                <div class="kiosk-sign-in-choose"><LyButton Href="/manage/dashboards" Icon="layout-dashboard">Choose widgets</LyButton></div>
+            }
+        </LyCard>
+    }
+
+    <KioskSignInRecord ClientId="ClientId" HasSignIn="HasSignIn" ManyScreens="@(View.Screens.Count(x => ModeOf(x) != KioskSignInMode.Off) > 1)" />
+</div>
+
+@code {
+    private static readonly KioskSignInMode[] Modes = [KioskSignInMode.Off, KioskSignInMode.HideEverything, KioskSignInMode.ChosenWidgets];
+
+    private static readonly bool[] YesNo = [true, false];
+
+    [Parameter, EditorRequired] public Guid ClientId { get; set; }
+
+    /// <summary>Sign-in is on as saved, so there can be somebody signed in.</summary>
+    [Parameter] public bool HasSignIn { get; set; }
+
+    [Parameter, EditorRequired] public KioskSettingsView View { get; set; } = default!;
+    [Parameter, EditorRequired] public KioskSettingsValues Values { get; set; } = default!;
+    [Parameter] public EventCallback<KioskSettingsValues> ValuesChanged { get; set; }
+    [Parameter, EditorRequired] public Func<string, string?> ErrorFor { get; set; } = default!;
+    [Parameter] public EventCallback OnChooseLocation { get; set; }
+
+    private bool CanSwitchOn => Values.LocationId is not null && View.Screens.Count > 0;
+
+    // One set some other way stays chosen, so the box shows what is saved.
+    private IEnumerable<int> Minutes => KioskSignInScreen.IdleChoices.Append(Values.SignInIdleMinutes).Distinct().Order();
+
+    private KioskSignInMode ModeOf(KioskSettingsScreen screen) => Values.SignInScreens.ModeOf(screen.DisplayIndex);
+
+    private static string ModeLabel(KioskSignInMode mode) => mode switch
+    {
+        KioskSignInMode.Off => "No sign-in on this screen",
+        KioskSignInMode.ChosenWidgets => "Show chosen widgets",
+        _ => "Hide everything"
+    };
+
+    private Task SwitchAsync(bool on)
+    {
+        KioskSettingsValues values = Values with { SignIn = on };
+
+        // With only one screen there is nothing to choose.
+        if (on && View.Screens.Count == 1 && !values.SignInScreens.Any)
+        {
+            values = values with { SignInScreens = values.SignInScreens.With(View.Screens[0].DisplayIndex, KioskSignInMode.HideEverything) };
+        }
+
+        return ValuesChanged.InvokeAsync(values);
+    }
+
+    private Task ChooseAsync(KioskSettingsScreen screen, KioskSignInMode mode) =>
+        ValuesChanged.InvokeAsync(Values with { SignInScreens = Values.SignInScreens.With(screen.DisplayIndex, mode) });
+
+    // Without one, a phone is the only way in.
+    private Task ChooseInputAsync(KioskSettingsScreen screen, bool hasInput) =>
+        ValuesChanged.InvokeAsync(Values with
+        {
+            SignInScreens = Values.SignInScreens.With(Values.SignInScreens.Of(screen.DisplayIndex) with { HasInput = hasInput }),
+            SignInWithQr = Values.SignInWithQr || !hasInput
+        });
+}

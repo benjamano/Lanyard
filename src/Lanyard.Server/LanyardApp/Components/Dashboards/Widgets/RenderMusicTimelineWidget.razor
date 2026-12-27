@@ -9,52 +9,43 @@
 
 @* The same now-playing snapshot and browser-driven timeline as the Music page, so a dashboard
    left open on a wall screen doesn't re-render once a second either. *@
-<FluentCard Height="100%">
-    <div class="music-timeline-widget">
-        @if (Widget.ClientId is not Guid clientId || clientId == Guid.Empty)
-        {
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">No kiosk chosen</FluentBadge>
-        }
-        else if (_snapshot is { } snapshot)
-        {
-            <MusicScheduleStatusChip ClientId="clientId" AllowResume="AllowTrigger" />
+<LyWidget AriaLabel="Now playing" Class="ly-widget-music" Message="@(Widget.ClientId is null || Widget.ClientId == Guid.Empty ? "No kiosk chosen" : null)">
+    @if (Widget.ClientId is Guid clientId && _snapshot is { } snapshot)
+    {
+        <MusicScheduleStatusChip ClientId="clientId" AllowResume="AllowTrigger" />
 
-            @if (Widget.ShowSongTitle)
-            {
-                <div class="music-timeline-widget-title">
-                    @if (!snapshot.IsConnected)
-                    {
-                        <span class="is-muted">Kiosk offline</span>
-                    }
-                    else
-                    {
-                        @(snapshot.Song?.Name ?? "Nothing playing")
-                    }
-                </div>
-            }
-
-            <div class="music-timeline-widget-transport">
-                <button type="button" class="widget-icon-button" aria-label="Previous" title="Previous (restarts the song if it's more than 3 seconds in)"
-                        disabled="@(!CanControl)" @onclick="() => Run(_player.RestartOrPrevious(clientId))">
-                    <FluentIcon Value="@(new Icons.Filled.Size24.Previous())" Color="Color.Default" />
+        <div class="ly-widget-music-row">
+            <div class="ly-widget-music-buttons">
+                <button type="button" class="ly-widget-music-button" aria-label="Previous" title="Previous (restarts the song if it's more than 3 seconds in)"
+                        disabled="@(!CanControl)" @onclick="@(() => Run(() => _player.RestartOrPrevious(clientId), "Went back a song"))">
+                    <LyIcon Name="skip-back" Size="18" />
                 </button>
-                <button type="button" class="widget-play-button" aria-label="@(IsPlaying ? "Pause" : "Play")" title="@(IsPlaying ? "Pause" : "Play")"
-                        disabled="@(!CanControl)" @onclick="() => Run(_player.TogglePlay(clientId))">
-                    <FluentIcon Value="@(IsPlaying ? (Icon)new Icons.Filled.Size24.Pause() : new Icons.Filled.Size24.Play())" Color="Color.Custom" CustomColor="currentColor" />
+                <button type="button" class="ly-widget-music-button ly-widget-music-button--play" aria-label="@(IsPlaying ? "Pause" : "Play")" title="@(IsPlaying ? "Pause" : "Play")"
+                        disabled="@(!CanControl)" @onclick="@(() => Run(() => _player.TogglePlay(clientId), _snapshot.State == PlaybackState.Playing ? "Paused the music" : "Played the music"))">
+                    <LyIcon Name="@(IsPlaying ? "pause" : "play")" Size="18" />
                 </button>
-                <button type="button" class="widget-icon-button" aria-label="Next" title="Next"
-                        disabled="@(!CanControl)" @onclick="() => Run(_player.Next(clientId))">
-                    <FluentIcon Value="@(new Icons.Filled.Size24.Next())" Color="Color.Default" />
+                <button type="button" class="ly-widget-music-button" aria-label="Next" title="Next"
+                        disabled="@(!CanControl)" @onclick="@(() => Run(() => _player.Next(clientId), "Skipped a song"))">
+                    <LyIcon Name="skip-forward" Size="18" />
                 </button>
             </div>
 
-            <MusicProgress Snapshot="snapshot" ReadOnly="@(!CanControl)" />
+            <div class="ly-widget-music-song">
+                @if (!snapshot.IsConnected)
+                {
+                    <span class="ly-widget-muted">Kiosk offline</span>
+                }
+                else if (Widget.ShowSongTitle)
+                {
+                    <span title="@snapshot.Song?.Name">@(snapshot.Song?.Name ?? "Nothing playing")</span>
+                }
+            </div>
 
             @if (Widget.ShowVolumeAndEq)
             {
                 @* The Music page's own controls, so volume and EQ behave the same in both places.
                    Keyed on the kiosk: MusicVolume reads its starting value once. *@
-                <div class="music-timeline-widget-audio" @key="clientId">
+                <div class="ly-widget-music-audio" @key="clientId">
                     <MusicVolume ClientId="clientId" Volume="snapshot.Volume" Disabled="@(!CanControl)" />
                     @* The EQ opens a dialog, and a kiosk screen has no dialog host to show it in. *@
                     @if (Kiosk is null)
@@ -63,9 +54,11 @@
                     }
                 </div>
             }
-        }
-    </div>
-</FluentCard>
+        </div>
+
+        <MusicProgress Snapshot="snapshot" ReadOnly="@(!CanControl)" />
+    }
+</LyWidget>
 
 @code {
     [Parameter]
@@ -73,6 +66,9 @@
 
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
+
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
 
     // Set when the dashboard is shown on a kiosk (see KioskScreen).
     [CascadingParameter]
@@ -122,13 +118,21 @@
         });
     }
 
-    private async Task Run(Task<Result<bool>> command)
+    private async Task Run(Func<Task<Result<bool>>> command, string what)
     {
-        Result<bool> result = await command;
+        if (!await Access.AllowsAsync())
+        {
+            return;
+        }
+
+        Result<bool> result = await command();
         if (!result.IsSuccess)
         {
             _toastService.ShowWarning(result.Error ?? "Couldn't reach the kiosk.");
+            return;
         }
+
+        await Access.DidAsync(what);
     }
 
     public void Dispose()

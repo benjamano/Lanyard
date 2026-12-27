@@ -223,6 +223,17 @@ public class VirtualKioskHarnessTests
         StringAssert.Contains(failure.Message, "something broke");
     }
 
+    [TestMethod]
+    public void AChangedWordIsADifference_AndTheSamePictureIsNot()
+    {
+        using DesktopScreenshot plain = Screen(_ => { });
+        using DesktopScreenshot same = Screen(_ => { });
+        using DesktopScreenshot word = Screen(canvas => canvas.DrawRect(SKRect.Create(200, 200, 90, 20), Paint(SKColors.White)));
+
+        Assert.AreEqual(0, plain.ShareDifferentFrom(same));
+        Assert.AreEqual(90 * 20 / (1920d * 1080), word.ShareDifferentFrom(plain), 1e-9);
+    }
+
     private static IEnumerable<float> Tone(int frequency, double seconds, double loudness = 0.25) =>
         Enumerable.Range(0, (int)(seconds * SampleRate)).Select(i => (float)(loudness * Math.Sin(2 * Math.PI * frequency * i / SampleRate)));
 

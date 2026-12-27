@@ -720,6 +720,14 @@ public class GdprService : IGdprService
 
             ctx.UserClockInPins.RemoveRange(pins);
 
+            List<KioskSignIn> kioskSignIns = await ctx.KioskSignIns
+                .TagWith("The user's sign-ins on kiosks, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId)
+                .ToListAsync();
+
+            ctx.KioskSignIns.RemoveRange(kioskSignIns);
+
             List<ContractRequirement> personalContracts = await ctx.ContractRequirements
                 .TagWith("The user's personal contract requirements, to delete on erasure")
                 .TagWithCallSite()

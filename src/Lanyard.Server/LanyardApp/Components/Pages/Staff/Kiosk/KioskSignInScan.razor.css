@@ -1,0 +1,68 @@
+/* Seen in the classic look too, which has none of the --ly- colours: each falls back to its own. */
+.kiosk-scan {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    max-width: 440px;
+    margin: 24px auto;
+    padding: 32px 20px 24px;
+    border: 1px solid var(--ly-border, var(--colorNeutralStroke2));
+    border-radius: 14px;
+    background: var(--ly-surface, var(--colorNeutralBackground1));
+    color: var(--ly-text, var(--colorNeutralForeground1));
+    text-align: center;
+}
+
+.kiosk-scan h1 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.kiosk-scan p { margin: 0 0 14px; color: var(--ly-text-2, var(--colorNeutralForeground2)); }
+
+.kiosk-scan-icon {
+    --tone: var(--ly-accent-text, var(--colorBrandForeground1));
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    margin-bottom: 6px;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--tone) 14%, transparent);
+    color: var(--tone);
+}
+
+.kiosk-scan-icon.is-success { --tone: var(--ly-success, var(--colorStatusSuccessForeground1)); }
+.kiosk-scan-icon.is-warning { --tone: var(--ly-warning, var(--colorStatusWarningForeground1)); }
+.kiosk-scan-icon.is-danger { --tone: var(--ly-danger, var(--colorStatusDangerForeground1)); }
+
+.kiosk-scan-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 52px;
+    padding: 0 16px;
+    border: 1px solid var(--ly-border-strong, var(--colorNeutralStroke1));
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 17px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.kiosk-scan-btn.is-primary {
+    border-color: transparent;
+    background: var(--ly-accent, var(--colorBrandBackground));
+    color: var(--ly-on-accent, var(--colorNeutralForegroundOnBrand));
+}
+
+.kiosk-scan-btn:disabled { opacity: 0.6; cursor: default; }
+.kiosk-scan-btn:focus-visible { outline: 2px solid var(--ly-accent, var(--colorBrandStroke1)); outline-offset: 2px; }
+
+.kiosk-scan-loading { width: 100%; height: 180px; border-radius: 10px; background: color-mix(in oklab, currentColor 8%, transparent); }
+
+/* As lanyard-ui.css draws them, which the classic look doesn't load. */
+.kiosk-scan ::deep svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }

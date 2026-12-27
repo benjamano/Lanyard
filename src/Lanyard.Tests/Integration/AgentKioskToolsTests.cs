@@ -167,6 +167,25 @@ public class AgentKioskToolsTests : AgentMcpTestBase
         Guid screen = added.GetProperty("screenId").GetGuid();
         Assert.AreEqual(1920, added.GetProperty("width").GetInt32());
 
+        // Staff sign-in is off until it's asked for, and needs a location.
+        object before = new { kioskId = _kiosk, staffSignIn = true, screensBeforeSignIn = new[] { new { display = 1, beforeSignIn = "HideEverything" } } };
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", before), "location");
+        await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, locationId = Ipswich });
+        JsonElement signIn = (await CallAsync(client, "lanyard_kiosks_update", before)).GetProperty("settings").GetProperty("staffSignIn");
+        Assert.IsTrue(signIn.GetProperty("on").GetBoolean());
+        Assert.AreEqual("HideEverything", signIn.GetProperty("screens")[0].GetProperty("beforeSignIn").GetString());
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, signOutAfterMinutes = 3 }), "signOutAfterMinutes");
+        JsonElement chosen = (await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, screensBeforeSignIn = new[] { new { display = 1, beforeSignIn = "ChosenWidgets" } } })).GetProperty("settings").GetProperty("staffSignIn");
+        Assert.AreEqual("ChosenWidgets", chosen.GetProperty("screens")[0].GetProperty("beforeSignIn").GetString());
+
+        object[] noInput = [new { display = 1, beforeSignIn = "HideEverything", hasTouchscreenOrMouse = false }];
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, screensBeforeSignIn = noInput }), "signInWithQr");
+        signIn = (await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, screensBeforeSignIn = noInput, signInWithQr = true })).GetProperty("settings").GetProperty("staffSignIn");
+        Assert.IsTrue(signIn.GetProperty("withQr").GetBoolean());
+        Assert.IsFalse(signIn.GetProperty("screens")[0].GetProperty("hasTouchscreenOrMouse").GetBoolean());
+        await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, staffSignIn = false });
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, signOutAfterMinutes = 5 }), "staffSignIn");
+
         object[] times = [new { showId = show, days = new[] { "Monday", "Weekends" }, start = "09:00", end = "17:30" }];
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosk_screens_set_schedule", new { screenId = screen, times }), "published");
         await CallAsync(client, "lanyard_shows_publish", new { showId = show });
