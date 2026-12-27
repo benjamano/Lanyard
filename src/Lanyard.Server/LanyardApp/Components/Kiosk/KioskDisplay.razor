@@ -414,6 +414,8 @@
             }
         }
         catch (JSDisconnectedException) { }
+        // No answer, as the connection had gone without anybody noticing. Thrown on, it would end the circuit.
+        catch (OperationCanceledException) { }
         catch (JSException) { }
 
         _selfRef?.Dispose();

@@ -339,6 +339,7 @@
             }
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
 
         _selfRef?.Dispose();
         _disposeCts.Dispose();
