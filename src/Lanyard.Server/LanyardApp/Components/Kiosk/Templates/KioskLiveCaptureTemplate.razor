@@ -9,6 +9,7 @@
 @inject IVideoStreamSignalingService _signalingService
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject ILogger<KioskLiveCaptureTemplate> _logger
+@inject Lanyard.App.Services.CircuitConnection _connection
 
 @if (!string.IsNullOrWhiteSpace(_errorMessage))
 {
@@ -191,7 +192,10 @@
         {
             try
             {
-                await Task.Delay(RetryDelay, _disposeCts.Token);
+                CancellationToken disposed = _disposeCts.Token;
+                await Task.Delay(RetryDelay, disposed);
+                // A page whose browser has gone runs on for minutes, and mustn't hold the camera meanwhile.
+                await _connection.WhenConnectedAsync(disposed);
             }
             catch (OperationCanceledException)
             {
@@ -252,6 +256,8 @@
                 }
             }
             catch (JSDisconnectedException) { }
+            // The browser is away, so the call timed out. The retry still has to happen, for when it's back.
+            catch (OperationCanceledException) { }
             catch (InvalidOperationException) { }
 
             SetErrorMessage(error ?? "Video source disconnected.");

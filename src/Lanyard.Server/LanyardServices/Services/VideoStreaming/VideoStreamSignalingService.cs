@@ -212,21 +212,38 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         }
     }
 
-    public async Task PublisherSendOfferAsync(Guid sessionId, string sdpOffer)
+    public Task PublisherSendOfferAsync(Guid sessionId, string sdpOffer)
     {
-        if (!_sessions.TryGetValue(sessionId, out SessionState? session))
+        if (_sessions.TryGetValue(sessionId, out SessionState? session))
         {
-            return;
+            // Not awaited: the publisher's StartSessionAsync waits for this method, and a viewer whose
+            // page has gone takes a minute to fail. Waiting for it made the publisher look dead.
+            _ = DeliverOfferAsync(session, sdpOffer);
         }
 
+        return Task.CompletedTask;
+    }
+
+    private async Task DeliverOfferAsync(SessionState session, string sdpOffer)
+    {
         try
         {
-            await session.Viewer.ReceiveOfferAsync(sessionId, sdpOffer);
+            await session.Viewer.ReceiveOfferAsync(session.SessionId, sdpOffer);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Viewer for video session {SessionId} is unreachable; ending session.", sessionId);
-            await EndSessionAsync(sessionId);
+            _logger.LogWarning(ex, "Viewer for video session {SessionId} didn't answer; ending session.", session.SessionId);
+
+            const string error = "The picture couldn't be started on this screen.";
+            session.FailedWith = error;
+
+            if (_sessions.ContainsKey(session.SessionId))
+            {
+                await EndSessionAsync(session.SessionId);
+                // CreateSession has usually returned by now, so this is how a viewer that is still
+                // there finds out and tries again.
+                await NotifyViewerSessionEndedAsync(session, error);
+            }
         }
     }
 
@@ -248,11 +265,11 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         }
     }
 
-    public async Task PublisherReportSessionErrorAsync(Guid sessionId, string error)
+    public Task PublisherReportSessionErrorAsync(Guid sessionId, string error)
     {
         if (!_sessions.TryRemove(sessionId, out SessionState? session))
         {
-            return;
+            return Task.CompletedTask;
         }
 
         error = string.IsNullOrWhiteSpace(error) ? "The video source could not be started."
@@ -263,7 +280,10 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
 
         _logger.LogWarning("Video session {SessionId} failed on the publisher: {Error}", sessionId, error);
 
-        await NotifyViewerSessionEndedAsync(session, error);
+        // Not awaited, for the same reason as the offer: the publisher is waiting for this method.
+        _ = NotifyViewerSessionEndedAsync(session, error);
+
+        return Task.CompletedTask;
     }
 
     public int GetActiveSessionCount(Guid clientId)
