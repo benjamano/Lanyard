@@ -1,0 +1,221 @@
+using System.Diagnostics;
+using Lanyard.Application.Services;
+using Lanyard.Application.Services.Scheduling;
+using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DTO.Clients;
+using Lanyard.Infrastructure.Enum;
+using Lanyard.Infrastructure.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SkiaSharp;
+
+namespace Lanyard.Tests.VirtualKiosk;
+
+// A kiosk staff sign in on. Its show is one blue scene, so any blue on the screen while nobody is
+// signed in is something that should have been hidden. Everything on the sign-in screen is centred,
+// so what to press is given as a distance from the middle.
+[TestClass]
+[TestCategory(Category)]
+public class KioskSignInScenario : VirtualKioskScenario
+{
+    private const string Pin = "1379";
+
+    // Room for a stray pixel on the edge of a letter that happens to come close to a colour.
+    private const double NoneOfIt = 0.001;
+
+    private static readonly SKColor Show = SKColor.Parse("#1B4F9C");
+
+    // --ly-canvas and --ks-accent in kiosk-sign-in.css.
+    private static readonly SKColor Canvas = SKColor.Parse("#F6F6F7");
+    private static readonly SKColor Accent = SKColor.Parse("#3B45B5");
+
+    [TestMethod(DisplayName = "Hides everything until somebody signs in with their PIN, and again when it's left alone")]
+    public Task SignIn() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        await ShowAsync(clientId, new TestScene(Show, "Staff notes", TimeSpan.FromMinutes(10)));
+        await SeeAsync(Show, "Sign-in off: the show, as on any kiosk");
+
+        await AskForSignInAsync(clientId);
+        await SeeSignInAsync("Sign-in switched on: nothing but the sign-in button");
+
+        await ChooseNameAsync();
+        await TypePinAsync("9999");
+        await Task.Delay(TimeSpan.FromSeconds(3));
+
+        using (DesktopScreenshot wrong = Desktop.TakeScreenshot())
+        {
+            KeepPicture(wrong, "A wrong PIN");
+            Assert.IsLessThan(NoneOfIt, wrong.ShareOf(Show), "A wrong PIN showed the show.");
+        }
+
+        await TypePinAsync(Pin);
+        await SeeShowUnderTheBarAsync("Signed in: the show, under a bar with who it is");
+
+        using (DesktopScreenshot screen = Desktop.TakeScreenshot())
+        {
+            Desktop.Click(screen.Width - 60, 24);
+        }
+
+        await SeeSignInAsync("Signed out with the button");
+
+        await ChooseNameAsync();
+        await TypePinAsync(Pin);
+        await SeeShowUnderTheBarAsync("Signed in again");
+
+        Stopwatch alone = Stopwatch.StartNew();
+        await SeeSignInAsync("Left alone for a minute: signed out", TimeSpan.FromSeconds(90));
+        Note($"Signed out {alone.Elapsed.TotalSeconds:0} seconds after it was last used (set to 1 minute).");
+        Assert.IsGreaterThan(45, alone.Elapsed.TotalSeconds, "It signed out long before the minute was up.");
+    });
+
+    [TestMethod(DisplayName = "Covers a signed-in screen when the network goes down, and asks again afterwards")]
+    public Task Outages() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        Require(await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().UpdateOfflineFallbackSettingsAsync(clientId, enabled: true, offlineAfterSeconds: 10, cacheLimitMb: 512)),
+            "Saving the offline settings");
+        await ShowAsync(clientId, new TestScene(Show, "Staff notes", TimeSpan.FromMinutes(10)));
+        await AskForSignInAsync(clientId);
+        await SeeSignInAsync("Before: nobody signed in");
+        await ChooseNameAsync();
+        await TypePinAsync(Pin);
+        await SeeShowUnderTheBarAsync("Before: signed in");
+
+        Stopwatch down = Stopwatch.StartNew();
+        Cable.Unplug();
+        await WaitUntilAsync("the screen to be covered", TimeSpan.FromSeconds(30), () => Task.FromResult(IsCovered()));
+        Note($"Covered {down.Elapsed.TotalSeconds:0} seconds after the network went down.");
+
+        // Well past when the kiosk goes over to what it has saved, which closes its other windows.
+        while (down.Elapsed < TimeSpan.FromSeconds(75))
+        {
+            Assert.IsTrue(IsCovered(), $"{down.Elapsed.TotalSeconds:0} seconds after the network went down, something other than the cover was on the screen.");
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
+
+        using (DesktopScreenshot covered = Desktop.TakeScreenshot())
+        {
+            KeepPicture(covered, "Network down for over a minute: still covered, with no desktop showing");
+        }
+
+        Cable.PlugIn();
+        await WaitUntilConnectedAsync(clientId);
+        await SeeSignInAsync("Network back: signed out");
+
+        await ChooseNameAsync();
+        await TypePinAsync(Pin);
+        await SeeShowUnderTheBarAsync("Signed in after the network came back");
+
+        await ReleaseNewServerAsync(TimeSpan.FromSeconds(5));
+        await SeeSignInAsync("A new version of the server: signed out", TimeSpan.FromSeconds(90));
+
+        await ChooseNameAsync();
+        await TypePinAsync(Pin);
+        await SeeShowUnderTheBarAsync("Signed in on the new server");
+
+        await RestartAsync(kiosk, clientId);
+        await SeeSignInAsync("The kiosk app restarted: signed out");
+    });
+
+    // Turns sign-in on for the kiosk's screen, as its settings page does, with somebody clocked in
+    // who has a PIN.
+    private async Task AskForSignInAsync(Guid clientId)
+    {
+        int locationId = ApplicationDbContext.SeedIpswichLocationId;
+
+        await ChangeAsync(async db =>
+        {
+            db.Users.Add(new UserProfile
+            {
+                Id = "kiosk-amy", UserName = "kiosk-amy", NormalizedUserName = "KIOSK-AMY", Email = "amy@example.com", NormalizedEmail = "AMY@EXAMPLE.COM",
+                FirstName = "Amy", LastName = "Foster", SecurityStamp = Guid.NewGuid().ToString("N")
+            });
+            db.UserLocationMemberships.Add(new UserLocationMembership { UserId = "kiosk-amy", LocationId = locationId, CreateDate = DateTime.UtcNow });
+            db.TimeEntries.Add(new TimeEntry
+            {
+                Id = Guid.NewGuid(), UserId = "kiosk-amy", LocationId = locationId, IsActive = true,
+                ClockInUtc = DateTime.UtcNow.AddHours(-1), ClockInMethod = ClockMethod.Pin, CreateDate = DateTime.UtcNow
+            });
+            (await db.Clients.SingleAsync(x => x.Id == clientId)).LocationId = locationId;
+        });
+
+        Require(await Server.AsAdminAsync(services => services.GetRequiredService<IClockInPinService>().SetOwnPinAsync("kiosk-amy", Pin)), "Setting the PIN");
+        Require(await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().SetClientSignInAsync(
+            clientId, enabled: true, idleMinutes: 1, [new KioskScreenSignIn(0, KioskSignInMode.HideEverything)])), "Turning sign-in on");
+        await Server.Services.GetRequiredService<IKioskSessionService>().SettingsChangedAsync(clientId);
+    }
+
+    private async Task ChooseNameAsync()
+    {
+        PressFromTheMiddle(0, 33);
+        await Task.Delay(TimeSpan.FromSeconds(2));
+
+        // The list is centred too, so where a name is depends on how many there are.
+        await using ApplicationDbContext db = await Server.OpenDatabaseAsync();
+        List<string> names = [.. (await PeopleAtLocation.TodayAsync(db, ApplicationDbContext.SeedIpswichLocationId, DateTime.UtcNow)).Select(x => x.UserId)];
+        int fromTheTop = 25 + 48 + (56 * names.IndexOf("kiosk-amy")) + 28;
+        PressFromTheMiddle(0, fromTheTop - ((98 + (56 * names.Count)) / 2));
+        await Task.Delay(TimeSpan.FromSeconds(1));
+    }
+
+    private static async Task TypePinAsync(string pin)
+    {
+        foreach (char digit in pin)
+        {
+            int key = digit - '1';
+            PressFromTheMiddle((key % 3 - 1) * 120, -56 + (key / 3 * 70));
+            await Task.Delay(TimeSpan.FromMilliseconds(400));
+        }
+
+        PressFromTheMiddle(0, 222);
+    }
+
+    private static void PressFromTheMiddle(int right, int down)
+    {
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+        Desktop.Click((screen.Width / 2) + right, (screen.Height / 2) + down);
+    }
+
+    private async Task SeeSignInAsync(string caption, TimeSpan? timeout = null)
+    {
+        await WaitUntilAsync($"\"{caption}\"", timeout ?? TimeSpan.FromSeconds(60), () => Task.FromResult(IsSignedOut(button: true)));
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+        KeepPicture(screen, caption);
+
+        // The page is drawn before it can be pressed.
+        await Task.Delay(TimeSpan.FromSeconds(4));
+    }
+
+    // Not SeeAsync, which wants the colour right up to the top edge, where the bar is.
+    private async Task SeeShowUnderTheBarAsync(string caption)
+    {
+        await WaitUntilAsync($"\"{caption}\"", TimeSpan.FromSeconds(30), () =>
+        {
+            using DesktopScreenshot screen = Desktop.TakeScreenshot();
+
+            return Task.FromResult(screen.ShareOf(Show) > 0.6
+                && screen.ShareOf(SKColors.White, new SKRectI(0, 0, screen.Width, 46)) > 0.8
+                && Desktop.InFrontOf(KioskProfile.ClientProcessName) is null);
+        });
+
+        using DesktopScreenshot seen = Desktop.TakeScreenshot();
+        KeepPicture(seen, caption);
+    }
+
+    private static bool IsCovered() => IsSignedOut(button: false);
+
+    // The sign-in screen and the cover are the same but for the button.
+    private static bool IsSignedOut(bool button)
+    {
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+        int x = screen.Width / 2, y = (screen.Height / 2) + 33;
+        double accent = screen.ShareOf(Accent, new SKRectI(x - 100, y - 20, x + 100, y + 20));
+
+        return screen.ShareOf(Canvas) > 0.9 && screen.ShareOf(Show) < NoneOfIt && (button ? accent > 0.6 : accent < NoneOfIt)
+            && Desktop.InFrontOf(KioskProfile.ClientProcessName) is null;
+    }
+}

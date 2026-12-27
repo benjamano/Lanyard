@@ -4,9 +4,14 @@
 
 @using Lanyard.Application.Services
 @using Lanyard.App.Components.Kiosk
+@using Lanyard.App.Components.Kiosk.SignIn
+@using Lanyard.Infrastructure.DTO.Clients
+
+@implements IDisposable
 
 @inject IProjectionProgramService _projectionProgramService
 @inject IClientService _clientService
+@inject IKioskSessionService _kioskSessions
 
 <PageTitle>Kiosk</PageTitle>
 
@@ -53,13 +58,26 @@ else if (errorMessage is not null)
 }
 else if (projectionProgram is not null && clientProjectionSettings is not null)
 {
+    @if (_signIn is KioskSignInScreen signIn)
+    {
+        <KioskSignInShell Screen="signIn" ViewerToken="@Token" OnShown="StartShowAsync">@Show()</KioskSignInShell>
+    }
+    else
+    {
+        @Show()
+    }
+}
+
+
+@code {
+    private RenderFragment Show() => @<text>
     <div class="kiosk-show">
         <KioskDisplay @ref="kioskDisplay"
-                      ShowId="@projectionProgram.Id"
+                      ShowId="@projectionProgram!.Id"
                       ClientId="clientGuid"
                       DisplayIndex="@ResolvedDisplayIndex"
                       ViewerToken="@Token"
-                      RepeatCount="clientProjectionSettings.RepeatNumberOfTimes"
+                      RepeatCount="clientProjectionSettings!.RepeatNumberOfTimes"
                       RepeatInfinitely="clientProjectionSettings.RepeatInfinitely"
                       IsTemporaryTrigger="@(Temporary == true)"
                       OnSceneChanged="HandleSceneChanged"
@@ -80,10 +98,8 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
                         Run="currentRun"
                         IsPaused="@isPaused" />
     </div>
-}
+    </text>;
 
-
-@code {
     [Parameter]
     public string clientId { get; set; } = string.Empty;
 
@@ -112,6 +128,9 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
     private ProjectionProgram? projectionProgram { get; set; } = null;
 
     public KioskDisplay kioskDisplay { get; set; } = default!;
+
+    // Set when staff sign in on this screen: the show then only appears once somebody has.
+    private KioskSignInScreen? _signIn;
 
     private Guid clientGuid;
 
@@ -142,7 +161,18 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
         // The program and the client's settings are independent reads; overlap them.
         Task<Result<ProjectionProgram>> programTask = _projectionProgramService.GetProjectionProgramAsync(projectionProgramGuid);
         Task<Result<IEnumerable<ClientProjectionSettings>>> settingsTask = _clientService.GetClientProjectionSettingsAsync(clientGuid);
-        await Task.WhenAll(programTask, settingsTask);
+        Task<Result<KioskSignInScreen?>> signInTask = _kioskSessions.GetScreenAsync(clientGuid, ResolvedDisplayIndex);
+        await Task.WhenAll(programTask, settingsTask, signInTask);
+
+        // Not knowing whether the screen should be hidden, it's hidden.
+        if (!signInTask.Result.IsSuccess)
+        {
+            errorMessage = signInTask.Result.Error;
+
+            return;
+        }
+
+        _signIn = signInTask.Result.Data;
 
         Result<ProjectionProgram> getResult = programTask.Result;
 
@@ -179,20 +209,61 @@ else if (projectionProgram is not null && clientProjectionSettings is not null)
         StateHasChanged();
     }
 
-    private bool _processingStarted;
+    // The display that was started. There's a new one each time somebody signs in.
+    private KioskDisplay? _started;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_processingStarted
-            && kioskDisplay is not null
+        if (firstRender)
+        {
+            _kioskSessions.OnSettingsChanged += HandleSettingsChanged;
+        }
+
+        if (_signIn is not null && Temporary == true && !_closing)
+        {
+            // Sign-in was switched on while this was opening. Nobody can see it, so it would never
+            // finish and give the screen back.
+            _closing = true;
+            await _clientService.CloseTemporaryProjectionWindowOnClientAsync(clientGuid, ResolvedDisplayIndex);
+        }
+
+        await StartShowAsync();
+    }
+
+    // Also called by the shell: signing in draws the show without drawing this page again.
+    private async Task StartShowAsync()
+    {
+        if (kioskDisplay is not null
+            && kioskDisplay != _started
             && projectionProgram is not null
             && clientProjectionSettings is not null)
         {
-            _processingStarted = true;
+            _started = kioskDisplay;
 
             await kioskDisplay.StartProcessingAsync();
         }
     }
+
+    private bool _closing;
+
+    private void HandleSettingsChanged(Guid changed)
+    {
+        if (changed == clientGuid && errorMessage is null)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                Result<KioskSignInScreen?> signIn = await _kioskSessions.GetScreenAsync(clientGuid, ResolvedDisplayIndex);
+
+                if (signIn.IsSuccess)
+                {
+                    _signIn = signIn.Data;
+                    StateHasChanged();
+                }
+            });
+        }
+    }
+
+    public void Dispose() => _kioskSessions.OnSettingsChanged -= HandleSettingsChanged;
 
     private void HandleSceneChanged(ProjectionRunState? run)
     {

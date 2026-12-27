@@ -2,8 +2,10 @@
 using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.DTO.Dmx;
 using Lanyard.Infrastructure.DTO.VideoDevices;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Infrastructure.Models.Dmx;
 using Lanyard.Shared.Audio;
@@ -411,6 +413,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .Where(x => x.IsActive)
+                .Include(x => x.Client)
                 .Include(x => x.ScheduleSlots.Where(s => s.IsActive))
                 .Include(x => x.ProjectionProgram)
                     // Soft-deleted steps must not reach kiosks, or a removed step keeps playing.
@@ -439,6 +442,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .Where(x => x.IsActive)
+                .Include(x => x.Client)
                 .Include(x => x.ProjectionProgram)
                 .ToListAsync();
 
@@ -615,6 +619,22 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             clientProjectionSettings.IsActive = true;
 
+            // Changing a screen's show removes its row and adds another. Sign-in belongs to the screen,
+            // so it carries over: a screen that hid everything mustn't start showing it.
+            ClientProjectionSettings? before = await ctx.ClientProjectionSettings
+                .AsNoTracking()
+                .TagWith("Earlier rows of a kiosk screen being given a show, to keep its sign-in setting")
+                .TagWithCallSite()
+                .Where(x => x.ClientId == clientProjectionSettings.ClientId && x.DisplayIndex == clientProjectionSettings.DisplayIndex)
+                .OrderByDescending(x => x.SignInMode != KioskSignInMode.Off)
+                .FirstOrDefaultAsync();
+
+            if (before is not null)
+            {
+                clientProjectionSettings.SignInMode = before.SignInMode;
+                clientProjectionSettings.HasInput = before.HasInput;
+            }
+
             ctx.Add(clientProjectionSettings);
 
             await ctx.SaveChangesAsync();
@@ -736,6 +756,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
                     IsBorderless = setting.IsBorderless,
                     IsFullScreen = setting.IsFullScreen,
+
+                    KeepWhenOffline = setting.SignInMode != KioskSignInMode.Off && setting.Client?.SignInEnabled == true,
 
                     ProjectionProgram = projectionProgram,
                 };
@@ -907,6 +929,61 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
         }
     }
 
+    public async Task<Result<bool>> SetClientSignInAsync(Guid clientId, bool enabled, int idleMinutes, IReadOnlyList<KioskScreenSignIn> screens)
+    {
+        if (!KioskSignInScreen.IdleChoices.Contains(idleMinutes))
+        {
+            return Result<bool>.Fail($"Choose {string.Join(", ", KioskSignInScreen.IdleChoices)} minutes.");
+        }
+
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            Client? client = await ctx.Clients
+                .TagWith("Client by id, tracked to change its sign-in settings")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clientId);
+
+            if (client == null)
+            {
+                return Result<bool>.Fail("Client not found.");
+            }
+
+            client.SignInEnabled = enabled;
+            client.SignInIdleMinutes = idleMinutes;
+
+            // Removed rows too: AddClientProjectionAsync carries on from them.
+            List<ClientProjectionSettings> rows = await ctx.ClientProjectionSettings
+                .TagWith("A kiosk's screens, tracked to change what they show before sign-in")
+                .TagWithCallSite()
+                .Where(x => x.ClientId == clientId)
+                .ToListAsync();
+
+            foreach (KioskScreenSignIn screen in screens)
+            {
+                foreach (ClientProjectionSettings row in rows.Where(x => x.DisplayIndex == screen.DisplayIndex))
+                {
+                    row.SignInMode = screen.Mode;
+                }
+            }
+
+            await ctx.SaveChangesAsync();
+
+            _logger.LogInformation("Set sign-in of client {ClientId}: enabled {Enabled}, {IdleMinutes} minutes without use", clientId, enabled, idleMinutes);
+
+            // The kiosk app keeps the windows of these screens open when it loses the server.
+            await SendProjectionProgramsToClientAsync(client);
+
+            return Result<bool>.Ok(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error setting sign-in of client {ClientId}", clientId);
+            return Result<bool>.Fail(ex.Message);
+        }
+    }
+
     public async Task<Result<bool>> TriggerProjectionProgramOnClientAsync(Guid clientId, Guid projectionProgramId, int? displayIndex = null)
     {
         try
@@ -923,6 +1000,24 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             if (string.IsNullOrEmpty(connectionId))
             {
                 return Result<bool>.Fail("Client has no active connection.");
+            }
+
+            // It would open a window of its own over the screen: signed out if nobody can see it, and
+            // signing out whoever is using it if somebody is.
+            if (getResult.Data.SignInEnabled)
+            {
+                await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+                bool asksForSignIn = await ctx.ClientProjectionSettings
+                    .AsNoTracking()
+                    .TagWith("Whether staff sign in on the screen a show is about to be played on")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.ClientId == clientId && x.DisplayIndex == (displayIndex ?? 0) && x.IsActive && x.SignInMode != KioskSignInMode.Off);
+
+                if (asksForSignIn)
+                {
+                    return Result<bool>.Fail("Staff sign in on that screen, so a show can't be played on it.");
+                }
             }
 
             await _hubContext.Clients.Client(connectionId).SendAsync("TriggerProjectionProgram", projectionProgramId, displayIndex);

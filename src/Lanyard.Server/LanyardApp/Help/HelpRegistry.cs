@@ -318,12 +318,13 @@ public static class HelpRegistry
 
         new(Kiosks,
             "Kiosks",
-            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, recording and replaying laser games, and software updates.",
+            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, staff sign-in, recording and replaying laser games, and software updates.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Laptop(),
             [
                 new("overview", "Kiosks & health"),
                 new("settings", "Kiosk settings"),
+                new("sign-in", "Staff sign-in"),
                 new("recording", "Recording & replay"),
                 new("updates", "Updates & releases")
             ],

@@ -1,4 +1,5 @@
 using Lanyard.Infrastructure.Enum;
+using Lanyard.Shared.Contracts;
 
 namespace Lanyard.Infrastructure.DTO.Clients;
 
@@ -8,6 +9,8 @@ public readonly record struct KioskScreenKey(Guid ClientId, int DisplayIndex);
 // it at the moment (no location, unpaired), in words for the screen, or null when they can.
 public sealed record KioskSignInScreen(
     KioskScreenKey Key,
+    string KioskName,
+    string? LocationName,
     int CompanyId,
     int? LocationId,
     KioskSignInMode Mode,
@@ -15,7 +18,19 @@ public sealed record KioskSignInScreen(
     bool WithQr,
     int IdleMinutes,
     bool HasInput,
-    string? Problem);
+    string? Problem)
+{
+    // The times without use an Admin can choose from.
+    public static readonly IReadOnlyList<int> IdleChoices = [1, 2, 5, 10, 15, 30];
+
+    // Older kiosk apps close these screens when they lose the server, which shows the Windows desktop.
+    public const string MinimumClientVersion = "1.0.56";
+
+    public static bool IsSupportedBy(string? reportedClientVersion) =>
+        ClientVersionFormat.TryNormalize(reportedClientVersion, out string version) && ClientVersionFormat.Compare(version, MinimumClientVersion) >= 0;
+
+    public string Place => LocationName is null ? KioskName : $"{KioskName}, {LocationName}";
+}
 
 // Who is signed in on a screen. DisplayName is for a screen customers may see: "Amy C.".
 public sealed record KioskSession(

@@ -128,6 +128,19 @@ public class KioskSignInServiceTests
         Assert.AreEqual("Too many wrong PINs. Try again in 10 minutes.", result.Error);
     }
 
+    [TestMethod]
+    public async Task PinsAreUsed_OnlyWhileAKioskAsksForThem()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        Assert.IsTrue((await f.SignIn.AreKioskPinsUsedAsync()).Data);
+
+        await f.ChangeAsync(async db => (await db.Clients.SingleAsync()).SignInWithPin = false);
+        Assert.IsFalse((await f.SignIn.AreKioskPinsUsedAsync()).Data);
+
+        await f.ChangeAsync(async db => { Client kiosk = await db.Clients.SingleAsync(); kiosk.SignInWithPin = true; kiosk.SignInEnabled = false; });
+        Assert.IsFalse((await f.SignIn.AreKioskPinsUsedAsync()).Data);
+    }
+
     // --- Who may try ---
 
     [TestMethod]

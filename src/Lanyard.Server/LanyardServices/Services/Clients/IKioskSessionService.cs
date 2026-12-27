@@ -15,6 +15,9 @@ public interface IKioskSessionService
     // Raised when somebody signs in or a sign-in ends. Handlers run on whichever thread caused it.
     event Action<KioskScreenKey>? OnChanged;
 
+    // Raised after an Admin saves the kiosk's settings, for its open pages to read them again.
+    event Action<Guid>? OnSettingsChanged;
+
     // How sign-in is set up on the screen, or null when the screen doesn't ask for it.
     Task<Result<KioskSignInScreen?>> GetScreenAsync(Guid clientId, int displayIndex);
 
@@ -30,6 +33,9 @@ public interface IKioskSessionService
     // Who is signed in on this page, or null. Cheap enough to ask on every render.
     KioskSession? Current(KioskPage page);
 
+    // Whether the page was opened by the kiosk itself. If not, nobody can sign in on it.
+    bool IsFromKiosk(KioskPage page);
+
     // Somebody touched the screen, so the time without use starts again. Returns who is signed in,
     // or null if it had already run out: a late touch never brings a sign-in back.
     KioskSession? Touch(KioskPage page);
@@ -43,6 +49,9 @@ public interface IKioskSessionService
     Task<Result<KioskSession>> StartAsync(KioskPage page, string userId, KioskSignInMethod method);
 
     Task SignOutAsync(KioskPage page);
+
+    // An Admin changed the kiosk's settings: ends what they no longer allow, straight away.
+    Task SettingsChangedAsync(Guid clientId);
 
     // Ends sign-ins that have run out, lost their page or, with recheck, are no longer allowed.
     Task SweepAsync(bool recheck, CancellationToken cancellationToken = default);

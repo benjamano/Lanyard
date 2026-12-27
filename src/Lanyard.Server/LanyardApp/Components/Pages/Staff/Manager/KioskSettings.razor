@@ -151,6 +151,10 @@
             </div>
         </LySection>
 
+        <LySection Id="@SignIn" Label="Sign-in" Icon="@(new Icons.Regular.Size16.Key())" Deferred="true">
+            <KioskSignInSettings View="@_view" Values="@_values" ValuesChanged="@(v => Set(v))" ErrorFor="@ErrorFor" OnChooseLocation="@(() => _section = General)" />
+        </LySection>
+
         <LySection Id="@Music" Label="Music" Icon="@(new Icons.Regular.Size16.MusicNote2())" Deferred="true">
             <div class="kiosk-stack">
                 <LyCard Title="Music">
@@ -268,6 +272,7 @@
     private const string General = "general";
     private const string Health = "health";
     private const string Screens = "screens";
+    private const string SignIn = "sign-in";
     private const string Music = "music";
     private const string Lighting = "lighting";
     private const string Laser = "laser-tag";
@@ -282,6 +287,9 @@
     {
         [nameof(KioskSettingsValues.OfflineAfterSeconds)] = Screens,
         [nameof(KioskSettingsValues.OfflineCacheMb)] = Screens,
+        [nameof(KioskSettingsValues.SignIn)] = SignIn,
+        [nameof(KioskSettingsValues.SignInIdleMinutes)] = SignIn,
+        [nameof(KioskSettingsValues.SignInScreens)] = SignIn,
         [nameof(KioskSettingsValues.MusicCacheMb)] = Music,
         [nameof(KioskSettingsValues.LaserSourceIp)] = Laser,
         [nameof(KioskSettingsValues.LaserDestinationIp)] = Laser,
@@ -451,7 +459,7 @@
         KioskSettingsView read = result.Data!;
 
         // Part of it couldn't be read, so those boxes are blank: keep the last one.
-        if ((read.AudioProblem ?? read.LightingProblem ?? read.LaserProblem ?? read.GunNamesProblem) is not null)
+        if ((read.AudioProblem ?? read.LightingProblem ?? read.LaserProblem ?? read.GunNamesProblem ?? read.SignInProblem) is not null)
         {
             return;
         }

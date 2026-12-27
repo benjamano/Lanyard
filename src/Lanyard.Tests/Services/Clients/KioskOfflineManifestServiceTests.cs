@@ -114,6 +114,25 @@ public class KioskOfflineManifestServiceTests
         return seed;
     }
 
+    // Otherwise the kiosk would play the show to anybody once it lost the server.
+    [TestMethod]
+    [DataRow(true, 0)]
+    [DataRow(false, 1)]
+    public async Task BuildManifestAsync_LeavesOutScreensThatAskForSignIn(bool enabled, int screens)
+    {
+        var options = GetInMemoryOptions();
+        Seed seed = await SeedAsync(options);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            (await ctx.Clients.SingleAsync(x => x.Id == seed.ClientId)).SignInEnabled = enabled;
+            (await ctx.ClientProjectionSettings.SingleAsync()).SignInMode = Lanyard.Infrastructure.Enum.KioskSignInMode.HideEverything;
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.AreEqual(screens, (await GetService(options).BuildManifestAsync(seed.ClientId)).Data!.Displays.Count);
+    }
+
     [TestMethod]
     public async Task BuildManifestAsync_KeepsOnlyStepsThatCanPlayOffline_InOrder()
     {

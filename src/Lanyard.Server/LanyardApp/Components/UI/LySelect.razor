@@ -1,7 +1,9 @@
 @typeparam TItem
 
 @* A native <select>. Options come from Items; an empty first option holds the placeholder, so a
-   Required select can't be submitted until something is chosen. *@
+   Required select can't be submitted until something is chosen. What's chosen is the select's value,
+   not a selected attribute on an option: a browser ignores those once somebody has used the box, and
+   goes back to showing the first option. *@
 
 <div class="ly-field @(Error is not null ? "ly-field--invalid" : null) @Class">
     @if (Label is not null)
@@ -13,18 +15,17 @@
         {
             <LyIcon Name="@Icon" Size="16" />
         }
-        <select id="@Id" name="@Name" class="ly-select" required="@Required"
+        <select id="@Id" name="@Name" class="ly-select" required="@Required" value="@(SelectedValue ?? (Placeholder is null ? null : string.Empty))"
                 aria-invalid="@(Error is not null ? "true" : null)"
                 aria-describedby="@(Hint is not null || Error is not null ? $"{Id}-hint" : null)"
                 @onchange="OnChangeAsync" @attributes="AdditionalAttributes">
             @if (Placeholder is not null)
             {
-                <option value="" selected="@(SelectedValue is null)" disabled hidden>@Placeholder</option>
+                <option value="" disabled hidden>@Placeholder</option>
             }
             @foreach (TItem item in Items)
             {
-                string value = OptionValue(item);
-                <option value="@value" selected="@(value == SelectedValue)">@OptionText(item)</option>
+                <option value="@OptionValue(item)">@OptionText(item)</option>
             }
         </select>
     </div>

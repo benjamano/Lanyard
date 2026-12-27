@@ -248,15 +248,19 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
         _logger.LogWarning("Offline: the server is unreachable, switching {DisplayCount} screens to their cached programs", manifest.Displays.Count);
 
         // Server pages (and any triggered program) can't run without the server, so every window
-        // is replaced, not just those with something cached.
-        foreach (string displayKey in _runningByDisplayKey.Keys.ToList())
+        // is replaced, not just those with something cached. Except where staff sign in: that page
+        // covers itself, and closing it would leave the Windows desktop there.
+        HashSet<string> kept = DisplaysKeptWhenOffline();
+
+        foreach (string displayKey in _runningByDisplayKey.Keys.Except(kept).ToList())
         {
             await HideWindowAsync(displayKey);
         }
 
         OfflineMedia media = OfflineMedia.From(manifest, cachedFileIds);
 
-        foreach (KioskOfflineDisplayDTO display in manifest.Displays)
+        // A saved plan from before sign-in was switched on can still have those screens in it.
+        foreach (KioskOfflineDisplayDTO display in manifest.Displays.Where(x => !kept.Contains(ResolveScreen(x.DisplayIndex).DeviceName)))
         {
             await ShowOfflineDisplayAsync(display, media, mediaFolder);
         }
@@ -283,7 +287,10 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
             _offlineRunners.Clear();
         });
 
-        foreach (string displayKey in _runningByDisplayKey.Keys.ToList())
+        // One that stayed open reconnects by itself, or is replaced below if it showed something else.
+        HashSet<string> kept = DisplaysKeptWhenOffline();
+
+        foreach (string displayKey in _runningByDisplayKey.Where(x => x.Value.Window.IsOffline || !kept.Contains(x.Key)).Select(x => x.Key).ToList())
         {
             await HideWindowAsync(displayKey);
         }
@@ -355,6 +362,10 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
             }
         });
     }
+
+    // By screen, as an index past the last one lands on the first.
+    private HashSet<string> DisplaysKeptWhenOffline() =>
+        [.. loadedProjectionPrograms.Where(x => x.KeepWhenOffline).Select(x => ResolveScreen(x.DisplayIndex).DeviceName)];
 
     private static Screen ResolveScreen(int displayIndex)
     {

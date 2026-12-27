@@ -25,6 +25,7 @@ IClientService.SetClientLocationAsync | one part of saving the kiosk settings pa
 IClientService.SetClientPartyRoomAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
 IClientService.SetClientPreferredAudioDeviceAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
 IClientService.SetClientPrimaryDmxDeviceAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
+IClientService.SetClientSignInAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
 IClientService.StartVideoPublisherOnClientAsync | starts live video between a kiosk and a browser that is watching it
 IClientService.StopVideoPublisherOnClientAsync | starts live video between a kiosk and a browser that is watching it
 IClientService.TriggerProjectionProgramOnClientAsync | the last step of lanyard_shows_play
@@ -128,8 +129,10 @@ IKioskSessionService.CloseLeftOpenAsync | keeps track of who is signed in on a k
 IKioskSessionService.ClosePageAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.Current | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.GetScreenAsync | keeps track of who is signed in on a kiosk's own screen
+IKioskSessionService.IsFromKiosk | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.OpenPage | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.Seen | keeps track of who is signed in on a kiosk's own screen
+IKioskSessionService.SettingsChangedAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.SignOutAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.StartAsync | keeps track of who is signed in on a kiosk's own screen
 IKioskSessionService.SweepAsync | keeps track of who is signed in on a kiosk's own screen

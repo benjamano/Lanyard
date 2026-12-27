@@ -17,6 +17,9 @@ public interface IKioskSignInService
     Task<Result<List<TerminalChecklistPerson>>> GetPeopleAsync(KioskPage page);
 
     Task<Result<KioskSession>> SignInWithPinAsync(KioskPage page, string userId, string pin);
+
+    // Whether any of the company's kiosks takes a PIN, which gives a PIN a use without the rota.
+    Task<Result<bool>> AreKioskPinsUsedAsync();
 }
 
 public class KioskSignInService(
@@ -87,6 +90,25 @@ public class KioskSignInService(
         {
             logger.LogError(ex, "Failed to sign in with a PIN on kiosk {ClientId}", page.Screen.ClientId);
             return Result<KioskSession>.Fail("Couldn't sign you in. Try again.");
+        }
+    }
+
+    public async Task<Result<bool>> AreKioskPinsUsedAsync()
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+
+            return Result<bool>.Ok(await ctx.Clients
+                .AsNoTracking()
+                .TagWith("Whether any of the company's kiosks takes a sign-in PIN, for showing the PIN card")
+                .TagWithCallSite()
+                .AnyAsync(x => x.SignInEnabled && x.SignInWithPin));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to check whether any kiosk takes PINs");
+            return Result<bool>.Fail("Couldn't check whether any kiosk takes PINs.");
         }
     }
 

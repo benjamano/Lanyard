@@ -37,6 +37,7 @@ public class KioskSessionService : IKioskSessionService
     private readonly ConcurrentQueue<EndedSession> _unsavedEnds = new();
 
     public event Action<KioskScreenKey>? OnChanged;
+    public event Action<Guid>? OnSettingsChanged;
 
     public KioskSessionService(
         ISystemDbContextFactory factory,
@@ -130,6 +131,8 @@ public class KioskSessionService : IKioskSessionService
         _viewerTokens.ValidateViewerToken(page.Screen.ClientId, page.ViewerToken);
     }
 
+    public bool IsFromKiosk(KioskPage page) => _viewerTokens.ValidateViewerToken(page.Screen.ClientId, page.ViewerToken);
+
     public KioskSession? Current(KioskPage page) => Read(page, touch: false);
 
     public KioskSession? Touch(KioskPage page) => Read(page, touch: true);
@@ -189,7 +192,7 @@ public class KioskSessionService : IKioskSessionService
         KioskScreenKey screen = page.Screen;
 
         // The address alone isn't proof of being the kiosk.
-        if (!_viewerTokens.ValidateViewerToken(screen.ClientId, page.ViewerToken))
+        if (!IsFromKiosk(page))
         {
             return Result<KioskSession>.Fail("This screen can't be signed in on. Restart the kiosk.");
         }
@@ -283,6 +286,36 @@ public class KioskSessionService : IKioskSessionService
         }
 
         await FinishAsync(ended);
+    }
+
+    public async Task SettingsChangedAsync(Guid clientId)
+    {
+        List<KioskSession> sessions;
+
+        lock (_sync)
+        {
+            sessions = [.. _live.Values.Where(x => x.Session.Screen.ClientId == clientId).Select(x => x.Snapshot())];
+        }
+
+        try
+        {
+            if (sessions.Count > 0)
+            {
+                await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+                foreach (KioskSession session in sessions)
+                {
+                    await RecheckAsync(ctx, session, CancellationToken.None);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // The half-minute recheck gets to it.
+            _logger.LogError(ex, "Failed to check the sign-ins on kiosk {ClientId} after its settings changed", clientId);
+        }
+
+        Raise(OnSettingsChanged, clientId, clientId);
     }
 
     public async Task SweepAsync(bool recheck, CancellationToken cancellationToken = default)
@@ -448,17 +481,19 @@ public class KioskSessionService : IKioskSessionService
         }
     }
 
-    private void RaiseChanged(KioskScreenKey screen)
+    private void RaiseChanged(KioskScreenKey screen) => Raise(OnChanged, screen, screen.ClientId);
+
+    private void Raise<T>(Action<T>? handlers, T what, Guid clientId)
     {
-        foreach (Action<KioskScreenKey> handler in OnChanged?.GetInvocationList().Cast<Action<KioskScreenKey>>() ?? [])
+        foreach (Action<T> handler in handlers?.GetInvocationList().Cast<Action<T>>() ?? [])
         {
             try
             {
-                handler(screen);
+                handler(what);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "A kiosk page failed to follow a sign-in change on kiosk {ClientId}", screen.ClientId);
+                _logger.LogError(ex, "A kiosk page failed to follow a sign-in change on kiosk {ClientId}", clientId);
             }
         }
     }
@@ -654,21 +689,25 @@ public class KioskSessionService : IKioskSessionService
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        bool open = await ctx.Locations
+        string? location = await ctx.Locations
             .AsNoTracking()
-            .TagWith("Whether the location of a kiosk that asks for sign-in, and its company, are still active")
+            .TagWith("Name of the location of a kiosk that asks for sign-in, if it and its company are still active")
             .TagWithCallSite()
-            .AnyAsync(x => x.Id == kiosk.LocationId && x.CompanyId == kiosk.CompanyId && x.IsActive && x.Company!.IsActive, cancellationToken);
+            .Where(x => x.Id == kiosk.LocationId && x.CompanyId == kiosk.CompanyId && x.IsActive && x.Company!.IsActive)
+            .Select(x => x.Name)
+            .FirstOrDefaultAsync(cancellationToken);
 
         string? problem =
             credentials.Count > 0 && !credentials.Contains(true) ? "This kiosk isn't paired any more."
             : kiosk.LocationId is null ? NoLocation
-            : !open ? "This kiosk's location is closed."
+            : location is null ? "This kiosk's location is closed."
             : null;
 
         // A screen has one row; if it ever had two, the stricter answer is the safe one.
         return new KioskSignInScreen(
             key,
+            kiosk.Name,
+            location,
             kiosk.CompanyId,
             kiosk.LocationId,
             rows.Min(x => x.SignInMode),

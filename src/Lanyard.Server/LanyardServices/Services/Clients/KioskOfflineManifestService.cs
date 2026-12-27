@@ -5,6 +5,7 @@ using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Kiosk;
@@ -60,6 +61,8 @@ public class KioskOfflineManifestService(
                 .Where(x => x.ClientId == clientId && x.IsActive)
                 .Where(x => x.ProjectionProgram != null && x.ProjectionProgram.IsActive && x.ProjectionProgram.CompanyId == client.CompanyId)
                 .Where(x => x.Width != null && x.Height != null)
+                // A screen staff sign in on covers itself instead: a saved show would skip the sign-in.
+                .Where(x => !client.SignInEnabled || x.SignInMode == KioskSignInMode.Off)
                 .Include(x => x.ProjectionProgram)
                 .OrderBy(x => x.DisplayIndex)
                 .ThenBy(x => x.Id)

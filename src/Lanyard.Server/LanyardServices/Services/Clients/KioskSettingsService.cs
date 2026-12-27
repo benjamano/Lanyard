@@ -22,6 +22,7 @@ public class KioskSettingsService(
     IClientUpdatePolicyService updates,
     IClientReleaseCatalogService releases,
     IGunNameService gunNames,
+    IKioskSessionService sessions,
     ILogger<KioskSettingsService> logger) : IKioskSettingsService
 {
     public const int MinMusicCacheMb = 50;
@@ -33,6 +34,7 @@ public class KioskSettingsService(
     private readonly IClientUpdatePolicyService _updates = updates;
     private readonly IClientReleaseCatalogService _releases = releases;
     private readonly IGunNameService _gunNames = gunNames;
+    private readonly IKioskSessionService _sessions = sessions;
     private readonly ILogger<KioskSettingsService> _logger = logger;
 
     public async Task<Result<KioskSettingsView>> GetAsync(Guid clientId)
@@ -65,6 +67,9 @@ public class KioskSettingsService(
             Result<ClientUpdateTargetDTO> target = await _updates.GetTargetAsync(clientId);
             Result<IReadOnlyList<ClientRelease>> releaseList = await _releases.GetReleasesAsync();
 
+            Result<IEnumerable<ClientProjectionSettings>> screens = await _clients.GetClientProjectionSettingsAsync(clientId);
+            List<ClientProjectionSettings> screenRows = [.. (screens.Data ?? []).OrderBy(x => x.DisplayIndex)];
+
             Result<GunNameSheet> gunNames = await _gunNames.GetForKioskAsync(clientId);
 
             ZoneScoreboardSettings? savedLaser = laserSettings.Data;
@@ -86,6 +91,9 @@ public class KioskSettingsService(
                 AudioDeviceId = string.IsNullOrEmpty(client.PreferredAudioDeviceId) ? null : client.PreferredAudioDeviceId,
                 Equaliser = new MusicEqualiserSettings(client.EqBassDb, client.EqMidDb, client.EqTrebleDb),
                 DmxDeviceId = dmxDevices.FirstOrDefault(x => x.IsPrimaryDevice)?.Id,
+                SignIn = client.SignInEnabled,
+                SignInIdleMinutes = client.SignInIdleMinutes,
+                SignInScreens = screenRows.Aggregate(KioskScreenSignIns.None, (result, x) => result.With(x.DisplayIndex, x.SignInMode)),
                 LaserSourceIp = savedLaser?.SourceIp ?? string.Empty,
                 LaserDestinationIp = savedLaser?.DestinationIp ?? string.Empty,
                 LaserNetworkCard = string.IsNullOrEmpty(savedLaser?.PreferredDeviceMacAddress) ? null : savedLaser.PreferredDeviceMacAddress,
@@ -114,11 +122,13 @@ public class KioskSettingsService(
                 NetworkCards = WithSaved(
                     (networkCards.Data ?? []).Select(x => new KioskSettingsOption(x.MacAddress.ToString(), x.Name)),
                     values.LaserNetworkCard, values.LaserNetworkCard ?? string.Empty),
+                Screens = [.. screenRows.DistinctBy(x => x.DisplayIndex).Select(x => new KioskSettingsScreen(x.DisplayIndex, x.ProjectionProgram?.Name ?? string.Empty))],
                 Releases = [.. (releaseList.Data ?? []).Where(x => x.WithdrawnAt == null)],
                 UpdateTarget = target.IsSuccess && releaseList.IsSuccess ? target.Data : null,
                 AudioProblem = audio.IsSuccess ? null : audio.Error,
                 LightingProblem = dmx.IsSuccess ? null : dmx.Error,
                 LaserProblem = !laserSettings.IsSuccess ? laserSettings.Error : networkCards.IsSuccess ? null : networkCards.Error,
+                SignInProblem = screens.IsSuccess ? null : screens.Error,
                 GunNamesProblem = gunNames.IsSuccess ? null : gunNames.Error,
                 UpdatesProblem = !target.IsSuccess ? target.Error : releaseList.IsSuccess ? null : releaseList.Error
             });
@@ -217,6 +227,15 @@ public class KioskSettingsService(
                 : "Some changes apply when the kiosk next restarts.");
         }
 
+        await PartAsync("Sign-in", now with { SignIn = wanted.SignIn, SignInIdleMinutes = wanted.SignInIdleMinutes, SignInScreens = wanted.SignInScreens },
+            async () => ErrorOf(await _clients.SetClientSignInAsync(clientId, wanted.SignIn, wanted.SignInIdleMinutes, wanted.SignInScreens.Screens)));
+
+        // What an open kiosk page shows of these, and whether somebody may stay signed in on it.
+        if ((now.Name, now.LocationId, SignInOf(now)) != (saved.Name, saved.LocationId, SignInOf(saved)))
+        {
+            await _sessions.SettingsChangedAsync(clientId);
+        }
+
         await PartAsync("Audio output", now with { AudioDeviceId = wanted.AudioDeviceId }, async () =>
         {
             string? name = view.AudioDevices.FirstOrDefault(x => x.Id == wanted.AudioDeviceId)?.Name;
@@ -311,8 +330,15 @@ public class KioskSettingsService(
             wanted = wanted with { OfflineAfterSeconds = saved.OfflineAfterSeconds, OfflineCacheMb = saved.OfflineCacheMb };
         }
 
+        if (!wanted.SignIn)
+        {
+            wanted = wanted with { SignInIdleMinutes = saved.SignInIdleMinutes, SignInScreens = saved.SignInScreens };
+        }
+
         return wanted;
     }
+
+    private static (bool, int, KioskScreenSignIns) SignInOf(KioskSettingsValues x) => (x.SignIn, x.SignInIdleMinutes, x.SignInScreens);
 
     // Only what changed is checked: an old kiosk can hold a limit from before the current minimum,
     // which shouldn't stop someone renaming it.
@@ -346,6 +372,25 @@ public class KioskSettingsService(
             if (!InRange(wanted.OfflineCacheMb, KioskOfflineLimits.MinCacheLimitMb, int.MaxValue))
             {
                 errors[nameof(KioskSettingsValues.OfflineCacheMb)] = $"Enter {KioskOfflineLimits.MinCacheLimitMb} MB or more.";
+            }
+        }
+
+        // Moving a kiosk out of its location counts: nobody could sign in on it any more.
+        if (wanted.SignIn && (wanted.LocationId, SignInOf(wanted)) != (saved.LocationId, SignInOf(saved)))
+        {
+            if (wanted.LocationId is null)
+            {
+                errors[nameof(KioskSettingsValues.SignIn)] = "Choose this kiosk's location first.";
+            }
+
+            if (!view.Screens.Any(x => wanted.SignInScreens.ModeOf(x.DisplayIndex) != KioskSignInMode.Off))
+            {
+                errors[nameof(KioskSettingsValues.SignInScreens)] = "Choose at least one screen.";
+            }
+
+            if (!KioskSignInScreen.IdleChoices.Contains(wanted.SignInIdleMinutes))
+            {
+                errors[nameof(KioskSettingsValues.SignInIdleMinutes)] = $"Choose {string.Join(", ", KioskSignInScreen.IdleChoices)} minutes.";
             }
         }
 

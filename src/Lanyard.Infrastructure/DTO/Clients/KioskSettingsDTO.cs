@@ -32,6 +32,10 @@ public sealed record KioskSettingsValues
 
     public Guid? DmxDeviceId { get; init; }
 
+    public bool SignIn { get; init; }
+    public int SignInIdleMinutes { get; init; } = 2;
+    public KioskScreenSignIns SignInScreens { get; init; } = KioskScreenSignIns.None;
+
     public string LaserSourceIp { get; init; } = string.Empty;
     public string LaserDestinationIp { get; init; } = string.Empty;
     public string? LaserNetworkCard { get; init; }
@@ -63,12 +67,19 @@ public sealed record KioskSettingsValues
             }
         }
 
-        // One box to the page, but each gun is its own.
-        return result with { GunNames = GunNames.Over(saved.GunNames, read.GunNames) };
+        // One box each to this, but on the page each gun and each screen is its own.
+        return result with
+        {
+            GunNames = GunNames.Over(saved.GunNames, read.GunNames),
+            SignInScreens = SignInScreens.Over(saved.SignInScreens, read.SignInScreens)
+        };
     }
 }
 
 public sealed record KioskSettingsOption(string Id, string Name, bool IsMissing = false);
+
+/// <summary>One of the kiosk's screens that has a show, and the show's name.</summary>
+public sealed record KioskSettingsScreen(int DisplayIndex, string Show);
 
 /// <summary>A kiosk's saved settings and the choices its boxes offer.</summary>
 public sealed record KioskSettingsView
@@ -81,6 +92,7 @@ public sealed record KioskSettingsView
     public IReadOnlyList<KioskSettingsOption> AudioDevices { get; init; } = [];
     public IReadOnlyList<KioskSettingsOption> DmxDevices { get; init; } = [];
     public IReadOnlyList<KioskSettingsOption> NetworkCards { get; init; } = [];
+    public IReadOnlyList<KioskSettingsScreen> Screens { get; init; } = [];
     public IReadOnlyList<ClientRelease> Releases { get; init; } = [];
 
     /// <summary>Null when the releases couldn't be read; the rest of the page still works.</summary>
@@ -92,6 +104,7 @@ public sealed record KioskSettingsView
     public string? GunNamesProblem { get; init; }
     public string? LightingProblem { get; init; }
     public string? UpdatesProblem { get; init; }
+    public string? SignInProblem { get; init; }
 }
 
 /// <param name="Saved">What is saved now: the wanted values, less any part that failed.</param>

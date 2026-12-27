@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Lanyard.App.Components.UI;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -70,6 +71,18 @@ public class LyFieldIntegrationTests
 
         Assert.DoesNotContain("aria-describedby", html);
         Assert.DoesNotContain("ly-hint", html);
+    }
+
+    // Before the page is live, what's chosen is only there if the HTML says so.
+    [TestMethod]
+    public async Task Select_MarksWhatIsChosen_InTheHtml()
+    {
+        Dictionary<string, object?> select = Select();
+        select["SelectedValue"] = "Two";
+        string html = await RenderAsync<LySelect<string>>(select);
+
+        StringAssert.Matches(html, new Regex("<option value=\"Two\" selected"));
+        Assert.AreEqual(1, Regex.Count(html, "selected"));
     }
 
     // The phone's top bar copies the heading's text, and a screen reader reads it as the page's name.

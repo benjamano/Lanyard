@@ -364,6 +364,29 @@ public class KioskSessionServiceTests
     }
 
     [TestMethod]
+    public async Task SettingsSaved_AppliesToWhoeverIsSignedInStraightAway()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        KioskPage kept = f.Page(0);
+        KioskPage ended = f.Page(1);
+        await f.SignInAsync(kept, f.Amy);
+        await f.SignInAsync(ended, f.Ben);
+        List<Guid> told = [];
+        f.Sessions.OnSettingsChanged += told.Add;
+
+        await f.ChangeAsync(async ctx =>
+        {
+            (await ctx.Clients.SingleAsync()).SignInIdleMinutes = 5;
+            (await ctx.ClientProjectionSettings.SingleAsync(x => x.DisplayIndex == 1)).SignInMode = KioskSignInMode.Off;
+        });
+        await f.Sessions.SettingsChangedAsync(f.KioskId);
+
+        Assert.AreEqual(f.Clock.UtcNow.AddMinutes(5), f.Sessions.Current(kept)?.IdleEndsAtUtc);
+        Assert.IsNull(f.Sessions.Current(ended));
+        CollectionAssert.AreEqual(new[] { f.KioskId }, told);
+    }
+
+    [TestMethod]
     public async Task Start_SomebodyFromAnotherLocation_IsRefused()
     {
         KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
