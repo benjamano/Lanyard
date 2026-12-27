@@ -181,7 +181,4 @@ public sealed class LiveAnnouncementService(
 
     private static void Release(string userId, DateTime claimedAt) =>
         LastSpokenUtc.TryRemove(new KeyValuePair<string, DateTime>(userId, claimedAt));
-
-    // Tests run in one process; this lets each start without another's limit.
-    public static void ResetRateLimitForTests() => LastSpokenUtc.Clear();
 }

@@ -61,12 +61,7 @@ public abstract class AgentSoundTestBase : AgentMcpTestBase
         }
     }
 
-    protected override CustomWebApplicationFactory CreateFactory()
-    {
-        LiveAnnouncementService.ResetRateLimitForTests();
-
-        return new SpeakingFactory();
-    }
+    protected override CustomWebApplicationFactory CreateFactory() => new SpeakingFactory();
 
     protected async Task<McpClient> ConnectAsAsync(string userName, params string[] roles)
     {
