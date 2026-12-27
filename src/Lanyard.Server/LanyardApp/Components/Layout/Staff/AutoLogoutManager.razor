@@ -85,7 +85,10 @@
     private bool IsExemptPage()
     {
         string path = new Uri(Nav.Uri).AbsolutePath;
-        return ExemptPrefixes.Any(prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        
+        // Whole parts of the address only: /kiosk-sign-in is a staff page, opened on their own phone.
+        return ExemptPrefixes.Any(prefix => path.Equals(prefix, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task ShowWarningAsync(int secondsRemaining)

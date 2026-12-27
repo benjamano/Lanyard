@@ -18,7 +18,7 @@
     @if (_session is KioskSession session)
     {
         <div class="ks-in" data-session="@_sessionNumber" data-idle-seconds="@(Screen.IdleMinutes * 60)"
-             data-kept="@(Screen.HasInput ? null : session.IdleEndsAtUtc.Ticks)">
+             data-ends="@(Screen.HasInput ? null : session.IdleEndsAtUtc.Ticks)" data-left-ms="@(Screen.HasInput ? null : (long)IdleTime(session).TotalMilliseconds)">
             <header class="ks-bar">
                 <b>@Screen.KioskName</b>
                 <span class="ks-muted">@Screen.LocationName</span>
@@ -182,7 +182,7 @@
 
         if (now?.SignInId == _session?.SignInId)
         {
-            // Somebody pressed Stay signed in on their phone, which the page has no other way to know.
+            // Somebody pressed Stay signed in on their phone, or an Admin changed the time.
             if (!Screen.HasInput && now?.IdleEndsAtUtc != _session?.IdleEndsAtUtc)
             {
                 _session = now;

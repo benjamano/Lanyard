@@ -48,6 +48,8 @@ public class KioskSignInService(
     TimeProvider timeProvider,
     ILogger<KioskSignInService> logger) : IKioskSignInService
 {
+    private const string NoQr = "This screen doesn't take QR codes.";
+
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 
     public async Task<Result<List<TerminalChecklistPerson>>> GetPeopleAsync(KioskPage page)
@@ -114,7 +116,7 @@ public class KioskSignInService(
         Result<KioskSignInScreen> screen = await ReadyScreenAsync(page);
 
         return screen.Data is not { } ready ? Result<string>.Fail(screen.Error ?? "Couldn't make a QR code.")
-            : !ready.WithQr ? Result<string>.Fail("This screen doesn't take QR codes.")
+            : !ready.WithQr ? Result<string>.Fail(NoQr)
             : Result<string>.Ok(qrCodes.Issue(page));
     }
 
@@ -130,7 +132,7 @@ public class KioskSignInService(
         Result<KioskSignInScreen> screen = await ReadyScreenAsync(page);
 
         return screen.Data is KioskSignInScreen ready
-            ? Result<KioskQrPlace?>.Ok(new KioskQrPlace(ready.KioskName, ready.LocationName))
+            ? ready.WithQr ? Result<KioskQrPlace?>.Ok(new KioskQrPlace(ready.KioskName, ready.LocationName)) : Result<KioskQrPlace?>.Fail(NoQr)
             : Result<KioskQrPlace?>.Fail(screen.Error ?? "Couldn't load this kiosk.");
     }
 

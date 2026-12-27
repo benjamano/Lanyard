@@ -221,6 +221,7 @@ public class KioskSettingsServiceTests
         Assert.AreEqual(KioskSignInMode.Off, result.ModeOf(0));
         Assert.AreEqual(KioskSignInMode.HideEverything, result.ModeOf(1));
         Assert.AreEqual(KioskScreenSignIns.None, KioskScreenSignIns.None.With(2, KioskSignInMode.Off), "No sign-in is the same as not being listed.");
+        Assert.AreNotEqual(KioskScreenSignIns.None, KioskScreenSignIns.None.With(new KioskScreenSignIn(2, KioskSignInMode.Off, HasInput: false)), "Nothing to press is worth saving.");
     }
 
     [TestMethod]

@@ -224,6 +224,12 @@ public class KioskSessionService : IKioskSessionService
 
             lock (_sync)
             {
+                // Before anything ends, so a sign-in that can't work doesn't sign them out elsewhere.
+                if (GoneProblem(page, method) is string gone)
+                {
+                    return Result<KioskSession>.Fail(gone);
+                }
+
                 if (Remove(screen, KioskSignInEndReason.SomebodyElseSignedIn) is EndedSession here)
                 {
                     ended.Add(here.Session.UserId == userId ? here with { Reason = KioskSignInEndReason.SignedOut } : here);
@@ -249,20 +255,12 @@ public class KioskSessionService : IKioskSessionService
 
             lock (_sync)
             {
-                if (page.Closed)
+                // Again, as it may have gone while that was saved.
+                if (GoneProblem(page, method) is string gone)
                 {
                     _unsavedEnds.Enqueue(new EndedSession(session, Now, KioskSignInEndReason.ConnectionLost));
 
-                    return Result<KioskSession>.Fail("This screen has closed.");
-                }
-
-                // A phone can scan a code on a screen that has since lost its connection. Nothing would
-                // show there, and the sign-in would only last until it's next looked at.
-                if (method == KioskSignInMethod.Qr && Now - page.LastSeenUtc > ConnectionGrace)
-                {
-                    _unsavedEnds.Enqueue(new EndedSession(session, Now, KioskSignInEndReason.ConnectionLost));
-
-                    return Result<KioskSession>.Fail("The kiosk has lost its connection. Try again when it's back.");
+                    return Result<KioskSession>.Fail(gone);
                 }
 
                 page.LastSeenUtc = Now;
@@ -293,6 +291,13 @@ public class KioskSessionService : IKioskSessionService
             _starting.Release();
         }
     }
+
+    // A phone can scan a code on a screen that has since lost its connection. Nothing would show there,
+    // and the sign-in would only last until it's next looked at.
+    private string? GoneProblem(KioskPage page, KioskSignInMethod method) =>
+        page.Closed ? "This screen has closed."
+        : method == KioskSignInMethod.Qr && Now - page.LastSeenUtc > ConnectionGrace ? "The kiosk has lost its connection. Try again when it's back."
+        : null;
 
     public async Task SignOutAsync(KioskPage page)
     {
@@ -654,6 +659,7 @@ public class KioskSessionService : IKioskSessionService
     {
         (Allowed? allowed, Refused? refused) = await LoadAllowedAsync(ctx, session.Screen, session.UserId, session.Method, cancellationToken);
         EndedSession? ended = null;
+        bool timeChanged = false;
 
         lock (_sync)
         {
@@ -675,11 +681,18 @@ public class KioskSessionService : IKioskSessionService
             }
             else
             {
-                live.IdleMinutes = allowed!.Screen.IdleMinutes;
+                timeChanged = live.IdleMinutes != allowed!.Screen.IdleMinutes;
+                live.IdleMinutes = allowed.Screen.IdleMinutes;
             }
         }
 
         await FinishAsync(ended);
+
+        // Their phone says when it runs out.
+        if (timeChanged)
+        {
+            RaiseChanged(session.Screen);
+        }
     }
 
     private async Task<(Allowed? Allowed, Refused? Refused)> LoadAllowedAsync(

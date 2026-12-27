@@ -165,7 +165,7 @@ public static class HelpRegistry
                 new("availability", "Availability"),
                 new("clocking", "Clocking in")
             ],
-            ["/rota", "/kiosk-sign-in"],
+            ["/rota"],
             Feature: CompanyFeature.StaffScheduling),
 
         new(Rota,
@@ -196,7 +196,7 @@ public static class HelpRegistry
                 new("sign-in", "Signing in securely"),
                 new("ai-agents", "AI agents")
             ],
-            ["/account", "/oauth/authorize"]),
+            ["/account", "/oauth/authorize", "/kiosk-sign-in"]),
 
         new(Chat,
             "Chat",

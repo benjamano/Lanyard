@@ -8,6 +8,7 @@ const GiveUpOnAnswerMs = 4000;   // an unanswered call may have gone down with t
 const CoverAfterMs = 7000;       // since the last answer, so about five seconds of no connection
 const WarnMs = 10000;
 const NamesUpForMs = 30000;
+const CodeUpForMs = 90000;        // long enough to find a phone, as scanning never touches the screen
 const ReportUseEveryMs = 1000;
 const WarningGoesAfterMs = 600;  // from the press, so it's still there to take the click
 
@@ -30,7 +31,7 @@ export function start(root, page) {
     let reportedUse = 0;
     let useToReport = false;
     let session = null;
-    let kept = null;
+    let ends = null;
     let timeUpAsked = 0;
     let pointer = '';
     let warningUntil = 0;
@@ -59,7 +60,7 @@ export function start(root, page) {
         }
 
         // No touchscreen or mouse here, so whatever this is, it isn't somebody using it.
-        if (root.querySelector('.ks-in[data-kept]')) return;
+        if (root.querySelector('.ks-in[data-ends]')) return;
 
         // Too late: it's already being signed out.
         if (root.hasAttribute('data-over')) return;
@@ -118,15 +119,16 @@ export function start(root, page) {
             root.removeAttribute('data-over');
         }
 
-        // Pressing Stay signed in on the phone starts the time again.
-        if ((signedIn?.dataset.kept ?? null) !== kept) {
-            kept = signedIn?.dataset.kept ?? null;
-            lastUsed = now;
+        // With no touchscreen or mouse the server says when it ends, which the phone can put off.
+        if ((signedIn?.dataset.ends ?? null) !== ends) {
+            ends = signedIn?.dataset.ends ?? null;
+            if (signedIn && ends) lastUsed = now - (signedIn.dataset.idleSeconds * 1000 - signedIn.dataset.leftMs);
             timeUpAsked = 0;
         }
 
         if (!signedIn) {
-            if (root.querySelector('.ks-dialog') && now - lastUsed > NamesUpForMs) {
+            const dialog = root.querySelector('.ks-dialog');
+            if (dialog && now - lastUsed > (dialog.querySelector('.ks-qr') ? CodeUpForMs : NamesUpForMs)) {
                 lastUsed = now;
                 call('StopSigningIn');
             }

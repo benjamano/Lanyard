@@ -38,6 +38,10 @@
     {
         <div class="kiosk-scan-icon is-success"><LyIcon Name="circle-check" Size="28" /></div>
         <h1>You're signed in to @signedIn.KioskName</h1>
+        @if (_error is not null)
+        {
+            <p role="alert">@_error</p>
+        }
         <p>
             @if (signedIn.HasInput)
             {
@@ -165,8 +169,17 @@
 
         // Used up either way.
         _place = null;
-        _signedIn = result.Data;
         _error = result.IsSuccess ? null : result.Error;
+
+        if (result.Data is KioskPhoneSignIn signedIn)
+        {
+            _signedIn = signedIn;
+        }
+        else
+        {
+            // They may still be signed in somewhere, and this can be the only thing that signs them out.
+            await ReadSignInAsync();
+        }
     }
 
     private async Task CancelAsync()
@@ -180,6 +193,7 @@
     {
         if (_signedIn is KioskPhoneSignIn signedIn)
         {
+            _error = null;
             _sessions.KeepPersonSignedIn(_userId!, signedIn.SignInId);
             await ReadSignInAsync();
         }
@@ -190,6 +204,7 @@
         if (_signedIn is KioskPhoneSignIn signedIn)
         {
             _busy = true;
+            _error = null;
             await _sessions.SignOutPersonAsync(_userId!, signedIn.SignInId);
             await ReadSignInAsync();
             _busy = false;

@@ -68,6 +68,56 @@ public class KioskQrSignInTests
         Assert.IsTrue((await f.SignIn.SignInWithQrAsync(code, key, f.Amy.Id)).IsSuccess);
     }
 
+    // Otherwise a passer-by's phone could leave the only way in to a screen showing a dead code.
+    [TestMethod]
+    public async Task Code_TakenByOnePhone_IsReplacedOnTheScreen()
+    {
+        (KioskSignInFixture f, KioskPage page) = await SetUpAsync();
+        List<KioskPage> spent = [];
+        f.QrCodes.OnSpent += spent.Add;
+
+        string kept = await f.QrCodeAsync(page);
+        string key = f.SignIn.HoldQrCode(kept)!;
+        CollectionAssert.AreEqual(new[] { page }, spent);
+
+        await f.SignIn.SignInWithQrAsync(await f.QrCodeAsync(page), null, f.Ben.Id);
+        Assert.HasCount(2, spent);
+
+        await f.SignIn.SignInWithQrAsync(kept, key, f.Amy.Id);
+        Assert.HasCount(2, spent, "It had already gone from the screen.");
+    }
+
+    [TestMethod]
+    public async Task Refused_LeavesThemSignedInWhereTheyWere()
+    {
+        (KioskSignInFixture f, KioskPage page) = await SetUpAsync();
+        KioskPage other = f.Page(1);
+        KioskSession there = await f.SignInAsync(other, f.Amy);
+        string code = await f.QrCodeAsync(page);
+        f.Wait(other, KioskSessionService.ConnectionGrace + TimeSpan.FromSeconds(5));
+
+        Result<KioskPhoneSignIn> result = await f.SignIn.SignInWithQrAsync(code, null, f.Amy.Id);
+
+        Assert.AreEqual("The kiosk has lost its connection. Try again when it's back.", result.Error);
+        Assert.AreEqual(there.SignInId, f.Sessions.Current(other)?.SignInId);
+        Assert.HasCount(1, await f.RecordsAsync());
+    }
+
+    [TestMethod]
+    public async Task Phone_IsToldWhenAnAdminChangesTheTime()
+    {
+        (KioskSignInFixture f, KioskPage page) = await SetUpAsync(hasInput: false);
+        await f.SignIn.SignInWithQrAsync(await f.QrCodeAsync(page), null, f.Amy.Id);
+        int told = 0;
+        f.Sessions.OnChanged += _ => told++;
+
+        await f.ChangeAsync(ctx => { ctx.Clients.Single().SignInIdleMinutes = 10; return Task.CompletedTask; });
+        await f.Sessions.SettingsChangedAsync(f.KioskId);
+
+        Assert.AreEqual(1, told);
+        Assert.AreEqual(f.Clock.UtcNow.AddMinutes(10), (await f.SignIn.GetPhoneSignInAsync(f.Amy.Id)).Data?.IdleEndsAtUtc);
+    }
+
     [TestMethod]
     public async Task ClockInCodesAndKioskCodes_DontWorkForEachOther()
     {
@@ -97,6 +147,11 @@ public class KioskQrSignInTests
             case "connection lost": f.Clock.Advance(KioskSessionService.ConnectionGrace + TimeSpan.FromSeconds(1)); break;
             case "QR turned off": await f.ChangeAsync(ctx => { ctx.Clients.Single().SignInWithQr = false; return Task.CompletedTask; }); break;
             default: await f.ChangeAsync(ctx => { ctx.Clients.Single().SignInEnabled = false; return Task.CompletedTask; }); break;
+        }
+
+        if (what.EndsWith("turned off"))
+        {
+            Assert.IsFalse((await f.SignIn.GetQrPlaceAsync(code, null)).IsSuccess, "The phone shouldn't ask first.");
         }
 
         Assert.IsFalse((await f.SignIn.SignInWithQrAsync(code, null, f.Amy.Id)).IsSuccess);

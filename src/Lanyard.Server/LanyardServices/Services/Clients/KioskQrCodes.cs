@@ -8,6 +8,9 @@ namespace Lanyard.Application.Services;
 /// </summary>
 public interface IKioskQrCodes
 {
+    // The code a page is showing no longer works for the next phone, so it needs a new one.
+    event Action<KioskPage>? OnSpent;
+
     string Issue(KioskPage page);
     KioskPage? Peek(string? code, string? holdKey);
     KioskPage? Consume(string? code, string? holdKey);
@@ -19,6 +22,12 @@ public interface IKioskQrCodes
 public class KioskQrCodes(TimeProvider timeProvider) : IKioskQrCodes
 {
     private readonly RotatingCodes<KioskPage> _codes = new(timeProvider);
+
+    public event Action<KioskPage>? OnSpent
+    {
+        add => _codes.OnSpent += value;
+        remove => _codes.OnSpent -= value;
+    }
 
     public string Issue(KioskPage page) => _codes.Issue(page);
 

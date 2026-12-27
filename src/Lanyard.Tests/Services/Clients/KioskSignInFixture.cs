@@ -37,6 +37,7 @@ internal sealed class KioskSignInFixture
     public required ClockInPinService Pins { get; init; }
     public required KioskSessionService Sessions { get; init; }
     public required KioskSignInService SignIn { get; init; }
+    public required KioskQrCodes QrCodes { get; init; }
     public required TimeEntryService TimeEntries { get; init; }
     public required ClockInTerminal Terminal { get; init; }
 
@@ -88,12 +89,15 @@ internal sealed class KioskSignInFixture
         TerminalEventBus bus = new();
         KioskSessionService sessions = new(factory, viewerTokens, bus, clock, NullLogger<KioskSessionService>.Instance);
 
+        KioskQrCodes qrCodes = new(clock);
+
         return new KioskSignInFixture
         {
+            QrCodes = qrCodes,
             Options = options, Clock = clock, Company = company, Location = location, Amy = amy, Ben = ben,
             KioskId = kioskId, Token = viewerTokens.IssueViewerToken(kioskId), ViewerTokens = viewerTokens,
             Tokens = tokens, Bus = bus, Pins = pins, Sessions = sessions, Terminal = terminal,
-            SignIn = new KioskSignInService(factory, sessions, new KioskPinThrottle(clock), pins, tokens, viewerTokens, new KioskQrCodes(clock), clock, NullLogger<KioskSignInService>.Instance),
+            SignIn = new KioskSignInService(factory, sessions, new KioskPinThrottle(clock), pins, tokens, viewerTokens, qrCodes, clock, NullLogger<KioskSignInService>.Instance),
             TimeEntries = new TimeEntryService(factory, pins,
                 new ClockInTerminalService(factory, clock, NullLogger<ClockInTerminalService>.Instance),
                 new SchedulingSettingsService(factory), tokens, bus, clock, NullLogger<TimeEntryService>.Instance)

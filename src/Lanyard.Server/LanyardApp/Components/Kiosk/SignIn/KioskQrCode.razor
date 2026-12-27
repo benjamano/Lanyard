@@ -3,9 +3,10 @@
 @implements IDisposable
 
 @inject IKioskSignInService _signIn
+@inject IKioskQrCodes _codes
 @inject NavigationManager _navigation
 
-@* The code to scan with a phone, changed every half minute. Scanning it signs in on this page only. *@
+@* The code to scan with a phone, changed every half minute and once a phone has taken it. Scanning it signs in on this page only. *@
 
 <div class="ks-qr">
     @if (_image is not null)
@@ -22,13 +23,15 @@
 @code {
     [Parameter, EditorRequired] public KioskPage Page { get; set; } = default!;
 
-    private readonly CancellationTokenSource _disposed = new();
+    private readonly PeriodicTimer _timer = new(RotatingCodes<KioskPage>.ShownFor);
+    private bool _disposed;
     private string? _image;
     private string? _problem;
 
     protected override async Task OnInitializedAsync()
     {
         await ChangeAsync();
+        _codes.OnSpent += OnSpent;
         _ = KeepChangingAsync();
     }
 
@@ -42,26 +45,45 @@
 
     private async Task KeepChangingAsync()
     {
-        using PeriodicTimer timer = new(RotatingCodes<KioskPage>.ShownFor);
-
         try
         {
-            while (await timer.WaitForNextTickAsync(_disposed.Token))
+            while (await _timer.WaitForNextTickAsync())
             {
-                await InvokeAsync(async () =>
-                {
-                    await ChangeAsync();
-                    StateHasChanged();
-                });
+                await InvokeAsync(ShowNextAsync);
             }
         }
-        catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
+    }
+
+    private async Task ShowNextAsync()
+    {
+        if (!_disposed)
+        {
+            await ChangeAsync();
+            StateHasChanged();
+        }
+    }
+
+    private void OnSpent(KioskPage page)
+    {
+        if (ReferenceEquals(page, Page))
+        {
+            _ = InvokeAsync(async () =>
+            {
+                if (!_disposed)
+                {
+                    // Setting it starts the half minute again.
+                    _timer.Period = RotatingCodes<KioskPage>.ShownFor;
+                    await ShowNextAsync();
+                }
+            });
+        }
     }
 
     public void Dispose()
     {
-        _disposed.Cancel();
-        _disposed.Dispose();
+        _disposed = true;
+        _codes.OnSpent -= OnSpent;
+        _timer.Dispose();
     }
 }

@@ -18,6 +18,9 @@ public sealed record KioskScreenSignIns
 
     private IEnumerable<KioskScreenSignIn> On => Screens.Where(x => x.Mode != KioskSignInMode.Off);
 
+    // The rest are as a screen that isn't listed.
+    private IEnumerable<KioskScreenSignIn> Set => Screens.Where(x => x != new KioskScreenSignIn(x.DisplayIndex, KioskSignInMode.Off));
+
     public bool Any => On.Any();
 
     /// <summary>Whether any screen with sign-in can only be signed in on with a phone.</summary>
@@ -39,13 +42,13 @@ public sealed record KioskScreenSignIns
     public KioskScreenSignIns Over(KioskScreenSignIns saved, KioskScreenSignIns read) =>
         ChangedSince(saved).Aggregate(read, (result, x) => result.With(x));
 
-    public bool Equals(KioskScreenSignIns? other) => other is not null && On.SequenceEqual(other.On);
+    public bool Equals(KioskScreenSignIns? other) => other is not null && Set.SequenceEqual(other.Set);
 
     public override int GetHashCode()
     {
         HashCode hash = new();
 
-        foreach (KioskScreenSignIn screen in On)
+        foreach (KioskScreenSignIn screen in Set)
         {
             hash.Add(screen);
         }

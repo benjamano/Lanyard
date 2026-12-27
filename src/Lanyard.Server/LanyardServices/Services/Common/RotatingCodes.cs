@@ -21,6 +21,12 @@ public sealed class RotatingCodes<T>(TimeProvider timeProvider) where T : notnul
     /// <summary>How long a code is kept for a phone that has to sign in first.</summary>
     public static readonly TimeSpan SignInHold = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// A code on show has been used, or kept for one phone, so nobody else can use it: time for a new
+    /// one. Handlers run on whichever thread caused it.
+    /// </summary>
+    public event Action<T>? OnSpent;
+
     private sealed record Entry(T Value, DateTime ExpiresUtc, string? HoldKey);
 
     private readonly ConcurrentDictionary<string, Entry> _codes = new();
@@ -65,6 +71,13 @@ public sealed class RotatingCodes<T>(TimeProvider timeProvider) where T : notnul
         }
 
         value = entry.Value;
+
+        // One kept for a phone was replaced on the screen back then.
+        if (entry.HoldKey is null)
+        {
+            OnSpent?.Invoke(value);
+        }
+
         return true;
     }
 
@@ -81,7 +94,14 @@ public sealed class RotatingCodes<T>(TimeProvider timeProvider) where T : notnul
 
         string holdKey = NewToken();
 
-        return _codes.TryUpdate(code, entry with { ExpiresUtc = Now.Add(SignInHold), HoldKey = holdKey }, entry) ? holdKey : null;
+        if (!_codes.TryUpdate(code, entry with { ExpiresUtc = Now.Add(SignInHold), HoldKey = holdKey }, entry))
+        {
+            return null;
+        }
+
+        OnSpent?.Invoke(entry.Value);
+
+        return holdKey;
     }
 
     private bool IsUsable(Entry entry, string? holdKey) =>
