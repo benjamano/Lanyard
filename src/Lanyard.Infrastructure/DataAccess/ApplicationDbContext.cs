@@ -341,7 +341,8 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasValue<MusicKiosksOverviewWidget>(WidgetType.MusicKiosksOverview)
                 .HasValue<MusicScheduleTodayWidget>(WidgetType.MusicScheduleToday)
                 .HasValue<MusicBeatPulseWidget>(WidgetType.MusicBeatPulse)
-                .HasValue<LaserArenaScreenWidget>(WidgetType.LaserArenaScreen);
+                .HasValue<LaserArenaScreenWidget>(WidgetType.LaserArenaScreen)
+                .HasValue<PartyDayWidget>(WidgetType.PartyDay);
 
             // Sibling widget types share a ClientId property in the TPH table; pin the
             // column names so EF's automatic uniquification cannot rename existing columns.
@@ -515,6 +516,22 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<LaserArenaScreenWidget>()
                 .Property(x => x.ShowParties)
                 .HasColumnName("LaserArenaScreenWidget_ShowParties");
+
+            modelBuilder.Entity<PartyDayWidget>()
+                .Property(x => x.LocationId)
+                .HasColumnName("PartyDayWidget_LocationId");
+
+            modelBuilder.Entity<PartyDayWidget>()
+                .Property(x => x.ShowTimeline)
+                .HasColumnName("PartyDayWidget_ShowTimeline");
+
+            modelBuilder.Entity<PartyDayWidget>()
+                .Property(x => x.ShowNames)
+                .HasColumnName("PartyDayWidget_ShowNames");
+
+            modelBuilder.Entity<PartyDayWidget>()
+                .Property(x => x.ShowAllergies)
+                .HasColumnName("PartyDayWidget_ShowAllergies");
 
             modelBuilder.Entity<WhatsOnTodayWidget>()
                 .Property(x => x.LocationId)

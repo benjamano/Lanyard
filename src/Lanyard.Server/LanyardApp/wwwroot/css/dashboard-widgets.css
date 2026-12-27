@@ -837,3 +837,181 @@ body[data-theme="dark"] .ly-widget-laser {
         order: -1;
     }
 }
+
+/* Party day: the next thing at each party, or the same parties against the clock. --------------- */
+
+.ly-widget-party .ly-widget-row:first-child {
+    border-top: 0;
+}
+
+.ly-widget-party .ly-widget-row > time {
+    flex: none;
+    width: 44px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.ly-widget-party .ly-widget-row.is-late > time {
+    color: var(--ly-danger);
+}
+
+.ly-widget-party-name {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.ly-widget-party-name > * {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-widget-party-name > b {
+    font-weight: 600;
+}
+
+.ly-widget-party-badges {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.ly-widget-party-more {
+    flex: none;
+    padding-top: 6px;
+}
+
+.ly-widget-party-lane {
+    position: relative;
+    flex: 3 1 0;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 36px;
+}
+
+.ly-widget-party-lane > i {
+    position: absolute;
+    top: 50%;
+}
+
+.ly-widget-party-lane > .is-bar {
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 3px;
+    background: var(--ly-border-strong);
+}
+
+.ly-widget-party-lane > .is-dot {
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border: 2px solid var(--ly-text-2);
+    border-radius: 50%;
+    background: var(--ly-surface);
+}
+
+.ly-widget-party-lane > .is-done {
+    background: var(--ly-text-2);
+}
+
+.ly-widget-party-lane > .is-late {
+    border-color: var(--ly-danger);
+    background: var(--ly-danger);
+}
+
+/* Joins up from row to row into one line down the widget. */
+.ly-widget-party-lane > .is-now {
+    top: -9px;
+    bottom: -8px;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--ly-info);
+}
+
+/* The badges' room is kept in every row, so the times line up. */
+.ly-widget-party:has(.ly-widget-party-hours) .ly-widget-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) 84px;
+}
+
+.ly-widget-party:has(.ly-widget-party-hours) .ly-widget-party-badges {
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.ly-widget-party-hours {
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) 84px;
+    gap: 12px;
+    height: 20px;
+    color: var(--ly-text-3);
+    font-size: 12px;
+}
+
+.ly-widget-party-hours > div {
+    position: relative;
+    grid-column: 2;
+}
+
+.ly-widget-party-hours span {
+    position: absolute;
+    transform: translateX(-50%);
+}
+
+@container (max-width: 480px) {
+    .ly-widget-party .ly-widget-party-badges {
+        flex-direction: column;
+        align-items: flex-end;
+    }
+
+    .ly-widget-party-hours,
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-row {
+        grid-template-columns: minmax(92px, 1fr) minmax(0, 1.4fr) 84px;
+        gap: 8px;
+    }
+
+    .ly-widget-party-hours span:nth-child(even) {
+        display: none;
+    }
+}
+
+/* Too narrow for a name and a badge side by side. */
+@container (max-width: 320px) {
+    .ly-widget-party:not(:has(.ly-widget-party-hours)) .ly-widget-row {
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+
+    .ly-widget-party:not(:has(.ly-widget-party-hours)) .ly-widget-party-badges {
+        flex: 1 0 100%;
+        flex-direction: row;
+        justify-content: flex-start;
+        padding-inline-start: 56px;
+    }
+
+    /* The timeline's badges go under the name, which leaves the times room to spread out. */
+    .ly-widget-party-hours,
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+        row-gap: 4px;
+    }
+
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-party-badges {
+        grid-column: 1;
+        align-items: flex-start;
+    }
+
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-party-lane {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+    }
+
+    .ly-widget-party-hours span:not(:nth-child(4n + 1)) {
+        display: none;
+    }
+}

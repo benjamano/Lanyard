@@ -396,6 +396,10 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
         {
             url += $"&token={Uri.EscapeDataString(viewerToken)}";
         }
+        else
+        {
+            _logger.LogWarning("Opening the page on display {DisplayIndex} without a viewer token, so its buttons, live capture and staff-only details won't work until it opens again", displayIndex);
+        }
 
         string userDataDir = Path.Combine(
             Path.GetTempPath(),

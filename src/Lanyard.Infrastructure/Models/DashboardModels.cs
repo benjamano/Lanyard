@@ -784,7 +784,38 @@ public class WhatsOnTodayWidget : DashboardWidget
         {
             whatsOn.ShowNames = null;
         }
+        else if (copy is PartyDayWidget partyDay)
+        {
+            partyDay.ShowNames = false;
+            partyDay.ShowAllergies = false;
+        }
     }
+}
+
+// Today's parties as they happen at one location, view-only, for a staff screen among other widgets.
+// Shown on signed-out kiosk screens too, so IPartyDayService.GetScreenAsync takes out what a passer-by
+// shouldn't read. LocationId null means the company's only location.
+public class PartyDayWidget : DashboardWidget
+{
+    [SetsRequiredMembers]
+    public PartyDayWidget()
+    {
+        Type = WidgetType.PartyDay;
+
+        GridW = 5;
+        GridH = 4;
+    }
+
+    public int? LocationId { get; set; }
+
+    // The timeline rather than the list.
+    public bool ShowTimeline { get; set; }
+
+    // Both off unless somebody chooses them, because anyone near the screen can read it. Names have
+    // their own switch here rather than following ShowPartyNamesOnScreens, which is for the
+    // customers' screens and may well be on.
+    public bool ShowNames { get; set; }
+    public bool ShowAllergies { get; set; }
 }
 
 // A kiosk's camera or capture card, live, streamed over the same WebRTC path as the projection

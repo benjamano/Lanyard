@@ -1,5 +1,7 @@
 # Service methods an agent has no tool for on purpose: IService.Method | why
 IArenaScreenService.GetIdleDataAsync | draws the signed-out Arena screen; its parts come from lanyard_laser_leaderboard and lanyard_parties_list
+IPartyDayService.GetScreenAsync | draws the signed-out Party day screen; lanyard_party_day_get gives the same day and more
+IKioskPlaceService.IsAtAsync | decides whether a kiosk screen may show names and allergies
 IClientReleaseCatalogService.GetFeedForVersionAsync | the update feed the kiosk app downloads from
 IClientReleaseCatalogService.GetReleasesAsync | given by lanyard_kiosks_get (versions to pin) and lanyard_releases_list
 IClientService.ConvertIntoClientProjectionSettingsDTO | shapes screen settings for the kiosk app

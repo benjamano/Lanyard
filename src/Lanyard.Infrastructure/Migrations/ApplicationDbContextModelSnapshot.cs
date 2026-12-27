@@ -6636,6 +6636,29 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(20);
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyDayWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("PartyDayWidget_LocationId");
+
+                    b.Property<bool>("ShowAllergies")
+                        .HasColumnType("boolean")
+                        .HasColumnName("PartyDayWidget_ShowAllergies");
+
+                    b.Property<bool>("ShowNames")
+                        .HasColumnType("boolean")
+                        .HasColumnName("PartyDayWidget_ShowNames");
+
+                    b.Property<bool>("ShowTimeline")
+                        .HasColumnType("boolean")
+                        .HasColumnName("PartyDayWidget_ShowTimeline");
+
+                    b.HasDiscriminator().HasValue(32);
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PendingTimeOffWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");

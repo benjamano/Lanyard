@@ -1,11 +1,8 @@
-using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using SkiaSharp;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
@@ -121,49 +118,4 @@ public class WhatsOnNamesScenario : VirtualKioskScenario
 
         Assert.IsTrue(marked.ShareDifferentFrom(posted) > 0.00005, "Marking the announcement changed nothing, so the card may never have been showing.");
     });
-
-    private async Task ChangeAsync(Func<ApplicationDbContext, Task> change)
-    {
-        await using ApplicationDbContext db = await Server.OpenDatabaseAsync();
-        await change(db);
-        await db.SaveChangesAsync();
-    }
-
-    // The card looks again every five minutes; a kiosk that has just started looks straight away.
-    private async Task<KioskProcess> RestartAsync(KioskProcess kiosk, Guid clientId)
-    {
-        await kiosk.KillAsync();
-        await WaitUntilAsync("the server to notice the kiosk has gone", TimeSpan.FromSeconds(60), async () =>
-            !(await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().IsClientConnectedAsync(clientId))).Data);
-        KioskProcess next = StartKiosk();
-        await WaitUntilConnectedAsync(clientId);
-
-        return next;
-    }
-
-    // Up, with nothing in front of it, and still the same a few seconds later. The caller disposes it.
-    private async Task<DesktopScreenshot> SeeCardAsync(string caption)
-    {
-        DesktopScreenshot last = Desktop.TakeScreenshot();
-        DateTime? sameSince = null;
-
-        await WaitUntilAsync($"\"{caption}\"", TimeSpan.FromSeconds(90), async () =>
-        {
-            await Task.Delay(TimeSpan.FromSeconds(1));
-            DesktopScreenshot next = Desktop.TakeScreenshot();
-            bool same = next.ShareDifferentFrom(last) == 0 && HasTheCardOn(next) && Desktop.InFrontOf(KioskProfile.ClientProcessName) is null;
-            last.Dispose();
-            last = next;
-            sameSince = same ? sameSince ?? DateTime.UtcNow : null;
-
-            return DateTime.UtcNow - sameSince > TimeSpan.FromSeconds(5);
-        });
-
-        KeepPicture(last, caption);
-
-        return last;
-    }
-
-    // Mostly white with a little of something on it. Before the page has loaded it is all one colour.
-    private static bool HasTheCardOn(DesktopScreenshot screen) => screen.ShareOf(SKColors.White) is > 0.5 and < 0.998;
 }

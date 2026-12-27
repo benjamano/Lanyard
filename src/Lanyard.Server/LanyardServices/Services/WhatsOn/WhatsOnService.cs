@@ -1,6 +1,5 @@
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
-using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Scheduling;
@@ -15,7 +14,7 @@ namespace Lanyard.Application.Services.WhatsOn;
 public class WhatsOnService(
     IDbContextFactory<ApplicationDbContext> factory,
     IEnumerable<IWhatsOnSource> sources,
-    IVideoStreamTokenService tokenService,
+    IKioskPlaceService kioskPlace,
     ILogger<WhatsOnService> logger) : IWhatsOnService
 {
     private const string NoAccess = "You can only see what's on at your own location.";
@@ -25,7 +24,7 @@ public class WhatsOnService(
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly List<IWhatsOnSource> _sources = sources.ToList();
-    private readonly IVideoStreamTokenService _tokenService = tokenService;
+    private readonly IKioskPlaceService _kioskPlace = kioskPlace;
     private readonly ILogger<WhatsOnService> _logger = logger;
 
     public async Task<Result<WhatsOnRange>> GetRangeAsync(LocationScope scope, int locationId, DateOnly from, DateOnly to, bool includeCancelled = false)
@@ -74,11 +73,6 @@ public class WhatsOnService(
     {
         try
         {
-            if (!_tokenService.ValidateViewerToken(screen.ClientId, screen.ViewerToken))
-            {
-                return false;
-            }
-
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             WhatsOnTodayWidget? widget = await ctx.DashboardWidgets
@@ -89,41 +83,8 @@ public class WhatsOnService(
                 .FirstOrDefaultAsync(x => x.Id == screen.WidgetId && x.IsActive && x.ShowNames == true
                     && x.Dashboard!.IsActive && x.Dashboard.CompanyId == companyId);
 
-            if (widget is null)
-            {
-                return false;
-            }
-
-            Client? kiosk = await ctx.Clients
-                .AsNoTracking()
-                .TagWith("The kiosk asking for names on whats-on, if it belongs to this company")
-                .TagWithCallSite()
-                .FirstOrDefaultAsync(x => x.Id == screen.ClientId && x.CompanyId == companyId);
-
-            if (kiosk is null)
-            {
-                return false;
-            }
-
-            if (widget.LocationId is int widgetLocation && kiosk.LocationId is int kioskLocation)
-            {
-                return widgetLocation == locationId && kioskLocation == locationId;
-            }
-
-            // With no location set on the widget or the kiosk, only a company's one location can be meant.
-            List<int> locations = await ctx.Locations
-                .AsNoTracking()
-                .TagWith("Whether a company has only one active location, for names on whats-on")
-                .TagWithCallSite()
-                .Where(x => x.CompanyId == companyId && x.IsActive)
-                .Select(x => x.Id)
-                .Take(2)
-                .ToListAsync();
-
-            return locations is [int only]
-                && only == locationId
-                && (widget.LocationId ?? only) == only
-                && (kiosk.LocationId ?? only) == only;
+            return widget is not null
+                && await _kioskPlace.IsAtAsync(screen.ClientId, screen.ViewerToken, companyId, widget.LocationId, locationId);
         }
         catch (Exception ex)
         {

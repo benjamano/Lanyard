@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Application.Services.WhatsOn;
@@ -22,7 +23,7 @@ public class WhatsOnServiceTests
     private static readonly DateOnly Day = new(2026, 3, 14);
 
     private static WhatsOnService GetService(DbContextOptions<ApplicationDbContext> options, params IWhatsOnSource[] sources) =>
-        new(SchedulingTestHelpers.GetFactory(options), sources, Tokens(), NullLogger<WhatsOnService>.Instance);
+        new(SchedulingTestHelpers.GetFactory(options), sources, new KioskPlaceService(SchedulingTestHelpers.GetFactory(options), Tokens()), NullLogger<WhatsOnService>.Instance);
 
     private static readonly Guid KioskId = Guid.NewGuid();
     private const string GoodToken = "good";

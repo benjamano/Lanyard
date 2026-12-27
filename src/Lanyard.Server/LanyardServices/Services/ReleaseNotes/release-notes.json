@@ -1704,6 +1704,7 @@
       "Everyone sees the same thing: when one person marks a party as arrived, it changes on everybody else's screen.",
       "Party day shows names, guest numbers, rooms, food, allergies and notes, but never prices. The contact's phone number only appears while a party is late to arrive.",
       "AI agents can look up today's parties, mark what has happened and move a party later.",
+      "Party day is also a dashboard widget, so a kiosk in a staff area can show it every time it starts. Choose the list or the timeline. Children's names and the word Allergies are off until you turn them on, and only show on kiosks set to the same location as the widget. It never says what the allergies are.",
       "Fixed: the What's on today card on a kiosk screen showed children's names and ages, and who had booked a private hire. It now only shows each party's time, type and room. Staff who are signed in see the same as before.",
       "Send the parent who booked a private link to their party's page, by text or email, from the party in the new look. They confirm how many are coming and tell you about allergies, and the party in Lanyard is updated straight away.",
       "They can change their answers until a deadline you choose in Party settings, and share a separate invitation with their guests that can't change anything. Both links stop working the day after the party.",
@@ -1715,7 +1716,8 @@
       "Dashboard widgets have a new look: the clock, buttons, live capture, text, What's on today, laser game status and Now playing. Your dashboards keep their layout and settings.",
       "Fixed: the dashboard clock could be an hour behind in summer. It now always shows the time at the venue.",
       "Announcements have a Show on customer screens switch, off to start with. A kiosk's Announcements widget shows the ones with it on, for the location chosen in the widget's settings.",
-      "What's on today has a Staff-only screen: show names switch for kiosk screens customers can't see. It adds the child's name, never their age or who booked, and is off to start with."
+      "What's on today has a Staff-only screen: show names switch for kiosk screens customers can't see. It adds the child's name, never their age or who booked, and is off to start with.",
+      "Fixed: after a restart, a kiosk's dashboard could refuse music, soundboard, note and checklist buttons, and leave out live capture from another kiosk, until it was restarted again. This needs kiosk client 1.0.56 or later, and so do names and allergies on kiosk screens."
     ]
   }
 ]

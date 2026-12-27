@@ -26,6 +26,8 @@ on:
       - 'src/Lanyard.Server/LanyardServices/Services/Projection/**'
       - 'src/Lanyard.Server/LanyardServices/Services/WhatsOn/**'
       - 'src/Lanyard.Infrastructure/DTO/WhatsOn/**'
+      - 'src/Lanyard.Server/LanyardServices/Services/Parties/*PartyDay*'
+      - 'src/Lanyard.Infrastructure/DTO/Parties/PartyDayModels.cs'
       - 'src/Lanyard.Server/LanyardServices/SignalR/**'
       # The pages it shows
       - 'src/Lanyard.Server/LanyardApp/Components/Kiosk/**'
@@ -34,6 +36,8 @@ on:
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/blazorStart.js'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLaserArenaScreenWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderWhatsOnTodayWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderPartyDayWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Parties/OnTheDay/PartyDayText.cs'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderAnnouncementsWidget*'
       - 'src/Lanyard.Server/LanyardServices/Services/Announcements/**'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderDigitalClockWidget*'
@@ -49,6 +53,7 @@ on:
       - 'src/Lanyard.Server/LanyardApp/Components/WhatsOn/WhatsOnFormat.cs'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/laserArena.js'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/showPlayer.js'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/js/partyDayWidget.js'
       # The virtual kiosk itself
       - 'src/Lanyard.Tests/VirtualKiosk/**'
       - '.github/scripts/virtual-kiosk/**'

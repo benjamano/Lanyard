@@ -33,5 +33,6 @@ public enum WidgetType
     MusicKiosksOverview = 28,
     MusicScheduleToday = 29,
     MusicBeatPulse = 30,
-    LaserArenaScreen = 31
+    LaserArenaScreen = 31,
+    PartyDay = 32
 }

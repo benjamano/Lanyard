@@ -1,0 +1,32 @@
+@inherits WidgetSettingsBase<PartyDayWidget>
+
+<div class="widget-settings">
+    <LocationPicker Value="@W.LocationId" ValueChanged="@(v => SetAsync(() => SetLocation(v), "Changed the location"))"
+                    NoneText="The viewer's location" ManagersPickTheirOwn="true" />
+    <FluentSwitch Value="@W.ShowTimeline" ValueChanged="@(v => SetAsync(() => W.ShowTimeline = v, v ? "Showed the timeline" : "Showed the list"))" Label="Show the timeline" />
+    <FluentSwitch Value="@W.ShowNames" ValueChanged="@(v => SetAsync(() => W.ShowNames = v, v ? "Showed names" : "Hid names"))" Label="Staff-only screen: show names" />
+    <FluentSwitch Value="@W.ShowAllergies" ValueChanged="@(v => SetAsync(() => W.ShowAllergies = v, v ? "Showed allergies" : "Hid allergies"))" Label="Staff-only screen: show allergies" />
+    @if (W.ShowNames || W.ShowAllergies)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+            Every kiosk at this location that shows this dashboard will show @Shown, and anyone near it can read them. Only use this if customers can't see any of those screens. The kiosk must be set to the same location as this widget.
+        </FluentMessageBar>
+    }
+</div>
+
+@code {
+    private string Shown => (W.ShowNames, W.ShowAllergies) switch
+    {
+        (true, true) => "the children's names and ages, and which parties have allergies",
+        (true, false) => "the children's names and ages",
+        _ => "which parties have allergies"
+    };
+
+    // They were allowed for the old location's screens, not the new one's.
+    private void SetLocation(int? locationId)
+    {
+        W.LocationId = locationId;
+        W.ShowNames = false;
+        W.ShowAllergies = false;
+    }
+}
