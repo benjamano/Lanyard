@@ -32,6 +32,10 @@ public class GameStateService : IGameStateService
     private GameMode? _nextGameMode;
     private TimeSpan? _nextGameLength;
 
+    // The real box's settings, kept while a replay has its own.
+    private GameMode? _liveGameMode;
+    private TimeSpan _liveGameLength = TimeSpan.Zero;
+
     private TimeSpan _timeRemaining = TimeSpan.Zero;
 
     private List<PlayerScoreDTO> _currentPlayerScores = [];
@@ -53,14 +57,18 @@ public class GameStateService : IGameStateService
     {
         lock (_lock)
         {
+            if (_source == LaserPacketSource.Live)
+            {
+                (_liveGameMode, _liveGameLength) = (_gameMode, _gameLength);
+            }
+
             _source = source;
             _gameStatus = GameStatus.NotStarted;
             _timeRemaining = TimeSpan.Zero;
-            _gameLength = TimeSpan.Zero;
             _currentPlayerScores = [];
 
             // The other source's mode would put its layout on this one's scoreboard.
-            _gameMode = null;
+            (_gameMode, _gameLength) = source == LaserPacketSource.Live ? (_liveGameMode, _liveGameLength) : (null, TimeSpan.Zero);
             _scoresGameMode = null;
             _nextGameMode = null;
             _nextGameLength = null;
@@ -107,17 +115,29 @@ public class GameStateService : IGameStateService
         // stray score packet) can't keep echoing this finished game's stale countdown.
         // Deliberately NOT touching CurrentPlayerScores - that persists until HandleGameStarted()
         // by design (see the comment in SignalRControlHub.UpdateLaserGameStatus).
-        GameMode? nextMode;
-        TimeSpan? nextLength;
+        bool changed;
 
         lock (_lock)
         {
             _timeRemaining = TimeSpan.Zero;
-            (nextMode, nextLength) = (_nextGameMode, _nextGameLength);
-            (_nextGameMode, _nextGameLength) = (null, null);
+            changed = TakeNextSettings();
         }
 
-        UpdateSettings(nextMode, nextLength);
+        if (changed)
+        {
+            GameStateChanged?.Invoke();
+        }
+    }
+
+    // Call with _lock held.
+    private bool TakeNextSettings()
+    {
+        (GameMode? mode, TimeSpan length) = (_nextGameMode ?? _gameMode, _nextGameLength ?? _gameLength);
+        bool changed = mode != _gameMode || length != _gameLength;
+        (_gameMode, _gameLength) = (mode, length);
+        (_nextGameMode, _nextGameLength) = (null, null);
+
+        return changed;
     }
 
     public void HandleGameGetReady()
@@ -125,6 +145,9 @@ public class GameStateService : IGameStateService
         lock (_lock)
         {
             _gameStatus = GameStatus.GetReady;
+
+            // The end of the last game may have been missed.
+            TakeNextSettings();
         }
 
         GameStateChanged?.Invoke();
@@ -261,27 +284,27 @@ public class GameStateService : IGameStateService
         }
     }
 
-    public void UpdateSettings(GameMode? gameMode, TimeSpan? gameLength)
+    public void UpdateSettings(LaserPacketSource source, GameMode? gameMode, TimeSpan? gameLength)
     {
         lock (_lock)
         {
-            if (_gameStatus == GameStatus.InGame)
+            if (source != _source)
             {
-                _nextGameMode = gameMode ?? _nextGameMode;
-                _nextGameLength = gameLength ?? _nextGameLength;
+                if (source == LaserPacketSource.Live)
+                {
+                    (_liveGameMode, _liveGameLength) = (gameMode ?? _liveGameMode, gameLength ?? _liveGameLength);
+                }
+
                 return;
             }
 
-            GameMode? mode = gameMode ?? _gameMode;
-            TimeSpan length = gameLength ?? _gameLength;
+            _nextGameMode = gameMode ?? _nextGameMode;
+            _nextGameLength = gameLength ?? _nextGameLength;
 
-            if (mode == _gameMode && length == _gameLength)
+            if (_gameStatus == GameStatus.InGame || !TakeNextSettings())
             {
                 return;
             }
-
-            _gameMode = mode;
-            _gameLength = length;
         }
 
         GameStateChanged?.Invoke();

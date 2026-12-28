@@ -22,7 +22,7 @@ public class LaserSettingsScenario : VirtualKioskScenario
         Guid clientId = await PairAsync(kiosk);
         ILaserGameStatusStore statuses = Server.Services.GetRequiredService<ILaserGameStatusStore>();
 
-        Task SeeStatusAsync(string what, GameStatus status, GameMode mode) => WaitUntilAsync(what, TimeSpan.FromSeconds(120), () => Task.FromResult(
+        Task SeeStatusAsync(string what, GameStatus status, GameMode mode) => WaitUntilAsync(what, TimeSpan.FromSeconds(200), () => Task.FromResult(
             statuses.TryGetStatus(clientId, out LaserGameStatusDTO? now) && now!.Status == status && now.GameMode == mode && now.TotalTimeSeconds == 600));
 
         await SeeStatusAsync("the server to hear 10 minutes of fast team", GameStatus.NotStarted, GameMode.FastTeam);
@@ -60,12 +60,12 @@ public class LaserSettingsScenario : VirtualKioskScenario
         foreach ((int seconds, string payload) in new[]
         {
             (0, "4,@004   @01610  @0172,0"),
-            (90, "4,@003   @01610  @0172,0"),
-            (110, "4,@015,0"),
-            (113, "1,14037,\"@003\",599,1"),
-            (118, "4, ,0"),
-            (133, "4,@014,0"),
-            (148, "4, ,0")
+            (150, "4,@003   @01610  @0172,0"),
+            (175, "4,@015,0"),
+            (178, "1,14037,\"@003\",599,1"),
+            (183, "4, ,0"),
+            (205, "4,@014,0"),
+            (220, "4, ,0")
         })
         {
             await writer.WritePacketAsync(new LaserCapturePacket(seconds * 1000L, "127.0.0.1", "127.0.0.1", Encoding.Latin1.GetBytes(payload)), CancellationToken.None);

@@ -11,7 +11,7 @@ namespace Lanyard.Shared.LaserGame;
 /// A change of <see cref="GameStatus"/> is never merged. The server records a finished game only
 /// when it sees InGame then NotStarted, and automation fires on each status it sees, so every
 /// status change is snapshotted the moment it happens and sent in order. Snapshotting there also
-/// keeps the final scores and game length, which the kiosk clears straight after the game ends.
+/// keeps the final time left and game length, which the kiosk clears or changes for the next game straight after.
 ///
 /// Pure apart from the snapshot callback: the caller owns the clock and the send loop.
 /// </summary>

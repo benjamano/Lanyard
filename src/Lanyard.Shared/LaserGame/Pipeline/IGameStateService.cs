@@ -45,9 +45,10 @@ public interface IGameStateService
 
     /// <summary>
     /// Takes the mode and length staff set on the control box, null for one it didn't say. During a game
-    /// they're for the next one, so they wait until this one has ended.
+    /// they're for the next one, so they wait until this one has ended. Live ones that come during a replay
+    /// are kept for when it's over, as the box won't send them again.
     /// </summary>
-    void UpdateSettings(GameMode? gameMode, TimeSpan? gameLength);
+    void UpdateSettings(LaserPacketSource source, GameMode? gameMode, TimeSpan? gameLength);
 
     TimeSpan GetGameLength();
 }

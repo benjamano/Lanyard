@@ -174,6 +174,71 @@ public class LaserPacketPipelineTests
     }
 
     [TestMethod]
+    public void TheBoxsSettings_ComeBackAfterAReplay_WithAnyChangeMadeDuringIt()
+    {
+        _pipeline.Process(LaserPacketSource.Live, TenMinuteFastTeam);
+
+        _pipeline.SwitchSource(LaserPacketSource.Replay);
+        Assert.IsNull(_state.GetGameMode(), "The replay doesn't start with the real box's mode.");
+        _pipeline.Process(LaserPacketSource.Replay, Ascii("4,@002   @01620  @0171,0"));
+        _pipeline.SwitchSource(LaserPacketSource.Live);
+        Assert.AreEqual(GameMode.FastTeam, _state.GetGameMode());
+        Assert.AreEqual(TimeSpan.FromMinutes(10), _state.GetGameLength());
+
+        _pipeline.SwitchSource(LaserPacketSource.Replay);
+        _pipeline.Process(LaserPacketSource.Live, Ascii("4,@003   @01615  @0172,0"));
+        Assert.IsNull(_state.GetGameMode(), "A live change mustn't show in the replay.");
+        _pipeline.SwitchSource(LaserPacketSource.Live);
+        Assert.AreEqual(GameMode.FastSolo, _state.GetGameMode());
+        Assert.AreEqual(TimeSpan.FromMinutes(15), _state.GetGameLength());
+    }
+
+    [TestMethod]
+    public void ACountdownPacketRepeatedAfterTheEnd_LeavesTheNextGamesModeAlone()
+    {
+        _pipeline.Process(LaserPacketSource.Live, GameStart);
+        _pipeline.Process(LaserPacketSource.Live, Timing);
+        _pipeline.Process(LaserPacketSource.Live, TenMinuteFastSolo);
+        _pipeline.Process(LaserPacketSource.Live, GameEnd);
+
+        _pipeline.Process(LaserPacketSource.Live, Ascii("1,7573,\"@004\",0,1"));
+
+        Assert.AreEqual(GameMode.FastSolo, _state.GetGameMode());
+        Assert.AreEqual(1, _ended);
+    }
+
+    [TestMethod]
+    public void SettingsChangedDuringAGame_AreUsedForTheNext_WhenItsEndIsMissed()
+    {
+        _pipeline.Process(LaserPacketSource.Live, TenMinuteFastTeam);
+        _pipeline.Process(LaserPacketSource.Live, GameStart);
+        _pipeline.Process(LaserPacketSource.Live, TenMinuteFastSolo);
+
+        _pipeline.Process(LaserPacketSource.Live, Ascii("4,@016,0")); // get ready
+        Assert.AreEqual(GameMode.FastSolo, _state.GetGameMode());
+
+        _pipeline.Process(LaserPacketSource.Live, TenMinuteFastTeam);
+        _pipeline.Process(LaserPacketSource.Live, GameStart);
+        _pipeline.Process(LaserPacketSource.Live, GameEnd);
+        Assert.AreEqual(GameMode.FastTeam, _state.GetGameMode(), "The older change mustn't come back.");
+    }
+
+    [TestMethod]
+    [DataRow("4, ,0", false)]
+    [DataRow("4,,0", true)]
+    [DataRow("4,@01x,0", true)]
+    public void ABlankStatus_IsNotWarnedAbout_ButOneThatCantBeReadIs(string payload, bool warns)
+    {
+        Mock<ILogger<LaserGameActions>> logger = new();
+        LaserPacketPipeline pipeline = new(new LaserGameActions(logger.Object, _state), _state, NullLogger<LaserPacketPipeline>.Instance);
+
+        pipeline.Process(LaserPacketSource.Live, Ascii(payload));
+
+        Assert.AreEqual(warns, logger.Invocations.Any(x => x.Method.Name == nameof(ILogger.Log) && x.Arguments[0].Equals(LogLevel.Warning)));
+        Assert.AreEqual(0, _changed);
+    }
+
+    [TestMethod]
     public void TheLastGamesScores_KeepTheModeTheyWerePlayedIn_WhenTheBoxIsSetToAnother()
     {
         _pipeline.Process(LaserPacketSource.Live, TenMinuteFastTeam);

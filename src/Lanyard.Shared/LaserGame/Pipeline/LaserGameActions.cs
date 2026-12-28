@@ -18,8 +18,11 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
     public void HandleTimingPacket(string[] packetData)
     {
         // Field 2 is the game mode, e.g. "@004". Read it before the start/end handling below so
-        // the first status published for a new game already carries the right mode.
-        if (LaserGameModes.TryParse(packetData[2], out GameMode gameMode))
+        // the first status published for a new game already carries the right mode. One repeated once the
+        // game is over still has that game's mode, which mustn't replace the next one's.
+        bool alreadyOver = int.TryParse(packetData[3], out int left) && left <= 0 && _gameStateService.GetGameStatus() == GameStatus.NotStarted;
+
+        if (!alreadyOver && LaserGameModes.TryParse(packetData[2], out GameMode gameMode))
         {
             _gameStateService.UpdateGameMode(gameMode);
         }
@@ -123,11 +126,49 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
         return settings.Length is 3 or 4 && settings.All(p => p.StartsWith("016") || p.StartsWith("017") || p.StartsWith("00"));
     }
 
+    /// <summary>The mode and length in a settings packet, null for one it doesn't say. False for any other packet.</summary>
+    internal static bool TryReadSettings(string[] packetData, out GameMode? mode, out TimeSpan? length)
+    {
+        (mode, length) = (null, null);
+
+        if (packetData.Length < 2 || packetData[0] != "4" || packetData[1].Split("@") is not string[] parts || !LooksLikeSettings(parts))
+        {
+            return false;
+        }
+
+        foreach (string value in parts)
+        {
+            if (value.StartsWith("016"))
+            {
+                if (int.TryParse(value[3..].Trim(), out int minutes))
+                {
+                    length = TimeSpan.FromMinutes(minutes);
+                }
+            }
+            else if (value.StartsWith("017"))
+            {
+                // Sound set: 0171 is sound 1, 0172 is sound 2. Nothing uses it yet.
+            }
+            else if (LaserGameModes.TryParse(value, out GameMode gameMode))
+            {
+                mode = gameMode;
+            }
+        }
+
+        return true;
+    }
+
     public void HandleGameStatusPacket(string[] packetData)
     {
         string[] parts = packetData[1].Split("@");
 
-        bool looksLikeSettingsPacket = LooksLikeSettings(parts);
+        // "4, ,0", which the box sends every few seconds during a game.
+        if (packetData[1] == " ")
+        {
+            return;
+        }
+
+        bool looksLikeSettingsPacket = TryReadSettings(packetData, out GameMode? mode, out TimeSpan? length);
 
         if (parts.Length == 4 && !looksLikeSettingsPacket)
         {
@@ -139,29 +180,7 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
             // THIS MEANS THE GAME'S SETTINGS HAVE CHANGED, NOT THE STATUS
             _logger.LogDebug("Game settings packet received. Raw: {RawValue}", packetData[1]);
 
-            GameMode? mode = null;
-            TimeSpan? length = null;
-
-            foreach (string value in parts)
-            {
-                if (value.StartsWith("016"))
-                {
-                    if (int.TryParse(value[3..].Trim(), out int minutes))
-                    {
-                        length = TimeSpan.FromMinutes(minutes);
-                    }
-                }
-                else if (value.StartsWith("017"))
-                {
-                    // Sound set: 0171 is sound 1, 0172 is sound 2. Nothing uses it yet.
-                }
-                else if (LaserGameModes.TryParse(value, out GameMode gameMode))
-                {
-                    mode = gameMode;
-                }
-            }
-
-            _gameStateService.UpdateSettings(mode, length);
+            _gameStateService.UpdateSettings(_gameStateService.Source, mode, length);
 
             _logger.LogInformation("The control box's settings changed: mode {GameMode}, length {GameLength}", mode, length);
         }

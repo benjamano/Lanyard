@@ -89,7 +89,7 @@ public sealed class ArenaScreenDirector
                     SetClock(status.TimeRemainingSeconds, receivedUtc);
                 }
 
-                // Only from a game in progress: the kiosk clears both once it's over.
+                // Only from a game in progress: once it's over the kiosk clears the time left, and the length may be the next game's.
                 _total = status.TotalTimeSeconds > 0 ? status.TotalTimeSeconds : _total;
                 _timed |= status.TimeRemainingSeconds > 0;
                 _lastPlayedUtc = receivedUtc;
