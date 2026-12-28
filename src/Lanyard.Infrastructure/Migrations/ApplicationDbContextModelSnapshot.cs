@@ -4315,18 +4315,14 @@ namespace Lanyard.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("AutoRoomClearMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("AutoRoomEnabled")
                         .HasColumnType("boolean");
 
-                    b.Property<Guid?>("AutoRoomId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTime?>("AutoRoomSinceUtc")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("AutoRoomWords")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
 
                     b.Property<int>("DefaultLengthMinutes")
                         .HasColumnType("integer");
@@ -4359,8 +4355,6 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("AutoRoomId");
 
                     b.HasIndex("LocationId")
                         .IsUnique();
@@ -4525,6 +4519,62 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasIndex("LocationId", "SortOrder");
 
                     b.ToTable("PartyRooms");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyRoomRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllOthers")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AnyPrivateHire")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ForMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("FromMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.PrimitiveCollection<List<Guid>>("RoomIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("WholeVenue")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Words")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("LocationId");
+
+                    b.ToTable("PartyRoomRules");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyStaffingRule", b =>
@@ -8362,18 +8412,11 @@ namespace Lanyard.Infrastructure.Migrations
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyLocationSettings", b =>
                 {
-                    b.HasOne("Lanyard.Infrastructure.Models.PartyRoom", "AutoRoom")
-                        .WithMany()
-                        .HasForeignKey("AutoRoomId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("Lanyard.Infrastructure.Models.Location", "Location")
                         .WithMany()
                         .HasForeignKey("LocationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.Navigation("AutoRoom");
 
                     b.Navigation("Location");
                 });
@@ -8415,6 +8458,25 @@ namespace Lanyard.Infrastructure.Migrations
                         .HasForeignKey("LocationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyRoomRule", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.Location", "Location")
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
 
                     b.Navigation("Location");
                 });

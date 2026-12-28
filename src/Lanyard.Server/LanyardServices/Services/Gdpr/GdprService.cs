@@ -553,6 +553,18 @@ public class GdprService : IGdprService
                 rule.UpdatedByUserId = null;
             }
 
+            List<PartyRoomRule> roomRulesSetByUser = await ctx.PartyRoomRules
+                .IgnoreQueryFilters()
+                .TagWith("Party room rules last set by the user, in every company, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UpdatedByUserId == userId)
+                .ToListAsync();
+
+            foreach (PartyRoomRule rule in roomRulesSetByUser)
+            {
+                rule.UpdatedByUserId = null;
+            }
+
             // Operations alerts they acknowledged or resolved stay as history, without their name.
             // Every company's: the alert rows aren't theirs, only the attribution.
             List<OperationsAlert> alertsHandledByUser = await ctx.OperationsAlerts

@@ -49,15 +49,19 @@ public class PartyRoomAssignerTests
     {
         await using ApplicationDbContext ctx = new(options);
         PartyRoom two = new() { Id = Guid.NewGuid(), LocationId = location.Id, Name = Two, SortOrder = 1 };
-        ctx.PartyRooms.AddRange(new PartyRoom { Id = Guid.NewGuid(), LocationId = location.Id, Name = One }, two);
+        PartyRoom one = new() { Id = Guid.NewGuid(), LocationId = location.Id, Name = One };
+        ctx.PartyRooms.AddRange(one, two);
         ctx.PartyLocationSettings.Add(new PartyLocationSettings
         {
             Id = Guid.NewGuid(),
             LocationId = location.Id,
-            AutoRoomEnabled = on,
-            AutoRoomWords = PartyRoomRules.DefaultWords,
-            AutoRoomId = two.Id
+            AutoRoomEnabled = on
         });
+        ctx.PartyRoomRules.AddRange(
+            new PartyRoomRule { CompanyId = location.CompanyId, LocationId = location.Id, SortOrder = 0, Words = "shoot", WholeVenue = true },
+            new PartyRoomRule { CompanyId = location.CompanyId, LocationId = location.Id, SortOrder = 1, Words = "laser, lazer", RoomIds = [two.Id, one.Id] },
+            new PartyRoomRule { CompanyId = location.CompanyId, LocationId = location.Id, SortOrder = 2, Words = "play", RoomIds = [two.Id], IsActive = false },
+            new PartyRoomRule { CompanyId = location.CompanyId, LocationId = location.Id, SortOrder = 3, AllOthers = true, RoomIds = [one.Id] });
         await ctx.SaveChangesAsync();
     }
 
@@ -242,10 +246,9 @@ public class PartyRoomAssignerTests
     }
 
     [TestMethod]
-    public async Task ARemovedLaserRoom_StopsTheRuleAndLeavesRoomsAlone()
+    public async Task ARemovedRoom_IsSkipped()
     {
         (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
-        PartyBooking laser = await SaveAsync(options, NewParty(location, "Laser + Play", 10));
 
         await using (ApplicationDbContext ctx = new(options))
         {
@@ -253,10 +256,47 @@ public class PartyRoomAssignerTests
             await ctx.SaveChangesAsync();
         }
 
-        PartyBooking later = await SaveAsync(options, NewParty(location, "Play", 10));
+        PartyBooking laser = await SaveAsync(options, NewParty(location, "Laser + Play", 10));
 
+        await ExpectAsync(options, laser.Id, One, PartyRoomSource.Automatic);
+    }
+
+    [TestMethod]
+    public async Task AWholeVenueParty_IsMarked_AndAPersonsRoomTakesItOut()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking hire = await SaveAsync(options, NewParty(location, "Shoot & Slide", 10));
+        PartyBooking laser = await SaveAsync(options, NewParty(location, "Laser + Play", 10));
+
+        await ExpectAsync(options, hire.Id, null, PartyRoomSource.WholeVenue);
+        Assert.IsTrue((await ReadAsync(options, hire.Id)).TakesWholeVenue);
+        await ExpectAsync(options, laser.Id, null, PartyRoomSource.NotChosen);
+
+        await Bookings(options).SetRoomAsync(SchedulingTestHelpers.AdminScope, hire.Id, One, ActingUser);
+
+        await ExpectAsync(options, hire.Id, One, PartyRoomSource.Person);
         await ExpectAsync(options, laser.Id, Two, PartyRoomSource.Automatic);
-        await ExpectAsync(options, later.Id, null, PartyRoomSource.NotChosen);
+    }
+
+    [TestMethod]
+    [DataRow(true, One, PartyRoomSource.Automatic)]
+    [DataRow(false, null, PartyRoomSource.NotChosen)]
+    public async Task AWholeVenueParty_ThatBecomesAnotherType_GivesItBack(bool stillOn, string? room, PartyRoomSource source)
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking hire = await SaveAsync(options, NewParty(location, "Shoot & Slide", 10));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            (await ctx.PartyLocationSettings.SingleAsync()).AutoRoomEnabled = stillOn;
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyBooking changed = await ReadAsync(options, hire.Id);
+        changed.PartyType = "Play";
+        await SaveAsync(options, changed);
+
+        await ExpectAsync(options, hire.Id, room, source);
     }
 
     [TestMethod]
@@ -291,19 +331,19 @@ public class PartyRoomAssignerTests
             return (await ctx.PartyBookings.AsNoTracking().SingleAsync(x => x.ExternalRef == reference)).Room;
         }
 
-        await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("slide", 11, "1 Hour Shoot & Slide Private hire"));
+        await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("second", 11, "Laser party"));
 
         Assert.AreEqual(Two, await RoomAsync("laser"));
-        Assert.AreEqual(One, await RoomAsync("slide"), "the laser room is taken, so the next free one");
+        Assert.AreEqual(One, await RoomAsync("second"), "the laser room is taken, so the next free one");
         Assert.IsNull(await RoomAsync("play"));
 
-        BookingImportRunView moved = await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("slide", 15, "1 Hour Shoot & Slide Private hire"));
+        BookingImportRunView moved = await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("second", 15, "Laser party"));
 
         Assert.AreEqual(1, moved.Updated, "rooms don't count as changes from Just Step");
-        Assert.AreEqual(Two, await RoomAsync("slide"));
+        Assert.AreEqual(Two, await RoomAsync("second"));
         Assert.AreEqual(One, await RoomAsync("play"));
 
-        BookingImportRunView same = await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("slide", 15, "1 Hour Shoot & Slide Private hire"));
+        BookingImportRunView same = await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("second", 15, "Laser party"));
 
         Assert.AreEqual(BookingImportRunStatus.NoChanges, same.Status);
     }

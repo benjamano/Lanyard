@@ -67,6 +67,11 @@ namespace Lanyard.Infrastructure.Models
 
         public bool IsPrivateHire => HireKind is not null;
 
+        // It has every room and none of its own: a Laser tag + Play hire always does, and so does a party that
+        // one of the location's room rules gives the whole venue. Choosing a room for it takes it out of the rest.
+        public bool TakesWholeVenue => string.IsNullOrWhiteSpace(Room)
+            && (RoomSource == PartyRoomSource.WholeVenue || HireKind == PrivateHireKind.LaserTagAndPlay);
+
         // "Ava's party" / "Private hire: Laser tag + Play".
         public string DisplayName => HireKind is PrivateHireKind kind
             ? $"Private hire: {kind.Label()}"
@@ -191,6 +196,43 @@ namespace Lanyard.Infrastructure.Models
         }
     }
 
+    // One of a location's rules for automatic rooms. The lowest SortOrder that matches a party is its rule,
+    // and also gets first pick of the rooms. Removed rules have IsActive false.
+    public class PartyRoomRule : ICompanyOwned
+    {
+        public const int WordsMaxLength = 200;
+
+        public Guid Id { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public required int LocationId { get; set; }
+        public Location? Location { get; set; }
+
+        public int SortOrder { get; set; }
+
+        // The rule matches a party whose type has one of these words (separated by commas), or any private
+        // hire when AnyPrivateHire is on. AllOthers is the last rule, for every party no other rule matches.
+        public string? Words { get; set; }
+        public bool AnyPrivateHire { get; set; }
+        public bool AllOthers { get; set; }
+
+        // What its parties get: the whole venue, or the first free one of these rooms. The ids are PartyRooms;
+        // one that has been removed is skipped.
+        public bool WholeVenue { get; set; }
+        public List<Guid> RoomIds { get; set; } = [];
+
+        // When they have the room: from this long after they arrive, for this long. Null is until they leave.
+        public int FromMinutes { get; set; }
+        public int? ForMinutes { get; set; }
+
+        public bool IsActive { get; set; } = true;
+
+        public DateTime UpdateDate { get; set; }
+        public string? UpdatedByUserId { get; set; }
+    }
+
     // Per-location party rules. One row per location, created on first save; no row = the defaults.
     public class PartyLocationSettings
     {
@@ -206,14 +248,12 @@ namespace Lanyard.Infrastructure.Models
         public int? EatTimeOffsetMinutes { get; set; }
         public int? LaserTagOffsetMinutes { get; set; }
 
-        // Automatic rooms (PartyRoomRules): parties whose type has one of these words go in the laser
-        // room, everyone else in the other rooms. AutoRoomSinceUtc is when it was switched on for new
-        // bookings only, so parties booked before then are left alone; null covers them all.
+        // Automatic rooms, from the location's PartyRoomRules. AutoRoomSinceUtc is when the rules were last
+        // saved for new bookings only, so parties booked before then stay as they are; null covers them all.
+        // AutoRoomClearMinutes is how long a room needs between two parties.
         public bool AutoRoomEnabled { get; set; }
-        public string? AutoRoomWords { get; set; }
-        public Guid? AutoRoomId { get; set; }
-        public PartyRoom? AutoRoom { get; set; }
         public DateTime? AutoRoomSinceUtc { get; set; }
+        public int AutoRoomClearMinutes { get; set; } = 30;
 
         // What the parent page and invitation say about the venue. A parent can change their answers
         // until 18:00 this many days before the party.

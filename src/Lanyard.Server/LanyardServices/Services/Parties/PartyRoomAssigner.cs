@@ -19,7 +19,9 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
 
     public async Task SaveAsync(ApplicationDbContext ctx, IReadOnlyCollection<PartyRoomDays> changed, CancellationToken cancellationToken = default)
     {
-        List<(PartyRoomDays Changed, PartyRoomRule Rule)> ruled = await LoadRulesAsync(ctx, changed, cancellationToken);
+        List<(PartyRoomDays Changed, PartyRoomSetup Setup)> ruled = await LoadSetupsAsync(ctx, changed, cancellationToken);
+
+        ForgetWholeVenue(ctx, ruled.Select(x => x.Changed.LocationId).ToHashSet());
 
         if (ruled.Count == 0)
         {
@@ -42,9 +44,9 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
                     }
                 }
 
-                foreach ((PartyRoomDays days, PartyRoomRule rule) in ruled)
+                foreach ((PartyRoomDays days, PartyRoomSetup setup) in ruled)
                 {
-                    await SetRoomsAsync(ctx, days, rule, cancellationToken);
+                    await SetRoomsAsync(ctx, days, setup, cancellationToken);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -75,38 +77,53 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         }
     }
 
-    private async Task<List<(PartyRoomDays Changed, PartyRoomRule Rule)>> LoadRulesAsync(ApplicationDbContext ctx, IReadOnlyCollection<PartyRoomDays> changed, CancellationToken cancellationToken)
+    private async Task<List<(PartyRoomDays Changed, PartyRoomSetup Setup)>> LoadSetupsAsync(ApplicationDbContext ctx, IReadOnlyCollection<PartyRoomDays> changed, CancellationToken cancellationToken)
     {
-        List<(PartyRoomDays Changed, PartyRoomRule Rule)> ruled = [];
+        List<(PartyRoomDays Changed, PartyRoomSetup Setup)> ruled = [];
 
         try
         {
             foreach (PartyRoomDays days in changed.Where(x => x.Days.Count > 0))
             {
-                if (await LoadRuleAsync(ctx, days.LocationId, cancellationToken) is PartyRoomRule rule)
+                if (await LoadSetupAsync(ctx, days.LocationId, cancellationToken) is PartyRoomSetup setup)
                 {
-                    ruled.Add((days, rule));
+                    ruled.Add((days, setup));
                 }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Couldn't load the automatic party rooms setting");
+            _logger.LogError(ex, "Couldn't load the automatic party rooms rules");
         }
 
         return ruled;
     }
 
-    private async Task SetRoomsAsync(ApplicationDbContext ctx, PartyRoomDays changed, PartyRoomRule rule, CancellationToken cancellationToken)
+    // With automatic rooms off, no rule looks at a party again when it becomes another type, so one that a rule
+    // gave the whole venue would keep it.
+    private static void ForgetWholeVenue(ApplicationDbContext ctx, HashSet<int> ruledLocations)
+    {
+        foreach (EntityEntry<PartyBooking> entry in ctx.ChangeTracker.Entries<PartyBooking>().ToList())
+        {
+            if (entry.Entity.RoomSource == PartyRoomSource.WholeVenue && !ruledLocations.Contains(entry.Entity.LocationId)
+                && entry.State == EntityState.Modified && HasNewType(entry))
+            {
+                entry.Entity.RoomSource = PartyRoomSource.NotChosen;
+            }
+        }
+    }
+
+    private async Task SetRoomsAsync(ApplicationDbContext ctx, PartyRoomDays changed, PartyRoomSetup setup, CancellationToken cancellationToken)
     {
         List<PartyBooking> bookings = await LoadBookingsAsync(ctx, changed.LocationId, changed.Days, cancellationToken);
         HashSet<Guid> moved = [.. bookings.Where(x => HasMoved(ctx.Entry(x))).Select(x => x.Id)];
-        Dictionary<Guid, string?> plan = PartyRoomRules.Plan(rule, bookings, changed.Days.ToHashSet(), moved, _timeProvider.GetUtcNow().UtcDateTime);
+        HashSet<Guid> retyped = [.. bookings.Where(x => HasNewType(ctx.Entry(x))).Select(x => x.Id)];
+        Dictionary<Guid, PartyPlace> plan = PartyRoomRules.Plan(setup, bookings, changed.Days.ToHashSet(), moved, retyped, _timeProvider.GetUtcNow().UtcDateTime);
         int count = 0;
 
         foreach (PartyBooking booking in bookings)
         {
-            if (!plan.TryGetValue(booking.Id, out string? room) || IsSame(PartyRooms.Normalise(booking.Room), room))
+            if (!plan.TryGetValue(booking.Id, out PartyPlace? place) || IsSame(booking, place))
             {
                 continue;
             }
@@ -114,8 +131,8 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
             // UpdateDate stays as it is: it says when someone last changed the booking, and a form
             // that's open on it would otherwise look out of date. A party that loses its room is still
             // marked automatic, so it gets the next one that's free.
-            booking.Room = room;
-            booking.RoomSource = PartyRoomSource.Automatic;
+            booking.Room = place.Room;
+            booking.RoomSource = place.WholeVenue ? PartyRoomSource.WholeVenue : PartyRoomSource.Automatic;
             count++;
         }
 
@@ -125,11 +142,16 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         }
     }
 
-    private static bool IsSame(string? now, string? planned) =>
-        now is null || planned is null ? now == planned : PartyRooms.Matches(now, planned);
+    private static bool IsSame(PartyBooking booking, PartyPlace place)
+    {
+        string? room = PartyRooms.Normalise(booking.Room);
 
-    // Null while it's switched off, has nothing to go by, or its room has been removed.
-    private static async Task<PartyRoomRule?> LoadRuleAsync(ApplicationDbContext ctx, int locationId, CancellationToken cancellationToken)
+        return place.WholeVenue == (booking.RoomSource == PartyRoomSource.WholeVenue)
+            && (room is null || place.Room is null ? room == place.Room : PartyRooms.Matches(room, place.Room));
+    }
+
+    // Null while it's switched off or has no rules.
+    private static async Task<PartyRoomSetup?> LoadSetupAsync(ApplicationDbContext ctx, int locationId, CancellationToken cancellationToken)
     {
         PartyLocationSettings? settings = await ctx.PartyLocationSettings
             .AsNoTracking()
@@ -144,16 +166,19 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
 
         List<PartyRoom> rooms = await ctx.PartyRooms
             .AsNoTracking()
-            .TagWith("Active party rooms at a location in order, to set rooms automatically")
+            .TagWith("Active party rooms at a location, to set rooms automatically")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.IsActive)
-            .OrderBy(x => x.SortOrder)
-            .ThenBy(x => x.Name)
             .ToListAsync(cancellationToken);
 
-        return rooms.FirstOrDefault(x => x.Id == settings.AutoRoomId) is PartyRoom laserRoom
-            ? new PartyRoomRule(PartyRoomRules.ParseWords(settings.AutoRoomWords), laserRoom.Name, [.. rooms.Select(x => x.Name)], settings.AutoRoomSinceUtc)
-            : null;
+        List<PartyRoomRule> rules = await ctx.PartyRoomRules
+            .AsNoTracking()
+            .TagWith("A location's party room rules, to set rooms automatically")
+            .TagWithCallSite()
+            .Where(x => x.LocationId == locationId && x.IsActive)
+            .ToListAsync(cancellationToken);
+
+        return rules.Count == 0 ? null : PartyRoomRules.Setup(settings, rules, rooms);
     }
 
     // A day either side too, for a party that runs past midnight.
@@ -223,4 +248,8 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         || entry.Property(x => x.EndUtc).IsModified
         || entry.Property(x => x.LocationId).IsModified
         || entry.Property(x => x.Status).IsModified;
+
+    // Its own details now say it's another kind of party, so another rule may be the one for it.
+    private static bool HasNewType(EntityEntry<PartyBooking> entry) =>
+        entry.Property(x => x.PartyType).IsModified || entry.Property(x => x.HireKind).IsModified;
 }

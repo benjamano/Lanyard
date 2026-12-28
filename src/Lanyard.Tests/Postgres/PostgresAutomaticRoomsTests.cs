@@ -51,6 +51,7 @@ public class PostgresAutomaticRoomsTests
         PartyBooking blank = Party(location, "Play", " ");
         PartyBooking none = Party(location, "Play");
         ctx.PartyBookings.AddRange(inRoom, blank, none);
+        ctx.PartyLocationSettings.Add(new PartyLocationSettings { LocationId = location.Id, UpdateDate = DateTime.UtcNow });
         await ctx.SaveChangesAsync();
 
         List<string> all = [.. ctx.Database.GetMigrations()];
@@ -63,6 +64,10 @@ public class PostgresAutomaticRoomsTests
         Assert.AreEqual(PartyRoomSource.Person, sources[inRoom.Id]);
         Assert.AreEqual(PartyRoomSource.NotChosen, sources[blank.Id]);
         Assert.AreEqual(PartyRoomSource.NotChosen, sources[none.Id]);
+
+        PartyLocationSettings settings = await ctx.PartyLocationSettings.AsNoTracking().SingleAsync();
+        Assert.IsFalse(settings.AutoRoomEnabled);
+        Assert.AreEqual(30, settings.AutoRoomClearMinutes);
     }
 
     private static PartyRoomAssigner Assigner() => new(TimeProvider.System, NullLogger<PartyRoomAssigner>.Instance);
@@ -71,8 +76,10 @@ public class PostgresAutomaticRoomsTests
     {
         Location location = await SeedAsync(ctx);
         PartyRoom two = new() { Id = Guid.NewGuid(), LocationId = location.Id, Name = "Party Room 2", SortOrder = 1, CreateDate = DateTime.UtcNow };
-        ctx.PartyRooms.AddRange(new PartyRoom { Id = Guid.NewGuid(), LocationId = location.Id, Name = "Party Room 1", CreateDate = DateTime.UtcNow }, two);
-        ctx.PartyLocationSettings.Add(new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = location.Id, AutoRoomEnabled = true, AutoRoomWords = "laser", AutoRoomId = two.Id, UpdateDate = DateTime.UtcNow });
+        PartyRoom one = new() { Id = Guid.NewGuid(), LocationId = location.Id, Name = "Party Room 1", CreateDate = DateTime.UtcNow };
+        ctx.PartyRooms.AddRange(one, two);
+        ctx.PartyLocationSettings.Add(new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = location.Id, AutoRoomEnabled = true, UpdateDate = DateTime.UtcNow });
+        ctx.PartyRoomRules.Add(new PartyRoomRule { CompanyId = location.CompanyId, LocationId = location.Id, Words = "laser", RoomIds = [two.Id, one.Id], UpdateDate = DateTime.UtcNow });
         await ctx.SaveChangesAsync();
 
         return location;

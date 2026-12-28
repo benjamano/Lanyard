@@ -467,7 +467,7 @@ public class PartyBookingService(
     // chose it there, or a room set automatically since would be lost.
     private static void SetRoom(PartyBooking from, PartyBooking to, bool movedLocation)
     {
-        PartyRoomSource source = to.RoomSource == PartyRoomSource.Automatic ? PartyRoomSource.Automatic : PartyRoomSource.NotChosen;
+        PartyRoomSource source = to.RoomSource is PartyRoomSource.Automatic or PartyRoomSource.WholeVenue ? PartyRoomSource.Automatic : PartyRoomSource.NotChosen;
 
         if (from.RoomSource == PartyRoomSource.Person || (from.RoomSource == PartyRoomSource.NotChosen && from.Room is not null))
         {
