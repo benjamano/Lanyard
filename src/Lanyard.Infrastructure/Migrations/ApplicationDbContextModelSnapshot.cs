@@ -3779,6 +3779,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<TimeOnly>("OpensAt")
                         .HasColumnType("time without time zone");
 
+                    b.Property<int>("Week")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("LocationId", "DayOfWeek");

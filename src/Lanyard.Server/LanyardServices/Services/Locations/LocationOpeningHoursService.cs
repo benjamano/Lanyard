@@ -1,6 +1,7 @@
 using Lanyard.Application.Services.Tenancy;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -31,7 +32,7 @@ public class LocationOpeningHoursService(
     // Monday first, the way the week reads on the rota.
     public static int MondayFirstIndex(DayOfWeek day) => ((int)day + 6) % 7;
 
-    public async Task<Result<List<OpeningHoursWindow>>> GetOpeningHoursAsync(int locationId)
+    public async Task<Result<List<OpeningHoursWindow>>> GetOpeningHoursAsync(int locationId, OpeningHoursWeek week = OpeningHoursWeek.Usual)
     {
         try
         {
@@ -48,9 +49,9 @@ public class LocationOpeningHoursService(
             // signed-in company, which would hide another company's rows from a platform admin.
             List<OpeningHoursWindow> windows = (await ctx.LocationOpeningHours
                     .IgnoreQueryFilters()
-                    .Where(h => h.LocationId == locationId && h.IsActive)
+                    .Where(h => h.LocationId == locationId && h.IsActive && h.Week == week)
                     .AsNoTracking()
-                    .TagWith("Active opening hours of one location, for the opening hours editor")
+                    .TagWith("One week of active opening hours of a location, for the opening hours editor")
                     .TagWithCallSite()
                     .ToListAsync())
                 .OrderBy(h => MondayFirstIndex(h.DayOfWeek))
@@ -66,11 +67,11 @@ public class LocationOpeningHoursService(
         }
     }
 
-    public async Task<Result<bool>> SaveOpeningHoursAsync(int locationId, IReadOnlyList<OpeningHoursWindow> windows)
+    public async Task<Result<bool>> SaveOpeningHoursAsync(int locationId, IReadOnlyList<OpeningHoursWindow>? usualWeek, IReadOnlyList<OpeningHoursWindow>? holidayWeek = null)
     {
         try
         {
-            string? validationError = Validate(windows);
+            string? validationError = Validate(usualWeek ?? []) ?? Validate(holidayWeek ?? []);
 
             if (validationError != null)
             {
@@ -93,38 +94,15 @@ public class LocationOpeningHoursService(
                 .TagWithCallSite()
                 .ToListAsync();
 
-            List<OpeningHoursWindow> toAdd = [.. windows.Distinct()];
-
-            foreach (LocationOpeningHours row in existing)
-            {
-                OpeningHoursWindow current = new(row.DayOfWeek, row.OpensAt, row.ClosesAt);
-
-                // An unchanged window keeps its row; anything else is soft-deleted.
-                if (!toAdd.Remove(current))
-                {
-                    row.IsActive = false;
-                }
-            }
-
-            foreach (OpeningHoursWindow window in toAdd)
-            {
-                ctx.LocationOpeningHours.Add(new LocationOpeningHours
-                {
-                    LocationId = locationId,
-                    DayOfWeek = window.DayOfWeek,
-                    OpensAt = window.OpensAt,
-                    ClosesAt = window.ClosesAt,
-                    IsActive = true,
-                    CreateDate = DateTime.UtcNow
-                });
-            }
+            Replace(ctx, locationId, OpeningHoursWeek.Usual, existing, usualWeek);
+            Replace(ctx, locationId, OpeningHoursWeek.Holiday, existing, holidayWeek);
 
             await ctx.SaveChangesAsync();
 
             _engineService.InvalidateRuleCache();
 
-            _logger.LogInformation("Saved opening hours for location {LocationId}: {WindowCount} window(s) on {DayCount} day(s)",
-                locationId, windows.Count, windows.Select(w => w.DayOfWeek).Distinct().Count());
+            _logger.LogInformation("Saved opening hours for location {LocationId}: {UsualCount} usual and {HolidayCount} holiday window(s), blank when unchanged",
+                locationId, usualWeek?.Count, holidayWeek?.Count);
 
             return Result<bool>.Ok(true);
         }
@@ -133,6 +111,53 @@ public class LocationOpeningHoursService(
             _logger.LogError(ex, "Failed to save opening hours for location {LocationId}", locationId);
             return Result<bool>.Fail($"Failed to save opening hours: {ex.Message}");
         }
+    }
+
+    public async Task<Result<OpeningCalendar>> GetCalendarAsync(int locationId, DateOnly from, DateOnly to)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            return await CheckAccessAsync(ctx, locationId) is string accessError
+                ? Result<OpeningCalendar>.Fail(accessError)
+                : Result<OpeningCalendar>.Ok((await ctx.OpeningCalendarsAsync([locationId], from, to, ignoreTenant: true)).For(locationId));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load when location {LocationId} is open", locationId);
+            return Result<OpeningCalendar>.Fail($"Failed to load opening hours: {ex.Message}");
+        }
+    }
+
+    private static void Replace(ApplicationDbContext ctx, int locationId, OpeningHoursWeek week, List<LocationOpeningHours> existing, IReadOnlyList<OpeningHoursWindow>? windows)
+    {
+        if (windows is null)
+        {
+            return;
+        }
+
+        List<OpeningHoursWindow> toAdd = [.. windows.Distinct()];
+
+        foreach (LocationOpeningHours row in existing.Where(x => x.Week == week))
+        {
+            // An unchanged window keeps its row; anything else is soft-deleted.
+            if (!toAdd.Remove(new OpeningHoursWindow(row.DayOfWeek, row.OpensAt, row.ClosesAt)))
+            {
+                row.IsActive = false;
+            }
+        }
+
+        ctx.LocationOpeningHours.AddRange(toAdd.Select(x => new LocationOpeningHours
+        {
+            LocationId = locationId,
+            Week = week,
+            DayOfWeek = x.DayOfWeek,
+            OpensAt = x.OpensAt,
+            ClosesAt = x.ClosesAt,
+            IsActive = true,
+            CreateDate = DateTime.UtcNow
+        }));
     }
 
     /// <summary>Public so the editor dialog can show the same message the save would return.</summary>

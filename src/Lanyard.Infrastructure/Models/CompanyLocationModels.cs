@@ -1,3 +1,5 @@
+using Lanyard.Infrastructure.Enum;
+
 namespace Lanyard.Infrastructure.Models
 {
     public class Company
@@ -70,6 +72,7 @@ namespace Lanyard.Infrastructure.Models
     /// reconcile when that branch is revived: windows here may run past midnight (ClosesAt at or
     /// before OpensAt), and removed windows are soft-deleted (IsActive) rather than deleted.
     /// Times are venue-local (RotaTime.VenueZone). No rows for a day means closed that day.
+    /// Read them through OpeningCalendar, which picks the usual or the holiday week for a date.
     /// </remarks>
     public class LocationOpeningHours
     {
@@ -77,6 +80,8 @@ namespace Lanyard.Infrastructure.Models
 
         public required int LocationId { get; set; }
         public Location? Location { get; set; }
+
+        public OpeningHoursWeek Week { get; set; }
 
         public DayOfWeek DayOfWeek { get; set; }
 
