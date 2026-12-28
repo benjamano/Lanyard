@@ -40,6 +40,16 @@ public static class PrivateHireKindExtensions
     public static IReadOnlyList<PrivateHireKind> All { get; } = [PrivateHireKind.PlayOnly, PrivateHireKind.LaserTagAndPlay, PrivateHireKind.LaserTagOnly];
 }
 
+// The food ordered on an imported booking. None means the import looked and found none. Both means some of
+// each, so staff choose the food sheet.
+public enum ImportedPartyFood
+{
+    None = 0,
+    Hot = 1,
+    Cold = 2,
+    Both = 3
+}
+
 // Which food sheet the party gets: the hot meal tally sheet or the cold sandwich sheet.
 public enum PartyMenuType
 {

@@ -1,143 +1,264 @@
 using Lanyard.App.Components.Clients;
-using Lanyard.Application.Services;
-using Lanyard.Application.Services.VideoStreaming;
-using Lanyard.Infrastructure.DTO;
-using Lanyard.Infrastructure.Models;
+using Lanyard.App.Components.Kiosk.Templates;
+using Lanyard.Infrastructure.DTO.VideoDevices;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.RenderTree;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Moq;
 
 namespace Lanyard.Tests.Integration;
 
+// Changing camera while the last one is still starting, or still being tidied up. Either can take a
+// minute when a page at the other end has gone, and whichever camera was picked last must win.
 [TestClass]
 public class LiveCameraViewTests
 {
-    // Tidying up after a camera that didn't respond can take a minute, if its page has gone. Somebody
-    // picking another camera meanwhile must keep that one's picture.
-    [TestMethod]
-    [Timeout(60_000)]
-    public async Task CameraThatNeverResponded_LeavesTheNextOnesPictureAlone()
+    private const int TestTimeout = 60_000;
+    private static readonly Guid Kiosk = Guid.NewGuid();
+    private static CustomWebApplicationFactory _factory = null!;
+
+    [ClassInitialize]
+    public static void StartHost(TestContext _)
     {
-        Guid clientId = Guid.NewGuid();
-        Guid firstSession = Guid.NewGuid();
-        Guid secondSession = Guid.NewGuid();
-        TaskCompletionSource tidyingUp = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource tidied = new();
-        TaskCompletionSource secondAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _factory = new CustomWebApplicationFactory();
+        _factory.CreateClient();
+    }
 
-        Mock<IClientService> clients = new();
-        clients.Setup(x => x.GetClientFromIdAsync(clientId)).ReturnsAsync(Result<Client?>.Ok(new Client { Id = clientId, Name = "Kiosk" }));
+    [ClassCleanup]
+    public static void StopHost() => _factory.Dispose();
 
-        Mock<IVideoStreamSignalingService> signaling = new();
-        signaling.Setup(x => x.CreateStaffSessionAsync(clientId, "First", It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IVideoViewerHandle>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<Guid>.Ok(firstSession));
-        signaling.Setup(x => x.CreateStaffSessionAsync(clientId, "Second", It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IVideoViewerHandle>(), It.IsAny<CancellationToken>()))
-            .Callback(() => secondAsked.TrySetResult())
-            .ReturnsAsync(Result<Guid>.Ok(secondSession));
-        signaling.Setup(x => x.EndSessionAsync(firstSession))
-            .Callback(() => tidyingUp.TrySetResult())
-            .Returns(tidied.Task);
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_CameraThatNeverResponded_LeavesTheNextOnesPictureAlone()
+    {
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        TaskCompletionSource tidied = stage.HoldEnd(first);
+        await stage.AnswerAsync(first);
+        await stage.EndWaitAsync(0);
 
-        HeldTime time = new();
-        using CustomWebApplicationFactory factory = new();
-        factory.CreateClient();
-        using IServiceScope scope = factory.Services.CreateScope();
-        Services services = new(scope.ServiceProvider, new Dictionary<Type, object>
-        {
-            [typeof(IClientService)] = clients.Object,
-            [typeof(IVideoStreamSignalingService)] = signaling.Object,
-            [typeof(IJSRuntime)] = new Browser(),
-            [typeof(TimeProvider)] = time
-        });
-        await using PageRenderer renderer = new(services, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
-
-        LiveCameraView view = await renderer.ShowAsync<LiveCameraView>(Camera(clientId, "First"));
-        time.EndFirstWait();
-        await tidyingUp.Task;
-
-        await renderer.Dispatcher.InvokeAsync(() => view.SetParametersAsync(Camera(clientId, "Second")));
-        await secondAsked.Task;
-        await view.ReceiveOfferAsync(secondSession, "offer");
-        Assert.IsTrue(renderer.ShowsPicture(), "The second camera's picture never started.");
+        await stage.ShowAsync(ViewOf("Second"));
+        await stage.GoLiveAsync(await stage.AskedAsync("Second"));
+        Assert.IsTrue(stage.ShowsPicture(), "The second camera's picture never started.");
 
         tidied.SetResult();
-        await Task.Delay(500);
+        await stage.SettleAsync();
 
-        Assert.IsTrue(renderer.ShowsPicture(), "The first camera's \"didn't respond\" replaced the second one's picture.");
+        Assert.IsTrue(stage.ShowsPicture(), "The first camera's \"didn't respond\" replaced the second one's picture.");
     }
 
-    private static ParameterView Camera(Guid clientId, string name) => ParameterView.FromDictionary(new Dictionary<string, object?>
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_CameraThatNeverResponded_SaysSoBeforeTidyingUp()
     {
-        [nameof(LiveCameraView.SourceClientId)] = clientId,
-        [nameof(LiveCameraView.DeviceName)] = name
-    });
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        stage.HoldEnd(first);
+        await stage.AnswerAsync(first);
 
-    // The app's own services, with some swapped.
-    private sealed class Services(IServiceProvider app, Dictionary<Type, object> swapped) : IServiceProvider
-    {
-        public object? GetService(Type type) => swapped.GetValueOrDefault(type) ?? app.GetService(type);
+        await stage.EndWaitAsync(0);
+
+        Assert.IsFalse(stage.ShowsStarting(), "Still \"Starting camera…\" after giving up on it.");
     }
 
-    // The view waits 30 seconds for each camera. Here a wait only ends when the test says so.
-    private sealed class HeldTime : TimeProvider
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_ChangedTwiceWhileTheFirstIsTidiedUp_KeepsTheLastOnesPicture()
     {
-        private readonly List<Action> _waits = [];
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        TaskCompletionSource tidied = stage.HoldEnd(first);
+        await stage.GoLiveAsync(first);
 
-        public void EndFirstWait() => _waits[0]();
+        await stage.ShowAsync(ViewOf("Second"));
+        await stage.ShowAsync(ViewOf("Third"));
+        await stage.GoLiveAsync(await stage.AskedAsync("Third"));
 
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            _waits.Add(() => callback(state));
-            return base.CreateTimer(_ => { }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        }
+        tidied.SetResult();
+        await stage.SettleAsync();
+
+        Assert.IsTrue(stage.ShowsPicture(), "The second camera's start took the third one's picture away.");
+        Assert.AreEqual(2, stage.Asks.Count, "Only the first and third cameras should have been asked for.");
     }
 
-    private sealed class Browser : IJSRuntime, IJSObjectReference
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_ReplacedStartThatFailsLate_LeavesTheNextOnesPictureAlone()
     {
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
-        {
-            object? answer = typeof(TValue) == typeof(IJSObjectReference) ? this : typeof(TValue) == typeof(string) ? "answer" : null;
-            return ValueTask.FromResult(answer is null ? default! : (TValue)answer);
-        }
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        TaskCompletionSource loading = stage.Browser.HoldNext("import");
+        await stage.ShowAsync(ViewOf("First"));
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            InvokeAsync<TValue>(identifier, args);
+        await stage.ShowAsync(ViewOf("Second"));
+        await stage.GoLiveAsync(await stage.AskedAsync("Second"));
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        loading.SetException(new TaskCanceledException());
+        await stage.SettleAsync();
+
+        Assert.IsTrue(stage.ShowsPicture(), "The first start's failure replaced the second camera's picture.");
     }
 
-    // Unlike HtmlRenderer, this runs OnAfterRender, which is where the view starts its camera.
-    private sealed class PageRenderer(IServiceProvider services, ILoggerFactory loggers) : Renderer(services, loggers)
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_LateOfferFromAReplacedStart_IsNotTakenForTheNewCamera()
     {
-        private int _root;
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await stage.ShowAsync(ViewOf("Second"));
+        await stage.AskedAsync("Second");
 
-        public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+        await stage.AnswerAsync(first);
 
-        public Task<TComponent> ShowAsync<TComponent>(ParameterView parameters) where TComponent : IComponent => Dispatcher.InvokeAsync(() =>
-        {
-            IComponent component = InstantiateComponent(typeof(TComponent));
-            _root = AssignRootComponentId(component);
-            _ = RenderRootComponentAsync(_root, parameters);
-            return (TComponent)component;
-        });
+        Assert.IsTrue(stage.ShowsStarting(), "The first camera's offer counted as the second one starting.");
 
-        public bool ShowsPicture() => Dispatcher.InvokeAsync(() =>
-        {
-            ArrayRange<RenderTreeFrame> frames = GetCurrentRenderTreeFrames(_root);
-            string video = frames.Array.Take(frames.Count)
-                .Where(x => x.FrameType == RenderTreeFrameType.Attribute && x.AttributeName == "class")
-                .Select(x => x.AttributeValue as string ?? string.Empty)
-                .Single(x => x.StartsWith("live-camera-video"));
-
-            return !video.Contains("live-camera-hidden");
-        }).GetAwaiter().GetResult();
-
-        protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Task.CompletedTask;
-
-        protected override void HandleException(Exception exception) => throw new InvalidOperationException("The page failed.", exception);
+        // The second one never responds, and that has to show.
+        await stage.EndWaitAsync(1);
+        Assert.IsFalse(stage.ShowsStarting());
+        Assert.IsFalse(stage.ShowsPicture(), "A black box, with nothing to say the camera didn't respond.");
     }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_ReplacedWhileLoading_AsksForTheNewCameraOnce()
+    {
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        TaskCompletionSource loading = stage.Browser.HoldNext("import");
+        await stage.ShowAsync(ViewOf("First"));
+        await stage.ShowAsync(ViewOf("Second"));
+        await stage.AskedAsync("Second");
+
+        loading.SetResult();
+        await stage.SettleAsync();
+
+        Assert.AreEqual(1, stage.Asks.Count);
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_ReplacedWhileLoading_AsksForTheNewCameraOnce()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        TaskCompletionSource loading = stage.Browser.HoldNext("videoViewer.getTargetDimensions");
+        await stage.ShowAsync(FullScreen("First"));
+        await stage.ShowAsync(FullScreen("Second"));
+        await stage.AskedAsync("Second");
+
+        loading.SetResult();
+        await stage.SettleAsync();
+
+        Assert.AreEqual(1, stage.Asks.Count);
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_TakenAwayWhileStarting_ClosesItsConnection()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+
+        await stage.RemoveAsync();
+
+        CollectionAssert.Contains(stage.Browser.Calls, $"videoViewer.stop {first.SessionId}");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_FailsWhileStarting_ClosesItsConnection()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+
+        await first.Viewer.SessionEndedAsync(first.SessionId, "The camera stopped.");
+
+        CollectionAssert.Contains(stage.Browser.Calls, $"videoViewer.stop {first.SessionId}");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_ReplacedStart_ClosesItsConnection()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+
+        await stage.ShowAsync(FullScreen("Second"));
+        await stage.GoLiveAsync(await stage.AskedAsync("Second"));
+        await stage.AnswerAsync(first);
+
+        CollectionAssert.Contains(stage.Browser.Calls, $"videoViewer.stop {first.SessionId}");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_LateOfferFromAReplacedStart_IsRefused()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await stage.ShowAsync(FullScreen("Second"));
+        await stage.GoLiveAsync(await stage.AskedAsync("Second"));
+
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+
+        CollectionAssert.DoesNotContain(stage.Browser.Calls, $"videoViewer.receiveOffer {first.SessionId}", "The first camera took over the second one's screen.");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_ChangedTwiceWhileTheFirstIsTidiedUp_StartsTheLastOneOnce()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        TaskCompletionSource tidied = stage.HoldEnd(first);
+        await stage.GoLiveAsync(first);
+
+        await stage.ShowAsync(FullScreen("Second"));
+        await stage.ShowAsync(FullScreen("Third"));
+        await stage.GoLiveAsync(await stage.AskedAsync("Third"));
+
+        tidied.SetResult();
+        await stage.SettleAsync();
+
+        Assert.AreEqual(1, stage.Asks.Count(x => x.Camera == "Third"), "The third camera was started twice.");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_ReplacedStartThatFailsLate_ShowsNoErrorOverTheNextOne()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        TaskCompletionSource loading = stage.Browser.HoldNext("import");
+        await stage.ShowAsync(FullScreen("First"));
+
+        await stage.ShowAsync(FullScreen("Second"));
+        await stage.GoLiveAsync(await stage.AskedAsync("Second"));
+
+        loading.SetException(new TaskCanceledException());
+        await stage.SettleAsync();
+
+        Assert.IsFalse(stage.ShowsMessage(), "The first start's error is showing over the second camera.");
+    }
+
+    private static Dictionary<string, object?> ViewOf(string camera) => new()
+    {
+        [nameof(LiveCameraView.SourceClientId)] = Kiosk,
+        [nameof(LiveCameraView.DeviceName)] = camera
+    };
+
+    private static Dictionary<string, object?> FullScreen(string camera) => new()
+    {
+        [nameof(KioskLiveCaptureTemplate.ElementKey)] = "layer",
+        [nameof(KioskLiveCaptureTemplate.ClientId)] = Kiosk,
+        [nameof(KioskLiveCaptureTemplate.ViewerToken)] = "token",
+        [nameof(KioskLiveCaptureTemplate.VideoDevice)] = VideoDeviceParameterValue.Format(Kiosk, camera)
+    };
 }

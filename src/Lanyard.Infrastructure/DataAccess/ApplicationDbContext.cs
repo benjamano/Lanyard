@@ -182,6 +182,9 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<PartyDocumentTemplate> PartyDocumentTemplates { get; set; }
         public DbSet<BookingImportSettings> BookingImportSettings { get; set; }
         public DbSet<BookingImportRun> BookingImportRuns { get; set; }
+        public DbSet<BookingImportPartyType> BookingImportPartyTypes { get; set; }
+        public DbSet<PartyBookingRequest> PartyBookingRequests { get; set; }
+        public DbSet<BookedSession> BookedSessions { get; set; }
         public DbSet<ChatConversation> ChatConversations { get; set; }
         public DbSet<ChatMember> ChatMembers { get; set; }
         public DbSet<ChatMessage> ChatMessages { get; set; }
@@ -1168,6 +1171,40 @@ namespace Lanyard.Infrastructure.DataAccess
                 .WithMany()
                 .HasForeignKey(x => x.LocationId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<BookingImportPartyType>()
+                .HasIndex(x => new { x.LocationId, x.PartyType })
+                .IsUnique();
+
+            modelBuilder.Entity<BookingImportPartyType>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // One row per session, so importing again changes it. Also serves reading a location's days.
+            modelBuilder.Entity<BookedSession>()
+                .HasIndex(x => new { x.LocationId, x.StartUtc, x.EndUtc, x.Name, x.ExternalSource })
+                .IsUnique();
+
+            modelBuilder.Entity<BookedSession>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PartyBookingRequest>()
+                .HasKey(x => x.PartyBookingId);
+
+            modelBuilder.Entity<PartyBookingRequest>()
+                .Property(x => x.Text)
+                .HasMaxLength(PartyBookingRequest.MaxLength);
+
+            modelBuilder.Entity<PartyBookingRequest>()
+                .HasOne(x => x.PartyBooking)
+                .WithOne()
+                .HasForeignKey<PartyBookingRequest>(x => x.PartyBookingId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<BookingImportRun>()
                 .HasIndex(x => new { x.LocationId, x.StartedAtUtc });

@@ -196,7 +196,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             // Except that a changed restart moves a test that follows it. The next one, not one that
             // would have been due earlier today.
-            if (updatedClient.NightlyTestEnabled && await RestartChangedAsync(ctx, updatedClient))
+            if (await NightlyTestMovesAsync(ctx, updatedClient))
             {
                 updatedClient.NightlyTestHandledUtc = DateTime.UtcNow;
                 entry.Property(x => x.NightlyTestHandledUtc).IsModified = true;
@@ -232,12 +232,12 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
         }
     }
 
-    private static async Task<bool> RestartChangedAsync(ApplicationDbContext ctx, Client client) =>
+    private static async Task<bool> NightlyTestMovesAsync(ApplicationDbContext ctx, Client client) =>
         await ctx.Clients
             .AsNoTracking()
-            .TagWith("Whether a kiosk's scheduled restart is being changed, which moves its nightly self-test")
+            .TagWith("Whether a kiosk's scheduled restart is being changed and its nightly self-test follows it")
             .TagWithCallSite()
-            .AnyAsync(x => x.Id == client.Id && (x.AutoRestartEnabled != client.AutoRestartEnabled || x.AutoRestartIntervalUnit != client.AutoRestartIntervalUnit
+            .AnyAsync(x => x.Id == client.Id && x.NightlyTestEnabled && x.NightlyTestAfterRestart && (x.AutoRestartEnabled != client.AutoRestartEnabled || x.AutoRestartIntervalUnit != client.AutoRestartIntervalUnit
                 || x.AutoRestartIntervalCount != client.AutoRestartIntervalCount || x.AutoRestartTimeOfDay != client.AutoRestartTimeOfDay));
 
     public async Task<Result<bool>> RecordDisconnectAsync(Guid clientId, string connectionId, DateTime disconnectedAtUtc)

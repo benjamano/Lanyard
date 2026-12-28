@@ -128,7 +128,7 @@
         </LySection>
 
         <LySection Id="@SelfTest" Label="Self-test" Icon="@(new Icons.Regular.Size16.TaskListSquareLtr())" Deferred="true">
-            <KioskSelfTestSection ClientId="@ClientId" Kiosk="@_kiosk" View="@_view" Values="@_values" ValuesChanged="@(v => Set(v))" ErrorFor="@ErrorFor" IsConnected="@IsConnected" />
+            <KioskSelfTestSection @ref="_selfTests" ClientId="@ClientId" Kiosk="@_kiosk" View="@_view" Values="@_values" ValuesChanged="@(v => Set(v))" ErrorFor="@ErrorFor" IsConnected="@IsConnected" />
         </LySection>
 
         <LySection Id="@Screens" Label="Screens" Icon="@(new Icons.Regular.Size16.Desktop())" Deferred="true">
@@ -338,6 +338,7 @@
     private string? _section = General;
     private bool _saving;
     private bool _showProblem;
+    private KioskSelfTestSection? _selfTests;
     private int _saves;
 
     // From a save that found something wrong until one that doesn't, so fixing one gun shows straight away.
@@ -658,6 +659,7 @@
                     _section = sections.First();
                 }
 
+                _selfTests?.ShowSettings();
                 _showProblem = true;
 
                 return;

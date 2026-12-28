@@ -188,3 +188,17 @@
     align-items: flex-start;
     gap: 8px;
 }
+
+.party-request-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Typed by a customer: plain text, with their line breaks. */
+.party-request {
+    margin: 0;
+    max-width: 65ch;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

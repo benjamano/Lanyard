@@ -115,6 +115,7 @@
 
 @code {
     private const int Shown = 50;
+    private const int EventCoalesceMs = 500;
 
     [Parameter, EditorRequired] public Guid ClientId { get; set; }
 
@@ -133,6 +134,8 @@
     private Guid? _loadedFor;
     private bool _updating;
     private bool _justOpened;
+    private int _loads;
+    private RenderCoalescer? _eventRefresh;
 
     private bool IsOld => !SelfTestPicks.IsSupportedBy(View.ReportedVersion);
 
@@ -151,6 +154,7 @@
     {
         if (firstRender)
         {
+            _eventRefresh = new RenderCoalescer(RefreshAsync, EventCoalesceMs);
             _fleetEvents.OnChanged += OnFleetChanged;
         }
     }
@@ -160,15 +164,34 @@
     {
         if (companyId == _tenantContext.CompanyId)
         {
-            _ = InvokeAsync(async () =>
+            _eventRefresh?.Request();
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            await InvokeAsync(async () =>
             {
                 await LoadAsync();
                 StateHasChanged();
             });
         }
+        catch (ObjectDisposedException)
+        {
+            // The page was closed in the meantime.
+        }
     }
 
-    public void Dispose() => _fleetEvents.OnChanged -= OnFleetChanged;
+    /// <summary>Goes back from an open result, for when a setting under it needs fixing.</summary>
+    public void ShowSettings() => _open = null;
+
+    public void Dispose()
+    {
+        _fleetEvents.OnChanged -= OnFleetChanged;
+        _eventRefresh?.Dispose();
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -209,10 +232,11 @@
 
     private async Task LoadAsync()
     {
-        Guid clientId = ClientId;
-        Result<List<KioskSelfTestRunView>> result = await _selfTests.GetHistoryAsync(clientId, Shown);
+        int load = ++_loads;
+        Result<List<KioskSelfTestRunView>> result = await _selfTests.GetHistoryAsync(ClientId, Shown);
 
-        if (clientId != ClientId)
+        // A newer one is on its way, for this kiosk or the next.
+        if (load != _loads)
         {
             return;
         }

@@ -1,3 +1,6 @@
+using System.Text;
+using Lanyard.Infrastructure.Enum;
+
 namespace Lanyard.Application.Services.BookingImport;
 
 // One party booking as read from a Just Step Online report row. All venue-local (the site shows a
@@ -18,4 +21,20 @@ public sealed record ExternalBookingDto(
     decimal? TotalDue,
     decimal? Paid,
     decimal? Balance,
-    bool IsProvisional);
+    bool IsProvisional)
+{
+    public ImportedPartyFood? Food { get; init; }
+
+    // Whatever the customer typed with their order. It can mention a child's allergies or health.
+    public string? Request { get; init; }
+
+    // Only when it was asked for: it takes a second report.
+    public string? ContactEmail { get; init; }
+
+    // A record writes out all its values as text, and these are people's details: keep them out of logs.
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(nameof(Ref)).Append(" = ").Append(Ref);
+        return true;
+    }
+}

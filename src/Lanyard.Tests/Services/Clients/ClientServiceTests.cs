@@ -746,6 +746,31 @@ namespace Lanyard.Tests.Services.Clients
         }
 
         [TestMethod]
+        public async Task UpdateClientAsync_AChangedRestart_LeavesASelfTestAtItsOwnTimeAlone()
+        {
+            var options = GetInMemoryOptions();
+            var service = GetService(options);
+            var (clientId, _, _) = await SeedClientWithProgramAsync(options, programIsActive: true);
+            DateTime lastNight = DateTime.UtcNow.AddHours(-10);
+
+            await using (var other = new ApplicationDbContext(options))
+            {
+                Client row = await other.Clients.SingleAsync(x => x.Id == clientId);
+                row.NightlyTestEnabled = true;
+                row.NightlyTestAfterRestart = false;
+                row.NightlyTestHandledUtc = lastNight;
+                await other.SaveChangesAsync();
+            }
+
+            Client client = (await service.GetClientFromIdAsync(clientId)).Data!;
+            client.AutoRestartTimeOfDay = client.AutoRestartTimeOfDay.AddHours(3);
+            await service.UpdateClientAsync(client);
+
+            await using var ctx = new ApplicationDbContext(options);
+            Assert.AreEqual(lastNight, (await ctx.Clients.SingleAsync(x => x.Id == clientId)).NightlyTestHandledUtc, "Tonight's may still be waiting to start");
+        }
+
+        [TestMethod]
         public async Task UpdateClientAsync_AChangedRestart_DoesntBringTonightsSelfTestForward()
         {
             var options = GetInMemoryOptions();

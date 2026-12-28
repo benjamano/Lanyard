@@ -44,6 +44,7 @@ public class KioskSelfTestExecutorTests
 
     private SelfTestOutcome _speakers = SelfTestOutcome.Pass;
     private SelfTestOutcome _camera = SelfTestOutcome.Pass;
+    private SelfTestOutcome _beep = SelfTestOutcome.Pass;
     private bool _connected = true;
     private Func<Task>? _whileTesting;
 
@@ -64,9 +65,13 @@ public class KioskSelfTestExecutorTests
                 {
                     RunId = request.RunId,
                     ClientVersion = "1.0.58",
-                    Checks = request.Parts.HasFlag(SelfTestParts.Speakers)
-                        ? [SelfTestRules.Check(SelfTestCheckKeys.AudioDefault, _speakers, _speakers == SelfTestOutcome.Pass ? null : SelfTestCodes.NoDefault, null)]
-                        : []
+                    Checks =
+                    [
+                        .. request.Parts.HasFlag(SelfTestParts.Speakers)
+                            ? new[] { SelfTestRules.Check(SelfTestCheckKeys.AudioDefault, _speakers, _speakers == SelfTestOutcome.Pass ? null : SelfTestCodes.NoDefault, null) }
+                            : [],
+                        .. request.Parts.HasFlag(SelfTestParts.Beep) ? new[] { SelfTestRules.Check(SelfTestCheckKeys.AudioTone, _beep, null, null) } : []
+                    ]
                 };
             });
         _cameras.Setup(x => x.CheckAsync(_kiosk.Id, It.IsAny<CancellationToken>()))
@@ -162,6 +167,59 @@ public class KioskSelfTestExecutorTests
         await RunAsync(SelfTestParts.Camera, isNightly: false);
         Assert.AreEqual(KioskSelfTestExecutor.AlertKey(_kiosk.Id), _alerts.Resolved.Single().DedupKey);
         Assert.HasCount(1, _alerts.Raised);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ABeepThatFailed_StaysAnAlert_UntilItsPlayedAgain(bool isNightly)
+    {
+        const SelfTestParts speakersAndBeep = SelfTestParts.Speakers | SelfTestParts.Beep;
+        _beep = SelfTestOutcome.Fail;
+        await RunAsync(speakersAndBeep);
+
+        // Twice, because the second one's last test has nothing wrong with it.
+        _beep = SelfTestOutcome.Skipped;
+        await RunAsync(speakersAndBeep, isNightly);
+        await RunAsync(speakersAndBeep, isNightly);
+        Assert.HasCount(0, _alerts.Resolved);
+
+        _beep = SelfTestOutcome.Pass;
+        await RunAsync(speakersAndBeep, isNightly);
+        Assert.HasCount(1, _alerts.Resolved);
+    }
+
+    [TestMethod]
+    public async Task Nightly_WhatFailedIsNoLongerPicked_ClearsTheAlert()
+    {
+        _camera = SelfTestOutcome.Fail;
+        await RunAsync(SpeakersAndCamera);
+
+        await RunAsync(SelfTestParts.Speakers);
+
+        Assert.HasCount(1, _alerts.Resolved);
+    }
+
+    [TestMethod]
+    public async Task ANightCutShort_DoesntChangeWhatClearsTheAlert()
+    {
+        _camera = SelfTestOutcome.Fail;
+        await RunAsync(SpeakersAndCamera);
+        _camera = SelfTestOutcome.Pass;
+
+        _speakers = SelfTestOutcome.Fail;
+        _whileTesting = () =>
+        {
+            _connected = false;
+            return Task.CompletedTask;
+        };
+        await RunAsync(SpeakersAndCamera);
+        _whileTesting = null;
+        _connected = true;
+
+        await RunAsync(SelfTestParts.Camera, isNightly: false);
+
+        Assert.HasCount(1, _alerts.Resolved);
     }
 
     [TestMethod]

@@ -421,9 +421,10 @@ export const videoViewer = (() => {
                 earlyCandidates.delete(sessionId);
 
                 // Only blank the element if it's showing this session: a replacement session on
-                // the same element may already be live when an old one is cleaned up.
+                // the same element may already be live when an old one is cleaned up, including an
+                // old one that never got a picture.
                 const video = document.getElementById(videoElementId);
-                if (video && session && (!session.stream || video.srcObject === session.stream)) {
+                if (video && session?.stream && video.srcObject === session.stream) {
                     video.srcObject = null;
                 }
             } catch {

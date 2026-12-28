@@ -84,13 +84,14 @@ public class KioskNightlyTestHostedService(
             {
                 DateTime since = now.AddDays(-1);
 
+                // The first of the night: Windows restarting it again soon after isn't another night.
                 lastRestarts = await ctx.KioskEvents
                     .AsNoTracking()
                     .TagWith("When kiosks last had their scheduled restart, for their nightly self-tests")
                     .TagWithCallSite()
                     .Where(x => needRestart.Contains(x.ClientId) && x.Kind == KioskEventKind.PcRestarted && x.Cause == KioskEventCause.Scheduled && x.AtUtc >= since)
                     .GroupBy(x => x.ClientId)
-                    .Select(x => new { x.Key, At = x.Max(e => e.AtUtc) })
+                    .Select(x => new { x.Key, At = x.Min(e => e.AtUtc) })
                     .ToDictionaryAsync(x => x.Key, x => x.At, cancellationToken);
             }
         }
@@ -188,7 +189,10 @@ public class KioskNightlyTestHostedService(
             return NightlySelfTestBlock.Music;
         }
 
-        return (recordings.GetState(kiosk.Id)?.Mode ?? PacketCaptureMode.Idle) == PacketCaptureMode.Idle ? NightlySelfTestBlock.None : NightlySelfTestBlock.Recording;
+        // A finished replay only leaves its scores up, until the next game.
+        return recordings.GetState(kiosk.Id)?.Mode is PacketCaptureMode.Recording or PacketCaptureMode.Downloading or PacketCaptureMode.Replaying
+            ? NightlySelfTestBlock.Recording
+            : NightlySelfTestBlock.None;
     }
 
     private bool IsPlaying(Guid clientId, DateTime now) =>

@@ -53,6 +53,9 @@ public class KioskSelfTestExecutor(
     /// <summary>Whether a kiosk's connection is still there. Settable for the tests.</summary>
     public Func<string, bool> IsConnected { get; set; } = id => SignalRControlHub.ConnectedIds.Contains(id);
 
+    private const string ServerRestarted = "The server restarted during the test.";
+    private const string WentOffline = "The kiosk went offline during the test.";
+
     public static string AlertKey(Guid clientId) => $"kiosk-self-test:{clientId}";
 
     public async Task<ClientSelfTestRun> RunAsync(Client kiosk, SelfTestParts parts, string? requestedByUserId, bool isNightly, CancellationToken cancellationToken = default)
@@ -78,7 +81,7 @@ public class KioskSelfTestExecutor(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Finish(run, ClientSelfTestStatus.Failed, "The server restarted during the test.");
+            Finish(run, ClientSelfTestStatus.Failed, ServerRestarted);
         }
         catch (Exception ex)
         {
@@ -90,7 +93,7 @@ public class KioskSelfTestExecutor(
 
         if (wentOffline && !Passed(run) && !cancellationToken.IsCancellationRequested)
         {
-            Finish(run, ClientSelfTestStatus.Failed, "The kiosk went offline during the test.");
+            Finish(run, ClientSelfTestStatus.Failed, WentOffline);
         }
 
         await SaveAsync(run);
@@ -140,36 +143,45 @@ public class KioskSelfTestExecutor(
                 logger.LogWarning("Couldn't raise the self-test alert for client {ClientId}: {Error}", kiosk.Id, raised.Error);
             }
         }
-        else if (run.IsNightly || await CoversLastFailureAsync(run))
+        else if (await CoversLastFailureAsync(run))
         {
             await ResolveAsync(kiosk, "A self-test passed.");
         }
     }
 
-    // One somebody ran after fixing it clears the alert, if it tested what had failed.
+    // A pass clears the alert only if it tried again what had failed: a beep is skipped while music plays,
+    // and somebody may have tested only the camera. A nightly one needn't cover what's no longer picked.
     private async Task<bool> CoversLastFailureAsync(ClientSelfTestRun run)
     {
         await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
         ClientSelfTestRun? last = await ctx.ClientSelfTestRuns
             .AsNoTracking()
-            .TagWith("A kiosk's last nightly self-test that ran, to see whether a new one covers what failed")
+            .TagWith("A kiosk's last nightly self-test that raised an alert, to see whether a new one covers what failed")
             .TagWithCallSite()
             .Include(x => x.Checks)
-            .Where(x => x.ClientId == run.ClientId && x.IsNightly && x.Status != ClientSelfTestStatus.Skipped)
+            .Where(x => x.ClientId == run.ClientId && x.IsNightly && x.Status != ClientSelfTestStatus.Skipped
+                && (x.Status == ClientSelfTestStatus.Completed ? x.Checks.Any(c => c.Outcome == SelfTestOutcome.Fail) : x.Error != ServerRestarted && x.Error != WentOffline))
             .OrderByDescending(x => x.RequestedAtUtc)
             .FirstOrDefaultAsync();
 
         if (last is null)
         {
-            return false;
+            return run.IsNightly;
         }
 
-        SelfTestParts needed = last.Status == ClientSelfTestStatus.Completed
-            ? last.Checks.Where(x => x.Outcome == SelfTestOutcome.Fail).Aggregate(SelfTestParts.None, (parts, x) => parts | SelfTestPicks.PartOf(x.Key))
-            : last.Parts ?? SelfTestParts.None;
+        SelfTestParts tested = run.Parts!.Value;
 
-        return run.Parts!.Value.HasFlag(needed);
+        if (last.Status != ClientSelfTestStatus.Completed)
+        {
+            return run.IsNightly || tested.HasFlag(last.Parts ?? SelfTestParts.None);
+        }
+
+        HashSet<string> skipped = [.. run.Checks.Where(x => x.Outcome == SelfTestOutcome.Skipped).Select(x => x.Key)];
+
+        return last.Checks
+            .Where(x => x.Outcome == SelfTestOutcome.Fail)
+            .All(x => tested.HasFlag(SelfTestPicks.PartOf(x.Key)) ? !skipped.Contains(x.Key) : run.IsNightly);
     }
 
     private async Task ResolveAsync(Client kiosk, string note)

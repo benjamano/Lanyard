@@ -230,6 +230,16 @@ public class KioskNightlyTestHostedServiceTests
     }
 
     [TestMethod]
+    public async Task AFinishedReplay_DoesntHoldItUp()
+    {
+        _recordings.Setup(x => x.GetState(_kioskId)).Returns(new PacketCaptureStateDTO { Mode = PacketCaptureMode.ReplayFinished });
+
+        await SweepAsync();
+
+        AssertRan(1);
+    }
+
+    [TestMethod]
     public async Task AKioskTooOldToBeAskedForPart_IsListedAsSkipped_NotTested()
     {
         await ChangeAsync(x => x.ReportedClientVersion = "1.0.57");
@@ -256,6 +266,16 @@ public class KioskNightlyTestHostedServiceTests
 
         Assert.AreEqual(1, await SweepAsync());
         AssertRan(1);
+
+        // Windows finishing an update, close enough to the restart's time to look like it.
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.KioskEvents.Add(new KioskEvent { Id = Guid.NewGuid(), CompanyId = 7, ClientId = _kioskId, Kind = KioskEventKind.PcRestarted, Cause = KioskEventCause.Scheduled, AtUtc = Due.AddMinutes(10) });
+            await ctx.SaveChangesAsync();
+        }
+
+        _clock.Advance(TimeSpan.FromMinutes(20));
+        Assert.AreEqual(0, await SweepAsync());
     }
 
     [TestMethod]

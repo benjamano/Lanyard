@@ -184,10 +184,17 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
             Assert.IsFalse(answer.Contains(login) || answer.Contains(secret), answer);
         }
 
+        JsonElement bringIn = (await CallAsync(admin, "lanyard_booking_import_bring_in", new { privateHires = true, justStepType = "Exclusive hire", countsAs = "PlayOnly" })).GetProperty("bringIn");
+        Assert.IsTrue(bringIn.GetProperty("privateHires").GetBoolean());
+        Assert.IsFalse(bringIn.GetProperty("typedRequests").GetBoolean());
+        Assert.AreEqual("PlayOnly", bringIn.GetProperty("partyTypes")[0].GetProperty("countsAs").GetString());
+        await RefusalAsync(admin, "lanyard_booking_import_bring_in", new { countsAs = "PlayOnly" });
+        await RefusalAsync(admin, "lanyard_booking_import_bring_in", new { food = true, locationId = otherLocation });
+
         await RefusalAsync(admin, "lanyard_booking_import_get", new { locationId = otherLocation });
         (_, McpClient manager) = await SignInAsync("importmanager", "Manager");
         await using McpClient _m = manager;
-        await AssertNoToolsAsync(manager, "lanyard_booking_import_get", "lanyard_booking_import_update", "lanyard_booking_import_run");
+        await AssertNoToolsAsync(manager, "lanyard_booking_import_get", "lanyard_booking_import_update", "lanyard_booking_import_bring_in", "lanyard_booking_import_run");
         await RefusalAsync(manager, "lanyard_booking_import_get");
     }
 }

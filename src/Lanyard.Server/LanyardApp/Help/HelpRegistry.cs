@@ -385,6 +385,7 @@ public static class HelpRegistry
             () => new Icons.Regular.Size20.CloudArrowDown(),
             [
                 new("setup", "Setting it up"),
+                new("bring-in", "What to bring in"),
                 new("rooms", "Party rooms"),
                 new("runs", "Import runs & alerts")
             ],

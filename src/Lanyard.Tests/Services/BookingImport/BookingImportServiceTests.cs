@@ -58,7 +58,7 @@ public class BookingImportServiceTests
     }
 
     private void SetupFetch(Mock<IJustStepClient> client, params ExternalBookingDto[] bookings) =>
-        client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+        client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings));
 
     private static async Task EnableImportAsync(BookingImportService service, Location location)
@@ -147,7 +147,7 @@ public class BookingImportServiceTests
         Assert.IsTrue(parties.Single(p => p.ExternalRef == "9107").ExternalIsProvisional);
         Assert.AreEqual(1, await ctx.BookingImportRuns.CountAsync());
 
-        alerts.Verify(a => a.ResolveAsync(company.Id, It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+        alerts.Verify(a => a.ResolveAsync(company.Id, $"juststep-import:{location.Id}", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [TestMethod]
@@ -305,7 +305,7 @@ public class BookingImportServiceTests
         (BookingImportService service, Mock<IJustStepClient> client, Mock<IOperationsAlertWriter> alerts) = GetService(options);
 
         await EnableImportAsync(service, location);
-        client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+        client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Fail(JustStepClient.RejectedSignInMessage));
 
         BookingImportRunView run = await service.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
@@ -329,7 +329,7 @@ public class BookingImportServiceTests
         (BookingImportService service, Mock<IJustStepClient> client, Mock<IOperationsAlertWriter> alerts) = GetService(options);
 
         await EnableImportAsync(service, location);
-        client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+        client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Fail(error));
 
         BookingImportRunView run = await service.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
@@ -352,7 +352,7 @@ public class BookingImportServiceTests
         BookingImportRunView run = await service.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
 
         Assert.AreEqual(BookingImportRunStatus.Skipped, run.Status);
-        client.Verify(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Never);
+        client.Verify(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
 
         await using ApplicationDbContext ctx = new(options);
         Assert.AreEqual(0, await ctx.PartyBookings.CountAsync());
@@ -383,7 +383,7 @@ public class BookingImportServiceTests
 
         Assert.AreEqual(BookingImportRunStatus.Skipped, run.Status);
         StringAssert.Contains(run.Error, "Parties");
-        client.Verify(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Never);
+        client.Verify(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
         alerts.Verify(a => a.ResolveAsync(company.Id, $"juststep-import:{location.Id}", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
 
         await using ApplicationDbContext check = new(options);

@@ -19,7 +19,7 @@
             <div class="wo-week-summary">
                 @if (day.Totals.Items == 0)
                 {
-                    <span>Nothing booked</span>
+                    <span>@(day.Sessions.Any(x => x.Bookings > 0) ? "No parties" : "Nothing booked")</span>
                 }
                 else
                 {

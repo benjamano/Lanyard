@@ -240,7 +240,7 @@ public abstract class VirtualKioskScenario
     // A show the kiosk could be given, without giving it. Returns its id.
     private protected Task<Guid> SaveShowAsync(params TestScene[] scenes) => SaveShowAsync(ScenesFrom(scenes));
 
-    private static List<ShowScene> ScenesFrom(TestScene[] scenes) =>
+    private protected static List<ShowScene> ScenesFrom(TestScene[] scenes) =>
         [.. scenes.Select((scene, index) => new ShowScene
         {
             SortOrder = index,
@@ -301,7 +301,7 @@ public abstract class VirtualKioskScenario
         }]);
     }
 
-    private async Task ShowScenesAsync(Guid clientId, List<ShowScene> scenes)
+    private protected async Task ShowScenesAsync(Guid clientId, List<ShowScene> scenes)
     {
         Guid programId = await SaveShowAsync(scenes);
 
